@@ -72,7 +72,8 @@ public class ServiceRequestCompletionTests
     [Fact]
     public void WorkProof_OpenItemWithoutReport_AsksToTickOrExplain()
     {
-        var request = WithProof(ServiceCategories.Cleaning, ticked: 6, (WorkPhotoPhase.After, Start), (WorkPhotoPhase.After, End));
+        var request = WithProof(
+            ServiceCategories.Cleaning, ticked: 6, (WorkPhotoPhase.Before, Start), (WorkPhotoPhase.After, Start), (WorkPhotoPhase.After, End));
 
         var ex = Assert.Throws<DomainRuleException>(() => ServiceRequestCompletion.Validate(request, null, End));
 
@@ -81,11 +82,55 @@ public class ServiceRequestCompletionTests
     }
 
     [Fact]
-    public void WorkProof_CleaningWithTwoAfterPhotos_IsComplete()
+    public void WorkProof_CleaningWithArrivalAndTwoFinalPhotos_IsComplete()
+    {
+        var request = WithProof(
+            ServiceCategories.Cleaning, ticked: 7, (WorkPhotoPhase.Before, Start), (WorkPhotoPhase.After, Start), (WorkPhotoPhase.After, End));
+
+        ServiceRequestCompletion.Validate(request, null, End);
+    }
+
+    [Fact]
+    public void WorkProof_CleaningWithoutArrivalPhoto_IsRefusedWithTheCount()
     {
         var request = WithProof(ServiceCategories.Cleaning, ticked: 7, (WorkPhotoPhase.After, Start), (WorkPhotoPhase.After, End));
 
+        var ex = Assert.Throws<DomainRuleException>(() => ServiceRequestCompletion.Validate(request, "Tutto pulito come da lista", End));
+
+        Assert.Equal(ServiceRequestErrorCodes.BeforePhotosRequired, ex.Code);
+        Assert.Equal(new object[] { 1, 0 }, ex.MessageArgs);
+    }
+
+    [Fact]
+    public void WorkProof_ArrivalPhotoTakenBeforePressingStart_Counts()
+    {
+        var request = WithProof(
+            ServiceCategories.Gardening, ticked: 3, (WorkPhotoPhase.Before, Start.AddMinutes(-10)), (WorkPhotoPhase.After, End), (WorkPhotoPhase.After, End));
+
         ServiceRequestCompletion.Validate(request, null, End);
+    }
+
+    [Theory]
+    [InlineData(ServiceCategories.CheckIn)]
+    [InlineData(ServiceCategories.Excursions)]
+    public void WorkProof_ServiceGivenToGuests_NeedsTheListAndNoPhotos(string category)
+    {
+        Assert.Equal(0, ServiceRequestCompletion.RequiredBeforePhotos(category, hasChecklist: true));
+        Assert.Equal(0, ServiceRequestCompletion.RequiredAfterPhotos(category, hasChecklist: true));
+        Assert.Equal(WorkProofProfile.GuestService, ServiceRequestCompletion.ProofKind(category, hasChecklist: true));
+
+        ServiceRequestCompletion.Validate(WithProof(category, ticked: 4), null, End);
+    }
+
+    [Fact]
+    public void WorkProof_RentalNeedsTwoPhotosOfTheVehicleHandedOver()
+    {
+        var oneShot = WithProof(ServiceCategories.Rental, ticked: 4, (WorkPhotoPhase.After, End));
+
+        var ex = Assert.Throws<DomainRuleException>(() => ServiceRequestCompletion.Validate(oneShot, null, End));
+
+        Assert.Equal(ServiceRequestErrorCodes.AfterPhotosRequired, ex.Code);
+        ServiceRequestCompletion.Validate(WithProof(ServiceCategories.Rental, ticked: 4, (WorkPhotoPhase.After, End), (WorkPhotoPhase.After, End)), null, End);
     }
 
     [Fact]
@@ -98,17 +143,24 @@ public class ServiceRequestCompletionTests
             ServiceRequestCompletion.Validate(request, "Sostituito il sifone del lavandino", End));
 
         Assert.Equal(ServiceRequestErrorCodes.AfterPhotosRequired, ex.Code);
-        Assert.Equal(new object[] { ServiceRequestCompletion.MinAfterPhotos, 1 }, ex.MessageArgs);
+        Assert.Equal(new object[] { 2, 1 }, ex.MessageArgs);
     }
 
     [Fact]
-    public void WorkProof_LinenNeedsTheListButNoPhoto()
+    public void WorkProof_LinenNeedsTheListAndOnePhotoOfTheDelivery()
     {
-        Assert.Equal(0, ServiceRequestCompletion.RequiredAfterPhotos(ServiceCategories.Linen, hasChecklist: true));
-        ServiceRequestCompletion.Validate(WithProof(ServiceCategories.Linen, ticked: 3), null, End);
+        Assert.Equal(0, ServiceRequestCompletion.RequiredBeforePhotos(ServiceCategories.Linen, hasChecklist: true));
+        Assert.Equal(1, ServiceRequestCompletion.RequiredAfterPhotos(ServiceCategories.Linen, hasChecklist: true));
+        Assert.Throws<DomainRuleException>(() => ServiceRequestCompletion.Validate(WithProof(ServiceCategories.Linen, ticked: 3), null, End));
+
+        ServiceRequestCompletion.Validate(WithProof(ServiceCategories.Linen, ticked: 3, (WorkPhotoPhase.After, End)), null, End);
     }
 
     [Fact]
-    public void WorkProof_RequestWithoutAList_KeepsTheFormerRule() =>
+    public void WorkProof_RequestWithoutAList_KeepsTheFormerRule()
+    {
         Assert.Equal(0, ServiceRequestCompletion.RequiredAfterPhotos(ServiceCategories.Cleaning, hasChecklist: false));
+        Assert.Equal(0, ServiceRequestCompletion.RequiredBeforePhotos(ServiceCategories.Cleaning, hasChecklist: false));
+        Assert.Null(ServiceRequestCompletion.ProofKind(ServiceCategories.Cleaning, hasChecklist: false));
+    }
 }

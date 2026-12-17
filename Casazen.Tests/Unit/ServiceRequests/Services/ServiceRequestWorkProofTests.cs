@@ -108,6 +108,7 @@ public class ServiceRequestWorkProofTests
         using var s = await ServiceRequestScenario.CreateAsync();
         s.Flags.Set(FeatureFlags.ServiceWorkProof, true);
         var started = await StartOnTimeAsync(s);
+        await s.Service.AddWorkPhotosAsync(started.Id, s.SupplierOrgId, [Image("arrivo.jpg")], WorkPhotoPhase.Before);
         await s.Service.AddWorkPhotosAsync(started.Id, s.SupplierOrgId, [Image("uno.jpg"), Image("due.jpg")]);
         await s.CompleteAfterWorkAsync(started.Id, s.SupplierOrgId, new CompleteServiceRequestCommand(Notes: "Fatto tutto tranne i vetri, pioveva"));
 

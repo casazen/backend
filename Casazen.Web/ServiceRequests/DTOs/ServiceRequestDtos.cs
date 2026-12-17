@@ -271,6 +271,12 @@ public class ServiceRequestDto
     /// <summary>Photos of the finished work (<c>After</c>) needed to complete the job: 0 when none is required.</summary>
     public int RequiredAfterPhotos { get; set; }
 
+    /// <summary>Photos of the place on arrival (<c>Before</c>) needed to complete the job: 0 when none is required.</summary>
+    public int RequiredBeforePhotos { get; set; }
+
+    /// <summary>How the kind of service proves it was delivered (<c>OnSite</c>, <c>Delivery</c>, <c>Handover</c>, <c>GuestService</c>, <c>Event</c>); null without a list.</summary>
+    public string? ProofKind { get; set; }
+
     public ServiceRequestProposalDto? Proposal { get; set; }
 
     public ServiceRequestQuoteDto? Quote { get; set; }

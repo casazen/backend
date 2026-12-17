@@ -1055,6 +1055,8 @@ public class ServiceRequestsController(
             WorkPhotos = ServiceRequestDtoParts.ToPhotoDtos(r.Id, ServiceRequestJson.ReadPhotos(r.WorkPhotosJson), photosPath),
             Checklist = ServiceRequestDtoParts.ToChecklistDtos(checklist),
             RequiredAfterPhotos = ServiceRequestCompletion.RequiredAfterPhotos(r.Category, checklist.Count > 0),
+            RequiredBeforePhotos = ServiceRequestCompletion.RequiredBeforePhotos(r.Category, checklist.Count > 0),
+            ProofKind = ServiceRequestCompletion.ProofKind(r.Category, checklist.Count > 0),
             Proposal = ServiceRequestDtoParts.ToProposalDto(r.ProposedStartUtc, r.ProposedEndUtc, r.ProposedAt, r.ProposalMessage),
             Quote = ServiceRequestDtoParts.ToQuoteDto(ServiceRequestQuoteRules.PendingOf(r)),
             LastRemindedAt = r.LastRemindedAt,

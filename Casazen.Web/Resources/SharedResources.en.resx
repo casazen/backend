@@ -2185,6 +2185,9 @@
   <data name="ServiceRequestAfterPhotosRequired" xml:space="preserve">
     <value>To finish you need at least {0} photos of the finished work taken after the start: you uploaded {1}.</value>
   </data>
+  <data name="ServiceRequestBeforePhotosRequired" xml:space="preserve">
+    <value>To finish you need at least {0} photos of how the place was on arrival: you uploaded {1}.</value>
+  </data>
   <data name="ServiceRequestChecklistItemUnknown" xml:space="preserve">
     <value>This item is not on the job's list. Refresh the page and try again.</value>
   </data>

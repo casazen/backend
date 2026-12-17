@@ -2185,6 +2185,9 @@
   <data name="ServiceRequestAfterPhotosRequired" xml:space="preserve">
     <value>Per chiudere servono almeno {0} foto del lavoro finito scattate dopo l’inizio: ne hai caricate {1}.</value>
   </data>
+  <data name="ServiceRequestBeforePhotosRequired" xml:space="preserve">
+    <value>Per chiudere servono almeno {0} foto di com’era all’arrivo: ne hai caricate {1}.</value>
+  </data>
   <data name="ServiceRequestChecklistItemUnknown" xml:space="preserve">
     <value>Questa voce non fa parte della lista dell’intervento. Aggiorna la pagina e riprova.</value>
   </data>

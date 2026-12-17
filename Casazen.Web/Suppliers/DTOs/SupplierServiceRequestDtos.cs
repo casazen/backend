@@ -92,6 +92,12 @@ public class SupplierServiceRequestDto
     /// <summary>Photos of the finished work (<c>After</c>) needed to complete the job: 0 when none is required.</summary>
     public int RequiredAfterPhotos { get; set; }
 
+    /// <summary>Photos of the place on arrival (<c>Before</c>) needed to complete the job: 0 when none is required.</summary>
+    public int RequiredBeforePhotos { get; set; }
+
+    /// <summary>How the kind of service proves it was delivered (<c>OnSite</c>, <c>Delivery</c>, <c>Handover</c>, <c>GuestService</c>, <c>Event</c>); null without a list.</summary>
+    public string? ProofKind { get; set; }
+
     public bool RequiresPrepayment { get; set; }
 
     public string PaymentMode { get; set; } = nameof(Casazen.Core.Entities.Enums.ServiceRequestPaymentMode.Manual);
@@ -408,6 +414,8 @@ public static class SupplierServiceRequestMapper
         dto.WorkPhotos = ServiceRequestDtoParts.ToPhotoDtos(view.Id, view.WorkPhotos, ServiceRequestDtoParts.ShortRentBasePath);
         dto.Checklist = ServiceRequestDtoParts.ToChecklistDtos(view.Checklist);
         dto.RequiredAfterPhotos = ServiceRequestCompletion.RequiredAfterPhotos(view.Category, view.Checklist.Count > 0);
+        dto.RequiredBeforePhotos = ServiceRequestCompletion.RequiredBeforePhotos(view.Category, view.Checklist.Count > 0);
+        dto.ProofKind = ServiceRequestCompletion.ProofKind(view.Category, view.Checklist.Count > 0);
         dto.RequiresPrepayment = view.RequiresPrepayment;
         dto.PaymentMode = view.PaymentMode.ToString();
         dto.AutoAccepted = view.AutoAccepted;

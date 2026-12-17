@@ -20,47 +20,7 @@ public sealed record WorkChecklistEntry(string Id, DateTime? DoneAt);
 /// </summary>
 public static class WorkChecklist
 {
-    private static readonly string[] Cleaning =
-    [
-        "cleaning.rooms",
-        "cleaning.bathrooms",
-        "cleaning.kitchen",
-        "cleaning.beds",
-        "cleaning.amenities",
-        "cleaning.trash",
-        "cleaning.closing",
-    ];
-
-    private static readonly string[] Repair =
-    [
-        "repair.cause",
-        "repair.done",
-        "repair.tested",
-        "repair.tidy",
-    ];
-
-    private static readonly string[] Garden =
-    [
-        "garden.cut",
-        "garden.watering",
-        "garden.waste",
-    ];
-
-    private static readonly string[] Linen =
-    [
-        "linen.delivered",
-        "linen.counted",
-        "linen.collected",
-    ];
-
-    public static IReadOnlyList<string> TemplateFor(string? category) => category switch
-    {
-        ServiceCategories.Cleaning => Cleaning,
-        ServiceCategories.Maintenance or ServiceCategories.Plumbing or ServiceCategories.Electrical => Repair,
-        ServiceCategories.Gardening => Garden,
-        ServiceCategories.Laundry or ServiceCategories.Linen => Linen,
-        _ => [],
-    };
+    public static IReadOnlyList<string> TemplateFor(string? category) => WorkProofProfile.For(category)?.Items ?? [];
 
     public static string? FixedFor(string? category)
     {

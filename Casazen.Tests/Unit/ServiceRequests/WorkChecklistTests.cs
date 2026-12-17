@@ -17,6 +17,10 @@ public class WorkChecklistTests
     [InlineData(ServiceCategories.Maintenance, "repair.cause")]
     [InlineData(ServiceCategories.Gardening, "garden.waste")]
     [InlineData(ServiceCategories.Linen, "linen.counted")]
+    [InlineData(ServiceCategories.Rental, "rental.condition")]
+    [InlineData(ServiceCategories.CheckIn, "checkin.keys")]
+    [InlineData(ServiceCategories.Excursions, "excursion.participants")]
+    [InlineData(ServiceCategories.Events, "events.setup")]
     public void FixedFor_CategoryWithAList_FixesEveryItemOpen(string category, string expectedItem)
     {
         var entries = ServiceRequestJson.ReadChecklist(WorkChecklist.FixedFor(category));
@@ -27,12 +31,36 @@ public class WorkChecklistTests
     }
 
     [Theory]
-    [InlineData(ServiceCategories.Excursions)]
-    [InlineData(ServiceCategories.CheckIn)]
-    [InlineData(ServiceCategories.Events)]
     [InlineData("unknown")]
-    public void FixedFor_ActivityWithoutAList_GivesNothing(string category) =>
+    [InlineData(null)]
+    public void FixedFor_UnknownCategory_GivesNothing(string? category) =>
         Assert.Null(WorkChecklist.FixedFor(category));
+
+    [Fact]
+    public void Profiles_EveryCategoryOfTheCatalogHasOneWithUniqueItems()
+    {
+        foreach (var category in ServiceCategories.All)
+        {
+            var profile = WorkProofProfile.For(category);
+            Assert.NotNull(profile);
+            Assert.NotEmpty(profile.Items);
+            Assert.Equal(profile.Items.Count, profile.Items.Distinct().Count());
+        }
+
+        var kinds = ServiceCategories.All.Select(category => WorkProofProfile.For(category)!.Kind).ToHashSet();
+        string[] expected = [WorkProofProfile.OnSite, WorkProofProfile.Delivery, WorkProofProfile.Handover, WorkProofProfile.GuestService, WorkProofProfile.Event];
+        Assert.Equal(expected.Order(StringComparer.Ordinal), kinds.Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public void Profiles_ServicesGivenToGuests_NeverAskForPhotos()
+    {
+        foreach (var category in ServiceCategories.All.Where(c => WorkProofProfile.For(c)!.Kind == WorkProofProfile.GuestService))
+        {
+            Assert.Equal(0, WorkProofProfile.For(category)!.BeforePhotos);
+            Assert.Equal(0, WorkProofProfile.For(category)!.AfterPhotos);
+        }
+    }
 
     [Fact]
     public void Mark_TickThenTickAgain_KeepsTheFirstTimeAndUntickClearsIt()

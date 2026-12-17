@@ -2291,6 +2291,7 @@ public class DemoShowcaseTests
             Assert.NotEmpty(template);
             Assert.All(example.OpenItems, item => Assert.Contains(item, template));
             Assert.True(example.AfterPhotos >= Casazen.Core.Suppliers.ServiceRequestCompletion.RequiredAfterPhotos(example.Category, hasChecklist: true), example.Key);
+            Assert.True(example.BeforePhotos >= Casazen.Core.Suppliers.ServiceRequestCompletion.RequiredBeforePhotos(example.Category, hasChecklist: true), example.Key);
             if (example.OpenItems.Count > 0)
                 Assert.True(example.Report?.Count(char.IsLetterOrDigit) >= 10, example.Key);
         });

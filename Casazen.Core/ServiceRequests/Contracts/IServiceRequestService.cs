@@ -176,11 +176,15 @@ public static class ServiceRequestErrorCodes
 
     public const string ChecklistItemUnknown = "service_request_checklist_item_unknown";
 
+    public const string BeforePhotosRequired = "service_request_before_photos_required";
+
     public const string ChecklistOpenMessageKey = "ServiceRequestChecklistOpen";
 
     public const string AfterPhotosRequiredMessageKey = "ServiceRequestAfterPhotosRequired";
 
     public const string ChecklistItemUnknownMessageKey = "ServiceRequestChecklistItemUnknown";
+
+    public const string BeforePhotosRequiredMessageKey = "ServiceRequestBeforePhotosRequired";
 
     public const string OutsideStayMessageKey = "ServiceRequestOutsideStay";
     public const string BookingMismatchMessageKey = "ServiceRequestBookingMismatch";
@@ -283,6 +287,7 @@ public static class ServiceRequestErrorCodes
         ChecklistOpenMessageKey,
         AfterPhotosRequiredMessageKey,
         ChecklistItemUnknownMessageKey,
+        BeforePhotosRequiredMessageKey,
     ];
 }
 

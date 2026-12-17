@@ -21,7 +21,7 @@ namespace Casazen.Core.Demo;
 /// </remarks>
 public static class DemoShowcaseCatalog
 {
-    public const string Version = "2026-12-17.2";
+    public const string Version = "2026-12-17.3";
 
     public const string ResetConfirmation = "RESET";
 
@@ -296,7 +296,8 @@ public static class DemoShowcaseCatalog
 
         /// <summary>
         /// The proof of a supplier's work (<c>Features:ServiceWorkProof</c>): a cleaning at check-out closed with the to-do list ticked and the photos
-        /// before and after, and one closed with an item left open and the reason in the report. A template only: no photo is stored.
+        /// before and after, one closed with an item left open and the reason in the report, a bike rental closed with the photos of the
+        /// bikes handed over and an excursion closed with the list alone (no photos of guests). A template only: no photo is stored.
         /// </summary>
         public const string ServiceWorkProof = "service-work-proof";
 
@@ -764,8 +765,12 @@ public static class DemoShowcaseCatalog
     public static IReadOnlyList<DemoServiceWorkProofTemplate> ServiceWorkProofExamples { get; } =
     [
         new("pulizia-checkout-provata", "villa-lago", "TEST Pulizie", ServiceCategories.Cleaning, OpenItems: [], BeforePhotos: 1, AfterPhotos: 3, Report: null, Scenario.ServiceWorkProof),
-        new("pulizia-checkout-voce-aperta", "casa-trastevere", "TEST Pulizie", ServiceCategories.Cleaning, OpenItems: ["cleaning.amenities"], BeforePhotos: 0, AfterPhotos: 2,
+        new("pulizia-checkout-voce-aperta", "casa-trastevere", "TEST Pulizie", ServiceCategories.Cleaning, OpenItems: ["cleaning.amenities"], BeforePhotos: 1, AfterPhotos: 2,
             Report: "TEST - kit di cortesia esaurito, da riordinare", Scenario.ServiceWorkProof),
+        new("noleggio-bici-consegnato", "villa-lago", "TEST Noleggio bici", ServiceCategories.Rental, OpenItems: [], BeforePhotos: 0, AfterPhotos: 2, Report: null,
+            Scenario.ServiceWorkProof),
+        new("escursione-svolta", "casa-trastevere", "TEST Escursioni", ServiceCategories.Excursions, OpenItems: [], BeforePhotos: 0, AfterPhotos: 0, Report: null,
+            Scenario.ServiceWorkProof),
     ];
 
     public static IReadOnlyList<DemoSelfBillingTemplate> SelfBillingExamples { get; } =
