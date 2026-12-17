@@ -288,14 +288,29 @@ public sealed class IdentityOperatorWorkbenchTests
             world.Db.Guests.Add(guest);
             world.Db.Properties.Add(new Property
             {
-                Id = world.PropertyId, OrgId = world.OrgId, OwnerId = Operator, Name = "Casa Limoni TEST", Address = "Via Test 1", City = "Roma",
-                PostalCode = "00100", Country = "IT", NightlyRate = 100m, MaxGuests = 4,
+                Id = world.PropertyId,
+                OrgId = world.OrgId,
+                OwnerId = Operator,
+                Name = "Casa Limoni TEST",
+                Address = "Via Test 1",
+                City = "Roma",
+                PostalCode = "00100",
+                Country = "IT",
+                NightlyRate = 100m,
+                MaxGuests = 4,
             });
             world.Db.Bookings.Add(new Booking
             {
-                Id = world.BookingId, OrgId = world.OrgId, PropertyId = world.PropertyId, GuestId = guest.Id,
-                CheckInDate = Now.UtcDateTime.Date, CheckOutDate = Now.UtcDateTime.Date.AddDays(3), Status = status,
-                Source = BookingSource.Direct, NumberOfGuests = 1, TotalPrice = 300m,
+                Id = world.BookingId,
+                OrgId = world.OrgId,
+                PropertyId = world.PropertyId,
+                GuestId = guest.Id,
+                CheckInDate = Now.UtcDateTime.Date,
+                CheckOutDate = Now.UtcDateTime.Date.AddDays(3),
+                Status = status,
+                Source = BookingSource.Direct,
+                NumberOfGuests = 1,
+                TotalPrice = 300m,
             });
             world.Db.SaveChanges();
             world.Db.ChangeTracker.Clear();
