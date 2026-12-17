@@ -145,6 +145,8 @@ public class ConfigurationFeatureFlagsTests
                 "OnSiteRequestInlineLookup",
                 "SupplierDelegatedAccess",
                 "IdentityOperatorWorkbench",
+                "GuestPortalRedesign",
+                "GuestExtrasPayAfterApproval",
             },
             FeatureFlags.All);
     }

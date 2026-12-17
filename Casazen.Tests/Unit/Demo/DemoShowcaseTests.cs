@@ -72,6 +72,24 @@ public class DemoShowcaseTests
     }
 
     [Fact]
+    public void GuestExtraPayAfterApproval_ShowsRequestPaymentDueAndPaid()
+    {
+        var examples = DemoShowcaseCatalog.GuestExtraPaymentExamples;
+        Assert.Equal(
+            [GuestHostExtraStatus.Requested, GuestHostExtraStatus.ReadyToPay, GuestHostExtraStatus.Paid],
+            examples.Select(e => e.Status));
+        Assert.All(examples, example =>
+        {
+            Assert.Equal(DemoShowcaseCatalog.Scenario.GuestExtraPayAfterApproval, example.Scenario);
+            Assert.Contains("TEST", example.ExtraName, StringComparison.Ordinal);
+            Assert.True(example.Amount > 0);
+            Assert.Equal(example.Status == GuestHostExtraStatus.ReadyToPay, example.PaymentDueInHours is > 0 and <= 48);
+            var property = Assert.Single(DemoShowcaseCatalog.Properties, p => p.Key == example.PropertyKey);
+            Assert.Equal(BookingStatus.Confirmed, Assert.Single(property.Bookings, b => b.Key == example.BookingKey).Status);
+        });
+    }
+
+    [Fact]
     public void StayOperations_ShowsAgreedHoursAndCleaningAfterLateCheckout()
     {
         var example = Assert.Single(DemoShowcaseCatalog.StayOperationsExamples);
@@ -420,6 +438,7 @@ public class DemoShowcaseTests
             .SelectMany(p => p.Scenarios.Concat(p.Bookings.Select(b => b.Scenario)))
             .Concat(DemoShowcaseCatalog.StayOperationsExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.ArrivalAccessExamples.Select(example => example.Scenario))
+            .Concat(DemoShowcaseCatalog.GuestExtraPaymentExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.HostInvites.Select(i => i.Scenario))
             .Concat(DemoShowcaseCatalog.PropertyOwners.Select(o => o.Scenario))
             .Concat(DemoShowcaseCatalog.PropertyOwnerships.Select(o => o.Scenario))

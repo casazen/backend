@@ -308,4 +308,24 @@
   <data name="MarketingEmail_PropertyLink" xml:space="preserve"><value>Découvrir le logement</value></data>
   <data name="MarketingEmail_SiteLink" xml:space="preserve"><value>Découvrir nos logements</value></data>
   <data name="MarketingEmail_BrandLink" xml:space="preserve"><value>Visiter notre site</value></data>
+  <data name="Guest_Extra_Greeting" xml:space="preserve"><value>Bonjour {0},</value></data>
+  <data name="Guest_Extra_Amount" xml:space="preserve"><value>Total : &lt;strong&gt;{0}&lt;/strong&gt;</value></data>
+  <data name="Guest_Extra_PayCta" xml:space="preserve"><value>Payer et confirmer</value></data>
+  <data name="Guest_Extra_PaymentNote" xml:space="preserve"><value>Vous payez en toute sécurité depuis votre espace voyageur. Le service n’est confirmé qu’une fois payé.</value></data>
+  <data name="Guest_Extra_OtherExtrasCta" xml:space="preserve"><value>Voir les autres extras</value></data>
+  <data name="Guest_ExtraApproved_Subject" xml:space="preserve"><value>« {0} » est accepté : payez pour le confirmer</value></data>
+  <data name="Guest_ExtraApproved_Heading" xml:space="preserve"><value>{0} : accepté</value></data>
+  <data name="Guest_ExtraApproved_Body" xml:space="preserve"><value>Votre demande pour &lt;strong&gt;{0}&lt;/strong&gt; a été acceptée. Elle vous est réservée jusqu’au &lt;strong&gt;{1}&lt;/strong&gt; : payez avant cette date pour la confirmer. Sans paiement, la demande est annulée sans frais.</value></data>
+  <data name="Guest_ExtraReminder_Subject" xml:space="preserve"><value>Rappel : payez « {0} » avant le {1}</value></data>
+  <data name="Guest_ExtraReminder_Heading" xml:space="preserve"><value>Votre extra attend le paiement</value></data>
+  <data name="Guest_ExtraReminder_Body" xml:space="preserve"><value>Il ne manque que le paiement pour confirmer &lt;strong&gt;{0}&lt;/strong&gt;. L’échéance est le &lt;strong&gt;{1}&lt;/strong&gt; : ensuite la demande est annulée sans frais.</value></data>
+  <data name="Guest_ExtraDeclined_Subject" xml:space="preserve"><value>« {0} » n’est pas disponible</value></data>
+  <data name="Guest_ExtraDeclined_Heading" xml:space="preserve"><value>Pas disponible cette fois</value></data>
+  <data name="Guest_ExtraDeclined_Body" xml:space="preserve"><value>Nous sommes désolés, votre demande pour &lt;strong&gt;{0}&lt;/strong&gt; ne peut pas être acceptée. Rien ne vous a été débité.</value></data>
+  <data name="Guest_ExtraLapsed_Subject" xml:space="preserve"><value>Votre demande pour « {0} » a expiré</value></data>
+  <data name="Guest_ExtraLapsed_Heading" xml:space="preserve"><value>La demande a expiré</value></data>
+  <data name="Guest_ExtraLapsed_Body" xml:space="preserve"><value>Le paiement de &lt;strong&gt;{0}&lt;/strong&gt; n’est pas arrivé avant l’échéance, la demande a donc été annulée. Rien ne vous a été débité : si vous souhaitez toujours ce service, vous pouvez le demander à nouveau.</value></data>
+  <data name="Guest_ExtraConfirmed_Subject" xml:space="preserve"><value>« {0} » est confirmé</value></data>
+  <data name="Guest_ExtraConfirmed_Heading" xml:space="preserve"><value>Extra confirmé</value></data>
+  <data name="Guest_ExtraConfirmed_Body" xml:space="preserve"><value>Nous avons reçu votre paiement de &lt;strong&gt;{1}&lt;/strong&gt; : &lt;strong&gt;{0}&lt;/strong&gt; est confirmé. Vous trouverez tous les détails dans votre espace voyageur.</value></data>
 </root>

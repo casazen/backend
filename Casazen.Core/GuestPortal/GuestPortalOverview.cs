@@ -16,7 +16,8 @@ public sealed record GuestPortalOverview(
     GuestPortalStep? NextStep,
     bool CanSeeReserved,
     bool CheckInCompleted,
-    GuestPortalFeatures Features);
+    GuestPortalFeatures Features,
+    IReadOnlyList<string>? Photos = null);
 
 public sealed record GuestPortalStay(
     string PropertyName,

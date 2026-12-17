@@ -21,6 +21,9 @@ public sealed class GuestPortalOverviewDto
 
     public required GuestPortalFeaturesDto Features { get; init; }
 
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<string>? Photos { get; init; }
+
     public static GuestPortalOverviewDto From(GuestPortalOverview overview)
     {
         ArgumentNullException.ThrowIfNull(overview);
@@ -73,6 +76,7 @@ public sealed class GuestPortalOverviewDto
                 AutoReplies = overview.Features.AutoReplies,
                 HasSyncedChannelConversation = overview.Features.HasSyncedChannelConversation,
             },
+            Photos = overview.Photos,
         };
     }
 }
