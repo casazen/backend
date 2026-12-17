@@ -217,6 +217,33 @@ public sealed class SelfHostedIdentityScenarioTests(CasazenWebApplicationFactory
     }
 
     [Fact]
+    public async Task S4_AGuidedRetry_ThenThePerson_TheOperatorSeesTheDocumentAndTheFramesOfTheAttempt()
+    {
+        await using var scenario = SelfHostedIdentityScenario.Start(factory, new ScenarioOptions { ReviewEvidence = false, Workbench = true });
+        var (stay, guest) = await scenario.ReadyStayAsync();
+        Func<IReadOnlyList<string>, ScriptedSequence> notFollowed = steps =>
+            SequenceTestFrames.Genuine(scenario.Policy, steps, performed: [steps[1], steps[0], .. steps.Skip(2)]);
+
+        var retry = await scenario.AttemptAsync(guest, stay, notFollowed, liveness: 0.99, similarity: 0.99);
+
+        Assert.Equal(IdentityVerificationGuestResults.Retry, retry.Result);
+        Assert.Empty(await scenario.LogRowsAsync(stay.BookingId));
+        var afterRetry = await scenario.EvidenceRowsAsync(stay.BookingId);
+        Assert.Contains(afterRetry, row => row.Kind == IdentityEvidenceKind.Frame && row.DeletedAt == null);
+        Assert.Single(afterRetry, row => row.Kind == IdentityEvidenceKind.DocumentFront && row.DeletedAt == null);
+
+        var asked = await guest.PostAsync($"/api/public/checkin/{stay.Token}/request-operator", null);
+        Assert.Equal(HttpStatusCode.OK, asked.StatusCode);
+
+        var live = (await scenario.EvidenceRowsAsync(stay.BookingId)).Where(row => row.DeletedAt == null).ToList();
+        Assert.Single(live, row => row.Kind == IdentityEvidenceKind.DocumentFront);
+        Assert.Single(live, row => row.Kind == IdentityEvidenceKind.DocumentBack);
+        Assert.Contains(live, row => row.Kind == IdentityEvidenceKind.Frame);
+        Assert.DoesNotContain(await scenario.DocumentImagesAsync(stay.BookingId), image => image.DeletedAt == null);
+        Assert.Single(await scenario.OpenTodosAsync(stay.BookingId));
+    }
+
+    [Fact]
     public async Task S5_TheSameRequestTwice_IsOneAttempt()
     {
         await SelfHostedIdentityScripts.DuplicateAsync(factory, atOnce: false);

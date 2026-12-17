@@ -23,8 +23,8 @@ namespace Casazen.Infrastructure.Identity;
 /// the verification on a reachable property and with a line in the activity log, and deleted at the decision, at its expiry, with an abandoned session and with an erasure.
 /// </summary>
 /// <remarks>
-/// <para><b>What is kept</b> (<see cref="SaveForReviewAsync"/>), only for a review of the closure and never for a property that keeps no document (Ticino, ADR-013-R6: zero
-/// retention, no evidence at all): the crop of the portrait of the document (the box <c>DocumentPortrait</c> finds, with a margin of <see cref="PortraitMargin"/> of its size on
+/// <para><b>What is kept</b> (<see cref="SaveForReviewAsync"/>), only for a review of the closure; for a property that keeps no document (Ticino, ADR-013-R6) only when the
+/// operator workbench is on, because the operator cannot decide without the pictures, and they are deleted at the decision like any other: the crop of the portrait of the document (the box <c>DocumentPortrait</c> finds, with a margin of <see cref="PortraitMargin"/> of its size on
 /// each side, its longest side at most <c>Evidence:MaxSide</c>, written as a PNG by <see cref="CardPngEncoder"/>) and at most <c>Evidence:MaxFrames</c> of the frames the server
 /// chose for the match (0 keeps the crop only): a frame whose longest side fits <c>Evidence:MaxSide</c> as the JPEG received, with every application segment and comment taken
 /// out (<see cref="JpegMetadata"/>: no EXIF, no data of the device); a larger frame, or one the browser turned with an EXIF tag, as a PNG of the frame the server decoded,
@@ -95,12 +95,6 @@ public sealed class IdentityReviewEvidenceStore(
         if (!WorkbenchOn || input.Pictures.Count == 0)
             return [];
 
-        if (input.PropertyKeepsNoDocument)
-        {
-            logger.LogInformation("Evidence of booking {BookingId}: the property keeps no document, nothing is kept", input.BookingId);
-            return [];
-        }
-
         var checkOut = await db.Bookings.IgnoreQueryFilters().AsNoTracking()
             .Where(b => b.Id == input.BookingId && b.OrgId == input.OrgId)
             .Select(b => (DateTime?)b.CheckOutDate)
@@ -110,13 +104,43 @@ public sealed class IdentityReviewEvidenceStore(
 
         var now = UtcNow();
         var expiresAt = WorkbenchExpiry(now, checkOut.Value, identityOptions.Value.Evidence.RetentionHours);
-        var pictures = input.Pictures.Select(p => new EvidencePicture(p.Kind, p.ContentType, p.Bytes)).ToList();
+        var live = await db.IdentityReviewEvidences.IgnoreQueryFilters().AsNoTracking()
+            .Where(evidence => evidence.OrgId == input.OrgId && evidence.BookingId == input.BookingId && evidence.DeletedAt == null && evidence.ContentSha256 != null)
+            .Select(evidence => evidence.ContentSha256!)
+            .ToListAsync(ct);
+        // The same side can reach the operator twice (when it is read and again at the hand-off): it is kept once.
+        var pictures = input.Pictures
+            .Where(p => !live.Contains(Convert.ToHexString(SHA256.HashData(p.Bytes)).ToLowerInvariant()))
+            .Select(p => new EvidencePicture(p.Kind, p.ContentType, p.Bytes))
+            .ToList();
+        if (pictures.Count == 0)
+            return [];
+
         var rows = await WriteRowsAsync(
             new ReviewEvidenceInput(input.OrgId, input.BookingId, input.CheckInSessionId ?? Guid.Empty, input.GuestId, null, false, null, null, null),
             pictures, now, expiresAt, input.Source, input.AddedByUserId, ct);
         logger.LogInformation(
             "Evidence of booking {BookingId}: {Pictures} pictures kept until the decision ({Source})", input.BookingId, rows.Count, input.Source);
         return rows.Select(ItemOf).ToList();
+    }
+
+    // A guided retry closes nothing, but the guest may then ask for a person: the frames of the attempt are what the operator compares with the document.
+    public IReadOnlyList<EvidencePictureInput> AttemptFrames(FrameSequence sequence, IReadOnlyList<int>? chosen)
+    {
+        ArgumentNullException.ThrowIfNull(sequence);
+        if (!WorkbenchOn || sequence.Frames.Count == 0)
+            return [];
+
+        var options = identityOptions.Value;
+        var indices = chosen is { Count: > 0 } ? chosen : [sequence.Frames.Count / 2];
+        var pictures = new List<EvidencePictureInput>();
+        foreach (var index in indices.Where(i => i >= 0 && i < sequence.Frames.Count).Distinct().Take(Math.Max(1, options.Evidence.MaxFrames)))
+        {
+            if (FramePicture(sequence.Frames[index], options.Evidence.MaxSide) is { } frame)
+                pictures.Add(new EvidencePictureInput(frame.Kind, frame.ContentType, frame.Bytes));
+        }
+
+        return pictures;
     }
 
     // The kind of a picture is read from its bytes, never from what the client says.
@@ -142,7 +166,8 @@ public sealed class IdentityReviewEvidenceStore(
         if (!EvidenceOn)
             return 0;
 
-        if (input.PropertyKeepsNoDocument)
+        // With the operator workbench the pictures of a Ticino stay are kept like any other, only until the operator decides.
+        if (input.PropertyKeepsNoDocument && !WorkbenchOn)
         {
             logger.LogInformation("Review evidence of session {SessionId}: the property keeps no document, nothing is kept", input.CheckInSessionId);
             return 0;

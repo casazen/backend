@@ -507,7 +507,10 @@ public sealed partial class IdentityVerificationFlowService(
             else if (!fromSavedScan)
             {
                 await DeleteStoredDocumentAsync(session, ct);
-                if (WorkbenchOn && session.BiometricOutcome != BiometricOutcome.Accept && InOperatorPath(session, context))
+                // Ticino keeps no archived document, but the operator who may have to decide needs it: it is kept encrypted only until the
+                // verification passes or the operator decides.
+                var forTicinoOperator = context.DocumentNotArchived && consented && !check.HolderIsMinor;
+                if (WorkbenchOn && session.BiometricOutcome != BiometricOutcome.Accept && (InOperatorPath(session, context) || forTicinoOperator))
                     await KeepSideForOperatorAsync(session, side, bytes, ct);
             }
 
