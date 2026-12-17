@@ -2,10 +2,12 @@ using System.Text;
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Features;
+using Casazen.Core.Identity;
 using Casazen.Core.Options;
 using Casazen.Core.Services;
 using Casazen.Infrastructure.Data;
 using Casazen.Infrastructure.Email;
+using Casazen.Infrastructure.Identity;
 using Casazen.Infrastructure.Services;
 using Casazen.Web.Controllers;
 using Casazen.Web.DTOs.CheckIn;
@@ -389,6 +391,78 @@ public class IdentityTwoSidedDocumentTests
         Assert.NotNull(session.EncryptedCheckInDocumentBack);
         Assert.Empty(await world.Db.DocumentImages.ToListAsync());
     }
+
+    [Fact]
+    public async Task SavedScan_TheGuestAsksForAPerson_TheOperatorSeesTheScannedSides()
+    {
+        await using var world = await World.CreateAsync();
+        world.Workbench = true;
+        var session = await world.ConsentedStayAsync();
+        var flow = world.Flow();
+        var front = Pic("FACE", 1);
+        var back = Pic("MRZ", 2);
+        Assert.True(await flow.SaveScannedDocumentAsync(session, new MemoryStream(front), DocumentSide.Front, 0, CancellationToken.None));
+        Assert.True(await flow.SaveScannedDocumentAsync(session, new MemoryStream(back), DocumentSide.Back, 0, CancellationToken.None));
+        Assert.False((await flow.SubmitScannedDocumentAsync(session, DocumentSide.Front, CancellationToken.None))!.Acceptable);
+        Assert.True((await flow.SubmitScannedDocumentAsync(session, DocumentSide.Back, CancellationToken.None))!.Acceptable);
+        Assert.Empty(await world.Db.DocumentImages.ToListAsync());
+
+        await flow.RequestOperatorAsync(session, CancellationToken.None);
+
+        var kept = await world.LiveEvidenceAsync();
+        Assert.Equal(
+            [(IdentityEvidenceKind.DocumentFront, Hex(front)), (IdentityEvidenceKind.DocumentBack, Hex(back))],
+            kept.OrderBy(e => e.Kind).Select(e => (e.Kind, e.ContentSha256)).ToList());
+        Assert.Equal(VerificationAlertReasons.GuestRequest, Assert.Single(world.Alerts).Reason);
+
+        await flow.RequestOperatorAsync(session, CancellationToken.None);
+        Assert.Equal(2, (await world.LiveEvidenceAsync()).Count);
+    }
+
+    [Fact]
+    public async Task SavedScan_WithoutTheWorkbench_KeepsNothingForTheOperator()
+    {
+        await using var world = await World.CreateAsync();
+        var session = await world.ConsentedStayAsync();
+        var flow = world.Flow();
+        Assert.True(await flow.SaveScannedDocumentAsync(session, new MemoryStream(Pic("FACE-MRZ", 1)), DocumentSide.Single, 0, CancellationToken.None));
+        Assert.True((await flow.SubmitScannedDocumentAsync(session, DocumentSide.Front, CancellationToken.None))!.Acceptable);
+
+        await flow.RequestOperatorAsync(session, CancellationToken.None);
+
+        Assert.Empty(await world.LiveEvidenceAsync());
+        Assert.Empty(world.Storage.Objects);
+    }
+
+    [Fact]
+    public async Task Ticino_WithTheWorkbench_KeepsTheSidesOnlyForTheOperator_AndForgetsThemWhenTheVerificationPasses()
+    {
+        await using var world = await World.CreateAsync();
+        world.Workbench = true;
+        var propertyId = await world.AddPropertyAsync("CH");
+        var session = await world.ConsentedStayAsync(propertyId);
+        var front = Pic("FACE", 1);
+        var back = Pic("MRZ", 2);
+
+        var first = await world.DocumentAsync(session, front, DocumentSide.Front);
+        var second = await world.DocumentAsync(session, back, DocumentSide.Back);
+
+        Assert.True(first.DocumentNotArchived);
+        Assert.False(second.DocumentStored);
+        Assert.Empty(await world.Db.DocumentImages.ToListAsync());
+        var kept = await world.LiveEvidenceAsync();
+        Assert.Equal(
+            [(IdentityEvidenceKind.DocumentFront, Hex(front)), (IdentityEvidenceKind.DocumentBack, Hex(back))],
+            kept.OrderBy(e => e.Kind).Select(e => (e.Kind, e.ContentSha256)).ToList());
+        Assert.All(kept, row => Assert.False(world.Storage.Objects[row.StorageKey].AsSpan().SequenceEqual(row.Kind == IdentityEvidenceKind.DocumentFront ? front : back)));
+
+        world.Agent.Next(Outcome(IdentityVerificationResult.Ok));
+        Assert.Equal(IdentityVerificationGuestResults.Ok, (await world.SelfieAsync(session, front: front, back: back)).Result);
+
+        Assert.Empty(await world.LiveEvidenceAsync());
+    }
+
+    private static string Hex(byte[] bytes) => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes)).ToLowerInvariant();
 
     [Fact]
     public async Task ScanningAfterOperatorHandoffDoesNotFailPrefillOrReplaceTheRetainedPhoto()
@@ -891,6 +965,17 @@ public class IdentityTwoSidedDocumentTests
             return world;
         }
 
+        public bool Workbench { get; set; }
+
+        public TestFeatureFlags Flags { get; } = new(FeatureFlags.IdentityOperatorWorkbench);
+
+        public IdentityReviewEvidenceStore Evidence() =>
+            new(Db, Storage, _dataProtection, Flags, Options.Create(new IdentityVerificationOptions()), Options.Create(new BiometricModelOptions()),
+                new Casazen.Tests.Unit.Identity.KeyedFaceDetector(), Clock, NullLogger<IdentityReviewEvidenceStore>.Instance);
+
+        public async Task<List<IdentityReviewEvidence>> LiveEvidenceAsync() =>
+            await Db.IdentityReviewEvidences.IgnoreQueryFilters().AsNoTracking().Where(e => e.DeletedAt == null).ToListAsync();
+
         public IdentityVerificationFlowService Flow() => new(
             Db,
             Agent,
@@ -903,7 +988,8 @@ public class IdentityTwoSidedDocumentTests
             Storage,
             _dataProtection,
             Clock,
-            new ListLogger<IdentityVerificationFlowService>(Logs), new TestCheckInAiAccess(), legalTexts: ConsentRegistry.Object, activePose: Pose);
+            new ListLogger<IdentityVerificationFlowService>(Logs), new TestCheckInAiAccess(), legalTexts: ConsentRegistry.Object, activePose: Pose,
+            featureFlags: Workbench ? Flags : null, reviewEvidence: Workbench ? Evidence() : null);
 
         public async Task<Guid> AddPropertyAsync(string country)
         {
