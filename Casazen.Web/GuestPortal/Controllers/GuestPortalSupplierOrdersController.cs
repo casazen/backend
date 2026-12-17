@@ -30,11 +30,14 @@ public sealed partial class GuestPortalSupplierOrdersController(
 
         var offers = Sandbox && canShow ? await (await CatalogAsync(ct)).ToListAsync(ct) : [];
         var history = Sandbox ? await StayOrders().AsNoTracking().OrderByDescending(x => x.CreatedAt).ToListAsync(ct) : [];
+        // Only a card checkout reserves a slot of the supplier's agenda, so the stay days are checked in that mode alone.
+        var availability = StripeEnabled && offers.Count > 0 ? await orders.AvailableDaysAsync(Portal, offers, ct) : null;
         return Ok(new
         {
             environment = StripeLive ? "stripe-live" : StripeEnabled ? "stripe-sandbox" : Sandbox ? "simulation" : "catalog",
             publishedServices,
             offers,
+            availability,
             orders = history.Select(x => orders.View(x))
         });
     }

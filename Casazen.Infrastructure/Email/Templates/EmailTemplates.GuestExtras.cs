@@ -14,36 +14,51 @@ public static partial class EmailTemplates
     }
 
     public static EmailContent GuestExtraApproved(CultureInfo culture, string guestName, string extraName, int amountCents,
-        string? currency, DateTime dueAtUtc, string servicesUrl, GuestEmailBranding? branding = null)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(servicesUrl);
-        var builder = new EmailHtmlBuilder(culture, branding);
-        return builder
-            .Heading("Guest_ExtraApproved_Heading", extraName)
-            .Paragraph("Guest_Extra_Greeting", guestName)
-            .Paragraph("Guest_ExtraApproved_Body", extraName, builder.FormatInstant(dueAtUtc))
-            .Paragraph("Guest_Extra_Amount", FormatMoney(amountCents, currency, culture))
-            .Button("Guest_Extra_PayCta", servicesUrl)
-            .LinkFallback("Booking_LinkFallback", servicesUrl)
-            .Muted("Guest_Extra_PaymentNote")
-            .Build("Guest_ExtraApproved_Subject", extraName);
-    }
-
-    public static EmailContent GuestExtraPaymentReminder(CultureInfo culture, string guestName, string extraName, int amountCents,
-        string? currency, DateTime dueAtUtc, string servicesUrl, GuestEmailBranding? branding = null)
+        string? currency, DateTime dueAtUtc, string servicesUrl, GuestEmailBranding? branding = null, GuestExtraPaymentDetails? details = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(servicesUrl);
         var builder = new EmailHtmlBuilder(culture, branding);
         var due = builder.FormatInstant(dueAtUtc);
-        return builder
-            .Heading("Guest_ExtraReminder_Heading")
-            .Paragraph("Guest_Extra_Greeting", guestName)
-            .Paragraph("Guest_ExtraReminder_Body", extraName, due)
-            .Paragraph("Guest_Extra_Amount", FormatMoney(amountCents, currency, culture))
-            .Button("Guest_Extra_PayCta", servicesUrl)
-            .LinkFallback("Booking_LinkFallback", servicesUrl)
-            .Muted("Guest_Extra_PaymentNote")
+        return PaymentRequest(builder, details, guestName, extraName, amountCents, currency, servicesUrl,
+                details?.HostName is { Length: > 0 } host ? ("Guest_ExtraApproved_Pill", host) : null,
+                ("Guest_ExtraApproved_Title", "Guest_ExtraApproved_Body", due))
+            .Build("Guest_ExtraApproved_Subject", extraName);
+    }
+
+    public static EmailContent GuestExtraPaymentReminder(CultureInfo culture, string guestName, string extraName, int amountCents,
+        string? currency, DateTime dueAtUtc, string servicesUrl, GuestEmailBranding? branding = null, GuestExtraPaymentDetails? details = null)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(servicesUrl);
+        var builder = new EmailHtmlBuilder(culture, branding);
+        var due = builder.FormatInstant(dueAtUtc);
+        return PaymentRequest(builder, details, guestName, extraName, amountCents, currency, servicesUrl, null,
+                ("Guest_ExtraReminder_Title", "Guest_ExtraReminder_Body", due))
             .Build("Guest_ExtraReminder_Subject", extraName, due);
+    }
+
+    private static EmailHtmlBuilder PaymentRequest(EmailHtmlBuilder builder, GuestExtraPaymentDetails? details, string guestName,
+        string extraName, int amountCents, string? currency, string servicesUrl, (string Key, string Host)? pill,
+        (string Title, string Body, string Due) text)
+    {
+        var culture = builder.Culture;
+        var total = FormatMoney(amountCents, currency, culture);
+        var quantity = details?.Quantity ?? 1;
+        builder.Photo(details?.PhotoUrl, details?.PropertyName);
+        if (pill is { } approvedBy)
+            builder.Pill(approvedBy.Key, approvedBy.Host);
+        builder
+            .Title(text.Title, guestName, extraName)
+            .Paragraph(text.Body, extraName, text.Due)
+            .Amounts([(quantity > 1 ? $"{extraName} × {quantity.ToString(culture)}" : extraName, total)], "Guest_Extra_Total", total)
+            .PayButton("Guest_Extra_PayAmountCta", servicesUrl, total)
+            .Muted("Guest_Extra_PaymentNote")
+            .Panel("Guest_Extra_PortalPanel", "Guest_Extra_PortalLink", servicesUrl)
+            .LinkFallback("Booking_LinkFallback", servicesUrl);
+        if (details is { BookingCode.Length: > 0, PropertyName.Length: > 0 })
+            builder.Muted("Guest_Extra_FooterBooking", details.BookingCode, details.PropertyName);
+        if (details is { RemindersLeft: > 0 })
+            builder.Muted(details.RemindersLeft >= 2 ? "Guest_Extra_FooterReminders" : "Guest_Extra_FooterLastReminder");
+        return builder;
     }
 
     public static EmailContent GuestExtraDeclined(CultureInfo culture, string guestName, string extraName, string servicesUrl,
@@ -82,3 +97,5 @@ public static partial class EmailTemplates
             .Build("Guest_ExtraConfirmed_Subject", extraName);
     }
 }
+
+public sealed record GuestExtraPaymentDetails(string? PhotoUrl, string? HostName, int Quantity, string? BookingCode, string? PropertyName, int RemindersLeft);

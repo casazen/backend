@@ -1,6 +1,7 @@
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Exceptions;
+using Casazen.Core.GuestPortal;
 using Casazen.Core.Services;
 using Casazen.Core.Suppliers;
 using Casazen.Infrastructure.Data;
@@ -746,6 +747,42 @@ public class SupplierAgendaServiceTests
         await db.SaveChangesAsync();
         Assert.Equal(1, Assert.Single(await orders.SlotsAsync(OrgA, day, entry, default)).RemainingCapacity);
         Assert.Equal(1, (await export.ReadAsync(token, "Busy", default))!.Split("BEGIN:VEVENT").Length - 1);
+    }
+
+    [Fact]
+    public async Task AvailableDaysAsync_KeepsOnlyStayDaysWithAFreeSlot_AndIgnoresOffersOfOtherHosts()
+    {
+        var world = await SeedStayAsync(checkOut: new DateOnly(2026, 10, 14));
+        var agenda = Service();
+        await agenda.ReplaceHoursAsync(OrgA, Hours(Day(DayOfWeek.Monday, Band(9, 12)), Day(DayOfWeek.Tuesday, Band(9, 12))));
+        await SeedTimeOffAsync(OrgA, new DateOnly(2026, 10, 13), new DateOnly(2026, 10, 13));
+        await using var db = CreateDb();
+        var own = new GuestSupplierOffer { HostOrgId = world.HostOrgId, PropertyId = world.PropertyId, SupplierOrgId = OrgA, Enabled = true, Accepted = true };
+        var foreign = new GuestSupplierOffer { HostOrgId = Guid.NewGuid(), PropertyId = world.PropertyId, SupplierOrgId = OrgA, Enabled = true, Accepted = true };
+        db.GuestSupplierOffers.AddRange(own, foreign);
+        await db.SaveChangesAsync();
+        var portal = new PortalContext
+        {
+            LinkId = Guid.NewGuid(),
+            OrgId = world.HostOrgId,
+            BookingId = world.BookingId,
+            PropertyId = world.PropertyId,
+            Language = "it",
+            Status = BookingStatus.Confirmed,
+            Source = BookingSource.Direct,
+            IsOta = false,
+            IsDirect = true,
+            CheckInCompleted = false,
+            CanSeeReserved = true,
+            CheckInDate = new DateTime(2026, 10, 11, 0, 0, 0, DateTimeKind.Utc),
+            CheckOutDate = new DateTime(2026, 10, 14, 0, 0, 0, DateTimeKind.Utc)
+        };
+        GuestSupplierOrders.CatalogEntry Entry(Guid id) => new(id, "Kayak", "Operator", "tour", null, 5000, 1000, false, DurationMinutes: 120);
+
+        var days = await new GuestSupplierOrders(db, _clock, agenda).AvailableDaysAsync(portal, [Entry(own.Id), Entry(foreign.Id)], default);
+
+        Assert.Equal([new DateOnly(2026, 10, 12)], days[own.Id]);
+        Assert.Empty(days[foreign.Id]);
     }
 
     [Fact]

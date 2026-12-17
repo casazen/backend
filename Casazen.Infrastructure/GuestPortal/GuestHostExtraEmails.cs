@@ -1,4 +1,5 @@
 using Casazen.Core.GuestPortal;
+using Casazen.Core.Services;
 using Casazen.Infrastructure.Data;
 using Casazen.Infrastructure.Email;
 using Casazen.Infrastructure.Email.Templates;
@@ -37,7 +38,17 @@ public sealed class GuestHostExtraEmails(
     {
         var guest = await db.Bookings.AsNoTracking()
             .Where(b => b.Id == order.BookingId && b.OrgId == order.OrgId)
-            .Select(b => new { b.Guest.FirstName, b.Guest.Email, b.Guest.DataAnonymizedDate })
+            .Select(b => new
+            {
+                b.Guest.FirstName,
+                b.Guest.Email,
+                b.Guest.DataAnonymizedDate,
+                b.BookingCode,
+                PropertyName = b.Property.Name,
+                b.Property.PhotoUrls,
+                b.Org.HeroImageUrl,
+                HostName = b.Org.DisplayName ?? b.Org.Name
+            })
             .FirstOrDefaultAsync(cancellationToken);
         if (guest is null || !FiscalDocumentDeliveryService.TryUseAddress(guest.Email, guest.DataAnonymizedDate, out var address))
         {
@@ -54,12 +65,17 @@ public sealed class GuestHostExtraEmails(
         var branding = await emailBranding.ForOrgOrNullAsync(order.OrgId, cancellationToken);
         var cents = (int)Math.Round(order.Amount * 100m, MidpointRounding.AwayFromZero);
         var due = order.PaymentDueAt ?? DateTime.UtcNow;
+        var remindersLeft = email == GuestHostExtraEmail.Approved && order.ApprovedAt is { } approved
+            ? 2 - GuestExtraPaymentDeadline.RemindersCoveredByApproval(approved, due)
+            : 2 - order.PaymentRemindersSent;
+        var details = new GuestExtraPaymentDetails(GuestPortalOverviewService.Photos(guest.PhotoUrls, guest.HeroImageUrl).FirstOrDefault(),
+            branding?.Name ?? guest.HostName, order.Quantity, BookingCodes.Format(guest.BookingCode), guest.PropertyName, Math.Max(0, remindersLeft));
 
         var (content, name) = email switch
         {
-            GuestHostExtraEmail.Approved => (EmailTemplates.GuestExtraApproved(culture, guest.FirstName, order.Name, cents, order.Currency, due, url, branding),
+            GuestHostExtraEmail.Approved => (EmailTemplates.GuestExtraApproved(culture, guest.FirstName, order.Name, cents, order.Currency, due, url, branding, details),
                 EmailTemplates.Names.GuestExtraApproved),
-            GuestHostExtraEmail.PaymentReminder => (EmailTemplates.GuestExtraPaymentReminder(culture, guest.FirstName, order.Name, cents, order.Currency, due, url, branding),
+            GuestHostExtraEmail.PaymentReminder => (EmailTemplates.GuestExtraPaymentReminder(culture, guest.FirstName, order.Name, cents, order.Currency, due, url, branding, details),
                 EmailTemplates.Names.GuestExtraPaymentReminder),
             GuestHostExtraEmail.Declined => (EmailTemplates.GuestExtraDeclined(culture, guest.FirstName, order.Name, url, branding), EmailTemplates.Names.GuestExtraDeclined),
             GuestHostExtraEmail.Lapsed => (EmailTemplates.GuestExtraLapsed(culture, guest.FirstName, order.Name, url, branding), EmailTemplates.Names.GuestExtraLapsed),
