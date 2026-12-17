@@ -52,6 +52,7 @@ public static class DemoShowcaseCatalog
         public const string WorkspacePlans = "workspace-base-plans";
         public const string PublishedLombardia = "short-stay-published-lombardia";
         public const string GuestGuideSections = "guest-guide-sections";
+        public const string AssistantSourcesConflict = "assistant-sources-conflict";
         public const string PublishedLazio = "short-stay-published-lazio";
         public const string ActivationPending = "short-stay-activation-pending";
         public const string LongStayCadastral = "long-stay-cadastral";
@@ -61,6 +62,13 @@ public static class DemoShowcaseCatalog
         public const string TenantMaintenanceRequest = "tenant-maintenance-request";
         public const string StayOperations = "stay-operations";
         public const string ArrivalAccess = "stay-early-access";
+
+        /// <summary>
+        /// Extras that need the host's approval are paid only once approved, with <c>Features:GuestExtrasPayAfterApproval</c> on: one request waits for the host,
+        /// one approved extra waits for the guest's payment with its deadline, one is paid and confirmed. With <c>Features:GuestPortalRedesign</c> the portal greets the
+        /// guest by first name with the hours of the house and puts the payment in its "before you go" card and on the extras page.
+        /// </summary>
+        public const string GuestExtraPayAfterApproval = "guest-extra-pay-after-approval";
         public const string BookingUpcoming = "booking-upcoming";
         public const string TodayArrivalNeedsCheckIn = "today-arrival-needs-checkin";
         public const string BookingPast = "booking-past";
@@ -96,6 +104,7 @@ public static class DemoShowcaseCatalog
 
         public const string CheckInIdentityVerified = "checkin-identity-verified";
         public const string IdentityVerificationRegister = "identity-verification-register";
+        public const string IdentityVerificationQueue = "identity-verification-queue";
         public const string AlloggiatiSentReceiptPending = "alloggiati-sent-receipt-pending";
         public const string AlloggiatiRegistered = "alloggiati-registered";
         public const string InstitutionalSenderSettings = "institutional-sender-settings";
@@ -473,6 +482,7 @@ public static class DemoShowcaseCatalog
         Scenario.WorkspaceAddons,
         Scenario.PublishedLombardia,
         Scenario.GuestGuideSections,
+        Scenario.AssistantSourcesConflict,
         Scenario.PublishedLazio,
         Scenario.ActivationPending,
         Scenario.LongStayCadastral,
@@ -481,6 +491,7 @@ public static class DemoShowcaseCatalog
         Scenario.BookingUpcoming,
         Scenario.StayOperations,
         Scenario.ArrivalAccess,
+        Scenario.GuestExtraPayAfterApproval,
         Scenario.TodayArrivalNeedsCheckIn,
         Scenario.BookingPast,
         Scenario.GuidedCheckoutHistory,
@@ -514,6 +525,7 @@ public static class DemoShowcaseCatalog
         Scenario.CheckInRejected,
         Scenario.CheckInIdentityVerified,
         Scenario.IdentityVerificationRegister,
+        Scenario.IdentityVerificationQueue,
         Scenario.AlloggiatiSentReceiptPending,
         Scenario.AlloggiatiRegistered,
         Scenario.InstitutionalSenderSettings,
@@ -997,6 +1009,13 @@ public static class DemoShowcaseCatalog
         new("villa-lago", "arrivo", new TimeOnly(12, 30), GuestHostExtraStatus.Requested, Scenario.ArrivalAccess),
     ];
 
+    public static IReadOnlyList<DemoGuestExtraPaymentTemplate> GuestExtraPaymentExamples { get; } =
+    [
+        new("villa-lago", "arrivo", "Colazione in camera TEST", 18m, GuestHostExtraStatus.Requested, null, Scenario.GuestExtraPayAfterApproval),
+        new("villa-lago", "arrivo", "Gita in kayak TEST", 45m, GuestHostExtraStatus.ReadyToPay, 30, Scenario.GuestExtraPayAfterApproval),
+        new("villa-lago", "arrivo", "Set asciugamani extra TEST", 12m, GuestHostExtraStatus.Paid, null, Scenario.GuestExtraPayAfterApproval),
+    ];
+
     public static IReadOnlyList<DemoStayOperationsTemplate> StayOperationsExamples { get; } =
     [
         new("villa-lago", "arrivo", new TimeOnly(12, 30), new TimeOnly(13, 0), GuestHostExtraStatus.Paid,
@@ -1442,6 +1461,7 @@ public static class DemoShowcaseCatalog
             Cadastral: null,
             HouseGuide: new GuestHouseGuide
             {
+                CheckInHours = "Arrivo dalle 14:00 alle 20:00 (orario di TEST per la dimostrazione).",
                 Content = new GuestGuideContent(
                     [new GuestGuideSection(Guid.Parse("a3658652-cd04-4051-b513-168b304dd6e7"), "Raccolta differenziata",
                         "I contenitori per carta, vetro e organico sono nel cortile, accanto alla porta della cucina.")], [])
@@ -1454,7 +1474,7 @@ public static class DemoShowcaseCatalog
                     },
                 },
             },
-            Scenarios: [Scenario.GuestGuideSections, Scenario.PublishedLazio, Scenario.AlloggiatiRegistered, Scenario.InstitutionalSenderSettings],
+            Scenarios: [Scenario.GuestGuideSections, Scenario.AssistantSourcesConflict, Scenario.PublishedLazio, Scenario.AlloggiatiRegistered, Scenario.InstitutionalSenderSettings],
             Profile: new DemoPropertyProfile(
                 AccommodationType.Apartment, 3, 70, "Casa nel cuore di Trastevere (demo)",
                 new TimeOnly(15, 0), new TimeOnly(10, 30), SmokingPolicy.No, PetsPolicy.Yes, PartiesPolicy.OnRequest,
@@ -1617,6 +1637,12 @@ public static class DemoShowcaseCatalog
             Bookings:
             [
                 new("airbnb-ical", "Thomas", "Schmidt", "thomas.demo@example.com", 7, 3, BookingStatus.Confirmed, Scenario.BookingOtaIcal, BookingSource.Airbnb),
+                new("verifica-confronto-incerto", "Lorenzo", "Prova", "ospite.demo.verifica-1@example.com", 1, 2, BookingStatus.Confirmed,
+                    Scenario.IdentityVerificationQueue, BookingSource.Direct, Guests: [new("Lorenzo", "Prova", StayGuestType.SingleGuest, 41)]),
+                new("verifica-aiuto-operatore", "Hanna", "Berg", "ospite.demo.verifica-2@example.com", 3, 2, BookingStatus.Confirmed,
+                    Scenario.IdentityVerificationQueue, BookingSource.Direct, Guests: [new("Hanna", "Berg", StayGuestType.SingleGuest, 67)]),
+                new("verifica-consenso-negato", "Diego", "Ramos", "ospite.demo.verifica-3@example.com", 12, 3, BookingStatus.Confirmed,
+                    Scenario.IdentityVerificationQueue, BookingSource.Direct, Guests: [new("Diego", "Ramos", StayGuestType.SingleGuest, 29)]),
                 new("anno-prima-firenze", "Hugo", "Martin", "ospite.demo.anno-prima-5@example.com", -358, 3, BookingStatus.CheckedOut, Scenario.ReportYearOverYear, BookingSource.Airbnb),
                 new(
                     "crm-prenotazione-ota",
@@ -2059,6 +2085,16 @@ public static class DemoShowcaseCatalog
             "TEST documento visto alla consegna delle chiavi", [Services.AccessCodeReleaseChannels.OperatorShown], Scenario.IdentityVerificationRegister),
         new("new-photo-requested", "villa-lago", "arrivo", IdentityRegisterActions.NewPhotoRequested, null,
             "TEST selfie sfocato, chiesta una nuova foto", ["email"], Scenario.IdentityVerificationRegister),
+    ];
+
+    // Three verifications waiting for the operator, one for each way a check-in reaches a person: the face comparison was uncertain (selfie and
+    // document to compare), the guest asked for help (nothing to compare: the operator verifies by hand) and the guest refused the biometric consent
+    // (the document only).
+    public static IReadOnlyList<DemoPendingVerificationTemplate> PendingVerifications { get; } =
+    [
+        new("verifica-confronto-incerto", "attico-firenze", DemoPendingVerificationKind.UncertainMatch, Scenario.IdentityVerificationQueue),
+        new("verifica-aiuto-operatore", "attico-firenze", DemoPendingVerificationKind.GuestAskedForHelp, Scenario.IdentityVerificationQueue),
+        new("verifica-consenso-negato", "attico-firenze", DemoPendingVerificationKind.ConsentRefused, Scenario.IdentityVerificationQueue),
     ];
 
     public static IReadOnlyList<DemoStatementTemplate> Statements { get; } =
@@ -2543,6 +2579,9 @@ public sealed record DemoCadastral(
 
 public sealed record DemoArrivalAccessTemplate(
     string PropertyKey, string BookingKey, TimeOnly EarlyCheckIn, GuestHostExtraStatus ExtraStatus, string Scenario);
+
+public sealed record DemoGuestExtraPaymentTemplate(
+    string PropertyKey, string BookingKey, string ExtraName, decimal Amount, GuestHostExtraStatus Status, int? PaymentDueInHours, string Scenario);
 
 public sealed record DemoStayOperationsTemplate(
     string PropertyKey, string BookingKey, TimeOnly EarlyCheckIn, TimeOnly LateCheckOut, GuestHostExtraStatus ExtraStatus,
@@ -3281,6 +3320,19 @@ public sealed record DemoIdentityRegisterTemplate(
     string Note,
     IReadOnlyList<string> Channels,
     string Scenario);
+
+public sealed record DemoPendingVerificationTemplate(
+    string BookingKey,
+    string PropertyKey,
+    DemoPendingVerificationKind Kind,
+    string Scenario);
+
+public enum DemoPendingVerificationKind
+{
+    UncertainMatch,
+    GuestAskedForHelp,
+    ConsentRefused,
+}
 
 /// <summary>An alloggiati report demo: demonstrates report states including SentReceiptPending with fake receipt.</summary>
 public sealed record DemoAlloggiatiTemplate(

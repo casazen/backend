@@ -3137,4 +3137,24 @@
   </data>
   <data name="GuestVerifiedAccess_Chat" xml:space="preserve"><value>Identità verificata. Ecco il codice di accesso per {0}: {1}. Non inoltrarlo a nessuno.</value></data>
   <data name="GuestNewPhotoRequest_Chat" xml:space="preserve"><value>Per completare il check-in di {0} ci serve una nuova foto. Apri questo link: {1}</value></data>
+  <data name="Guest_Extra_Greeting" xml:space="preserve"><value>Gentile {0},</value></data>
+  <data name="Guest_Extra_Amount" xml:space="preserve"><value>Totale: &lt;strong&gt;{0}&lt;/strong&gt;</value></data>
+  <data name="Guest_Extra_PayCta" xml:space="preserve"><value>Paga e conferma</value></data>
+  <data name="Guest_Extra_PaymentNote" xml:space="preserve"><value>Paghi in modo sicuro dal tuo spazio ospite. Il servizio è confermato solo dopo il pagamento.</value></data>
+  <data name="Guest_Extra_OtherExtrasCta" xml:space="preserve"><value>Scopri gli altri extra</value></data>
+  <data name="Guest_ExtraApproved_Subject" xml:space="preserve"><value>«{0}» è approvato: pagalo per confermarlo</value></data>
+  <data name="Guest_ExtraApproved_Heading" xml:space="preserve"><value>{0}: approvato</value></data>
+  <data name="Guest_ExtraApproved_Body" xml:space="preserve"><value>La tua richiesta di &lt;strong&gt;{0}&lt;/strong&gt; è stata approvata. Il posto è tenuto per te fino a &lt;strong&gt;{1}&lt;/strong&gt;: paga entro quella data per confermarlo. Se non paghi, la richiesta si annulla senza costi.</value></data>
+  <data name="Guest_ExtraReminder_Subject" xml:space="preserve"><value>Promemoria: paga «{0}» entro {1}</value></data>
+  <data name="Guest_ExtraReminder_Heading" xml:space="preserve"><value>Il tuo extra aspetta il pagamento</value></data>
+  <data name="Guest_ExtraReminder_Body" xml:space="preserve"><value>Per confermare &lt;strong&gt;{0}&lt;/strong&gt; manca solo il pagamento. La scadenza è &lt;strong&gt;{1}&lt;/strong&gt;: dopo, la richiesta si annulla senza costi.</value></data>
+  <data name="Guest_ExtraDeclined_Subject" xml:space="preserve"><value>«{0}» non è disponibile</value></data>
+  <data name="Guest_ExtraDeclined_Heading" xml:space="preserve"><value>Questa volta non è disponibile</value></data>
+  <data name="Guest_ExtraDeclined_Body" xml:space="preserve"><value>Ci dispiace, la tua richiesta di &lt;strong&gt;{0}&lt;/strong&gt; non può essere accettata. Non ti è stato addebitato nulla.</value></data>
+  <data name="Guest_ExtraLapsed_Subject" xml:space="preserve"><value>La richiesta di «{0}» è scaduta</value></data>
+  <data name="Guest_ExtraLapsed_Heading" xml:space="preserve"><value>La richiesta è scaduta</value></data>
+  <data name="Guest_ExtraLapsed_Body" xml:space="preserve"><value>Il pagamento di &lt;strong&gt;{0}&lt;/strong&gt; non è arrivato entro la scadenza, quindi la richiesta si è annullata. Non ti è stato addebitato nulla: se vuoi ancora il servizio, puoi richiederlo di nuovo.</value></data>
+  <data name="Guest_ExtraConfirmed_Subject" xml:space="preserve"><value>«{0}» è confermato</value></data>
+  <data name="Guest_ExtraConfirmed_Heading" xml:space="preserve"><value>Extra confermato</value></data>
+  <data name="Guest_ExtraConfirmed_Body" xml:space="preserve"><value>Abbiamo ricevuto il pagamento di &lt;strong&gt;{1}&lt;/strong&gt;: &lt;strong&gt;{0}&lt;/strong&gt; è confermato. Trovi tutti i dettagli nel tuo spazio ospite.</value></data>
 </root>

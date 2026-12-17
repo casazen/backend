@@ -46,7 +46,8 @@ public sealed class AssistantRulesService(
             AllowedTopics: AssistantRulesValidator.CleanTopics(rules.AllowedTopics),
             ForbiddenTopics: AssistantRulesValidator.CleanTopics(rules.ForbiddenTopics),
             ConfidenceThreshold: AssistantRulesValidator.CleanThreshold(rules.ConfidenceThreshold),
-            InstructionVersion: 0);
+            InstructionVersion: 0,
+            AutoSend: rules.AutoSend ?? false);
 
         var row = await FindRulesAsync(orgId, ct);
         var changed = !Same(row is null ? EffectiveAssistantRules.Defaults : EffectiveAssistantRules.Of(row), wanted);
@@ -65,6 +66,7 @@ public sealed class AssistantRulesService(
         row.AllowedTopics = [.. wanted.AllowedTopics];
         row.ForbiddenTopics = [.. wanted.ForbiddenTopics];
         row.ConfidenceThreshold = wanted.ConfidenceThreshold;
+        row.AutoSend = wanted.AutoSend;
         row.UpdatedAt = Now();
         row.UpdatedByUserId = userId;
         if (changed)
@@ -125,6 +127,7 @@ public sealed class AssistantRulesService(
             HoursTo = hoursTo,
             ConfidenceThreshold = AssistantRulesValidator.CleanOptionalThreshold(settings.ConfidenceThreshold),
             ForbiddenTopics = settings.ForbiddenTopics is null ? null : AssistantRulesValidator.CleanTopics(settings.ForbiddenTopics),
+            AutoSend = settings.AutoSend,
         };
 
         await AssistantStore.EnsurePropertyAsync(db, orgId, propertyId, ct);
@@ -158,6 +161,7 @@ public sealed class AssistantRulesService(
         row.HoursTo = wanted.HoursTo;
         row.ConfidenceThreshold = wanted.ConfidenceThreshold;
         row.ForbiddenTopics = wanted.ForbiddenTopics is null ? null : [.. wanted.ForbiddenTopics];
+        row.AutoSend = wanted.AutoSend;
         row.UpdatedAt = Now();
         row.UpdatedByUserId = userId;
         if (changed)
@@ -224,6 +228,7 @@ public sealed class AssistantRulesService(
         && before.HoursFrom == after.HoursFrom
         && before.HoursTo == after.HoursTo
         && before.ConfidenceThreshold == after.ConfidenceThreshold
+        && before.AutoSend == after.AutoSend
         && before.Languages.SequenceEqual(after.Languages)
         && before.AllowedTopics.SequenceEqual(after.AllowedTopics)
         && before.ForbiddenTopics.SequenceEqual(after.ForbiddenTopics);
@@ -235,6 +240,7 @@ public sealed class AssistantRulesService(
         && stored.HoursFrom == wanted.HoursFrom
         && stored.HoursTo == wanted.HoursTo
         && stored.ConfidenceThreshold == wanted.ConfidenceThreshold
+        && stored.AutoSend == wanted.AutoSend
         && (stored.ForbiddenTopics is null
             ? wanted.ForbiddenTopics is null
             : wanted.ForbiddenTopics is not null && stored.ForbiddenTopics.SequenceEqual(wanted.ForbiddenTopics));
@@ -246,7 +252,8 @@ public sealed class AssistantRulesService(
         || settings.HoursFrom is not null
         || settings.HoursTo is not null
         || settings.ConfidenceThreshold is not null
-        || settings.ForbiddenTopics is not null;
+        || settings.ForbiddenTopics is not null
+        || settings.AutoSend is not null;
 
     private static PropertyAssistantSettingsItem ItemOf(Guid propertyId, PropertyAssistantSettings? row) => row is null
         ? new PropertyAssistantSettingsItem(propertyId, null, null, null, null, null, null, null, null)
@@ -259,5 +266,6 @@ public sealed class AssistantRulesService(
             row.HoursTo,
             row.ConfidenceThreshold,
             row.ForbiddenTopics is null ? null : [.. row.ForbiddenTopics],
-            row.UpdatedAt);
+            row.UpdatedAt,
+            row.AutoSend);
 }

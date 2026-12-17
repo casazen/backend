@@ -84,6 +84,8 @@ public class ConfigurationFeatureFlagsTests
                 "MessageTranslationAi",
                 "OctorateDocumentImport",
                 "MessageAssistant",
+                "AssistantAutoSend",
+                "AssistantHouseGuideKnowledge",
                 "WhatsAppHub",
                 "OwnerInvoicing",
                 "AccountantPackage",
@@ -146,6 +148,8 @@ public class ConfigurationFeatureFlagsTests
                 "OnSiteRequestInlineLookup",
                 "SupplierDelegatedAccess",
                 "IdentityOperatorWorkbench",
+                "GuestPortalRedesign",
+                "GuestExtrasPayAfterApproval",
             },
             FeatureFlags.All);
     }

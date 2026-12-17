@@ -5,7 +5,9 @@ using Casazen.Core.Entities.Enums;
 using Casazen.Core.Enums;
 using Casazen.Core.Services;
 using Casazen.Core.SiteProfile;
+using Casazen.Core.Features;
 using Casazen.Infrastructure.Data;
+using Casazen.Infrastructure.GuestPortal;
 using Casazen.Infrastructure.Services;
 using Casazen.Tests.Unit.Authorization;
 using Casazen.Tests.Unit.Services;
@@ -38,8 +40,10 @@ internal static class AssistantTestKit
     public static AssistantRulesService Rules(AppDbContext db, TimeProvider? clock = null) =>
         new(db, NullLogger<AssistantRulesService>.Instance, clock ?? new FixedTimeProvider(Now));
 
-    public static AssistantKnowledgeService Knowledge(AppDbContext db, TimeProvider? clock = null) =>
-        new(db, Rules(db, clock), NullLogger<AssistantKnowledgeService>.Instance, clock ?? new FixedTimeProvider(Now));
+    public static GuestHouseGuideStorage Guides { get; } = new(Provider);
+
+    public static AssistantKnowledgeService Knowledge(AppDbContext db, TimeProvider? clock = null, IFeatureFlags? flags = null, IPropertyService? properties = null) =>
+        new(db, Rules(db, clock), NullLogger<AssistantKnowledgeService>.Instance, clock ?? new FixedTimeProvider(Now), Guides, flags, properties);
 
     public static AssistantSituationService Situations(AppDbContext db, TimeProvider? clock = null) =>
         new(db, Rules(db, clock), NullLogger<AssistantSituationService>.Instance, clock ?? new FixedTimeProvider(Now));
@@ -64,8 +68,9 @@ internal static class AssistantTestKit
         IReadOnlyList<string>? forbidden = null,
         IReadOnlyList<string>? allowed = null,
         TimeOnly? from = null,
-        TimeOnly? to = null) =>
-        new(enabled, tone, languages ?? ["it", "en", "de"], signature, from, to, allowed, forbidden, threshold);
+        TimeOnly? to = null,
+        bool? autoSend = null) =>
+        new(enabled, tone, languages ?? ["it", "en", "de"], signature, from, to, allowed, forbidden, threshold, autoSend);
 
     public static async Task<Property> AddPropertyAsync(AppDbContext db, Guid orgId, string name = "Trullo dei Sogni", Action<Property>? configure = null)
     {

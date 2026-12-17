@@ -337,6 +337,20 @@ public static class FeatureFlags
     /// </summary>
     public const string MessageAssistant = "MessageAssistant";
 
+    /// <summary>
+    /// Lets the assistant of the guests' messages send a draft by itself, <b>off by default</b>. Even on, a draft goes out only for an organization (or a property)
+    /// that turned its own auto-send switch on, when its confidence reaches the threshold of the rules and no rule of <c>ThresholdAutoSendGate</c> stops it; every
+    /// other draft waits for approval as before. Off, the gate refuses every draft and the frontend (key <c>assistantAutoSend</c>) does not draw the switch.
+    /// </summary>
+    public const string AssistantAutoSend = "AssistantAutoSend";
+
+    /// <summary>
+    /// Adds the house guide of a property («Guida della casa») to what the assistant knows, <b>off by default</b>: the facts of the guide go into the drafts next to
+    /// the listing, and where the two disagree the assistant says so and asks the host which is right (<c>KnowledgeConflicts</c>). The reserved sections of the
+    /// guide (access, Wi-Fi) are never read. The frontend reads the key <c>assistantHouseGuideKnowledge</c>.
+    /// </summary>
+    public const string AssistantHouseGuideKnowledge = "AssistantHouseGuideKnowledge";
+
     public const string WhatsAppHub = "WhatsAppHub";
 
     /// <summary>
@@ -526,6 +540,19 @@ public static class FeatureFlags
     public const string GuestPortalAutoReplies = "GuestPortalAutoReplies";
 
     /// <summary>
+    /// The redesigned guest portal: the overview carries the photos of the house, the check-in and services sections with their badges and the next step that asks the guest
+    /// to pay an approved extra or to check in. Off: the overview is exactly the one before. The frontend reads the key <c>guestPortalRedesign</c>.
+    /// </summary>
+    public const string GuestPortalRedesign = "GuestPortalRedesign";
+
+    /// <summary>
+    /// A host extra that needs approval is requested without touching the guest's card: the host approves, the guest is e-mailed and pays from the portal before a deadline,
+    /// with reminders, and the extra is confirmed only once paid; an unpaid one lapses at the deadline. Off: the guest authorizes a hold on the card when asking, as before.
+    /// Orders already approved keep their deadline and their reminders whatever the flag.
+    /// </summary>
+    public const string GuestExtrasPayAfterApproval = "GuestExtrasPayAfterApproval";
+
+    /// <summary>
     /// A supplier's work zone can also be whole regions (every comune of Toscana) or a radius from a comune ("entro 20 km da Milano"),
     /// besides the comuni it picks one by one. Off: the profile does not take them (422 <c>coverage_areas_disabled</c>), the matching of
     /// every flow ignores the ones already stored and works by comune as before, so turning it off gives back exactly the old answers.
@@ -662,6 +689,8 @@ public static class FeatureFlags
         MessageTranslationAi,
         OctorateDocumentImport,
         MessageAssistant,
+        AssistantAutoSend,
+        AssistantHouseGuideKnowledge,
         WhatsAppHub,
         OwnerInvoicing,
         AccountantPackage,
@@ -721,5 +750,7 @@ public static class FeatureFlags
         OnSiteRequestInlineLookup,
         SupplierDelegatedAccess,
         IdentityOperatorWorkbench,
+        GuestPortalRedesign,
+        GuestExtrasPayAfterApproval,
     ];
 }

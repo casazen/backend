@@ -26,7 +26,7 @@ public static class MessageAssistantServiceCollectionExtensions
 
         services.AddOptions<AssistantOptions>().BindConfiguration(AssistantOptions.SectionName);
         services.AddScoped<IAssistantDraftService, AssistantDraftService>();
-        services.AddScoped<IAutoSendGate, NeverAutoSendGate>();
+        services.AddScoped<IAutoSendGate, ThresholdAutoSendGate>();
         services.AddScoped<IThreadReplyObserver, AssistantEscalationCloser>();
         services.AddScoped<IEventHandler<DomainEvent>, AssistantMessageHandler>();
         services.AddScoped<AssistantDraftJob>();

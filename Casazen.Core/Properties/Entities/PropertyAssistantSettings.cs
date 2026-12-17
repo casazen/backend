@@ -43,6 +43,9 @@ public class PropertyAssistantSettings : ITenantOwned
 
     public List<string>? ForbiddenTopics { get; set; }
 
+    /// <summary>Whether the assistant sends by itself for this property; <c>null</c> = as the organization. Unlike <see cref="Enabled"/> it can turn the sending on as well as off.</summary>
+    public bool? AutoSend { get; set; }
+
     public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
 
     [MaxLength(OrgAssistantRules.UpdatedByUserIdMaxLength)]
