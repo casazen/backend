@@ -40,6 +40,8 @@ public static class TestDataOrigins
     public const string Compliance = "compliance";
 
     public const string Showcase = "showcase";
+
+    public const string Verification = "verification";
 }
 
 public static class TestDataEntities

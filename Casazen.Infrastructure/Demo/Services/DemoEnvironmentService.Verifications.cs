@@ -4,6 +4,7 @@ using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Identity;
 using Casazen.Core.Services;
+using Casazen.Core.Utilities;
 using Casazen.Infrastructure.Demo.Services;
 using Casazen.Infrastructure.Identity;
 using Microsoft.EntityFrameworkCore;
@@ -29,6 +30,53 @@ public partial class DemoEnvironmentService
             return;
         }
 
+        await SeedVerificationAsync(booking, template.Kind, seed, TestDataOrigins.Showcase, template.BookingKey, cancellationToken);
+    }
+
+    public async Task<DemoVerificationResult> AddVerificationToReviewAsync(Guid orgId, CancellationToken cancellationToken = default)
+    {
+        await EnsureEnabledAsync(cancellationToken);
+        await RequireOrgAsync(orgId, cancellationToken);
+        if (evidenceStore is not { WorkbenchOn: true })
+            return new DemoVerificationResult(DemoVerificationStatuses.PhotosOff, null, null, null);
+
+        var booking = await NextStayToVerifyAsync(orgId, cancellationToken);
+        if (booking is null)
+            return new DemoVerificationResult(DemoVerificationStatuses.NoStay, null, null, null);
+
+        await SeedVerificationAsync(
+            booking, DemoPendingVerificationKind.UncertainMatch, booking.Id.ToByteArray()[0], TestDataOrigins.Verification, booking.Id.ToString("N")[..8], cancellationToken);
+        logger.LogInformation("Test verification to review added to booking {BookingId} of org {OrgId}", booking.Id, orgId);
+        return new DemoVerificationResult(DemoVerificationStatuses.Created, booking.Id, booking.Property.Name, booking.CheckInDate);
+    }
+
+    // Only an invented guest (@example.com): approving sends the access code by e-mail. Only a house outside Switzerland, which may keep the
+    // photos of a review; and only a stay with no check-in yet, so nothing of a real check-in is touched.
+    private async Task<Booking?> NextStayToVerifyAsync(Guid orgId, CancellationToken cancellationToken)
+    {
+        var today = clock.TodayInRome();
+        var candidates = await db.Bookings.IgnoreQueryFilters([Tenant]).AsNoTracking()
+            .Include(b => b.Property)
+            .Include(b => b.Guest)
+            .Where(b => b.OrgId == orgId
+                        && (b.Status == BookingStatus.Confirmed || b.Status == BookingStatus.CheckedIn)
+                        && b.NoShowAt == null
+                        && b.CheckOutDate >= today
+                        && b.Property.DeletedAt == null
+                        && b.Guest.Email != null && b.Guest.Email.ToLower().EndsWith("@example.com")
+                        && b.Guest.DataAnonymizedDate == null
+                        && !db.GuestCheckInSessions.IgnoreQueryFilters().Any(s => s.BookingId == b.Id)
+                        && !db.BiometricVerificationLogs.IgnoreQueryFilters().Any(l => l.BookingId == b.Id))
+            .OrderBy(b => b.CheckInDate)
+            .Take(50)
+            .ToListAsync(cancellationToken);
+        return candidates.FirstOrDefault(b => !SwissPlace.IsSwissCountry(b.Property.Country));
+    }
+
+    private async Task SeedVerificationAsync(
+        Booking booking, DemoPendingVerificationKind kind, int seed, string origin, string templateKey, CancellationToken cancellationToken)
+    {
+        var orgId = booking.OrgId;
         var now = UtcNow();
         var handedOver = now.AddHours(-2);
         var session = new GuestCheckInSession
@@ -46,7 +94,7 @@ public partial class DemoEnvironmentService
             IdentityClosedAt = handedOver,
         };
         IReadOnlyList<EvidencePictureInput> pictures;
-        switch (template.Kind)
+        switch (kind)
         {
             case DemoPendingVerificationKind.UncertainMatch:
                 session.IdentityChoice = IdentityChoices.Automatic;
@@ -75,9 +123,9 @@ public partial class DemoEnvironmentService
 
         db.GuestCheckInSessions.Add(session);
         await db.SaveChangesAsync(cancellationToken);
-        await MarkAsync(orgId, TestDataEntities.GuestCheckInSession, session.Id, TestDataOrigins.Showcase, template.BookingKey, cancellationToken);
+        await MarkAsync(orgId, TestDataEntities.GuestCheckInSession, session.Id, origin, templateKey, cancellationToken);
 
-        if (template.Kind == DemoPendingVerificationKind.UncertainMatch)
+        if (kind == DemoPendingVerificationKind.UncertainMatch)
         {
             var log = new BiometricVerificationLog
             {
@@ -99,7 +147,7 @@ public partial class DemoEnvironmentService
             };
             db.BiometricVerificationLogs.Add(log);
             await db.SaveChangesAsync(cancellationToken);
-            await MarkAsync(orgId, TestDataEntities.BiometricVerificationLog, log.Id, TestDataOrigins.Showcase, template.BookingKey, cancellationToken);
+            await MarkAsync(orgId, TestDataEntities.BiometricVerificationLog, log.Id, origin, templateKey, cancellationToken);
         }
 
         // The store writes the pictures only while the operator workbench is on, as for a real check-in: with it off the demo shows no photo either.

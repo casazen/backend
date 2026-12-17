@@ -163,6 +163,18 @@ public sealed class WhatsAppEvidenceCandidateDto
     };
 }
 
+public sealed class VerificationGuestMessageRequest
+{
+    [Required]
+    [MaxLength(IdentityOperatorWorkbench.MessageMaxLength)]
+    public string Text { get; set; } = string.Empty;
+}
+
+public sealed class VerificationGuestMessageDto
+{
+    public IReadOnlyList<string> Channels { get; set; } = [];
+}
+
 public sealed class NewPhotoRequestedDto
 {
     public string? Link { get; set; }

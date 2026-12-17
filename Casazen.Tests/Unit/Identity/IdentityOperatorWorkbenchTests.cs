@@ -65,7 +65,7 @@ public sealed class IdentityOperatorWorkbenchTests
         await using var world = World.Create(guestEmail: "");
 
         var result = await world.Workbench().DecideAsync(
-            world.Scope, world.BookingId, new WorkbenchDecision(true, IdentityVerificationMethods.VideoCall, "Videochiamata, documento mostrato", SeenDocument), Operator, Ct);
+            world.Scope, world.BookingId, new WorkbenchDecision(true, IdentityVerificationMethods.Chat, "Foto del documento arrivata nella chat CasaZen", SeenDocument), Operator, Ct);
         var reveal = await world.Workbench().RevealAccessCodeAsync(world.Scope, world.BookingId, Operator, Ct);
 
         Assert.Equal(AccessCodeDeliveryStatuses.NoChannel, result.AccessCode!.Status);
@@ -82,6 +82,7 @@ public sealed class IdentityOperatorWorkbenchTests
     [InlineData("in_person", "Visto all'arrivo", false, WorkbenchErrors.DocumentRequired)]
     [InlineData("automatic", "Visto all'arrivo", true, WorkbenchErrors.MethodInvalid)]
     [InlineData("telepathy", "Visto all'arrivo", true, WorkbenchErrors.MethodInvalid)]
+    [InlineData("video_call", "Visto all'arrivo", true, WorkbenchErrors.MethodInvalid)]
     public async Task DecideAsync_AnIncompleteApproval_IsRefused_AndNothingIsRecorded(string method, string note, bool withDocument, string error)
     {
         await using var world = World.Create();
@@ -92,6 +93,93 @@ public sealed class IdentityOperatorWorkbenchTests
         Assert.Equal(error, result.Error);
         Assert.Empty(await world.Db.BiometricVerificationLogs.ToListAsync());
         Assert.Empty(await world.Db.IdentityVerificationRegisterEntries.ToListAsync());
+    }
+
+    [Fact]
+    public void Manual_OffersTheCasaZenChat_AndNoLongerAVideoCall()
+    {
+        Assert.Contains(IdentityVerificationMethods.Chat, IdentityVerificationMethods.Manual);
+        Assert.DoesNotContain(IdentityVerificationMethods.VideoCall, IdentityVerificationMethods.Manual);
+    }
+
+    [Fact]
+    public async Task MessageGuestAsync_TheGuestHasAChat_SendsTheTextAsTheOperator_AndTheRegisterKeepsTheChannelNotTheText()
+    {
+        await using var world = World.Create();
+        var thread = MessageThreadKey.ForDirect(world.BookingId);
+        world.Messages.Setup(m => m.ChooseChannelAsync(It.IsAny<HostScope>(), world.BookingId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new MessageContactOptions(MessageContactChannel.Direct, thread, null, true, false));
+        world.Messages.Setup(m => m.ReplyAsync(It.IsAny<HostScope>(), thread, It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<MessageOrigin>(), null, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new MessageReplyResult(MessageContactChannel.Direct, thread, null, OtaMessageDeliveryState.Sent, false, null));
+
+        var result = await world.Workbench().MessageGuestAsync(world.Scope, world.BookingId, "  Ciao Mario, mandaci una foto del documento qui in chat.  ", Operator, Ct);
+
+        Assert.Null(result.Error);
+        Assert.Equal([GuestChatDelivery.Chat], result.Channels);
+        world.Messages.Verify(m => m.ReplyAsync(
+            It.IsAny<HostScope>(), thread, "Ciao Mario, mandaci una foto del documento qui in chat.", It.IsAny<string?>(), Operator, MessageOrigin.Person, null, It.IsAny<CancellationToken>()), Times.Once);
+        var entry = Assert.Single((await world.Register().ListAsync(world.Scope, Query(), Ct)).Items);
+        Assert.Equal(IdentityRegisterActions.GuestMessaged, entry.Action);
+        Assert.Equal([GuestChatDelivery.Chat], entry.Payload!.Channels);
+        Assert.Null(entry.Payload.Note);
+    }
+
+    [Fact]
+    public async Task MessageGuestAsync_NoChatAndNoWhatsApp_AnswersWithNoChannel_AndRecordsNothing()
+    {
+        await using var world = World.Create();
+
+        var result = await world.Workbench().MessageGuestAsync(world.Scope, world.BookingId, "Ciao Mario", Operator, Ct);
+
+        Assert.Null(result.Error);
+        Assert.Empty(result.Channels);
+        Assert.Empty(await world.Db.IdentityVerificationRegisterEntries.ToListAsync());
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("   ")]
+    [InlineData(null)]
+    public async Task MessageGuestAsync_NoText_IsRefused_AndNothingLeaves(string? text)
+    {
+        await using var world = World.Create();
+
+        var result = await world.Workbench().MessageGuestAsync(world.Scope, world.BookingId, text, Operator, Ct);
+
+        Assert.Equal(WorkbenchErrors.MessageInvalid, result.Error);
+        world.Messages.VerifyNoOtherCalls();
+    }
+
+    [Fact]
+    public async Task MessageGuestAsync_ATextLongerThanTheLimit_IsRefused()
+    {
+        await using var world = World.Create();
+
+        var result = await world.Workbench().MessageGuestAsync(world.Scope, world.BookingId, new string('a', IdentityOperatorWorkbench.MessageMaxLength + 1), Operator, Ct);
+
+        Assert.Equal(WorkbenchErrors.MessageInvalid, result.Error);
+    }
+
+    [Fact]
+    public async Task MessageGuestAsync_ABookingOfAnotherOrganization_IsNotFound_AndNothingLeaves()
+    {
+        await using var world = World.Create();
+
+        var result = await world.Workbench().MessageGuestAsync(new HostScope(Guid.NewGuid()), world.BookingId, "Ciao Mario", Operator, Ct);
+
+        Assert.Equal(WorkbenchErrors.NotFound, result.Error);
+        world.Messages.VerifyNoOtherCalls();
+    }
+
+    [Fact]
+    public async Task MessageGuestAsync_ACancelledStay_IsRefused()
+    {
+        await using var world = World.Create(status: BookingStatus.Cancelled);
+
+        var result = await world.Workbench().MessageGuestAsync(world.Scope, world.BookingId, "Ciao Mario", Operator, Ct);
+
+        Assert.Equal(WorkbenchErrors.StayNotActive, result.Error);
+        world.Messages.VerifyNoOtherCalls();
     }
 
     [Fact]
@@ -280,6 +368,8 @@ public sealed class IdentityOperatorWorkbenchTests
 
         public Mock<IAccessCodeService> Codes { get; } = new();
 
+        public Mock<IMessageReplyService> Messages { get; } = new();
+
         private IDataProtectionProvider DataProtection { get; } = new EphemeralDataProtectionProvider();
 
         public static World Create(string guestEmail = "mario@example.com", BookingStatus status = BookingStatus.Confirmed)
@@ -334,12 +424,12 @@ public sealed class IdentityOperatorWorkbenchTests
             var languages = new Mock<IGuestEmailLanguageProvider>();
             languages.Setup(l => l.ForBookingAsync(It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<System.Globalization.CultureInfo>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
                 .ReturnsAsync((Guid _, Guid _, System.Globalization.CultureInfo todays, string? _, CancellationToken _) => todays);
-            var chats = new GuestChatDelivery(Db, Mock.Of<IMessageReplyService>(), Flags, NullLogger<GuestChatDelivery>.Instance);
+            var chats = new GuestChatDelivery(Db, Messages.Object, Flags, NullLogger<GuestChatDelivery>.Instance);
             var delivery = new VerifiedAccessCodeDelivery(
                 Db, Codes.Object, emails.Object, languages.Object, chats, Register(), Clock, NullLogger<VerifiedAccessCodeDelivery>.Instance);
             return new IdentityOperatorWorkbench(
                 Db, Store(), Register(), delivery, Mock.Of<IVerificationOperatorAlerts>(), Mock.Of<IDomainEventRecorder>(), Clock,
-                NullLogger<IdentityOperatorWorkbench>.Instance);
+                NullLogger<IdentityOperatorWorkbench>.Instance, chats: chats);
         }
 
         public ValueTask DisposeAsync() => Db.DisposeAsync();

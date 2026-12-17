@@ -16,6 +16,10 @@ public interface IDemoEnvironmentService
     /// </summary>
     Task<DemoComplianceResult> ApplyTestComplianceAsync(Guid orgId, CancellationToken cancellationToken = default);
 
+    // A test verification on a stay of any organization: the guest sent document and selfie in the online check-in and the automatic check was
+    // not enough, so a person has to validate the photos. It takes the next stay of a test guest (@example.com) in a house that may keep photos.
+    Task<DemoVerificationResult> AddVerificationToReviewAsync(Guid orgId, CancellationToken cancellationToken = default);
+
     Task<DemoResetResult> ResetAsync(
         Guid orgId,
         string? confirmation,
@@ -37,3 +41,14 @@ public sealed record DemoOrgListItem(Guid Id, string Name, string Slug);
 public sealed record DemoComplianceResult(int PropertiesSeen, int Published, int AlreadyComplete, int Filled);
 
 public sealed record DemoResetResult(int Removed, int Created, int UnpublishedRemoved);
+
+public sealed record DemoVerificationResult(string Status, Guid? BookingId, string? PropertyName, DateTime? CheckInDate);
+
+public static class DemoVerificationStatuses
+{
+    public const string Created = "created";
+
+    public const string NoStay = "no_stay";
+
+    public const string PhotosOff = "photos_off";
+}
