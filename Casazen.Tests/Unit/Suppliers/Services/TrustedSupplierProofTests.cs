@@ -20,7 +20,7 @@ public class TrustedSupplierProofTests
         var otherHost = new TrustedSupplier { OrgId = Guid.NewGuid(), SupplierOrgId = supplier, CreatedAt = first.CreatedAt };
         db.TrustedSuppliers.AddRange(first, duplicate, otherHost);
         await db.SaveChangesAsync();
-        var service = new TrustedSupplierService(db, null!, new ActivityLog(db),
+        var service = new TrustedSupplierService(db, null!, new ActivityLog(db), new TestFeatureFlags(),
             Microsoft.Extensions.Logging.Abstractions.NullLogger<TrustedSupplierService>.Instance);
 
         await service.RemoveTrustedSupplierAsync(host, duplicate.Id, "user");
@@ -43,7 +43,7 @@ public class TrustedSupplierProofTests
         var foreign = new TrustedSupplier { OrgId = otherHost, SupplierOrgId = supplier };
         db.TrustedSuppliers.AddRange(first, duplicate, foreign);
         await db.SaveChangesAsync();
-        var service = new TrustedSupplierService(db, null!, new ActivityLog(db),
+        var service = new TrustedSupplierService(db, null!, new ActivityLog(db), new TestFeatureFlags(),
             Microsoft.Extensions.Logging.Abstractions.NullLogger<TrustedSupplierService>.Instance);
 
         Assert.All(await service.GetTrustedSuppliersAsync(host), relation => Assert.True(relation.AutoAcceptEnabled));
@@ -111,8 +111,8 @@ public class TrustedSupplierProofTests
         var activityLogA = new ActivityLog(dbA);
         var activityLogB = new ActivityLog(dbB);
 
-        var serviceA = new TrustedSupplierService(dbA, null!, activityLogA, null!);
-        var serviceB = new TrustedSupplierService(dbB, null!, activityLogB, null!);
+        var serviceA = new TrustedSupplierService(dbA, null!, activityLogA, new TestFeatureFlags(), null!);
+        var serviceB = new TrustedSupplierService(dbB, null!, activityLogB, new TestFeatureFlags(), null!);
 
         var trustedSupplierA = new TrustedSupplier
         {

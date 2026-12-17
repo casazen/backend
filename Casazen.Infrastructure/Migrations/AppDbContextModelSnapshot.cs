@@ -19059,6 +19059,9 @@ namespace Casazen.Infrastructure.Migrations
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<bool>("DelegatedAccessRequested")
+                        .HasColumnType("boolean");
+
                     b.Property<string>("Email")
                         .IsRequired()
                         .HasMaxLength(255)
@@ -21088,6 +21091,12 @@ namespace Casazen.Infrastructure.Migrations
 
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime?>("DelegatedAccessChangedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("DelegatedAccessEnabled")
+                        .HasColumnType("boolean");
 
                     b.Property<bool?>("HostOrigin")
                         .HasColumnType("boolean");

@@ -267,6 +267,12 @@ public partial class SupplierService(
                 previous.RemovedAt = null;
                 previous.AssignedPropertyIds = invite.AssignedPropertyIds?.Distinct().ToList() ?? [];
                 previous.VisibleInMarketplace = false;
+                previous.DelegatedAccessEnabled = false;
+            }
+            if (invite.DelegatedAccessRequested && !previous.DelegatedAccessEnabled)
+            {
+                previous.DelegatedAccessEnabled = true;
+                previous.DelegatedAccessChangedAt = DateTime.UtcNow;
             }
             return;
         }
@@ -282,6 +288,8 @@ public partial class SupplierService(
             HostOrigin = hostOrigin,
             AssignedPropertyIds = invite.AssignedPropertyIds?.Distinct().ToList() ?? [],
             Priority = (lastPriority ?? -1) + 1,
+            DelegatedAccessEnabled = invite.DelegatedAccessRequested,
+            DelegatedAccessChangedAt = invite.DelegatedAccessRequested ? DateTime.UtcNow : null,
             CreatedAt = DateTime.UtcNow,
         });
     }

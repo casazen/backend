@@ -12,7 +12,9 @@ public static class AuthorizationPoliciesServiceCollectionExtensions
         var builder = services.AddAuthorizationBuilder()
             .AddPolicy(CasazenPolicies.Authenticated, policy => policy.RequireAuthenticatedUser())
             .AddPolicy(CasazenPolicies.AdminOnly, policy => policy.RequireRole("Admin"))
-            .AddPolicy(CasazenPolicies.Supplier, policy => policy.RequireRole("Supplier"))
+            .AddPolicy(CasazenPolicies.Supplier, policy => policy
+                .RequireAuthenticatedUser()
+                .AddRequirements(new SupplierAccessRequirement()))
             .AddPolicy(CasazenPolicies.OrgBillingAdmin, policy =>
                 policy.Requirements.Add(new OrgBillingAdminRequirement()))
             .AddPolicy(CasazenPolicies.GuestSession, policy => policy

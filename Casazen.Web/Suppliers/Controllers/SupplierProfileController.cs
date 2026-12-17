@@ -4,6 +4,7 @@ using Casazen.Web.Authorization;
 using Casazen.Core.Exceptions;
 using Casazen.Core.Services;
 using Casazen.Core.Suppliers;
+using Casazen.Core.Suppliers.Contracts;
 using Casazen.Core.Utilities;
 using Casazen.Infrastructure.Services;
 using Casazen.Web.BackgroundJobs;
@@ -11,6 +12,7 @@ using Casazen.Web.DTOs;
 using Casazen.Web.DTOs.Supplier;
 using Casazen.Web.Infrastructure;
 using Casazen.Web.Resources;
+using Casazen.Web.Suppliers.Support;
 using Hangfire;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -271,6 +273,7 @@ public class SupplierProfileController(
     /// host contact only for the requests the supplier took (decision D9); never the guest.
     /// </summary>
     [HttpGet("inbox")]
+    [SupplierDelegable]
     [ProducesResponseType(typeof(SupplierInboxResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
@@ -288,6 +291,7 @@ public class SupplierProfileController(
         [FromQuery] Guid? clientId = null,
         [FromQuery] string? source = null,
         [FromQuery] string? q = null,
+        [FromServices] ISupplierDelegationContext? delegation = null,
         CancellationToken cancellationToken = default)
     {
         IReadOnlyCollection<ServiceRequestStatus> statuses;
@@ -343,6 +347,10 @@ public class SupplierProfileController(
         page = Math.Max(1, page);
         pageSize = Math.Clamp(pageSize, 1, 100);
 
+        // An agency admin working for the supplier reads the agency's own requests only: the other customers stay the supplier's.
+        if (delegation?.Grant is { } grant)
+            clientId = grant.AgencyOrgId;
+
         var (items, total) = await reader.ListAsync(
             orgId.Value,
             new SupplierInboxQuery(
@@ -373,16 +381,22 @@ public class SupplierProfileController(
     }
 
     [HttpGet("inbox/{id:guid}")]
+    [SupplierDelegable]
     [ProducesResponseType(typeof(SupplierServiceRequestDetailDto), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
     public async Task<ActionResult<SupplierServiceRequestDetailDto>> GetInboxItem(
         Guid id,
         [FromServices] ISupplierServiceRequestReader reader,
+        [FromServices] ISupplierDelegationService delegationService,
+        [FromServices] ISupplierDelegationContext delegation,
         CancellationToken cancellationToken)
     {
         var orgId = await supplierOrgContextResolver.GetOrProvisionSupplierOrgIdAsync(cancellationToken);
         if (orgId is null)
             return this.ApiProblem(StatusCodes.Status404NotFound, ProblemCodes.NotFound, "SupplierProfileNotFound");
+
+        if (delegation.Grant is { } grant && !(await delegationService.AgencyRequestIdsAsync(grant, [id], cancellationToken)).Contains(id))
+            return ServiceRequestsController.ServiceRequestNotFound(this);
 
         var request = await reader.GetAsync(id, orgId.Value, cancellationToken);
         if (request is null)
@@ -415,6 +429,7 @@ public class SupplierProfileController(
         value is { Length: > 0 } && value.Length > maxLength ? value[..maxLength] : value;
 
     [HttpGet("availability")]
+    [SupplierDelegable]
     [ProducesResponseType(typeof(SupplierAvailabilityResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
@@ -449,6 +464,7 @@ public class SupplierProfileController(
     }
 
     [HttpPut("availability")]
+    [SupplierDelegable]
     [ProducesResponseType(typeof(UpdateAvailabilityResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<ActionResult<UpdateAvailabilityResponse>> UpdateAvailability(
