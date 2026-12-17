@@ -2,6 +2,7 @@ using Casazen.Core.Authorization;
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Features;
+using Casazen.Core.ServiceRequests;
 using Casazen.Core.Services;
 using Casazen.Core.Suppliers;
 using Casazen.Core.Validation;
@@ -442,7 +443,8 @@ public class ServiceRequestsController(
     public async Task<ActionResult<ServiceRequestDto>> UploadPhotos(
         Guid id,
         [FromForm] List<IFormFile> photos,
-        CancellationToken cancellationToken)
+        [FromQuery] WorkPhotoPhase phase = WorkPhotoPhase.After,
+        CancellationToken cancellationToken = default)
     {
         var supplierOrgId = await supplierOrgContextResolver.GetLinkedSupplierOrgIdAsync(cancellationToken);
         if (supplierOrgId is null) return NotFound();
@@ -450,7 +452,35 @@ public class ServiceRequestsController(
         if (photos is not { Count: > 0 })
             return this.ApiProblem(StatusCodes.Status400BadRequest, ProblemCodes.ValidationError, "ServiceRequestPhotosRequired");
 
-        var updated = await serviceRequestService.AddWorkPhotosAsync(id, supplierOrgId.Value, photos, cancellationToken);
+        if (!Enum.IsDefined(phase))
+            return this.ApiProblem(StatusCodes.Status400BadRequest, ProblemCodes.ValidationError, "ServiceRequestPhotoPhaseInvalid");
+
+        var updated = await serviceRequestService.AddWorkPhotosAsync(id, supplierOrgId.Value, photos, phase, cancellationToken);
+        return Ok(MapDtoForSupplier(updated));
+    }
+
+    /// <summary>
+    /// The supplier ticks (<c>done: true</c>) or unticks an item of the job's to-do list while the job is taken or under way. Not behind
+    /// <c>Features:ServiceWorkProof</c>: a list a job already has is followed to the end. 422 <c>service_request_checklist_item_unknown</c>
+    /// for an id the job does not have, <c>service_request_invalid_transition</c> outside taken and under way; 409 when the job changed meanwhile.
+    /// </summary>
+    [HttpPost("{id:guid}/checklist")]
+    [Authorize(Policy = CasazenPolicies.Supplier)]
+    [ProducesResponseType(typeof(ServiceRequestDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status422UnprocessableEntity)]
+    public async Task<ActionResult<ServiceRequestDto>> MarkChecklistItem(
+        Guid id,
+        [FromBody] MarkChecklistItemRequest request,
+        CancellationToken cancellationToken)
+    {
+        var supplierOrgId = await supplierOrgContextResolver.GetLinkedSupplierOrgIdAsync(cancellationToken);
+        if (supplierOrgId is null) return NotFound();
+
+        var updated = await serviceRequestService.MarkChecklistItemAsync(id, supplierOrgId.Value, request.ItemId, request.Done, cancellationToken);
         return Ok(MapDtoForSupplier(updated));
     }
 
@@ -959,6 +989,7 @@ public class ServiceRequestsController(
         var photosPath = forSupplier || r.RentalContext == ServiceRequestRentalContext.ShortRent
             ? ServiceRequestDtoParts.ShortRentBasePath
             : ServiceRequestDtoParts.LongRentBasePath;
+        var checklist = ServiceRequestJson.ReadChecklist(r.ChecklistJson);
 
         return new ServiceRequestDto
         {
@@ -1022,6 +1053,8 @@ public class ServiceRequestsController(
             CancellationReason = r.CancellationReason,
             CompletionNotes = r.CompletionNotes,
             WorkPhotos = ServiceRequestDtoParts.ToPhotoDtos(r.Id, ServiceRequestJson.ReadPhotos(r.WorkPhotosJson), photosPath),
+            Checklist = ServiceRequestDtoParts.ToChecklistDtos(checklist),
+            RequiredAfterPhotos = ServiceRequestCompletion.RequiredAfterPhotos(r.Category, checklist.Count > 0),
             Proposal = ServiceRequestDtoParts.ToProposalDto(r.ProposedStartUtc, r.ProposedEndUtc, r.ProposedAt, r.ProposalMessage),
             Quote = ServiceRequestDtoParts.ToQuoteDto(ServiceRequestQuoteRules.PendingOf(r)),
             LastRemindedAt = r.LastRemindedAt,

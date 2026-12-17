@@ -628,6 +628,14 @@ public static class FeatureFlags
     public const string PaymentRecovery = "PaymentRecovery";
     public const string StaffConsole = nameof(StaffConsole);
 
+    /// <summary>
+    /// The proof of a supplier's work, <b>off by default</b>. On, a request taken or started from then on gets the to-do list of its category
+    /// (<c>ServiceRequest.ChecklistJson</c>); to be completed it needs every item ticked or the reason of the open ones in the report and, for work
+    /// with a visible result, two photos of the end state taken after the start. Before photos are optional. A request keeps the list it got:
+    /// turning the flag off does not relax the jobs already under way. The frontend reads the key <c>serviceWorkProof</c>.
+    /// </summary>
+    public const string ServiceWorkProof = nameof(ServiceWorkProof);
+
     public static IReadOnlyList<string> All { get; } =
     [
         OtaPartnerApi,
@@ -707,6 +715,7 @@ public static class FeatureFlags
         CheckInSoftOptIn,
         PaymentRecovery,
         StaffConsole,
+        ServiceWorkProof,
         BookingTimelineOperations,
         BookingFlowAgreedTimes,
         OnSiteRequestInlineLookup,

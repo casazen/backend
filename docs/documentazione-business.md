@@ -1,6 +1,6 @@
 # CasaZen · Documentazione di business
 
-**Versione 1.6 · Modello operativo, ruoli e flussi**
+**Versione 1.7 · Modello operativo, ruoli e flussi**
 
 Verificato il 2026-12-15 su backend `develop@d1e29459c`, frontend `develop@81ace249` e sulle modifiche agli abbonamenti in corso di integrazione. La disponibilità dei servizi dipende dalla configurazione dell’ambiente.
 
@@ -80,6 +80,10 @@ Per una contestazione, raccogliere ordine o prenotazione, politica applicabile, 
 Il fornitore entra con contatto diretto sul territorio, passaparola oppure invito da parte di host e agenzie che già ci lavorano. Si raccoglie una scheda con identità professionale, aree coperte, categorie e disponibilità. Il programma **Certificato CasaZen** prevede una verifica documentata definita dalla piattaforma per la specifica categoria. Un invito o lo stato di fornitore fidato di un workspace non comportano il rilascio del badge. Modalità, criteri pubblici e formulazione del badge vanno validati prima del lancio.
 
 Il gestore crea una richiesta per immobile con finestra e ambito. Il fornitore accetta o propone una variazione di importo o orario. L’operatore autorizza l’offerta, il fornitore esegue e documenta l’intervento, il committente controlla l’esito e viene riconciliato l’eventuale pagamento. Rifiuto, annullamento, ritardo e contestazione richiedono presa in carico e, quando possibile, riassegnazione. Se l’ordine è idoneo e pagato tramite il circuito CasaZen, l’eventuale commissione CasaZen è esposta prima della conferma e riconciliata separatamente dal compenso del fornitore, dai costi Stripe e dagli storni.
+
+**Prova del lavoro.** Con il flag `ServiceWorkProof` attivo, quando il fornitore prende in carico o avvia l’intervento CasaZen fissa la lista di controllo della categoria: pulizie, manutenzione e impianti, giardino, lavanderia e biancheria. Il fornitore spunta le voci dal telefono e scatta le foto prima e dopo. Per chiudere servono tutte le voci spuntate oppure il motivo di quelle rimaste aperte. Per i lavori con un risultato visibile servono anche almeno due foto del lavoro finito, scattate dopo l’inizio: il resoconto scritto non le sostituisce. Il committente vede nella scheda dell’intervento le voci con l’orario e le foto divise tra prima e dopo. Gli interventi già avviati mantengono la regola con cui sono partiti.
+
+**Contestazione e rimborso.** Con un fornitore del marketplace pagato tramite CasaZen il pagamento resta trattenuto per la finestra di garanzia, 24 ore dalla prestazione nella configurazione predefinita. In questo periodo il committente conferma che è tutto a posto oppure segnala un problema. La segnalazione sospende il pagamento fino alla decisione della piattaforma, che valuta anche lista e foto e può disporre un rimborso. Con un fornitore invitato dal gestore e pagato fuori da CasaZen la prova del lavoro resta visibile, ma contestazione e rimborso si concordano direttamente con il fornitore.
 
 L’obiettivo commerciale è **almeno 50 fornitori certificati attivi e distinti** nell’orizzonte del piano. Si monitora per zona e categoria la copertura effettiva, insieme a richieste accettate, tempi di risposta, completamenti e reclami. [Business plan](business-plan.md) · [Gestione fornitori fidati](../Casazen.Web/Suppliers/Controllers/TrustedSuppliersController.cs) · [Richieste di intervento](../Casazen.Web/ServiceRequests/Controllers/ServiceRequestsController.cs)
 

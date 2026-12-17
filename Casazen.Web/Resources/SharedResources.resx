@@ -2179,6 +2179,15 @@
   <data name="ServiceRequestOutsideStay" xml:space="preserve">
     <value>L’intervento deve rientrare tra le date di arrivo e partenza di un soggiorno valido. Scegli un’altra data o crea la richiesta senza collegare un soggiorno.</value>
   </data>
+  <data name="ServiceRequestChecklistOpen" xml:space="preserve">
+    <value>Spunta tutte le voci della lista o scrivi nel resoconto cosa non hai potuto fare e perché.</value>
+  </data>
+  <data name="ServiceRequestAfterPhotosRequired" xml:space="preserve">
+    <value>Per chiudere servono almeno {0} foto del lavoro finito scattate dopo l’inizio: ne hai caricate {1}.</value>
+  </data>
+  <data name="ServiceRequestChecklistItemUnknown" xml:space="preserve">
+    <value>Questa voce non fa parte della lista dell’intervento. Aggiorna la pagina e riprova.</value>
+  </data>
   <data name="ServiceRequestEvidenceRequired" xml:space="preserve">
     <value>Allega una foto del lavoro scattata e caricata dall’inizio dell’intervento o scrivi un resoconto di almeno 10 lettere o cifre.</value>
   </data>
@@ -3711,6 +3720,12 @@
   </data>
   <data name="ServiceRequestIdsTooMany" xml:space="preserve">
     <value>Puoi accettare al massimo {1} richieste alla volta.</value>
+  </data>
+  <data name="ServiceRequestChecklistItemRequired" xml:space="preserve">
+    <value>Indica la voce della lista da spuntare.</value>
+  </data>
+  <data name="ServiceRequestPhotoPhaseInvalid" xml:space="preserve">
+    <value>Indica se la foto è del prima o del dopo.</value>
   </data>
   <data name="ServiceRequestPhotosRequired" xml:space="preserve">
     <value>Carica almeno una foto (campo photos).</value>

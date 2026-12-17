@@ -17054,6 +17054,10 @@ namespace Casazen.Infrastructure.Migrations
                     b.Property<bool>("ChargeToGuest")
                         .HasColumnType("boolean");
 
+                    b.Property<string>("ChecklistJson")
+                        .IsRequired()
+                        .HasColumnType("jsonb");
+
                     b.Property<DateTime?>("CompletedAt")
                         .HasColumnType("timestamp with time zone");
 

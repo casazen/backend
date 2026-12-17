@@ -86,6 +86,12 @@ public class SupplierServiceRequestDto
 
     public IEnumerable<ServiceRequestWorkPhotoDto> WorkPhotos { get; set; } = [];
 
+    /// <summary>The to-do list of the job (empty when it has none): the app ticks it through <c>POST api/service-requests/{id}/checklist</c>.</summary>
+    public IEnumerable<ServiceRequestChecklistItemDto> Checklist { get; set; } = [];
+
+    /// <summary>Photos of the finished work (<c>After</c>) needed to complete the job: 0 when none is required.</summary>
+    public int RequiredAfterPhotos { get; set; }
+
     public bool RequiresPrepayment { get; set; }
 
     public string PaymentMode { get; set; } = nameof(Casazen.Core.Entities.Enums.ServiceRequestPaymentMode.Manual);
@@ -400,6 +406,8 @@ public static class SupplierServiceRequestMapper
         dto.CancellationReason = view.Cancellation?.Reason;
         dto.CompletionNotes = view.CompletionNotes;
         dto.WorkPhotos = ServiceRequestDtoParts.ToPhotoDtos(view.Id, view.WorkPhotos, ServiceRequestDtoParts.ShortRentBasePath);
+        dto.Checklist = ServiceRequestDtoParts.ToChecklistDtos(view.Checklist);
+        dto.RequiredAfterPhotos = ServiceRequestCompletion.RequiredAfterPhotos(view.Category, view.Checklist.Count > 0);
         dto.RequiresPrepayment = view.RequiresPrepayment;
         dto.PaymentMode = view.PaymentMode.ToString();
         dto.AutoAccepted = view.AutoAccepted;

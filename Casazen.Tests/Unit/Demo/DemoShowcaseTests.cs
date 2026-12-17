@@ -475,6 +475,7 @@ public class DemoShowcaseTests
             .Concat(DemoShowcaseCatalog.WorkspaceAddons.Select(_ => DemoShowcaseCatalog.Scenario.WorkspaceAddons))
             .Concat(DemoShowcaseCatalog.WorkspacePlans.Select(_ => DemoShowcaseCatalog.Scenario.WorkspacePlans))
             .Concat(DemoShowcaseCatalog.ServiceGuaranteeExamples.Select(example => example.Scenario))
+            .Concat(DemoShowcaseCatalog.ServiceWorkProofExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.SelfBillingExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.SelfBillingCorrectionExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.SelfBillingClosedExamples.Select(example => example.Scenario))
@@ -2275,5 +2276,23 @@ public class DemoShowcaseTests
                 taken[index - 1].CheckInOffsetDays + taken[index - 1].Nights <= taken[index].CheckInOffsetDays,
                 $"{taken[index - 1].Key} and {taken[index].Key} overlap.");
         }
+    }
+
+    [Fact]
+    public void ServiceWorkProof_EveryExampleMeetsTheRuleOfCompletion()
+    {
+        Assert.Contains(DemoShowcaseCatalog.Scenario.ServiceWorkProof, DemoShowcaseCatalog.Scenarios);
+        Assert.NotEmpty(DemoShowcaseCatalog.ServiceWorkProofExamples);
+        Assert.All(DemoShowcaseCatalog.ServiceWorkProofExamples, example =>
+        {
+            Assert.Contains(DemoShowcaseCatalog.Properties, p => p.Key == example.PropertyKey);
+            Assert.Contains("TEST", example.SupplierName, StringComparison.Ordinal);
+            var template = Casazen.Core.ServiceRequests.WorkChecklist.TemplateFor(example.Category);
+            Assert.NotEmpty(template);
+            Assert.All(example.OpenItems, item => Assert.Contains(item, template));
+            Assert.True(example.AfterPhotos >= Casazen.Core.Suppliers.ServiceRequestCompletion.RequiredAfterPhotos(example.Category, hasChecklist: true), example.Key);
+            if (example.OpenItems.Count > 0)
+                Assert.True(example.Report?.Count(char.IsLetterOrDigit) >= 10, example.Key);
+        });
     }
 }

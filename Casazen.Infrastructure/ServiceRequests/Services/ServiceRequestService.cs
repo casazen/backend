@@ -793,6 +793,8 @@ public partial class ServiceRequestService(
 
         apply(request);
         request.Status = to;
+        if (to is ServiceRequestStatus.PresoInCarico or ServiceRequestStatus.InCorso)
+            FixWorkChecklist(request);
 
         ClearQuote(request);
         request.UpdatedAt = Now();

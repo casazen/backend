@@ -1,6 +1,6 @@
 # CasaZen · Architettura e contratti tecnici
 
-**Versione 2.15 · Riferimento di ingegneria**
+**Versione 2.16 · Riferimento di ingegneria**
 
 Verificato il 2026-12-15 su backend `develop@59e370838`, frontend `develop@81ace249` e sulle modifiche agli abbonamenti in corso di integrazione. Il banco di verifica dell’identità è descritto come verificato il 2026-12-17 sul ramo di integrazione basato su backend `develop@ec9ae0127` e frontend `develop@2609e5d0`. La disponibilità dei servizi dipende dalla configurazione dell’ambiente.
 
@@ -385,6 +385,8 @@ Leases gestisce contratti e canoni. Per verificare la lettura di un attestato en
 ### 12. Marketplace, fornitori e interventi
 
 Segui la richiesta in ServiceRequests e l’addebito nel [servizio pagamenti fornitori](../Casazen.Infrastructure/SupplierPayments/Services/SupplierPaymentService.cs). Le regole dell’offerta sono nel listino.
+
+**Prova del lavoro (`Features__ServiceWorkProof`, spento di default).** Alla presa in carico, all’accettazione automatica o all’avvio, il servizio copia in `ServiceRequests.ChecklistJson` la lista della categoria definita in [`WorkChecklist`](../Casazen.Core/ServiceRequests/WorkChecklist.cs). Le liste coprono pulizie, manutenzione, idraulica, elettricista, giardinaggio, lavanderia e biancheria. Gli identificativi delle voci sono stabili e i client li traducono con `workProof.items.<id>`. Il fornitore spunta una voce con `POST /api/service-requests/{id}/checklist` (`{ "itemId", "done" }`) mentre l’intervento è preso in carico o in corso. Carica le foto con `POST /api/service-requests/{id}/photos?phase=Before|After`: senza `phase` la foto è del lavoro finito, come le foto già esistenti. Il limite sale a 12 foto per intervento, al massimo 6 per caricamento. Per un intervento con lista, [`ServiceRequestCompletion`](../Casazen.Core/ServiceRequests/ServiceRequestCompletion.cs) rifiuta la chiusura con 422 `service_request_checklist_open` se restano voci aperte senza un resoconto di almeno 10 lettere o cifre. Per i lavori con risultato visibile la rifiuta con `service_request_after_photos_required` se mancano 2 foto `After` caricate dopo l’avvio, o dopo l’inizio programmato se l’avvio manca. Gli interventi senza lista seguono la regola precedente. Il dettaglio del gestore e quello del fornitore espongono `checklist`, `requiredAfterPhotos` e la `phase` di ogni foto. Spegnere il flag non toglie la lista agli interventi che l’hanno già. Le contestazioni con garanzia restano solo testuali: allegare le foto del committente richiede di rivedere la decisione VT-D12.
 
 ### 13. Inbox, CRM e marketing
 

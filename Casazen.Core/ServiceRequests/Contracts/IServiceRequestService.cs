@@ -1,6 +1,7 @@
 using Casazen.Core.Authorization;
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
+using Casazen.Core.ServiceRequests;
 using Casazen.Core.Suppliers;
 using Microsoft.AspNetCore.Http;
 
@@ -169,6 +170,18 @@ public static class ServiceRequestErrorCodes
 
     public const string PhotoNotFound = "service_request_photo_not_found";
 
+    public const string ChecklistOpen = "service_request_checklist_open";
+
+    public const string AfterPhotosRequired = "service_request_after_photos_required";
+
+    public const string ChecklistItemUnknown = "service_request_checklist_item_unknown";
+
+    public const string ChecklistOpenMessageKey = "ServiceRequestChecklistOpen";
+
+    public const string AfterPhotosRequiredMessageKey = "ServiceRequestAfterPhotosRequired";
+
+    public const string ChecklistItemUnknownMessageKey = "ServiceRequestChecklistItemUnknown";
+
     public const string OutsideStayMessageKey = "ServiceRequestOutsideStay";
     public const string BookingMismatchMessageKey = "ServiceRequestBookingMismatch";
     public const string BookingNotAllowedMessageKey = "ServiceRequestBookingNotAllowed";
@@ -267,6 +280,9 @@ public static class ServiceRequestErrorCodes
         PhotoInvalidMessageKey,
         PhotoLimitReachedMessageKey,
         PhotoNotFoundMessageKey,
+        ChecklistOpenMessageKey,
+        AfterPhotosRequiredMessageKey,
+        ChecklistItemUnknownMessageKey,
     ];
 }
 
@@ -426,6 +442,19 @@ public interface IServiceRequestService
         Guid id,
         Guid supplierOrgId,
         IReadOnlyList<IFormFile> photos,
+        WorkPhotoPhase phase = WorkPhotoPhase.After,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// The supplier ticks or unticks an item of the to-do list of a request it took and did not complete yet. 422
+    /// <c>service_request_checklist_item_unknown</c> for an id the request does not have, <c>service_request_invalid_transition</c>
+    /// outside <c>PresoInCarico</c> and <c>InCorso</c>; 409 when the request changed meanwhile.
+    /// </summary>
+    Task<ServiceRequest> MarkChecklistItemAsync(
+        Guid id,
+        Guid supplierOrgId,
+        string itemId,
+        bool done,
         CancellationToken cancellationToken = default);
 
     Task<ServiceRequestPhotoContent?> OpenWorkPhotoAsync(ServiceRequest request, Guid photoId, CancellationToken cancellationToken = default);

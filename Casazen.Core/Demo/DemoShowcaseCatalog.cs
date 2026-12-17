@@ -21,7 +21,7 @@ namespace Casazen.Core.Demo;
 /// </remarks>
 public static class DemoShowcaseCatalog
 {
-    public const string Version = "2026-12-17.1";
+    public const string Version = "2026-12-17.2";
 
     public const string ResetConfirmation = "RESET";
 
@@ -293,6 +293,12 @@ public static class DemoShowcaseCatalog
         /// money.
         /// </summary>
         public const string SupplierServiceGuarantee = "supplier-service-guarantee";
+
+        /// <summary>
+        /// The proof of a supplier's work (<c>Features:ServiceWorkProof</c>): a cleaning at check-out closed with the to-do list ticked and the photos
+        /// before and after, and one closed with an item left open and the reason in the report. A template only: no photo is stored.
+        /// </summary>
+        public const string ServiceWorkProof = "service-work-proof";
 
         /// <summary>
         /// The self-billed invoice (TD17, E17/F01/US03, NF-116) of the commissions a foreign portal charged an Italian owner company that holds the account: two Booking.com
@@ -573,6 +579,7 @@ public static class DemoShowcaseCatalog
         Scenario.StaffConsole,
         Scenario.StaffIntegrations,
         Scenario.SupplierServiceGuarantee,
+        Scenario.ServiceWorkProof,
         Scenario.SelfBilling,
         Scenario.SelfBillingCorrection,
         Scenario.SelfBillingClosedNotDue,
@@ -752,6 +759,13 @@ public static class DemoShowcaseCatalog
         new("pulizia-marketplace-contestata", "TEST Host Lago", Marketplace: true, 80.00m, 8.00m, 30.00m, DemoServiceGuaranteeOutcome.PartlyRefunded, Scenario.SupplierServiceGuarantee),
         new("vetrina-tutto-a-posto", "TEST Cliente Vetrina", Marketplace: true, 120.00m, 12.00m, 0m, DemoServiceGuaranteeOutcome.ConfirmedOk, Scenario.SupplierServiceGuarantee),
         new("fornitore-invitato-senza-garanzia", "TEST Host Lago", Marketplace: false, 60.00m, 0m, 0m, DemoServiceGuaranteeOutcome.NoGuarantee, Scenario.SupplierServiceGuarantee),
+    ];
+
+    public static IReadOnlyList<DemoServiceWorkProofTemplate> ServiceWorkProofExamples { get; } =
+    [
+        new("pulizia-checkout-provata", "villa-lago", "TEST Pulizie", ServiceCategories.Cleaning, OpenItems: [], BeforePhotos: 1, AfterPhotos: 3, Report: null, Scenario.ServiceWorkProof),
+        new("pulizia-checkout-voce-aperta", "casa-trastevere", "TEST Pulizie", ServiceCategories.Cleaning, OpenItems: ["cleaning.amenities"], BeforePhotos: 0, AfterPhotos: 2,
+            Report: "TEST - kit di cortesia esaurito, da riordinare", Scenario.ServiceWorkProof),
     ];
 
     public static IReadOnlyList<DemoSelfBillingTemplate> SelfBillingExamples { get; } =
@@ -2818,6 +2832,17 @@ public enum DemoServiceGuaranteeOutcome
 
     NoGuarantee,
 }
+
+public sealed record DemoServiceWorkProofTemplate(
+    string Key,
+    string PropertyKey,
+    string SupplierName,
+    string Category,
+    IReadOnlyList<string> OpenItems,
+    int BeforePhotos,
+    int AfterPhotos,
+    string? Report,
+    string Scenario);
 
 public sealed record DemoServiceGuaranteeTemplate(
     string Key,

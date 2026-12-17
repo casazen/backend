@@ -1,5 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 using Casazen.Core.Entities.Enums;
+using Casazen.Core.ServiceRequests;
 using Casazen.Core.Suppliers;
 using Casazen.Core.Validation;
 using Casazen.Web.DTOs.Supplier;
@@ -264,6 +265,12 @@ public class ServiceRequestDto
 
     public IEnumerable<ServiceRequestWorkPhotoDto> WorkPhotos { get; set; } = [];
 
+    /// <summary>The to-do list of the job, empty when it has none (it gets one when taken or started with <c>Features:ServiceWorkProof</c> on).</summary>
+    public IEnumerable<ServiceRequestChecklistItemDto> Checklist { get; set; } = [];
+
+    /// <summary>Photos of the finished work (<c>After</c>) needed to complete the job: 0 when none is required.</summary>
+    public int RequiredAfterPhotos { get; set; }
+
     public ServiceRequestProposalDto? Proposal { get; set; }
 
     public ServiceRequestQuoteDto? Quote { get; set; }
@@ -430,6 +437,26 @@ public class ServiceRequestWorkPhotoDto
     public Guid Id { get; set; }
     public string Url { get; set; } = string.Empty;
     public DateTime UploadedAt { get; set; }
+
+    /// <summary><c>After</c> (the finished work, the default) or <c>Before</c> (the state the supplier found).</summary>
+    public string Phase { get; set; } = nameof(WorkPhotoPhase.After);
+}
+
+public class MarkChecklistItemRequest
+{
+    [Required(ErrorMessage = "ServiceRequestChecklistItemRequired")]
+    [MaxLength(64, ErrorMessage = "ServiceRequestChecklistItemUnknown")]
+    public string ItemId { get; set; } = string.Empty;
+
+    public bool Done { get; set; }
+}
+
+/// <summary>An item of the job's to-do list: the client translates <c>workProof.items.&lt;id&gt;</c>.</summary>
+public class ServiceRequestChecklistItemDto
+{
+    public string Id { get; set; } = string.Empty;
+    public bool Done { get; set; }
+    public DateTime? DoneAt { get; set; }
 }
 
 public static class ServiceRequestDtoParts
@@ -528,7 +555,11 @@ public static class ServiceRequestDtoParts
             Id = photo.Id,
             Url = $"{basePath}/{requestId}/photos/{photo.Id}",
             UploadedAt = photo.UploadedAt,
+            Phase = photo.Phase.ToString(),
         }).ToList();
+
+    public static IReadOnlyList<ServiceRequestChecklistItemDto> ToChecklistDtos(IReadOnlyList<WorkChecklistEntry> entries) =>
+        entries.Select(entry => new ServiceRequestChecklistItemDto { Id = entry.Id, Done = entry.DoneAt is not null, DoneAt = entry.DoneAt }).ToList();
 }
 
 public class ServiceRequestListResponse
