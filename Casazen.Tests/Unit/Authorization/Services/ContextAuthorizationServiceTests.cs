@@ -37,6 +37,25 @@ public class ContextAuthorizationServiceTests
         Assert.False(await service.HasPermissionAsync(id, "short-rent", HostPermissions.ApprovalDecide));
     }
 
+    [Theory]
+    [InlineData(Core.Entities.Enums.OrgRole.Admin, true)]
+    [InlineData(Core.Entities.Enums.OrgRole.PropertyManager, false)]
+    public async Task HasPermissionAsync_PropertyManagerProjection_GrantsMarketingToTheAdministratorOnly(
+        Core.Entities.Enums.OrgRole role, bool expected)
+    {
+        await using var db = OrgTeamTestData.NewDb();
+        var id = $"auth0|marketing-{role}";
+        await SeedOnboardedUserAsync(db, id);
+        var user = await db.Users.SingleAsync(u => u.Id == id);
+        db.OrgMembers.Add(new Core.Entities.OrgMember { UserId = id, OrgId = user.OrgId!.Value, Role = role });
+        db.UserContextMemberships.Add(new Core.Entities.UserContextMembership { UserId = id, ContextKey = "short-rent", RoleId = 7 });
+        await db.SaveChangesAsync();
+        var service = CreateService(db, BuildHttpContext(id, ["PropertyOwner"]));
+
+        Assert.Equal(expected, await service.HasPermissionAsync(id, "short-rent", HostPermissions.Marketing));
+        Assert.True(await service.HasPermissionAsync(id, "short-rent", "guest.read"));
+    }
+
     [Fact]
     public async Task HasPermissionAsync_UserNotInDatabaseWithJwtPropertyOwner_DeniesHostContext()
     {
