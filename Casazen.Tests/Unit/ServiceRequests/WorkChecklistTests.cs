@@ -91,4 +91,55 @@ public class WorkChecklistTests
 
         Assert.Equal(WorkPhotoPhase.After, Assert.Single(photos).Phase);
     }
+
+    [Fact]
+    public void FixedFor_WithExtras_AppendsTheHostPointsWithTheirWords()
+    {
+        var entries = ServiceRequestJson.ReadChecklist(WorkChecklist.FixedFor(ServiceCategories.Cleaning, ["Bagna le piante", "Lascia le chiavi nel box"]));
+
+        var template = WorkChecklist.TemplateFor(ServiceCategories.Cleaning);
+        Assert.Equal(template.Count + 2, entries.Count);
+        Assert.Equal(template, entries.Take(template.Count).Select(entry => entry.Id));
+        Assert.All(entries.Take(template.Count), entry => Assert.Null(entry.Label));
+        Assert.Equal(("host.1", "Bagna le piante"), (entries[^2].Id, entries[^2].Label));
+        Assert.Equal(("host.2", "Lascia le chiavi nel box"), (entries[^1].Id, entries[^1].Label));
+    }
+
+    [Fact]
+    public void Mark_HostPoint_IsTickedLikeTheOthers()
+    {
+        var json = WorkChecklist.FixedFor(ServiceCategories.Plumbing, ["Controlla anche la doccia"]);
+
+        var entries = ServiceRequestJson.ReadChecklist(WorkChecklist.Mark(json, "host.1", true, Now));
+
+        Assert.Equal(Now, entries.Single(entry => entry.Id == "host.1").DoneAt);
+        Assert.Equal("Controlla anche la doccia", entries.Single(entry => entry.Id == "host.1").Label);
+    }
+
+    [Fact]
+    public void NormalizeExtras_TrimsCollapsesAndDropsEmptyOrRepeatedPoints()
+    {
+        var extras = WorkChecklist.NormalizeExtras(["  Bagna   le piante ", "", null, "bagna le piante", "Chiudi le persiane"]);
+
+        Assert.Equal(["Bagna le piante", "Chiudi le persiane"], extras);
+        Assert.Empty(WorkChecklist.NormalizeExtras(null));
+    }
+
+    [Fact]
+    public void NormalizeExtras_TooManyPoints_IsRefused()
+    {
+        var extras = Enumerable.Range(1, WorkChecklist.MaxExtras + 1).Select(n => $"Punto {n}");
+
+        var error = Assert.Throws<DomainRuleException>(() => WorkChecklist.NormalizeExtras(extras));
+
+        Assert.Equal(ServiceRequestErrorCodes.ChecklistExtrasInvalid, error.Code);
+    }
+
+    [Fact]
+    public void NormalizeExtras_PointTooLong_IsRefused()
+    {
+        var error = Assert.Throws<DomainRuleException>(() => WorkChecklist.NormalizeExtras([new string('a', WorkChecklist.MaxExtraLength + 1)]));
+
+        Assert.Equal(ServiceRequestErrorCodes.ChecklistExtrasInvalid, error.Code);
+    }
 }

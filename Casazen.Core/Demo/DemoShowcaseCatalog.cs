@@ -21,7 +21,7 @@ namespace Casazen.Core.Demo;
 /// </remarks>
 public static class DemoShowcaseCatalog
 {
-    public const string Version = "2026-12-17.3";
+    public const string Version = "2026-12-17.4";
 
     public const string ResetConfirmation = "RESET";
 
@@ -771,6 +771,8 @@ public static class DemoShowcaseCatalog
             Scenario.ServiceWorkProof),
         new("escursione-svolta", "casa-trastevere", "TEST Escursioni", ServiceCategories.Excursions, OpenItems: [], BeforePhotos: 0, AfterPhotos: 0, Report: null,
             Scenario.ServiceWorkProof),
+        new("pulizia-con-punti-host", "villa-lago", "TEST Pulizie", ServiceCategories.Cleaning, OpenItems: [], BeforePhotos: 1, AfterPhotos: 2, Report: null,
+            Scenario.ServiceWorkProof, HostPoints: ["TEST - bagna le piante del terrazzo", "TEST - lascia le chiavi nel box"]),
     ];
 
     public static IReadOnlyList<DemoSelfBillingTemplate> SelfBillingExamples { get; } =
@@ -2847,7 +2849,8 @@ public sealed record DemoServiceWorkProofTemplate(
     int BeforePhotos,
     int AfterPhotos,
     string? Report,
-    string Scenario);
+    string Scenario,
+    IReadOnlyList<string>? HostPoints = null);
 
 public sealed record DemoServiceGuaranteeTemplate(
     string Key,

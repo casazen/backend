@@ -61,7 +61,8 @@ public record CreateServiceRequestCommand(
     int? DurationMinutes = null,
     bool? UseBackupSuppliers = null,
     Guid? LeaseContractId = null,
-    int? AgreedAmountCents = null);
+    int? AgreedAmountCents = null,
+    IReadOnlyList<string>? ChecklistExtras = null);
 
 public record TakeServiceRequestCommand(
     DateTime? ScheduledStartUtc = null,
@@ -178,6 +179,8 @@ public static class ServiceRequestErrorCodes
 
     public const string BeforePhotosRequired = "service_request_before_photos_required";
 
+    public const string ChecklistExtrasInvalid = "service_request_checklist_extras_invalid";
+
     public const string ChecklistOpenMessageKey = "ServiceRequestChecklistOpen";
 
     public const string AfterPhotosRequiredMessageKey = "ServiceRequestAfterPhotosRequired";
@@ -185,6 +188,8 @@ public static class ServiceRequestErrorCodes
     public const string ChecklistItemUnknownMessageKey = "ServiceRequestChecklistItemUnknown";
 
     public const string BeforePhotosRequiredMessageKey = "ServiceRequestBeforePhotosRequired";
+
+    public const string ChecklistExtrasInvalidMessageKey = "ServiceRequestChecklistExtrasInvalid";
 
     public const string OutsideStayMessageKey = "ServiceRequestOutsideStay";
     public const string BookingMismatchMessageKey = "ServiceRequestBookingMismatch";
@@ -288,6 +293,7 @@ public static class ServiceRequestErrorCodes
         AfterPhotosRequiredMessageKey,
         ChecklistItemUnknownMessageKey,
         BeforePhotosRequiredMessageKey,
+        ChecklistExtrasInvalidMessageKey,
     ];
 }
 

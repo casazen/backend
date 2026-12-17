@@ -48,6 +48,27 @@ public class ServiceRequestsController(
     /// off). Rate limited per user and org; the category must be one of <see cref="ServiceCategories.All"/>; the host's
     /// notes are not accepted. The manual request (<c>POST api/service-requests</c>) does not depend on it.
     /// </summary>
+    [HttpGet("work-proof")]
+    [FeatureGate(FeatureFlags.ServiceWorkProof)]
+    [Authorize(Policy = CasazenPolicies.ServiceRequestWrite)]
+    [ProducesResponseType(typeof(WorkProofTemplateDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public ActionResult<WorkProofTemplateDto> WorkProofTemplate([FromQuery] string? category)
+    {
+        if (WorkProofProfile.For(category) is not { } profile)
+            return NotFound();
+
+        return Ok(new WorkProofTemplateDto
+        {
+            ProofKind = profile.Kind,
+            Items = profile.Items,
+            RequiredBeforePhotos = profile.BeforePhotos,
+            RequiredAfterPhotos = profile.AfterPhotos,
+            MaxExtras = WorkChecklist.MaxExtras,
+            MaxExtraLength = WorkChecklist.MaxExtraLength,
+        });
+    }
+
     [HttpPost("match-supplier")]
     [FeatureGate(FeatureFlags.AiSupplierDiscovery)]
     [Authorize(Policy = CasazenPolicies.ServiceRequestWrite)]
@@ -108,7 +129,8 @@ public class ServiceRequestsController(
                 request.ServiceListingId,
                 request.ScheduledStartUtc,
                 request.DurationMinutes,
-                request.UseBackupSuppliers),
+                request.UseBackupSuppliers,
+                ChecklistExtras: request.ChecklistExtras),
             cancellationToken);
 
         var dto = await HostDtoAsync(created, orgId.Value, cancellationToken);

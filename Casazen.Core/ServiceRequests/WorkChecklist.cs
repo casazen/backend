@@ -11,7 +11,8 @@ public enum WorkPhotoPhase
     Before = 1,
 }
 
-public sealed record WorkChecklistEntry(string Id, DateTime? DoneAt);
+// Label is the host's own words for an extra point; the template items have none and are translated from their id.
+public sealed record WorkChecklistEntry(string Id, DateTime? DoneAt, string? Label = null);
 
 /// <summary>
 /// The to-do list a supplier ticks to show a job was done. The ids are stable and translated by the clients
@@ -22,10 +23,38 @@ public static class WorkChecklist
 {
     public static IReadOnlyList<string> TemplateFor(string? category) => WorkProofProfile.For(category)?.Items ?? [];
 
-    public static string? FixedFor(string? category)
+    public const int MaxExtras = 8;
+
+    public const int MaxExtraLength = 120;
+
+    public const string ExtraIdPrefix = "host.";
+
+    public static string? FixedFor(string? category, IReadOnlyList<string>? extras = null)
     {
-        var template = TemplateFor(category);
-        return template.Count == 0 ? null : ServiceRequestJson.Serialize(template.Select(id => new WorkChecklistEntry(id, null)));
+        var entries = TemplateFor(category)
+            .Select(id => new WorkChecklistEntry(id, null))
+            .Concat((extras ?? []).Select((text, index) => new WorkChecklistEntry($"{ExtraIdPrefix}{index + 1}", null, text)))
+            .ToList();
+        return entries.Count == 0 ? null : ServiceRequestJson.Serialize(entries);
+    }
+
+    public static IReadOnlyList<string> NormalizeExtras(IEnumerable<string?>? extras)
+    {
+        var points = (extras ?? [])
+            .Select(text => string.Join(' ', (text ?? string.Empty).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)))
+            .Where(text => text.Length > 0)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        if (points.Count > MaxExtras || points.Any(text => text.Length > MaxExtraLength))
+        {
+            throw new DomainRuleException(
+                ServiceRequestErrorCodes.ChecklistExtrasInvalid,
+                ServiceRequestErrorCodes.ChecklistExtrasInvalidMessageKey,
+                MaxExtras,
+                MaxExtraLength);
+        }
+
+        return points;
     }
 
     public static string Mark(string? json, string itemId, bool done, DateTime nowUtc)

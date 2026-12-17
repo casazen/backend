@@ -57,6 +57,9 @@ public class CreateServiceRequestRequest
     public int? DurationMinutes { get; set; }
 
     public bool? UseBackupSuppliers { get; set; }
+
+    // Points the host adds to the default list of the category; validated by the domain so the message is localized.
+    public List<string>? ChecklistExtras { get; set; }
 }
 
 public class RejectServiceRequestRequest
@@ -457,12 +460,23 @@ public class MarkChecklistItemRequest
     public bool Done { get; set; }
 }
 
-/// <summary>An item of the job's to-do list: the client translates <c>workProof.items.&lt;id&gt;</c>.</summary>
+// The client translates workProof.items.<id>, unless the item carries the host's own Label.
 public class ServiceRequestChecklistItemDto
 {
     public string Id { get; set; } = string.Empty;
+    public string? Label { get; set; }
     public bool Done { get; set; }
     public DateTime? DoneAt { get; set; }
+}
+
+public class WorkProofTemplateDto
+{
+    public string ProofKind { get; set; } = string.Empty;
+    public IReadOnlyList<string> Items { get; set; } = [];
+    public int RequiredBeforePhotos { get; set; }
+    public int RequiredAfterPhotos { get; set; }
+    public int MaxExtras { get; set; }
+    public int MaxExtraLength { get; set; }
 }
 
 public static class ServiceRequestDtoParts
@@ -565,7 +579,7 @@ public static class ServiceRequestDtoParts
         }).ToList();
 
     public static IReadOnlyList<ServiceRequestChecklistItemDto> ToChecklistDtos(IReadOnlyList<WorkChecklistEntry> entries) =>
-        entries.Select(entry => new ServiceRequestChecklistItemDto { Id = entry.Id, Done = entry.DoneAt is not null, DoneAt = entry.DoneAt }).ToList();
+        entries.Select(entry => new ServiceRequestChecklistItemDto { Id = entry.Id, Label = entry.Label, Done = entry.DoneAt is not null, DoneAt = entry.DoneAt }).ToList();
 }
 
 public class ServiceRequestListResponse

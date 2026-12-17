@@ -39,6 +39,44 @@ public class ServiceRequestWorkProofTests
     }
 
     [Fact]
+    public async Task CreateAsync_FlagOn_FixesTheListWithTheHostPointsBeforeTheSupplierAccepts()
+    {
+        using var s = await ServiceRequestScenario.CreateAsync();
+        s.Flags.Set(FeatureFlags.ServiceWorkProof, true);
+
+        var request = await s.RequestAsync(checklistExtras: ["Bagna le piante"]);
+
+        var list = ServiceRequestJson.ReadChecklist((await s.ReadAsync(request.Id)).ChecklistJson);
+        Assert.Equal([.. WorkChecklist.TemplateFor(ServiceCategories.Cleaning), "host.1"], list.Select(entry => entry.Id));
+        Assert.Equal("Bagna le piante", list[^1].Label);
+
+        await s.Service.TakeAsync(request.Id, s.SupplierOrgId, ServiceRequestScenario.SupplierUserId);
+        Assert.Equal(list.Count, ServiceRequestJson.ReadChecklist((await s.ReadAsync(request.Id)).ChecklistJson).Count);
+    }
+
+    [Fact]
+    public async Task CreateAsync_FlagOff_LeavesTheRequestWithoutAList()
+    {
+        using var s = await ServiceRequestScenario.CreateAsync();
+
+        var request = await s.RequestAsync(checklistExtras: ["Bagna le piante"]);
+
+        Assert.Empty(ServiceRequestJson.ReadChecklist((await s.ReadAsync(request.Id)).ChecklistJson));
+    }
+
+    [Fact]
+    public async Task CreateAsync_TooManyHostPoints_IsRefused()
+    {
+        using var s = await ServiceRequestScenario.CreateAsync();
+        s.Flags.Set(FeatureFlags.ServiceWorkProof, true);
+
+        var error = await Assert.ThrowsAsync<DomainRuleException>(() =>
+            s.RequestAsync(checklistExtras: [.. Enumerable.Range(1, WorkChecklist.MaxExtras + 1).Select(n => $"Punto {n}")]));
+
+        Assert.Equal(ServiceRequestErrorCodes.ChecklistExtrasInvalid, error.Code);
+    }
+
+    [Fact]
     public async Task StartAsync_JobTakenBeforeTheFlag_GetsItsListWhenStarted()
     {
         using var s = await ServiceRequestScenario.CreateAsync();

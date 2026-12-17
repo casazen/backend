@@ -2289,11 +2289,17 @@ public class DemoShowcaseTests
             Assert.Contains("TEST", example.SupplierName, StringComparison.Ordinal);
             var template = Casazen.Core.ServiceRequests.WorkChecklist.TemplateFor(example.Category);
             Assert.NotEmpty(template);
-            Assert.All(example.OpenItems, item => Assert.Contains(item, template));
+            var hostPoints = Casazen.Core.ServiceRequests.WorkChecklist.NormalizeExtras(example.HostPoints);
+            Assert.Equal(example.HostPoints ?? [], hostPoints);
+            Assert.All(hostPoints, point => Assert.Contains("TEST", point, StringComparison.Ordinal));
+            var items = Casazen.Core.Suppliers.ServiceRequestJson.ReadChecklist(
+                Casazen.Core.ServiceRequests.WorkChecklist.FixedFor(example.Category, hostPoints)).Select(entry => entry.Id).ToList();
+            Assert.All(example.OpenItems, item => Assert.Contains(item, items));
             Assert.True(example.AfterPhotos >= Casazen.Core.Suppliers.ServiceRequestCompletion.RequiredAfterPhotos(example.Category, hasChecklist: true), example.Key);
             Assert.True(example.BeforePhotos >= Casazen.Core.Suppliers.ServiceRequestCompletion.RequiredBeforePhotos(example.Category, hasChecklist: true), example.Key);
             if (example.OpenItems.Count > 0)
                 Assert.True(example.Report?.Count(char.IsLetterOrDigit) >= 10, example.Key);
         });
+        Assert.Contains(DemoShowcaseCatalog.ServiceWorkProofExamples, example => example.HostPoints is { Count: > 0 });
     }
 }

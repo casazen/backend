@@ -2188,6 +2188,9 @@
   <data name="ServiceRequestBeforePhotosRequired" xml:space="preserve">
     <value>Per chiudere servono almeno {0} foto di com’era all’arrivo: ne hai caricate {1}.</value>
   </data>
+  <data name="ServiceRequestChecklistExtrasInvalid" xml:space="preserve">
+    <value>Puoi aggiungere al massimo {0} punti alla lista, ognuno di al massimo {1} caratteri.</value>
+  </data>
   <data name="ServiceRequestChecklistItemUnknown" xml:space="preserve">
     <value>Questa voce non fa parte della lista dell’intervento. Aggiorna la pagina e riprova.</value>
   </data>
