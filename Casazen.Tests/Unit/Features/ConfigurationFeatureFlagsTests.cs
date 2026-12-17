@@ -84,6 +84,8 @@ public class ConfigurationFeatureFlagsTests
                 "MessageTranslationAi",
                 "OctorateDocumentImport",
                 "MessageAssistant",
+                "AssistantAutoSend",
+                "AssistantHouseGuideKnowledge",
                 "WhatsAppHub",
                 "OwnerInvoicing",
                 "AccountantPackage",

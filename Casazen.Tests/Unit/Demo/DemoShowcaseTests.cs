@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Casazen.Core.Assistant;
 using Casazen.Core.Bookings;
 using Casazen.Core.Condominium;
 using Casazen.Core.Demo;
@@ -144,6 +145,19 @@ public class DemoShowcaseTests
         Assert.Equal(section.Text!.Length, paragraph.Runs.Sum(run => run.Size));
         Assert.Contains(paragraph.Runs, run => run.Style == 1);
         Assert.Contains(DemoShowcaseCatalog.Scenario.GuestGuideSections, DemoShowcaseCatalog.Scenarios);
+    }
+
+    [Fact]
+    public void AssistantSourcesConflict_TheGuideAndTheListingOfTheHomeDisagreeOnTheCheckIn()
+    {
+        var home = Assert.Single(DemoShowcaseCatalog.Properties, p => p.Scenarios.Contains(DemoShowcaseCatalog.Scenario.AssistantSourcesConflict));
+        var listing = new Property { Name = home.Name, CheckInFrom = home.Profile!.CheckInFrom, CheckOutBy = home.Profile.CheckOutBy };
+
+        var conflict = Assert.Single(KnowledgeConflicts.Detect(listing, home.HouseGuide));
+
+        Assert.Equal(KnowledgeConflicts.CheckInTime, conflict.Code);
+        Assert.Contains("TEST", home.HouseGuide!.CheckInHours, StringComparison.Ordinal);
+        Assert.Contains(DemoShowcaseCatalog.Scenario.AssistantSourcesConflict, DemoShowcaseCatalog.Scenarios);
     }
 
     [Fact]

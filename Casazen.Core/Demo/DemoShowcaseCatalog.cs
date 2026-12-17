@@ -20,7 +20,7 @@ namespace Casazen.Core.Demo;
 /// </remarks>
 public static class DemoShowcaseCatalog
 {
-    public const string Version = "2026-12-16.3";
+    public const string Version = "2026-12-17.1";
 
     public const string ResetConfirmation = "RESET";
 
@@ -51,6 +51,7 @@ public static class DemoShowcaseCatalog
         public const string WorkspacePlans = "workspace-base-plans";
         public const string PublishedLombardia = "short-stay-published-lombardia";
         public const string GuestGuideSections = "guest-guide-sections";
+        public const string AssistantSourcesConflict = "assistant-sources-conflict";
         public const string PublishedLazio = "short-stay-published-lazio";
         public const string ActivationPending = "short-stay-activation-pending";
         public const string LongStayCadastral = "long-stay-cadastral";
@@ -464,6 +465,7 @@ public static class DemoShowcaseCatalog
         Scenario.WorkspaceAddons,
         Scenario.PublishedLombardia,
         Scenario.GuestGuideSections,
+        Scenario.AssistantSourcesConflict,
         Scenario.PublishedLazio,
         Scenario.ActivationPending,
         Scenario.LongStayCadastral,
@@ -1418,6 +1420,7 @@ public static class DemoShowcaseCatalog
             Cadastral: null,
             HouseGuide: new GuestHouseGuide
             {
+                CheckInHours = "Arrivo dalle 14:00 alle 20:00 (orario di TEST per la dimostrazione).",
                 Content = new GuestGuideContent(
                     [new GuestGuideSection(Guid.Parse("a3658652-cd04-4051-b513-168b304dd6e7"), "Raccolta differenziata",
                         "I contenitori per carta, vetro e organico sono nel cortile, accanto alla porta della cucina.")], [])
@@ -1430,7 +1433,7 @@ public static class DemoShowcaseCatalog
                     },
                 },
             },
-            Scenarios: [Scenario.GuestGuideSections, Scenario.PublishedLazio, Scenario.AlloggiatiRegistered, Scenario.InstitutionalSenderSettings],
+            Scenarios: [Scenario.GuestGuideSections, Scenario.AssistantSourcesConflict, Scenario.PublishedLazio, Scenario.AlloggiatiRegistered, Scenario.InstitutionalSenderSettings],
             Profile: new DemoPropertyProfile(
                 AccommodationType.Apartment, 3, 70, "Casa nel cuore di Trastevere (demo)",
                 new TimeOnly(15, 0), new TimeOnly(10, 30), SmokingPolicy.No, PetsPolicy.Yes, PartiesPolicy.OnRequest,

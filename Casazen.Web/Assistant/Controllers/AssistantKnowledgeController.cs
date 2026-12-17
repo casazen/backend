@@ -1,5 +1,7 @@
+using Casazen.Core.Exceptions;
 using Casazen.Core.Features;
 using Casazen.Core.Services;
+using Casazen.Infrastructure.Services;
 using Casazen.Web.Authorization;
 using Casazen.Web.DTOs.Assistant;
 using Casazen.Web.Infrastructure;
@@ -108,6 +110,32 @@ public sealed class AssistantKnowledgeController(
 
         await knowledge.DeleteEntryAsync(caller.OrgId, propertyId, entryId, cancellationToken);
         return NoContent();
+    }
+
+    [HttpPost("properties/{propertyId:guid}/knowledge/conflicts/{code}/resolve")]
+    [Authorize(Policy = CasazenPolicies.PropertyWrite)]
+    [FeatureGate(FeatureFlags.AssistantHouseGuideKnowledge)]
+    [ProducesResponseType(typeof(IReadOnlyList<KnowledgeConflictDto>), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status422UnprocessableEntity)]
+    public async Task<ActionResult<IReadOnlyList<KnowledgeConflictDto>>> ResolveConflict(
+        Guid propertyId,
+        string code,
+        [FromBody] ResolveKnowledgeConflictRequest request,
+        CancellationToken cancellationToken)
+    {
+        if (await CallerAsync(cancellationToken) is not { } caller)
+            return NoOrg();
+
+        if (!await AssistantAccess.CanUsePropertyAsync(propertyService, authorizationService, User, caller.OrgId, propertyId, PropertyOperations.Write))
+            return PropertyNotFound();
+
+        if (request.Keep is not { } keep || !Enum.IsDefined(keep))
+            throw new DomainRuleException(AssistantKnowledgeService.ConflictNotResolvableCode, "AssistantConflictNotResolvable");
+
+        var left = await knowledge.ResolveConflictAsync(caller.OrgId, propertyId, code, keep, caller.UserId, cancellationToken);
+        return Ok(left.Select(KnowledgeConflictDto.From).ToList());
     }
 
     [HttpGet("knowledge")]

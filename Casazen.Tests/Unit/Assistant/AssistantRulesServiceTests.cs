@@ -252,6 +252,31 @@ public class AssistantRulesServiceTests
     }
 
     [Fact]
+    public async Task AutoSend_IsOffByDefault_TheOrganizationTurnsItOn_AndAPropertyCanTurnItOffOrOnForItselfOnly()
+    {
+        await using var db = AssistantTestKit.NewDb();
+        var rules = AssistantTestKit.Rules(db);
+        var quiet = await AssistantTestKit.AddPropertyAsync(db, Org, "Casa Quieta");
+        var other = await AssistantTestKit.AddPropertyAsync(db, Org, "Casa Altra");
+
+        Assert.False((await rules.GetAsync(Org)).AutoSend);
+
+        var saved = await rules.SaveAsync(Org, AssistantTestKit.RulesInput(autoSend: true), User);
+        var exception = await rules.SavePropertySettingsAsync(Org, quiet.Id, new PropertyAssistantSettingsInput(null, null, null, null, null, null, null, AutoSend: false), User);
+
+        Assert.True(saved.AutoSend);
+        Assert.False(exception.AutoSend);
+        Assert.False((await rules.ResolveEffectiveAsync(Org, quiet.Id)).AutoSend);
+        Assert.True((await rules.ResolveEffectiveAsync(Org, other.Id)).AutoSend);
+
+        await rules.SaveAsync(Org, AssistantTestKit.RulesInput(autoSend: false), User);
+        await rules.SavePropertySettingsAsync(Org, quiet.Id, new PropertyAssistantSettingsInput(null, null, null, null, null, null, null, AutoSend: true), User);
+
+        Assert.True((await rules.ResolveEffectiveAsync(Org, quiet.Id)).AutoSend);
+        Assert.False((await rules.ResolveEffectiveAsync(Org, other.Id)).AutoSend);
+    }
+
+    [Fact]
     public async Task ResolveEffectiveAsync_AnOrganizationWithoutExceptions_IsTheOrganizationsRules()
     {
         await using var db = AssistantTestKit.NewDb();

@@ -124,7 +124,7 @@ internal sealed class AssistantDraftRig : IDisposable
         new(
             Db,
             AssistantTestKit.Rules(Db, Clock),
-            AssistantTestKit.Knowledge(Db, Clock),
+            AssistantTestKit.Knowledge(Db, Clock, Flags),
             AssistantTestKit.Situations(Db, Clock),
             Ai,
             AiSettings.Object,

@@ -1,8 +1,8 @@
 # CasaZen · Architettura e contratti tecnici
 
-**Versione 2.14 · Riferimento di ingegneria**
+**Versione 2.15 · Riferimento di ingegneria**
 
-Verificato il 2026-12-15 su backend `develop@59e370838`, frontend `develop@81ace249` e sulle modifiche agli abbonamenti in corso di integrazione. La disponibilità dei servizi dipende dalla configurazione dell’ambiente.
+Verificato il 2026-12-15 su backend `develop@59e370838`, frontend `develop@81ace249` e sulle modifiche agli abbonamenti in corso di integrazione. La sezione sull’assistente dei messaggi è verificata il 2026-12-17 su backend `ec9ae01` e frontend `2d94f44` con le modifiche in corso di integrazione. La disponibilità dei servizi dipende dalla configurazione dell’ambiente.
 
 ## 1. Componenti e direzione delle dipendenze
 
@@ -272,6 +272,16 @@ Dal 17 dicembre 2026 l’amministratore di un’agenzia può lavorare nel portal
 
 Il [controllo del credito](../Casazen.Infrastructure/Billing/Services/OrgAiCreditBudgetGuard.cs) applica la quota mensile del workspace. Le [bozze](../Casazen.Web/Assistant/Controllers/AssistantDraftsController.cs) automatiche e su richiesta consumano credito anche per la classificazione. Per i thread OTA serve anche il permesso del canale di origine. Alla scadenza mensile decade il credito residuo, comprese le ricariche.
 
+### Assistente dei messaggi: fonti e invio automatico
+
+**Fonti.** L’assistente risponde con i fatti dell’annuncio, le risposte dell’host e, con `Features:AssistantHouseGuideKnowledge`, la guida della casa dell’immobile. Il [costruttore dei fatti della guida](../Casazen.Core/Assistant/HouseGuideKnowledgeBuilder.cs) legge orari e istruzioni di arrivo e partenza, parcheggio, la casa, contatti, consigli sulla zona e sezioni personalizzate nella lingua della conversazione. Non legge mai le sezioni riservate (accesso e Wi-Fi). Il prompt indica la fonte di ogni fatto (`listing`, `house guide`, `host note`). Con il flag spento la guida resta esclusa e `GET /api/assistant/properties/{propertyId}/knowledge` non restituisce `guideFacts` e `conflicts`.
+
+**Fonti discordanti.** Le [regole deterministiche](../Casazen.Core/Assistant/KnowledgeConflicts.cs) confrontano l’orario di check-in, l’orario di check-out e il costo del parcheggio tra annuncio e guida. Ogni discordanza ha un codice stabile (`check_in_time`, `check_out_time`, `parking_cost`), i due valori e, per gli orari, le due proposte di correzione. `POST /api/assistant/properties/{propertyId}/knowledge/conflicts/{code}/resolve` con `keep` uguale a `Listing` riscrive l’orario nella guida, con `Guide` aggiorna l’annuncio tramite il servizio degli immobili. Richiede `PropertyWrite` sull’immobile e il flag. La riscrittura della guida è condizionata al contenuto letto, così un salvataggio concorrente dall’editor prevale. La risposta restituisce le discordanze rimaste. Una discordanza senza proposta risponde 422 `assistant_conflict_not_resolvable`, una già risolta 404 `assistant_conflict_not_found`. Quando il modello segnala fatti in contrasto (`conflictingFacts`) o la situazione tocca un argomento con discordanza nota, la bozza non sceglie un valore, chiede conferma all’host e l’esito espone `sourcesConflict`.
+
+**Invio automatico.** Con `Features:AssistantAutoSend` il [gate a soglia](../Casazen.Infrastructure/Assistant/Services/ThresholdAutoSendGate.cs) applica le [regole di invio](../Casazen.Core/Assistant/AutoSendRules.cs) ai messaggi in arrivo. Le regole dell’organizzazione hanno `autoSend` (spento di default) e la soglia `confidenceThreshold` (0,50–0,99, default 0,85). Ogni immobile può attivare o spegnere l’invio e fissare una propria soglia. Il messaggio parte senza intervento solo se l’assistente e l’invio sono attivi e l’affidabilità è uguale o superiore alla soglia. Restano bozze da approvare le situazioni sensibili, quelle in modalità Escalate, i messaggi urgenti, quelli fuori dalla fascia oraria dell’immobile, le regole violate e le fonti discordanti. Il registro delle decisioni conserva i codici dei motivi (`auto_send_off`, `confidence_below_threshold`, `sensitive_category`, `situation_not_automatic`, `urgent_message`, `outside_hours`, `rules_broken`, `sources_conflict`). Con il flag spento il gate risponde `auto_send_not_enabled` e l’assistente prepara solo bozze. La migrazione `AddAssistantAutoSend` aggiunge le colonne `AutoSend` a `OrgAssistantRules` e `PropertyAssistantSettings`.
+
+**Webapp.** La guida della casa si modifica in Impostazioni › Immobili e unità › Guida della casa (`/app/short-rent/settings/house-guide?propertyId=`). Il Portale ospiti non mostra più il passo della guida e rimanda alla pagina dell’immobile finché la guida non è completa. I vecchi collegamenti con `step=guide` vengono reindirizzati. Le impostazioni dell’assistente mostrano interruttore e soglia in percentuale con il flag pubblico `assistantAutoSend`. Con `assistantHouseGuideKnowledge` la scheda dell’immobile mostra i fatti della guida e le fonti discordanti con le due scelte.
+
 `POST /api/routines/{id}/simulate` esegue la simulazione. `GET /api/routines/{id}/executions` restituisce le esecuzioni. Il runtime seleziona routine attive per evento e workspace, applica condizioni di esecuzione e gate del modulo AI. In modalità agente il planner riceve un insieme finito di azioni candidate. Gli indici restituiti dal modello sono validati prima di eseguire le azioni configurate. Un ritardo usa un job di ripresa e la traccia dell’esecuzione. Le bozze, i suggerimenti tariffari e gli altri generatori usano contratti distinti.
 
 Il percorso di lancio prevede OpenRouter Business con routing regionale europeo e Mistral Small 4 come candidato. Verificare modello effettivo, provider, perimetro SEE, fallback, DPA e retention prima del traffico reale. Configurare prove ripetibili per rubriche, bozze, lingue e routine, con errori critici pari a zero. OCR e biometria del pilota restano locali. Dati da inviare, eventi autorizzati e quote di modulo vanno verificati prima di attivare un nuovo consumer. [API](../Casazen.Web/Routines/Controllers/RoutinesController.cs) · [Planner](../Casazen.Infrastructure/Routines/Services/RoutineAgentPlanner.cs) · [Runtime](../Casazen.Infrastructure/Routines/Services/RoutineService.cs) · [Ripresa](../Casazen.Infrastructure/Routines/Jobs/RoutineDelayJob.cs)
@@ -375,7 +385,7 @@ Per un messaggio verifica la conversazione in Messages e il canale di consegna i
 
 ### 14. Routine AI e funzioni generative
 
-Il [servizio delle routine](../Casazen.Infrastructure/Routines/Services/RoutineService.cs) coordina le esecuzioni. Il §4 descrive il ruolo del pianificatore e dei fornitori generativi.
+Il [servizio delle routine](../Casazen.Infrastructure/Routines/Services/RoutineService.cs) coordina le esecuzioni. Il §4 descrive il ruolo del pianificatore e dei fornitori generativi. Per l’assistente dei messaggi segui la bozza dal [servizio delle bozze](../Casazen.Infrastructure/Assistant/Services/AssistantDraftService.cs) alla [conoscenza](../Casazen.Infrastructure/Assistant/Services/AssistantKnowledgeService.cs) e al [gate di invio](../Casazen.Infrastructure/Assistant/Services/ThresholdAutoSendGate.cs).
 
 ### 15. Applicazione mobile e notifiche
 

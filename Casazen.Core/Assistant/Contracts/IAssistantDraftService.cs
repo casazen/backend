@@ -53,7 +53,8 @@ public sealed record AssistantDraftOutcome(
     decimal? ConfidenceScore,
     Guid? ApprovalItemId,
     Guid? ActivityId,
-    bool AlreadyProcessed);
+    bool AlreadyProcessed,
+    bool SourcesConflict = false);
 
 public sealed record AssistantSimulation(
     AssistantDecision Decision,

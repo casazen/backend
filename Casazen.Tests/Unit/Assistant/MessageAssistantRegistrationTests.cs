@@ -27,7 +27,7 @@ public class MessageAssistantRegistrationTests
                      (typeof(IAssistantKnowledgeService), typeof(AssistantKnowledgeService)),
                      (typeof(IAssistantSituationService), typeof(AssistantSituationService)),
                      (typeof(IAssistantDraftService), typeof(AssistantDraftService)),
-                     (typeof(IAutoSendGate), typeof(NeverAutoSendGate)),
+                     (typeof(IAutoSendGate), typeof(ThresholdAutoSendGate)),
                      (typeof(IThreadReplyObserver), typeof(AssistantEscalationCloser)),
                      (typeof(IEventHandler<DomainEvent>), typeof(AssistantMessageHandler)),
                      (typeof(AssistantDraftJob), typeof(AssistantDraftJob)),
