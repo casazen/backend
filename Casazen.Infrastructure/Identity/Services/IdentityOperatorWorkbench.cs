@@ -15,7 +15,7 @@ using Microsoft.Extensions.Logging;
 namespace Casazen.Infrastructure.Identity.Services;
 
 // The operator's side of a verification that the online check-in could not close, or that never started: a person compares what the
-// guest sent (or what they received elsewhere: WhatsApp, e-mail, in person, a video call), states how they verified and the document
+// guest sent (or what they received elsewhere: the CasaZen chat, WhatsApp, e-mail, in person), states how they verified and the document
 // data, and decides. Every decision and every piece of evidence goes to the register; an approval sends the access code.
 public sealed class IdentityOperatorWorkbench(
     AppDbContext db,
@@ -26,11 +26,14 @@ public sealed class IdentityOperatorWorkbench(
     IDomainEventRecorder domainEvents,
     TimeProvider clock,
     ILogger<IdentityOperatorWorkbench> logger,
-    WhatsAppMediaService? whatsAppMedia = null)
+    WhatsAppMediaService? whatsAppMedia = null,
+    GuestChatDelivery? chats = null)
 {
     public const int NoteMinLength = 3;
 
     public const int NoteMaxLength = 2000;
+
+    public const int MessageMaxLength = 1000;
 
     public async Task<WorkbenchCase?> GetCaseAsync(HostScope scope, Guid bookingId, CancellationToken ct)
     {
@@ -272,6 +275,37 @@ public sealed class IdentityOperatorWorkbench(
             .ToListAsync(ct);
     }
 
+    // The operator writes to the guest where the guest already talks to the host: the chat of the booking and its WhatsApp conversations. The text
+    // stays in those conversations; the register keeps that the operator wrote and on which channels, not the text.
+    public async Task<WorkbenchMessageResult> MessageGuestAsync(HostScope scope, Guid bookingId, string? text, string operatorUserId, CancellationToken ct)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(operatorUserId);
+
+        var body = text?.Trim();
+        if (string.IsNullOrEmpty(body) || body.Length > MessageMaxLength)
+            return WorkbenchMessageResult.Refused(WorkbenchErrors.MessageInvalid);
+        if (chats is null)
+            return WorkbenchMessageResult.Refused(WorkbenchErrors.Unavailable);
+
+        var booking = await BookingInScope(scope, bookingId).AsNoTracking().Include(b => b.Guest).FirstOrDefaultAsync(ct);
+        if (booking is null)
+            return WorkbenchMessageResult.Refused(WorkbenchErrors.NotFound);
+        if (!CanDecide(booking))
+            return WorkbenchMessageResult.Refused(WorkbenchErrors.StayNotActive);
+
+        var channels = await chats.SendAsync(booking.OrgId, bookingId, body, $"verification-message/{Guid.NewGuid():N}", CancellationToken.None, operatorUserId);
+        if (channels.Count > 0)
+        {
+            await register.AppendAsync(new IdentityRegisterAppend(
+                booking.OrgId, bookingId, booking.PropertyId, IdentityRegisterActions.GuestMessaged, null, operatorUserId,
+                IdentityRegisterPayload.Empty(GuestName(booking.Guest)) with { Channels = channels },
+                clock.GetUtcNow().UtcDateTime), CancellationToken.None);
+        }
+
+        logger.LogInformation("Operator {UserId} wrote to the guest of booking {BookingId} about the verification, sent on [{Channels}]", operatorUserId, bookingId, string.Join(',', channels));
+        return new WorkbenchMessageResult(null, channels);
+    }
+
     public async Task<AccessCodeDeliveryResult> SendAccessCodeAsync(HostScope scope, Guid bookingId, string operatorUserId, CancellationToken ct)
     {
         if (!await BookingInScope(scope, bookingId).AnyAsync(ct))
@@ -370,9 +404,15 @@ public static class WorkbenchErrors
     public const string EvidenceTooLarge = "verification_evidence_too_large";
     public const string EvidenceType = "verification_evidence_type";
     public const string WhatsAppUnavailable = "verification_whatsapp_unavailable";
+    public const string MessageInvalid = "verification_message_invalid";
 }
 
 public sealed record WorkbenchDecision(bool Approve, string? Method, string? Note, IdentityRegisterDocument? Document, bool SendAccessCode = true);
+
+public sealed record WorkbenchMessageResult(string? Error, IReadOnlyList<string> Channels)
+{
+    public static WorkbenchMessageResult Refused(string error) => new(error, []);
+}
 
 public sealed record WorkbenchDecisionResult(string? Error, BiometricOutcome? Outcome, AccessCodeDeliveryResult? AccessCode)
 {
