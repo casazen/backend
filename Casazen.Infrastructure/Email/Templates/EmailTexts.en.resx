@@ -3203,12 +3203,13 @@
   <data name="Host_GuestExtra_Title" xml:space="preserve"><value>{0} asks for: {1}</value></data>
   <data name="Host_GuestExtra_Body" xml:space="preserve"><value>{0} asked for it from the guest portal. If you approve, we send them the payment link right away: the service is confirmed only once paid.</value></data>
   <data name="Host_GuestExtraReminder_Body" xml:space="preserve"><value>{0} has been waiting for an answer for 12 hours. If you approve, we send them the payment link right away: the service is confirmed only once paid.</value></data>
-  <data name="Host_GuestExtra_StayValue" xml:space="preserve"><value>{0} · {1} – {2} · {3} guests</value></data>
+  <data name="Host_GuestExtra_StayValue" xml:space="preserve"><value>{0} · {1} · {2} guests</value></data>
   <data name="Host_GuestExtra_Booking" xml:space="preserve"><value>Booking</value></data>
   <data name="Host_GuestExtra_Property" xml:space="preserve"><value>Property</value></data>
-  <data name="Host_GuestExtra_When" xml:space="preserve"><value>Requested for</value></data>
+  <data name="Host_GuestExtra_WhenValue" xml:space="preserve"><value>{0} at {1}</value></data>
+  <data name="Host_GuestExtra_InsteadOf" xml:space="preserve"><value>, instead of {0}</value></data>
+  <data name="Host_GuestExtra_When" xml:space="preserve"><value>Request</value></data>
   <data name="Host_GuestExtra_Price" xml:space="preserve"><value>Price for the guest</value></data>
-  <data name="Host_GuestExtra_NoteLabel" xml:space="preserve"><value>Message from the guest</value></data>
   <data name="Host_GuestExtra_Approve" xml:space="preserve"><value>Approve</value></data>
   <data name="Host_GuestExtra_Decline" xml:space="preserve"><value>Decline</value></data>
   <data name="Host_GuestExtra_How" xml:space="preserve"><value>The buttons open the request in CasaZen, where you confirm the time or write why you decline. If you do not decide, we remind you after 12 hours; at the time of the service the request closes by itself and the guest pays nothing.</value></data>

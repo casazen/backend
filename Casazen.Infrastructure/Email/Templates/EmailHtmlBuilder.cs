@@ -50,6 +50,17 @@ public sealed class EmailHtmlBuilder(CultureInfo culture)
 
     public EmailHtmlBuilder Code(string? value) => Append($"<p><strong style=\"{CodeStyle}\">{Encode(value)}</strong></p>");
 
+    public EmailHtmlBuilder GuestWords(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+            return this;
+
+        var lines = value.Trim().Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n').Select(Encode);
+        return Append(
+            "<p style=\"margin:16px 0;padding:12px 14px;background:#f4f2ee;border-radius:10px;font-style:italic;color:#3f3a33;\">"
+            + $"&ldquo;{string.Join("<br />", lines)}&rdquo;</p>");
+    }
+
     public EmailHtmlBuilder Quote(string labelKey, string? value)
     {
         if (string.IsNullOrWhiteSpace(value))

@@ -3203,12 +3203,13 @@
   <data name="Host_GuestExtra_Title" xml:space="preserve"><value>{0} chiede: {1}</value></data>
   <data name="Host_GuestExtra_Body" xml:space="preserve"><value>{0} l'ha chiesto dal portale ospite. Se approvi, gli mandiamo subito il link per pagare: il servizio è confermato solo quando ha pagato.</value></data>
   <data name="Host_GuestExtraReminder_Body" xml:space="preserve"><value>{0} aspetta ancora una risposta da 12 ore. Se approvi, gli mandiamo subito il link per pagare: il servizio è confermato solo quando ha pagato.</value></data>
-  <data name="Host_GuestExtra_StayValue" xml:space="preserve"><value>{0} · {1} – {2} · {3} ospiti</value></data>
+  <data name="Host_GuestExtra_StayValue" xml:space="preserve"><value>{0} · {1} · {2} ospiti</value></data>
   <data name="Host_GuestExtra_Booking" xml:space="preserve"><value>Prenotazione</value></data>
   <data name="Host_GuestExtra_Property" xml:space="preserve"><value>Alloggio</value></data>
-  <data name="Host_GuestExtra_When" xml:space="preserve"><value>Richiesta per</value></data>
+  <data name="Host_GuestExtra_WhenValue" xml:space="preserve"><value>{0} alle {1}</value></data>
+  <data name="Host_GuestExtra_InsteadOf" xml:space="preserve"><value>, invece delle {0}</value></data>
+  <data name="Host_GuestExtra_When" xml:space="preserve"><value>Richiesta</value></data>
   <data name="Host_GuestExtra_Price" xml:space="preserve"><value>Prezzo per l'ospite</value></data>
-  <data name="Host_GuestExtra_NoteLabel" xml:space="preserve"><value>Messaggio dell'ospite</value></data>
   <data name="Host_GuestExtra_Approve" xml:space="preserve"><value>Approva</value></data>
   <data name="Host_GuestExtra_Decline" xml:space="preserve"><value>Rifiuta</value></data>
   <data name="Host_GuestExtra_How" xml:space="preserve"><value>I pulsanti aprono la richiesta in CasaZen, dove confermi l'orario o scrivi il motivo del rifiuto. Se non decidi, ti ricordiamo la richiesta dopo 12 ore; all'ora del servizio si chiude da sola e l'ospite non paga nulla.</value></data>

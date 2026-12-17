@@ -37,7 +37,7 @@ public sealed class GuestExtraHostAlerts(
     private sealed record Request(
         Guid OrgId, Guid OrderId, Guid PropertyId, string PropertyName, string BookingCode, string GuestName,
         DateTime CheckIn, DateTime CheckOut, int Guests, string ExtraName, int Quantity, decimal Amount, string Currency,
-        GuestHostExtraStatus Status, DateTime? ServiceStartsAt, string? GuestNote);
+        GuestHostExtraStatus Status, DateTime? ServiceStartsAt, string? GuestNote, string? StandardTime = null);
 
     // Raised after the order is committed: the job reads it again, so a rolled back change never reaches the host.
     public void Raise(Guid orgId, Guid orderId, GuestExtraHostNotice notice)
@@ -171,7 +171,8 @@ public sealed class GuestExtraHostAlerts(
             return;
 
         var details = new HostGuestExtraDetails(request.GuestName, request.ExtraName, request.Quantity, cents, request.Currency,
-            request.PropertyName, request.BookingCode, request.CheckIn, request.CheckOut, request.Guests, request.ServiceStartsAt, request.GuestNote);
+            request.PropertyName, request.BookingCode, request.CheckIn, request.CheckOut, request.Guests, request.ServiceStartsAt, request.GuestNote,
+            request.StandardTime);
         var (content, template) = notice switch
         {
             GuestExtraHostNotice.Requested or GuestExtraHostNotice.Reminder => (EmailTemplates.HostGuestExtraRequest(culture, details,
@@ -243,12 +244,31 @@ public sealed class GuestExtraHostAlerts(
         var request = await (from order in db.GuestHostExtraOrders.IgnoreQueryFilters([Tenant]).AsNoTracking()
                              join booking in db.Bookings.IgnoreQueryFilters([Tenant]).AsNoTracking() on order.BookingId equals booking.Id
                              where order.OrgId == orgId && order.Id == orderId && booking.OrgId == orgId && order.NeedsApproval
-                             select new Request(order.OrgId, order.Id, booking.PropertyId, booking.Property.Name, booking.BookingCode,
-                                 booking.Guest.FirstName + " " + booking.Guest.LastName, booking.CheckInDate, booking.CheckOutDate,
-                                 booking.NumberOfGuests, order.Name, order.Quantity, order.Amount, order.Currency, order.Status,
-                                 order.ServiceStartsAt, order.GuestNote))
+                             select new
+                             {
+                                 Request = new Request(order.OrgId, order.Id, booking.PropertyId, booking.Property.Name, booking.BookingCode,
+                                     booking.Guest.FirstName + " " + booking.Guest.LastName, booking.CheckInDate, booking.CheckOutDate,
+                                     booking.NumberOfGuests, order.Name, order.Quantity, order.Amount, order.Currency, order.Status,
+                                     order.ServiceStartsAt, order.GuestNote, null),
+                                 order.AgreedCalendar,
+                                 booking.Property.CheckInFrom,
+                                 booking.Property.CheckOutBy,
+                             })
             .FirstOrDefaultAsync(ct);
-        return request is null ? null : request with { BookingCode = BookingCodes.Format(request.BookingCode), GuestName = request.GuestName.Trim() };
+        if (request is null)
+            return null;
+        var standard = request.AgreedCalendar switch
+        {
+            GuestHostExtraCalendar.EarlyCheckIn => request.CheckInFrom ?? BookingFlowRules.FallbackCheckInTime,
+            GuestHostExtraCalendar.LateCheckOut => request.CheckOutBy ?? BookingFlowRules.FallbackCheckOutTime,
+            _ => (TimeOnly?)null,
+        };
+        return request.Request with
+        {
+            BookingCode = BookingCodes.Format(request.Request.BookingCode),
+            GuestName = request.Request.GuestName.Trim(),
+            StandardTime = standard?.ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture),
+        };
     }
 
     private static bool StillRelevant(Request request, GuestExtraHostNotice notice) => notice switch
