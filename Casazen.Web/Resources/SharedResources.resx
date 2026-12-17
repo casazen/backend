@@ -7306,6 +7306,12 @@ Una volta attiva, la funzione lavora sui dati che il channel manager ha già.</v
   <data name="AssistantEntryInvalid" xml:space="preserve">
     <value>Indica un argomento, un tipo e un testo da 1 a 1000 caratteri; una domanda frequente ha anche la domanda (fino a 200 caratteri) e la lingua, se la indichi, è un codice di due lettere minuscole.</value>
   </data>
+  <data name="AssistantConflictNotFound" xml:space="preserve">
+    <value>La differenza tra annuncio e guida della casa non c'è più: aggiorna la pagina.</value>
+  </data>
+  <data name="AssistantConflictNotResolvable" xml:space="preserve">
+    <value>Questa correzione va fatta a mano dalla scheda dell'immobile o dalla guida della casa.</value>
+  </data>
   <data name="AssistantEntryNotFound" xml:space="preserve">
     <value>Voce non trovata.</value>
   </data>

@@ -337,6 +337,20 @@ public static class FeatureFlags
     /// </summary>
     public const string MessageAssistant = "MessageAssistant";
 
+    /// <summary>
+    /// Lets the assistant of the guests' messages send a draft by itself, <b>off by default</b>. Even on, a draft goes out only for an organization (or a property)
+    /// that turned its own auto-send switch on, when its confidence reaches the threshold of the rules and no rule of <c>ThresholdAutoSendGate</c> stops it; every
+    /// other draft waits for approval as before. Off, the gate refuses every draft and the frontend (key <c>assistantAutoSend</c>) does not draw the switch.
+    /// </summary>
+    public const string AssistantAutoSend = "AssistantAutoSend";
+
+    /// <summary>
+    /// Adds the house guide of a property («Guida della casa») to what the assistant knows, <b>off by default</b>: the facts of the guide go into the drafts next to
+    /// the listing, and where the two disagree the assistant says so and asks the host which is right (<c>KnowledgeConflicts</c>). The reserved sections of the
+    /// guide (access, Wi-Fi) are never read. The frontend reads the key <c>assistantHouseGuideKnowledge</c>.
+    /// </summary>
+    public const string AssistantHouseGuideKnowledge = "AssistantHouseGuideKnowledge";
+
     public const string WhatsAppHub = "WhatsAppHub";
 
     /// <summary>
@@ -667,6 +681,8 @@ public static class FeatureFlags
         MessageTranslationAi,
         OctorateDocumentImport,
         MessageAssistant,
+        AssistantAutoSend,
+        AssistantHouseGuideKnowledge,
         WhatsAppHub,
         OwnerInvoicing,
         AccountantPackage,

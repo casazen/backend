@@ -9279,6 +9279,9 @@ namespace Casazen.Infrastructure.Migrations
                         .IsRequired()
                         .HasColumnType("text[]");
 
+                    b.Property<bool>("AutoSend")
+                        .HasColumnType("boolean");
+
                     b.Property<decimal>("ConfidenceThreshold")
                         .HasPrecision(4, 3)
                         .HasColumnType("numeric(4,3)");
@@ -13667,6 +13670,9 @@ namespace Casazen.Infrastructure.Migrations
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
+
+                    b.Property<bool?>("AutoSend")
+                        .HasColumnType("boolean");
 
                     b.Property<decimal?>("ConfidenceThreshold")
                         .HasPrecision(4, 3)

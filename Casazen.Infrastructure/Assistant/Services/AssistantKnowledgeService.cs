@@ -2,9 +2,12 @@ using Casazen.Core.Assistant;
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Exceptions;
+using Casazen.Core.Features;
+using Casazen.Core.GuestPortal;
 using Casazen.Core.Services;
 using Casazen.Core.SiteProfile;
 using Casazen.Infrastructure.Data;
+using Casazen.Infrastructure.GuestPortal;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 
@@ -23,11 +26,20 @@ public sealed class AssistantKnowledgeService(
     AppDbContext db,
     IAssistantRulesService rules,
     ILogger<AssistantKnowledgeService> logger,
-    TimeProvider? timeProvider = null) : IAssistantKnowledgeService
+    TimeProvider? timeProvider = null,
+    GuestHouseGuideStorage? guides = null,
+    IFeatureFlags? featureFlags = null,
+    IPropertyService? properties = null) : IAssistantKnowledgeService
 {
     public const string EntryNotFoundCode = "assistant_entry_not_found";
 
     public const string EntryInvalidCode = "assistant_entry_invalid";
+
+    public const string ConflictNotFoundCode = "assistant_conflict_not_found";
+
+    public const string ConflictNotResolvableCode = "assistant_conflict_not_resolvable";
+
+    private bool GuideKnowledge => guides is not null && featureFlags?.IsEnabled(FeatureFlags.AssistantHouseGuideKnowledge) == true;
 
     private readonly TimeProvider _clock = timeProvider ?? TimeProvider.System;
 
@@ -45,13 +57,85 @@ public sealed class AssistantKnowledgeService(
             .ThenBy(e => e.Id)
             .ToListAsync(ct);
 
-        var topicsWithData = facts.Select(fact => fact.Topic).Concat(entries.Where(e => e.IsActive).Select(e => e.Topic));
+        var guide = GuideOf(property);
+        var guideFacts = HouseGuideKnowledgeBuilder.Build(guide, resolved);
+        var topicsWithData = facts.Select(fact => fact.Topic)
+            .Concat(guideFacts.Select(fact => fact.Topic))
+            .Concat(entries.Where(e => e.IsActive).Select(e => e.Topic));
         return new AssistantKnowledgeView(
             propertyId,
             resolved,
             facts,
             [.. entries.Select(entry => ItemOf(entry, inherited: entry.PropertyId is null))],
-            ListingKnowledgeBuilder.TopicsWithoutData(topicsWithData));
+            ListingKnowledgeBuilder.TopicsWithoutData(topicsWithData),
+            guideFacts,
+            KnowledgeConflicts.Detect(property, guide));
+    }
+
+    public async Task<IReadOnlyList<KnowledgeConflict>> ConflictsAsync(Guid orgId, Guid propertyId, CancellationToken ct = default)
+    {
+        var property = await FindPropertyAsync(orgId, propertyId, ct);
+        return KnowledgeConflicts.Detect(property, GuideOf(property));
+    }
+
+    public async Task<IReadOnlyList<KnowledgeConflict>> ResolveConflictAsync(
+        Guid orgId,
+        Guid propertyId,
+        string code,
+        KnowledgeSide keep,
+        string userId,
+        CancellationToken ct = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(userId);
+        var stored = await FindPropertyAsync(orgId, propertyId, ct);
+        var guide = GuideOf(stored);
+        var conflict = KnowledgeConflicts.Detect(stored, guide).FirstOrDefault(c => c.Code == code) ?? throw ConflictNotFound();
+
+        if (keep == KnowledgeSide.Listing)
+        {
+            if (conflict.GuideProposal is not { } text || guide is null)
+                throw NotResolvable();
+
+            var next = conflict.Code switch
+            {
+                KnowledgeConflicts.CheckInTime => guide with { CheckInHours = text },
+                KnowledgeConflicts.CheckOutTime => guide with { CheckOutHours = text },
+                _ => throw NotResolvable(),
+            };
+            next = next with { Content = guide.ContentAfterPlainTextEdit(next), EditVersion = null };
+            var before = stored.GuestHouseGuideJson;
+            var json = guides!.Protect(propertyId, next);
+            // The guide editor writes the same column: a save in between wins, and this answer says the conflict is gone or still there.
+            await db.Properties.Where(p => p.OrgId == orgId && p.Id == propertyId && p.GuestHouseGuideJson == before)
+                .ExecuteUpdateAsync(setters => setters.SetProperty(p => p.GuestHouseGuideJson, json), ct);
+        }
+        else if (keep == KnowledgeSide.Guide)
+        {
+            if (conflict.ListingProposal is not { } time || properties is null)
+                throw NotResolvable();
+
+            var property = await properties.GetPropertyRecordAsync(propertyId);
+            if (property is null || property.OrgId != orgId)
+                throw AssistantStore.PropertyNotFound();
+
+            if (conflict.Code == KnowledgeConflicts.CheckInTime)
+                property.CheckInFrom = time;
+            else if (conflict.Code == KnowledgeConflicts.CheckOutTime)
+                property.CheckOutBy = time;
+            else
+                throw NotResolvable();
+
+            await properties.UpdatePropertyAsync(property);
+        }
+        else
+        {
+            throw NotResolvable();
+        }
+
+        await rules.BumpVersionAsync(orgId, ct);
+        await AssistantStore.SaveAsync(db, ct);
+        logger.LogInformation("Knowledge conflict {Code} of property {PropertyId} (org {OrgId}) resolved keeping the {Side} by {UserId}", code, propertyId, orgId, keep, userId);
+        return await ConflictsAsync(orgId, propertyId, ct);
     }
 
     public async Task<IReadOnlyList<KnowledgeEntryItem>> ListOrganizationEntriesAsync(Guid orgId, CancellationToken ct = default)
@@ -168,6 +252,12 @@ public sealed class AssistantKnowledgeService(
                 facts.Add((0, new RetrievedFact(fact.Topic, fact.Text, fact.SourceField, null, false)));
         }
 
+        foreach (var fact in HouseGuideKnowledgeBuilder.Build(GuideOf(property), resolved))
+        {
+            if (wanted.Contains(fact.Topic))
+                facts.Add((0, new RetrievedFact(fact.Topic, fact.Text, fact.SourceField, null, false)));
+        }
+
         var entries = await db.PropertyKnowledgeEntries.AsNoTracking()
             .Where(e => e.OrgId == orgId && e.IsActive && wanted.Contains(e.Topic) && (e.PropertyId == propertyId || e.PropertyId == null))
             .OrderBy(e => e.CreatedAt)
@@ -197,6 +287,28 @@ public sealed class AssistantKnowledgeService(
     private async Task<Property> FindPropertyAsync(Guid orgId, Guid propertyId, CancellationToken ct) =>
         await db.Properties.AsNoTracking().FirstOrDefaultAsync(p => p.OrgId == orgId && p.Id == propertyId, ct)
         ?? throw AssistantStore.PropertyNotFound();
+
+    /// <summary>The house guide of the property, when the assistant reads it; a guide that cannot be decrypted is no guide (logged, never thrown).</summary>
+    private GuestHouseGuide? GuideOf(Property property)
+    {
+        if (!GuideKnowledge || property.GuestHouseGuideJson is null)
+            return null;
+
+        try
+        {
+            return guides!.Read(property.Id, property.GuestHouseGuideJson);
+        }
+        catch (Exception ex) when (ex is System.Security.Cryptography.CryptographicException or System.Text.Json.JsonException)
+        {
+            logger.LogWarning("The house guide of property {PropertyId} could not be read for the assistant ({ErrorType})", property.Id, ex.GetType().Name);
+            return null;
+        }
+    }
+
+    private static NotFoundException ConflictNotFound() =>
+        new("The conflict was not found") { Code = ConflictNotFoundCode, MessageKey = "AssistantConflictNotFound" };
+
+    private static DomainRuleException NotResolvable() => new(ConflictNotResolvableCode, "AssistantConflictNotResolvable");
 
     private Task<PropertyKnowledgeEntry?> FindEntryAsync(Guid orgId, Guid? propertyId, Guid entryId, CancellationToken ct) =>
         propertyId is { } id

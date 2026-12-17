@@ -68,7 +68,7 @@ public sealed class AssistantPromptBuilderTests
 
         Assert.Contains("formal and polite", request.SystemPrompt, StringComparison.Ordinal);
         Assert.Contains("write in English", request.SystemPrompt, StringComparison.Ordinal);
-        Assert.Contains("- [Parking] Cortile gratuito", request.SystemPrompt, StringComparison.Ordinal);
+        Assert.Contains("- [Parking · listing] Cortile gratuito", request.SystemPrompt, StringComparison.Ordinal);
         Assert.Contains("NEVER TALK ABOUT: DiscountRequest", request.SystemPrompt, StringComparison.Ordinal);
         Assert.Contains("Use only the facts given. Never invent", request.SystemPrompt, StringComparison.Ordinal);
         Assert.Contains("the host will check", request.SystemPrompt, StringComparison.Ordinal);
