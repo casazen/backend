@@ -33,9 +33,32 @@ public sealed class GuestPortalRedesignOverviewTests : IDisposable
             .GetAsync(await _world.ContextAsync());
 
         Assert.Null(overview!.Photos);
+        Assert.Null(overview.Welcome);
         Assert.Equal([GuestPortalSectionKeys.Stay], overview.Sections.Select(s => s.Key));
         Assert.Equal(StayOverviewNextStep.WelcomeKey, overview.NextStep!.Key);
     }
+
+    [Fact]
+    public async Task GetAsync_RedesignOn_GreetsTheGuestByFirstNameWithTheHoursOfTheHouse()
+    {
+        var property = await _world.Db.Properties.SingleAsync();
+        property.CheckInFrom = new TimeOnly(15, 0);
+        property.CheckOutBy = new TimeOnly(10, 30);
+        var guest = await _world.Db.Guests.IgnoreQueryFilters().SingleAsync();
+        guest.FirstName = "  Sophie Marie ";
+        await _world.Db.SaveChangesAsync();
+
+        var overview = await Overview().GetAsync(await _world.ContextAsync());
+
+        Assert.Equal(new GuestPortalWelcome("Sophie", "15:00", "10:30"), overview!.Welcome);
+    }
+
+    [Theory]
+    [InlineData(null, null)]
+    [InlineData("   ", null)]
+    [InlineData("Anna", "Anna")]
+    public void FirstName_KeepsOnlyTheFirstWord(string? value, string? expected) =>
+        Assert.Equal(expected, GuestPortalOverviewService.FirstName(value));
 
     [Fact]
     public void Photos_NoHousePhoto_FallsBackToTheHostHero()

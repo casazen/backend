@@ -24,6 +24,9 @@ public sealed class GuestPortalOverviewDto
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<string>? Photos { get; init; }
 
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public GuestPortalWelcomeDto? Welcome { get; init; }
+
     public static GuestPortalOverviewDto From(GuestPortalOverview overview)
     {
         ArgumentNullException.ThrowIfNull(overview);
@@ -77,6 +80,14 @@ public sealed class GuestPortalOverviewDto
                 HasSyncedChannelConversation = overview.Features.HasSyncedChannelConversation,
             },
             Photos = overview.Photos,
+            Welcome = overview.Welcome is { } welcome
+                ? new GuestPortalWelcomeDto
+                {
+                    GuestFirstName = welcome.GuestFirstName,
+                    CheckInFrom = welcome.CheckInFrom,
+                    CheckOutBy = welcome.CheckOutBy,
+                }
+                : null,
         };
     }
 }
@@ -123,6 +134,15 @@ public sealed class GuestPortalBrandingDto
     public string? Tagline { get; init; }
 
     public string? Phone { get; init; }
+}
+
+public sealed class GuestPortalWelcomeDto
+{
+    public string? GuestFirstName { get; init; }
+
+    public string? CheckInFrom { get; init; }
+
+    public string? CheckOutBy { get; init; }
 }
 
 public sealed class GuestPortalSectionDto

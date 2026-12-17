@@ -48,7 +48,7 @@ public sealed class GuestPortalOverviewService(
                 join p in db.Properties.IgnoreQueryFilters([AppDbContext.TenantQueryFilter]) on b.PropertyId equals p.Id
                 join o in db.Orgs on b.OrgId equals o.Id
                 where b.Id == context.BookingId && b.OrgId == context.OrgId && p.OrgId == context.OrgId
-                select new { b.BookingCode, b.NumberOfGuests, PropertyName = p.Name, p.City, p.CheckInFrom, p.CheckOutBy, p.PhotoUrls, Org = o })
+                select new { b.BookingCode, b.NumberOfGuests, GuestFirstName = b.Guest.FirstName, PropertyName = p.Name, p.City, p.CheckInFrom, p.CheckOutBy, p.PhotoUrls, Org = o })
             .AsNoTracking()
             .FirstOrDefaultAsync(cancellationToken);
         if (facts is null)
@@ -85,6 +85,7 @@ public sealed class GuestPortalOverviewService(
             featureFlags.IsEnabled(FeatureFlags.GuestPortalAutoReplies) && workspace.Modules.Contains(CommercialAddon.Ai),
             await HasSyncedChannelConversationAsync(context, cancellationToken));
 
+        var redesign = featureFlags.IsEnabled(FeatureFlags.GuestPortalRedesign);
         return new GuestPortalOverview(
             stay,
             GuestPortalBranding.From(facts.Org),
@@ -94,8 +95,18 @@ public sealed class GuestPortalOverviewService(
             context.CanSeeReserved,
             context.CheckInCompleted,
             features,
-            featureFlags.IsEnabled(FeatureFlags.GuestPortalRedesign) ? Photos(facts.PhotoUrls, facts.Org.HeroImageUrl) : null);
+            redesign ? Photos(facts.PhotoUrls, facts.Org.HeroImageUrl) : null,
+            redesign ? new GuestPortalWelcome(FirstName(facts.GuestFirstName), Clock(facts.CheckInFrom), Clock(facts.CheckOutBy)) : null);
     }
+
+    // Only the first word of the first name: the greeting must not echo a full name a host typed into the wrong field.
+    internal static string? FirstName(string? value)
+    {
+        var first = value?.Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault();
+        return string.IsNullOrEmpty(first) ? null : first;
+    }
+
+    private static string? Clock(TimeOnly? time) => time?.ToString("HH:mm", CultureInfo.InvariantCulture);
 
     internal const int MaxPhotos = 8;
 
