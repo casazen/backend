@@ -1,0 +1,331 @@
+using System.Security.Cryptography;
+using Casazen.Core.Authorization;
+using Casazen.Core.Entities;
+using Casazen.Core.Entities.Enums;
+using Casazen.Core.Features;
+using Casazen.Core.Identity;
+using Casazen.Core.Identity.Contracts;
+using Casazen.Core.Options;
+using Casazen.Core.Services;
+using Casazen.Infrastructure.CheckIn.Services;
+using Casazen.Infrastructure.Data;
+using Casazen.Infrastructure.Email;
+using Casazen.Infrastructure.Identity;
+using Casazen.Infrastructure.Identity.Services;
+using Casazen.Infrastructure.Services;
+using Casazen.Tests.Unit.Services;
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
+using Moq;
+using Xunit;
+
+namespace Casazen.Tests.Unit.Identity;
+
+public sealed class IdentityOperatorWorkbenchTests
+{
+    private static readonly DateTimeOffset Now = new(2026, 12, 17, 10, 0, 0, TimeSpan.Zero);
+    private static readonly CancellationToken Ct = CancellationToken.None;
+    private const string Operator = "auth0|operator-workbench";
+
+    private static readonly IdentityRegisterDocument SeenDocument =
+        new("Mario", "Prova", new DateOnly(1988, 4, 12), "Italia", "Carta d'identità", "CA00000TEST", "Italia", "Comune di Test", new DateOnly(2031, 3, 31));
+
+    [Fact]
+    public async Task DecideAsync_NoOnlineCheckIn_ApprovedInPerson_RecordsTheDecisionAndSendsTheCode()
+    {
+        await using var world = World.Create();
+
+        var result = await world.Workbench().DecideAsync(
+            world.Scope, world.BookingId, new WorkbenchDecision(true, IdentityVerificationMethods.InPerson, "Documento originale visto all'arrivo", SeenDocument), Operator, Ct);
+
+        Assert.Null(result.Error);
+        Assert.Equal(BiometricOutcome.Accept, result.Outcome);
+        Assert.Equal(AccessCodeDeliveryStatuses.Sent, result.AccessCode!.Status);
+        Assert.Equal([AccessCodeReleaseChannels.Email], result.AccessCode.Channels);
+
+        var log = Assert.Single(await world.Db.BiometricVerificationLogs.ToListAsync());
+        Assert.Equal((VerificationMethod.Operator, BiometricOutcome.Accept, Operator), (log.Method, log.Outcome, log.OperatorUserId));
+
+        var page = await world.Register().ListAsync(world.Scope, Query(), Ct);
+        Assert.True(page.Chain.Intact);
+        Assert.Equal([IdentityRegisterActions.Approved, IdentityRegisterActions.AccessCodeSent], page.Items.OrderBy(i => i.Sequence).Select(i => i.Action));
+        var approved = page.Items.Single(i => i.Action == IdentityRegisterActions.Approved);
+        Assert.Equal(IdentityVerificationMethods.InPerson, approved.Method);
+        Assert.Equal("Documento originale visto all'arrivo", approved.Payload!.Note);
+        Assert.Equal("CA00000TEST", approved.Payload.Document!.DocumentNumber);
+        Assert.True(approved.PayloadIntact);
+    }
+
+    [Fact]
+    public async Task DecideAsync_GuestWithoutEmailOrChat_IsApproved_AndTheOperatorReadsTheCodeOut()
+    {
+        await using var world = World.Create(guestEmail: "");
+
+        var result = await world.Workbench().DecideAsync(
+            world.Scope, world.BookingId, new WorkbenchDecision(true, IdentityVerificationMethods.VideoCall, "Videochiamata, documento mostrato", SeenDocument), Operator, Ct);
+        var reveal = await world.Workbench().RevealAccessCodeAsync(world.Scope, world.BookingId, Operator, Ct);
+
+        Assert.Equal(AccessCodeDeliveryStatuses.NoChannel, result.AccessCode!.Status);
+        Assert.Equal((AccessCodeDeliveryStatuses.Sent, "4819"), (reveal.Status, reveal.Code));
+        world.Codes.Verify(c => c.RecordReleaseAsync(world.BookingId, AccessCodeReleaseChannels.OperatorShown, It.IsAny<CancellationToken>()), Times.Once);
+        var actions = (await world.Register().ListAsync(world.Scope, Query(), Ct)).Items.Select(i => i.Action).ToList();
+        Assert.Contains(IdentityRegisterActions.AccessCodeShown, actions);
+        Assert.DoesNotContain(IdentityRegisterActions.AccessCodeSent, actions);
+    }
+
+    [Theory]
+    [InlineData("in_person", "", true, WorkbenchErrors.NoteRequired)]
+    [InlineData("in_person", "ok", true, WorkbenchErrors.NoteRequired)]
+    [InlineData("in_person", "Visto all'arrivo", false, WorkbenchErrors.DocumentRequired)]
+    [InlineData("automatic", "Visto all'arrivo", true, WorkbenchErrors.MethodInvalid)]
+    [InlineData("telepathy", "Visto all'arrivo", true, WorkbenchErrors.MethodInvalid)]
+    public async Task DecideAsync_AnIncompleteApproval_IsRefused_AndNothingIsRecorded(string method, string note, bool withDocument, string error)
+    {
+        await using var world = World.Create();
+
+        var result = await world.Workbench().DecideAsync(
+            world.Scope, world.BookingId, new WorkbenchDecision(true, method, note, withDocument ? SeenDocument : SeenDocument with { DocumentNumber = " " }), Operator, Ct);
+
+        Assert.Equal(error, result.Error);
+        Assert.Empty(await world.Db.BiometricVerificationLogs.ToListAsync());
+        Assert.Empty(await world.Db.IdentityVerificationRegisterEntries.ToListAsync());
+    }
+
+    [Fact]
+    public async Task DecideAsync_ARejection_NeedsNoDocument_AndSendsNoCode()
+    {
+        await using var world = World.Create();
+
+        var result = await world.Workbench().DecideAsync(
+            world.Scope, world.BookingId, new WorkbenchDecision(false, IdentityVerificationMethods.InPerson, "Il documento non corrisponde alla persona", null), Operator, Ct);
+
+        Assert.Null(result.Error);
+        Assert.Equal(BiometricOutcome.Reject, result.Outcome);
+        Assert.Null(result.AccessCode);
+        world.Codes.Verify(c => c.GetReleasableCodeAsync(It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+        Assert.Equal(IdentityRegisterActions.Rejected, Assert.Single(await world.Db.IdentityVerificationRegisterEntries.ToListAsync()).Action);
+    }
+
+    [Fact]
+    public async Task DecideAsync_TwiceApproved_TheSecondIsRefused()
+    {
+        await using var world = World.Create();
+        var decision = new WorkbenchDecision(true, IdentityVerificationMethods.InPerson, "Visto all'arrivo", SeenDocument, SendAccessCode: false);
+
+        Assert.Null((await world.Workbench().DecideAsync(world.Scope, world.BookingId, decision, Operator, Ct)).Error);
+        Assert.Equal(WorkbenchErrors.AlreadyApproved, (await world.Workbench().DecideAsync(world.Scope, world.BookingId, decision, Operator, Ct)).Error);
+    }
+
+    [Theory]
+    [InlineData(BookingStatus.Cancelled)]
+    [InlineData(BookingStatus.CheckedOut)]
+    public async Task DecideAsync_AStayThatIsNotActive_IsRefused(BookingStatus status)
+    {
+        await using var world = World.Create(status: status);
+
+        var result = await world.Workbench().DecideAsync(
+            world.Scope, world.BookingId, new WorkbenchDecision(true, IdentityVerificationMethods.InPerson, "Visto all'arrivo", SeenDocument), Operator, Ct);
+
+        Assert.Equal(WorkbenchErrors.StayNotActive, result.Error);
+    }
+
+    [Fact]
+    public async Task Workbench_AnotherOrganization_SeesNothingAndDecidesNothing()
+    {
+        await using var world = World.Create();
+        var outsider = new HostScope(Guid.NewGuid());
+
+        Assert.Null(await world.Workbench().GetCaseAsync(outsider, world.BookingId, Ct));
+        Assert.Equal(WorkbenchErrors.NotFound, (await world.Workbench().DecideAsync(
+            outsider, world.BookingId, new WorkbenchDecision(true, IdentityVerificationMethods.InPerson, "Visto all'arrivo", SeenDocument), Operator, Ct)).Error);
+        Assert.Equal(AccessCodeDeliveryStatuses.NotFound, (await world.Workbench().RevealAccessCodeAsync(outsider, world.BookingId, Operator, Ct)).Status);
+        Assert.Empty((await world.Register().ListAsync(outsider, Query(), Ct)).Items);
+    }
+
+    [Fact]
+    public async Task AddEvidenceAsync_APhotoFromWhatsApp_IsShownUntilTheDecision_AndTheRegisterKeepsItsHash()
+    {
+        await using var world = World.Create();
+        var picture = Jpeg(seed: 3);
+
+        var added = await world.Workbench().AddEvidenceAsync(world.Scope, world.BookingId, IdentityEvidenceKind.DocumentFront, IdentityEvidenceSources.WhatsApp, picture, Operator, Ct);
+
+        Assert.Null(added.Error);
+        var item = Assert.Single((await world.Workbench().GetCaseAsync(world.Scope, world.BookingId, Ct))!.Evidence);
+        Assert.Equal((IdentityEvidenceKind.DocumentFront, IdentityEvidenceSources.WhatsApp), (item.Kind, item.Source));
+        var hash = Convert.ToHexStringLower(SHA256.HashData(picture));
+        Assert.Equal(hash, item.ContentSha256);
+        Assert.Equal(picture, (await world.Store().ReadAsync(world.Scope, world.BookingId, item.Id, Operator, Ct))!.Bytes);
+
+        await world.Workbench().DecideAsync(
+            world.Scope, world.BookingId, new WorkbenchDecision(true, IdentityVerificationMethods.WhatsApp, "Foto del documento arrivata su WhatsApp", SeenDocument), Operator, Ct);
+
+        Assert.Empty((await world.Workbench().GetCaseAsync(world.Scope, world.BookingId, Ct))!.Evidence);
+        Assert.Empty(world.Storage.Objects);
+        var approved = (await world.Register().ListAsync(world.Scope, Query(), Ct)).Items.Single(i => i.Action == IdentityRegisterActions.Approved);
+        Assert.Equal(hash, Assert.Single(approved.Payload!.Evidence).Sha256);
+    }
+
+    [Fact]
+    public async Task AddEvidenceAsync_RefusesWhatIsNotAPictureOrTheAutomaticKinds()
+    {
+        await using var world = World.Create();
+        var workbench = world.Workbench();
+
+        Assert.Equal(WorkbenchErrors.EvidenceType, (await workbench.AddEvidenceAsync(world.Scope, world.BookingId, IdentityEvidenceKind.Selfie, IdentityEvidenceSources.Operator, "not a picture"u8.ToArray(), Operator, Ct)).Error);
+        Assert.Equal(WorkbenchErrors.EvidenceInvalid, (await workbench.AddEvidenceAsync(world.Scope, world.BookingId, IdentityEvidenceKind.Frame, IdentityEvidenceSources.Operator, Jpeg(1), Operator, Ct)).Error);
+        Assert.Equal(WorkbenchErrors.EvidenceInvalid, (await workbench.AddEvidenceAsync(world.Scope, world.BookingId, IdentityEvidenceKind.Selfie, IdentityEvidenceSources.CheckIn, Jpeg(1), Operator, Ct)).Error);
+        Assert.Equal(WorkbenchErrors.EvidenceTooLarge, (await workbench.AddEvidenceAsync(world.Scope, world.BookingId, IdentityEvidenceKind.Selfie, IdentityEvidenceSources.Operator, [], Operator, Ct)).Error);
+
+        world.Flags.Set(FeatureFlags.IdentityOperatorWorkbench, false);
+        Assert.Equal(WorkbenchErrors.Unavailable, (await world.Workbench().AddEvidenceAsync(world.Scope, world.BookingId, IdentityEvidenceKind.Selfie, IdentityEvidenceSources.Operator, Jpeg(1), Operator, Ct)).Error);
+    }
+
+    [Fact]
+    public async Task Register_AnEntryChangedInTheDatabase_BreaksTheChainFromThatEntry()
+    {
+        await using var world = World.Create();
+        var register = world.Register();
+        foreach (var action in new[] { IdentityRegisterActions.NewPhotoRequested, IdentityRegisterActions.Approved, IdentityRegisterActions.AccessCodeSent })
+            await register.AppendAsync(new IdentityRegisterAppend(world.OrgId, world.BookingId, world.PropertyId, action, null, Operator, IdentityRegisterPayload.Empty("Mario Prova"), Now.UtcDateTime), Ct);
+
+        Assert.Equal(new IdentityRegisterChainCheck(true, 3, null), await register.VerifyChainAsync(world.OrgId, Ct));
+
+        var second = await world.Db.IdentityVerificationRegisterEntries.SingleAsync(e => e.Sequence == 2);
+        second.Action = IdentityRegisterActions.Rejected;
+        await world.Db.SaveChangesAsync();
+
+        Assert.Equal(new IdentityRegisterChainCheck(false, 3, 2), await register.VerifyChainAsync(world.OrgId, Ct));
+    }
+
+    [Fact]
+    public async Task Register_AChangedPayload_IsShownAsNotIntact()
+    {
+        await using var world = World.Create();
+        await world.Register().AppendAsync(new IdentityRegisterAppend(
+            world.OrgId, world.BookingId, world.PropertyId, IdentityRegisterActions.Approved, IdentityVerificationMethods.InPerson, Operator,
+            IdentityRegisterPayload.Empty("Mario Prova") with { Note = "Documento visto" }, Now.UtcDateTime), Ct);
+
+        var entry = await world.Db.IdentityVerificationRegisterEntries.SingleAsync();
+        entry.PayloadJson = entry.PayloadJson.Replace("Documento visto", "Mai visto", StringComparison.Ordinal);
+        await world.Db.SaveChangesAsync();
+
+        Assert.False(Assert.Single((await world.Register().ListAsync(world.Scope, Query(), Ct)).Items).PayloadIntact);
+    }
+
+    [Fact]
+    public async Task Register_SequencesArePerOrganization()
+    {
+        await using var world = World.Create();
+        var otherOrg = Guid.NewGuid();
+        var register = world.Register();
+
+        await register.AppendAsync(new IdentityRegisterAppend(world.OrgId, world.BookingId, world.PropertyId, IdentityRegisterActions.Approved, null, Operator, IdentityRegisterPayload.Empty(null), Now.UtcDateTime), Ct);
+        await register.AppendAsync(new IdentityRegisterAppend(otherOrg, Guid.NewGuid(), Guid.NewGuid(), IdentityRegisterActions.Approved, null, Operator, IdentityRegisterPayload.Empty(null), Now.UtcDateTime), Ct);
+
+        Assert.Equal([1L, 1L], await world.Db.IdentityVerificationRegisterEntries.OrderBy(e => e.OrgId == otherOrg).Select(e => e.Sequence).ToListAsync());
+        Assert.Equal(1, (await register.VerifyChainAsync(otherOrg, Ct)).Entries);
+    }
+
+    [Fact]
+    public void Csv_HasOneRowPerEntryAndStatesTheChain()
+    {
+        var row = new IdentityRegisterRow(
+            Guid.NewGuid(), 7, Guid.NewGuid(), Guid.NewGuid(), "Casa TEST", IdentityRegisterActions.Approved, IdentityVerificationMethods.InPerson, Operator,
+            Now.UtcDateTime, IdentityRegisterPayload.Empty("Mario Prova") with { Note = "=HYPERLINK(\"x\")", Document = SeenDocument }, new string('a', 64), true);
+
+        var text = System.Text.Encoding.UTF8.GetString(IdentityRegisterCsv.Write(new IdentityRegisterPage([row], 1, 1, 1, new IdentityRegisterChainCheck(true, 7, null))));
+        var lines = text.TrimStart('\uFEFF').Split("\r\n", StringSplitOptions.RemoveEmptyEntries);
+
+        Assert.StartsWith("sequence;recorded_at_utc", lines[0], StringComparison.Ordinal);
+        Assert.Contains("CA00000TEST", lines[1], StringComparison.Ordinal);
+        Assert.Contains("'=HYPERLINK", lines[1], StringComparison.Ordinal);
+        Assert.Equal("chain_intact;yes;entries;7;first_broken_sequence;", lines[^1]);
+    }
+
+    private static IdentityRegisterQuery Query() => new(null, null, null, null, null, 1, IdentityRegisterQuery.MaxPageSize);
+
+    private static byte[] Jpeg(int seed)
+    {
+        var bytes = new byte[512];
+        new Random(seed).NextBytes(bytes);
+        bytes[0] = 0xFF;
+        bytes[1] = 0xD8;
+        bytes[2] = 0xFF;
+        return bytes;
+    }
+
+    private sealed class World : IAsyncDisposable
+    {
+        private World(AppDbContext db) => Db = db;
+
+        public AppDbContext Db { get; }
+
+        public Guid OrgId { get; } = Guid.NewGuid();
+
+        public Guid PropertyId { get; } = Guid.NewGuid();
+
+        public Guid BookingId { get; } = Guid.NewGuid();
+
+        public HostScope Scope => new(OrgId);
+
+        public FailingMemoryStorage Storage { get; } = new();
+
+        public TestFeatureFlags Flags { get; } = new(FeatureFlags.IdentityOperatorWorkbench);
+
+        public FakeTimeProvider Clock { get; } = new(Now);
+
+        public Mock<IAccessCodeService> Codes { get; } = new();
+
+        private IDataProtectionProvider DataProtection { get; } = new EphemeralDataProtectionProvider();
+
+        public static World Create(string guestEmail = "mario@example.com", BookingStatus status = BookingStatus.Confirmed)
+        {
+            var world = new World(new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseInMemoryDatabase($"workbench-{Guid.NewGuid()}").Options));
+            var guest = new Guest { Id = Guid.NewGuid(), OrgId = world.OrgId, FirstName = "Mario", LastName = "Prova", Email = guestEmail };
+            world.Db.Guests.Add(guest);
+            world.Db.Properties.Add(new Property
+            {
+                Id = world.PropertyId, OrgId = world.OrgId, OwnerId = Operator, Name = "Casa Limoni TEST", Address = "Via Test 1", City = "Roma",
+                PostalCode = "00100", Country = "IT", NightlyRate = 100m, MaxGuests = 4,
+            });
+            world.Db.Bookings.Add(new Booking
+            {
+                Id = world.BookingId, OrgId = world.OrgId, PropertyId = world.PropertyId, GuestId = guest.Id,
+                CheckInDate = Now.UtcDateTime.Date, CheckOutDate = Now.UtcDateTime.Date.AddDays(3), Status = status,
+                Source = BookingSource.Direct, NumberOfGuests = 1, TotalPrice = 300m,
+            });
+            world.Db.SaveChanges();
+            world.Db.ChangeTracker.Clear();
+
+            world.Codes.Setup(c => c.GetReleasableCodeAsync(world.BookingId, It.IsAny<string>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync(() => world.Db.BiometricVerificationLogs.OrderByDescending(l => l.CreatedAt).Select(l => (BiometricOutcome?)l.Outcome).FirstOrDefault() == BiometricOutcome.Accept ? "4819" : null);
+            return world;
+        }
+
+        public IdentityReviewEvidenceStore Store() =>
+            new(Db, Storage, DataProtection, Flags, Options.Create(new IdentityVerificationOptions()), Options.Create(new BiometricModelOptions()),
+                new KeyedFaceDetector(), Clock, NullLogger<IdentityReviewEvidenceStore>.Instance, new ActivityLog(Db, Clock));
+
+        public IdentityVerificationRegister Register() => new(Db, NullLogger<IdentityVerificationRegister>.Instance);
+
+        public IdentityOperatorWorkbench Workbench()
+        {
+            var emails = new Mock<IEmailQueue>();
+            emails.Setup(q => q.Enqueue(It.IsAny<string?>(), It.IsAny<EmailContent>(), It.IsAny<string>())).Returns(true);
+            var languages = new Mock<IGuestEmailLanguageProvider>();
+            languages.Setup(l => l.ForBookingAsync(It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<System.Globalization.CultureInfo>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync((Guid _, Guid _, System.Globalization.CultureInfo todays, string? _, CancellationToken _) => todays);
+            var chats = new GuestChatDelivery(Db, Mock.Of<IMessageReplyService>(), Flags, NullLogger<GuestChatDelivery>.Instance);
+            var delivery = new VerifiedAccessCodeDelivery(
+                Db, Codes.Object, emails.Object, languages.Object, chats, Register(), Clock, NullLogger<VerifiedAccessCodeDelivery>.Instance);
+            return new IdentityOperatorWorkbench(
+                Db, Store(), Register(), delivery, Mock.Of<IVerificationOperatorAlerts>(), Mock.Of<IDomainEventRecorder>(), Clock,
+                NullLogger<IdentityOperatorWorkbench>.Instance);
+        }
+
+        public ValueTask DisposeAsync() => Db.DisposeAsync();
+    }
+}

@@ -396,6 +396,7 @@ public sealed partial class IdentityVerificationFlowService
         {
             await DeleteStoredDocumentAsync(session, ct);
             await db.SaveChangesAsync(ct);
+            await ForgetOperatorEvidenceAsync(session);
             await alerts.ResolveAsync(session.OrgId, session.BookingId, ct);
             var held = await CodeHoldReasonAsync(session, ct);
             return Answered(IdentityVerificationGuestResults.Ok, [], await GetStateAsync(session, ct), lockCodeHeld: held);
@@ -424,7 +425,7 @@ public sealed partial class IdentityVerificationFlowService
             ExceptionDispatchInfo? failure = null;
             try
             {
-                await DeleteStoredDocumentAsync(session, ct);
+                await HandDocumentToOperatorAsync(session, ct);
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
@@ -543,7 +544,7 @@ public sealed partial class IdentityVerificationFlowService
         }
         else
         {
-            await DeleteStoredDocumentAsync(session, ct);
+            await HandDocumentToOperatorAsync(session, ct);
             await ToOperatorAsync(session, alertReason, ct);
         }
 

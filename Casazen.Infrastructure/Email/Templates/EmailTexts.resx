@@ -3135,4 +3135,6 @@
   <data name="PaymentReminder_Offline" xml:space="preserve">
     <value>Puoi saldare con la modalità concordata con la struttura. Se hai già pagato, contatta la struttura per verificare la registrazione.</value>
   </data>
+  <data name="GuestVerifiedAccess_Chat" xml:space="preserve"><value>Identità verificata. Ecco il codice di accesso per {0}: {1}. Non inoltrarlo a nessuno.</value></data>
+  <data name="GuestNewPhotoRequest_Chat" xml:space="preserve"><value>Per completare il check-in di {0} ci serve una nuova foto. Apri questo link: {1}</value></data>
 </root>

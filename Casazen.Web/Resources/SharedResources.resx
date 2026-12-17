@@ -9587,4 +9587,19 @@ Una volta attiva, la funzione lavora sui dati che il channel manager ha già.</v
   <data name="PlatformDispatchConflict" xml:space="preserve">
     <value>Operazione non disponibile. Aggiorna la fattura e verifica lo stato del canale Openapi.</value>
   </data>
+  <data name="VerificationBookingNotFound" xml:space="preserve"><value>Prenotazione non trovata o fuori dal tuo perimetro.</value></data>
+  <data name="VerificationStayNotActive" xml:space="preserve"><value>La verifica si decide solo per un soggiorno confermato o in corso.</value></data>
+  <data name="VerificationMethodInvalid" xml:space="preserve"><value>Indica come hai verificato l’identità.</value></data>
+  <data name="VerificationDecisionNoteRequired" xml:space="preserve"><value>Scrivi una nota di almeno 3 caratteri (massimo 2000).</value></data>
+  <data name="VerificationDocumentRequired" xml:space="preserve"><value>Per approvare indica nome, cognome, tipo e numero del documento verificato.</value></data>
+  <data name="VerificationAlreadyApproved" xml:space="preserve"><value>La verifica di questa prenotazione è già approvata.</value></data>
+  <data name="VerificationWorkbenchUnavailable" xml:space="preserve"><value>La gestione manuale delle verifiche non è attiva.</value></data>
+  <data name="VerificationEvidenceInvalid" xml:space="preserve"><value>Tipo di foto o origine non validi.</value></data>
+  <data name="VerificationEvidenceTooLarge" xml:space="preserve"><value>Il file è vuoto o supera 12 MB.</value></data>
+  <data name="VerificationEvidenceType" xml:space="preserve"><value>Carica una foto JPEG, PNG, WebP o un PDF.</value></data>
+  <data name="VerificationWhatsAppUnavailable" xml:space="preserve"><value>L’allegato WhatsApp non è disponibile.</value></data>
+  <data name="AccessCodeNoCode" xml:space="preserve"><value>L’immobile non ha un codice di accesso: impostalo nella scheda dell’immobile.</value></data>
+  <data name="AccessCodeHold" xml:space="preserve"><value>Il codice è trattenuto finché l’ospite non paga l’imposta di soggiorno.</value></data>
+  <data name="AccessCodeNotVerified" xml:space="preserve"><value>Il codice si rilascia solo dopo una verifica approvata.</value></data>
+  <data name="AccessCodeUnavailableForStay" xml:space="preserve"><value>Il codice non è disponibile per questo soggiorno.</value></data>
 </root>

@@ -4,6 +4,7 @@ using Casazen.Core.Condominium;
 using Casazen.Core.Demo;
 using Casazen.Core.Entities;
 using Casazen.Core.GuestPortal;
+using Casazen.Core.Identity.Contracts;
 using Casazen.Core.Leases;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Enums;
@@ -418,6 +419,7 @@ public class DemoShowcaseTests
             .Concat(DemoShowcaseCatalog.Suppliers.Select(sup => sup.Scenario))
             .Concat(DemoShowcaseCatalog.SupplierCalendarReads.Select(read => read.Scenario))
             .Concat(DemoShowcaseCatalog.CheckIns.Select(ci => ci.Scenario))
+            .Concat(DemoShowcaseCatalog.IdentityRegisterExamples.Select(entry => entry.Scenario))
             .Concat(DemoShowcaseCatalog.AlloggiatiReports.Select(ar => ar.Scenario))
             .Concat(DemoShowcaseCatalog.Statements.Select(st => st.Scenario))
             .Concat(DemoShowcaseCatalog.WithholdingSummaries.Select(wh => wh.Scenario))
@@ -785,6 +787,24 @@ public class DemoShowcaseTests
         Assert.True(verified.AgeAtCheckIn >= 18);
         Assert.All(booking.Guests.Where((_, position) => position != template.VerifiedGuestPosition), g => Assert.False(AlloggiatiRecordRules.RequiresDocument(g.Type)));
         Assert.EndsWith("@example.com", booking.Email, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void IdentityRegister_TheDemoShowsAManualApprovalAndAGuestWaitingForANewPhoto()
+    {
+        var entries = DemoShowcaseCatalog.IdentityRegisterExamples;
+
+        Assert.Contains(entries, e => e.Action == IdentityRegisterActions.Approved && IdentityVerificationMethods.Manual.Contains(e.Method));
+        Assert.Contains(entries, e => e.Action == IdentityRegisterActions.NewPhotoRequested && e.Method is null);
+        Assert.All(entries, entry =>
+        {
+            var property = Assert.Single(DemoShowcaseCatalog.Properties, p => p.Key == entry.PropertyKey);
+            var booking = Assert.Single(property.Bookings, b => b.Key == entry.BookingKey);
+            Assert.EndsWith("@example.com", booking.Email, StringComparison.Ordinal);
+            Assert.Contains(entry.Action, IdentityRegisterActions.All);
+            Assert.StartsWith("TEST", entry.Note, StringComparison.Ordinal);
+            Assert.NotEmpty(entry.Channels);
+        });
     }
 
     [Fact]

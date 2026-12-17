@@ -176,3 +176,14 @@ public static class IdentityEvidenceDeletionReasons
 
     public static IReadOnlyList<string> All { get; } = [Decided, Expired, Abandoned, Erased, Replaced];
 }
+
+public static class IdentityEvidenceSources
+{
+    public const string CheckIn = "checkin";
+
+    public const string Operator = "operator";
+
+    public const string WhatsApp = "whatsapp";
+
+    public static IReadOnlyList<string> All { get; } = [CheckIn, Operator, WhatsApp];
+}

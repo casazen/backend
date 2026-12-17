@@ -143,6 +143,7 @@ public class ConfigurationFeatureFlagsTests
                 "BookingTimelineOperations",
                 "BookingFlowAgreedTimes",
                 "OnSiteRequestInlineLookup",
+                "IdentityOperatorWorkbench",
             },
             FeatureFlags.All);
     }

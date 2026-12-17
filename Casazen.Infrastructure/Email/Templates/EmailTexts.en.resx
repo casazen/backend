@@ -3135,4 +3135,6 @@
   <data name="PaymentReminder_Offline" xml:space="preserve">
     <value>Please pay using the method agreed with the property. If you have already paid, please contact the property to check the record.</value>
   </data>
+  <data name="GuestVerifiedAccess_Chat" xml:space="preserve"><value>Identity verified. Here is the access code for {0}: {1}. Do not share it with anyone.</value></data>
+  <data name="GuestNewPhotoRequest_Chat" xml:space="preserve"><value>To complete the check-in for {0} we need a new photo. Open this link: {1}</value></data>
 </root>
