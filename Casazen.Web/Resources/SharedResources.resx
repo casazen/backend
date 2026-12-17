@@ -9635,4 +9635,19 @@ Una volta attiva, la funzione lavora sui dati che il channel manager ha già.</v
   <data name="AccessCodeHold" xml:space="preserve"><value>Il codice è trattenuto finché l’ospite non paga l’imposta di soggiorno.</value></data>
   <data name="AccessCodeNotVerified" xml:space="preserve"><value>Il codice si rilascia solo dopo una verifica approvata.</value></data>
   <data name="AccessCodeUnavailableForStay" xml:space="preserve"><value>Il codice non è disponibile per questo soggiorno.</value></data>
+  <data name="ServiceDisputePhotoInvalid" xml:space="preserve">
+    <value>La foto non è valida: usa un'immagine JPEG, PNG o WebP di al massimo 4 MB.</value>
+  </data>
+  <data name="ServiceDisputePhotosFull" xml:space="preserve">
+    <value>Hai già aggiunto {0} foto a questa segnalazione: è il massimo.</value>
+  </data>
+  <data name="ServiceDisputePhotoNotFound" xml:space="preserve">
+    <value>Questa foto non c'è più.</value>
+  </data>
+  <data name="ServiceDisputeReviewNotAvailable" xml:space="preserve">
+    <value>Non c'è una decisione automatica da far rivedere: la segnalazione la decide già una persona dello staff.</value>
+  </data>
+  <data name="ServiceDisputeAiSettingsInvalid" xml:space="preserve">
+    <value>Imposta una soglia di fiducia tra {0}% e {1}% e, se lo indichi, un rimborso massimo maggiore di zero.</value>
+  </data>
 </root>

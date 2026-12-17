@@ -663,6 +663,21 @@ public static class FeatureFlags
     /// </summary>
     public const string ServiceWorkProof = nameof(ServiceWorkProof);
 
+    /// <summary>
+    /// The evidence of a dispute on a job paid through CasaZen, <b>off by default</b>. On, the payer says what it asks (redo, partial or full
+    /// refund) and may add up to three photos, the supplier may answer with one tap ("I come back to fix it today") and add its own photos, and
+    /// each side sees the other's answer. Off, the dispute is text only (VT-D12). The frontend reads the key <c>serviceDisputeEvidence</c>.
+    /// </summary>
+    public const string ServiceDisputeEvidence = nameof(ServiceDisputeEvidence);
+
+    /// <summary>
+    /// The AI first pass on disputes, <b>off by default</b>. On, a dispute waiting for a decision is read by the AI (text and facts, never the
+    /// photos), which proposes an outcome with a confidence. Above the staff's threshold, within the refund the staff allows and with
+    /// "decide automatically" on, the decision applies after <c>DisputeAiReviewHours</c> unless either party asks for a person; otherwise the
+    /// staff decides with the proposal in view. The frontend reads the key <c>serviceDisputeAiTriage</c>.
+    /// </summary>
+    public const string ServiceDisputeAiTriage = nameof(ServiceDisputeAiTriage);
+
     public static IReadOnlyList<string> All { get; } =
     [
         OtaPartnerApi,
@@ -745,6 +760,8 @@ public static class FeatureFlags
         PaymentRecovery,
         StaffConsole,
         ServiceWorkProof,
+        ServiceDisputeEvidence,
+        ServiceDisputeAiTriage,
         BookingTimelineOperations,
         BookingFlowAgreedTimes,
         OnSiteRequestInlineLookup,

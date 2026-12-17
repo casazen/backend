@@ -1,7 +1,11 @@
 using Casazen.Core.Authorization;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Exceptions;
+using Casazen.Core.Features;
 using Casazen.Core.Services;
+using Casazen.Core.SupplierPayments;
+using Casazen.Core.SupplierPayments.Contracts;
+using Casazen.Core.SupplierPayments.Enums;
 using Casazen.Core.Suppliers;
 using Casazen.Web.Authorization;
 using Casazen.Web.DTOs.ServiceRequests;
@@ -28,9 +32,14 @@ public abstract class HostServiceRequestDisputesControllerBase(
     IServiceDisputeService disputes,
     IAuthorizationService authorizationService,
     IOrgContextResolver orgContextResolver,
-    IHostScopeResolver hostScopeResolver) : ControllerBase
+    IHostScopeResolver hostScopeResolver,
+    IServiceDisputeEvidenceService evidence) : ControllerBase
 {
     protected abstract ServiceRequestRentalContext Context { get; }
+
+    protected abstract string BasePath { get; }
+
+    private string PhotoBasePath(Guid id) => $"{BasePath}/{id}/problem/photos";
 
     protected abstract HostOperationRequirement WriteOperation { get; }
 
@@ -43,7 +52,7 @@ public abstract class HostServiceRequestDisputesControllerBase(
 
         var dispute = await disputes.FindDisputeForPayerAsync(id, cancellationToken) ?? throw ServiceDisputeErrors.DisputeNotFound();
         SetNoStore();
-        return Ok(ServiceDisputePayerDto.From(dispute));
+        return Ok(ServiceDisputePayerDto.From(dispute, PhotoBasePath(id)));
     }
 
     [NonAction]
@@ -77,12 +86,14 @@ public abstract class HostServiceRequestDisputesControllerBase(
 
         if (!ServiceDisputeRules.TryParseReason(request.Reason, out var reason))
             throw ServiceDisputeErrors.InvalidFields(ServiceDisputeLimits.ReasonField);
+        if (!ServiceDisputeAiRules.TryParseAsk(request.Ask, out var ask))
+            throw ServiceDisputeErrors.InvalidFields(ServiceDisputeLimits.AskField);
 
         var dispute = await disputes.OpenDisputeAsync(
-            new OpenServiceDisputeRequest(id, ServiceDisputeOpener.Host, reason, request.Text, scope.OrgId, User.GetUserId()),
+            new OpenServiceDisputeRequest(id, ServiceDisputeOpener.Host, reason, request.Text, scope.OrgId, User.GetUserId(), ask),
             cancellationToken);
         SetNoStore();
-        return Ok(ServiceDisputePayerDto.From(dispute));
+        return Ok(ServiceDisputePayerDto.From(dispute, PhotoBasePath(id)));
     }
 
     [NonAction]
@@ -94,10 +105,53 @@ public abstract class HostServiceRequestDisputesControllerBase(
 
         var dispute = await disputes.WithdrawDisputeAsync(id, ServiceDisputeOpener.Host, scope.OrgId, cancellationToken);
         SetNoStore();
-        return Ok(ServiceDisputePayerDto.From(dispute));
+        return Ok(ServiceDisputePayerDto.From(dispute, PhotoBasePath(id)));
     }
 
     /// <summary>The host's org and the request it owns, with the permission to act on its property; otherwise the failure to answer with.</summary>
+    [NonAction]
+    protected async Task<ActionResult<ServiceDisputePayerDto>> AddPhotoAsync(Guid id, IFormFile? file, CancellationToken cancellationToken)
+    {
+        var (scope, failure) = await AuthorizeAsync(id, cancellationToken);
+        if (scope is null)
+            return failure!;
+
+        if (file is null || file.Length <= 0 || file.Length > ServiceDisputeEvidence.MaxPhotoBytes)
+            throw ServiceDisputeErrors.PhotoNotValid();
+
+        await using (var content = file.OpenReadStream())
+            await evidence.AddPhotoAsync(id, ServiceDisputeParty.Payer, scope.OrgId, content, cancellationToken);
+
+        var dispute = await disputes.FindDisputeForPayerAsync(id, cancellationToken) ?? throw ServiceDisputeErrors.DisputeNotFound();
+        SetNoStore();
+        return Ok(ServiceDisputePayerDto.From(dispute, PhotoBasePath(id)));
+    }
+
+    [NonAction]
+    protected async Task<IActionResult> GetPhotoAsync(Guid id, Guid photoId, CancellationToken cancellationToken)
+    {
+        var (scope, failure) = await AuthorizeAsync(id, cancellationToken);
+        if (scope is null)
+            return failure!;
+
+        var photo = await evidence.OpenPhotoAsync(id, ServiceDisputeParty.Payer, scope.OrgId, photoId, cancellationToken)
+                    ?? throw ServiceDisputeErrors.DisputePhotoNotFound();
+        SetNoStore();
+        return File(photo.Content, photo.ContentType, photo.FileName);
+    }
+
+    [NonAction]
+    protected async Task<ActionResult<ServiceDisputePayerDto>> RequestHumanReviewAsync(Guid id, CancellationToken cancellationToken)
+    {
+        var (scope, failure) = await AuthorizeAsync(id, cancellationToken);
+        if (scope is null)
+            return failure!;
+
+        var dispute = await disputes.RequestHumanReviewAsPayerAsync(id, scope.OrgId, cancellationToken);
+        SetNoStore();
+        return Ok(ServiceDisputePayerDto.From(dispute, PhotoBasePath(id)));
+    }
+
     private async Task<(HostScope? Scope, ActionResult? Failure)> AuthorizeAsync(Guid id, CancellationToken cancellationToken)
     {
         var orgId = await orgContextResolver.GetOrProvisionOrgIdAsync(cancellationToken);
@@ -124,10 +178,13 @@ public sealed class ServiceRequestDisputesController(
     IServiceDisputeService disputes,
     IAuthorizationService authorizationService,
     IOrgContextResolver orgContextResolver,
-    IHostScopeResolver hostScopeResolver)
-    : HostServiceRequestDisputesControllerBase(serviceRequests, disputes, authorizationService, orgContextResolver, hostScopeResolver)
+    IHostScopeResolver hostScopeResolver,
+    IServiceDisputeEvidenceService evidence)
+    : HostServiceRequestDisputesControllerBase(serviceRequests, disputes, authorizationService, orgContextResolver, hostScopeResolver, evidence)
 {
     protected override ServiceRequestRentalContext Context => ServiceRequestRentalContext.ShortRent;
+
+    protected override string BasePath => ServiceRequestDtoParts.ShortRentBasePath;
 
     protected override HostOperationRequirement WriteOperation => ServiceRequestOperations.Write;
 
@@ -165,6 +222,29 @@ public sealed class ServiceRequestDisputesController(
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
     public Task<ActionResult<ServiceDisputePayerDto>> Withdraw(Guid id, CancellationToken cancellationToken) => WithdrawAsync(id, cancellationToken);
+    [HttpPost("{id:guid}/problem/photos")]
+    [FeatureGate(FeatureFlags.ServiceDisputeEvidence)]
+    [Consumes("multipart/form-data")]
+    [RequestSizeLimit(ServiceDisputeEvidence.MaxPhotoBytes + 64 * 1024)]
+    [ProducesResponseType(typeof(ServiceDisputePayerDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status422UnprocessableEntity)]
+    public Task<ActionResult<ServiceDisputePayerDto>> AddPhoto(Guid id, IFormFile? file, CancellationToken cancellationToken) =>
+        AddPhotoAsync(id, file, cancellationToken);
+
+    [HttpGet("{id:guid}/problem/photos/{photoId:guid}")]
+    [ProducesResponseType(typeof(FileStreamResult), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    public Task<IActionResult> GetPhoto(Guid id, Guid photoId, CancellationToken cancellationToken) => GetPhotoAsync(id, photoId, cancellationToken);
+
+    [HttpPost("{id:guid}/problem/human-review")]
+    [FeatureGate(FeatureFlags.ServiceDisputeAiTriage)]
+    [ProducesResponseType(typeof(ServiceDisputePayerDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
+    public Task<ActionResult<ServiceDisputePayerDto>> RequestHumanReview(Guid id, CancellationToken cancellationToken) =>
+        RequestHumanReviewAsync(id, cancellationToken);
 }
 
 [ApiController]
@@ -175,10 +255,13 @@ public sealed class LongRentServiceRequestDisputesController(
     IServiceDisputeService disputes,
     IAuthorizationService authorizationService,
     IOrgContextResolver orgContextResolver,
-    IHostScopeResolver hostScopeResolver)
-    : HostServiceRequestDisputesControllerBase(serviceRequests, disputes, authorizationService, orgContextResolver, hostScopeResolver)
+    IHostScopeResolver hostScopeResolver,
+    IServiceDisputeEvidenceService evidence)
+    : HostServiceRequestDisputesControllerBase(serviceRequests, disputes, authorizationService, orgContextResolver, hostScopeResolver, evidence)
 {
     protected override ServiceRequestRentalContext Context => ServiceRequestRentalContext.LongRent;
+
+    protected override string BasePath => ServiceRequestDtoParts.LongRentBasePath;
 
     protected override HostOperationRequirement WriteOperation => LongRentPropertyOperations.Write;
 
@@ -211,4 +294,27 @@ public sealed class LongRentServiceRequestDisputesController(
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
     public Task<ActionResult<ServiceDisputePayerDto>> Withdraw(Guid id, CancellationToken cancellationToken) => WithdrawAsync(id, cancellationToken);
+    [HttpPost("{id:guid}/problem/photos")]
+    [FeatureGate(FeatureFlags.ServiceDisputeEvidence)]
+    [Consumes("multipart/form-data")]
+    [RequestSizeLimit(ServiceDisputeEvidence.MaxPhotoBytes + 64 * 1024)]
+    [ProducesResponseType(typeof(ServiceDisputePayerDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status422UnprocessableEntity)]
+    public Task<ActionResult<ServiceDisputePayerDto>> AddPhoto(Guid id, IFormFile? file, CancellationToken cancellationToken) =>
+        AddPhotoAsync(id, file, cancellationToken);
+
+    [HttpGet("{id:guid}/problem/photos/{photoId:guid}")]
+    [ProducesResponseType(typeof(FileStreamResult), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    public Task<IActionResult> GetPhoto(Guid id, Guid photoId, CancellationToken cancellationToken) => GetPhotoAsync(id, photoId, cancellationToken);
+
+    [HttpPost("{id:guid}/problem/human-review")]
+    [FeatureGate(FeatureFlags.ServiceDisputeAiTriage)]
+    [ProducesResponseType(typeof(ServiceDisputePayerDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
+    public Task<ActionResult<ServiceDisputePayerDto>> RequestHumanReview(Guid id, CancellationToken cancellationToken) =>
+        RequestHumanReviewAsync(id, cancellationToken);
 }

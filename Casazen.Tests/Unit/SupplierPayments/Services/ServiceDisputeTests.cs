@@ -22,7 +22,7 @@ namespace Casazen.Tests.Unit.Services;
 /// refund has succeeded; a decision twice moves nothing twice; a withdrawal pays the supplier; a job nobody marked completed is reported after its time
 /// and CasaZen opens the complaint itself after 48 hours; the words of the parties are in no e-mail.
 /// </summary>
-public class ServiceDisputeTests
+public partial class ServiceDisputeTests
 {
     private const int Price = 6_000;
     private const int Commission = 600;

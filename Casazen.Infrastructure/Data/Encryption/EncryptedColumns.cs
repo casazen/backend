@@ -297,7 +297,8 @@ public static class EncryptedColumns
             ServicePaymentDisputePurpose,
             nameof(ServicePaymentDispute.CustomerText),
             nameof(ServicePaymentDispute.SupplierReply),
-            nameof(ServicePaymentDispute.AdminNote)),
+            nameof(ServicePaymentDispute.AdminNote),
+            nameof(ServicePaymentDispute.AiReasons)),
         new EncryptedEntity<PlatformAiSettings>(
             PlatformAiSettingsPurpose,
             nameof(PlatformAiSettings.ApiKey)),

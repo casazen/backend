@@ -49,6 +49,9 @@ public sealed partial class SupplierPaymentService
             case ServicePaymentNoticeKind.DisputeAdminAlert:
                 await SendDisputeAdminAlertAsync(payment, dispute, context, notice.Detail, cancellationToken);
                 break;
+            case ServicePaymentNoticeKind.DisputeAiDecision:
+                await SendDisputeAiDecisionAsync(payment, dispute, context, cancellationToken);
+                break;
         }
     }
 
@@ -75,6 +78,16 @@ public sealed partial class SupplierPaymentService
                 links.SupplierRequest(payment.ServiceRequestId), currency: payment.Currency);
             if (!emailQueue.Enqueue(supplier, content, EmailTemplates.Names.ServiceDisputeOpenedSupplier))
                 logger.LogWarning("The notice of dispute {DisputeId} to the supplier was not queued", dispute.Id);
+        }
+
+        if (EvidenceOn)
+        {
+            var push = EmailTemplates.ServiceDisputeOpenedPush(EmailTemplates.DefaultCulture, context.ServiceName);
+            pushNotifications.Enqueue(
+                PushDeliveryKeys.ServiceDisputeOpened(dispute.Id),
+                PushAudience.SupplierOrg(payment.SupplierOrgId),
+                new PushNotificationPayload(
+                    push.Title, push.Body, PushTypes.ServiceDisputeOpened, BookingId: null, PushRoutes.SupplierRequest(payment.ServiceRequestId), payment.ServiceRequestId));
         }
 
         var payer = await ReadPayerContactAsync(payment, cancellationToken);
@@ -179,6 +192,59 @@ public sealed partial class SupplierPaymentService
             if (!emailQueue.Enqueue(admin, content, EmailTemplates.Names.ServiceDisputeAdminAlert))
                 logger.LogWarning("The alert of dispute {DisputeId} was not queued for one admin", dispute.Id);
         }
+    }
+
+    private async Task SendDisputeAiDecisionAsync(
+        ServiceRequestPayment payment,
+        ServicePaymentDispute dispute,
+        PaymentContext context,
+        CancellationToken cancellationToken)
+    {
+        if (dispute is not { AiAppliesAt: { } appliesAt, AiOutcome: { } outcome })
+            return;
+
+        var forCustomer = outcome == ServiceDisputeStatus.ResolvedForCustomer;
+        var refund = forCustomer ? dispute.AiRefundCents ?? 0 : 0;
+
+        var payer = await ReadPayerContactAsync(payment, cancellationToken);
+        if (payer is { } contact)
+        {
+            emailQueue.Enqueue(
+                contact.Email,
+                EmailTemplates.ServiceDisputeAiDecisionToPayer(
+                    contact.Culture,
+                    context.SupplierName,
+                    context.ServiceName,
+                    forCustomer,
+                    refund,
+                    appliesAt,
+                    await ReadBookingManageUrlAsync(payment, cancellationToken),
+                    currency: payment.Currency),
+                EmailTemplates.Names.ServiceDisputeAiDecisionPayer);
+        }
+
+        var supplier = await ReadSupplierEmailAsync(payment.SupplierOrgId, cancellationToken);
+        if (!string.IsNullOrWhiteSpace(supplier))
+        {
+            emailQueue.Enqueue(
+                supplier,
+                EmailTemplates.ServiceDisputeAiDecisionToSupplier(
+                    EmailTemplates.DefaultCulture,
+                    context.ServiceName,
+                    forCustomer,
+                    refund,
+                    appliesAt,
+                    links.SupplierRequest(payment.ServiceRequestId),
+                    currency: payment.Currency),
+                EmailTemplates.Names.ServiceDisputeAiDecisionSupplier);
+        }
+
+        var push = EmailTemplates.ServiceDisputeAiDecisionPush(EmailTemplates.DefaultCulture, context.ServiceName);
+        pushNotifications.Enqueue(
+            PushDeliveryKeys.ServiceDisputeAiDecision(dispute.Id),
+            PushAudience.SupplierOrg(payment.SupplierOrgId),
+            new PushNotificationPayload(
+                push.Title, push.Body, PushTypes.ServiceDisputeAiDecision, BookingId: null, PushRoutes.SupplierRequest(payment.ServiceRequestId), payment.ServiceRequestId));
     }
 
     private static int PayableToSupplier(ServiceRequestPayment payment) =>

@@ -9635,4 +9635,19 @@ Once active, the function works on the data the channel manager already holds.</
   <data name="AccessCodeHold" xml:space="preserve"><value>The code is held back until the guest pays the tourist tax.</value></data>
   <data name="AccessCodeNotVerified" xml:space="preserve"><value>The code is released only after an approved verification.</value></data>
   <data name="AccessCodeUnavailableForStay" xml:space="preserve"><value>The code is not available for this stay.</value></data>
+  <data name="ServiceDisputePhotoInvalid" xml:space="preserve">
+    <value>The photo is not valid: use a JPEG, PNG or WebP image of at most 4 MB.</value>
+  </data>
+  <data name="ServiceDisputePhotosFull" xml:space="preserve">
+    <value>You have already added {0} photos to this report: that is the maximum.</value>
+  </data>
+  <data name="ServiceDisputePhotoNotFound" xml:space="preserve">
+    <value>This photo is no longer available.</value>
+  </data>
+  <data name="ServiceDisputeReviewNotAvailable" xml:space="preserve">
+    <value>There is no automatic decision to review: a person on the staff already decides this report.</value>
+  </data>
+  <data name="ServiceDisputeAiSettingsInvalid" xml:space="preserve">
+    <value>Set a confidence threshold between {0}% and {1}% and, if you give one, a maximum refund above zero.</value>
+  </data>
 </root>

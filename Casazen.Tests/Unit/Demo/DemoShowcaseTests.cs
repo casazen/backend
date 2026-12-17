@@ -510,6 +510,7 @@ public class DemoShowcaseTests
             .Concat(DemoShowcaseCatalog.WorkspacePlans.Select(_ => DemoShowcaseCatalog.Scenario.WorkspacePlans))
             .Concat(DemoShowcaseCatalog.ServiceGuaranteeExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.ServiceWorkProofExamples.Select(example => example.Scenario))
+            .Concat(DemoShowcaseCatalog.ServiceDisputeExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.SelfBillingExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.SelfBillingCorrectionExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.SelfBillingClosedExamples.Select(example => example.Scenario))
@@ -2354,5 +2355,33 @@ public class DemoShowcaseTests
                 Assert.True(example.Report?.Count(char.IsLetterOrDigit) >= 10, example.Key);
         });
         Assert.Contains(DemoShowcaseCatalog.ServiceWorkProofExamples, example => example.HostPoints is { Count: > 0 });
+    }
+
+    [Fact]
+    public void ServiceDisputeEvidence_EveryExampleIsAValidDisputeOfAProvedJob()
+    {
+        Assert.Contains(DemoShowcaseCatalog.Scenario.ServiceDisputeEvidence, DemoShowcaseCatalog.Scenarios);
+        var policy = new Casazen.Core.SupplierPayments.ServiceDisputeAiPolicy(AutoDecide: true, ThresholdPercent: 90, MaxAutoRefundCents: 3_000);
+        var opened = new DateTime(2026, 12, 17, 8, 0, 0, DateTimeKind.Utc);
+        Assert.All(DemoShowcaseCatalog.ServiceDisputeExamples, example =>
+        {
+            Assert.Contains(DemoShowcaseCatalog.ServiceWorkProofExamples, proof => proof.Key == example.WorkProofKey);
+            Assert.InRange(example.PayerPhotos, 0, Casazen.Core.SupplierPayments.ServiceDisputeEvidence.MaxPhotosPerSide);
+            Assert.InRange(example.SupplierPhotos, 0, Casazen.Core.SupplierPayments.ServiceDisputeEvidence.MaxPhotosPerSide);
+            Assert.NotEmpty(example.AiReasons);
+            Assert.All(example.AiReasons, reason => Assert.StartsWith("TEST", reason, StringComparison.Ordinal));
+            Assert.Equal(example.AiReasons, Casazen.Core.SupplierPayments.ServiceDisputeAiRules.CleanReasons(example.AiReasons));
+
+            var assessment = new Casazen.Core.SupplierPayments.ServiceDisputeAiAssessment(example.AiOutcome, example.AiRefundCents, example.AiConfidence, example.AiReasons);
+            var facts = new Casazen.Core.SupplierPayments.ServiceDisputeAiFacts(example.Reason, NoShow: false, SupplierReplied: true, RefundableCents: 6_000, opened);
+            var hold = Casazen.Core.SupplierPayments.ServiceDisputeAiRules.Hold(policy, assessment, facts, TimeSpan.FromHours(24), opened.AddHours(7));
+            var expected = example.Path == DemoServiceDisputeAiPath.StaffDecides
+                ? Casazen.Core.SupplierPayments.Enums.ServiceDisputeAiHold.BelowThreshold
+                : Casazen.Core.SupplierPayments.Enums.ServiceDisputeAiHold.None;
+            Assert.Equal(expected, hold);
+        });
+        Assert.Equal(
+            Enum.GetValues<DemoServiceDisputeAiPath>().Order(),
+            DemoShowcaseCatalog.ServiceDisputeExamples.Select(example => example.Path).Distinct().Order());
     }
 }
