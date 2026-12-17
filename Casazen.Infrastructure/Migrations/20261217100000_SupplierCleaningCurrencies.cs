@@ -9,9 +9,7 @@ namespace Casazen.Infrastructure.Migrations;
 public sealed class SupplierCleaningCurrencies : Migration
 {
     protected override void Up(MigrationBuilder migrationBuilder) =>
-        migrationBuilder.Sql("""
-            ALTER TABLE "SupplierProfiles" ADD COLUMN IF NOT EXISTS "AcceptsEurAndChfCleaning" boolean NOT NULL DEFAULT false;
-            """);
+        migrationBuilder.AddColumn<bool>("AcceptsEurAndChfCleaning", "SupplierProfiles", type: "boolean", nullable: false, defaultValue: false);
 
     protected override void Down(MigrationBuilder migrationBuilder) =>
         migrationBuilder.DropColumn("AcceptsEurAndChfCleaning", "SupplierProfiles");
