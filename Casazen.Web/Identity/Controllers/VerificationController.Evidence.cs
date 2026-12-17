@@ -10,7 +10,7 @@ namespace Casazen.Web.Controllers;
 /// <summary>
 /// The evidence kept for the person who reviews a self-hosted identity verification (E73/F01/US02/T02, NF-195, decision D9): the list of the pictures of a booking and one picture,
 /// decrypted. Under the policy of the class (<c>verification.decision</c>: owner, administrators and property managers, on the properties they reach) and behind
-/// <see cref="FeatureFlags.CheckInIdentityReviewEvidence"/> with the two flags of the self-hosted verification (404 while one is off). A booking of another organization or of a
+/// <see cref="FeatureFlags.CheckInIdentityReviewEvidence"/> with the two flags of the self-hosted verification, or behind <see cref="FeatureFlags.IdentityOperatorWorkbench"/> (404 otherwise). A booking of another organization or of a
 /// property the caller does not reach, and an evidence that is deleted, expired or not of that booking, are the same 404 <c>identity_evidence_not_found</c>: nothing says that it exists.
 /// Every picture served writes first a line <c>IdentityEvidenceViewed</c> in the activity log of the organization (the service writes it, never this controller); the response is never
 /// cached (<c>Cache-Control: no-store, private</c>, <c>Pragma: no-cache</c>), never sniffed and shown inline. The bytes in clear are zeroed once written.
@@ -18,17 +18,18 @@ namespace Casazen.Web.Controllers;
 public partial class VerificationController
 {
     [HttpGet("{bookingId:guid}/evidence")]
-    [FeatureGate(FeatureFlags.CheckInIdentityVerification)]
-    [FeatureGate(FeatureFlags.CheckInIdentitySelfHosted)]
-    [FeatureGate(FeatureFlags.CheckInIdentityReviewEvidence)]
     [ProducesResponseType(typeof(IReadOnlyList<IdentityEvidenceItemDto>), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<ActionResult<IReadOnlyList<IdentityEvidenceItemDto>>> GetEvidence(
         Guid bookingId,
         [FromServices] IdentityReviewEvidenceStore evidence,
+        [FromServices] IFeatureFlags featureFlags,
         CancellationToken cancellationToken)
     {
+        if (!IdentityReviewEvidenceStore.IsOn(featureFlags))
+            return NotFound();
+
         var userId = GetUserId();
         if (userId == null)
             return Unauthorized();
@@ -46,9 +47,6 @@ public partial class VerificationController
     }
 
     [HttpGet("{bookingId:guid}/evidence/{evidenceId:guid}")]
-    [FeatureGate(FeatureFlags.CheckInIdentityVerification)]
-    [FeatureGate(FeatureFlags.CheckInIdentitySelfHosted)]
-    [FeatureGate(FeatureFlags.CheckInIdentityReviewEvidence)]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
@@ -56,8 +54,12 @@ public partial class VerificationController
         Guid bookingId,
         Guid evidenceId,
         [FromServices] IdentityReviewEvidenceStore evidence,
+        [FromServices] IFeatureFlags featureFlags,
         CancellationToken cancellationToken)
     {
+        if (!IdentityReviewEvidenceStore.IsOn(featureFlags))
+            return NotFound();
+
         var userId = GetUserId();
         if (userId == null)
             return Unauthorized();

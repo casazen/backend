@@ -144,6 +144,7 @@ public class ConfigurationFeatureFlagsTests
                 "BookingFlowAgreedTimes",
                 "OnSiteRequestInlineLookup",
                 "SupplierDelegatedAccess",
+                "IdentityOperatorWorkbench",
                 "GuestPortalRedesign",
                 "GuestExtrasPayAfterApproval",
             },

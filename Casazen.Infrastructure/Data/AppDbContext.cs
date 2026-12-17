@@ -258,6 +258,8 @@ public class AppDbContext(
     public DbSet<IdentitySegmentSetting> IdentitySegmentSettings { get; set; } = null!;
     public DbSet<IdentityReviewEvidence> IdentityReviewEvidences { get; set; } = null!;
 
+    public DbSet<Casazen.Core.Identity.Entities.IdentityVerificationRegisterEntry> IdentityVerificationRegisterEntries { get; set; } = null!;
+
     public DbSet<PropertyAccessCode> PropertyAccessCodes { get; set; } = null!;
     public DbSet<AccessCodeReleaseLog> AccessCodeReleaseLogs { get; set; } = null!;
 
@@ -861,6 +863,7 @@ public class AppDbContext(
 
         modelBuilder.ApplyConfiguration(new IdentitySegmentSettingConfiguration());
         modelBuilder.ApplyConfiguration(new IdentityReviewEvidenceConfiguration());
+        modelBuilder.ApplyConfiguration(new Casazen.Infrastructure.Identity.Configurations.IdentityVerificationRegisterEntryConfiguration());
 
         modelBuilder.ApplyConfiguration(new TerritorialRentAgreementConfiguration());
         modelBuilder.ApplyConfiguration(new HighTensionAreaComuneConfiguration());

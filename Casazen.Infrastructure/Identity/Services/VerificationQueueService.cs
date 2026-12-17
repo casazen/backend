@@ -8,6 +8,8 @@ using Casazen.Core.Identity;
 using Casazen.Core.Regulatory;
 using Casazen.Core.Services;
 using Casazen.Core.Utilities;
+using Casazen.Core.Identity.Contracts;
+using Casazen.Infrastructure.CheckIn.Services;
 using Casazen.Infrastructure.Data;
 using Casazen.Infrastructure.Email;
 using Casazen.Infrastructure.Email.Templates;
@@ -40,13 +42,17 @@ public class VerificationQueueService(
     IDomainEventRecorder? domainEvents = null,
     AgencyDomainLinks? agencyLinks = null,
     IGuestEmailBrandingProvider? emailBranding = null,
-    IdentityReviewEvidenceStore? reviewEvidence = null) : IVerificationQueueService
+    IdentityReviewEvidenceStore? reviewEvidence = null,
+    GuestChatDelivery? chats = null,
+    IIdentityVerificationRegister? register = null) : IVerificationQueueService
 {
     internal const string OperatorModelName = "operator";
 
     internal const string OperatorModelVersion = "n/a";
 
     private readonly TimeProvider _clock = timeProvider ?? TimeProvider.System;
+
+    private bool WorkbenchOn => reviewEvidence?.WorkbenchOn == true;
 
     public async Task<IReadOnlyList<PendingVerification>> GetPendingVerificationsAsync(
         string userId,
@@ -92,6 +98,20 @@ public class VerificationQueueService(
             .GroupBy(l => l.BookingId)
             .ToDictionary(g => g.Key, g => g.OrderByDescending(l => l.CreatedAt).First());
 
+        var awaiting = WorkbenchOn ? await AwaitingGuestAsync(scope, bookingIds, cancellationToken) : [];
+        bookingIds.AddRange(awaiting.Select(a => a.BookingId));
+        foreach (var item in awaiting.Where(a => !automatic.ContainsKey(a.BookingId)))
+        {
+            var last = await db.BiometricVerificationLogs
+                .AsNoTracking()
+                .Where(l => l.BookingId == item.BookingId && l.Method == VerificationMethod.Biometric)
+                .OrderByDescending(l => l.CreatedAt)
+                .Select(l => new { l.BookingId, l.CreatedAt, l.ReasonsJson, l.Provisional, l.DecisionMode, l.ShadowOutcome, l.PolicyVersion, l.FormatId, l.Channel })
+                .FirstOrDefaultAsync(cancellationToken);
+            if (last is not null)
+                automatic[item.BookingId] = last;
+        }
+
         var evidence = reviewEvidence is null
             ? new Dictionary<Guid, PendingEvidenceSummary>()
             : await reviewEvidence.SummariesAsync(scope.OrgId, bookingIds, cancellationToken);
@@ -118,15 +138,109 @@ public class VerificationQueueService(
                 last?.FormatId,
                 last?.Channel,
                 evidence.GetValueOrDefault(r.Id));
-        }).ToList();
+        }).Concat(awaiting.Select(a =>
+        {
+            var last = automatic.GetValueOrDefault(a.BookingId);
+            return new PendingVerification(
+                a.BookingId,
+                a.PropertyId,
+                a.PropertyName,
+                a.CheckInDate,
+                a.CheckOutDate,
+                a.GuestName,
+                a.GuestEmail,
+                a.Outcome,
+                a.Attempts,
+                a.RequestedAt,
+                VerificationReasons.Parse(last?.ReasonsJson),
+                last?.Provisional ?? false,
+                last?.DecisionMode ?? IdentityDecisionMode.Legacy,
+                last?.ShadowOutcome,
+                last?.PolicyVersion,
+                last?.FormatId,
+                last?.Channel,
+                evidence.GetValueOrDefault(a.BookingId),
+                VerificationStages.AwaitingGuest,
+                a.RequestedAt);
+        })).ToList();
     }
+
+    // The verifications a person sent back to the guest for a new photo: they stay on the operator's list, workable, until someone decides
+    // or the new attempt passes on its own.
+    private async Task<List<AwaitingGuestRow>> AwaitingGuestAsync(HostScope scope, IReadOnlyCollection<Guid> listed, CancellationToken ct)
+    {
+        var awaitingIds = VerificationHandOff.AwaitingReplacementPhoto(db, scope.OrgId);
+        var rows = await db.Bookings.InScope(scope)
+            .Where(b => b.OrgId == scope.OrgId
+                        && (b.Status == BookingStatus.Confirmed || b.Status == BookingStatus.CheckedIn)
+                        && b.NoShowAt == null
+                        && awaitingIds.Contains(b.Id))
+            .Select(b => new
+            {
+                b.Id,
+                b.PropertyId,
+                PropertyName = b.Property.Name,
+                b.CheckInDate,
+                b.CheckOutDate,
+                b.Guest.FirstName,
+                b.Guest.LastName,
+                b.Guest.Email,
+                RequestedAt = db.BiometricVerificationLogs
+                    .Where(l => l.BookingId == b.Id && l.Method == VerificationMethod.Operator && l.Outcome == BiometricOutcome.Escalate)
+                    .Max(l => (DateTime?)l.CreatedAt),
+                Session = db.GuestCheckInSessions
+                    .Where(s => s.BookingId == b.Id)
+                    .OrderByDescending(s => s.CreatedAt)
+                    .Select(s => new { s.BiometricOutcome, s.BiometricAttempts })
+                    .FirstOrDefault(),
+            })
+            .ToListAsync(ct);
+
+        return rows
+            .Where(r => !listed.Contains(r.Id))
+            .OrderBy(r => r.CheckInDate)
+            .Select(r => new AwaitingGuestRow(
+                r.Id,
+                r.PropertyId,
+                r.PropertyName,
+                r.CheckInDate,
+                r.CheckOutDate,
+                $"{r.FirstName} {r.LastName}".Trim(),
+                r.Email,
+                r.Session?.BiometricOutcome,
+                r.Session?.BiometricAttempts ?? 0,
+                r.RequestedAt ?? UtcNow()))
+            .ToList();
+    }
+
+    private sealed record AwaitingGuestRow(
+        Guid BookingId,
+        Guid PropertyId,
+        string PropertyName,
+        DateTime CheckInDate,
+        DateTime CheckOutDate,
+        string GuestName,
+        string? GuestEmail,
+        BiometricOutcome? Outcome,
+        int Attempts,
+        DateTime RequestedAt);
 
     public async Task<bool> RequestNewPhotoAsync(
         Guid bookingId,
         HostScope scope,
         string? operatorUserId = null,
+        CancellationToken cancellationToken = default) =>
+        (await RequestNewPhotoWithLinkAsync(bookingId, scope, operatorUserId, cancellationToken)).Done;
+
+    // With the workbench a guest with no e-mail is still reachable: the link goes on every conversation of the booking (chat, WhatsApp) and back to
+    // the operator, who can pass it on by phone or any other way; the pictures already sent stay for the operator until the decision.
+    public async Task<NewPhotoRequestOutcome> RequestNewPhotoWithLinkAsync(
+        Guid bookingId,
+        HostScope scope,
+        string? operatorUserId = null,
         CancellationToken cancellationToken = default)
     {
+        var workbench = WorkbenchOn;
         var session = await SessionsInScope(scope)
             .Include(s => s.Booking)
                 .ThenInclude(b => b.Guest)
@@ -139,15 +253,16 @@ public class VerificationQueueService(
         if (session == null)
         {
             logger.LogWarning("No check-in session found in the caller scope for booking {BookingId}", bookingId);
-            return false;
+            return NewPhotoRequestOutcome.Failed;
         }
 
         var booking = session.Booking;
         var guest = booking.Guest;
-        if (string.IsNullOrWhiteSpace(guest.Email))
+        var hasEmail = !string.IsNullOrWhiteSpace(guest.Email);
+        if (!hasEmail && !workbench)
         {
             logger.LogWarning("Guest {GuestId} of booking {BookingId} has no email address", guest.Id, bookingId);
-            return false;
+            return NewPhotoRequestOutcome.Failed;
         }
 
         if (!links.IsConfigured)
@@ -155,7 +270,7 @@ public class VerificationQueueService(
             logger.LogWarning(
                 "Cannot send new photo request email for booking {BookingId}: public site URL not configured",
                 bookingId);
-            return false;
+            return NewPhotoRequestOutcome.Failed;
         }
 
         await using var requestLock = await PostgresAdvisoryLocks.TryAcquireSessionLockAsync(
@@ -164,10 +279,11 @@ public class VerificationQueueService(
             throw new DomainConflictException("verification_photo_request_in_progress", "ConflictDetail");
 
         var now = UtcNow();
+        var recentEnough = workbench ? now.AddMinutes(-1) : DateTime.MinValue;
         if (await VerificationHandOff.AwaitingReplacementPhoto(db, scope.OrgId).ContainsAsync(bookingId, cancellationToken)
-            && await db.GuestCheckInSessions.AnyAsync(s => s.BookingId == bookingId && s.ExpiresAt > now
+            && await db.GuestCheckInSessions.AnyAsync(s => s.BookingId == bookingId && s.ExpiresAt > now && s.CreatedAt >= recentEnough
                 && (s.Status == GuestCheckInSessionStatus.Inviato || s.Status == GuestCheckInSessionStatus.InCompilazione), cancellationToken))
-            return true;
+            return new NewPhotoRequestOutcome(true, null, []);
 
         var pending = await PendingSessions(scope).Where(s => s.BookingId == bookingId)
             .OrderByDescending(s => s.CreatedAt).FirstOrDefaultAsync(cancellationToken);
@@ -187,23 +303,37 @@ public class VerificationQueueService(
         var checkInLink = agencyCheckInLinks.GuestCheckIn(newLink.Token);
         var guestName = $"{guest.FirstName} {guest.LastName}".Trim();
         var propertyName = booking.Property.Name;
-        var culture = EmailTemplates.DefaultCulture;
+        var culture = workbench ? GuestLanguages.CultureOf(GuestLanguages.Resolve(session.Language, null)) : EmailTemplates.DefaultCulture;
+        var channels = new List<string>();
 
-        var branding = await emailBranding.ForOrgOrNullAsync(booking.OrgId, cancellationToken);
-        var email = EmailTemplates.GuestNewPhotoRequest(
-            culture,
-            guestName,
-            propertyName,
-            booking.CheckInDate,
-            checkInLink,
-            branding);
-
-        if (!emailQueue.Enqueue(guest.Email, email, EmailTemplates.Names.GuestNewPhotoRequest))
+        if (hasEmail)
         {
-            logger.LogWarning(
-                "New photo request email for booking {BookingId} not queued",
-                bookingId);
-            return false;
+            var branding = await emailBranding.ForOrgOrNullAsync(booking.OrgId, cancellationToken);
+            var email = EmailTemplates.GuestNewPhotoRequest(
+                culture,
+                guestName,
+                propertyName,
+                booking.CheckInDate,
+                checkInLink,
+                branding);
+
+            if (emailQueue.Enqueue(guest.Email, email, EmailTemplates.Names.GuestNewPhotoRequest))
+            {
+                channels.Add(GuestChatDelivery.Email);
+            }
+            else if (!workbench)
+            {
+                logger.LogWarning(
+                    "New photo request email for booking {BookingId} not queued",
+                    bookingId);
+                return NewPhotoRequestOutcome.Failed;
+            }
+        }
+
+        if (workbench && chats is not null)
+        {
+            var text = string.Format(culture, EmailTexts.Get("GuestNewPhotoRequest_Chat", culture), propertyName, checkInLink);
+            channels.AddRange(await chats.SendAsync(booking.OrgId, bookingId, text, $"new-photo/{newLink.SessionId:N}", CancellationToken.None));
         }
 
         // The email now contains the new link. Finish persisting it even if the HTTP client disconnects.
@@ -217,13 +347,23 @@ public class VerificationQueueService(
         }
 
         // Asking for a new photo is the reviewer's answer to these pictures: they go now, as with an approval or a rejection, and the next attempt brings its own.
-        await DeleteEvidenceOfTheDecisionAsync(session.OrgId, bookingId);
+        // With the workbench the verification is still the operator's: the pictures stay beside the new ones until the decision.
+        if (!workbench)
+            await DeleteEvidenceOfTheDecisionAsync(session.OrgId, bookingId);
+
+        if (workbench && register is not null)
+        {
+            await register.AppendAsync(new IdentityRegisterAppend(
+                booking.OrgId, bookingId, booking.PropertyId, IdentityRegisterActions.NewPhotoRequested, null, operatorUserId,
+                IdentityRegisterPayload.Empty(guestName) with { Channels = channels },
+                UtcNow()), CancellationToken.None);
+        }
 
         logger.LogInformation(
-            "Requested new photo for booking {BookingId}, new session {SessionId} issued, email queued",
-            bookingId, newLink.SessionId);
+            "Requested new photo for booking {BookingId}, new session {SessionId} issued, sent on [{Channels}]",
+            bookingId, newLink.SessionId, string.Join(',', channels));
 
-        return true;
+        return new NewPhotoRequestOutcome(true, workbench ? checkInLink : null, channels);
     }
 
     /// <summary>
@@ -294,6 +434,7 @@ public class VerificationQueueService(
             proposedAt,
             cancellationToken);
         logger.LogInformation("User {UserId} proposed a video call for booking {BookingId}", operatorUserId ?? "none", bookingId);
+        await RecordDecisionAsync(session, IdentityRegisterActions.VideoCallProposed, operatorUserId, null, UtcNow(), null, [GuestChatDelivery.Email]);
         return VideoCallOutcome.Sent;
     }
 
@@ -384,6 +525,7 @@ public class VerificationQueueService(
         }
 
         await db.SaveChangesAsync(cancellationToken);
+        await RecordDecisionAsync(session, outcome ? IdentityRegisterActions.Approved : IdentityRegisterActions.Rejected, operatorUserId, note, now);
         await DeleteEvidenceOfTheDecisionAsync(session.OrgId, bookingId);
         await CloseTodoAsync(session.OrgId, bookingId, operatorUserId, cancellationToken);
 
@@ -425,6 +567,7 @@ public class VerificationQueueService(
         await AddOperatorLogAsync(session, BiometricOutcome.Reject, operatorUserId, reason, now, cancellationToken);
 
         await db.SaveChangesAsync(cancellationToken);
+        await RecordDecisionAsync(session, IdentityRegisterActions.Rejected, operatorUserId, reason, now);
         await DeleteEvidenceOfTheDecisionAsync(session.OrgId, bookingId);
         await CloseTodoAsync(session.OrgId, bookingId, operatorUserId, cancellationToken);
 
@@ -558,6 +701,42 @@ public class VerificationQueueService(
             logger.LogError(
                 "Verification of booking {BookingId} decided: its review evidence was not deleted ({ErrorType}); the hourly purge deletes it", bookingId, ex.GetType().Name);
         }
+    }
+
+    private async Task RecordDecisionAsync(
+        GuestCheckInSession session,
+        string action,
+        string? operatorUserId,
+        string? note,
+        DateTime now,
+        string? method = IdentityVerificationMethods.OnlineReview,
+        IReadOnlyList<string>? channels = null)
+    {
+        if (!WorkbenchOn || register is null)
+            return;
+
+        var evidence = await db.IdentityReviewEvidences.AsNoTracking()
+            .Where(e => e.OrgId == session.OrgId && e.BookingId == session.BookingId && e.DeletedAt == null && e.ExpiresAt > now)
+            .OrderBy(e => e.CreatedAt)
+            .Select(e => new { e.Kind, e.Source, e.ContentSha256, e.CreatedAt })
+            .ToListAsync(CancellationToken.None);
+        var guest = session.Booking.Guest;
+        await register.AppendAsync(new IdentityRegisterAppend(
+            session.OrgId,
+            session.BookingId,
+            session.Booking.PropertyId,
+            action,
+            method,
+            operatorUserId,
+            new IdentityRegisterPayload(
+                guest is null ? null : $"{guest.FirstName} {guest.LastName}".Trim(),
+                null,
+                string.IsNullOrWhiteSpace(note) ? null : note.Trim(),
+                null,
+                evidence.Select(e => new IdentityRegisterEvidence(
+                    IdentityEvidenceKinds.Code(e.Kind), e.Source ?? IdentityEvidenceSources.CheckIn, e.ContentSha256 ?? string.Empty, e.CreatedAt)).ToList(),
+                channels ?? []),
+            now), CancellationToken.None);
     }
 
     private async Task CloseTodoAsync(Guid orgId, Guid bookingId, string? operatorUserId, CancellationToken cancellationToken)

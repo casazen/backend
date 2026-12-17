@@ -375,7 +375,7 @@ public sealed partial class IdentityVerificationFlowService
             logger.LogInformation(
                 "Document step of session {SessionId}: the {Side} side was refused {Refusals} times; a person decides", session.Id, sideCode, refusals[sideCode]);
             CloseIdentitySession(session, IdentityOutcomeCodes.Review);
-            await DeleteStoredDocumentAsync(session, ct);
+            await HandDocumentToOperatorAsync(session, ct);
             await ToOperatorAsync(session, VerificationAlertReasons.Review, ct);
             return new DocumentStepResult(
                 DocumentReading.Nothing, false, [IdentityGuidanceCodes.DocumentUnreadable], false, context.DocumentNotArchived, side, sides);
@@ -398,7 +398,7 @@ public sealed partial class IdentityVerificationFlowService
         CancellationToken ct)
     {
         CloseIdentitySession(session, outcomeCode);
-        await DeleteStoredDocumentAsync(session, ct);
+        await HandDocumentToOperatorAsync(session, ct);
         await ToOperatorAsync(session, alertReason, ct);
         var existing = ReadCheck(session);
         return new DocumentStepResult(

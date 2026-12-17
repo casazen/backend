@@ -32,6 +32,10 @@ public class PendingVerificationDto
 
     public PendingEvidenceDto? Evidence { get; set; }
 
+    public string Stage { get; set; } = VerificationStages.ToReview;
+
+    public DateTime? PhotoRequestedAt { get; set; }
+
     public static string DecisionModeCode(IdentityDecisionMode mode) => mode switch
     {
         IdentityDecisionMode.Observation => "observation",

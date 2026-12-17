@@ -2,6 +2,7 @@ using System.Net;
 using Casazen.Core.DTOs;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Services;
+using Casazen.Core.Suppliers;
 using Casazen.Web.Controllers;
 using Casazen.Web.Extensions;
 using Casazen.Web.Infrastructure;
@@ -57,6 +58,20 @@ public class CorsPolicyTests
         Assert.Equal(origin, Assert.Single(response.Headers.GetValues("Access-Control-Allow-Origin")));
         Assert.Contains("authorization", response.Headers.GetValues("Access-Control-Allow-Headers").Single(), StringComparison.OrdinalIgnoreCase);
         Assert.False(response.Headers.Contains("Access-Control-Allow-Credentials"));
+    }
+
+    [Fact]
+    public async Task Preflight_ConfiguredOrigin_AllowsTheHeaderOfTheSupplierDelegation()
+    {
+        await using var app = await StartAsync(Environments.Production, new() { ["Cors:AllowedOrigins"] = WebApp });
+
+        using var response = await PreflightAsync(
+            app, WebApp, "/api/supplier/inbox", $"authorization,{SupplierDelegation.HeaderName.ToLowerInvariant()}");
+
+        Assert.Contains(
+            SupplierDelegation.HeaderName,
+            response.Headers.GetValues("Access-Control-Allow-Headers").Single(),
+            StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]

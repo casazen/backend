@@ -1,6 +1,7 @@
 using Casazen.Core.Bookings;
 using Casazen.Core.Entities;
 using Casazen.Core.GuestPortal;
+using Casazen.Core.Identity.Contracts;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Services;
 using Casazen.Core.SiteProfile;
@@ -101,6 +102,7 @@ public static class DemoShowcaseCatalog
         public const string CheckInRejected = "checkin-rejected";
 
         public const string CheckInIdentityVerified = "checkin-identity-verified";
+        public const string IdentityVerificationRegister = "identity-verification-register";
         public const string AlloggiatiSentReceiptPending = "alloggiati-sent-receipt-pending";
         public const string AlloggiatiRegistered = "alloggiati-registered";
         public const string InstitutionalSenderSettings = "institutional-sender-settings";
@@ -512,6 +514,7 @@ public static class DemoShowcaseCatalog
         Scenario.CheckInOperatorVerified,
         Scenario.CheckInRejected,
         Scenario.CheckInIdentityVerified,
+        Scenario.IdentityVerificationRegister,
         Scenario.AlloggiatiSentReceiptPending,
         Scenario.AlloggiatiRegistered,
         Scenario.InstitutionalSenderSettings,
@@ -2043,6 +2046,15 @@ public static class DemoShowcaseCatalog
         new("registered", "casa-trastevere", "past-guest-roma", RegistrationStatus.Registered, true, true, Scenario.AlloggiatiRegistered),
     ];
 
+    // The operator desk: a guest approved by hand after showing the document at the door, and a guest still waiting for the new photo they were asked.
+    public static IReadOnlyList<DemoIdentityRegisterTemplate> IdentityRegisterExamples { get; } =
+    [
+        new("approved-in-person", "villa-amalfi", "booking-com-ical", IdentityRegisterActions.Approved, IdentityVerificationMethods.InPerson,
+            "TEST documento visto alla consegna delle chiavi", [Services.AccessCodeReleaseChannels.OperatorShown], Scenario.IdentityVerificationRegister),
+        new("new-photo-requested", "villa-lago", "arrivo", IdentityRegisterActions.NewPhotoRequested, null,
+            "TEST selfie sfocato, chiesta una nuova foto", ["email"], Scenario.IdentityVerificationRegister),
+    ];
+
     public static IReadOnlyList<DemoStatementTemplate> Statements { get; } =
     [
         new("statement-2026-09", "mario-rossi", 9, 2026, StatementStatus.Published, 2500.00m, 375.00m, 2125.00m, Scenario.StatementPublished),
@@ -3244,6 +3256,16 @@ public sealed record DemoCheckInTemplate(
     string? ConsentVersion = null,
     IReadOnlyList<string>? LockCodeChannels = null,
     int VerifiedGuestPosition = 0);
+
+public sealed record DemoIdentityRegisterTemplate(
+    string Key,
+    string PropertyKey,
+    string BookingKey,
+    string Action,
+    string? Method,
+    string Note,
+    IReadOnlyList<string> Channels,
+    string Scenario);
 
 /// <summary>An alloggiati report demo: demonstrates report states including SentReceiptPending with fake receipt.</summary>
 public sealed record DemoAlloggiatiTemplate(

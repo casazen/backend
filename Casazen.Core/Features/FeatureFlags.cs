@@ -629,6 +629,15 @@ public static class FeatureFlags
     /// </summary>
     public const string CheckInSoftOptIn = "CheckInSoftOptIn";
 
+    /// <summary>
+    /// The operator's identity workbench, <b>off by default</b>. On: the person who reviews a verification sees the whole document (front and back) and the selfie the guest
+    /// sent, kept encrypted until the decision (or until the day after the check-out when nobody decides), adds the pictures received outside CasaZen (WhatsApp, e-mail, in
+    /// person), keeps working on a verification while a new photo is awaited, approves by hand with the method, the document data and a note, sends or shows the access code,
+    /// and every step goes to the append-only register of the verifications (a hash chain per organization). Off, the queue and the evidence behave as before. The frontend
+    /// reads the key <c>identityOperatorWorkbench</c>.
+    /// </summary>
+    public const string IdentityOperatorWorkbench = nameof(IdentityOperatorWorkbench);
+
     public const string PaymentRecovery = "PaymentRecovery";
     public const string StaffConsole = nameof(StaffConsole);
 
@@ -715,6 +724,7 @@ public static class FeatureFlags
         BookingFlowAgreedTimes,
         OnSiteRequestInlineLookup,
         SupplierDelegatedAccess,
+        IdentityOperatorWorkbench,
         GuestPortalRedesign,
         GuestExtrasPayAfterApproval,
     ];
