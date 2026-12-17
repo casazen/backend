@@ -65,8 +65,8 @@ public static class DemoShowcaseCatalog
 
         /// <summary>
         /// Extras that need the host's approval are paid only once approved, with <c>Features:GuestExtrasPayAfterApproval</c> on: one request waits for the host,
-        /// one approved extra waits for the guest's payment with its deadline, one is paid and confirmed. With <c>Features:GuestPortalRedesign</c> the portal puts the
-        /// payment first in its checklist and on the extras page.
+        /// one approved extra waits for the guest's payment with its deadline, one is paid and confirmed. With <c>Features:GuestPortalRedesign</c> the portal greets the
+        /// guest by first name with the hours of the house and puts the payment in its "before you go" card and on the extras page.
         /// </summary>
         public const string GuestExtraPayAfterApproval = "guest-extra-pay-after-approval";
         public const string BookingUpcoming = "booking-upcoming";
