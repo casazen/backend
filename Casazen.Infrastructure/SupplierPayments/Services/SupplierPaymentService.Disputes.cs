@@ -2,6 +2,9 @@ using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Events;
 using Casazen.Core.Services;
+using Casazen.Core.Features;
+using Casazen.Core.SupplierPayments;
+using Casazen.Core.SupplierPayments.Enums;
 using Casazen.Core.Suppliers;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
@@ -34,7 +37,8 @@ public sealed partial class SupplierPaymentService
         string? Text,
         Guid? ActorOrgId,
         string? ActorUserId,
-        bool BySystem);
+        bool BySystem,
+        ServiceDisputeAsk? Ask = null);
 
     private sealed record DisputeRef(Guid Id, Guid ServiceRequestId);
 
@@ -50,8 +54,19 @@ public sealed partial class SupplierPaymentService
         var text = ServiceDisputeRules.NormalizeText(
             request.Text, required: request.Reason == ServiceDisputeReason.Other, ServiceDisputeLimits.TextField);
 
+        if (request.Ask is { } ask && !Enum.IsDefined(ask))
+            throw ServiceDisputeErrors.InvalidFields(ServiceDisputeLimits.AskField);
+
         var opened = await OpenCoreAsync(
-            new DisputeOpening(request.ServiceRequestId, request.OpenedBy, request.Reason, text, request.ActorOrgId, request.ActorUserId, BySystem: false),
+            new DisputeOpening(
+                request.ServiceRequestId,
+                request.OpenedBy,
+                request.Reason,
+                text,
+                request.ActorOrgId,
+                request.ActorUserId,
+                BySystem: false,
+                Ask: EvidenceOn ? request.Ask : null),
             cancellationToken);
         return ToPayerView(opened!);
     }
@@ -123,6 +138,7 @@ public sealed partial class SupplierPaymentService
                 OpenedByUserId = Truncate(opening.ActorUserId, 255),
                 NoShow = facts.RequestStatus is not (ServiceRequestStatus.Completato or ServiceRequestStatus.Pagato),
                 CustomerText = opening.Text,
+                CustomerAsk = opening.Ask,
                 OpenedAt = now,
                 SupplierReplyDueAt = ServiceDisputeRules.SupplierReplyDueAt(now, options.Value.DisputeSupplierReply),
                 UpdatedAt = now,
@@ -288,13 +304,28 @@ public sealed partial class SupplierPaymentService
         ServiceRequestJson.Serialize(
             ServiceRequestJson.ReadPriceLines(paymentLinesJson).Where(line => line.Kind != ServiceRequestPriceLineKinds.PlatformFee));
 
+    public Task<ServiceDisputeSupplierView> ReplyToDisputeAsync(
+        Guid serviceRequestId,
+        Guid supplierOrgId,
+        string? text,
+        CancellationToken cancellationToken = default) =>
+        ReplyToDisputeAsync(serviceRequestId, supplierOrgId, text, ServiceDisputeSupplierOffer.None, cancellationToken);
+
     public async Task<ServiceDisputeSupplierView> ReplyToDisputeAsync(
         Guid serviceRequestId,
         Guid supplierOrgId,
         string? text,
+        ServiceDisputeSupplierOffer offer,
         CancellationToken cancellationToken = default)
     {
-        var reply = ServiceDisputeRules.NormalizeText(text, required: true, ServiceDisputeLimits.TextField)!;
+        if (!Enum.IsDefined(offer))
+            throw ServiceDisputeErrors.InvalidFields(ServiceDisputeLimits.OfferField);
+
+        if (!EvidenceOn)
+            offer = ServiceDisputeSupplierOffer.None;
+
+        // "I come back to fix it today" is a whole answer on its own; any other reply needs the supplier's words.
+        var reply = ServiceDisputeRules.NormalizeText(text, required: offer == ServiceDisputeSupplierOffer.None, ServiceDisputeLimits.TextField);
 
         var latest = await FindLatestHeldAsync(serviceRequestId, cancellationToken);
         if (latest is not { } known)
@@ -311,17 +342,22 @@ public sealed partial class SupplierPaymentService
 
             dispute = await LatestDisputeOfAsync(payment.Id, cancellationToken) ?? throw ServiceDisputeErrors.DisputeNotFound();
 
-            if (dispute.SupplierReply is not null && string.Equals(dispute.SupplierReply, reply, StringComparison.Ordinal))
+            if (dispute.SupplierRepliedAt is not null
+                && string.Equals(dispute.SupplierReply, reply, StringComparison.Ordinal)
+                && dispute.SupplierOffer == offer)
+            {
                 return ToSupplierView(dispute);
+            }
 
             if (!ServiceDisputeRules.IsOpen(dispute.Status))
                 throw ServiceDisputeErrors.DisputeNotOpen();
 
-            if (!ServiceDisputeRules.CanReply(dispute.Status, alreadyReplied: dispute.SupplierReply is not null))
+            if (!ServiceDisputeRules.CanReply(dispute.Status, alreadyReplied: dispute.SupplierRepliedAt is not null))
                 throw ServiceDisputeErrors.ReplyAlreadyGiven();
 
             var now = Now();
             dispute.SupplierReply = reply;
+            dispute.SupplierOffer = offer;
             dispute.SupplierRepliedAt = now;
             dispute.UpdatedAt = now;
             if (dispute.Status == ServiceDisputeStatus.AwaitingSupplier)
@@ -452,7 +488,49 @@ public sealed partial class SupplierPaymentService
         return dispute is null ? null : ToSupplierView(dispute);
     }
 
-    private static ServiceDisputePayerView ToPayerView(ServicePaymentDispute d) => new(
+    private bool EvidenceOn => features.IsEnabled(FeatureFlags.ServiceDisputeEvidence);
+
+    private bool AiTriageOn => features.IsEnabled(FeatureFlags.ServiceDisputeAiTriage);
+
+    private bool CanAddPhotos(ServicePaymentDispute d, ServiceDisputeParty side) =>
+        EvidenceOn && ServiceDisputeRules.IsOpen(d.Status) && ServiceDisputeEvidence.HasRoom(ServiceDisputeEvidence.Read(d.EvidenceJson), side);
+
+    // The parties see the AI only when it decided, or will decide, alone: a proposal below the threshold is a note for the staff.
+    private static ServiceDisputeAiView? PartyAiView(ServicePaymentDispute d) =>
+        d.AiAppliesAt is not null || d.DecidedByAi || d.HumanReviewRequestedAt is not null ? AiViewOf(d) : null;
+
+    internal static ServiceDisputeAiView? AiViewOf(ServicePaymentDispute d) =>
+        d.AiAssessedAt is null && d.HumanReviewRequestedAt is null
+            ? null
+            : new ServiceDisputeAiView(
+                d.AiOutcome,
+                d.AiRefundCents,
+                d.AiConfidence,
+                ReadStrings(d.AiReasons),
+                ReadStrings(d.AiReadJson),
+                d.AiHold,
+                d.AiAssessedAt,
+                d.AiAppliesAt,
+                d.DecidedByAi,
+                d.HumanReviewRequestedAt,
+                d.HumanReviewRequestedBy);
+
+    private static IReadOnlyList<string> ReadStrings(string? json)
+    {
+        if (string.IsNullOrWhiteSpace(json))
+            return [];
+
+        try
+        {
+            return System.Text.Json.JsonSerializer.Deserialize<List<string>>(json) ?? [];
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            return [];
+        }
+    }
+
+    private ServiceDisputePayerView ToPayerView(ServicePaymentDispute d) => new(
         d.Id,
         d.Status,
         d.Reason,
@@ -464,9 +542,16 @@ public sealed partial class SupplierPaymentService
         SupplierReplied: d.SupplierRepliedAt is not null,
         d.ResolvedAt,
         RefundCents: d.Status == ServiceDisputeStatus.ResolvedForCustomer ? d.DecidedRefundCents : null,
-        Settled: d.Status == ServiceDisputeStatus.ResolvedForCustomer && d.SettledAt is not null);
+        Settled: d.Status == ServiceDisputeStatus.ResolvedForCustomer && d.SettledAt is not null,
+        d.CustomerAsk,
+        d.SupplierOffer,
+        d.SupplierReply,
+        ServiceDisputeEvidence.Read(d.EvidenceJson),
+        CanAddPhotos(d, ServiceDisputeParty.Payer),
+        PartyAiView(d),
+        ServiceDisputeAiRules.CanRequestHumanReview(d.Status, d.AiAppliesAt, d.HumanReviewRequestedAt));
 
-    private static ServiceDisputeSupplierView ToSupplierView(ServicePaymentDispute d) => new(
+    private ServiceDisputeSupplierView ToSupplierView(ServicePaymentDispute d) => new(
         d.Id,
         d.ServiceRequestId,
         d.Status,
@@ -478,9 +563,15 @@ public sealed partial class SupplierPaymentService
         d.SupplierReplyDueAt,
         d.SupplierReply,
         d.SupplierRepliedAt,
-        CanReply: ServiceDisputeRules.CanReply(d.Status, alreadyReplied: d.SupplierReply is not null),
+        CanReply: ServiceDisputeRules.CanReply(d.Status, alreadyReplied: d.SupplierRepliedAt is not null),
         d.ResolvedAt,
-        RefundCents: d.Status == ServiceDisputeStatus.ResolvedForCustomer ? d.DecidedRefundCents : null);
+        RefundCents: d.Status == ServiceDisputeStatus.ResolvedForCustomer ? d.DecidedRefundCents : null,
+        d.CustomerAsk,
+        d.SupplierOffer,
+        ServiceDisputeEvidence.Read(d.EvidenceJson),
+        CanAddPhotos(d, ServiceDisputeParty.Supplier),
+        PartyAiView(d),
+        ServiceDisputeAiRules.CanRequestHumanReview(d.Status, d.AiAppliesAt, d.HumanReviewRequestedAt));
 }
 
 internal static class DisputeAlertCodes
@@ -492,4 +583,6 @@ internal static class DisputeAlertCodes
     public const string Overdue = "decision_overdue";
 
     public const string RefundIncomplete = "refund_incomplete";
+
+    public const string HumanReview = "human_review";
 }

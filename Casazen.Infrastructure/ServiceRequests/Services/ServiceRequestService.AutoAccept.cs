@@ -78,6 +78,7 @@ public partial class ServiceRequestService
         request.PaymentMode = await ResolvePaymentModeAsync(request, cancellationToken);
         request.Status = ServiceRequestStatus.PresoInCarico;
         request.AutoAccepted = true;
+        FixWorkChecklist(request);
         request.TakenAt = request.CreatedAt;
         request.TakenByUserId = null;
         request.ResponseDueAt = null;

@@ -123,6 +123,10 @@ public static class PushDeliveryKeys
 
     public static string ServicePaymentReceived(Guid paymentId) => $"service-payment:{paymentId:N}:received";
 
+    public static string ServiceDisputeOpened(Guid disputeId) => $"service-dispute:{disputeId:N}:opened";
+
+    public static string ServiceDisputeAiDecision(Guid disputeId) => $"service-dispute:{disputeId:N}:ai-decision";
+
     public static string ServiceRequestStatus(Guid serviceRequestId, ServiceRequestStatus status) =>
         $"service-request:{serviceRequestId:N}:{status}";
 
@@ -384,6 +388,10 @@ public static class PushTypes
     public const string ServiceRequestDayBefore = "service-request-day-before";
 
     public const string ServicePaymentReceived = "service-payment-received";
+
+    public const string ServiceDisputeOpened = "service-dispute-opened";
+
+    public const string ServiceDisputeAiDecision = "service-dispute-ai-decision";
 
     public const string NewBooking = "new-booking";
 

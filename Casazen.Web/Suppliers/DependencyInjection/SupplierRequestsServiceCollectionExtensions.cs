@@ -43,6 +43,12 @@ public static class SupplierRequestsServiceCollectionExtensions
         services.AddScoped<IServiceDisputeService>(sp => sp.GetRequiredService<SupplierPaymentService>());
         services.AddScoped<IServiceDisputeJobService>(sp => sp.GetRequiredService<SupplierPaymentService>());
         services.AddScoped<ISupplierDisputePenalties, LoggingSupplierDisputePenalties>();
+        services.AddScoped<Casazen.Core.SupplierPayments.Contracts.IServiceDisputeEvidenceService,
+            Casazen.Infrastructure.SupplierPayments.Services.ServiceDisputeEvidenceService>();
+        services.AddScoped<Casazen.Core.SupplierPayments.Contracts.IServiceDisputeAiSettingsService,
+            Casazen.Infrastructure.SupplierPayments.Services.ServiceDisputeAiSettingsService>();
+        services.AddScoped<Casazen.Core.SupplierPayments.Contracts.IServiceDisputeAssessor,
+            Casazen.Infrastructure.SupplierPayments.External.AiServiceDisputeAssessor>();
         services.AddScoped<ISupplierPaymentAdminService, SupplierPaymentAdminService>();
         services.AddScoped<ISupplierPaymentJobScheduler, SupplierPaymentJobScheduler>();
         services.AddScoped<ServiceRequestService>();

@@ -3163,4 +3163,37 @@
   <data name="Guest_ExtraConfirmed_Subject" xml:space="preserve"><value>“{0}” is confirmed</value></data>
   <data name="Guest_ExtraConfirmed_Heading" xml:space="preserve"><value>Extra confirmed</value></data>
   <data name="Guest_ExtraConfirmed_Body" xml:space="preserve"><value>We have received your payment of &lt;strong&gt;{1}&lt;/strong&gt;: &lt;strong&gt;{0}&lt;/strong&gt; is confirmed. You will find all the details in your guest space.</value></data>
+  <data name="ServiceDisputeAiDecision_Subject" xml:space="preserve">
+    <value>Decision on the report about “{0}”</value>
+  </data>
+  <data name="ServiceDisputeAiDecisionPayer_ForCustomer" xml:space="preserve">
+    <value>CasaZen’s automatic first review of your report about “{0}” by {1} finds in your favour: you are due a refund of {2}.</value>
+  </data>
+  <data name="ServiceDisputeAiDecisionPayer_ForSupplier" xml:space="preserve">
+    <value>CasaZen’s automatic first review of your report about “{0}” finds in favour of {1}: the work appears done as agreed.</value>
+  </data>
+  <data name="ServiceDisputeAiDecisionSupplier_ForCustomer" xml:space="preserve">
+    <value>CasaZen’s automatic first review of the report about “{0}” finds in the customer’s favour: {1} is refunded from your payment.</value>
+  </data>
+  <data name="ServiceDisputeAiDecisionSupplier_ForSupplier" xml:space="preserve">
+    <value>CasaZen’s automatic first review of the report about “{0}” finds in your favour: you are paid when the decision becomes final.</value>
+  </data>
+  <data name="ServiceDisputeAiDecision_Review" xml:space="preserve">
+    <value>This decision was made by CasaZen’s AI and becomes final on {0}. If you disagree, open the job and choose “Ask a person to review it”: the decision stops and the CasaZen staff decides.</value>
+  </data>
+  <data name="ServiceDisputeAiDecisionSupplier_Cta" xml:space="preserve">
+    <value>Open the job</value>
+  </data>
+  <data name="Push_ServiceDisputeOpened_Title" xml:space="preserve">
+    <value>Report on a job</value>
+  </data>
+  <data name="Push_ServiceDisputeOpened_Body" xml:space="preserve">
+    <value>{0}: the customer reported a problem. Reply in time from the app.</value>
+  </data>
+  <data name="Push_ServiceDisputeAiDecision_Title" xml:space="preserve">
+    <value>Decision on the report</value>
+  </data>
+  <data name="Push_ServiceDisputeAiDecision_Body" xml:space="preserve">
+    <value>{0}: CasaZen’s AI decided. If you disagree you can ask a person to review it.</value>
+  </data>
 </root>

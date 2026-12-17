@@ -1,4 +1,7 @@
 using Casazen.Core.Entities.Enums;
+using Casazen.Core.ServiceRequests;
+using Casazen.Core.SupplierPayments;
+using Casazen.Core.SupplierPayments.Enums;
 using Casazen.Core.Suppliers;
 
 namespace Casazen.Core.Services;
@@ -16,7 +19,8 @@ public sealed record OpenServiceDisputeRequest(
     ServiceDisputeReason Reason,
     string? Text,
     Guid? ActorOrgId = null,
-    string? ActorUserId = null);
+    string? ActorUserId = null,
+    ServiceDisputeAsk? Ask = null);
 
 /// <summary>The decision of an admin about a dispute.</summary>
 /// <param name="Outcome"><c>for_supplier</c> (the complaint is unfounded: the supplier is paid) or <c>for_customer</c> (the supplier was at fault).</param>
@@ -24,7 +28,45 @@ public sealed record OpenServiceDisputeRequest(
 /// <param name="Note">The admin's internal note; never shown to the parties.</param>
 public sealed record ResolveServiceDisputeRequest(string? Outcome, int? RefundCents, string? Note);
 
-public sealed record AdminServiceDisputeQuery(ServiceDisputeStatus? Status, Guid? SupplierOrgId, bool OpenOnly, int Page, int PageSize);
+public sealed record AdminServiceDisputeQuery(
+    ServiceDisputeStatus? Status,
+    Guid? SupplierOrgId,
+    bool OpenOnly,
+    int Page,
+    int PageSize,
+    AdminServiceDisputeView View = AdminServiceDisputeView.All);
+
+public enum AdminServiceDisputeView
+{
+    All = 0,
+
+    ToDecide = 1,
+
+    Ai = 2,
+}
+
+public sealed record AdminServiceDisputeCounts(int ToDecide, int Ai, int All);
+
+public sealed record ServiceDisputeAiView(
+    ServiceDisputeStatus? Outcome,
+    int? RefundCents,
+    int? Confidence,
+    IReadOnlyList<string> Reasons,
+    IReadOnlyList<string> Read,
+    ServiceDisputeAiHold? Hold,
+    DateTime? AssessedAt,
+    DateTime? AppliesAt,
+    bool DecidedByAi,
+    DateTime? HumanReviewRequestedAt,
+    ServiceDisputeParty? HumanReviewRequestedBy);
+
+public sealed record ServiceDisputeWorkProof(
+    string? ProofKind,
+    IReadOnlyList<WorkChecklistEntry> Checklist,
+    IReadOnlyList<ServiceRequestPhoto> Photos,
+    string? CompletionNotes,
+    DateTime? StartedAt,
+    DateTime? CompletedAt);
 
 /// <summary>What the payer (the showcase customer, the host) reads of its complaint: its own words, the state, the decision. Never the supplier's words nor the admin's note.</summary>
 /// <param name="Id">The dispute.</param>
@@ -51,7 +93,14 @@ public sealed record ServiceDisputePayerView(
     bool SupplierReplied,
     DateTime? ResolvedAt,
     int? RefundCents,
-    bool Settled);
+    bool Settled,
+    ServiceDisputeAsk? Ask = null,
+    ServiceDisputeSupplierOffer SupplierOffer = ServiceDisputeSupplierOffer.None,
+    string? SupplierReply = null,
+    IReadOnlyList<ServiceDisputePhoto>? Photos = null,
+    bool CanAddPhotos = false,
+    ServiceDisputeAiView? Ai = null,
+    bool CanRequestHumanReview = false);
 
 /// <summary>What the supplier reads of a complaint against it: the payer's words, its own reply, the state and the decision. Never the admin's note.</summary>
 /// <param name="Id">The dispute.</param>
@@ -82,7 +131,13 @@ public sealed record ServiceDisputeSupplierView(
     DateTime? RepliedAt,
     bool CanReply,
     DateTime? ResolvedAt,
-    int? RefundCents);
+    int? RefundCents,
+    ServiceDisputeAsk? Ask = null,
+    ServiceDisputeSupplierOffer SupplierOffer = ServiceDisputeSupplierOffer.None,
+    IReadOnlyList<ServiceDisputePhoto>? Photos = null,
+    bool CanAddPhotos = false,
+    ServiceDisputeAiView? Ai = null,
+    bool CanRequestHumanReview = false);
 
 /// <summary>
 /// What the host reads of the payment of its request: what it paid, CasaZen's guarantee in it, when the money goes to the supplier and whether it can still
@@ -123,7 +178,9 @@ public sealed record AdminServiceDisputeSummary(
     int RefundableCents,
     int? DecidedRefundCents,
     bool Settled,
-    bool Guaranteed = false);
+    bool Guaranteed = false,
+    ServiceDisputeAsk? Ask = null,
+    ServiceDisputeAiView? Ai = null);
 
 /// <summary>One dispute for the admin who decides it: everything, the words of both parties and its own note included.</summary>
 /// <param name="Summary">The line of the list.</param>
@@ -146,7 +203,11 @@ public sealed record AdminServiceDisputeDetail(
     string? CustomerText,
     string? SupplierReply,
     string? AdminNote,
-    string? ResolvedByUserId);
+    string? ResolvedByUserId,
+    string? Category = null,
+    ServiceDisputeSupplierOffer SupplierOffer = ServiceDisputeSupplierOffer.None,
+    IReadOnlyList<ServiceDisputePhoto>? Photos = null,
+    ServiceDisputeWorkProof? WorkProof = null);
 
 /// <summary>What one run of the dispute step of the funds job did.</summary>
 /// <param name="ReachedAdmins">Disputes whose supplier did not reply in time: they went to the admins.</param>
@@ -155,11 +216,19 @@ public sealed record AdminServiceDisputeDetail(
 /// <param name="NoShowsOpened">Complaints CasaZen opened for a job nobody marked completed.</param>
 /// <param name="Errors">Disputes the run could not handle (logged; the next run retries them).</param>
 /// <param name="ClosedForCustomer">Disputes nobody decided within <c>SupplierPayments:DisputeCloseHours</c>: decided for the customer.</param>
-public sealed record ServiceDisputesRun(int ReachedAdmins, int Overdue, int RefundAlerts, int NoShowsOpened, int Errors, int ClosedForCustomer = 0)
+public sealed record ServiceDisputesRun(
+    int ReachedAdmins,
+    int Overdue,
+    int RefundAlerts,
+    int NoShowsOpened,
+    int Errors,
+    int ClosedForCustomer = 0,
+    int AiAssessed = 0,
+    int AiApplied = 0)
 {
     public static ServiceDisputesRun Empty { get; } = new(0, 0, 0, 0, 0);
 
-    public bool HadWork => ReachedAdmins + Overdue + RefundAlerts + NoShowsOpened + Errors + ClosedForCustomer > 0;
+    public bool HadWork => ReachedAdmins + Overdue + RefundAlerts + NoShowsOpened + Errors + ClosedForCustomer + AiAssessed + AiApplied > 0;
 }
 
 /// <summary>
@@ -199,6 +268,22 @@ public interface IServiceDisputeService
         Guid supplierOrgId,
         string? text,
         CancellationToken cancellationToken = default);
+
+    Task<ServiceDisputeSupplierView> ReplyToDisputeAsync(
+        Guid serviceRequestId,
+        Guid supplierOrgId,
+        string? text,
+        ServiceDisputeSupplierOffer offer,
+        CancellationToken cancellationToken = default);
+
+    Task<ServiceDisputePayerView> RequestHumanReviewAsPayerAsync(Guid serviceRequestId, Guid hostOrgId, CancellationToken cancellationToken = default);
+
+    Task<ServiceDisputeSupplierView> RequestHumanReviewAsSupplierAsync(
+        Guid serviceRequestId,
+        Guid supplierOrgId,
+        CancellationToken cancellationToken = default);
+
+    Task<AdminServiceDisputeCounts> CountDisputesAsync(CancellationToken cancellationToken = default);
 
     /// <summary>The disputes, paginated in SQL: with <c>OpenOnly</c> the work queue, the oldest first; otherwise the newest first.</summary>
     Task<(IReadOnlyList<AdminServiceDisputeSummary> Items, int TotalCount)> ListDisputesAsync(

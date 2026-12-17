@@ -1,10 +1,14 @@
 using Casazen.Core.Entities.Enums;
+using Casazen.Core.Features;
+using Casazen.Core.Options;
+using Casazen.Core.SupplierPayments.Contracts;
 using Casazen.Core.Services;
 using Casazen.Core.Suppliers;
 using Casazen.Core.Validation;
 using Casazen.Web.Authorization;
 using Casazen.Web.DTOs;
 using Casazen.Web.DTOs.Admin;
+using Casazen.Web.Infrastructure;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -23,7 +27,11 @@ namespace Casazen.Web.Controllers;
 [ApiController]
 [Route("api/admin/service-payment-disputes")]
 [Authorize(Policy = CasazenPolicies.AdminOnly)]
-public sealed class AdminServiceDisputesController(IServiceDisputeService disputes) : ControllerBase
+public sealed class AdminServiceDisputesController(
+    IServiceDisputeService disputes,
+    IServiceDisputeEvidenceService evidence,
+    IServiceDisputeAiSettingsService aiSettings,
+    Microsoft.Extensions.Options.IOptions<SupplierPaymentsOptions> paymentOptions) : ControllerBase
 {
     /// <summary>
     /// The disputes, paginated in SQL: with <c>openOnly</c> the work queue (the ones not decided yet), oldest first; otherwise the newest first.
@@ -35,6 +43,7 @@ public sealed class AdminServiceDisputesController(IServiceDisputeService disput
         [FromQuery] string? status,
         [FromQuery] Guid? supplierOrgId,
         [FromQuery] bool openOnly = false,
+        [FromQuery] string? view = null,
         [FromQuery] int page = 1,
         [FromQuery] int pageSize = 20,
         CancellationToken cancellationToken = default)
@@ -45,7 +54,7 @@ public sealed class AdminServiceDisputesController(IServiceDisputeService disput
         ServiceDisputeStatus? statusFilter = EnumNames.TryParseDefined<ServiceDisputeStatus>(status, out var parsed) ? parsed : null;
 
         var (items, total) = await disputes.ListDisputesAsync(
-            new AdminServiceDisputeQuery(statusFilter, supplierOrgId, openOnly, page, pageSize), cancellationToken);
+            new AdminServiceDisputeQuery(statusFilter, supplierOrgId, openOnly, page, pageSize, ParseView(view)), cancellationToken);
 
         SetNoStore();
         return Ok(new PagedResultDto<AdminServiceDisputeDto>
@@ -90,6 +99,65 @@ public sealed class AdminServiceDisputesController(IServiceDisputeService disput
         SetNoStore();
         return Ok(AdminServiceDisputeDetailDto.From(detail));
     }
+
+    [HttpGet("counts")]
+    [ProducesResponseType(typeof(AdminServiceDisputeCountsDto), StatusCodes.Status200OK)]
+    public async Task<ActionResult<AdminServiceDisputeCountsDto>> Counts(CancellationToken cancellationToken)
+    {
+        var counts = await disputes.CountDisputesAsync(cancellationToken);
+        SetNoStore();
+        return Ok(new AdminServiceDisputeCountsDto { ToDecide = counts.ToDecide, Ai = counts.Ai, All = counts.All });
+    }
+
+    [HttpGet("{id:guid}/photos/{photoId:guid}")]
+    [ProducesResponseType(typeof(FileStreamResult), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> GetPhoto(Guid id, Guid photoId, CancellationToken cancellationToken)
+    {
+        var photo = await evidence.OpenPhotoForAdminAsync(id, photoId, cancellationToken) ?? throw ServiceDisputeErrors.DisputePhotoNotFound();
+        SetNoStore();
+        return File(photo.Content, photo.ContentType, photo.FileName);
+    }
+
+    [HttpGet("{id:guid}/work-photos/{photoId:guid}")]
+    [ProducesResponseType(typeof(FileStreamResult), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> GetWorkPhoto(Guid id, Guid photoId, CancellationToken cancellationToken)
+    {
+        var photo = await evidence.OpenWorkPhotoForAdminAsync(id, photoId, cancellationToken) ?? throw ServiceDisputeErrors.DisputePhotoNotFound();
+        SetNoStore();
+        return File(photo.Content, photo.ContentType, photo.FileName);
+    }
+
+    [HttpGet("ai-settings")]
+    [FeatureGate(FeatureFlags.ServiceDisputeAiTriage)]
+    [ProducesResponseType(typeof(ServiceDisputeAiSettingsDto), StatusCodes.Status200OK)]
+    public async Task<ActionResult<ServiceDisputeAiSettingsDto>> GetAiSettings(CancellationToken cancellationToken)
+    {
+        SetNoStore();
+        return Ok(ServiceDisputeAiSettingsDto.From(await aiSettings.GetAsync(cancellationToken), paymentOptions.Value.DisputeAiReviewHours));
+    }
+
+    [HttpPut("ai-settings")]
+    [FeatureGate(FeatureFlags.ServiceDisputeAiTriage)]
+    [ProducesResponseType(typeof(ServiceDisputeAiSettingsDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status422UnprocessableEntity)]
+    public async Task<ActionResult<ServiceDisputeAiSettingsDto>> UpdateAiSettings(
+        [FromBody] UpdateServiceDisputeAiSettingsBody body,
+        CancellationToken cancellationToken)
+    {
+        var view = await aiSettings.UpdateAsync(body.ToPolicy(), ActorUserId(), cancellationToken);
+        SetNoStore();
+        return Ok(ServiceDisputeAiSettingsDto.From(view, paymentOptions.Value.DisputeAiReviewHours));
+    }
+
+    private static AdminServiceDisputeView ParseView(string? view) => view?.Trim() switch
+    {
+        "to_decide" => AdminServiceDisputeView.ToDecide,
+        "ai" => AdminServiceDisputeView.Ai,
+        _ => AdminServiceDisputeView.All,
+    };
 
     private string ActorUserId() =>
         User.GetUserId() ?? throw new UnauthorizedAccessException("Admin without subject claim");

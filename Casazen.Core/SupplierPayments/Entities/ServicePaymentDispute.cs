@@ -1,13 +1,16 @@
 using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
 using Casazen.Core.Entities.Enums;
+using Casazen.Core.SupplierPayments.Enums;
 
 namespace Casazen.Core.Entities;
 
 /// <summary>
 /// A complaint about a job that is paid through CasaZen (SP-15c-c, decisions VT-D1 and VT-D16): the payer says the work was not done, was left half
 /// done, was done badly or is not what was agreed, and the money CasaZen holds for it stops (the payment is
-/// <see cref="ServicePaymentStatus.Disputed"/>) until a person decides. <b>Text only</b>: no photos (VT-D12).
+/// <see cref="ServicePaymentStatus.Disputed"/>) until a person decides. Text only (VT-D12) unless <c>Features:ServiceDisputeEvidence</c> is on: then each
+/// side may add up to three photos (<see cref="EvidenceJson"/>), the payer says what it asks and the supplier may offer to come back. With
+/// <c>Features:ServiceDisputeAiTriage</c> an AI reads the dispute first and, above the staff's threshold, decides it unless a party asks for a person.
 /// </summary>
 /// <remarks>
 /// <para><b>Life.</b> <see cref="ServiceDisputeStatus.AwaitingSupplier"/> (the supplier has <c>DisputeSupplierReplyHours</c>, 6 by default, to reply)
@@ -78,6 +81,34 @@ public class ServicePaymentDispute
     public DateTime? SettledAt { get; set; }
 
     public DateTime? RefundAlertedAt { get; set; }
+
+    public ServiceDisputeAsk? CustomerAsk { get; set; }
+
+    public ServiceDisputeSupplierOffer SupplierOffer { get; set; } = ServiceDisputeSupplierOffer.None;
+
+    public string EvidenceJson { get; set; } = "[]";
+
+    public ServiceDisputeStatus? AiOutcome { get; set; }
+
+    public int? AiRefundCents { get; set; }
+
+    public int? AiConfidence { get; set; }
+
+    public string? AiReasons { get; set; }
+
+    public string? AiReadJson { get; set; }
+
+    public ServiceDisputeAiHold? AiHold { get; set; }
+
+    public DateTime? AiAssessedAt { get; set; }
+
+    public DateTime? AiAppliesAt { get; set; }
+
+    public bool DecidedByAi { get; set; }
+
+    public DateTime? HumanReviewRequestedAt { get; set; }
+
+    public ServiceDisputeParty? HumanReviewRequestedBy { get; set; }
 
     public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
 

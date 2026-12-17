@@ -1,6 +1,8 @@
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Exceptions;
+using Casazen.Core.Features;
+using Casazen.Core.ServiceRequests;
 using Casazen.Core.Services;
 using Casazen.Core.Suppliers;
 using Microsoft.AspNetCore.Http;
@@ -14,6 +16,7 @@ public partial class ServiceRequestService
         Guid id,
         Guid supplierOrgId,
         IReadOnlyList<IFormFile> photos,
+        WorkPhotoPhase phase = WorkPhotoPhase.After,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(photos);
@@ -51,7 +54,7 @@ public partial class ServiceRequestService
                 var key = StorageKeys.ServiceRequestPhoto(request.Id, StorageKeys.NewFileName(photos[index].FileName));
                 await using var content = photos[index].OpenReadStream();
                 await fileStorage.PutAsync(StorageBucket.Private, key, content, contentTypes[index], cancellationToken);
-                stored.Add(new ServiceRequestPhoto(Guid.NewGuid(), key, Now()));
+                stored.Add(new ServiceRequestPhoto(Guid.NewGuid(), key, Now(), phase));
             }
 
             // Saved under the xmin check: two uploads at once never overwrite each other's list (the second gets 409 and retries).
@@ -65,8 +68,40 @@ public partial class ServiceRequestService
             throw;
         }
 
-        logger.LogInformation("ServiceRequest {Id}: {Count} work photo(s) added", request.Id, stored.Count);
+        logger.LogInformation("ServiceRequest {Id}: {Count} work photo(s) added ({Phase})", request.Id, stored.Count, phase);
         return request;
+    }
+
+    public async Task<ServiceRequest> MarkChecklistItemAsync(
+        Guid id,
+        Guid supplierOrgId,
+        string itemId,
+        bool done,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(itemId);
+        var request = await GetRequestForActiveSupplierOrThrow(id, supplierOrgId, cancellationToken);
+
+        if (request.Status is not (ServiceRequestStatus.PresoInCarico or ServiceRequestStatus.InCorso))
+        {
+            throw new DomainRuleException(
+                ServiceRequestErrorCodes.InvalidTransition, ServiceRequestErrorCodes.CannotCompleteMessageKey);
+        }
+
+        request.ChecklistJson = WorkChecklist.Mark(request.ChecklistJson, itemId.Trim(), done, Now());
+        request.UpdatedAt = Now();
+        await SaveAsync(request, "checklist", cancellationToken);
+        return request;
+    }
+
+    // The to-do list is fixed when the supplier takes or starts the job with the flag on, so the rules of a job never change while it is under way.
+    private void FixWorkChecklist(ServiceRequest request)
+    {
+        if (ServiceRequestJson.ReadChecklist(request.ChecklistJson).Count > 0 || featureFlags?.IsEnabled(FeatureFlags.ServiceWorkProof) != true)
+            return;
+
+        if (WorkChecklist.FixedFor(request.Category) is { } fixedList)
+            request.ChecklistJson = fixedList;
     }
 
     public async Task<ServiceRequestPhotoContent?> OpenWorkPhotoAsync(

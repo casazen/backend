@@ -1,5 +1,7 @@
 using System.ComponentModel.DataAnnotations;
 using Casazen.Core.Services;
+using Casazen.Core.SupplierPayments;
+using Casazen.Core.SupplierPayments.Enums;
 using Casazen.Core.Suppliers;
 
 namespace Casazen.Web.DTOs.ServiceRequests;
@@ -12,13 +14,94 @@ public sealed class ReportServiceProblemRequest
 
     [MaxLength(ServiceDisputeLimits.TextMaxLength + 200, ErrorMessage = ServiceDisputeErrors.FormInvalidMessageKey)]
     public string? Text { get; set; }
+
+    /// <summary><c>redo</c>, <c>partial_refund</c> or <c>full_refund</c>; read only with <c>Features:ServiceDisputeEvidence</c> on.</summary>
+    [MaxLength(32, ErrorMessage = ServiceDisputeErrors.FormInvalidMessageKey)]
+    public string? Ask { get; set; }
 }
 
 public sealed class ReplyToServiceDisputeRequest
 {
-    [Required(ErrorMessage = ServiceDisputeErrors.FormInvalidMessageKey)]
+    /// <summary>Required unless <see cref="Offer"/> is <c>redo</c> (the one-tap answer).</summary>
     [MaxLength(ServiceDisputeLimits.TextMaxLength + 200, ErrorMessage = ServiceDisputeErrors.FormInvalidMessageKey)]
     public string? Text { get; set; }
+
+    /// <summary><c>none</c> (default) or <c>redo</c>: "I come back to fix it today".</summary>
+    [MaxLength(16, ErrorMessage = ServiceDisputeErrors.FormInvalidMessageKey)]
+    public string? Offer { get; set; }
+}
+
+public sealed class ServiceDisputePhotoDto
+{
+    public Guid Id { get; set; }
+
+    /// <summary><c>payer</c> or <c>supplier</c>.</summary>
+    public string Side { get; set; } = string.Empty;
+
+    public string Url { get; set; } = string.Empty;
+
+    public DateTime AddedAt { get; set; }
+
+    public static IReadOnlyList<ServiceDisputePhotoDto> From(IReadOnlyList<ServiceDisputePhoto>? photos, string? basePath) =>
+        (photos ?? []).Select(photo => new ServiceDisputePhotoDto
+        {
+            Id = photo.Id,
+            Side = ServiceDisputeEvidence.SideName(photo.Side),
+            Url = basePath is null ? string.Empty : $"{basePath}/{photo.Id}",
+            AddedAt = DateTime.SpecifyKind(photo.AddedAt, DateTimeKind.Utc),
+        }).ToList();
+}
+
+public sealed class ServiceDisputeAiDto
+{
+    /// <summary>The things the AI is never given: the photos themselves and the payment data.</summary>
+    public static readonly IReadOnlyList<string> NeverRead = ["photos", "payment_data"];
+
+    /// <summary><c>for_customer</c>, <c>for_supplier</c> or null when the AI could not read the dispute.</summary>
+    public string? Outcome { get; set; }
+
+    public int? RefundCents { get; set; }
+
+    public int? Confidence { get; set; }
+
+    public IReadOnlyList<string> Reasons { get; set; } = [];
+
+    public IReadOnlyList<string> Read { get; set; } = [];
+
+    public IReadOnlyList<string> NotRead { get; set; } = NeverRead;
+
+    /// <summary>Why it does not decide alone: <c>none</c> (it decides), <c>auto_off</c>, <c>below_threshold</c>, <c>refund_above_max</c>, ….</summary>
+    public string? Hold { get; set; }
+
+    public DateTime? AssessedAt { get; set; }
+
+    public DateTime? AppliesAt { get; set; }
+
+    public bool DecidedByAi { get; set; }
+
+    public DateTime? HumanReviewRequestedAt { get; set; }
+
+    /// <summary><c>payer</c> or <c>supplier</c>.</summary>
+    public string? HumanReviewRequestedBy { get; set; }
+
+    public static ServiceDisputeAiDto? From(ServiceDisputeAiView? view) => view is null
+        ? null
+        : new ServiceDisputeAiDto
+        {
+            Outcome = view.Outcome is { } outcome ? ServiceDisputeAiRules.OutcomeName(outcome) : null,
+            RefundCents = view.RefundCents,
+            Confidence = view.Confidence,
+            Reasons = view.Reasons,
+            Read = view.Read,
+            Hold = view.Hold is { } hold ? ServiceDisputeAiRules.HoldName(hold) : null,
+            AssessedAt = Utc(view.AssessedAt),
+            AppliesAt = Utc(view.AppliesAt),
+            DecidedByAi = view.DecidedByAi,
+            HumanReviewRequestedAt = Utc(view.HumanReviewRequestedAt),
+            HumanReviewRequestedBy = view.HumanReviewRequestedBy is { } party ? ServiceDisputeEvidence.SideName(party) : null,
+        };
+
+    private static DateTime? Utc(DateTime? value) => value is { } at ? DateTime.SpecifyKind(at, DateTimeKind.Utc) : null;
 }
 
 public sealed class ServiceDisputePayerDto
@@ -47,7 +130,21 @@ public sealed class ServiceDisputePayerDto
 
     public bool Settled { get; set; }
 
-    public static ServiceDisputePayerDto From(ServiceDisputePayerView view) => new()
+    public string? Ask { get; set; }
+
+    public string SupplierOffer { get; set; } = "none";
+
+    public string? SupplierReply { get; set; }
+
+    public IReadOnlyList<ServiceDisputePhotoDto> Photos { get; set; } = [];
+
+    public bool CanAddPhotos { get; set; }
+
+    public ServiceDisputeAiDto? Ai { get; set; }
+
+    public bool CanRequestHumanReview { get; set; }
+
+    public static ServiceDisputePayerDto From(ServiceDisputePayerView view, string? photoBasePath = null) => new()
     {
         Id = view.Id,
         Status = view.Status.ToString(),
@@ -61,6 +158,13 @@ public sealed class ServiceDisputePayerDto
         ResolvedAt = view.ResolvedAt is { } at ? AsUtc(at) : null,
         RefundCents = view.RefundCents,
         Settled = view.Settled,
+        Ask = view.Ask is { } ask ? ServiceDisputeAiRules.AskName(ask) : null,
+        SupplierOffer = ServiceDisputeAiRules.OfferName(view.SupplierOffer),
+        SupplierReply = view.SupplierReply,
+        Photos = ServiceDisputePhotoDto.From(view.Photos, photoBasePath),
+        CanAddPhotos = view.CanAddPhotos && photoBasePath is not null,
+        Ai = ServiceDisputeAiDto.From(view.Ai),
+        CanRequestHumanReview = view.CanRequestHumanReview,
     };
 
     private static DateTime AsUtc(DateTime value) => DateTime.SpecifyKind(value, DateTimeKind.Utc);
@@ -96,6 +200,18 @@ public sealed class ServiceDisputeSupplierDto
 
     public int? RefundCents { get; set; }
 
+    public string? Ask { get; set; }
+
+    public string SupplierOffer { get; set; } = "none";
+
+    public IReadOnlyList<ServiceDisputePhotoDto> Photos { get; set; } = [];
+
+    public bool CanAddPhotos { get; set; }
+
+    public ServiceDisputeAiDto? Ai { get; set; }
+
+    public bool CanRequestHumanReview { get; set; }
+
     public static ServiceDisputeSupplierDto From(ServiceDisputeSupplierView view) => new()
     {
         Id = view.Id,
@@ -112,6 +228,12 @@ public sealed class ServiceDisputeSupplierDto
         CanReply = view.CanReply,
         ResolvedAt = view.ResolvedAt is { } resolvedAt ? AsUtc(resolvedAt) : null,
         RefundCents = view.RefundCents,
+        Ask = view.Ask is { } ask ? ServiceDisputeAiRules.AskName(ask) : null,
+        SupplierOffer = ServiceDisputeAiRules.OfferName(view.SupplierOffer),
+        Photos = ServiceDisputePhotoDto.From(view.Photos, $"/api/supplier/requests/{view.ServiceRequestId}/dispute/photos"),
+        CanAddPhotos = view.CanAddPhotos,
+        Ai = ServiceDisputeAiDto.From(view.Ai),
+        CanRequestHumanReview = view.CanRequestHumanReview,
     };
 
     private static DateTime AsUtc(DateTime value) => DateTime.SpecifyKind(value, DateTimeKind.Utc);

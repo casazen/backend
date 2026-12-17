@@ -16927,9 +16927,40 @@ namespace Casazen.Infrastructure.Migrations
                         .HasColumnType("text")
                         .HasColumnName("AdminNoteEncrypted");
 
+                    b.Property<DateTime?>("AiAppliesAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime?>("AiAssessedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int?>("AiConfidence")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("AiHold")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("AiOutcome")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("AiReadJson")
+                        .HasColumnType("text");
+
+                    b.Property<string>("AiReasons")
+                        .HasColumnType("text")
+                        .HasColumnName("AiReasonsEncrypted");
+
+                    b.Property<int?>("AiRefundCents")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("CustomerAsk")
+                        .HasColumnType("integer");
+
                     b.Property<string>("CustomerText")
                         .HasColumnType("text")
                         .HasColumnName("CustomerTextEncrypted");
+
+                    b.Property<bool>("DecidedByAi")
+                        .HasColumnType("boolean");
 
                     b.Property<int?>("DecidedRefundCents")
                         .HasColumnType("integer");
@@ -16939,6 +16970,18 @@ namespace Casazen.Infrastructure.Migrations
 
                     b.Property<DateTime?>("DecisionOverdueAlertedAt")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("EvidenceJson")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("text")
+                        .HasDefaultValue("[]");
+
+                    b.Property<DateTime?>("HumanReviewRequestedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int?>("HumanReviewRequestedBy")
+                        .HasColumnType("integer");
 
                     b.Property<bool>("NoShow")
                         .HasColumnType("boolean");
@@ -16981,6 +17024,9 @@ namespace Casazen.Infrastructure.Migrations
                     b.Property<int>("Status")
                         .HasColumnType("integer");
 
+                    b.Property<int>("SupplierOffer")
+                        .HasColumnType("integer");
+
                     b.Property<Guid>("SupplierOrgId")
                         .HasColumnType("uuid");
 
@@ -16999,6 +17045,10 @@ namespace Casazen.Infrastructure.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("AiAppliesAt")
+                        .HasDatabaseName("IX_ServicePaymentDisputes_AiAppliesAt")
+                        .HasFilter("\"AiAppliesAt\" IS NOT NULL");
+
                     b.HasIndex("ServiceRequestId")
                         .HasDatabaseName("IX_ServicePaymentDisputes_ServiceRequestId");
 
@@ -17015,6 +17065,8 @@ namespace Casazen.Infrastructure.Migrations
 
                     b.ToTable("ServicePaymentDisputes", t =>
                         {
+                            t.HasCheckConstraint("CK_ServicePaymentDisputes_AiConfidence", "\"AiConfidence\" IS NULL OR \"AiConfidence\" BETWEEN 0 AND 100");
+
                             t.HasCheckConstraint("CK_ServicePaymentDisputes_Refund", "(\"Status\" = 3 AND \"DecidedRefundCents\" IS NOT NULL AND \"DecidedRefundCents\" >= 0 AND \"RefundTargetCents\" IS NOT NULL AND \"RefundTargetCents\" >= \"DecidedRefundCents\") OR (\"DecidedRefundCents\" IS NULL AND \"RefundTargetCents\" IS NULL AND \"SettledAt\" IS NULL)");
 
                             t.HasCheckConstraint("CK_ServicePaymentDisputes_Resolved", "(\"Status\" IN (0, 1) AND \"ResolvedAt\" IS NULL) OR (\"Status\" IN (2, 3, 4) AND \"ResolvedAt\" IS NOT NULL)");
@@ -17059,6 +17111,10 @@ namespace Casazen.Infrastructure.Migrations
 
                     b.Property<bool>("ChargeToGuest")
                         .HasColumnType("boolean");
+
+                    b.Property<string>("ChecklistJson")
+                        .IsRequired()
+                        .HasColumnType("jsonb");
 
                     b.Property<DateTime?>("CompletedAt")
                         .HasColumnType("timestamp with time zone");
@@ -22258,6 +22314,33 @@ namespace Casazen.Infrastructure.Migrations
                         .IsUnique();
 
                     b.ToTable("IdentityVerificationRegisterEntries");
+                });
+
+            modelBuilder.Entity("Casazen.Core.SupplierPayments.Entities.ServiceDisputeAiSettings", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("AutoDecide")
+                        .HasColumnType("boolean");
+
+                    b.Property<int>("ConfidenceThresholdPercent")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("MaxAutoRefundCents")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("UpdatedBy")
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("ServiceDisputeAiSettings");
                 });
 
             modelBuilder.Entity("Microsoft.AspNetCore.DataProtection.EntityFrameworkCore.DataProtectionKey", b =>

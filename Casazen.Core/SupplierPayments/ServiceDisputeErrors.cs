@@ -1,4 +1,5 @@
 using Casazen.Core.Exceptions;
+using Casazen.Core.SupplierPayments;
 
 namespace Casazen.Core.Suppliers;
 
@@ -69,6 +70,26 @@ public static class ServiceDisputeErrors
 
     public const string FormInvalidMessageKey = "ServiceDisputeFormInvalid";
 
+    public const string PhotoInvalid = "service_dispute_photo_invalid";
+
+    public const string PhotoInvalidMessageKey = "ServiceDisputePhotoInvalid";
+
+    public const string PhotosFull = "service_dispute_photos_full";
+
+    public const string PhotosFullMessageKey = "ServiceDisputePhotosFull";
+
+    public const string PhotoNotFound = "service_dispute_photo_not_found";
+
+    public const string PhotoNotFoundMessageKey = "ServiceDisputePhotoNotFound";
+
+    public const string ReviewNotAvailable = "service_dispute_review_not_available";
+
+    public const string ReviewNotAvailableMessageKey = "ServiceDisputeReviewNotAvailable";
+
+    public const string AiSettingsInvalid = "service_dispute_ai_settings_invalid";
+
+    public const string AiSettingsInvalidMessageKey = "ServiceDisputeAiSettingsInvalid";
+
     public static IReadOnlyList<string> MessageKeys { get; } =
     [
         NotFoundMessageKey,
@@ -86,6 +107,11 @@ public static class ServiceDisputeErrors
         OutcomeInvalidMessageKey,
         FormInvalidMessageKey,
         OpenBlocksCompletionMessageKey,
+        PhotoInvalidMessageKey,
+        PhotosFullMessageKey,
+        PhotoNotFoundMessageKey,
+        ReviewNotAvailableMessageKey,
+        AiSettingsInvalidMessageKey,
     ];
 
     public static NotFoundException DisputeNotFound() =>
@@ -141,4 +167,20 @@ public static class ServiceDisputeErrors
     public static DomainConflictException CompletionBlockedByDispute() => new(OpenBlocksCompletion, OpenBlocksCompletionMessageKey);
 
     public static DomainRuleException OutcomeNotValid() => new(OutcomeInvalid, OutcomeInvalidMessageKey);
+
+    public static DomainRuleException PhotoNotValid() => new(PhotoInvalid, PhotoInvalidMessageKey);
+
+    public static DomainRuleException PhotosAtLimit() => new(PhotosFull, PhotosFullMessageKey, ServiceDisputeEvidence.MaxPhotosPerSide);
+
+    public static NotFoundException DisputePhotoNotFound() =>
+        new("The dispute has no such photo for the caller")
+        {
+            Code = PhotoNotFound,
+            MessageKey = PhotoNotFoundMessageKey,
+        };
+
+    public static DomainConflictException HumanReviewNotAvailable() => new(ReviewNotAvailable, ReviewNotAvailableMessageKey);
+
+    public static DomainRuleException AiSettingsNotValid() =>
+        new(AiSettingsInvalid, AiSettingsInvalidMessageKey, ServiceDisputeAiRules.MinThresholdPercent, ServiceDisputeAiRules.MaxThresholdPercent);
 }

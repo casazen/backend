@@ -1,6 +1,9 @@
 using System.ComponentModel.DataAnnotations;
 using Casazen.Core.Services;
+using Casazen.Core.SupplierPayments;
+using Casazen.Core.SupplierPayments.Contracts;
 using Casazen.Core.Suppliers;
+using Casazen.Web.DTOs.ServiceRequests;
 
 namespace Casazen.Web.DTOs.Admin;
 
@@ -50,6 +53,10 @@ public class AdminServiceDisputeDto
 
     public bool Guaranteed { get; set; }
 
+    public string? Ask { get; set; }
+
+    public ServiceDisputeAiDto? Ai { get; set; }
+
     public static AdminServiceDisputeDto From(AdminServiceDisputeSummary summary) => Fill(new AdminServiceDisputeDto(), summary);
 
     protected static T Fill<T>(T dto, AdminServiceDisputeSummary summary)
@@ -77,6 +84,8 @@ public class AdminServiceDisputeDto
         dto.DecidedRefundCents = summary.DecidedRefundCents;
         dto.Settled = summary.Settled;
         dto.Guaranteed = summary.Guaranteed;
+        dto.Ask = summary.Ask is { } ask ? ServiceDisputeAiRules.AskName(ask) : null;
+        dto.Ai = ServiceDisputeAiDto.From(summary.Ai);
         return dto;
     }
 
@@ -103,6 +112,14 @@ public sealed class AdminServiceDisputeDetailDto : AdminServiceDisputeDto
 
     public string? ResolvedByUserId { get; set; }
 
+    public string? Category { get; set; }
+
+    public string SupplierOffer { get; set; } = "none";
+
+    public IReadOnlyList<ServiceDisputePhotoDto> Photos { get; set; } = [];
+
+    public AdminServiceDisputeWorkProofDto? WorkProof { get; set; }
+
     public static AdminServiceDisputeDetailDto From(AdminServiceDisputeDetail detail)
     {
         var dto = Fill(new AdminServiceDisputeDetailDto(), detail.Summary);
@@ -115,8 +132,102 @@ public sealed class AdminServiceDisputeDetailDto : AdminServiceDisputeDto
         dto.SupplierReply = detail.SupplierReply;
         dto.AdminNote = detail.AdminNote;
         dto.ResolvedByUserId = detail.ResolvedByUserId;
+        dto.Category = detail.Category;
+        dto.SupplierOffer = ServiceDisputeAiRules.OfferName(detail.SupplierOffer);
+        dto.Photos = ServiceDisputePhotoDto.From(detail.Photos, $"/api/admin/service-payment-disputes/{dto.Id}/photos");
+        dto.WorkProof = AdminServiceDisputeWorkProofDto.From(dto.Id, detail.WorkProof);
         return dto;
     }
+}
+
+public sealed class AdminServiceDisputeWorkProofDto
+{
+    public string? ProofKind { get; set; }
+
+    public IReadOnlyList<ServiceRequestChecklistItemDto> Checklist { get; set; } = [];
+
+    public IReadOnlyList<ServiceRequestWorkPhotoDto> Photos { get; set; } = [];
+
+    public string? CompletionNotes { get; set; }
+
+    public DateTime? StartedAt { get; set; }
+
+    public DateTime? CompletedAt { get; set; }
+
+    public static AdminServiceDisputeWorkProofDto? From(Guid disputeId, ServiceDisputeWorkProof? proof) => proof is null
+        ? null
+        : new AdminServiceDisputeWorkProofDto
+        {
+            ProofKind = proof.ProofKind,
+            Checklist = proof.Checklist.Select(item => new ServiceRequestChecklistItemDto
+            {
+                Id = item.Id,
+                Label = item.Label,
+                Done = item.DoneAt is not null,
+                DoneAt = item.DoneAt is { } at ? DateTime.SpecifyKind(at, DateTimeKind.Utc) : null,
+            }).ToList(),
+            Photos = proof.Photos.Select(photo => new ServiceRequestWorkPhotoDto
+            {
+                Id = photo.Id,
+                Url = $"/api/admin/service-payment-disputes/{disputeId}/work-photos/{photo.Id}",
+                UploadedAt = DateTime.SpecifyKind(photo.UploadedAt, DateTimeKind.Utc),
+                Phase = photo.Phase.ToString(),
+            }).ToList(),
+            CompletionNotes = proof.CompletionNotes,
+            StartedAt = proof.StartedAt is { } started ? DateTime.SpecifyKind(started, DateTimeKind.Utc) : null,
+            CompletedAt = proof.CompletedAt is { } completed ? DateTime.SpecifyKind(completed, DateTimeKind.Utc) : null,
+        };
+}
+
+public sealed class AdminServiceDisputeCountsDto
+{
+    public int ToDecide { get; set; }
+
+    public int Ai { get; set; }
+
+    public int All { get; set; }
+}
+
+public sealed class ServiceDisputeAiSettingsDto
+{
+    public bool AutoDecide { get; set; }
+
+    public int ConfidenceThresholdPercent { get; set; }
+
+    public int? MaxAutoRefundCents { get; set; }
+
+    public bool ProviderConfigured { get; set; }
+
+    public int MinThresholdPercent { get; set; } = ServiceDisputeAiRules.MinThresholdPercent;
+
+    public int MaxThresholdPercent { get; set; } = ServiceDisputeAiRules.MaxThresholdPercent;
+
+    public int ReviewHours { get; set; }
+
+    public DateTime? UpdatedAt { get; set; }
+
+    public static ServiceDisputeAiSettingsDto From(ServiceDisputeAiSettingsView view, int reviewHours) => new()
+    {
+        AutoDecide = view.Policy.AutoDecide,
+        ConfidenceThresholdPercent = view.Policy.ThresholdPercent,
+        MaxAutoRefundCents = view.Policy.MaxAutoRefundCents,
+        ProviderConfigured = view.ProviderConfigured,
+        ReviewHours = reviewHours,
+        UpdatedAt = view.UpdatedAt is { } at ? DateTime.SpecifyKind(at, DateTimeKind.Utc) : null,
+    };
+}
+
+public sealed class UpdateServiceDisputeAiSettingsBody
+{
+    public bool AutoDecide { get; set; }
+
+    [Range(ServiceDisputeAiRules.MinThresholdPercent, ServiceDisputeAiRules.MaxThresholdPercent, ErrorMessage = ServiceDisputeErrors.AiSettingsInvalidMessageKey)]
+    public int ConfidenceThresholdPercent { get; set; } = ServiceDisputeAiRules.DefaultThresholdPercent;
+
+    [Range(1, ServiceRequestLimits.MaxAmountCents, ErrorMessage = ServiceDisputeErrors.AiSettingsInvalidMessageKey)]
+    public int? MaxAutoRefundCents { get; set; }
+
+    public ServiceDisputeAiPolicy ToPolicy() => new(AutoDecide, ConfidenceThresholdPercent, MaxAutoRefundCents);
 }
 
 public sealed class ResolveServiceDisputeBody

@@ -63,7 +63,9 @@ public sealed partial class SupplierPaymentService(
     IServiceCustomerReader? customerReader = null,
     ISupplierDisputePenalties? penalties = null,
     ISupplierReliabilityService? reliability = null,
-    IDomainEventRecorder? recorder = null)
+    IDomainEventRecorder? recorder = null,
+    Casazen.Core.SupplierPayments.Contracts.IServiceDisputeAssessor? disputeAssessor = null,
+    Casazen.Core.SupplierPayments.Contracts.IServiceDisputeAiSettingsService? disputeAiSettings = null)
     : ISupplierPaymentService, ISupplierPaymentWebhookService, ISupplierPaymentJobService, ISupplierPaymentRefundService,
         ISupplierFundsService, ISupplierFundsJobService, IServiceDisputeService, IServiceDisputeJobService
 {

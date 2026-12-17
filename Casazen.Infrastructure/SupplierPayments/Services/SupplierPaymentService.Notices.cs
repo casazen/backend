@@ -72,7 +72,8 @@ public sealed partial class SupplierPaymentService
                 or ServicePaymentNoticeKind.DisputeReplied
                 or ServicePaymentNoticeKind.DisputeResolved
                 or ServicePaymentNoticeKind.DisputeWithdrawn
-                or ServicePaymentNoticeKind.DisputeAdminAlert:
+                or ServicePaymentNoticeKind.DisputeAdminAlert
+                or ServicePaymentNoticeKind.DisputeAiDecision:
                 await SendDisputeNoticeAsync(payment, notice, cancellationToken);
                 break;
         }
