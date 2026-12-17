@@ -308,4 +308,24 @@
   <data name="MarketingEmail_PropertyLink" xml:space="preserve"><value>Descubre el alojamiento</value></data>
   <data name="MarketingEmail_SiteLink" xml:space="preserve"><value>Descubre nuestros alojamientos</value></data>
   <data name="MarketingEmail_BrandLink" xml:space="preserve"><value>Visita nuestro sitio web</value></data>
+  <data name="Guest_Extra_Greeting" xml:space="preserve"><value>Hola, {0}:</value></data>
+  <data name="Guest_Extra_Amount" xml:space="preserve"><value>Total: &lt;strong&gt;{0}&lt;/strong&gt;</value></data>
+  <data name="Guest_Extra_PayCta" xml:space="preserve"><value>Pagar y confirmar</value></data>
+  <data name="Guest_Extra_PaymentNote" xml:space="preserve"><value>Pagas de forma segura desde tu espacio de huésped. El servicio se confirma solo después del pago.</value></data>
+  <data name="Guest_Extra_OtherExtrasCta" xml:space="preserve"><value>Ver los otros extras</value></data>
+  <data name="Guest_ExtraApproved_Subject" xml:space="preserve"><value>«{0}» está aprobado: págalo para confirmarlo</value></data>
+  <data name="Guest_ExtraApproved_Heading" xml:space="preserve"><value>{0}: aprobado</value></data>
+  <data name="Guest_ExtraApproved_Body" xml:space="preserve"><value>Tu solicitud de &lt;strong&gt;{0}&lt;/strong&gt; ha sido aprobada. Te lo reservamos hasta el &lt;strong&gt;{1}&lt;/strong&gt;: paga antes de esa fecha para confirmarlo. Si no pagas, la solicitud se anula sin coste.</value></data>
+  <data name="Guest_ExtraReminder_Subject" xml:space="preserve"><value>Recordatorio: paga «{0}» antes del {1}</value></data>
+  <data name="Guest_ExtraReminder_Heading" xml:space="preserve"><value>Tu extra espera el pago</value></data>
+  <data name="Guest_ExtraReminder_Body" xml:space="preserve"><value>Solo falta el pago para confirmar &lt;strong&gt;{0}&lt;/strong&gt;. El plazo vence el &lt;strong&gt;{1}&lt;/strong&gt;: después la solicitud se anula sin coste.</value></data>
+  <data name="Guest_ExtraDeclined_Subject" xml:space="preserve"><value>«{0}» no está disponible</value></data>
+  <data name="Guest_ExtraDeclined_Heading" xml:space="preserve"><value>Esta vez no está disponible</value></data>
+  <data name="Guest_ExtraDeclined_Body" xml:space="preserve"><value>Lo sentimos, tu solicitud de &lt;strong&gt;{0}&lt;/strong&gt; no se puede aceptar. No se te ha cobrado nada.</value></data>
+  <data name="Guest_ExtraLapsed_Subject" xml:space="preserve"><value>Tu solicitud de «{0}» ha caducado</value></data>
+  <data name="Guest_ExtraLapsed_Heading" xml:space="preserve"><value>La solicitud ha caducado</value></data>
+  <data name="Guest_ExtraLapsed_Body" xml:space="preserve"><value>El pago de &lt;strong&gt;{0}&lt;/strong&gt; no llegó a tiempo, así que la solicitud se ha anulado. No se te ha cobrado nada: si aún quieres el servicio, puedes solicitarlo de nuevo.</value></data>
+  <data name="Guest_ExtraConfirmed_Subject" xml:space="preserve"><value>«{0}» está confirmado</value></data>
+  <data name="Guest_ExtraConfirmed_Heading" xml:space="preserve"><value>Extra confirmado</value></data>
+  <data name="Guest_ExtraConfirmed_Body" xml:space="preserve"><value>Hemos recibido tu pago de &lt;strong&gt;{1}&lt;/strong&gt;: &lt;strong&gt;{0}&lt;/strong&gt; está confirmado. Encontrarás todos los detalles en tu espacio de huésped.</value></data>
 </root>

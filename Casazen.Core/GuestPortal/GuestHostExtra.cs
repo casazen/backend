@@ -42,4 +42,7 @@ public sealed class GuestHostExtraOrder : ITenantOwned
     public DateTime CreatedAt { get; set; }
     [MaxLength(120)] public string? StripeIntentId { get; set; }
     [MaxLength(120)] public string? StripeAccountId { get; set; }
+    public DateTime? ApprovedAt { get; set; }
+    public DateTime? PaymentDueAt { get; set; }
+    public int PaymentRemindersSent { get; set; }
 }

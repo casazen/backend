@@ -519,6 +519,19 @@ public static class FeatureFlags
     public const string GuestPortalAutoReplies = "GuestPortalAutoReplies";
 
     /// <summary>
+    /// The redesigned guest portal: the overview carries the photos of the house, the check-in and services sections with their badges and the next step that asks the guest
+    /// to pay an approved extra or to check in. Off: the overview is exactly the one before. The frontend reads the key <c>guestPortalRedesign</c>.
+    /// </summary>
+    public const string GuestPortalRedesign = "GuestPortalRedesign";
+
+    /// <summary>
+    /// A host extra that needs approval is requested without touching the guest's card: the host approves, the guest is e-mailed and pays from the portal before a deadline,
+    /// with reminders, and the extra is confirmed only once paid; an unpaid one lapses at the deadline. Off: the guest authorizes a hold on the card when asking, as before.
+    /// Orders already approved keep their deadline and their reminders whatever the flag.
+    /// </summary>
+    public const string GuestExtrasPayAfterApproval = "GuestExtrasPayAfterApproval";
+
+    /// <summary>
     /// A supplier's work zone can also be whole regions (every comune of Toscana) or a radius from a comune ("entro 20 km da Milano"),
     /// besides the comuni it picks one by one. Off: the profile does not take them (422 <c>coverage_areas_disabled</c>), the matching of
     /// every flow ignores the ones already stored and works by comune as before, so turning it off gives back exactly the old answers.
@@ -694,5 +707,7 @@ public static class FeatureFlags
         BookingTimelineOperations,
         BookingFlowAgreedTimes,
         OnSiteRequestInlineLookup,
+        GuestPortalRedesign,
+        GuestExtrasPayAfterApproval,
     ];
 }

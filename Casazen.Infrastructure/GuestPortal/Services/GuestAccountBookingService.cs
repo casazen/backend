@@ -1,4 +1,6 @@
 using Casazen.Core.Entities;
+using Casazen.Core.Features;
+using Casazen.Core.GuestPortal;
 using Casazen.Core.Services;
 using Casazen.Core.Utilities;
 using Casazen.Infrastructure.Data;
@@ -23,7 +25,9 @@ public sealed class GuestAccountBookingService(
     GuestBookingLookupService lookup,
     GuestSessionTokens tokens,
     IConfiguration configuration,
-    TimeProvider? timeProvider = null) : IGuestAccountBookingService
+    TimeProvider? timeProvider = null,
+    IFeatureFlags? flags = null,
+    IGuestPortalLinkService? portalLinks = null) : IGuestAccountBookingService
 {
     private readonly TimeProvider _clock = timeProvider ?? TimeProvider.System;
 
@@ -89,7 +93,33 @@ public sealed class GuestAccountBookingService(
             .SingleOrDefaultAsync(cancellationToken) ?? throw GuestAccountBookings.NotFound();
 
         var view = await lookup.ViewOfAsync(booking, cancellationToken);
-        return new GuestAccountBookingDetail(booking.Id, booking.Org.Slug, view);
+        if (flags?.IsEnabled(FeatureFlags.GuestPortalRedesign) != true)
+            return new GuestAccountBookingDetail(booking.Id, booking.Org.Slug, view);
+
+        return new GuestAccountBookingDetail(
+            booking.Id,
+            booking.Org.Slug,
+            view,
+            FirstPublicPhoto(booking.Property.PhotoUrls),
+            await PortalUrlAsync(booking, cancellationToken));
+    }
+
+    // Read only: the app shows the link the host already sent, it never makes one, so the host stays the one who opens the portal.
+    private async Task<string?> PortalUrlAsync(Booking booking, CancellationToken cancellationToken)
+    {
+        if (portalLinks is null || !GuestPortalRules.ResolvableStatuses.Contains(booking.Status))
+            return null;
+
+        var link = await db.GuestPortalLinks
+            .IgnoreQueryFilters([AppDbContext.TenantQueryFilter])
+            .AsNoTracking()
+            .Where(l => l.OrgId == booking.OrgId && l.BookingId == booking.Id && l.RevokedAt == null)
+            .OrderByDescending(l => l.CreatedAt)
+            .FirstOrDefaultAsync(cancellationToken);
+        if (link is null || GuestPortalRules.EffectiveExpiry(link.ExpiresAt, booking.CheckOutDate) <= _clock.GetUtcNow().UtcDateTime)
+            return null;
+
+        return portalLinks.BuildUrl(link);
     }
 
     public async Task<GuestAccountSessionOpened> OpenSessionAsync(

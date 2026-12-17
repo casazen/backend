@@ -1,8 +1,10 @@
 using System.Reflection;
 using System.Runtime.CompilerServices;
+using Casazen.Core.Features;
 using Casazen.Core.GuestPortal;
 using Casazen.Infrastructure.GuestPortal;
 using Casazen.Web.Controllers;
+using Casazen.Tests.Unit.Services;
 using Casazen.Web.Extensions;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
@@ -21,7 +23,12 @@ public class GuestPortalRegistryTests
     [Fact]
     public async Task TestAssemblySection_AppearsWithoutCentralEdit()
     {
-        var services = new ServiceCollection();
+        using var world = new GuestPortalTestWorld();
+        var services = new ServiceCollection()
+            .AddSingleton<IFeatureFlags>(new TestFeatureFlags())
+            .AddSingleton(world.Clock)
+            .AddSingleton(world.Db)
+            .AddScoped<GuestSupplierOrders>();
         services.AddGuestPortalRegistries([.. Production, typeof(GuestPortalRegistryTests).Assembly]);
         using var provider = services.BuildServiceProvider();
         using var scope = provider.CreateScope();
@@ -30,7 +37,6 @@ public class GuestPortalRegistryTests
         Assert.Contains(sections, s => s is TestOnlySection);
         Assert.Contains(sections, s => s is StayPortalSection);
 
-        using var world = new GuestPortalTestWorld();
         var overview = await world.OverviewService(sections: sections).GetAsync(await world.ContextAsync());
 
         var shown = Assert.Single(overview!.Sections, s => s.Key == TestOnlySection.TestKey);

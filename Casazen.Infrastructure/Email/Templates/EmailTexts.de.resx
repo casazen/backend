@@ -308,4 +308,24 @@
   <data name="MarketingEmail_PropertyLink" xml:space="preserve"><value>Unterkunft entdecken</value></data>
   <data name="MarketingEmail_SiteLink" xml:space="preserve"><value>Unsere Unterkünfte entdecken</value></data>
   <data name="MarketingEmail_BrandLink" xml:space="preserve"><value>Unsere Website besuchen</value></data>
+  <data name="Guest_Extra_Greeting" xml:space="preserve"><value>Hallo {0},</value></data>
+  <data name="Guest_Extra_Amount" xml:space="preserve"><value>Gesamt: &lt;strong&gt;{0}&lt;/strong&gt;</value></data>
+  <data name="Guest_Extra_PayCta" xml:space="preserve"><value>Bezahlen und bestätigen</value></data>
+  <data name="Guest_Extra_PaymentNote" xml:space="preserve"><value>Du bezahlst sicher in deinem Gästebereich. Der Service ist erst nach der Zahlung bestätigt.</value></data>
+  <data name="Guest_Extra_OtherExtrasCta" xml:space="preserve"><value>Weitere Extras ansehen</value></data>
+  <data name="Guest_ExtraApproved_Subject" xml:space="preserve"><value>„{0}“ wurde angenommen: Bezahle, um es zu bestätigen</value></data>
+  <data name="Guest_ExtraApproved_Heading" xml:space="preserve"><value>{0}: angenommen</value></data>
+  <data name="Guest_ExtraApproved_Body" xml:space="preserve"><value>Deine Anfrage für &lt;strong&gt;{0}&lt;/strong&gt; wurde angenommen. Wir halten es für dich bis &lt;strong&gt;{1}&lt;/strong&gt; frei: Bezahle bis dahin, um es zu bestätigen. Ohne Zahlung verfällt die Anfrage kostenlos.</value></data>
+  <data name="Guest_ExtraReminder_Subject" xml:space="preserve"><value>Erinnerung: Bezahle „{0}“ bis {1}</value></data>
+  <data name="Guest_ExtraReminder_Heading" xml:space="preserve"><value>Dein Extra wartet auf die Zahlung</value></data>
+  <data name="Guest_ExtraReminder_Body" xml:space="preserve"><value>Um &lt;strong&gt;{0}&lt;/strong&gt; zu bestätigen, fehlt nur noch die Zahlung. Die Frist endet am &lt;strong&gt;{1}&lt;/strong&gt;: danach verfällt die Anfrage kostenlos.</value></data>
+  <data name="Guest_ExtraDeclined_Subject" xml:space="preserve"><value>„{0}“ ist nicht verfügbar</value></data>
+  <data name="Guest_ExtraDeclined_Heading" xml:space="preserve"><value>Diesmal leider nicht verfügbar</value></data>
+  <data name="Guest_ExtraDeclined_Body" xml:space="preserve"><value>Leider kann deine Anfrage für &lt;strong&gt;{0}&lt;/strong&gt; nicht angenommen werden. Dir wurde nichts berechnet.</value></data>
+  <data name="Guest_ExtraLapsed_Subject" xml:space="preserve"><value>Deine Anfrage für „{0}“ ist abgelaufen</value></data>
+  <data name="Guest_ExtraLapsed_Heading" xml:space="preserve"><value>Die Anfrage ist abgelaufen</value></data>
+  <data name="Guest_ExtraLapsed_Body" xml:space="preserve"><value>Die Zahlung für &lt;strong&gt;{0}&lt;/strong&gt; ist nicht rechtzeitig eingegangen, daher wurde die Anfrage storniert. Dir wurde nichts berechnet: Wenn du den Service noch möchtest, kannst du ihn erneut anfragen.</value></data>
+  <data name="Guest_ExtraConfirmed_Subject" xml:space="preserve"><value>„{0}“ ist bestätigt</value></data>
+  <data name="Guest_ExtraConfirmed_Heading" xml:space="preserve"><value>Extra bestätigt</value></data>
+  <data name="Guest_ExtraConfirmed_Body" xml:space="preserve"><value>Wir haben deine Zahlung von &lt;strong&gt;{1}&lt;/strong&gt; erhalten: &lt;strong&gt;{0}&lt;/strong&gt; ist bestätigt. Alle Details findest du in deinem Gästebereich.</value></data>
 </root>

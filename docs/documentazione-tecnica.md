@@ -1,8 +1,8 @@
 # CasaZen · Architettura e contratti tecnici
 
-**Versione 2.13 · Riferimento di ingegneria**
+**Versione 2.14 · Riferimento di ingegneria**
 
-Verificato il 2026-12-15 su backend `develop@59e370838`, frontend `develop@81ace249` e sulle modifiche agli abbonamenti in corso di integrazione. La disponibilità dei servizi dipende dalla configurazione dell’ambiente.
+Verificato il 2026-12-15 su backend `develop@59e370838`, frontend `develop@81ace249` e sulle modifiche agli abbonamenti in corso di integrazione. Le sezioni sul portale ospite rinnovato e sugli extra pagati dopo l’approvazione sono verificate il 2026-12-17 su backend `fc99f8e` e frontend `2609e5d` con le modifiche del ramo `claude/jolly-brahmagupta-n12rcd`, non ancora in `develop`. La disponibilità dei servizi dipende dalla configurazione dell’ambiente.
 
 ## 1. Componenti e direzione delle dipendenze
 
@@ -125,6 +125,25 @@ Con `Features__ScheduledArrivalAccess=true` la soglia per l’accesso programmat
 Con `BookingFlowAgreedTimes` attivo il percorso di check-in può offrire il mancato arrivo anche dopo la registrazione automatica nella stessa giornata di arrivo a Roma e nella struttura. Servono un evento di sistema elaborato e coerente con la prenotazione e l’assenza di attività incompatibili. Tra le cause di esclusione rientrano l’inserimento degli ospiti, le verifiche dell’identità, il rilascio del codice, gli invii e gli adempimenti avviati, le routine eseguite, le sincronizzazioni esterne e i movimenti legati all’arrivo. Un pagamento del solo soggiorno documentato prima dell’arrivo può restare valido. Gli extra pagati o già erogati impediscono la rettifica anche quando non risulta un rilascio del codice. Con il flag spento il gestore può segnalare il mancato arrivo solo prima della registrazione dell’arrivo.
 
 Il server ricontrolla l’idoneità dopo il blocco. Se la rettifica riesce, la prenotazione torna confermata, `arrivedAt` si azzera e `noShowAt` impedisce un nuovo arrivo automatico. Il gestore può registrare un successivo arrivo manuale. Un arrivo confermato da una persona resta escluso dalla rettifica automatica.
+
+### Portale ospite rinnovato ed extra pagati dopo l’approvazione
+
+Due flag, spenti di default, governano le novità del portale ospite.
+
+| Flag | Effetto |
+|---|---|
+| `Features__GuestPortalRedesign` | `GET` della panoramica del portale espone `photos`: fino a 8 URL `https` delle foto dell’immobile, senza duplicati, con ripiego sull’immagine di copertina dell’organizzazione. Le sezioni `checkin` e `services` riportano stato e contatore; i passi successivi `checkin.start` e `services.payExtra` indicano il check-in da completare e l’extra approvato da pagare. Per l’app, `GET /api/guest/bookings/{id}` aggiunge `photoUrl` e `portalUrl`: il collegamento è quello già inviato dall’host finché è valido; l’app non ne crea uno. Con il flag spento i campi `photos`, `photoUrl` e `portalUrl` sono assenti e le due sezioni non aggiungono stato. |
+| `Features__GuestExtrasPayAfterApproval` | Un extra dell’host che richiede approvazione nasce `Requested`, senza autorizzazione sulla carta. L’approvazione dell’host lo porta a `ReadyToPay` con `ApprovedAt` e `PaymentDueAt` e l’ospite paga dal portale. Il servizio è confermato solo a pagamento riuscito. Con il flag spento resta il flusso con preautorizzazione (`AwaitingAuthorization`). |
+
+La scadenza del pagamento (`GuestExtraPaymentDeadline`) è il minimo tra 48 ore dall’approvazione e 12 ore prima dell’inizio del servizio, con almeno 2 ore dall’approvazione senza superare l’inizio del servizio. L’inizio è l’orario di arrivo anticipato o di partenza posticipata concordato, la partenza per gli extra durante il soggiorno, altrimenti l’arrivo; senza orario si usano le 15:00 e le 10:00 nel fuso dell’immobile. Un extra senza approvazione si paga subito, come prima.
+
+Il job ricorrente `guest-host-extra-payment-deadlines` (ogni 15 minuti, senza esecuzioni concorrenti) legge gli ordini `ReadyToPay` approvati con scadenza entro 24 ore per tutte le organizzazioni. Invia al massimo due promemoria, a 24 e a 2 ore dalla scadenza, e non ripete quelli già coperti dall’email di approvazione. Alla scadenza osserva il PaymentIntent: se è in elaborazione o riuscito l’ordine resta; altrimenti annulla l’intent con chiave di idempotenza `guest-host-extra-lapse:{id}`, porta l’ordine a `Cancelled` senza addebito e avvisa l’ospite. Il pagamento dopo la scadenza restituisce `Unavailable`.
+
+Le email all’ospite usano `EmailHtmlBuilder` con testi in italiano, inglese, tedesco, francese e spagnolo: approvazione con importo, scadenza e collegamento al portale; promemoria; rifiuto; scadenza senza pagamento; conferma dopo il pagamento. L’invio passa dalla coda Hangfire. Un errore di invio viene registrato e non annulla il cambio di stato dell’ordine. Il pagamento continua a essere incassato da CasaZen tramite Stripe Connect, come per gli altri extra.
+
+La migrazione `AddGuestExtraPaymentDeadline` aggiunge a `GuestHostExtraOrders` le colonne `ApprovedAt`, `PaymentDueAt` e `PaymentRemindersSent`. La risposta degli ordini espone `paymentDueAt` per gli ordini da pagare, pagati o evasi. La demo descrive il flusso nello scenario `guest-extra-pay-after-approval`.
+
+[Servizio extra](../Casazen.Infrastructure/GuestPortal/GuestHostExtraService.cs) · [Scadenza](../Casazen.Core/GuestPortal/GuestExtraPaymentDeadline.cs) · [Email](../Casazen.Infrastructure/GuestPortal/GuestHostExtraEmails.cs) · [Job](../Casazen.Web/GuestPortal/Jobs/GuestHostExtraPaymentDeadlineJob.cs) · [Panoramica](../Casazen.Infrastructure/GuestPortal/GuestPortalOverviewService.cs)
 
 ### Calendario delle attività
 

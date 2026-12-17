@@ -20,7 +20,7 @@ namespace Casazen.Core.Demo;
 /// </remarks>
 public static class DemoShowcaseCatalog
 {
-    public const string Version = "2026-12-16.3";
+    public const string Version = "2026-12-17.1";
 
     public const string ResetConfirmation = "RESET";
 
@@ -60,6 +60,13 @@ public static class DemoShowcaseCatalog
         public const string TenantMaintenanceRequest = "tenant-maintenance-request";
         public const string StayOperations = "stay-operations";
         public const string ArrivalAccess = "stay-early-access";
+
+        /// <summary>
+        /// Extras that need the host's approval are paid only once approved, with <c>Features:GuestExtrasPayAfterApproval</c> on: one request waits for the host,
+        /// one approved extra waits for the guest's payment with its deadline, one is paid and confirmed. With <c>Features:GuestPortalRedesign</c> the portal puts the
+        /// payment first in its checklist and on the extras page.
+        /// </summary>
+        public const string GuestExtraPayAfterApproval = "guest-extra-pay-after-approval";
         public const string BookingUpcoming = "booking-upcoming";
         public const string TodayArrivalNeedsCheckIn = "today-arrival-needs-checkin";
         public const string BookingPast = "booking-past";
@@ -471,6 +478,7 @@ public static class DemoShowcaseCatalog
         Scenario.BookingUpcoming,
         Scenario.StayOperations,
         Scenario.ArrivalAccess,
+        Scenario.GuestExtraPayAfterApproval,
         Scenario.TodayArrivalNeedsCheckIn,
         Scenario.BookingPast,
         Scenario.GuidedCheckoutHistory,
@@ -969,6 +977,13 @@ public static class DemoShowcaseCatalog
     [
         new("villa-lago", "arrivo-oggi-test", new TimeOnly(13, 30), GuestHostExtraStatus.Paid, Scenario.ArrivalAccess),
         new("villa-lago", "arrivo", new TimeOnly(12, 30), GuestHostExtraStatus.Requested, Scenario.ArrivalAccess),
+    ];
+
+    public static IReadOnlyList<DemoGuestExtraPaymentTemplate> GuestExtraPaymentExamples { get; } =
+    [
+        new("villa-lago", "arrivo", "Colazione in camera TEST", 18m, GuestHostExtraStatus.Requested, null, Scenario.GuestExtraPayAfterApproval),
+        new("villa-lago", "arrivo", "Gita in kayak TEST", 45m, GuestHostExtraStatus.ReadyToPay, 30, Scenario.GuestExtraPayAfterApproval),
+        new("villa-lago", "arrivo", "Set asciugamani extra TEST", 12m, GuestHostExtraStatus.Paid, null, Scenario.GuestExtraPayAfterApproval),
     ];
 
     public static IReadOnlyList<DemoStayOperationsTemplate> StayOperationsExamples { get; } =
@@ -2506,6 +2521,9 @@ public sealed record DemoCadastral(
 
 public sealed record DemoArrivalAccessTemplate(
     string PropertyKey, string BookingKey, TimeOnly EarlyCheckIn, GuestHostExtraStatus ExtraStatus, string Scenario);
+
+public sealed record DemoGuestExtraPaymentTemplate(
+    string PropertyKey, string BookingKey, string ExtraName, decimal Amount, GuestHostExtraStatus Status, int? PaymentDueInHours, string Scenario);
 
 public sealed record DemoStayOperationsTemplate(
     string PropertyKey, string BookingKey, TimeOnly EarlyCheckIn, TimeOnly LateCheckOut, GuestHostExtraStatus ExtraStatus,

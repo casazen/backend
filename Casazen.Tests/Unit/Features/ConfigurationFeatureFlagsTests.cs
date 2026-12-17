@@ -143,6 +143,8 @@ public class ConfigurationFeatureFlagsTests
                 "BookingTimelineOperations",
                 "BookingFlowAgreedTimes",
                 "OnSiteRequestInlineLookup",
+                "GuestPortalRedesign",
+                "GuestExtrasPayAfterApproval",
             },
             FeatureFlags.All);
     }
