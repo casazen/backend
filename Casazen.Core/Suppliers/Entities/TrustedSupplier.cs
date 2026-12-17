@@ -29,6 +29,12 @@ public class TrustedSupplier : ITenantOwned
 
     public bool? HostOrigin { get; set; }
 
+    // The agency's admins may work in the supplier's portal for it (Features:SupplierDelegatedAccess): services, agenda and the
+    // agency's own requests, never the supplier's other customers, billing or money.
+    public bool DelegatedAccessEnabled { get; set; }
+
+    public DateTime? DelegatedAccessChangedAt { get; set; }
+
     public DateTime? RemovedAt { get; set; }
 
     [Required]

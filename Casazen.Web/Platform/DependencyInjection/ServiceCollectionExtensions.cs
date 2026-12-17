@@ -72,6 +72,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IAuthorizationHandler, OrgBillingAdminAuthorizationHandler>();
         services.AddScoped<IAuthorizationHandler, AgencyTierAuthorizationHandler>();
         services.AddScoped<IAuthorizationHandler, AgencyPermissionAuthorizationHandler>();
+        services.AddScoped<IAuthorizationHandler, SupplierAccessAuthorizationHandler>();
         services.AddScoped<IAuthorizationHandler, OwnerPortalAuthorizationHandler>();
         services.AddScoped<IAuthorizationHandler, OwnerPortalHostOriginAuthorizationHandler>();
 

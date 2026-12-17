@@ -67,6 +67,13 @@ public static class FeatureFlags
     public const string SupplierOnlinePayments = "SupplierOnlinePayments";
 
     /// <summary>
+    /// The agency's admin works in the portal of one of its trusted suppliers for it: the services and the agenda, and the requests of
+    /// the agency only. Off: <c>api/trusted-suppliers/{id}/delegated-access</c> answers 404, an invite cannot ask for it and the
+    /// <c>X-Casazen-Delegated-Supplier</c> header is refused on every supplier route.
+    /// </summary>
+    public const string SupplierDelegatedAccess = "SupplierDelegatedAccess";
+
+    /// <summary>
     /// SP-04 (redesign wave, decision D8): automatic cancellation of the service requests nobody answered. Every request now
     /// gets a deadline (<c>ResponseDueAt</c>, 120 minutes after its creation for a host's request); with the flag on, the
     /// recurring job <c>service-request-auto-cancel</c> (every 10 minutes) moves the new requests past their deadline to
@@ -694,5 +701,6 @@ public static class FeatureFlags
         BookingTimelineOperations,
         BookingFlowAgreedTimes,
         OnSiteRequestInlineLookup,
+        SupplierDelegatedAccess,
     ];
 }
