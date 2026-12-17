@@ -1,3 +1,6 @@
+using System.Security.Claims;
+using Casazen.Core.Authorization;
+using Moq;
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.GuestPortal;
@@ -18,6 +21,56 @@ namespace Casazen.Tests.Unit.GuestPortal;
 
 public class GuestSupplierOrderSimulationTests
 {
+    [Fact]
+    public async Task Calendar_OnlyScheduledOrdersInThePropertyScopeAndDateRange()
+    {
+        using var world = new GuestPortalTestWorld();
+        var stay = await world.ContextAsync();
+        var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            [GuestSupplierOrders.SimulationSetting] = "true"
+        }).Build();
+        var orgs = new Mock<IOrgContextResolver>();
+        orgs.Setup(o => o.GetOrProvisionOrgIdAsync(default)).ReturnsAsync(stay.OrgId);
+        var scopes = new Mock<IHostScopeResolver>();
+        var scope = new HostScope(stay.OrgId, OwnerId: world.Property.OwnerId);
+        scopes.Setup(s => s.ResolveAsync("host", It.IsAny<IReadOnlySet<string>>(), stay.OrgId, default))
+            .ReturnsAsync(() => scope);
+        var controller = new HostGuestSupplierOrdersController(world.Db, new GuestSupplierOrders(world.Db, world.Clock),
+            config, null!, null!, null!, orgs.Object, null!, null!, null!, null!)
+        {
+            ControllerContext = new ControllerContext
+            {
+                HttpContext = new DefaultHttpContext { User = new ClaimsPrincipal(new ClaimsIdentity([new Claim("sub", "host")])) }
+            }
+        };
+        var date = new DateOnly(2026, 10, 9);
+        var utc = new DateTime(2026, 10, 8, 22, 0, 0, DateTimeKind.Utc);
+        GuestSupplierOrder Order(Guid host, DateTime when, GuestSupplierOrderState state) => new()
+        {
+            HostOrgId = host,
+            BookingId = stay.BookingId,
+            PropertyId = stay.PropertyId,
+            SupplierName = "Taxi",
+            ServiceName = "Transfer",
+            RequestedFor = when,
+            State = state,
+            RequestId = Guid.NewGuid()
+        };
+        var valid = Order(stay.OrgId, utc, GuestSupplierOrderState.Accepted);
+        world.Db.AddRange(valid, Order(stay.OrgId, utc.AddDays(1), GuestSupplierOrderState.Completed),
+            Order(stay.OrgId, utc, GuestSupplierOrderState.Quoted), Order(Guid.NewGuid(), utc, GuestSupplierOrderState.Accepted));
+        await world.Db.SaveChangesAsync();
+        async Task<List<HostGuestSupplierOrdersController.CalendarOrder>> ReadAsync() =>
+            Assert.IsType<List<HostGuestSupplierOrdersController.CalendarOrder>>(
+                Assert.IsType<OkObjectResult>(await controller.Calendar(date, date, scopes.Object, default)).Value);
+
+        Assert.Equal(valid.Id, Assert.Single(await ReadAsync()).Id);
+        scope = new HostScope(stay.OrgId, OwnerId: "other");
+        Assert.Empty(await ReadAsync());
+        Assert.IsType<BadRequestResult>(await controller.Calendar(date, date.AddDays(93), scopes.Object, default));
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]

@@ -1,8 +1,9 @@
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Events;
+using Casazen.Core.Features;
+using Casazen.Infrastructure.Bookings.Services;
 using Casazen.Core.Exceptions;
-using Casazen.Core.Regulatory;
 using Casazen.Core.Services;
 using Casazen.Core.Suppliers;
 using Casazen.Core.Utilities;
@@ -38,7 +39,8 @@ public sealed class StayLifecycleService(
     IBackgroundJobClient? backgroundJobs = null,
     IBookingFlowSettingsService? flowSettings = null,
     IPushNotificationService? pushNotifications = null,
-    IConfiguration? configuration = null) : IStayLifecycleService
+    IConfiguration? configuration = null,
+    IFeatureFlags? features = null) : IStayLifecycleService
 {
     private readonly TimeProvider _clock = timeProvider ?? TimeProvider.System;
 
@@ -69,10 +71,14 @@ public sealed class StayLifecycleService(
             if (booking.Status == BookingStatus.Confirmed && booking.NoShowAt is not null)
                 return booking;
 
-            var alloggiatiSent = await IsAlloggiatiSentAsync(db, booking.Id, cancellationToken);
-            if (CheckInReadinessRules.NoShowError(booking, _clock.TodayInRome(), alloggiatiSent) is { } error)
+            if (await NoShowEligibility.ErrorAsync(db, booking, _clock, features, cancellationToken) is { } error)
                 throw error;
 
+            if (booking.Status == BookingStatus.CheckedIn)
+            {
+                booking.Status = BookingStatus.Confirmed;
+                booking.ArrivedAt = null;
+            }
             booking.NoShowAt = UtcNow();
             booking.UpdatedAt = UtcNow();
 
@@ -109,7 +115,7 @@ public sealed class StayLifecycleService(
         await using (var transaction = await LockBookingAsync(bookingId, cancellationToken))
         {
             booking = await LoadAsync(bookingId, cancellationToken);
-            var today = _clock.TodayInRome();
+            var today = await TransitionDayAsync(booking, origin, BookingFlowAutomaticStep.Arrival, cancellationToken);
             if (StayLifecycleRules.ArrivalError(booking, today) is { } error)
                 throw error;
 
@@ -229,7 +235,7 @@ public sealed class StayLifecycleService(
         await using (var transaction = await LockBookingAsync(bookingId, cancellationToken))
         {
             booking = await LoadAsync(bookingId, cancellationToken);
-            var today = _clock.TodayInRome();
+            var today = await TransitionDayAsync(booking, origin, BookingFlowAutomaticStep.Departure, cancellationToken);
             if (StayLifecycleRules.CheckOutError(booking, today, checkOut.RegisterArrival) is { } error)
                 throw error;
 
@@ -536,6 +542,33 @@ public sealed class StayLifecycleService(
             ?? throw new NotFoundException($"Booking {bookingId} not found") { Code = "booking_not_found", MessageKey = "BookingNotFound" };
         await db.Entry(booking).ReloadAsync(cancellationToken);
         return booking;
+    }
+
+    private async Task<DateTime> TransitionDayAsync(Booking booking, BookingEventOrigin origin, BookingFlowAutomaticStep step, CancellationToken ct)
+    {
+        if (origin != BookingEventOrigin.System)
+            return _clock.TodayInRome();
+
+        // The guest may have secured a late departure since the job selected this stay. Recheck under the booking lock.
+        await db.Entry(booking.Property).ReloadAsync(ct);
+        var times = await AgreedStayTimes.ForBookingAsync(db, booking.OrgId, booking.Id,
+            booking.Property.CheckInFrom, booking.Property.CheckOutBy, ct);
+        if (features?.IsEnabled(FeatureFlags.BookingFlowAgreedTimes) != true &&
+            !(step == BookingFlowAutomaticStep.Arrival ? times.EarlyCheckIn : times.LateCheckOut))
+            return _clock.TodayInRome();
+
+        var flow = flowSettings is null ? null : await flowSettings.GetAsync(booking.OrgId, ct);
+        var now = UtcNow();
+        var zone = booking.Property.Timezone;
+        if (step == BookingFlowAutomaticStep.Arrival &&
+            (flow?.RegistersArrival != true || times.ArrivalUtc(booking.CheckInDate, zone) > now))
+            throw new DomainConflictException(BookingErrorCodes.NotConfirmed, "BookingArrivalNotConfirmed");
+        if (step == BookingFlowAutomaticStep.Departure &&
+            (flow?.RegistersDeparture != true || times.DepartureUtc(booking.CheckOutDate, zone) > now ||
+             (booking.Status == BookingStatus.Confirmed && !flow.RegistersArrival)))
+            throw new DomainConflictException(BookingErrorCodes.NotCheckedIn, "BookingNotCheckedIn");
+
+        return TimeZoneInfo.ConvertTimeFromUtc(now, RomeCalendar.ZoneOf(zone)).Date;
     }
 
     private DateTime UtcNow() => _clock.GetUtcNow().UtcDateTime;

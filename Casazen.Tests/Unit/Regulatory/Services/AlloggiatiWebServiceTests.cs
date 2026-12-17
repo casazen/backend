@@ -44,6 +44,22 @@ public class AlloggiatiWebServiceTests
         Assert.Null(status.ReportedAt);
     }
 
+    [Fact]
+    public async Task NoShow_AlreadyScheduledReport_StaysInactiveAndCannotBeDeclaredSent()
+    {
+        await using var db = CreateDb();
+        var booking = await SeedBookingAsync(db);
+        await AddReportAsync(db, booking, AlloggiatiWebStatus.DaInviare);
+        booking.NoShowAt = RomeMidnightOfCheckIn.AddHours(14);
+        await db.SaveChangesAsync();
+        var service = CreateService(db, RomeMidnightOfCheckIn.AddHours(15));
+
+        Assert.Null(await service.ReserveReportAsync(booking.Id));
+        Assert.Equal(AlloggiatiProcessOutcome.BookingInactive, await service.ProcessScheduledReportAsync(booking.Id, booking.GuestId));
+        await Assert.ThrowsAsync<DomainConflictException>(() => service.MarkSentManuallyAsync(booking.Id, CheckIn));
+        Assert.Equal(AlloggiatiWebStatus.DaInviare, (await db.AlloggiatiWebReports.SingleAsync()).Status);
+    }
+
     [Theory]
     [InlineData(2026, 10, 9, 21, 59, AlloggiatiProcessOutcome.NotYetDue)]
     [InlineData(2026, 10, 9, 22, 0, AlloggiatiProcessOutcome.MarkedForManualSubmission)]

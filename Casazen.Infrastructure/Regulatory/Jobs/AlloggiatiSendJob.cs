@@ -20,11 +20,16 @@ public class AlloggiatiSendJob(
 {
     public async Task ProcessBookingAsync(Guid bookingId, CancellationToken ct = default)
     {
+        await using var stayLock = await PostgresAdvisoryLocks.TryAcquireSessionLockAsync(db,
+            PostgresAdvisoryLocks.Scope.BookingCancellation, bookingId.ToString("N"), ct);
+        if (stayLock == null)
+            throw new InvalidOperationException("Booking transition in progress. No Alloggiati transmission attempted.");
+
         var reports = await db.AlloggiatiWebReports
             .Include(r => r.Booking)
                 .ThenInclude(b => b.Property)
             .Include(r => r.Guest)
-            .Where(r => r.BookingId == bookingId && r.Status == AlloggiatiWebStatus.DaInviare)
+            .Where(r => r.BookingId == bookingId && r.Booking.NoShowAt == null && r.Status == AlloggiatiWebStatus.DaInviare)
             .ToListAsync(ct);
 
         if (reports.Count == 0)

@@ -17,7 +17,8 @@ public sealed record HostServiceRequestExtras(
     string? PaymentStatus = null,
     DateTime? ReleaseAtUtc = null,
     string? ServiceInvoiceNumber = null,
-    int? PaymentAmountCents = null);
+    int? PaymentAmountCents = null,
+    bool CreatedByCleaningRoutine = false);
 
 public sealed record HostServiceRequestPage(
     IReadOnlyList<ServiceRequest> Items,

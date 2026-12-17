@@ -1,6 +1,8 @@
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Events;
+using Casazen.Core.Features;
+using Casazen.Core.GuestPortal;
 using Casazen.Core.Exceptions;
 using Casazen.Core.Options;
 using Casazen.Core.Services;
@@ -303,7 +305,108 @@ public class StayLifecycleBookingFlowTests
         _push.Verify(p => p.Enqueue(It.IsAny<string>(), It.IsAny<PushAudience>(), It.IsAny<PushNotificationPayload>()), Times.Never);
     }
 
-    private StayLifecycleService CreateService(AppDbContext db, DateTimeOffset? utcNow = null) =>
+    [Theory]
+    [InlineData(false, GuestHostExtraStatus.Paid, 10, 30)]
+    [InlineData(false, GuestHostExtraStatus.Requested, 13, 0)]
+    [InlineData(true, GuestHostExtraStatus.Fulfilled, 12, 30)]
+    [InlineData(true, GuestHostExtraStatus.Cancelled, 8, 0)]
+    [InlineData(false, GuestHostExtraStatus.Fulfilled, 10, 30, false)]
+    [InlineData(true, GuestHostExtraStatus.Paid, 12, 30, false)]
+    public async Task ExecuteAsync_UsesOnlyConfirmedExtraTimesInLocalZone(
+        bool departure, GuestHostExtraStatus status, int hour, int minute, bool enabled = true)
+    {
+        await using var db = BookingFlowTestData.CreateDb();
+        var before = departure ? BookingStatus.CheckedIn : BookingStatus.Confirmed;
+        var after = departure ? BookingStatus.CheckedOut : BookingStatus.CheckedIn;
+        var booking = await BookingFlowTestData.SeedStayAsync(db, before, October1, October3);
+        var kind = departure ? GuestHostExtraCalendar.LateCheckOut : GuestHostExtraCalendar.EarlyCheckIn;
+        var due = new DateTimeOffset((departure ? October3 : October1).AddHours(hour).AddMinutes(minute));
+        db.GuestHostExtraOrders.Add(new GuestHostExtraOrder
+        {
+            BookingId = booking.Id,
+            OrgId = booking.OrgId,
+            ExtraId = Guid.NewGuid(),
+            Status = status,
+            AgreedCalendar = kind,
+            AgreedTime = departure ? new TimeOnly(14, 30) : new TimeOnly(12, 30)
+        });
+        db.GuestHostExtraOrders.Add(new GuestHostExtraOrder
+        {
+            BookingId = booking.Id,
+            OrgId = Guid.NewGuid(),
+            ExtraId = Guid.NewGuid(),
+            Status = GuestHostExtraStatus.Paid,
+            AgreedCalendar = kind,
+            AgreedTime = departure ? new TimeOnly(20, 0) : new TimeOnly(6, 0)
+        });
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+        var flags = Mock.Of<IFeatureFlags>(f => f.IsEnabled(FeatureFlags.BookingFlowAgreedTimes) == enabled);
+
+        async Task Tick(DateTimeOffset now, BookingStatus expected)
+        {
+            var job = new BookingFlowAutomationJob(db, BookingFlowSettingsServiceTests.Service(db),
+                CreateService(db, now, flags), NullLogger<BookingFlowAutomationJob>.Instance, new FixedTimeProvider(now), flags);
+            if (enabled || now < due)
+                await job.ExecuteAsync();
+            else
+                await job.ExecuteAgreementsAsync();
+            Assert.Equal(expected, (await db.Bookings.AsNoTracking().SingleAsync()).Status);
+        }
+
+        await Tick(due.AddMinutes(-1), before);
+        await Tick(due, after);
+        await Tick(due.AddMinutes(1), after);
+        var updated = await db.Bookings.AsNoTracking().SingleAsync();
+        Assert.Equal(due.UtcDateTime, departure ? updated.CheckedOutAt : updated.ArrivedAt);
+        _push.Verify(p => p.Enqueue(It.IsAny<string>(), It.IsAny<PushAudience>(), It.IsAny<PushNotificationPayload>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task CheckOutAutomaticallyAsync_LateDepartureAgreedAfterSelection_LeavesStayOpen()
+    {
+        await using var db = BookingFlowTestData.CreateDb();
+        var booking = await BookingFlowTestData.SeedStayAsync(db, BookingStatus.CheckedIn, October1, October3);
+        db.GuestHostExtraOrders.Add(new GuestHostExtraOrder
+        {
+            BookingId = booking.Id,
+            OrgId = booking.OrgId,
+            ExtraId = Guid.NewGuid(),
+            Status = GuestHostExtraStatus.Paid,
+            AgreedCalendar = GuestHostExtraCalendar.LateCheckOut,
+            AgreedTime = new TimeOnly(16, 0)
+        });
+        await db.SaveChangesAsync();
+        var flags = Mock.Of<IFeatureFlags>(f => f.IsEnabled(FeatureFlags.BookingFlowAgreedTimes));
+        var service = CreateService(db, DepartureNoon, flags);
+        Assert.Null(await service.CheckOutAutomaticallyAsync(booking.Id, false));
+        Assert.Equal(BookingStatus.CheckedIn, (await db.Bookings.AsNoTracking().SingleAsync()).Status);
+        Assert.Empty(await db.StayCheckouts.ToListAsync());
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_SydneyArrivalBeforeRomeMidnight_UsesPropertyDayAndRespectsManualMode()
+    {
+        await using var db = BookingFlowTestData.CreateDb();
+        var booking = await BookingFlowTestData.SeedStayAsync(db, BookingStatus.Confirmed, October1, October3);
+        var manual = await BookingFlowTestData.SeedStayAsync(db, BookingStatus.Confirmed, October1, October3);
+        db.BookingFlowSettings.Add(new BookingFlowSettings { OrgId = manual.OrgId, ArrivalMode = BookingFlowMode.Manual });
+        foreach (var home in await db.Properties.ToListAsync())
+        {
+            home.Timezone = "Australia/Sydney";
+            home.CheckInFrom = new TimeOnly(7, 0);
+        }
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+        var flags = Mock.Of<IFeatureFlags>(f => f.IsEnabled(FeatureFlags.BookingFlowAgreedTimes));
+        var due = new DateTimeOffset(October1.AddHours(-3));
+        await new BookingFlowAutomationJob(db, BookingFlowSettingsServiceTests.Service(db), CreateService(db, due, flags),
+            NullLogger<BookingFlowAutomationJob>.Instance, new FixedTimeProvider(due), flags).ExecuteAsync();
+        Assert.Equal(BookingStatus.CheckedIn, (await db.Bookings.AsNoTracking().SingleAsync(b => b.Id == booking.Id)).Status);
+        Assert.Equal(BookingStatus.Confirmed, (await db.Bookings.AsNoTracking().SingleAsync(b => b.Id == manual.Id)).Status);
+    }
+
+    private StayLifecycleService CreateService(AppDbContext db, DateTimeOffset? utcNow = null, IFeatureFlags? flags = null) =>
         new(
             db,
             Mock.Of<IAlloggiatiWebService>(),
@@ -312,7 +415,7 @@ public class StayLifecycleBookingFlowTests
             NullLogger<StayLifecycleService>.Instance,
             new FixedTimeProvider(utcNow ?? DepartureNoon),
             flowSettings: BookingFlowSettingsServiceTests.Service(db),
-            pushNotifications: _push.Object);
+            pushNotifications: _push.Object, features: flags);
 }
 
 public class BookingFlowAutomationJobTests

@@ -3,6 +3,7 @@ using Casazen.Core.Bookings;
 using Casazen.Core.Condominium;
 using Casazen.Core.Demo;
 using Casazen.Core.Entities;
+using Casazen.Core.GuestPortal;
 using Casazen.Core.Leases;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Enums;
@@ -54,12 +55,54 @@ public class DemoShowcaseTests
     }
 
     [Fact]
+    public void ArrivalAccess_ShowsEarlyArrivalWithAndWithoutConfirmedPayment()
+    {
+        var examples = DemoShowcaseCatalog.ArrivalAccessExamples;
+        Assert.Single(examples, e => e.ExtraStatus == GuestHostExtraStatus.Paid);
+        Assert.Single(examples, e => e.ExtraStatus == GuestHostExtraStatus.Requested);
+        Assert.All(examples, example =>
+        {
+            Assert.Equal(DemoShowcaseCatalog.Scenario.ArrivalAccess, example.Scenario);
+            var property = Assert.Single(DemoShowcaseCatalog.Properties, p => p.Key == example.PropertyKey);
+            var stay = Assert.Single(property.Bookings, b => b.Key == example.BookingKey);
+            Assert.Equal(BookingStatus.Confirmed, stay.Status);
+            Assert.True(example.EarlyCheckIn < BookingFlowRules.FallbackCheckInTime);
+        });
+    }
+
+    [Fact]
+    public void StayOperations_ShowsAgreedHoursAndCleaningAfterLateCheckout()
+    {
+        var example = Assert.Single(DemoShowcaseCatalog.StayOperationsExamples);
+        Assert.Contains(example.Scenario, DemoShowcaseCatalog.Scenarios);
+        var property = Assert.Single(DemoShowcaseCatalog.Properties, p => p.Key == example.PropertyKey);
+        var stay = Assert.Single(property.Bookings, b => b.Key == example.BookingKey);
+        Assert.Equal(BookingStatus.Confirmed, stay.Status);
+        Assert.Equal(GuestHostExtraStatus.Paid, example.ExtraStatus);
+        Assert.True(example.EarlyCheckIn < BookingFlowRules.FallbackCheckInTime);
+        Assert.True(example.LateCheckOut > BookingFlowRules.FallbackCheckOutTime);
+        Assert.True(example.CleaningStart > example.LateCheckOut);
+        Assert.Equal(ServiceRequestStatus.PresoInCarico, example.CleaningStatus);
+        Assert.Contains("TEST", example.CleaningSupplier);
+    }
+
+    [Fact]
     public void GuidedCheckoutHistory_ShowsAStayThatStartedTheWizardBeforeDeparture()
     {
         var house = Assert.Single(DemoShowcaseCatalog.Properties, p => p.Scenarios.Contains(DemoShowcaseCatalog.Scenario.GuidedCheckoutHistory));
         var stay = Assert.Single(house.Bookings, b => b.GuidedCheckoutStarted);
         Assert.Equal(BookingStatus.CheckedOut, stay.Status);
         Assert.Contains(DemoShowcaseCatalog.Scenario.GuidedCheckoutHistory, DemoShowcaseCatalog.Scenarios);
+    }
+
+    [Fact]
+    public void OnSiteRequestInlineLookup_ShowsTheCodeOnlyWhileAwaitingApprovalInTheseExamples()
+    {
+        var examples = DemoShowcaseCatalog.OnSiteRequestExamples;
+        var pending = Assert.Single(examples, row => row.Outcome == CheckoutOutcomeState.AwaitingHostApproval);
+        Assert.True(BookingCodes.TryNormalize(pending.BookingCode, out _));
+        Assert.Null(Assert.Single(examples, row => row.Outcome == CheckoutOutcomeState.Declined).BookingCode);
+        Assert.Null(Assert.Single(examples, row => row.Outcome == CheckoutOutcomeState.Expired).BookingCode);
     }
 
     [Fact]
@@ -362,6 +405,8 @@ public class DemoShowcaseTests
 
         var covered = DemoShowcaseCatalog.Properties
             .SelectMany(p => p.Scenarios.Concat(p.Bookings.Select(b => b.Scenario)))
+            .Concat(DemoShowcaseCatalog.StayOperationsExamples.Select(example => example.Scenario))
+            .Concat(DemoShowcaseCatalog.ArrivalAccessExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.HostInvites.Select(i => i.Scenario))
             .Concat(DemoShowcaseCatalog.PropertyOwners.Select(o => o.Scenario))
             .Concat(DemoShowcaseCatalog.PropertyOwnerships.Select(o => o.Scenario))
@@ -420,6 +465,7 @@ public class DemoShowcaseTests
             .Concat(DemoShowcaseCatalog.SelfBillingCorrectionExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.SelfBillingClosedExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.OnSiteGuaranteeExamples.Select(example => example.Scenario))
+            .Concat(DemoShowcaseCatalog.OnSiteRequestExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.PaymentLedgerExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.ChannelCommissionRules.Select(rule => rule.Scenario))
             .Concat(DemoShowcaseCatalog.CleaningSetups.Select(setup => setup.Scenario))

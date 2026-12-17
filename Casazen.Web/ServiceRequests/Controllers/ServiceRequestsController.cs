@@ -917,6 +917,7 @@ public class ServiceRequestsController(
         dto.ReleaseAtUtc = extras.ReleaseAtUtc;
         dto.ServiceInvoiceNumber = extras.ServiceInvoiceNumber;
         dto.PropertyCity = extras.PropertyCity;
+        dto.CreatedByCleaningRoutine = extras.CreatedByCleaningRoutine;
         dto.Stay = extras.Stay is null
             ? null
             : new ServiceRequestStayDto

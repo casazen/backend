@@ -91,6 +91,7 @@ public static class BookingMapper
         response.ConfirmedAt = booking.ConfirmedAt;
         response.CancelledAt = booking.CancelledAt;
         response.ArrivedAt = booking.ArrivedAt;
+        response.NoShowAt = booking.NoShowAt;
         response.CheckedOutAt = booking.CheckedOutAt;
         response.CanEdit = BookingEditabilityDto.From(BookingEditRules.Of(booking));
         response.ChangeOptions = BookingChangeOptionsDto.From(BookingEditRules.ChangeOptionsOf(booking, channelPolicy));

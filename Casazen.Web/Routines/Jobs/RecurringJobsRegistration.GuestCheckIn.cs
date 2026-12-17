@@ -20,8 +20,18 @@ public static partial class RecurringJobsRegistration
         recurringJobManager.AddOrUpdate<BookingFlowAutomationJob>(
             BookingFlowAutomationJob.RecurringJobId,
             job => job.ExecuteAsync(),
-            "20 * * * *",
+            featureFlags.IsEnabled(FeatureFlags.BookingFlowAgreedTimes) ? Cron.Minutely() : "20 * * * *",
             new RecurringJobOptions { TimeZone = TimeZoneInfo.Utc });
+
+        const string existingAgreements = "booking-flow-existing-agreements";
+        if (featureFlags.IsEnabled(FeatureFlags.BookingFlowAgreedTimes))
+            recurringJobManager.RemoveIfExists(existingAgreements);
+        else
+            recurringJobManager.AddOrUpdate<BookingFlowAutomationJob>(
+                existingAgreements,
+                job => job.ExecuteAgreementsAsync(),
+                "0-19,21-59 * * * *",
+                new RecurringJobOptions { TimeZone = TimeZoneInfo.Utc });
 
         ConfigureCheckInLinkDeliveryJob(recurringJobManager, CheckInLinkDeliveryRetryJob.IsEnabled(featureFlags));
 

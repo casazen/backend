@@ -1,6 +1,6 @@
 # CasaZen · Architettura e contratti tecnici
 
-**Versione 2.10 · Riferimento di ingegneria**
+**Versione 2.13 · Riferimento di ingegneria**
 
 Verificato il 2026-12-15 su backend `develop@59e370838`, frontend `develop@81ace249` e sulle modifiche agli abbonamenti in corso di integrazione. La disponibilità dei servizi dipende dalla configurazione dell’ambiente.
 
@@ -94,6 +94,42 @@ Per gli import si conserva la correlazione col provider. Per una chiamata estern
 
 Il prezzo per notte risolve override giornaliero, prezzo stagionale applicato e tariffa base con eventuale supplemento weekend, in quest’ordine. Le modifiche PMS transitano nei flussi dedicati di modifica o cancellazione. Lo stato del pagamento proviene dall’integrazione o dalla registrazione autorizzata e va riconciliato con lo stato del soggiorno. I test possono simulare concorrenza sulla disponibilità, token errato, rifiuto, disponibilità cambiata e callback duplicate. [Controller Booking Engine](../Casazen.Web/Bookings/Controllers/PublicBookingsController.cs) · [DTO creazione](../Casazen.Web/Bookings/DTOs/CreateDirectBookingRequest.cs) · [DTO esito](../Casazen.Web/Bookings/DTOs/DirectBookingResponse.cs) · [Regole per giorno](../Casazen.Core/Calendar/Services/DayRules.cs) · [Modifica prenotazione](../Casazen.Web/Bookings/Controllers/BookingLifecycleController.cs)
 
+### Conferma email della richiesta con pagamento in struttura
+
+Con `Features__OnSiteRequestInlineLookup=true` la risposta di `POST /api/public/bookings/{bookingId}/confirm-email` espone `outcome` dopo la verifica del token nel corpo della richiesta. Il codice formattato `bookingCode` è disponibile in attesa di approvazione entro il termine o per una prenotazione confermata. La risposta omette il codice su richiesta rifiutata, scaduta o annullata e dopo la registrazione dell’arrivo. Un token errato restituisce ancora HTTP 404 e un tentativo tardivo di prima conferma HTTP 409. Con il flag spento entrambi i nuovi campi sono assenti.
+
+La risposta usa `Cache-Control: no-store`. Il recupero della prenotazione continua a richiedere il sito, il codice e l’email. Il codice resta fuori dall’URL.
+
+### Storico operativo del soggiorno
+
+Con `Features__BookingTimelineOperations=true`, `GET /api/bookings/{id}/timeline` integra nel medesimo ordinamento modifiche, richieste dell’ospite, interventi e dichiarazione di alloggio pronto. Quest’ultima richiede `StayCheckout.PropertyReady` e `PropertyReadyAt`. L’attore proviene dall’origine registrata o dalla transizione documentata. Se manca resta assente.
+
+Le richieste visibili al gestore richiedono lettura dell’immobile. La richiesta automatica deve coincidere con quella di `StayCleaning`. Le esecuzioni delle routine richiedono anche accesso all’intera organizzazione e `Features__Routines=true`. Il collegamento usa gli identificativi degli eventi conservati nell’outbox. Dopo la loro eliminazione alcune esecuzioni non sono più ricostruibili. Ogni azione espone solo tipo ed esito. Gli orari degli extra confermati seguono il flag degli orari concordati.
+
+### Arrivo e partenza automatici
+
+Con `Features__BookingFlowAgreedTimes=true` il job Hangfire `booking-flow-automation` verifica ogni minuto gli orari secondo il fuso IANA dell’immobile. Usa `CheckInFrom` e `CheckOutBy`, rispettivamente le 15:00 e le 10:00 quando mancano. Per gli extra con orario concordato in stato `Paid` o `Fulfilled` valgono l’ingresso anticipato più vicino all’inizio della giornata e l’uscita posticipata più tarda. `GET /api/bookings/{id}` espone `agreedCheckInTime` e `agreedCheckOutTime` in formato `HH:mm` solo in presenza di queste variazioni. La preferenza `ExpectedArrivalTime` dell’ospite rimane indicativa.
+
+Il job rispetta le modalità manuali dell’organizzazione ed esclude i mancati arrivi. Il servizio del soggiorno ricontrolla date, stato e accordi dopo aver acquisito il blocco della prenotazione. Registra l’arrivo per una prenotazione confermata e la partenza per un soggiorno iniziato. Può recuperare entrambe le operazioni insieme quando sono entrambe automatiche e scadute. Restano invariati i flussi di pagamento e gli adempimenti. Con il flag spento il flusso ordinario mantiene il controllo orario al minuto 20. Per gli altri minuti il job `booking-flow-existing-agreements` verifica gli accordi già confermati. Gli arrivi senza anticipo restano a fine giornata e le partenze senza posticipo seguono l’orario ordinario.
+
+Per un extra di ingresso anticipato o uscita posticipata il gestore invia `agreedTime` in ora locale `HH:mm` a `PUT /api/bookings/{bookingId}/guest-host-extras/{id}` con `status=CapturePending`. Per un acquisto già pagato senza approvazione può assegnare l’orario una volta con `status=Paid`. Il servizio verifica lo stesso immobile e la stessa organizzazione, la direzione della variazione e che l’istante sia futuro e univoco. La migrazione `GuestExtraAgreedTimes` aggiunge il tipo di extra e l’orario all’ordine. Per gli ordini esistenti recupera solo il tipo dal catalogo dell’organizzazione e lascia vuoto l’orario.
+
+Il riepilogo del portale espone `stay.agreedCheckInTime` e `stay.agreedCheckOutTime` quando la variazione è confermata. Spegnere il flag disabilita i nuovi accordi ma preserva visibilità e applicazione di quelli già pagati. I dati di un ordine ancora in attesa di incasso restano separati dagli orari effettivi.
+
+I client precedenti che omettono l’orario nell’approvazione di un extra orario con il flag attivo ricevono HTTP 409 e il codice `guest_host_extra_time_required`. L’ordine resta aperto. Il gestore può riaprirlo nella versione corrente e indicare l’ora. La richiesta incompleta non comporta alcuna cattura del pagamento. Distribuire prima lo schema, poi API e worker, quindi il web. Abilitare la creazione degli accordi dopo l’aggiornamento dei client.
+
+Con `Features__ScheduledArrivalAccess=true` la soglia per l’accesso programmato, l’invio automatico e l’attività di verifica coincide con l’arrivo effettivo concordato. Una richiesta, una preautorizzazione, un rifiuto o una cancellazione non lo anticipano. Restano valide le verifiche di organizzazione, stato del soggiorno, identità, disponibilità del codice ed eventuali sospensioni. Il processo di consegna acquisisce il blocco della prenotazione prima del controllo finale e mantiene la deduplicazione per canale.
+
+### Rettifica di un arrivo automatico
+
+Con `BookingFlowAgreedTimes` attivo il percorso di check-in può offrire il mancato arrivo anche dopo la registrazione automatica nella stessa giornata di arrivo a Roma e nella struttura. Servono un evento di sistema elaborato e coerente con la prenotazione e l’assenza di attività incompatibili. Tra le cause di esclusione rientrano l’inserimento degli ospiti, le verifiche dell’identità, il rilascio del codice, gli invii e gli adempimenti avviati, le routine eseguite, le sincronizzazioni esterne e i movimenti legati all’arrivo. Un pagamento del solo soggiorno documentato prima dell’arrivo può restare valido. Gli extra pagati o già erogati impediscono la rettifica anche quando non risulta un rilascio del codice. Con il flag spento il gestore può segnalare il mancato arrivo solo prima della registrazione dell’arrivo.
+
+Il server ricontrolla l’idoneità dopo il blocco. Se la rettifica riesce, la prenotazione torna confermata, `arrivedAt` si azzera e `noShowAt` impedisce un nuovo arrivo automatico. Il gestore può registrare un successivo arrivo manuale. Un arrivo confermato da una persona resta escluso dalla rettifica automatica.
+
+### Calendario delle attività
+
+Il calendario legge gli interventi programmati da `GET /api/service-requests` e gli ordini degli ospiti da `GET /api/guest-supplier-orders/calendar?from=YYYY-MM-DD&to=YYYY-MM-DD`. La seconda lettura accetta fino a 93 giorni inclusivi con estremi in Europe/Rome. Richiede i moduli del portale e dei servizi ospite, i permessi di gestione del portale e scrittura sull’immobile. Include gli ordini accettati e quelli successivi all’esecuzione, solo per gli immobili brevi accessibili all’utente e per l’ambiente di pagamento corrente. Non espone importi o dati di contatto.
+
 ### Channel Manager e Revenue Manager
 
 - **Inbound Octorate.** L’ingresso gestisce callback sul percorso dedicato. Import e riconciliazione passano per i job di sincronizzazione. Lo stato del mapping, l’identificativo remoto e l’esito di import sono controlli separati dalla disponibilità PMS. Gli import iCal costituiscono un flusso di calendario distinto.
@@ -167,6 +203,10 @@ Con `OwnerMandateRepresentation` attivo, gli amministratori dell’agenzia con a
 **Collaudo.** La sandbox non ha valore fiscale. Usare dati fittizi e una numerazione separata per provare conferma ripetuta, scarto, correzione, recupero, nota di credito e deposito. Prima dell’uso reale verificare con l’amministrazione anagrafiche, serie, calendario, IVA e arretrati. Validare il servizio di conservazione sul contratto effettivo, compresi gli esiti e la disponibilità delle ricevute.
 
 [API di emissione](../Casazen.Web/Fiscal/Controllers/PlatformIssuanceController.cs) · [Impostazioni](../Casazen.Web/Fiscal/Controllers/PlatformBillingSettingsController.cs) · [Invio Openapi](../Casazen.Infrastructure/Fiscal/External/Sdi/OpenapiSdiClient.cs) · [Conservazione Openapi](../Casazen.Infrastructure/Fiscal/External/Sdi/OpenapiStorageClient.cs)
+
+### Origine della richiesta di pulizie
+
+Il 16 dicembre 2026 il contratto di lettura per il gestore in Affitti brevi aggiunge `createdByCleaningRoutine` alla lista e al dettaglio di `/api/service-requests`. Il valore è vero solo se `StayCleanings` collega la richiesta alla stessa organizzazione, prenotazione e immobile. Lo stato della richiesta indica se il fornitore ha accettato. L’origine rimane valida anche se il gestore disattiva la routine.
 
 ### Sito vetrina e Booking Engine fornitori
 

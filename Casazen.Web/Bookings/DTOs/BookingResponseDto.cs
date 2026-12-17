@@ -78,6 +78,7 @@ public class BookingResponseDto
     public DateTime? CancelledAt { get; set; }
 
     public DateTime? ArrivedAt { get; set; }
+    public DateTime? NoShowAt { get; set; }
 
     public DateTime? CheckedOutAt { get; set; }
 
@@ -106,6 +107,9 @@ public sealed class BookingEditabilityDto
 
 public class BookingDetailDto : BookingResponseDto
 {
+    public string? AgreedCheckInTime { get; set; }
+    public string? AgreedCheckOutTime { get; set; }
+
     public string PaymentState { get; set; } = string.Empty;
 
     public decimal? PaidAmount { get; set; }

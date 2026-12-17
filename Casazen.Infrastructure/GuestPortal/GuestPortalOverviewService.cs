@@ -5,6 +5,7 @@ using Casazen.Core.Features;
 using Casazen.Core.GuestPortal;
 using Casazen.Core.Services;
 using Casazen.Infrastructure.Data;
+using Casazen.Infrastructure.Bookings.Services;
 using Casazen.Infrastructure.Octorate;
 using Casazen.Infrastructure.Services;
 using Microsoft.EntityFrameworkCore;
@@ -47,7 +48,7 @@ public sealed class GuestPortalOverviewService(
                 join p in db.Properties.IgnoreQueryFilters([AppDbContext.TenantQueryFilter]) on b.PropertyId equals p.Id
                 join o in db.Orgs on b.OrgId equals o.Id
                 where b.Id == context.BookingId && b.OrgId == context.OrgId && p.OrgId == context.OrgId
-                select new { b.BookingCode, b.NumberOfGuests, PropertyName = p.Name, p.City, Org = o })
+                select new { b.BookingCode, b.NumberOfGuests, PropertyName = p.Name, p.City, p.CheckInFrom, p.CheckOutBy, Org = o })
             .AsNoTracking()
             .FirstOrDefaultAsync(cancellationToken);
         if (facts is null)
@@ -64,6 +65,14 @@ public sealed class GuestPortalOverviewService(
             BookingCodes.Format(facts.BookingCode),
             context.IsOta,
             context.IsDirect);
+
+        var times = await AgreedStayTimes.ForBookingAsync(db, context.OrgId, context.BookingId,
+            facts.CheckInFrom, facts.CheckOutBy, cancellationToken);
+        stay = stay with
+        {
+            AgreedCheckInTime = times.EarlyCheckIn ? times.Arrival.ToString("HH:mm", CultureInfo.InvariantCulture) : null,
+            AgreedCheckOutTime = times.LateCheckOut ? times.Departure.ToString("HH:mm", CultureInfo.InvariantCulture) : null,
+        };
 
         var views = await SectionsAsync(context, cancellationToken);
         var nextStep = await NextStepAsync(context, views, cancellationToken);

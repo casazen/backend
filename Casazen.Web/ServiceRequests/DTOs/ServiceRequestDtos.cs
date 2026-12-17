@@ -282,6 +282,8 @@ public class ServiceRequestDto
 
     public string? PropertyCity { get; set; }
 
+    public bool? CreatedByCleaningRoutine { get; set; }
+
     public ServiceRequestStayDto? Stay { get; set; }
 
     public ServiceRequestSupplierContactDto? SupplierContact { get; set; }

@@ -20,7 +20,7 @@ namespace Casazen.Core.Demo;
 /// </remarks>
 public static class DemoShowcaseCatalog
 {
-    public const string Version = "2026-12-15.1";
+    public const string Version = "2026-12-16.3";
 
     public const string ResetConfirmation = "RESET";
 
@@ -58,6 +58,8 @@ public static class DemoShowcaseCatalog
         public const string LandlordBankLink = "landlord-bank-link";
 
         public const string TenantMaintenanceRequest = "tenant-maintenance-request";
+        public const string StayOperations = "stay-operations";
+        public const string ArrivalAccess = "stay-early-access";
         public const string BookingUpcoming = "booking-upcoming";
         public const string TodayArrivalNeedsCheckIn = "today-arrival-needs-checkin";
         public const string BookingPast = "booking-past";
@@ -318,6 +320,7 @@ public static class DemoShowcaseCatalog
         public const string PaymentLedger = "payment-ledger";
 
         public const string PaymentRecovery = "payment-recovery";
+        public const string OnSiteRequestInlineLookup = "onsite-request-inline-lookup";
         public const string OnSiteCardGuarantee = "onsite-card-guarantee";
 
         /// <summary>
@@ -466,6 +469,8 @@ public static class DemoShowcaseCatalog
         Scenario.LandlordBankLink,
         Scenario.TenantMaintenanceRequest,
         Scenario.BookingUpcoming,
+        Scenario.StayOperations,
+        Scenario.ArrivalAccess,
         Scenario.TodayArrivalNeedsCheckIn,
         Scenario.BookingPast,
         Scenario.GuidedCheckoutHistory,
@@ -569,6 +574,7 @@ public static class DemoShowcaseCatalog
         Scenario.PaymentLedger,
         Scenario.PaymentRecovery,
         Scenario.OnSiteCardGuarantee,
+        Scenario.OnSiteRequestInlineLookup,
         Scenario.OwnerChannelCommission,
         Scenario.ReportCollections,
         Scenario.ReportChannelCosts,
@@ -769,6 +775,13 @@ public static class DemoShowcaseCatalog
         new("saldo-in-struttura", PaymentOption.OnSite, 202m, 50m, "EUR", "4242", Scenario.OnSiteCardGuarantee),
     ];
 
+    public static IReadOnlyList<DemoOnSiteRequestTemplate> OnSiteRequestExamples { get; } =
+    [
+        new(CheckoutOutcomeState.AwaitingHostApproval, "TEST1-00011", Scenario.OnSiteRequestInlineLookup),
+        new(CheckoutOutcomeState.Declined, null, Scenario.OnSiteRequestInlineLookup),
+        new(CheckoutOutcomeState.Expired, null, Scenario.OnSiteRequestInlineLookup),
+    ];
+
     public static IReadOnlyList<DemoPaymentLedgerTemplate> PaymentLedgerExamples { get; } =
     [
         new("carta-soggiorno-diretto", "Card", 450.00m, 6.55m, 443.45m, "Host", "EUR", Scenario.PaymentLedger),
@@ -950,6 +963,18 @@ public static class DemoShowcaseCatalog
                 Hashtags: ["festadelborgo", "casazendemo"]),
             [new("ai", "Post per la festa del borgo, senza parlare delle case")],
             null, Scenario.MarketingStudioBrand, SubjectKind: Marketing.MarketingSubjectKinds.Brand),
+    ];
+
+    public static IReadOnlyList<DemoArrivalAccessTemplate> ArrivalAccessExamples { get; } =
+    [
+        new("villa-lago", "arrivo-oggi-test", new TimeOnly(13, 30), GuestHostExtraStatus.Paid, Scenario.ArrivalAccess),
+        new("villa-lago", "arrivo", new TimeOnly(12, 30), GuestHostExtraStatus.Requested, Scenario.ArrivalAccess),
+    ];
+
+    public static IReadOnlyList<DemoStayOperationsTemplate> StayOperationsExamples { get; } =
+    [
+        new("villa-lago", "arrivo", new TimeOnly(12, 30), new TimeOnly(13, 0), GuestHostExtraStatus.Paid,
+            "TEST Pulizie", new TimeOnly(14, 0), ServiceRequestStatus.PresoInCarico, Scenario.StayOperations),
     ];
 
     public static IReadOnlyList<DemoPropertyTemplate> Properties { get; } =
@@ -2479,6 +2504,13 @@ public sealed record DemoCadastral(
     string Category,
     decimal Income);
 
+public sealed record DemoArrivalAccessTemplate(
+    string PropertyKey, string BookingKey, TimeOnly EarlyCheckIn, GuestHostExtraStatus ExtraStatus, string Scenario);
+
+public sealed record DemoStayOperationsTemplate(
+    string PropertyKey, string BookingKey, TimeOnly EarlyCheckIn, TimeOnly LateCheckOut, GuestHostExtraStatus ExtraStatus,
+    string CleaningSupplier, TimeOnly CleaningStart, ServiceRequestStatus CleaningStatus, string Scenario);
+
 public sealed record DemoBookingTemplate(
     string Key,
     string FirstName,
@@ -2710,6 +2742,8 @@ public sealed record DemoTenantSettlementTemplate(
     decimal AdvancesPosted,
     decimal ExpectedSettlement,
     string Scenario);
+
+public sealed record DemoOnSiteRequestTemplate(CheckoutOutcomeState Outcome, string? BookingCode, string Scenario);
 
 public sealed record DemoOnSiteGuaranteeTemplate(
     string Key, PaymentOption Option, decimal Authorized, decimal PaidOnSite, string Currency, string LastFour, string Scenario);

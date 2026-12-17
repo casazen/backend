@@ -140,6 +140,9 @@ public class ConfigurationFeatureFlagsTests
                 "CheckInSoftOptIn",
                 "PaymentRecovery",
                 "StaffConsole",
+                "BookingTimelineOperations",
+                "BookingFlowAgreedTimes",
+                "OnSiteRequestInlineLookup",
             },
             FeatureFlags.All);
     }

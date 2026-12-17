@@ -21,6 +21,12 @@ public static class FeatureFlags
     /// </summary>
     public const string OtaPartnerApi = "OtaPartnerApi";
 
+    public const string BookingTimelineOperations = "BookingTimelineOperations";
+
+    public const string BookingFlowAgreedTimes = "BookingFlowAgreedTimes";
+
+    public const string OnSiteRequestInlineLookup = "OnSiteRequestInlineLookup";
+
     public const string AiSupplierDiscovery = "AiSupplierDiscovery";
 
     public const string RliProvider = "RliProvider";
@@ -685,5 +691,8 @@ public static class FeatureFlags
         CheckInSoftOptIn,
         PaymentRecovery,
         StaffConsole,
+        BookingTimelineOperations,
+        BookingFlowAgreedTimes,
+        OnSiteRequestInlineLookup,
     ];
 }

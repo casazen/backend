@@ -184,14 +184,15 @@ public static class CheckInReadinessRules
     }
 
     /// <summary>
-    /// The error that stops marking the stay as a no-show, or null (NF-45): only a <see cref="BookingStatus.Confirmed"/> booking (409
+    /// Only a confirmed stay or a verified, still reversible automatic arrival on the check-in day (409
     /// <see cref="BookingErrorCodes.NotConfirmed"/>), from its check-in day in Europe/Rome (422 <see cref="NoShowTooEarlyCode"/>), and never once
     /// the police communication went (409 <see cref="NoShowAlloggiatiSentCode"/>: the host corrects it on the portal).
     /// </summary>
-    public static DomainException? NoShowError(Booking booking, DateTime todayInRome, bool alloggiatiSent)
+    public static DomainException? NoShowError(Booking booking, DateTime todayInRome, bool alloggiatiSent, bool reversibleAutomaticArrival = false)
     {
         ArgumentNullException.ThrowIfNull(booking);
-        if (booking.Status != BookingStatus.Confirmed)
+        if (booking.Status != BookingStatus.Confirmed &&
+            !(reversibleAutomaticArrival && booking.Status == BookingStatus.CheckedIn && todayInRome.Date == booking.CheckInDate.Date))
             return new DomainConflictException(BookingErrorCodes.NotConfirmed, "BookingNoShowNotConfirmed");
         if (todayInRome.Date < booking.CheckInDate.Date)
             return new DomainRuleException(NoShowTooEarlyCode, "BookingNoShowTooEarly");

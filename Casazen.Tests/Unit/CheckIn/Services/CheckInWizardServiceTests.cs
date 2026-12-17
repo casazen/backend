@@ -2,11 +2,13 @@ using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Exceptions;
 using Casazen.Core.Features;
+using Casazen.Core.GuestPortal;
 using Casazen.Core.Multitenancy;
 using Casazen.Core.Options;
 using Casazen.Core.Regulatory;
 using Casazen.Core.Services;
 using Casazen.Infrastructure.Data;
+using Casazen.Infrastructure.Events;
 using Casazen.Infrastructure.Services;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -263,6 +265,149 @@ public class CheckInWizardServiceTests
         Assert.Null((await db.Bookings.AsNoTracking().SingleAsync(b => b.Id == booking.Id)).NoShowAt);
     }
 
+    [Fact]
+    public async Task NoShow_AutomaticArrival_PrepaidStayKeepsPaymentAndHistoryIncludingALateActualArrival()
+    {
+        await using var db = NewDb($"automatic-{Guid.NewGuid():N}", new FixedTenant(OrgA));
+        var (stay, lifecycle, _) = await AutomaticArrivalAsync(db);
+        db.Payments.Add(new Payment
+        {
+            BookingId = stay.Id,
+            OrgId = OrgA,
+            Status = PaymentStatus.Completed,
+            Amount = 200m,
+            CreatedAt = CheckIn.AddDays(-1),
+            ProcessedAt = CheckIn.AddDays(-1),
+            Method = PaymentMethod.CreditCard,
+        });
+        db.Add(Report(stay, AlloggiatiWebStatus.DaInviareManualmente));
+        await db.SaveChangesAsync();
+
+        var wizard = Wizard(db, timed: true);
+        Assert.True((await wizard.GetStateAsync(stay.Id, default)).Capabilities.CanMarkNoShow);
+        var marked = await lifecycle.MarkNoShowAsync(stay.Id);
+        var markedAt = marked.NoShowAt;
+        Assert.Equal(BookingStatus.Confirmed, marked.Status);
+        Assert.NotNull(markedAt);
+        Assert.Null(marked.ArrivedAt);
+        Assert.Equal(markedAt, (await lifecycle.MarkNoShowAsync(stay.Id)).NoShowAt);
+        Assert.False((await wizard.GetStateAsync(stay.Id, default)).Capabilities.CanMarkNoShow);
+        Assert.Null(await lifecycle.RegisterArrivalAutomaticallyAsync(stay.Id));
+        Assert.Equal(1, await db.OutboxEvents.CountAsync(e => e.EventType == DomainEventType.BookingNoShowMarked));
+        Assert.Equal(0m, (await db.Payments.SingleAsync()).RefundedAmount);
+        Assert.Empty(await db.PaymentRefunds.ToListAsync());
+        Assert.False(AlloggiatiStatusRules.IsDue(marked));
+
+        var arrived = (await lifecycle.RegisterArrivalAsync(stay.Id)).Booking;
+        Assert.Null(arrived.NoShowAt);
+        Assert.NotNull(arrived.ArrivedAt);
+        Assert.True(AlloggiatiStatusRules.IsDue(arrived));
+        await Assert.ThrowsAsync<DomainConflictException>(() => lifecycle.MarkNoShowAsync(stay.Id));
+        var history = await new BookingTimelineService(db, Clock).GetAsync(stay.Id, false, includeOperations: true);
+        Assert.Contains(history!, x => x.Kind == BookingTimelineKind.Arrived && x.Data.Actor == "System");
+        Assert.Contains(history!, x => x.Kind == BookingTimelineKind.NoShowMarked && x.Data.Actor == "Host");
+        Assert.Contains(history!, x => x.Kind == BookingTimelineKind.Arrived && x.Data.Actor == "Host");
+    }
+
+    [Theory]
+    [InlineData("feature-off")]
+    [InlineData("manual")]
+    [InlineData("missing")]
+    [InlineData("corrupt")]
+    [InlineData("not-dispatched")]
+    [InlineData("changed-arrival")]
+    [InlineData("different-org")]
+    [InlineData("access")]
+    [InlineData("guest")]
+    [InlineData("checkout")]
+    [InlineData("sent")]
+    [InlineData("sending")]
+    [InlineData("to-verify")]
+    [InlineData("receipt-pending")]
+    [InlineData("channel")]
+    [InlineData("tourist-tax")]
+    [InlineData("payment")]
+    [InlineData("card-pending")]
+    [InlineData("early-paid")]
+    [InlineData("early-paid-flag-off")]
+    [InlineData("next-day")]
+    public async Task NoShow_AutomaticArrival_RequiresMatchingEvidenceAndNoDownstreamAction(string reason)
+    {
+        await using var db = NewDb($"automatic-{Guid.NewGuid():N}", null);
+        var (stay, _, row) = await AutomaticArrivalAsync(db);
+        switch (reason)
+        {
+            case "manual": row.PayloadJson = row.PayloadJson.Replace("System", "Host", StringComparison.Ordinal); break;
+            case "missing": db.Remove(row); break;
+            case "corrupt": row.PayloadJson = "{"; break;
+            case "not-dispatched": row.DispatchedAt = null; break;
+            case "changed-arrival": stay.ArrivedAt = stay.ArrivedAt!.Value.AddMinutes(2); break;
+            case "different-org": row.OrgId = OrgB; break;
+            case "access": db.Add(new AccessCodeReleaseLog { BookingId = stay.Id, OrgId = OrgA, Channel = "email" }); break;
+            case "guest":
+                var guest = CompleteGuest();
+                guest.OrgId = OrgA;
+                guest.BookingId = stay.Id;
+                db.Add(guest);
+                break;
+            case "checkout": stay.CheckoutWizardStartedAt = Clock.GetUtcNow().UtcDateTime; break;
+            case "sent": db.Add(Report(stay, AlloggiatiWebStatus.InviatoManualmente)); break;
+            case "sending": db.Add(Attempt(stay, AlloggiatiAttemptStatus.Sending)); break;
+            case "to-verify": db.Add(Attempt(stay, AlloggiatiAttemptStatus.ToVerify)); break;
+            case "receipt-pending": db.Add(Report(stay, AlloggiatiWebStatus.SentReceiptPending)); break;
+            case "channel": stay.OctorateReservationId = "test"; break;
+            case "tourist-tax": db.Add(new StayTouristTax { OrgId = OrgA, BookingId = stay.Id, CollectedAmount = 5 }); break;
+            case "early-paid":
+            case "early-paid-flag-off":
+                db.Add(new GuestHostExtraOrder
+                {
+                    OrgId = OrgA,
+                    BookingId = stay.Id,
+                    CreatedAt = CheckIn.AddDays(-1),
+                    Amount = 25m,
+                    Status = GuestHostExtraStatus.Paid,
+                    AgreedCalendar = GuestHostExtraCalendar.EarlyCheckIn,
+                    AgreedTime = new TimeOnly(11, 0),
+                });
+                break;
+            case "payment":
+            case "card-pending":
+                db.Add(new Payment
+                {
+                    OrgId = OrgA,
+                    BookingId = stay.Id,
+                    Method = PaymentMethod.CreditCard,
+                    Amount = 200m,
+                    CreatedAt = CheckIn.AddDays(-1),
+                    ProcessedAt = stay.ArrivedAt,
+                    Status = reason == "payment" ? PaymentStatus.Completed : PaymentStatus.Processing,
+                });
+                break;
+        }
+        await db.SaveChangesAsync();
+
+        var timed = reason is not ("feature-off" or "early-paid-flag-off");
+        var clock = reason == "next-day" ? new FixedTimeProvider(Clock.GetUtcNow().AddDays(1)) : Clock;
+        Assert.False((await Wizard(db, timed: timed, clock: clock).GetStateAsync(stay.Id, default)).Capabilities.CanMarkNoShow);
+        await Assert.ThrowsAsync<DomainConflictException>(() => Lifecycle(db, timed, clock).MarkNoShowAsync(stay.Id));
+        var stored = await db.Bookings.AsNoTracking().SingleAsync();
+        Assert.Equal(BookingStatus.CheckedIn, stored.Status);
+        Assert.NotNull(stored.ArrivedAt);
+        Assert.Null(stored.NoShowAt);
+        Assert.False(await db.OutboxEvents.AnyAsync(e => e.EventType == DomainEventType.BookingNoShowMarked));
+    }
+
+    private static async Task<(Booking Stay, StayLifecycleService Service, OutboxEvent Row)> AutomaticArrivalAsync(AppDbContext db)
+    {
+        var stay = await SeedStayAsync(db, OrgA);
+        var lifecycle = Lifecycle(db, timed: true);
+        Assert.NotNull(await lifecycle.RegisterArrivalAutomaticallyAsync(stay.Id));
+        var row = await db.OutboxEvents.SingleAsync(e => e.EventType == DomainEventType.CheckInCompleted);
+        row.DispatchedAt = Clock.GetUtcNow().UtcDateTime;
+        await db.SaveChangesAsync();
+        return (stay, lifecycle, row);
+    }
+
     private static IReadOnlyList<CheckInIssue> Issues(StayGuest guest, IReadOnlyCollection<string> requiredFields) =>
         CheckInReadinessRules.Evaluate(new CheckInReadinessInput(
             [guest], null, DateOnly.FromDateTime(CheckIn), DeclaredGuests: 1, OctorateReceivesGuests: false, requiredFields));
@@ -345,14 +490,23 @@ public class CheckInWizardServiceTests
         ReservedAt = CheckIn,
     };
 
-    private static StayLifecycleService Lifecycle(AppDbContext db) =>
-        new(
+    private static StayLifecycleService Lifecycle(AppDbContext db, bool timed = false, TimeProvider? clock = null)
+    {
+        var settings = new Mock<IBookingFlowSettingsService>();
+        settings.Setup(s => s.GetAsync(OrgA, It.IsAny<CancellationToken>())).ReturnsAsync(BookingFlowRules.Defaults(2, 7));
+        var flags = new Mock<IFeatureFlags>();
+        flags.Setup(f => f.IsEnabled(FeatureFlags.BookingFlowAgreedTimes)).Returns(timed);
+        return new(
             db,
             Mock.Of<IAlloggiatiWebService>(),
             Mock.Of<IAlloggiatiReportScheduler>(),
             Mock.Of<IServiceRequestService>(),
             NullLogger<StayLifecycleService>.Instance,
-            Clock);
+            clock ?? Clock,
+            domainEvents: new DomainEventRecorder(db, new FixedTenant(OrgA), clock ?? Clock),
+            flowSettings: settings.Object,
+            features: flags.Object);
+    }
 
     private static Comune Como() => new()
     {
@@ -370,7 +524,8 @@ public class CheckInWizardServiceTests
     /// The wizard over <paramref name="db"/>: the services it composes answer for the registered <paramref name="guests"/> (none by default), never sent;
     /// <paramref name="octorate"/> is the channel manager's sync, whose send answers «not applicable».
     /// </summary>
-    private static CheckInWizardService Wizard(AppDbContext db, IReadOnlyList<StayGuest>? guests = null, Mock<ICheckInOctorateSyncService>? octorate = null)
+    private static CheckInWizardService Wizard(AppDbContext db, IReadOnlyList<StayGuest>? guests = null,
+        Mock<ICheckInOctorateSyncService>? octorate = null, bool timed = false, TimeProvider? clock = null)
     {
         var stayGuests = new Mock<IStayGuestService>();
         stayGuests
@@ -402,6 +557,7 @@ public class CheckInWizardServiceTests
             .ReturnsAsync((Guid id) => new AlloggiatiStatusInfo(
                 id, AlloggiatiWebStatus.DaInviare, null, null, null, CheckIn.AddDays(1), false, 24, false, false));
         var flags = new Mock<IFeatureFlags>();
+        flags.Setup(f => f.IsEnabled(FeatureFlags.BookingFlowAgreedTimes)).Returns(timed);
 
         return new CheckInWizardService(
             db,
@@ -415,7 +571,7 @@ public class CheckInWizardServiceTests
             flags.Object,
             Microsoft.Extensions.Options.Options.Create(new OctorateOptions()),
             NullLogger<CheckInWizardService>.Instance,
-            Clock);
+            clock ?? Clock);
     }
 
     private sealed class FixedTenant(Guid orgId) : ITenantContext

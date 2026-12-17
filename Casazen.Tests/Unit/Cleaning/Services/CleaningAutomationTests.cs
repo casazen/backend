@@ -220,6 +220,36 @@ public class CleaningAutomationTests
     }
 
     [Fact]
+    public async Task DescribeAsync_CleaningForStay_OnlyAttributesLinkedRequestToRoutine()
+    {
+        using var rig = await Rig.CreateAsync();
+        var booking = await rig.Scenario.Db.Bookings.SingleAsync(b => b.Id == rig.BookingId);
+        rig.Scenario.Db.Guests.Add(new Guest
+        {
+            Id = booking.GuestId,
+            OrgId = rig.OrgId,
+            FirstName = "Ada",
+            LastName = "Rossi",
+            Email = "ada@example.test"
+        });
+        await rig.Scenario.Db.SaveChangesAsync();
+        await rig.SupplierSetupAsync(price: 7500);
+        await rig.Automation.CreateForStayAsync(rig.OrgId, rig.BookingId);
+        var request = Assert.Single(await rig.RequestsAsync());
+        var reader = new HostServiceRequestReader(rig.Scenario.Db,
+            Microsoft.Extensions.Options.Options.Create(new Casazen.Core.Options.ServiceRequestOptions()));
+        var result = await reader.DescribeAsync(rig.OrgId, [request]);
+        Assert.True(result[request.Id].CreatedByCleaningRoutine);
+        Assert.Empty(await reader.DescribeAsync(Guid.NewGuid(), [request]));
+
+        var link = await rig.Scenario.Db.StayCleanings.SingleAsync(c => c.BookingId == rig.BookingId);
+        link.ServiceRequestId = null;
+        await rig.Scenario.Db.SaveChangesAsync();
+        result = await reader.DescribeAsync(rig.OrgId, [request]);
+        Assert.False(result[request.Id].CreatedByCleaningRoutine);
+    }
+
+    [Fact]
     public async Task CleaningAutomation_OncePerStay_Test()
     {
         using var rig = await Rig.CreateAsync();

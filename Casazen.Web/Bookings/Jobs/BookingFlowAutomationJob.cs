@@ -1,4 +1,6 @@
 using Casazen.Core.Entities;
+using Casazen.Core.Features;
+using Casazen.Infrastructure.Bookings.Services;
 using Casazen.Core.Services;
 using Casazen.Core.Utilities;
 using Casazen.Infrastructure.Data;
@@ -7,53 +9,61 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Casazen.Web.BackgroundJobs;
 
-/// <summary>
-/// Hourly job of the booking flow (casazen/backend#978): registers the arrivals and the departures the host no longer has to register by hand, for the orgs whose
-/// settings say so (<see cref="IBookingFlowSettingsService"/>, every step automatic by default).
-/// </summary>
-/// <remarks>
-/// <list type="bullet">
-/// <item><b>Arrival</b>: a confirmed stay whose arrival day (Europe/Rome) is over and that the host did not mark a no-show. The host has the whole arrival day to
-/// register it or to mark the no-show; the arrival is never assumed before the day ends.</item>
-/// <item><b>Departure</b>: a checked-in stay (or a confirmed one when the arrival is automatic too: both are registered together) once the check-out time of its
-/// property has passed on the departure day (the property's own clock; 10:00 when the property says none).</item>
-/// <item>The lookback also covers brief outages. A checked-in stay with an unfinished guided check-out can still be recovered beyond that window.</item>
-/// <item>Every step goes through <see cref="IStayLifecycleService"/>, the one path of the host's actions (the lock of the booking, the rules, the events, the Alloggiati
-/// scheduling), recorded as CasaZen's and told to the hosts live. Nothing is sent to the police: the Alloggiati Web communication stays the host's.</item>
-/// <item>One stay's failure never stops the others.</item>
-/// </list>
-/// </remarks>
 public sealed class BookingFlowAutomationJob(
     AppDbContext db,
     IBookingFlowSettingsService flowSettings,
     IStayLifecycleService stayLifecycle,
     ILogger<BookingFlowAutomationJob> logger,
-    TimeProvider? timeProvider = null)
+    TimeProvider? timeProvider = null,
+    IFeatureFlags? features = null)
 {
     public const string RecurringJobId = "booking-flow-automation";
 
     private readonly TimeProvider _clock = timeProvider ?? TimeProvider.System;
 
     [DisableConcurrentExecution(JobLockTimeouts.DefaultSeconds)]
-    public async Task ExecuteAsync()
+    public Task ExecuteAsync() => RunAsync(agreementsOnly: false);
+
+    [DisableConcurrentExecution(JobLockTimeouts.DefaultSeconds)]
+    public Task ExecuteAgreementsAsync() => RunAsync(agreementsOnly: true);
+
+    private async Task RunAsync(bool agreementsOnly)
     {
         var now = _clock.GetUtcNow().UtcDateTime;
         var today = _clock.TodayInRome();
-        var oldest = today.AddDays(-BookingFlowRules.AutomationLookbackDays);
+        var timed = features?.IsEnabled(FeatureFlags.BookingFlowAgreedTimes) == true;
+        var orders = db.GuestHostExtraOrders.IgnoreQueryFilters([AppDbContext.TenantQueryFilter]);
+        var agreed = orders.Where(o => o.AgreedTime != null && o.AgreedCalendar != null);
+        // Candidate dates span both sides of the international date line. Only local instants decide the transition.
+        var latest = today.AddDays(1);
+        var arrivalLimit = latest.AddDays(1);
+        var oldest = today.AddDays(-1 - BookingFlowRules.AutomationLookbackDays);
 
         var stays = await db.Bookings
             .IgnoreQueryFilters([AppDbContext.TenantQueryFilter])
             .AsNoTracking()
-            .Where(b => b.NoShowAt == null)
+            .Where(b => b.NoShowAt == null && (!agreementsOnly || agreed.Any(o => o.OrgId == b.OrgId && o.BookingId == b.Id)))
             .Where(b =>
                 (b.Status == BookingStatus.Confirmed &&
-                    ((b.CheckInDate >= oldest && b.CheckInDate < today) || (b.CheckOutDate >= oldest && b.CheckOutDate <= today))) ||
-                (b.Status == BookingStatus.CheckedIn && b.CheckOutDate <= today &&
+                    ((b.CheckInDate >= oldest && b.CheckInDate < arrivalLimit) || (b.CheckOutDate >= oldest && b.CheckOutDate <= latest))) ||
+                (b.Status == BookingStatus.CheckedIn && b.CheckOutDate <= latest &&
                     (b.CheckOutDate >= oldest || b.CheckoutWizardStartedAt != null)))
-            .Select(b => new Stay(b.Id, b.OrgId, b.Status, b.CheckInDate, b.CheckOutDate, b.Property.CheckOutBy, b.Property.Timezone))
+            .Select(b => new Stay(b.Id, b.OrgId, b.Status, b.CheckInDate, b.CheckOutDate, b.Property.CheckOutBy,
+                b.Property.Timezone, b.Property.CheckInFrom, b.CheckoutWizardStartedAt != null))
             .ToListAsync();
         if (stays.Count == 0)
             return;
+
+        var agreements = await AgreedStayTimes.ForBookingsAsync(orders, stays.Select(s => s.Id), CancellationToken.None);
+        if (!timed)
+        {
+            var first = today.AddDays(-BookingFlowRules.AutomationLookbackDays);
+            stays.RemoveAll(s => !agreements.Contains((s.OrgId, s.Id)) && (agreementsOnly ||
+                !(s.Status == BookingStatus.Confirmed && s.CheckInDate >= first && s.CheckInDate < today ||
+                  s.CheckOutDate <= today && (s.CheckOutDate >= first || s.WizardStarted))));
+            if (stays.Count == 0)
+                return;
+        }
 
         var flows = await flowSettings.GetManyAsync(stays.Select(s => s.OrgId).ToList());
         int arrivals = 0, departures = 0;
@@ -62,7 +72,23 @@ public sealed class BookingFlowAutomationJob(
             var flow = flows[stay.OrgId];
             try
             {
-                switch (StepOf(stay, flow, today, now))
+                var times = AgreedStayTimes.Resolve(
+                    stay.CheckInFrom, stay.CheckOutBy, agreements[(stay.OrgId, stay.Id)]);
+                var step = StepOf(stay, flow, today, now, times);
+                if (!timed)
+                {
+                    // Turning off new agreements must neither invalidate a paid time nor change unrelated transitions.
+                    var legacy = agreementsOnly ? null : StepOf(stay, flow, today, now);
+                    if (times.LateCheckOut && legacy == BookingFlowAutomaticStep.Departure)
+                        legacy = null;
+                    step = step switch
+                    {
+                        BookingFlowAutomaticStep.Arrival when times.EarlyCheckIn => step,
+                        BookingFlowAutomaticStep.Departure when times.LateCheckOut => step,
+                        _ => legacy,
+                    };
+                }
+                switch (step)
                 {
                     case BookingFlowAutomaticStep.Departure:
                         if (await stayLifecycle.CheckOutAutomaticallyAsync(stay.Id, registerArrival: stay.Status == BookingStatus.Confirmed) is not null)
@@ -84,13 +110,29 @@ public sealed class BookingFlowAutomationJob(
             logger.LogInformation("Booking flow: {Arrivals} arrivals and {Departures} departures registered automatically", arrivals, departures);
     }
 
-    public static BookingFlowAutomaticStep? StepOf(Stay stay, BookingFlowSettingsView flow, DateTime todayInRome, DateTime nowUtc)
+    public static BookingFlowAutomaticStep? StepOf(Stay stay, BookingFlowSettingsView flow, DateTime todayInRome, DateTime nowUtc,
+        AgreedStayTimes? times = null)
     {
-        var departureDue = stay.CheckOutDate.Date <= todayInRome.Date && CheckOutInstantUtc(stay) <= nowUtc;
+        if (stay.Status is not (BookingStatus.Confirmed or BookingStatus.CheckedIn))
+            return null;
+
+        if (times is not null)
+        {
+            var localDate = TimeZoneInfo.ConvertTimeFromUtc(nowUtc, RomeCalendar.ZoneOf(stay.Timezone)).Date;
+            var oldest = localDate.AddDays(-BookingFlowRules.AutomationLookbackDays);
+            if (stay.CheckOutDate.Date < oldest && !(stay.Status == BookingStatus.CheckedIn && stay.WizardStarted))
+                return null;
+        }
+
+        var departureDue = times is null
+            ? stay.CheckOutDate.Date <= todayInRome.Date && CheckOutInstantUtc(stay) <= nowUtc
+            : times.DepartureUtc(stay.CheckOutDate, stay.Timezone) <= nowUtc;
         if (flow.RegistersDeparture && departureDue && (stay.Status == BookingStatus.CheckedIn || flow.RegistersArrival))
             return BookingFlowAutomaticStep.Departure;
 
-        if (flow.RegistersArrival && stay.Status == BookingStatus.Confirmed && stay.CheckInDate.Date < todayInRome.Date)
+        if (flow.RegistersArrival && stay.Status == BookingStatus.Confirmed && (times is null
+            ? stay.CheckInDate.Date < todayInRome.Date
+            : times.ArrivalUtc(stay.CheckInDate, stay.Timezone) <= nowUtc))
             return BookingFlowAutomaticStep.Arrival;
 
         return null;
@@ -109,5 +151,7 @@ public sealed class BookingFlowAutomationJob(
         DateTime CheckInDate,
         DateTime CheckOutDate,
         TimeOnly? CheckOutBy,
-        string? Timezone);
+        string? Timezone,
+        TimeOnly? CheckInFrom = null,
+        bool WizardStarted = false);
 }

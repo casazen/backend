@@ -2,6 +2,7 @@ using Casazen.Core.Authorization;
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Features;
+using Casazen.Core.GuestPortal;
 using Casazen.Core.Services;
 using Casazen.Core.Utilities;
 using Casazen.Infrastructure.Email;
@@ -21,12 +22,19 @@ namespace Casazen.Tests.Integration;
 public sealed class ArrivalIdentityTodoPostgresTests
 {
     [PostgresFact]
-    public async Task ArrivalTimeReached_DeliversCodeAndKeepsTheTaskUntilCheckInAndIdentityAreComplete()
+    public Task ArrivalTimeReached_DeliversCodeAndKeepsTheTaskUntilCheckInAndIdentityAreComplete() =>
+        VerifyArrivalAsync(early: false);
+
+    [PostgresFact]
+    public Task PaidEarlyArrival_UsesAgreedTimeForAccessDeliveryAndFollowUpWhenNewAgreementsDisabled() =>
+        VerifyArrivalAsync(early: true);
+
+    private static async Task VerifyArrivalAsync(bool early)
     {
         await using var database = await PostgresTestDatabase.CreateMigratedAsync();
         await using var db = database.CreateContext();
         var world = await HostScopeScenario.SeedAsync(db);
-        var dueAt = new DateTime(2026, 12, 12, 14, 0, 0, DateTimeKind.Utc);
+        var dueAt = new DateTime(2026, 12, 12, 14, 0, 0, DateTimeKind.Utc).AddMinutes(early ? -90 : 0);
         var clock = new FakeTimeProvider(dueAt.AddMinutes(-1));
         var flags = new TestFeatureFlags(FeatureFlags.CheckInFollowUp, FeatureFlags.CheckInIdentityVerification, FeatureFlags.ScheduledArrivalAccess);
         var property = await db.Properties.SingleAsync(p => p.Id == world.Granted.Id);
@@ -90,6 +98,24 @@ public sealed class ArrivalIdentityTodoPostgresTests
         var pending = SeedArrival(property.Id);
         var operatorReview = SeedArrival(property.Id, operatorReview: true);
         var hidden = SeedArrival(world.Hidden.Id);
+        if (early)
+        {
+            foreach (var status in new[] { GuestHostExtraStatus.Paid, GuestHostExtraStatus.Requested,
+                GuestHostExtraStatus.CapturePending, GuestHostExtraStatus.Cancelled, GuestHostExtraStatus.Declined })
+            {
+                db.GuestHostExtraOrders.Add(new GuestHostExtraOrder
+                {
+                    OrgId = world.OrgId,
+                    BookingId = pending.Id,
+                    ExtraId = Guid.NewGuid(),
+                    Name = "Early",
+                    CreatedAt = dueAt.AddDays(-1),
+                    Status = status,
+                    AgreedCalendar = GuestHostExtraCalendar.EarlyCheckIn,
+                    AgreedTime = status == GuestHostExtraStatus.Paid ? new TimeOnly(13, 30) : new TimeOnly(10, 0)
+                });
+            }
+        }
         await db.SaveChangesAsync();
 
         var guests = new StayGuestService(db, new AlloggiatiCodeTableService(db, NullLogger<AlloggiatiCodeTableService>.Instance));
@@ -124,6 +150,17 @@ public sealed class ArrivalIdentityTodoPostgresTests
         Assert.Empty(await db.InternalActivities.ToListAsync(ct));
 
         clock.SetUtcNow(dueAt);
+        var disabled = new AccessCodeService(db, NullLogger<AccessCodeService>.Instance, flags: new TestFeatureFlags(), clock: clock);
+        Assert.Null(await disabled.GetArrivalCodeAsync(world.OrgId, pending.Id, ct));
+        if (early)
+        {
+            Assert.Null(await codes.GetArrivalCodeAsync(world.OrgId, operatorReview.Id, ct));
+            pending.NoShowAt = dueAt;
+            await db.SaveChangesAsync(ct);
+            Assert.Null(await codes.GetArrivalCodeAsync(world.OrgId, pending.Id, ct));
+            pending.NoShowAt = null;
+            await db.SaveChangesAsync(ct);
+        }
         await delivery.RunAsync(ct);
         await delivery.RunAsync(ct);
         Assert.Equal("8426", await codes.GetArrivalCodeAsync(world.OrgId, pending.Id, ct));

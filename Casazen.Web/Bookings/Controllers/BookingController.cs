@@ -1,6 +1,8 @@
 using System.Security.Claims;
 using Casazen.Core.Authorization;
 using Casazen.Core.Bookings;
+using Casazen.Infrastructure.Bookings.Services;
+using Casazen.Infrastructure.Data;
 using Casazen.Core.Entities;
 using Casazen.Core.Services;
 using Casazen.Core.TouristTax;
@@ -30,7 +32,8 @@ public class BookingsController(
     ILogger<BookingsController> logger,
     IOptions<BookingsOptions> bookingsOptions,
     IBookingOctorateSyncReader octorateSync,
-    OtaChannelActionPolicy channelPolicy) : ControllerBase
+    OtaChannelActionPolicy channelPolicy,
+    AppDbContext? db = null) : ControllerBase
 {
     public const string InvalidStatusCode = "booking_list_invalid_status";
 
@@ -398,6 +401,16 @@ public class BookingsController(
             return NotFound();
 
         var response = BookingMapper.Fill(new BookingDetailDto(), booking, DateTime.UtcNow, channelPolicy);
+
+        if (db is not null)
+        {
+            var times = await AgreedStayTimes.ForBookingAsync(db, booking.OrgId, booking.Id,
+                booking.Property.CheckInFrom, booking.Property.CheckOutBy, HttpContext.RequestAborted);
+            if (times.EarlyCheckIn)
+                response.AgreedCheckInTime = times.Arrival.ToString("HH':'mm", System.Globalization.CultureInfo.InvariantCulture);
+            if (times.LateCheckOut)
+                response.AgreedCheckOutTime = times.Departure.ToString("HH':'mm", System.Globalization.CultureInfo.InvariantCulture);
+        }
 
         // The mirror of the booking on Octorate, read once (the booking and the org together). Its row is the state the screen shows, and its very
         // existence tells whose money the booking has: only the push of CasaZen makes the row, never the import.

@@ -250,8 +250,8 @@ public class AlloggiatiWebService(
 
     public async Task<AlloggiatiReportReservation?> ReserveReportAsync(Guid bookingId)
     {
-        var booking = await context.Bookings.Include(b => b.Property).FirstOrDefaultAsync(b => b.Id == bookingId);
-        if (booking is null || !TouristTaxComune.IsItalianCountry(booking.Property.Country) || !AlloggiatiStatusRules.ActiveBookingStatuses.Contains(booking.Status))
+        var booking = await context.Bookings.AsNoTracking().Include(b => b.Property).FirstOrDefaultAsync(b => b.Id == bookingId);
+        if (booking is null || !TouristTaxComune.IsItalianCountry(booking.Property.Country) || !AlloggiatiStatusRules.IsDue(booking))
         {
             logger.LogInformation("Alloggiati report not scheduled: booking {BookingId} missing or not active", bookingId);
             return null;
@@ -363,7 +363,11 @@ public class AlloggiatiWebService(
         }
 
         await using var tx = await PostgresAdvisoryLocks.BeginLockedTransactionAsync(context, CancellationToken.None,
-            (PostgresAdvisoryLocks.Scope.InstitutionalSenderCutover, booking.PropertyId.ToString("N")));
+            (PostgresAdvisoryLocks.Scope.InstitutionalSenderCutover, booking.PropertyId.ToString("N")),
+            (PostgresAdvisoryLocks.Scope.BookingCancellation, bookingId.ToString("N")));
+        await context.Entry(booking).ReloadAsync();
+        if (booking.NoShowAt != null)
+            throw new DomainConflictException(BookingErrorCodes.NotConfirmed, "BookingArrivalNotConfirmed");
         if (directRoute != null && await directRoute.EffectiveFromAsync(booking.OrgId, booking.PropertyId, CancellationToken.None) is { } cutoff &&
             DateOnly.FromDateTime(booking.CheckInDate) >= cutoff)
             throw new DomainConflictException("alloggiati_direct_sender", "AlloggiatiDirectSender");
