@@ -34,7 +34,7 @@ public class OtaStayPostgresTests : IClassFixture<OtaStayPostgresTests.Factory>
     private const string HostRole = "PropertyOwner";
 
     private static readonly DateTime Today = PublicAvailabilityPostgresTests.NextYear(10, 2);
-    private static readonly DateTimeOffset Now = new(Today.AddHours(8), TimeSpan.Zero);
+    private static readonly DateTimeOffset Now = new(Today.AddHours(15), TimeSpan.Zero);
 
     private readonly Factory _factory;
 

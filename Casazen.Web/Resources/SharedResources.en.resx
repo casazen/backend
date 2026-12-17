@@ -1741,6 +1741,12 @@
   <data name="BookingAlreadyCheckedIn" xml:space="preserve">
     <value>The arrival of this booking is already registered: reload the page.</value>
   </data>
+  <data name="BookingArrivalBeforeTime" xml:space="preserve">
+    <value>You can register arrival from {0} (property local time).</value>
+  </data>
+  <data name="BookingAccessCodePending" xml:space="preserve">
+    <value>Release the current access code to the guest before registering arrival.</value>
+  </data>
   <data name="BookingArrivalTooEarly" xml:space="preserve">
     <value>The arrival can be registered from the check-in day ({0}).</value>
   </data>

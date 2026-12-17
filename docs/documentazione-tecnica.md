@@ -1,6 +1,6 @@
 # CasaZen · Architettura e contratti tecnici
 
-**Versione 2.13 · Riferimento di ingegneria**
+**Versione 2.14 · Riferimento di ingegneria**
 
 Verificato il 2026-12-15 su backend `develop@59e370838`, frontend `develop@81ace249` e sulle modifiche agli abbonamenti in corso di integrazione. La disponibilità dei servizi dipende dalla configurazione dell’ambiente.
 
@@ -108,7 +108,9 @@ Le richieste visibili al gestore richiedono lettura dell’immobile. La richiest
 
 ### Arrivo e partenza automatici
 
-Con `Features__BookingFlowAgreedTimes=true` il job Hangfire `booking-flow-automation` verifica ogni minuto gli orari secondo il fuso IANA dell’immobile. Usa `CheckInFrom` e `CheckOutBy`, rispettivamente le 15:00 e le 10:00 quando mancano. Per gli extra con orario concordato in stato `Paid` o `Fulfilled` valgono l’ingresso anticipato più vicino all’inizio della giornata e l’uscita posticipata più tarda. `GET /api/bookings/{id}` espone `agreedCheckInTime` e `agreedCheckOutTime` in formato `HH:mm` solo in presenza di queste variazioni. La preferenza `ExpectedArrivalTime` dell’ospite rimane indicativa.
+Con `Features__BookingFlowAgreedTimes=true` il job Hangfire `booking-flow-automation` verifica ogni minuto gli orari secondo il fuso IANA dell’immobile. Usa `CheckInFrom` e `CheckOutBy`, rispettivamente le 15:00 e le 10:00 quando mancano. Per gli extra con orario concordato in stato `Paid` o `Fulfilled` valgono l’ingresso anticipato più vicino all’inizio della giornata e l’uscita posticipata più tarda. `GET /api/bookings/{id}` espone `agreedCheckInTime` e `agreedCheckOutTime` in formato `HH:mm` solo in presenza di queste variazioni. Per registrare l’arrivo vale il più tardo tra l’orario di ingresso della struttura (incluso un eventuale anticipo confermato) e l’ora precisa indicata dall’ospite in `ExpectedArrivalTime`. Il valore `late` non specifica un’ora. L’invio del codice conserva il proprio orario.
+
+Il controllo si applica anche al gestore e alla registrazione contestuale al check-out. Prima dell’ora consentita l’API restituisce 422 con `booking_arrival_too_early`. Se l’immobile ha un codice configurato, il gestore deve confermare l’ingresso dopo il rilascio del codice corrente per quella prenotazione. La sola autorizzazione dell’operatore non basta. In assenza di rilascio l’API restituisce 409 con `booking_access_code_pending`. La messa in coda di un’email può produrre un evento di rilascio senza attestare la ricezione. Per questo il job non registra automaticamente l’arrivo di questi ospiti, neppure al momento della partenza.
 
 Il job rispetta le modalità manuali dell’organizzazione ed esclude i mancati arrivi. Il servizio del soggiorno ricontrolla date, stato e accordi dopo aver acquisito il blocco della prenotazione. Registra l’arrivo per una prenotazione confermata e la partenza per un soggiorno iniziato. Può recuperare entrambe le operazioni insieme quando sono entrambe automatiche e scadute. Restano invariati i flussi di pagamento e gli adempimenti. Con il flag spento il flusso ordinario mantiene il controllo orario al minuto 20. Per gli altri minuti il job `booking-flow-existing-agreements` verifica gli accordi già confermati. Gli arrivi senza anticipo restano a fine giornata e le partenze senza posticipo seguono l’orario ordinario.
 
