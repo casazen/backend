@@ -27,6 +27,7 @@ namespace Casazen.Web.Controllers;
 [ApiController]
 [Route("api/supplier/services")]
 [Authorize(Policy = CasazenPolicies.Supplier)]
+[SupplierDelegable]
 public class SupplierServicesController(
     ISupplierServiceCatalogService catalog,
     ISupplierOrgContextResolver supplierOrgContextResolver,

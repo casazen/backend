@@ -85,6 +85,7 @@ public static class DemoShowcaseCatalog
         public const string OwnerOnboarding = "owner-onboarding";
         public const string StaffCollaborator = "staff-collaborator";
         public const string TrustedSupplier = "trusted-supplier";
+        public const string SupplierDelegatedAccess = "supplier-delegated-access";
         public const string PublicSupplierService = "public-supplier-service";
         public const string SupplierCoverageAreas = "supplier-coverage-areas";
         public const string BookingOtaIcal = "booking-ota-ical";
@@ -496,6 +497,7 @@ public static class DemoShowcaseCatalog
         Scenario.OwnerOnboarding,
         Scenario.StaffCollaborator,
         Scenario.TrustedSupplier,
+        Scenario.SupplierDelegatedAccess,
         Scenario.PublicSupplierService,
         Scenario.SupplierCoverageAreas,
         Scenario.BookingOtaIcal,
@@ -1984,6 +1986,8 @@ public static class DemoShowcaseCatalog
     [
         new("pulizie-express", "Pulizie Express DEMO", "Servizio pulizie di fiducia (DEMO)", "info@pulizieexpress.example.com",
             "+39 342 9988776", true, Scenario.TrustedSupplier, AutoAcceptRegulars: true),
+        new("giardini-delega", "TEST Giardini Lario", "Portale gestito dall’agenzia per conto del fornitore (DEMO)", "giardini.delega@example.com",
+            "+39 342 7778899", true, Scenario.SupplierDelegatedAccess, DelegatedAccess: true),
         new("biancheria-lugano", "TEST Lavanderia Lugano", "Noleggio set lenzuola e asciugamani", "biancheria@example.com",
             "+41 00 000 0000", true, Scenario.PublicSupplierService),
         new("pulizie-toscana", "TEST Pulizie Toscana", "Pulizie in tutta la Toscana (DEMO)", "toscana@example.com",
@@ -3218,7 +3222,8 @@ public sealed record DemoSupplierTemplate(
     string Scenario,
     IReadOnlyList<string>? CoverageRegions = null,
     SupplierRadiusArea? CoverageRadius = null,
-    bool AutoAcceptRegulars = false);
+    bool AutoAcceptRegulars = false,
+    bool DelegatedAccess = false);
 
 public sealed record DemoCheckInTemplate(
     string Key,

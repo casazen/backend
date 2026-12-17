@@ -9587,6 +9587,12 @@ Una volta attiva, la funzione lavora sui dati che il channel manager ha già.</v
   <data name="PlatformDispatchConflict" xml:space="preserve">
     <value>Operazione non disponibile. Aggiorna la fattura e verifica lo stato del canale Openapi.</value>
   </data>
+  <data name="SupplierDelegationUnavailable" xml:space="preserve">
+    <value>L’accesso al portale del fornitore per suo conto non è disponibile.</value>
+  </data>
+  <data name="SupplierDelegationNotAgencyRequest" xml:space="preserve">
+    <value>Puoi accettare per conto del fornitore solo le richieste della tua agenzia.</value>
+  </data>
   <data name="VerificationBookingNotFound" xml:space="preserve"><value>Prenotazione non trovata o fuori dal tuo perimetro.</value></data>
   <data name="VerificationStayNotActive" xml:space="preserve"><value>La verifica si decide solo per un soggiorno confermato o in corso.</value></data>
   <data name="VerificationMethodInvalid" xml:space="preserve"><value>Indica come hai verificato l’identità.</value></data>

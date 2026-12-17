@@ -22,6 +22,8 @@ public class SupplierInviteRecord
 
     public bool? HostOriginAtInvitation { get; set; }
 
+    public bool DelegatedAccessRequested { get; set; }
+
     public Guid? IdentifiedSupplierOrgId { get; set; }
 
     [ConcurrencyCheck]

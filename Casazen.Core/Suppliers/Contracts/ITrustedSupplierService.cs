@@ -1,11 +1,13 @@
 namespace Casazen.Core.Services;
 
-public sealed record InviteSupplierRequest(string Email, List<Guid> PropertyIds, string? VatNumber = null, string? FiscalCode = null, string? Phone = null);
+public sealed record InviteSupplierRequest(string Email, List<Guid> PropertyIds, string? VatNumber = null, string? FiscalCode = null, string? Phone = null,
+    bool DelegatedAccess = false);
 
 public sealed record InviteSupplierResult(Guid InviteId, DateTime ExpiresAt);
 
 public sealed record TrustedSupplierSummary(Guid Id, Guid OrgId, Guid SupplierOrgId, List<Guid> AssignedPropertyIds,
-    int Priority, bool VisibleInMarketplace, DateTime CreatedAt, string? SupplierName, bool HostOrigin, bool AutoAcceptEnabled);
+    int Priority, bool VisibleInMarketplace, DateTime CreatedAt, string? SupplierName, bool HostOrigin, bool AutoAcceptEnabled,
+    bool DelegatedAccessEnabled = false);
 
 public interface ITrustedSupplierService
 {
@@ -33,6 +35,12 @@ public interface ITrustedSupplierService
     Task UpdateMarketplaceVisibilityAsync(Guid orgId, Guid trustedSupplierId, bool visible, string actorUserId);
 
     Task UpdateAutoAcceptAsync(Guid orgId, Guid trustedSupplierId, bool enabled, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Turns on or off the work of the org's admins in the supplier's portal, on every active relation of the pair. 404
+    /// <c>trusted_supplier_not_found</c>; 422 <c>supplier_delegation_unavailable</c> while <c>Features:SupplierDelegatedAccess</c> is off.
+    /// </summary>
+    Task UpdateDelegatedAccessAsync(Guid orgId, Guid trustedSupplierId, bool enabled, string actorUserId, CancellationToken cancellationToken);
 
     Task RemoveTrustedSupplierAsync(Guid orgId, Guid trustedSupplierId, string actorUserId);
 }

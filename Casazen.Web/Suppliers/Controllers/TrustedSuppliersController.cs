@@ -1,3 +1,4 @@
+using Casazen.Core.Features;
 using Casazen.Core.Services;
 using Casazen.Web.Authorization;
 using Casazen.Web.Infrastructure;
@@ -38,7 +39,8 @@ public class TrustedSuppliersController(
 
         var result = await trustedSupplierService.InviteSupplierAsync(
             orgId.Value,
-            new InviteSupplierRequest(request.Email, request.PropertyIds ?? [], request.VatNumber, request.FiscalCode, request.Phone),
+            new InviteSupplierRequest(request.Email, request.PropertyIds ?? [], request.VatNumber, request.FiscalCode, request.Phone,
+                request.DelegatedAccess),
             actorUserId);
 
         return Ok(new InviteSupplierResponse(result.InviteId, result.ExpiresAt));
@@ -62,6 +64,7 @@ public class TrustedSuppliersController(
             SupplierName = s.SupplierName,
             HostOrigin = s.HostOrigin,
             AutoAcceptEnabled = s.AutoAcceptEnabled,
+            DelegatedAccessEnabled = s.DelegatedAccessEnabled,
             AssignedPropertyIds = s.AssignedPropertyIds,
             Priority = s.Priority,
             VisibleInMarketplace = s.VisibleInMarketplace,
@@ -103,6 +106,27 @@ public class TrustedSuppliersController(
         return NoContent();
     }
 
+    /// <summary>
+    /// Lets the org's admins work in the portal of this trusted supplier for it (services, agenda and the org's own requests), or stops
+    /// it. Behind <c>Features:SupplierDelegatedAccess</c> (404 while off). 404 <c>trusted_supplier_not_found</c>.
+    /// </summary>
+    [HttpPut("{id:guid}/delegated-access")]
+    [FeatureGate(FeatureFlags.SupplierDelegatedAccess)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> UpdateDelegatedAccess(Guid id, [FromBody] UpdateDelegatedAccessRequest request)
+    {
+        var cancellationToken = HttpContext.RequestAborted;
+        var orgId = await orgContextResolver.GetOrProvisionOrgIdAsync(cancellationToken);
+        if (orgId is null)
+            return Unauthorized();
+
+        await trustedSupplierService.UpdateDelegatedAccessAsync(
+            orgId.Value, id, request.Enabled, User.GetUserId() ?? string.Empty, cancellationToken);
+        return NoContent();
+    }
+
     [HttpDelete("{id}")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
@@ -124,10 +148,12 @@ public class TrustedSuppliersController(
 public sealed record InviteSupplierRequestDto(string Email, List<Guid>? PropertyIds,
     [System.ComponentModel.DataAnnotations.MaxLength(32)] string? VatNumber = null,
     [System.ComponentModel.DataAnnotations.MaxLength(24)] string? FiscalCode = null,
-    [System.ComponentModel.DataAnnotations.MaxLength(50)] string? Phone = null);
+    [System.ComponentModel.DataAnnotations.MaxLength(50)] string? Phone = null,
+    bool DelegatedAccess = false);
 public sealed record InviteSupplierResponse(Guid InviteId, DateTime ExpiresAt);
 public sealed record UpdateVisibilityRequest(bool Visible);
 public sealed record UpdateAutoAcceptRequest([property: System.Text.Json.Serialization.JsonRequired] bool Enabled);
+public sealed record UpdateDelegatedAccessRequest([property: System.Text.Json.Serialization.JsonRequired] bool Enabled);
 
 public sealed class TrustedSupplierDto
 {
@@ -137,6 +163,7 @@ public sealed class TrustedSupplierDto
     public string? SupplierName { get; set; }
     public bool HostOrigin { get; set; }
     public bool AutoAcceptEnabled { get; set; }
+    public bool DelegatedAccessEnabled { get; set; }
     public int Priority { get; set; }
     public bool VisibleInMarketplace { get; set; }
     public DateTime CreatedAt { get; set; }

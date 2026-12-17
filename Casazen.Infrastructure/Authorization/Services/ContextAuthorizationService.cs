@@ -47,7 +47,8 @@ public class ContextAuthorizationService(
         var contexts = RequirePlatformRole(MergeContexts(snapshot));
         if (snapshot.OrgMember is { } member)
         {
-            var marketing = member.Role == Core.Entities.Enums.OrgRole.Owner ||
+            // The administrator holds what the owner holds (as for the agency permissions): it reaches the marketing without a grant.
+            var marketing = member.Role is Core.Entities.Enums.OrgRole.Owner or Core.Entities.Enums.OrgRole.Admin ||
                 member.Role == Core.Entities.Enums.OrgRole.Collaborator && member.MarketingGranted;
             contexts = contexts.Select(c => c.ContextKey != OrgRoleCatalog.ShortRent ? c : c with
             {
