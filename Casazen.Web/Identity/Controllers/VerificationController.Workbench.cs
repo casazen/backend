@@ -11,7 +11,7 @@ using Microsoft.Net.Http.Headers;
 
 namespace Casazen.Web.Controllers;
 
-// The operator's workbench: the case with its pictures, a decision taken outside the online check-in (in person, video call, WhatsApp, e-mail),
+// The operator's workbench: the case with its pictures, a decision taken outside the online check-in (in person, the CasaZen chat, WhatsApp, e-mail),
 // pictures received elsewhere, the access code sent or read out, and the register that proves each of these steps. Everything answers 404 while
 // FeatureFlags.IdentityOperatorWorkbench is off, before anything is read.
 public partial class VerificationController
@@ -31,6 +31,7 @@ public partial class VerificationController
         [WorkbenchErrors.EvidenceTooLarge] = (StatusCodes.Status413PayloadTooLarge, "VerificationEvidenceTooLarge"),
         [WorkbenchErrors.EvidenceType] = (StatusCodes.Status415UnsupportedMediaType, "VerificationEvidenceType"),
         [WorkbenchErrors.WhatsAppUnavailable] = (StatusCodes.Status404NotFound, "VerificationWhatsAppUnavailable"),
+        [WorkbenchErrors.MessageInvalid] = (StatusCodes.Status400BadRequest, "VerificationGuestMessageInvalid"),
     };
 
     private static readonly Dictionary<string, (int Status, string Code, string Resource)> AccessCodeProblems = new(StringComparer.Ordinal)
@@ -225,6 +226,39 @@ public partial class VerificationController
             return WorkbenchProblem(result.Error);
 
         return Ok(IdentityEvidenceItemDto.From(result.Item!));
+    }
+
+    [HttpPost("{bookingId:guid}/message")]
+    [ProducesResponseType(typeof(VerificationGuestMessageDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public async Task<ActionResult<VerificationGuestMessageDto>> MessageGuest(
+        Guid bookingId,
+        [FromBody] VerificationGuestMessageRequest request,
+        [FromServices] IFeatureFlags featureFlags,
+        [FromServices] IdentityOperatorWorkbench workbench,
+        CancellationToken cancellationToken)
+    {
+        if (!IdentityReviewEvidenceStore.IsWorkbenchOn(featureFlags))
+            return NotFound();
+
+        var userId = GetUserId();
+        if (userId == null)
+            return Unauthorized();
+
+        var scope = await ResolveScopeAsync(userId);
+        if (scope == null)
+            return Unauthorized();
+
+        var result = await workbench.MessageGuestAsync(scope, bookingId, request.Text, userId, cancellationToken);
+        if (result.Error is not null)
+            return WorkbenchProblem(result.Error);
+
+        // No channel is an answer, not an error: the guest has no open chat and no WhatsApp conversation inside Meta's 24 hours, and the operator
+        // passes the text on another way.
+        return Ok(new VerificationGuestMessageDto { Channels = result.Channels });
     }
 
     [HttpPost("{bookingId:guid}/access-code/send")]

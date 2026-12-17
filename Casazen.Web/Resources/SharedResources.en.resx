@@ -9601,6 +9601,7 @@ Once active, the function works on the data the channel manager already holds.</
   </data>
   <data name="VerificationBookingNotFound" xml:space="preserve"><value>Booking not found or outside your scope.</value></data>
   <data name="VerificationStayNotActive" xml:space="preserve"><value>A verification can be decided only for a confirmed or ongoing stay.</value></data>
+  <data name="VerificationGuestMessageInvalid" xml:space="preserve"><value>Write a message for the guest, at most 1000 characters.</value></data>
   <data name="VerificationMethodInvalid" xml:space="preserve"><value>Say how you verified the identity.</value></data>
   <data name="VerificationDecisionNoteRequired" xml:space="preserve"><value>Write a note of at least 3 characters (2000 at most).</value></data>
   <data name="VerificationDocumentRequired" xml:space="preserve"><value>To approve, enter first name, last name, type and number of the verified document.</value></data>

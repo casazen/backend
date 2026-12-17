@@ -19,12 +19,13 @@ public static class IdentityRegisterActions
     public const string Rejected = "rejected";
     public const string NewPhotoRequested = "new_photo_requested";
     public const string VideoCallProposed = "video_call_proposed";
+    public const string GuestMessaged = "guest_messaged";
     public const string EvidenceAdded = "evidence_added";
     public const string AccessCodeSent = "access_code_sent";
     public const string AccessCodeShown = "access_code_shown";
 
     public static IReadOnlyList<string> All { get; } =
-        [Approved, AutoApproved, Rejected, NewPhotoRequested, VideoCallProposed, EvidenceAdded, AccessCodeSent, AccessCodeShown];
+        [Approved, AutoApproved, Rejected, NewPhotoRequested, VideoCallProposed, GuestMessaged, EvidenceAdded, AccessCodeSent, AccessCodeShown];
 }
 
 public static class IdentityVerificationMethods
@@ -33,11 +34,14 @@ public static class IdentityVerificationMethods
     public const string OnlineReview = "online_review";
     public const string InPerson = "in_person";
     public const string VideoCall = "video_call";
+    public const string Chat = "chat";
     public const string WhatsApp = "whatsapp";
     public const string Email = "email";
     public const string Other = "other";
 
-    public static IReadOnlyList<string> Manual { get; } = [OnlineReview, InPerson, VideoCall, WhatsApp, Email, Other];
+    // A video call is no longer offered for a new decision: the operator reaches the guest in the CasaZen chat or on WhatsApp. Earlier entries
+    // keep video_call in the register.
+    public static IReadOnlyList<string> Manual { get; } = [OnlineReview, InPerson, Chat, WhatsApp, Email, Other];
 }
 
 public sealed record IdentityRegisterDocument(

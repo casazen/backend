@@ -31,6 +31,10 @@ public class AdminDemoController(IDemoEnvironmentService demo) : ControllerBase
     public async Task<ActionResult<DemoComplianceResult>> ApplyCompliance(Guid orgId, CancellationToken cancellationToken) =>
         Ok(await demo.ApplyTestComplianceAsync(orgId, cancellationToken));
 
+    [HttpPost("orgs/{orgId:guid}/verification")]
+    public async Task<ActionResult<DemoVerificationResult>> AddVerificationToReview(Guid orgId, CancellationToken cancellationToken) =>
+        Ok(await demo.AddVerificationToReviewAsync(orgId, cancellationToken));
+
     [HttpPost("orgs/{orgId:guid}/reset")]
     public async Task<ActionResult<DemoResetResult>> Reset(
         Guid orgId, [FromBody] ResetDemoRequest request, CancellationToken cancellationToken) =>
