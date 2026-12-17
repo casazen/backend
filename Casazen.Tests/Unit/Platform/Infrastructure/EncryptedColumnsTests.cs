@@ -142,6 +142,7 @@ public class EncryptedColumnsTests
                 "ServiceCustomer.FullName:Casazen.ServiceCustomer",
                 "ServiceCustomer.Phone:Casazen.ServiceCustomer",
                 "ServicePaymentDispute.AdminNote:Casazen.ServicePaymentDispute",
+                "ServicePaymentDispute.AiReasons:Casazen.ServicePaymentDispute",
                 "ServicePaymentDispute.CustomerText:Casazen.ServicePaymentDispute",
                 "ServicePaymentDispute.SupplierReply:Casazen.ServicePaymentDispute",
                 "ServiceRequest.CustomerBillingJson:Casazen.ServiceRequest.Location",

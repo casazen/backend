@@ -14,6 +14,10 @@ public static class ServiceDisputeLimits
     public const string NoteField = "note";
 
     public const string RefundField = "refundCents";
+
+    public const string AskField = "ask";
+
+    public const string OfferField = "offer";
 }
 
 public enum DisputeReportVerdict

@@ -207,7 +207,8 @@ internal sealed class ServiceRequestScenario : IDisposable
         string? notes = HostNotes,
         Guid? serviceListingId = null,
         string category = ServiceCategories.Cleaning,
-        int? durationMinutes = null)
+        int? durationMinutes = null,
+        IReadOnlyList<string>? checklistExtras = null)
     {
         var listingId = serviceListingId ?? (withService ? ListingId : null);
         return Service.CreateAsync(new CreateServiceRequestCommand(
@@ -223,7 +224,8 @@ internal sealed class ServiceRequestScenario : IDisposable
             rentalContext,
             listingId,
             start ?? (listingId is null ? null : FridayAt10),
-            durationMinutes ?? (listingId is null ? ServiceMinutes : null)));
+            durationMinutes ?? (listingId is null ? ServiceMinutes : null),
+            ChecklistExtras: checklistExtras));
     }
 
     /// <summary>A request the supplier took (without a time of its own unless the request has one).</summary>

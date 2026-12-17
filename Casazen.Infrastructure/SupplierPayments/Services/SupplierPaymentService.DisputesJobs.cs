@@ -25,8 +25,16 @@ public sealed partial class SupplierPaymentService
 {
     public async Task<ServiceDisputesRun> RunDisputesAsync(CancellationToken cancellationToken = default)
     {
-        int reached = 0, overdue = 0, refundAlerts = 0, noShows = 0, errors = 0, closed = 0;
+        int reached = 0, overdue = 0, refundAlerts = 0, noShows = 0, errors = 0, closed = 0, aiAssessed = 0, aiApplied = 0;
         var now = Now();
+
+        // A due AI decision applies before the end-of-day default, so a dispute the AI decided is not closed for the customer instead.
+        if (AiTriageOn)
+        {
+            var (applied, failed) = await ApplyDueAiDecisionsAsync(now, cancellationToken);
+            aiApplied += applied;
+            errors += failed;
+        }
 
         var closeBefore = now - options.Value.DisputeClose;
         var expired = await db.ServicePaymentDisputes
@@ -74,6 +82,13 @@ public sealed partial class SupplierPaymentService
                 db.ChangeTracker.Clear();
                 logger.LogError(ex, "Dispute {DisputeId} could not be sent to the admins; the next run tries again", candidate.Id);
             }
+        }
+
+        if (AiTriageOn)
+        {
+            var (assessedNow, failed) = await AssessDisputesAsync(cancellationToken);
+            aiAssessed += assessedNow;
+            errors += failed;
         }
 
         var late = await db.ServicePaymentDisputes
@@ -170,7 +185,7 @@ public sealed partial class SupplierPaymentService
             }
         }
 
-        return new ServiceDisputesRun(reached, overdue, refundAlerts, noShows, errors, closed);
+        return new ServiceDisputesRun(reached, overdue, refundAlerts, noShows, errors, closed, aiAssessed, aiApplied);
     }
 
     internal const string DisputeCloseActor = "system:dispute-close";

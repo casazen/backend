@@ -229,6 +229,8 @@ public class AppDbContext(
 
     public DbSet<ServicePaymentDispute> ServicePaymentDisputes { get; set; } = null!;
 
+    public DbSet<Casazen.Core.SupplierPayments.Entities.ServiceDisputeAiSettings> ServiceDisputeAiSettings { get; set; } = null!;
+
     /// <summary>
     /// The groups of backup suppliers (SP-BKP): a request and the backups it was sent to with it. Two parties and more (the host and
     /// the suppliers of the backups) and a system job, so <b>not</b> tenant-filtered (see the TN-2 allow-list); only the code listed in

@@ -27,6 +27,8 @@ public class ServicePaymentDisputeTenancyTests
         ["Casazen.Infrastructure/SupplierPayments/Services/SupplierPaymentService.DisputesAdmin.cs"] = "The platform admin's queue, detail and decision (AdminOnly): the queue is a read-only projection across the suppliers, on purpose; the decision is by dispute id, under the payment lock.",
         ["Casazen.Infrastructure/SupplierPayments/Services/SupplierPaymentService.DisputesJobs.cs"] = "The system job of the disputes: it runs over the disputes in a state, across every supplier, and handles each one by id under the payment lock of its request; a job has no tenant.",
         ["Casazen.Infrastructure/SupplierPayments/Services/SupplierPaymentService.DisputesNotices.cs"] = "The e-mails after a commit: the dispute is read by its id.",
+        ["Casazen.Infrastructure/SupplierPayments/Services/SupplierPaymentService.DisputesAi.cs"] = "The AI first pass and the request for a person: the job runs over the disputes awaiting a decision, across every supplier, and handles each one by id under the payment lock; a party's request is by request id with its own org.",
+        ["Casazen.Infrastructure/SupplierPayments/Services/ServiceDisputeEvidenceService.cs"] = "The photos of a dispute: a party's by request id with its own org (supplier org or paying host org), the admin's (AdminOnly) by dispute id.",
     };
 
     private static readonly string[] AllowedContinuations =
@@ -44,6 +46,7 @@ public class ServicePaymentDisputeTenancyTests
     {
         ["Casazen.Infrastructure/SupplierPayments/Services/SupplierPaymentService.DisputesJobs.cs"] = [".AsNoTracking().Where(d=>d.Status=="],
         ["Casazen.Infrastructure/SupplierPayments/Services/SupplierPaymentService.DisputesAdmin.cs"] = [".AsNoTracking()"],
+        ["Casazen.Infrastructure/SupplierPayments/Services/SupplierPaymentService.DisputesAi.cs"] = [".AsNoTracking().Where(d=>d.Status=="],
     };
 
     private static readonly Regex AnyTableUse = new(@"\.ServicePaymentDisputes\b|Set<ServicePaymentDispute>\(", RegexOptions.Compiled);
@@ -103,6 +106,7 @@ public class ServicePaymentDisputeTenancyTests
         Assert.Equal("CustomerTextEncrypted", entity.FindProperty(nameof(ServicePaymentDispute.CustomerText))!.GetColumnName());
         Assert.Equal("SupplierReplyEncrypted", entity.FindProperty(nameof(ServicePaymentDispute.SupplierReply))!.GetColumnName());
         Assert.Equal("AdminNoteEncrypted", entity.FindProperty(nameof(ServicePaymentDispute.AdminNote))!.GetColumnName());
+        Assert.Equal("AiReasonsEncrypted", entity.FindProperty(nameof(ServicePaymentDispute.AiReasons))!.GetColumnName());
     }
 
     [Fact]
@@ -114,6 +118,7 @@ public class ServicePaymentDisputeTenancyTests
             new[]
             {
                 nameof(ServicePaymentDispute.AdminNote),
+                nameof(ServicePaymentDispute.AiReasons),
                 nameof(ServicePaymentDispute.CustomerText),
                 nameof(ServicePaymentDispute.SupplierReply),
             },
@@ -137,9 +142,10 @@ public class ServicePaymentDisputeTenancyTests
 
         var checks = model.FindEntityType(typeof(ServicePaymentDispute))!.GetCheckConstraints().ToDictionary(c => c.Name!, c => c.Sql);
         Assert.Equal(
-            new[] { "CK_ServicePaymentDisputes_Refund", "CK_ServicePaymentDisputes_Resolved", "CK_ServicePaymentDisputes_Status" },
+            new[] { "CK_ServicePaymentDisputes_AiConfidence", "CK_ServicePaymentDisputes_Refund", "CK_ServicePaymentDisputes_Resolved", "CK_ServicePaymentDisputes_Status" },
             checks.Keys.Order().ToArray());
 
+        Assert.Contains("\"AiConfidence\" BETWEEN 0 AND 100", checks["CK_ServicePaymentDisputes_AiConfidence"], StringComparison.Ordinal);
         Assert.Contains("\"ResolvedAt\" IS NOT NULL", checks["CK_ServicePaymentDisputes_Resolved"], StringComparison.Ordinal);
         Assert.Contains("\"ResolvedAt\" IS NULL", checks["CK_ServicePaymentDisputes_Resolved"], StringComparison.Ordinal);
 

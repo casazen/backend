@@ -106,6 +106,8 @@ public enum ServicePaymentNoticeKind
 
     DisputeAdminAlert,
 
+    DisputeAiDecision,
+
     OfferBlocked,
 }
 

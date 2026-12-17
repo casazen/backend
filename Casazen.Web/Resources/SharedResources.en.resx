@@ -2179,6 +2179,21 @@
   <data name="ServiceRequestOutsideStay" xml:space="preserve">
     <value>The work must fall between the arrival and departure dates of a valid stay. Choose another date or create a request without linking a stay.</value>
   </data>
+  <data name="ServiceRequestChecklistOpen" xml:space="preserve">
+    <value>Tick every item on the list or explain in the report what you could not do and why.</value>
+  </data>
+  <data name="ServiceRequestAfterPhotosRequired" xml:space="preserve">
+    <value>To finish you need at least {0} photos of the finished work taken after the start: you uploaded {1}.</value>
+  </data>
+  <data name="ServiceRequestBeforePhotosRequired" xml:space="preserve">
+    <value>To finish you need at least {0} photos of how the place was on arrival: you uploaded {1}.</value>
+  </data>
+  <data name="ServiceRequestChecklistExtrasInvalid" xml:space="preserve">
+    <value>You can add at most {0} points to the list, each of at most {1} characters.</value>
+  </data>
+  <data name="ServiceRequestChecklistItemUnknown" xml:space="preserve">
+    <value>This item is not on the job's list. Refresh the page and try again.</value>
+  </data>
   <data name="ServiceRequestEvidenceRequired" xml:space="preserve">
     <value>Upload a work photo after the job starts or write a report of at least 10 letters or digits.</value>
   </data>
@@ -3711,6 +3726,12 @@
   </data>
   <data name="ServiceRequestIdsTooMany" xml:space="preserve">
     <value>You can accept at most {1} requests at a time.</value>
+  </data>
+  <data name="ServiceRequestChecklistItemRequired" xml:space="preserve">
+    <value>Say which list item to tick.</value>
+  </data>
+  <data name="ServiceRequestPhotoPhaseInvalid" xml:space="preserve">
+    <value>Say whether the photo is from before or after.</value>
   </data>
   <data name="ServiceRequestPhotosRequired" xml:space="preserve">
     <value>Upload at least one photo (field photos).</value>
@@ -9615,4 +9636,19 @@ Once active, the function works on the data the channel manager already holds.</
   <data name="AccessCodeHold" xml:space="preserve"><value>The code is held back until the guest pays the tourist tax.</value></data>
   <data name="AccessCodeNotVerified" xml:space="preserve"><value>The code is released only after an approved verification.</value></data>
   <data name="AccessCodeUnavailableForStay" xml:space="preserve"><value>The code is not available for this stay.</value></data>
+  <data name="ServiceDisputePhotoInvalid" xml:space="preserve">
+    <value>The photo is not valid: use a JPEG, PNG or WebP image of at most 4 MB.</value>
+  </data>
+  <data name="ServiceDisputePhotosFull" xml:space="preserve">
+    <value>You have already added {0} photos to this report: that is the maximum.</value>
+  </data>
+  <data name="ServiceDisputePhotoNotFound" xml:space="preserve">
+    <value>This photo is no longer available.</value>
+  </data>
+  <data name="ServiceDisputeReviewNotAvailable" xml:space="preserve">
+    <value>There is no automatic decision to review: a person on the staff already decides this report.</value>
+  </data>
+  <data name="ServiceDisputeAiSettingsInvalid" xml:space="preserve">
+    <value>Set a confidence threshold between {0}% and {1}% and, if you give one, a maximum refund above zero.</value>
+  </data>
 </root>

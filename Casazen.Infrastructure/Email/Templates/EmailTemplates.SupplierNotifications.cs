@@ -55,4 +55,10 @@ public static partial class EmailTemplates
 
     public static PushText ServicePaymentReceivedPush(CultureInfo culture, string serviceName, int netCents, string? currency = null) =>
         Push(culture, "Push_ServicePaymentReceived", serviceName, FormatMoney(netCents, currency, culture));
+
+    public static PushText ServiceDisputeOpenedPush(CultureInfo culture, string serviceName) =>
+        Push(culture, "Push_ServiceDisputeOpened", serviceName);
+
+    public static PushText ServiceDisputeAiDecisionPush(CultureInfo culture, string serviceName) =>
+        Push(culture, "Push_ServiceDisputeAiDecision", serviceName);
 }

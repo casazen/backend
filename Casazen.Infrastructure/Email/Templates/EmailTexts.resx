@@ -3163,4 +3163,37 @@
   <data name="Guest_ExtraConfirmed_Subject" xml:space="preserve"><value>«{0}» è confermato</value></data>
   <data name="Guest_ExtraConfirmed_Heading" xml:space="preserve"><value>Extra confermato</value></data>
   <data name="Guest_ExtraConfirmed_Body" xml:space="preserve"><value>Abbiamo ricevuto il pagamento di &lt;strong&gt;{1}&lt;/strong&gt;: &lt;strong&gt;{0}&lt;/strong&gt; è confermato. Trovi tutti i dettagli nel tuo spazio ospite.</value></data>
+  <data name="ServiceDisputeAiDecision_Subject" xml:space="preserve">
+    <value>Decisione sulla segnalazione per «{0}»</value>
+  </data>
+  <data name="ServiceDisputeAiDecisionPayer_ForCustomer" xml:space="preserve">
+    <value>La prima valutazione automatica di CasaZen sulla tua segnalazione per «{0}» di {1} ti dà ragione: ti spetta un rimborso di {2}.</value>
+  </data>
+  <data name="ServiceDisputeAiDecisionPayer_ForSupplier" xml:space="preserve">
+    <value>La prima valutazione automatica di CasaZen sulla tua segnalazione per «{0}» dà ragione a {1}: il lavoro risulta fatto come concordato.</value>
+  </data>
+  <data name="ServiceDisputeAiDecisionSupplier_ForCustomer" xml:space="preserve">
+    <value>La prima valutazione automatica di CasaZen sulla segnalazione per «{0}» dà ragione al cliente: dal tuo pagamento si rimborsano {1}.</value>
+  </data>
+  <data name="ServiceDisputeAiDecisionSupplier_ForSupplier" xml:space="preserve">
+    <value>La prima valutazione automatica di CasaZen sulla segnalazione per «{0}» ti dà ragione: il pagamento ti arriva quando la decisione diventa definitiva.</value>
+  </data>
+  <data name="ServiceDisputeAiDecision_Review" xml:space="preserve">
+    <value>Questa decisione l’ha presa l’AI di CasaZen e diventa definitiva il {0}. Se non sei d’accordo, apri l’intervento e scegli «Chiedi che la riveda una persona»: la decisione si ferma e decide lo staff di CasaZen.</value>
+  </data>
+  <data name="ServiceDisputeAiDecisionSupplier_Cta" xml:space="preserve">
+    <value>Apri l’intervento</value>
+  </data>
+  <data name="Push_ServiceDisputeOpened_Title" xml:space="preserve">
+    <value>Segnalazione su un intervento</value>
+  </data>
+  <data name="Push_ServiceDisputeOpened_Body" xml:space="preserve">
+    <value>{0}: il cliente ha segnalato un problema. Rispondi in tempo dall’app.</value>
+  </data>
+  <data name="Push_ServiceDisputeAiDecision_Title" xml:space="preserve">
+    <value>Decisione sulla segnalazione</value>
+  </data>
+  <data name="Push_ServiceDisputeAiDecision_Body" xml:space="preserve">
+    <value>{0}: l’AI di CasaZen ha deciso. Se non sei d’accordo puoi chiedere che la riveda una persona.</value>
+  </data>
 </root>

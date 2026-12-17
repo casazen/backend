@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Casazen.Core.Exceptions;
+using Casazen.Core.ServiceRequests;
 using Casazen.Core.Services;
 
 namespace Casazen.Core.Suppliers;
@@ -61,7 +62,7 @@ public static class ServiceRequestOptionCodes
     public const string Urgent = "urgent";
 }
 
-public sealed record ServiceRequestPhoto(Guid Id, string Key, DateTime UploadedAt);
+public sealed record ServiceRequestPhoto(Guid Id, string Key, DateTime UploadedAt, WorkPhotoPhase Phase = WorkPhotoPhase.After);
 
 public sealed record ServiceRequestFinalPrice(int? FinalAmountCents, IReadOnlyList<ServiceRequestPriceLine> Lines);
 
@@ -198,6 +199,8 @@ public static class ServiceRequestJson
     public static IReadOnlyList<ServiceRequestOption> ReadOptions(string? json) => Read<ServiceRequestOption>(json);
 
     public static IReadOnlyList<ServiceRequestPhoto> ReadPhotos(string? json) => Read<ServiceRequestPhoto>(json);
+
+    public static IReadOnlyList<WorkChecklistEntry> ReadChecklist(string? json) => Read<WorkChecklistEntry>(json);
 
     public static IReadOnlyList<ServiceRequestQuoteLine> ReadQuoteLines(string? json) => Read<ServiceRequestQuoteLine>(json);
 

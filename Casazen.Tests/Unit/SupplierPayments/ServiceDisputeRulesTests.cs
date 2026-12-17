@@ -390,7 +390,7 @@ public class ServiceDisputeRulesTests
         var english = ReadEntries(new CultureInfo("en"));
 
         var keys = ServiceDisputeErrors.MessageKeys;
-        Assert.Equal(15, keys.Count);
+        Assert.Equal(20, keys.Count);
         Assert.Equal(keys.Count, keys.Distinct().Count());
         Assert.All(keys, key =>
         {

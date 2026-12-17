@@ -6,6 +6,7 @@ using Casazen.Core.Entities.Enums;
 using Casazen.Core.Services;
 using Casazen.Core.SiteProfile;
 using Casazen.Core.Suppliers;
+using Casazen.Core.SupplierPayments.Enums;
 
 namespace Casazen.Core.Demo;
 
@@ -21,7 +22,7 @@ namespace Casazen.Core.Demo;
 /// </remarks>
 public static class DemoShowcaseCatalog
 {
-    public const string Version = "2026-12-17.3";
+    public const string Version = "2026-12-17.5";
 
     public const string ResetConfirmation = "RESET";
 
@@ -306,6 +307,21 @@ public static class DemoShowcaseCatalog
         public const string SupplierServiceGuarantee = "supplier-service-guarantee";
 
         /// <summary>
+        /// The proof of a supplier's work (<c>Features:ServiceWorkProof</c>): a cleaning at check-out closed with the to-do list ticked and the photos
+        /// before and after, one closed with an item left open and the reason in the report, a bike rental closed with the photos of the
+        /// bikes handed over and an excursion closed with the list alone (no photos of guests). A template only: no photo is stored.
+        /// </summary>
+        public const string ServiceWorkProof = "service-work-proof";
+
+        /// <summary>
+        /// The dispute of a job paid through CasaZen with its evidence and the AI first pass (<c>Features:ServiceDisputeEvidence</c>,
+        /// <c>Features:ServiceDisputeAiTriage</c>): a host asks for a partial refund with two photos and the supplier offers to come back, the AI
+        /// decides for the supplier above the threshold and the decision applies after the review time; one where the AI is unsure and the staff
+        /// decides; one where the host asks a person to decide instead of the AI. A template only: no photo is stored and no money moves.
+        /// </summary>
+        public const string ServiceDisputeEvidence = "service-dispute-evidence";
+
+        /// <summary>
         /// The self-billed invoice (TD17, E17/F01/US03, NF-116) of the commissions a foreign portal charged an Italian owner company that holds the account: two Booking.com
         /// stays of the month, one line for the property, the VAT of 22% integrated on top of the sum (the rate of <c>SelfBilling:VatRatePercent</c>). A template only: the
         /// showcase has no owner ledger to draw the commissions from, so nothing is written at reset.
@@ -587,6 +603,8 @@ public static class DemoShowcaseCatalog
         Scenario.StaffConsole,
         Scenario.StaffIntegrations,
         Scenario.SupplierServiceGuarantee,
+        Scenario.ServiceWorkProof,
+        Scenario.ServiceDisputeEvidence,
         Scenario.SelfBilling,
         Scenario.SelfBillingCorrection,
         Scenario.SelfBillingClosedNotDue,
@@ -766,6 +784,33 @@ public static class DemoShowcaseCatalog
         new("pulizia-marketplace-contestata", "TEST Host Lago", Marketplace: true, 80.00m, 8.00m, 30.00m, DemoServiceGuaranteeOutcome.PartlyRefunded, Scenario.SupplierServiceGuarantee),
         new("vetrina-tutto-a-posto", "TEST Cliente Vetrina", Marketplace: true, 120.00m, 12.00m, 0m, DemoServiceGuaranteeOutcome.ConfirmedOk, Scenario.SupplierServiceGuarantee),
         new("fornitore-invitato-senza-garanzia", "TEST Host Lago", Marketplace: false, 60.00m, 0m, 0m, DemoServiceGuaranteeOutcome.NoGuarantee, Scenario.SupplierServiceGuarantee),
+    ];
+
+    public static IReadOnlyList<DemoServiceWorkProofTemplate> ServiceWorkProofExamples { get; } =
+    [
+        new("pulizia-checkout-provata", "villa-lago", "TEST Pulizie", ServiceCategories.Cleaning, OpenItems: [], BeforePhotos: 1, AfterPhotos: 3, Report: null, Scenario.ServiceWorkProof),
+        new("pulizia-checkout-voce-aperta", "casa-trastevere", "TEST Pulizie", ServiceCategories.Cleaning, OpenItems: ["cleaning.amenities"], BeforePhotos: 1, AfterPhotos: 2,
+            Report: "TEST - kit di cortesia esaurito, da riordinare", Scenario.ServiceWorkProof),
+        new("noleggio-bici-consegnato", "villa-lago", "TEST Noleggio bici", ServiceCategories.Rental, OpenItems: [], BeforePhotos: 0, AfterPhotos: 2, Report: null,
+            Scenario.ServiceWorkProof),
+        new("escursione-svolta", "casa-trastevere", "TEST Escursioni", ServiceCategories.Excursions, OpenItems: [], BeforePhotos: 0, AfterPhotos: 0, Report: null,
+            Scenario.ServiceWorkProof),
+        new("pulizia-con-punti-host", "villa-lago", "TEST Pulizie", ServiceCategories.Cleaning, OpenItems: [], BeforePhotos: 1, AfterPhotos: 2, Report: null,
+            Scenario.ServiceWorkProof, HostPoints: ["TEST - bagna le piante del terrazzo", "TEST - lascia le chiavi nel box"]),
+    ];
+
+    public static IReadOnlyList<DemoServiceDisputeTemplate> ServiceDisputeExamples { get; } =
+    [
+        new("contestazione-decisa-da-ia", "pulizia-checkout-voce-aperta", ServiceDisputeReason.Incomplete, ServiceDisputeAsk.PartialRefund, PayerPhotos: 2,
+            SupplierPhotos: 1, ServiceDisputeSupplierOffer.Redo, ServiceDisputeStatus.ResolvedForSupplier, AiRefundCents: null, AiConfidence: 94,
+            ["TEST - le voci della lista sono spuntate durante l'intervento", "TEST - il fornitore propone di tornare per il kit di cortesia"],
+            DemoServiceDisputeAiPath.AppliedByAi, Scenario.ServiceDisputeEvidence),
+        new("contestazione-sotto-soglia", "pulizia-checkout-provata", ServiceDisputeReason.PoorQuality, ServiceDisputeAsk.PartialRefund, PayerPhotos: 3,
+            SupplierPhotos: 0, ServiceDisputeSupplierOffer.None, ServiceDisputeStatus.ResolvedForCustomer, AiRefundCents: 2_000, AiConfidence: 72,
+            ["TEST - le versioni delle parti non coincidono"], DemoServiceDisputeAiPath.StaffDecides, Scenario.ServiceDisputeEvidence),
+        new("contestazione-revisione-umana", "pulizia-con-punti-host", ServiceDisputeReason.Incomplete, ServiceDisputeAsk.Redo, PayerPhotos: 1,
+            SupplierPhotos: 2, ServiceDisputeSupplierOffer.Redo, ServiceDisputeStatus.ResolvedForSupplier, AiRefundCents: null, AiConfidence: 91,
+            ["TEST - le foto finali sono successive all'avvio"], DemoServiceDisputeAiPath.PersonAsked, Scenario.ServiceDisputeEvidence),
     ];
 
     public static IReadOnlyList<DemoSelfBillingTemplate> SelfBillingExamples { get; } =
@@ -2859,6 +2904,42 @@ public enum DemoServiceGuaranteeOutcome
 
     NoGuarantee,
 }
+
+public sealed record DemoServiceWorkProofTemplate(
+    string Key,
+    string PropertyKey,
+    string SupplierName,
+    string Category,
+    IReadOnlyList<string> OpenItems,
+    int BeforePhotos,
+    int AfterPhotos,
+    string? Report,
+    string Scenario,
+    IReadOnlyList<string>? HostPoints = null);
+
+public enum DemoServiceDisputeAiPath
+{
+    AppliedByAi,
+
+    StaffDecides,
+
+    PersonAsked,
+}
+
+public sealed record DemoServiceDisputeTemplate(
+    string Key,
+    string WorkProofKey,
+    ServiceDisputeReason Reason,
+    ServiceDisputeAsk Ask,
+    int PayerPhotos,
+    int SupplierPhotos,
+    ServiceDisputeSupplierOffer Offer,
+    ServiceDisputeStatus AiOutcome,
+    int? AiRefundCents,
+    int AiConfidence,
+    IReadOnlyList<string> AiReasons,
+    DemoServiceDisputeAiPath Path,
+    string Scenario);
 
 public sealed record DemoServiceGuaranteeTemplate(
     string Key,

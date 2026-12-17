@@ -1,4 +1,5 @@
 using Casazen.Core.Entities.Enums;
+using Casazen.Core.ServiceRequests;
 
 namespace Casazen.Core.Suppliers;
 
@@ -94,6 +95,8 @@ public sealed record SupplierServiceRequestView(
     SupplierJobBackup? Backup = null)
 {
     public bool RequiresPrepayment { get; init; }
+
+    public IReadOnlyList<WorkChecklistEntry> Checklist { get; init; } = [];
 
     public string Phase => SupplierRequestPhases.Of(Status, hasPendingProposal: Proposal is not null, hasPendingQuote: Quote is not null);
 }
