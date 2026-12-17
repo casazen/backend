@@ -451,6 +451,7 @@ public class DemoShowcaseTests
             .Concat(DemoShowcaseCatalog.SupplierCalendarReads.Select(read => read.Scenario))
             .Concat(DemoShowcaseCatalog.CheckIns.Select(ci => ci.Scenario))
             .Concat(DemoShowcaseCatalog.IdentityRegisterExamples.Select(entry => entry.Scenario))
+            .Concat(DemoShowcaseCatalog.PendingVerifications.Select(verification => verification.Scenario))
             .Concat(DemoShowcaseCatalog.AlloggiatiReports.Select(ar => ar.Scenario))
             .Concat(DemoShowcaseCatalog.Statements.Select(st => st.Scenario))
             .Concat(DemoShowcaseCatalog.WithholdingSummaries.Select(wh => wh.Scenario))
@@ -835,6 +836,25 @@ public class DemoShowcaseTests
             Assert.Contains(entry.Action, IdentityRegisterActions.All);
             Assert.StartsWith("TEST", entry.Note, StringComparison.Ordinal);
             Assert.NotEmpty(entry.Channels);
+        });
+    }
+
+    [Fact]
+    public void PendingVerifications_ThreeUpcomingStays_OneForEachWayToTheOperator()
+    {
+        var verifications = DemoShowcaseCatalog.PendingVerifications;
+
+        Assert.Equal(3, verifications.Count);
+        Assert.Equal(Enum.GetValues<DemoPendingVerificationKind>().Order(), verifications.Select(v => v.Kind).Order());
+        Assert.All(verifications, verification =>
+        {
+            var property = Assert.Single(DemoShowcaseCatalog.Properties, p => p.Key == verification.PropertyKey);
+            var booking = Assert.Single(property.Bookings, b => b.Key == verification.BookingKey);
+            Assert.Equal(BookingStatus.Confirmed, booking.Status);
+            Assert.True(booking.CheckInOffsetDays > 0);
+            Assert.EndsWith("@example.com", booking.Email, StringComparison.Ordinal);
+            Assert.Single(booking.Guests!);
+            Assert.NotEqual("TIC", property.Place.RegionCode);
         });
     }
 

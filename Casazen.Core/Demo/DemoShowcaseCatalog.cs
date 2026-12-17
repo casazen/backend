@@ -21,7 +21,7 @@ namespace Casazen.Core.Demo;
 /// </remarks>
 public static class DemoShowcaseCatalog
 {
-    public const string Version = "2026-12-17.1";
+    public const string Version = "2026-12-17.2";
 
     public const string ResetConfirmation = "RESET";
 
@@ -103,6 +103,7 @@ public static class DemoShowcaseCatalog
 
         public const string CheckInIdentityVerified = "checkin-identity-verified";
         public const string IdentityVerificationRegister = "identity-verification-register";
+        public const string IdentityVerificationQueue = "identity-verification-queue";
         public const string AlloggiatiSentReceiptPending = "alloggiati-sent-receipt-pending";
         public const string AlloggiatiRegistered = "alloggiati-registered";
         public const string InstitutionalSenderSettings = "institutional-sender-settings";
@@ -515,6 +516,7 @@ public static class DemoShowcaseCatalog
         Scenario.CheckInRejected,
         Scenario.CheckInIdentityVerified,
         Scenario.IdentityVerificationRegister,
+        Scenario.IdentityVerificationQueue,
         Scenario.AlloggiatiSentReceiptPending,
         Scenario.AlloggiatiRegistered,
         Scenario.InstitutionalSenderSettings,
@@ -1611,6 +1613,12 @@ public static class DemoShowcaseCatalog
             Bookings:
             [
                 new("airbnb-ical", "Thomas", "Schmidt", "thomas.demo@example.com", 7, 3, BookingStatus.Confirmed, Scenario.BookingOtaIcal, BookingSource.Airbnb),
+                new("verifica-confronto-incerto", "Lorenzo", "Prova", "ospite.demo.verifica-1@example.com", 1, 2, BookingStatus.Confirmed,
+                    Scenario.IdentityVerificationQueue, BookingSource.Direct, Guests: [new("Lorenzo", "Prova", StayGuestType.SingleGuest, 41)]),
+                new("verifica-aiuto-operatore", "Hanna", "Berg", "ospite.demo.verifica-2@example.com", 3, 2, BookingStatus.Confirmed,
+                    Scenario.IdentityVerificationQueue, BookingSource.Direct, Guests: [new("Hanna", "Berg", StayGuestType.SingleGuest, 67)]),
+                new("verifica-consenso-negato", "Diego", "Ramos", "ospite.demo.verifica-3@example.com", 12, 3, BookingStatus.Confirmed,
+                    Scenario.IdentityVerificationQueue, BookingSource.Direct, Guests: [new("Diego", "Ramos", StayGuestType.SingleGuest, 29)]),
                 new("anno-prima-firenze", "Hugo", "Martin", "ospite.demo.anno-prima-5@example.com", -358, 3, BookingStatus.CheckedOut, Scenario.ReportYearOverYear, BookingSource.Airbnb),
                 new(
                     "crm-prenotazione-ota",
@@ -2053,6 +2061,16 @@ public static class DemoShowcaseCatalog
             "TEST documento visto alla consegna delle chiavi", [Services.AccessCodeReleaseChannels.OperatorShown], Scenario.IdentityVerificationRegister),
         new("new-photo-requested", "villa-lago", "arrivo", IdentityRegisterActions.NewPhotoRequested, null,
             "TEST selfie sfocato, chiesta una nuova foto", ["email"], Scenario.IdentityVerificationRegister),
+    ];
+
+    // Three verifications waiting for the operator, one for each way a check-in reaches a person: the face comparison was uncertain (selfie and
+    // document to compare), the guest asked for help (nothing to compare: the operator verifies by hand) and the guest refused the biometric consent
+    // (the document only).
+    public static IReadOnlyList<DemoPendingVerificationTemplate> PendingVerifications { get; } =
+    [
+        new("verifica-confronto-incerto", "attico-firenze", DemoPendingVerificationKind.UncertainMatch, Scenario.IdentityVerificationQueue),
+        new("verifica-aiuto-operatore", "attico-firenze", DemoPendingVerificationKind.GuestAskedForHelp, Scenario.IdentityVerificationQueue),
+        new("verifica-consenso-negato", "attico-firenze", DemoPendingVerificationKind.ConsentRefused, Scenario.IdentityVerificationQueue),
     ];
 
     public static IReadOnlyList<DemoStatementTemplate> Statements { get; } =
@@ -3266,6 +3284,19 @@ public sealed record DemoIdentityRegisterTemplate(
     string Note,
     IReadOnlyList<string> Channels,
     string Scenario);
+
+public sealed record DemoPendingVerificationTemplate(
+    string BookingKey,
+    string PropertyKey,
+    DemoPendingVerificationKind Kind,
+    string Scenario);
+
+public enum DemoPendingVerificationKind
+{
+    UncertainMatch,
+    GuestAskedForHelp,
+    ConsentRefused,
+}
 
 /// <summary>An alloggiati report demo: demonstrates report states including SentReceiptPending with fake receipt.</summary>
 public sealed record DemoAlloggiatiTemplate(
