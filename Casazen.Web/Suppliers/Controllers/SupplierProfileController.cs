@@ -200,7 +200,8 @@ public class SupplierProfileController(
             request.ComuneIstatCodes,
             request.CoverageRegions,
             request.CoverageRadiusAreas?.Select(area => new SupplierRadiusArea(area.ComuneIstatCode?.Trim() ?? string.Empty, area.RadiusKm)).ToList(),
-            request.Currency);
+            request.Currency,
+            request.AcceptsEurAndChfCleaning);
 
         if (profile is null) return this.ApiProblem(StatusCodes.Status404NotFound, ProblemCodes.NotFound, "SupplierProfileNotFound");
 
@@ -834,6 +835,7 @@ public class SupplierProfileController(
         Phone = profile.Phone,
         Email = profile.Email,
         Currency = StayCurrency.Normalize(profile.Currency),
+        AcceptsEurAndChfCleaning = profile.AcceptsEurAndChfCleaning,
         Categories = JsonSerializer.Deserialize<IEnumerable<string>>(profile.CategoriesJson, JsonOpts) ?? [],
         Comuni = JsonSerializer.Deserialize<IEnumerable<string>>(profile.ComuniJson, JsonOpts) ?? [],
         Bio = profile.Bio,

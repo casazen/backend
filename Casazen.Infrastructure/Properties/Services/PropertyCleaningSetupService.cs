@@ -190,7 +190,7 @@ public sealed class PropertyCleaningSetupService(
         if (supplier.Status != SupplierStatus.Active)
             throw new DomainRuleException(PropertyCleaningSetupRules.SupplierInactive, "CleaningSetupSupplierInactive");
 
-        if (!SupplierCurrency.Serves(supplier.Currency, currency))
+        if (!SupplierCurrency.ServesCleaning(supplier, currency))
         {
             throw new DomainRuleException(
                 PropertyCleaningSetupRules.SupplierCurrencyMismatch, "CleaningSetupSupplierCurrencyMismatch", SupplierCurrency.Of(supplier), currency);

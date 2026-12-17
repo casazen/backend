@@ -1,6 +1,6 @@
 # CasaZen · Architettura e contratti tecnici
 
-**Versione 2.13 · Riferimento di ingegneria**
+**Versione 2.14 · Riferimento di ingegneria**
 
 Verificato il 2026-12-15 su backend `develop@59e370838`, frontend `develop@81ace249` e sulle modifiche agli abbonamenti in corso di integrazione. La disponibilità dei servizi dipende dalla configurazione dell’ambiente.
 
@@ -105,6 +105,14 @@ La risposta usa `Cache-Control: no-store`. Il recupero della prenotazione contin
 Con `Features__BookingTimelineOperations=true`, `GET /api/bookings/{id}/timeline` integra nel medesimo ordinamento modifiche, richieste dell’ospite, interventi e dichiarazione di alloggio pronto. Quest’ultima richiede `StayCheckout.PropertyReady` e `PropertyReadyAt`. L’attore proviene dall’origine registrata o dalla transizione documentata. Se manca resta assente.
 
 Le richieste visibili al gestore richiedono lettura dell’immobile. La richiesta automatica deve coincidere con quella di `StayCleaning`. Le esecuzioni delle routine richiedono anche accesso all’intera organizzazione e `Features__Routines=true`. Il collegamento usa gli identificativi degli eventi conservati nell’outbox. Dopo la loro eliminazione alcune esecuzioni non sono più ricostruibili. Ogni azione espone solo tipo ed esito. Gli orari degli extra confermati seguono il flag degli orari concordati.
+
+### Pulizie richieste all’arrivo
+
+Dal 17 dicembre 2026 il modello «Pulizia al check-out» usa `CheckinOccurred`. L’arrivo manuale e quello automatico emettono `CheckInCompleted`. Il motore include le routine di arrivo dedicate alla sola azione `CreateCleaningRequest` insieme alle routine già associate all’evento. Per le routine esistenti impostate sulla partenza occorre aggiornare l’evento. La data di lavoro resta quella del check-out.
+
+Un’attività interna in attesa senza assegnatario viene annullata solo dopo la creazione della richiesta, nella stessa transazione. Un incarico assegnato, in corso o concluso mantiene la protezione dai duplicati. Lo storico riporta richiesta, presa in carico e completamento alle rispettive date registrate. La fascia dell’intervento compare nella richiesta e nell’accettazione.
+
+In `PUT /api/supplier/profile`, `acceptsEurAndChfCleaning` abilita EUR e CHF per le pulizie fuori catalogo. Il valore iniziale è falso e un campo omesso conserva l’impostazione. Il prezzo è espresso nella valuta dell’immobile. I prezzi di catalogo conservano la valuta principale del fornitore.
 
 ### Arrivo e partenza automatici
 

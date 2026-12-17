@@ -23,7 +23,10 @@ public sealed class BookingTimelineOperationsTests
         var now = HostScopeScenario.Now.UtcDateTime;
         request.CreatedAt = now;
         request.TakenAt = now.AddHours(1);
-        request.Status = ServiceRequestStatus.PresoInCarico;
+        request.ScheduledStartUtc = now.AddHours(2);
+        request.ScheduledEndUtc = now.AddHours(4);
+        request.CompletedAt = now.AddHours(4);
+        request.Status = ServiceRequestStatus.Completato;
         db.StayCleanings.Add(new StayCleaning
         {
             OrgId = world.OrgId,
@@ -71,8 +74,24 @@ public sealed class BookingTimelineOperationsTests
         Assert.DoesNotContain("private", JsonSerializer.Serialize(workflow.Data));
         var serviceEvents = events.Where(e => e.Data.ServiceRequestId.HasValue).ToList();
         Assert.Collection(serviceEvents,
-            sent => Assert.Equal("Routine", sent.Data.Actor),
-            taken => Assert.Equal("Supplier", taken.Data.Actor));
+            sent =>
+            {
+                Assert.Equal(BookingTimelineKind.ServiceRequested, sent.Kind);
+                Assert.Equal("Routine", sent.Data.Actor);
+                Assert.Equal(request.ScheduledStartUtc, sent.Data.ScheduledStartUtc);
+                Assert.Equal(request.ScheduledEndUtc, sent.Data.ScheduledEndUtc);
+            },
+            taken =>
+            {
+                Assert.Equal(BookingTimelineKind.ServiceAccepted, taken.Kind);
+                Assert.Equal("Supplier", taken.Data.Actor);
+                Assert.Equal(request.TakenAt, taken.At);
+            },
+            completed =>
+            {
+                Assert.Equal(BookingTimelineKind.ServiceCompleted, completed.Kind);
+                Assert.Equal(request.CompletedAt, completed.At);
+            });
         Assert.All(serviceEvents, e => Assert.Equal(request.Id, e.Data.ServiceRequestId));
         Assert.DoesNotContain(events, e => e.Kind == BookingTimelineKind.PropertyReady);
     }

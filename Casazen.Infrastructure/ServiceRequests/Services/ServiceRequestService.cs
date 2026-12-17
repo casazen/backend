@@ -124,7 +124,8 @@ public partial class ServiceRequestService(
         }
 
         var currency = StayCurrency.ForProperty(property);
-        if (!SupplierCurrency.Serves(supplier.Currency, currency))
+        var cleaningAgreement = category == ServiceCategories.Cleaning && command.ServiceListingId is null;
+        if (!(cleaningAgreement ? SupplierCurrency.ServesCleaning(supplier, currency) : SupplierCurrency.Serves(supplier.Currency, currency)))
         {
             throw new DomainRuleException(
                 ServiceRequestErrorCodes.SupplierCurrencyMismatch,

@@ -19113,6 +19113,9 @@ namespace Casazen.Infrastructure.Migrations
                     b.Property<Guid>("OrgId")
                         .HasColumnType("uuid");
 
+                    b.Property<bool>("AcceptsEurAndChfCleaning")
+                        .HasColumnType("boolean");
+
                     b.Property<int?>("ActivationStep")
                         .HasColumnType("integer");
 

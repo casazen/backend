@@ -627,7 +627,7 @@ public class DemoShowcaseTests
     public void CleaningAtCheckout_TheDemoHasTheReadyRoutine_AndOnlySupplierSetups()
     {
         var routine = Assert.Single(DemoShowcaseCatalog.Routines, r => r.Scenario == DemoShowcaseCatalog.Scenario.CleaningAtCheckout);
-        Assert.Equal((RoutineEventType.AfterCheckout, 0, false), (routine.EventType, routine.DaysBefore, routine.IsTestMode));
+        Assert.Equal((RoutineEventType.CheckinOccurred, 0, false), (routine.EventType, routine.DaysBefore, routine.IsTestMode));
         Assert.Equal([RoutineActionType.CreateCleaningRequest], routine.Actions.Select(a => a.Type));
         Assert.Contains("DEMO", routine.Name, StringComparison.Ordinal);
 

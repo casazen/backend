@@ -486,7 +486,8 @@ public partial class SupplierService(
         IEnumerable<string>? comuneIstatCodes = null,
         IEnumerable<string>? coverageRegions = null,
         IReadOnlyCollection<SupplierRadiusArea>? coverageRadiusAreas = null,
-        string? currency = null)
+        string? currency = null,
+        bool? acceptsEurAndChfCleaning = null)
     {
         if (currency is not null && !StayCurrency.IsSupported(currency))
             throw new DomainRuleException(SupplierCurrency.InvalidCode, SupplierCurrency.InvalidMessageKey);
@@ -505,6 +506,9 @@ public partial class SupplierService(
             return null;
 
         var missingBefore = SupplierActivationRules.ProfileBlockers(profile).Select(b => b.Code).ToHashSet();
+
+        if (acceptsEurAndChfCleaning.HasValue)
+            profile.AcceptsEurAndChfCleaning = acceptsEurAndChfCleaning.Value;
 
         if (currency is not null && StayCurrency.Normalize(currency) != SupplierCurrency.Of(profile))
         {
@@ -793,7 +797,10 @@ public partial class SupplierService(
             .Where(p => p.Id == propertyId && p.OrgId == hostOrgId)
             .Select(p => p.Currency);
         var visible = await ActiveCoveringAsync(
-            SupplierServiceCatalogService.SuppliersForProperty(db, hostOrgId, propertyId).Where(sp => propertyCurrency.Contains(sp.Currency)),
+            SupplierServiceCatalogService.SuppliersForProperty(db, hostOrgId, propertyId).Where(sp =>
+                propertyCurrency.Contains(sp.Currency) ||
+                (sp.AcceptsEurAndChfCleaning && (category == null || category == ServiceCategories.Cleaning)
+                 && propertyCurrency.Any(c => c == StayCurrency.Euro || c == StayCurrency.SwissFranc))),
             targets, category, cancellationToken);
         var ids = visible.Suppliers.Select(s => s.OrgId).ToArray();
         var hostOrigin = await SupplierServiceCatalogService.HostOriginSupplierIds(db, hostOrgId)

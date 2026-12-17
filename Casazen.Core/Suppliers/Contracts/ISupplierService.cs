@@ -87,7 +87,8 @@ public interface ISupplierService
         IEnumerable<string>? comuneIstatCodes = null,
         IEnumerable<string>? coverageRegions = null,
         IReadOnlyCollection<SupplierRadiusArea>? coverageRadiusAreas = null,
-        string? currency = null);
+        string? currency = null,
+        bool? acceptsEurAndChfCleaning = null);
 
     Task<SupplierActivationState?> GetActivationAsync(Guid orgId, CancellationToken cancellationToken = default);
 

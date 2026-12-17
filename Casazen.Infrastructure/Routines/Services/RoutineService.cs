@@ -97,9 +97,17 @@ public class RoutineService(
 
         var data = RoutinePayload.Normalize(payload);
 
+        // StayLifecycleService records both automatic and manual arrivals as CheckInCompleted.
+        // Its legacy mapping is OnlineCheckinCompleted. Include dedicated arrival cleanings
+        // without triggering other check-in actions or changing custom checkout schedules.
+        var arrival = eventType == RoutineEventType.OnlineCheckinCompleted;
         var routines = (await db.Routines
-                .Where(r => r.OrgId == orgId && r.Active && r.EventType == eventType)
+                .Where(r => r.OrgId == orgId && r.Active &&
+                    (r.EventType == eventType || (arrival && r.EventType == RoutineEventType.CheckinOccurred)))
                 .ToListAsync(cancellationToken))
+            .Where(r => r.EventType == eventType ||
+                (RoutineAction.TryParseList(r.ActionsJson, out var actions)
+                 && actions is [{ Type: RoutineActionType.CreateCleaningRequest }]))
             .Where(routineFilter)
             .ToList();
 

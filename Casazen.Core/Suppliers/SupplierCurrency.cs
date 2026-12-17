@@ -3,14 +3,16 @@ using Casazen.Core.Services;
 
 namespace Casazen.Core.Suppliers;
 
-// A supplier's prices, requests and payments are in one currency and nothing is ever converted, so a supplier works only where the money is in that
-// currency: a property in it, or a customer of its own showcase.
+// Catalogue prices remain denominated in the primary currency. No conversions.
 public static class SupplierCurrency
 {
     public static string Of(SupplierProfile? supplier) => StayCurrency.Normalize(supplier?.Currency);
 
     public static bool Serves(string? supplierCurrency, string? propertyCurrency) =>
         StayCurrency.Normalize(supplierCurrency) == StayCurrency.Normalize(propertyCurrency);
+
+    public static bool ServesCleaning(SupplierProfile supplier, string? currency) =>
+        Serves(supplier.Currency, currency) || (supplier.AcceptsEurAndChfCleaning && StayCurrency.IsSupported(currency));
 
     public const string InvalidCode = "supplier_currency_invalid";
 
