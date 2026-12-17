@@ -19,7 +19,7 @@ public sealed record GuestExtraRequestView(
     string Name, string? Calendar, int Quantity, decimal UnitAmount, decimal Amount, string Currency,
     string Status, string Tab, string? ClosedReason, DateTime CreatedAt, DateTime? ServiceStartsAt, string? StandardTime,
     DateTime? ApprovedAt, DateTime? PaymentDueAt, int PaymentRemindersSent, string? AgreedTime, bool NeedsTime,
-    string? GuestNote, string? DeclineReason, string? DeclineMessage, bool CanWithdraw);
+    string? GuestNote, string? DeclineReason, string? DeclineMessage, bool CanWithdraw, DateTime? PaidAt, DateTime? ClosedAt);
 
 public sealed class GuestExtraRequestInbox(AppDbContext db, IFeatureFlags flags, GuestHostExtraService extras)
 {
@@ -123,7 +123,7 @@ public sealed class GuestExtraRequestInbox(AppDbContext db, IFeatureFlags flags,
             order.CreatedAt, order.ServiceStartsAt, Time(standard),
             order.ApprovedAt, order.PaymentDueAt, order.PaymentRemindersSent, Time(order.AgreedTime),
             agreedTimes && calendar is not null && order.Status == GuestHostExtraStatus.Requested,
-            order.GuestNote, order.DeclineReason?.ToString(), order.DeclineMessage, extras.CanWithdraw(order));
+            order.GuestNote, order.DeclineReason?.ToString(), order.DeclineMessage, extras.CanWithdraw(order), order.PaidAt, order.ClosedAt);
     }
 
     private static string Day(DateTime value) => value.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
