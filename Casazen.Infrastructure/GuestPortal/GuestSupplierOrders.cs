@@ -4,6 +4,7 @@ using Casazen.Core.GuestPortal;
 using Casazen.Core.Options;
 using Casazen.Core.Services;
 using Casazen.Core.Suppliers;
+using Casazen.Core.Utilities;
 using Casazen.Infrastructure.Data;
 using Casazen.Infrastructure.Services;
 using Microsoft.EntityFrameworkCore;
@@ -191,6 +192,38 @@ public sealed class GuestSupplierOrders(AppDbContext db, TimeProvider clock, ISu
         var plan = await agenda.PlanAsync(supplierOrgId, day, day, query, ct);
         return plan.SelectMany(d => d.Slots).ToList();
     }
+
+    public async Task<IReadOnlyDictionary<Guid, IReadOnlyList<DateOnly>>> AvailableDaysAsync(PortalContext portal,
+        IReadOnlyList<CatalogEntry> entries, CancellationToken ct)
+    {
+        var from = DateOnly.FromDateTime(RomeCalendar.TodayAt(Now));
+        var checkIn = DateOnly.FromDateTime(portal.CheckInDate);
+        if (from < checkIn)
+            from = checkIn;
+        var to = DateOnly.FromDateTime(portal.CheckOutDate);
+        if (to > from.AddDays(MaxAvailabilityDays - 1))
+            to = from.AddDays(MaxAvailabilityDays - 1);
+
+        var ids = entries.Select(x => x.Id).ToList();
+        var suppliers = await db.GuestSupplierOffers.AsNoTracking()
+            .Where(o => ids.Contains(o.Id) && o.HostOrgId == portal.OrgId && o.PropertyId == portal.PropertyId)
+            .ToDictionaryAsync(o => o.Id, o => o.SupplierOrgId, ct);
+        var days = new Dictionary<Guid, IReadOnlyList<DateOnly>>();
+        foreach (var entry in entries)
+        {
+            if (agenda is null || from > to || !suppliers.TryGetValue(entry.Id, out var supplier))
+            {
+                days[entry.Id] = [];
+                continue;
+            }
+            var query = new SupplierSlotQuery(entry.DurationMinutes, entry.MinNoticeHours, entry.WeekdaysMask);
+            var plan = await agenda.PlanAsync(supplier, from, to, query, ct);
+            days[entry.Id] = plan.Where(d => d.Slots.Count > 0).Select(d => d.Day).ToList();
+        }
+        return days;
+    }
+
+    public const int MaxAvailabilityDays = 31;
 
     public static int RefundCap(GuestSupplierOrder order) =>
         checked(order.SupplierPriceCents + order.CommissionCents);
