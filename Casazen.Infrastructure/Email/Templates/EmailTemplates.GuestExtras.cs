@@ -11,6 +11,8 @@ public static partial class EmailTemplates
         public const string GuestExtraDeclined = "guest-extra-declined";
         public const string GuestExtraLapsed = "guest-extra-lapsed";
         public const string GuestExtraConfirmed = "guest-extra-confirmed";
+        public const string GuestExtraWithdrawn = "guest-extra-withdrawn";
+        public const string GuestExtraNotConfirmed = "guest-extra-not-confirmed";
     }
 
     public static EmailContent GuestExtraApproved(CultureInfo culture, string guestName, string extraName, int amountCents,
@@ -62,15 +64,41 @@ public static partial class EmailTemplates
     }
 
     public static EmailContent GuestExtraDeclined(CultureInfo culture, string guestName, string extraName, string servicesUrl,
-        GuestEmailBranding? branding = null)
+        GuestEmailBranding? branding = null, Core.GuestPortal.GuestExtraDeclineReason? reason = null, string? hostMessage = null)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(servicesUrl);
+        var builder = new EmailHtmlBuilder(culture, branding)
+            .Heading("Guest_ExtraDeclined_Heading")
+            .Paragraph("Guest_Extra_Greeting", guestName)
+            .Paragraph("Guest_ExtraDeclined_Body", extraName);
+        if (reason is Core.GuestPortal.GuestExtraDeclineReason.Date)
+            builder.Paragraph("Guest_ExtraDeclined_ReasonDate");
+        else if (reason is Core.GuestPortal.GuestExtraDeclineReason.NotReady)
+            builder.Paragraph("Guest_ExtraDeclined_ReasonNotReady");
+        return builder
+            .Quote("Guest_ExtraDeclined_MessageLabel", hostMessage)
+            .Button("Guest_Extra_OtherExtrasCta", servicesUrl)
+            .Build("Guest_ExtraDeclined_Subject", extraName);
+    }
+
+    public static EmailContent GuestExtraWithdrawn(CultureInfo culture, string guestName, string extraName, string servicesUrl,
+        GuestEmailBranding? branding = null) =>
+        Notice(culture, branding, "Guest_ExtraWithdrawn", guestName, extraName, servicesUrl, "Guest_StayLinkCta");
+
+    public static EmailContent GuestExtraNotConfirmed(CultureInfo culture, string guestName, string extraName, string servicesUrl,
+        GuestEmailBranding? branding = null) =>
+        Notice(culture, branding, "Guest_ExtraNotConfirmed", guestName, extraName, servicesUrl, "Guest_Extra_OtherExtrasCta");
+
+    private static EmailContent Notice(CultureInfo culture, GuestEmailBranding? branding, string key, string guestName, string extraName,
+        string servicesUrl, string ctaKey)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(servicesUrl);
         return new EmailHtmlBuilder(culture, branding)
-            .Heading("Guest_ExtraDeclined_Heading")
+            .Heading(key + "_Heading")
             .Paragraph("Guest_Extra_Greeting", guestName)
-            .Paragraph("Guest_ExtraDeclined_Body", extraName)
-            .Button("Guest_Extra_OtherExtrasCta", servicesUrl)
-            .Build("Guest_ExtraDeclined_Subject", extraName);
+            .Paragraph(key + "_Body", extraName)
+            .Button(ctaKey, servicesUrl)
+            .Build(key + "_Subject", extraName);
     }
 
     public static EmailContent GuestExtraLapsed(CultureInfo culture, string guestName, string extraName, string servicesUrl,

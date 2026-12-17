@@ -91,6 +91,26 @@ public class DemoShowcaseTests
     }
 
     [Fact]
+    public void GuestExtraRequestInbox_ShowsEveryTabWithNoteAndDeclineReason()
+    {
+        var examples = DemoShowcaseCatalog.GuestExtraRequestExamples;
+        Assert.Equal(
+            [GuestHostExtraStatus.Requested, GuestHostExtraStatus.ReadyToPay, GuestHostExtraStatus.Paid, GuestHostExtraStatus.Declined],
+            examples.Select(e => e.Status));
+        Assert.Contains(DemoShowcaseCatalog.Scenario.GuestExtraRequestInbox, DemoShowcaseCatalog.Scenarios);
+        Assert.Contains(examples, e => e.Status == GuestHostExtraStatus.Requested && e.GuestNote is { Length: <= 300 } && e.Calendar is not null);
+        Assert.Contains(examples, e => e.Status == GuestHostExtraStatus.Declined && e.DeclineReason is not null);
+        Assert.All(examples, example =>
+        {
+            Assert.Equal(DemoShowcaseCatalog.Scenario.GuestExtraRequestInbox, example.Scenario);
+            Assert.Contains("TEST", example.ExtraName, StringComparison.Ordinal);
+            Assert.True(example.Amount > 0);
+            var property = Assert.Single(DemoShowcaseCatalog.Properties, p => p.Key == example.PropertyKey);
+            Assert.Equal(BookingStatus.Confirmed, Assert.Single(property.Bookings, b => b.Key == example.BookingKey).Status);
+        });
+    }
+
+    [Fact]
     public void StayOperations_ShowsAgreedHoursAndCleaningAfterLateCheckout()
     {
         var example = Assert.Single(DemoShowcaseCatalog.StayOperationsExamples);
@@ -453,6 +473,7 @@ public class DemoShowcaseTests
             .Concat(DemoShowcaseCatalog.StayOperationsExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.ArrivalAccessExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.GuestExtraPaymentExamples.Select(example => example.Scenario))
+            .Concat(DemoShowcaseCatalog.GuestExtraRequestExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.HostInvites.Select(i => i.Scenario))
             .Concat(DemoShowcaseCatalog.PropertyOwners.Select(o => o.Scenario))
             .Concat(DemoShowcaseCatalog.PropertyOwnerships.Select(o => o.Scenario))

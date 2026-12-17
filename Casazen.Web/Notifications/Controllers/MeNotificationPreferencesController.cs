@@ -1,4 +1,5 @@
 using Casazen.Core.Entities.Enums;
+using Casazen.Core.Features;
 using Casazen.Core.Services;
 using Casazen.Web.Authorization;
 using Casazen.Web.DTOs;
@@ -25,7 +26,7 @@ namespace Casazen.Web.Controllers;
 [Route("api/me/notification-preferences")]
 [Authorize(Policy = CasazenPolicies.Authenticated)]
 [PrivateAnswer]
-public class MeNotificationPreferencesController(INotificationPreferenceService preferences) : ControllerBase
+public class MeNotificationPreferencesController(INotificationPreferenceService preferences, IFeatureFlags? flags = null) : ControllerBase
 {
     [HttpGet]
     [ProducesResponseType(typeof(NotificationPreferencesDto), StatusCodes.Status200OK)]
@@ -35,7 +36,7 @@ public class MeNotificationPreferencesController(INotificationPreferenceService 
         if (User.GetUserId() is not { Length: > 0 } userId)
             return Unauthorized();
 
-        return Ok(NotificationPreferencesDto.From(await preferences.GetAsync(userId, cancellationToken)));
+        return Ok(NotificationPreferencesDto.From(Visible(await preferences.GetAsync(userId, cancellationToken))));
     }
 
     [HttpPut]
@@ -58,6 +59,12 @@ public class MeNotificationPreferencesController(INotificationPreferenceService 
                     e.Channels!.Aggregate(NotificationChannels.None, (all, one) => all | one)))
                 .ToList());
 
-        return Ok(NotificationPreferencesDto.From(await preferences.SaveAsync(userId, update, cancellationToken)));
+        return Ok(NotificationPreferencesDto.From(Visible(await preferences.SaveAsync(userId, update, cancellationToken))));
     }
+
+    // The events of the guest extra requests are offered only once they can be raised: a row for an alert that never comes would only confuse.
+    private NotificationPreferencesView Visible(NotificationPreferencesView view) =>
+        flags?.IsEnabled(FeatureFlags.GuestExtraRequestInbox) == true
+            ? view
+            : view with { Events = [.. view.Events.Where(e => e.EventType is not (NotificationEventType.GuestExtraRequest or NotificationEventType.GuestExtraOutcome))] };
 }

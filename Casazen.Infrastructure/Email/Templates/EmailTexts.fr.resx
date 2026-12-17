@@ -334,4 +334,13 @@
   <data name="Guest_ExtraConfirmed_Subject" xml:space="preserve"><value>« {0} » est confirmé</value></data>
   <data name="Guest_ExtraConfirmed_Heading" xml:space="preserve"><value>Extra confirmé</value></data>
   <data name="Guest_ExtraConfirmed_Body" xml:space="preserve"><value>Nous avons reçu votre paiement de &lt;strong&gt;{1}&lt;/strong&gt; : &lt;strong&gt;{0}&lt;/strong&gt; est confirmé. Vous trouverez tous les détails dans votre espace voyageur.</value></data>
+  <data name="Guest_ExtraDeclined_ReasonDate" xml:space="preserve"><value>La raison : ce n'est pas possible à cette date.</value></data>
+  <data name="Guest_ExtraDeclined_ReasonNotReady" xml:space="preserve"><value>La raison : le logement ne sera pas prêt à temps.</value></data>
+  <data name="Guest_ExtraDeclined_MessageLabel" xml:space="preserve"><value>Le message de votre hôte :</value></data>
+  <data name="Guest_ExtraWithdrawn_Subject" xml:space="preserve"><value>« {0} » : le paiement n'est plus nécessaire</value></data>
+  <data name="Guest_ExtraWithdrawn_Heading" xml:space="preserve"><value>La confirmation a été retirée</value></data>
+  <data name="Guest_ExtraWithdrawn_Body" xml:space="preserve"><value>Votre hôte a retiré la confirmation de &lt;strong&gt;{0}&lt;/strong&gt; : vous n'avez pas à payer et rien ne vous a été débité. La demande est de nouveau en attente : nous vous écrirons dès que l'hôte aura décidé.</value></data>
+  <data name="Guest_ExtraNotConfirmed_Subject" xml:space="preserve"><value>« {0} » n'a pas été confirmé à temps</value></data>
+  <data name="Guest_ExtraNotConfirmed_Heading" xml:space="preserve"><value>Demande non confirmée</value></data>
+  <data name="Guest_ExtraNotConfirmed_Body" xml:space="preserve"><value>Votre hôte n'a pas pu répondre à votre demande de &lt;strong&gt;{0}&lt;/strong&gt; avant l'heure du service, la demande a donc été fermée. Rien ne vous a été débité.</value></data>
 </root>

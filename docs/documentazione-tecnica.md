@@ -1,8 +1,8 @@
 # CasaZen · Architettura e contratti tecnici
 
-**Versione 2.22 · Riferimento di ingegneria**
+**Versione 2.23 · Riferimento di ingegneria**
 
-Verificato il 2026-12-15 su backend `develop@59e370838`, frontend `develop@81ace249` e sulle modifiche agli abbonamenti in corso di integrazione. Il banco di verifica dell’identità è descritto come verificato il 2026-12-17 sul ramo `claude/affectionate-sagan-bzp4f5` (foto già inviate dall’ospite, Ticino) e prima sul ramo di integrazione basato su backend `develop@ec9ae0127` e frontend `develop@2609e5d0`. Le sezioni sul portale ospite rinnovato e sugli extra pagati dopo l’approvazione sono verificate il 2026-12-17 su backend `b125d1c` e frontend `f1f2c58` con le modifiche del ramo `claude/jolly-brahmagupta-n12rcd`. La sezione sull’assistente dei messaggi è verificata il 2026-12-17 su backend `fe6e5ee` e frontend `84b75e0`. Il paragrafo sulle prove e sulla prima lettura dell’AI nelle contestazioni è verificato il 2026-12-17 sui test unitari del ramo `claude/bold-gauss-am3fg6`, non ancora in un ambiente. La disponibilità dei servizi dipende dalla configurazione dell’ambiente.
+Verificato il 2026-12-15 su backend `develop@59e370838`, frontend `develop@81ace249` e sulle modifiche agli abbonamenti in corso di integrazione. Il banco di verifica dell’identità è descritto come verificato il 2026-12-17 sul ramo `claude/affectionate-sagan-bzp4f5` (foto già inviate dall’ospite, Ticino) e prima sul ramo di integrazione basato su backend `develop@ec9ae0127` e frontend `develop@2609e5d0`. Le sezioni sul portale ospite rinnovato e sugli extra pagati dopo l’approvazione sono verificate il 2026-12-17 su backend `b125d1c` e frontend `f1f2c58` con le modifiche del ramo `claude/jolly-brahmagupta-n12rcd`. Il paragrafo sulle richieste extra da approvare è verificato il 2026-12-17 sui test unitari dello stesso ramo, non ancora in un ambiente. La sezione sull’assistente dei messaggi è verificata il 2026-12-17 su backend `fe6e5ee` e frontend `84b75e0`. Il paragrafo sulle prove e sulla prima lettura dell’AI nelle contestazioni è verificato il 2026-12-17 sui test unitari del ramo `claude/bold-gauss-am3fg6`, non ancora in un ambiente. La disponibilità dei servizi dipende dalla configurazione dell’ambiente.
 
 ## 1. Componenti e direzione delle dipendenze
 
@@ -128,12 +128,13 @@ Il server ricontrolla l’idoneità dopo il blocco. Se la rettifica riesce, la p
 
 ### Portale ospite rinnovato ed extra pagati dopo l’approvazione
 
-Due flag, spenti di default, governano le novità del portale ospite.
+Tre flag, spenti di default, governano le novità del portale ospite.
 
 | Flag | Effetto |
 |---|---|
 | `Features__GuestPortalRedesign` | `GET` della panoramica del portale espone `photos`: fino a 8 URL `https` delle foto dell’immobile, senza duplicati, con ripiego sull’immagine di copertina dell’organizzazione. Le sezioni `checkin` e `services` riportano stato e contatore; i passi successivi `checkin.start` e `services.payExtra` indicano il check-in da completare e l’extra approvato da pagare. Il campo `welcome` porta il nome dell’ospite (solo la prima parola del nome registrato) e gli orari abituali di arrivo e partenza della casa in `HH:mm`, nel fuso dell’immobile. La webapp li usa nella pagina iniziale a tutta larghezza: sezioni in alto su desktop e in una barra in basso su mobile, foto di copertina, attività con avanzamento, extra, guida e riepilogo della prenotazione. Per l’app, `GET /api/guest/bookings/{id}` aggiunge `photoUrl` e `portalUrl`: il collegamento è quello già inviato dall’host finché è valido; l’app non ne crea uno. Con il flag spento i campi `photos`, `welcome`, `photoUrl` e `portalUrl` sono assenti e le due sezioni non aggiungono stato. |
 | `Features__GuestExtrasPayAfterApproval` | Un extra dell’host che richiede approvazione nasce `Requested`, senza autorizzazione sulla carta. L’approvazione dell’host lo porta a `ReadyToPay` con `ApprovedAt` e `PaymentDueAt` e l’ospite paga dal portale. Il servizio è confermato solo a pagamento riuscito. Con il flag spento resta il flusso con preautorizzazione (`AwaitingAuthorization`). |
+| `Features__GuestExtraRequestInbox` | Pagina Richieste ospiti per l’host, avvisi (campanella, popup, push, email), promemoria all’host dopo 12 ore, chiusura automatica all’orario del servizio e messaggio dell’ospite. Con il flag spento le API rispondono 404 e le due preferenze di notifica sono nascoste. |
 
 La scadenza del pagamento (`GuestExtraPaymentDeadline`) è il minimo tra 48 ore dall’approvazione e 12 ore prima dell’inizio del servizio, con almeno 2 ore dall’approvazione senza superare l’inizio del servizio. L’inizio è l’orario di arrivo anticipato o di partenza posticipata concordato, la partenza per gli extra durante il soggiorno, altrimenti l’arrivo; senza orario si usano le 15:00 e le 10:00 nel fuso dell’immobile. Un extra senza approvazione si paga subito, come prima.
 
@@ -145,7 +146,20 @@ Le email all’ospite usano `EmailHtmlBuilder` con testi in italiano, inglese, t
 
 La migrazione `AddGuestExtraPaymentDeadline` aggiunge a `GuestHostExtraOrders` le colonne `ApprovedAt`, `PaymentDueAt` e `PaymentRemindersSent`. La risposta degli ordini espone `paymentDueAt` per gli ordini da pagare, pagati o evasi. La demo descrive il flusso nello scenario `guest-extra-pay-after-approval`.
 
-[Servizio extra](../Casazen.Infrastructure/GuestPortal/GuestHostExtraService.cs) · [Scadenza](../Casazen.Core/GuestPortal/GuestExtraPaymentDeadline.cs) · [Email](../Casazen.Infrastructure/GuestPortal/GuestHostExtraEmails.cs) · [Job](../Casazen.Web/GuestPortal/Jobs/GuestHostExtraPaymentDeadlineJob.cs) · [Panoramica](../Casazen.Infrastructure/GuestPortal/GuestPortalOverviewService.cs)
+**Richieste extra da approvare.** Con `Features__GuestExtraRequestInbox` (spento di default) l’host decide le richieste degli ospiti da Cruscotto → Richieste ospiti, senza aprire ogni prenotazione. Le API, con la policy `booking.write` e limitate agli immobili raggiunti dall’utente, sono:
+
+| Metodo e percorso | Effetto |
+|---|---|
+| `GET /api/guest-extra-requests?tab=todo\|pay\|done\|closed[&bookingId=]` | Fino a 100 richieste della scheda, con i contatori delle quattro schede (che ignorano `bookingId`). «Da decidere» è ordinata per inizio del servizio, le altre dalla più recente. |
+| `GET /api/guest-extra-requests/count` | `{ pending }` per il contatore del menu. |
+| `GET /api/guest-extra-requests/{id}` | Una richiesta. |
+| `POST .../{id}/approve` `{ agreedTime? }` | Come `CapturePending` sull’ordine; `409 guest_host_extra_time_required` se serve l’orario concordato. |
+| `POST .../{id}/decline` `{ reason: Date\|NotReady\|Other, message? }` | Rifiuto con motivo e messaggio (al massimo 500 caratteri) mostrati nell’email all’ospite. |
+| `POST .../{id}/withdraw` | Annulla un’approvazione finché l’ospite non ha iniziato il pagamento; la richiesta torna da decidere e l’ospite riceve un’email. |
+
+Sono richieste solo gli ordini con `NeedsApproval`; quelli con preautorizzazione non ancora conclusa non compaiono. L’ospite può aggiungere al portale un messaggio per l’host (`note`, al massimo 300 caratteri) che si conserva solo con il flag acceso. Il job `guest-host-extra-payment-deadlines` ricorda all’host una richiesta non decisa dopo 12 ore e, all’orario del servizio, la chiude senza addebito (`ClosedReason=NotDecided`), annulla un’eventuale preautorizzazione e avvisa l’ospite; le richieste scadute da più di un giorno si chiudono senza messaggi. `GuestExtraHostAlerts` avvisa gli host tramite `INotificationPreferenceService`: evento `GuestExtraRequest` (nuova richiesta e promemoria; app, push ed email di default) ed evento `GuestExtraOutcome` (pagata, non pagata in tempo, scaduta; solo app). Ogni avviso scrive la campanella (tipi `guest-extra-*`, entità la richiesta), il popup `GuestExtraRequest` per le richieste da decidere, il push verso `/guest-requests/{id}` senza il nome dell’ospite e l’email con i pulsanti Approva e Rifiuta che aprono la pagina. Alla decisione popup e campanelle da decidere si chiudono. La migrazione `AddGuestExtraRequestInbox` aggiunge `NeedsApproval`, `GuestNote`, `ServiceStartsAt`, `HostRemindedAt`, `DeclineReason`, `DeclineMessage`, `ClosedReason`, `ClosedAt` e `PaidAt` e marca come da approvare gli ordini esistenti nati da una richiesta. La demo descrive il flusso nello scenario `guest-extra-request-inbox`.
+
+[Servizio extra](../Casazen.Infrastructure/GuestPortal/GuestHostExtraService.cs) · [Scadenza](../Casazen.Core/GuestPortal/GuestExtraPaymentDeadline.cs) · [Richieste](../Casazen.Infrastructure/GuestPortal/Services/GuestExtraRequestInbox.cs) · [Avvisi all’host](../Casazen.Infrastructure/GuestPortal/Services/GuestExtraHostAlerts.cs) · [Email](../Casazen.Infrastructure/GuestPortal/GuestHostExtraEmails.cs) · [Job](../Casazen.Web/GuestPortal/Jobs/GuestHostExtraPaymentDeadlineJob.cs) · [Panoramica](../Casazen.Infrastructure/GuestPortal/GuestPortalOverviewService.cs)
 
 ### Calendario delle attività
 

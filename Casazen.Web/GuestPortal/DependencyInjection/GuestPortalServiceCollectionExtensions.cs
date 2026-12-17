@@ -22,6 +22,9 @@ public static class GuestPortalServiceCollectionExtensions
         services.AddScoped<GuestExtrasDrafts>();
         services.AddScoped<GuestHostExtraEmails>();
         services.AddScoped<GuestHostExtraService>();
+        services.AddScoped<Casazen.Infrastructure.GuestPortal.Services.GuestExtraHostAlerts>();
+        services.AddScoped<Casazen.Infrastructure.GuestPortal.Services.GuestExtraRequestInbox>();
+        services.AddScoped<Casazen.Infrastructure.GuestPortal.Jobs.GuestExtraHostAlertJob>();
         services.AddScoped<GuestSupplierOrders>();
         services.AddScoped<GuestSupplierMarketplace>();
         services.AddScoped<GuestSupplierDocuments>();

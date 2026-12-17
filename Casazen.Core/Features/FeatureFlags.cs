@@ -553,6 +553,14 @@ public static class FeatureFlags
     public const string GuestExtrasPayAfterApproval = "GuestExtrasPayAfterApproval";
 
     /// <summary>
+    /// The requests of extras from the guest portal reach the host: the page «Richieste ospiti» of the Cruscotto lists them across bookings, a new one rings the bell, pops up,
+    /// pushes and e-mails the people who manage the bookings of the house, one still undecided after 12 hours is reminded, and one never decided closes at the time of the
+    /// service at no cost for the guest. The host declines with a reason and a message for the guest and may withdraw an approval not paid yet. Off: the requests are only in
+    /// the guest portal panel of each booking, as before, and nobody is told.
+    /// </summary>
+    public const string GuestExtraRequestInbox = "GuestExtraRequestInbox";
+
+    /// <summary>
     /// A supplier's work zone can also be whole regions (every comune of Toscana) or a radius from a comune ("entro 20 km da Milano"),
     /// besides the comuni it picks one by one. Off: the profile does not take them (422 <c>coverage_areas_disabled</c>), the matching of
     /// every flow ignores the ones already stored and works by comune as before, so turning it off gives back exactly the old answers.
@@ -769,5 +777,6 @@ public static class FeatureFlags
         IdentityOperatorWorkbench,
         GuestPortalRedesign,
         GuestExtrasPayAfterApproval,
+        GuestExtraRequestInbox,
     ];
 }

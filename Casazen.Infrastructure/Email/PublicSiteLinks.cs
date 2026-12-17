@@ -292,6 +292,9 @@ public sealed class PublicSiteLinks(IOptions<PublicSiteOptions> options)
 
     public string HostApprovalQueue() => Build("/app/short-rent/approval-queue");
 
+    public string HostGuestExtraRequest(Guid requestId, string? action = null) =>
+        Build($"/app/short-rent/guest-requests?request={requestId:D}" + (action is null ? string.Empty : $"&action={Uri.EscapeDataString(action)}"));
+
     public string HostProperty(Guid propertyId, Core.Entities.Enums.RentalMode mode) =>
         Build($"/app/{(mode == Core.Entities.Enums.RentalMode.Long ? "long-rent" : "short-rent")}/properties/{propertyId:D}");
 

@@ -25,5 +25,17 @@ public sealed class GuestHostExtraPaymentDeadlineJob(GuestHostExtraService extra
                     orderId, orgId, ex.StripeError?.Code);
             }
         }
+        foreach (var (orgId, orderId) in await extras.RequestFollowUpDueAsync(200, ct))
+        {
+            try
+            {
+                await extras.FollowUpRequestAsync(orgId, orderId, ct);
+            }
+            catch (StripeException ex)
+            {
+                logger.LogWarning("Follow-up of extra request {OrderId} of org {OrgId} will retry, Stripe code {StripeCode}",
+                    orderId, orgId, ex.StripeError?.Code);
+            }
+        }
     }
 }

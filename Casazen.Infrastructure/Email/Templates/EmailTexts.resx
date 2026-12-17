@@ -3196,4 +3196,46 @@
   <data name="Push_ServiceDisputeAiDecision_Body" xml:space="preserve">
     <value>{0}: l’AI di CasaZen ha deciso. Se non sei d’accordo puoi chiedere che la riveda una persona.</value>
   </data>
+  <data name="Host_GuestExtra_Subject" xml:space="preserve"><value>Da approvare: {0} a {1} ({2})</value></data>
+  <data name="Host_GuestExtraReminder_Subject" xml:space="preserve"><value>Promemoria: {0} a {1} ({2}) aspetta la tua risposta</value></data>
+  <data name="Host_GuestExtra_Pill" xml:space="preserve"><value>Nuova richiesta da approvare</value></data>
+  <data name="Host_GuestExtraReminder_Pill" xml:space="preserve"><value>Ancora da decidere</value></data>
+  <data name="Host_GuestExtra_Title" xml:space="preserve"><value>{0} chiede: {1}</value></data>
+  <data name="Host_GuestExtra_Body" xml:space="preserve"><value>{0} l'ha chiesto dal portale ospite. Se approvi, gli mandiamo subito il link per pagare: il servizio è confermato solo quando ha pagato.</value></data>
+  <data name="Host_GuestExtraReminder_Body" xml:space="preserve"><value>{0} aspetta ancora una risposta da 12 ore. Se approvi, gli mandiamo subito il link per pagare: il servizio è confermato solo quando ha pagato.</value></data>
+  <data name="Host_GuestExtra_StayValue" xml:space="preserve"><value>{0} · {1} · {2} ospiti</value></data>
+  <data name="Host_GuestExtra_Booking" xml:space="preserve"><value>Prenotazione</value></data>
+  <data name="Host_GuestExtra_Property" xml:space="preserve"><value>Alloggio</value></data>
+  <data name="Host_GuestExtra_WhenValue" xml:space="preserve"><value>{0} alle {1}</value></data>
+  <data name="Host_GuestExtra_InsteadOf" xml:space="preserve"><value>, invece delle {0}</value></data>
+  <data name="Host_GuestExtra_When" xml:space="preserve"><value>Richiesta</value></data>
+  <data name="Host_GuestExtra_Price" xml:space="preserve"><value>Prezzo per l'ospite</value></data>
+  <data name="Host_GuestExtra_Approve" xml:space="preserve"><value>Approva</value></data>
+  <data name="Host_GuestExtra_Decline" xml:space="preserve"><value>Rifiuta</value></data>
+  <data name="Host_GuestExtra_How" xml:space="preserve"><value>I pulsanti aprono la richiesta in CasaZen, dove confermi l'orario o scrivi il motivo del rifiuto. Se non decidi, ti ricordiamo la richiesta dopo 12 ore; all'ora del servizio si chiude da sola e l'ospite non paga nulla.</value></data>
+  <data name="Host_GuestExtra_Footer" xml:space="preserve"><value>Ricevi questa email perché gestisci le prenotazioni di {0}. Scegli quali notifiche ricevere in Impostazioni → Notifiche.</value></data>
+  <data name="Host_GuestExtra_OpenCta" xml:space="preserve"><value>Apri le richieste degli ospiti</value></data>
+  <data name="Host_GuestExtraPaid_Subject" xml:space="preserve"><value>Extra pagato: {0} a {1}</value></data>
+  <data name="Host_GuestExtraPaid_Heading" xml:space="preserve"><value>Extra pagato e confermato</value></data>
+  <data name="Host_GuestExtraPaid_Body" xml:space="preserve"><value>{2} ha pagato {3} per &lt;strong&gt;{0}&lt;/strong&gt; a {1}: il servizio è confermato.</value></data>
+  <data name="Host_GuestExtraLapsed_Subject" xml:space="preserve"><value>Extra non pagato: {0} a {1}</value></data>
+  <data name="Host_GuestExtraLapsed_Heading" xml:space="preserve"><value>Extra non pagato, annullato</value></data>
+  <data name="Host_GuestExtraLapsed_Body" xml:space="preserve"><value>{2} non ha pagato &lt;strong&gt;{0}&lt;/strong&gt; a {1} entro la scadenza: la richiesta si è annullata senza costi.</value></data>
+  <data name="Host_GuestExtraExpired_Subject" xml:space="preserve"><value>Richiesta chiusa: {0} a {1}</value></data>
+  <data name="Host_GuestExtraExpired_Heading" xml:space="preserve"><value>Richiesta chiusa senza risposta</value></data>
+  <data name="Host_GuestExtraExpired_Body" xml:space="preserve"><value>Nessuno ha deciso la richiesta di {2} per &lt;strong&gt;{0}&lt;/strong&gt; a {1} prima dell'ora del servizio: si è chiusa da sola e l'ospite non paga nulla.</value></data>
+  <data name="Push_GuestExtraRequest_Title" xml:space="preserve"><value>Nuova richiesta extra da approvare</value></data>
+  <data name="Push_GuestExtraReminder_Title" xml:space="preserve"><value>Richiesta extra ancora da decidere</value></data>
+  <data name="Push_GuestExtraPaid_Title" xml:space="preserve"><value>Extra pagato: confermato</value></data>
+  <data name="Push_GuestExtraLapsed_Title" xml:space="preserve"><value>Extra non pagato: annullato</value></data>
+  <data name="Push_GuestExtraExpired_Title" xml:space="preserve"><value>Richiesta extra chiusa senza risposta</value></data>
+  <data name="Guest_ExtraDeclined_ReasonDate" xml:space="preserve"><value>Il motivo: in quella data non è possibile.</value></data>
+  <data name="Guest_ExtraDeclined_ReasonNotReady" xml:space="preserve"><value>Il motivo: l'alloggio non è pronto in tempo.</value></data>
+  <data name="Guest_ExtraDeclined_MessageLabel" xml:space="preserve"><value>Il messaggio del tuo host:</value></data>
+  <data name="Guest_ExtraWithdrawn_Subject" xml:space="preserve"><value>«{0}»: il pagamento non serve più</value></data>
+  <data name="Guest_ExtraWithdrawn_Heading" xml:space="preserve"><value>La conferma è stata ritirata</value></data>
+  <data name="Guest_ExtraWithdrawn_Body" xml:space="preserve"><value>Il tuo host ha ritirato la conferma di &lt;strong&gt;{0}&lt;/strong&gt;: non devi pagarlo e non ti è stato addebitato nulla. La richiesta torna in attesa: ti scriviamo appena l'host decide.</value></data>
+  <data name="Guest_ExtraNotConfirmed_Subject" xml:space="preserve"><value>«{0}» non è stato confermato in tempo</value></data>
+  <data name="Guest_ExtraNotConfirmed_Heading" xml:space="preserve"><value>Richiesta non confermata</value></data>
+  <data name="Guest_ExtraNotConfirmed_Body" xml:space="preserve"><value>Il tuo host non ha potuto rispondere alla richiesta di &lt;strong&gt;{0}&lt;/strong&gt; prima dell'ora del servizio, quindi la richiesta si è chiusa. Non ti è stato addebitato nulla.</value></data>
 </root>

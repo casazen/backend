@@ -152,6 +152,7 @@ public class ConfigurationFeatureFlagsTests
                 "IdentityOperatorWorkbench",
                 "GuestPortalRedesign",
                 "GuestExtrasPayAfterApproval",
+                "GuestExtraRequestInbox",
             },
             FeatureFlags.All);
     }

@@ -23,6 +23,12 @@ public enum NotificationEventType
     SyncError = 7,
 
     ScheduledMessageIssue = 8,
+
+    /// <summary>A guest asked from the portal an extra that needs the host's decision, or one still waits for it after 12 hours.</summary>
+    GuestExtraRequest = 9,
+
+    /// <summary>An extra the host approved was paid, or was not paid in time, or a request nobody decided closed at the time of the service.</summary>
+    GuestExtraOutcome = 10,
 }
 
 /// <summary>

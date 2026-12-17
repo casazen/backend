@@ -72,6 +72,12 @@ public static class DemoShowcaseCatalog
         /// step frame (the photo panel on a computer, the step bar on a phone).
         /// </summary>
         public const string GuestExtraPayAfterApproval = "guest-extra-pay-after-approval";
+
+        /// <summary>
+        /// With <c>Features:GuestExtraRequestInbox</c> the host decides the guests' extra requests in Cruscotto → Richieste ospiti: one early check-in to decide
+        /// with the guest's message and the agreed time to type, one approved request waiting for the payment, one paid, one declined with its reason.
+        /// </summary>
+        public const string GuestExtraRequestInbox = "guest-extra-request-inbox";
         public const string BookingUpcoming = "booking-upcoming";
         public const string TodayArrivalNeedsCheckIn = "today-arrival-needs-checkin";
         public const string BookingPast = "booking-past";
@@ -503,6 +509,7 @@ public static class DemoShowcaseCatalog
         Scenario.StayOperations,
         Scenario.ArrivalAccess,
         Scenario.GuestExtraPayAfterApproval,
+        Scenario.GuestExtraRequestInbox,
         Scenario.TodayArrivalNeedsCheckIn,
         Scenario.BookingPast,
         Scenario.GuidedCheckoutHistory,
@@ -1040,6 +1047,17 @@ public static class DemoShowcaseCatalog
         new("villa-lago", "arrivo", "Colazione in camera TEST", 18m, GuestHostExtraStatus.Requested, null, Scenario.GuestExtraPayAfterApproval),
         new("villa-lago", "arrivo", "Gita in kayak TEST", 45m, GuestHostExtraStatus.ReadyToPay, 30, Scenario.GuestExtraPayAfterApproval),
         new("villa-lago", "arrivo", "Set asciugamani extra TEST", 12m, GuestHostExtraStatus.Paid, null, Scenario.GuestExtraPayAfterApproval),
+    ];
+
+    public static IReadOnlyList<DemoGuestExtraRequestTemplate> GuestExtraRequestExamples { get; } =
+    [
+        new("villa-lago", "arrivo", "Early check-in TEST", 25m, GuestHostExtraStatus.Requested, GuestHostExtraCalendar.EarlyCheckIn,
+            "Arriviamo con il volo delle 10, possiamo lasciare i bagagli? (TEST)", null, Scenario.GuestExtraRequestInbox),
+        new("villa-lago", "arrivo", "Late check-out TEST", 20m, GuestHostExtraStatus.ReadyToPay, GuestHostExtraCalendar.LateCheckOut,
+            null, null, Scenario.GuestExtraRequestInbox),
+        new("villa-lago", "arrivo", "Cesto di benvenuto TEST", 30m, GuestHostExtraStatus.Paid, null, null, null, Scenario.GuestExtraRequestInbox),
+        new("villa-lago", "arrivo", "Culla TEST", 15m, GuestHostExtraStatus.Declined, null, null, GuestExtraDeclineReason.NotReady,
+            Scenario.GuestExtraRequestInbox),
     ];
 
     public static IReadOnlyList<DemoStayOperationsTemplate> StayOperationsExamples { get; } =
@@ -2608,6 +2626,10 @@ public sealed record DemoArrivalAccessTemplate(
 
 public sealed record DemoGuestExtraPaymentTemplate(
     string PropertyKey, string BookingKey, string ExtraName, decimal Amount, GuestHostExtraStatus Status, int? PaymentDueInHours, string Scenario);
+
+public sealed record DemoGuestExtraRequestTemplate(
+    string PropertyKey, string BookingKey, string ExtraName, decimal Amount, GuestHostExtraStatus Status, GuestHostExtraCalendar? Calendar,
+    string? GuestNote, GuestExtraDeclineReason? DeclineReason, string Scenario);
 
 public sealed record DemoStayOperationsTemplate(
     string PropertyKey, string BookingKey, TimeOnly EarlyCheckIn, TimeOnly LateCheckOut, GuestHostExtraStatus ExtraStatus,

@@ -334,4 +334,13 @@
   <data name="Guest_ExtraConfirmed_Subject" xml:space="preserve"><value>«{0}» está confirmado</value></data>
   <data name="Guest_ExtraConfirmed_Heading" xml:space="preserve"><value>Extra confirmado</value></data>
   <data name="Guest_ExtraConfirmed_Body" xml:space="preserve"><value>Hemos recibido tu pago de &lt;strong&gt;{1}&lt;/strong&gt;: &lt;strong&gt;{0}&lt;/strong&gt; está confirmado. Encontrarás todos los detalles en tu espacio de huésped.</value></data>
+  <data name="Guest_ExtraDeclined_ReasonDate" xml:space="preserve"><value>El motivo: en esa fecha no es posible.</value></data>
+  <data name="Guest_ExtraDeclined_ReasonNotReady" xml:space="preserve"><value>El motivo: el alojamiento no estará listo a tiempo.</value></data>
+  <data name="Guest_ExtraDeclined_MessageLabel" xml:space="preserve"><value>El mensaje de tu anfitrión:</value></data>
+  <data name="Guest_ExtraWithdrawn_Subject" xml:space="preserve"><value>«{0}»: ya no hace falta pagar</value></data>
+  <data name="Guest_ExtraWithdrawn_Heading" xml:space="preserve"><value>Se ha retirado la confirmación</value></data>
+  <data name="Guest_ExtraWithdrawn_Body" xml:space="preserve"><value>Tu anfitrión ha retirado la confirmación de &lt;strong&gt;{0}&lt;/strong&gt;: no tienes que pagarlo y no se te ha cobrado nada. La solicitud vuelve a estar pendiente: te escribiremos en cuanto el anfitrión decida.</value></data>
+  <data name="Guest_ExtraNotConfirmed_Subject" xml:space="preserve"><value>«{0}» no se confirmó a tiempo</value></data>
+  <data name="Guest_ExtraNotConfirmed_Heading" xml:space="preserve"><value>Solicitud no confirmada</value></data>
+  <data name="Guest_ExtraNotConfirmed_Body" xml:space="preserve"><value>Tu anfitrión no pudo responder a tu solicitud de &lt;strong&gt;{0}&lt;/strong&gt; antes de la hora del servicio, así que la solicitud se ha cerrado. No se te ha cobrado nada.</value></data>
 </root>
