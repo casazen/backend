@@ -1,8 +1,8 @@
 # CasaZen · Architettura e contratti tecnici
 
-**Versione 2.14 · Riferimento di ingegneria**
+**Versione 2.15 · Riferimento di ingegneria**
 
-Verificato il 2026-12-15 su backend `develop@59e370838`, frontend `develop@81ace249` e sulle modifiche agli abbonamenti in corso di integrazione. La disponibilità dei servizi dipende dalla configurazione dell’ambiente.
+Verificato il 2026-12-15 su backend `develop@59e370838`, frontend `develop@81ace249` e sulle modifiche agli abbonamenti in corso di integrazione. Il banco di verifica dell’identità è descritto come verificato il 2026-12-17 sul ramo di integrazione basato su backend `develop@ec9ae0127` e frontend `develop@2609e5d0`. La disponibilità dei servizi dipende dalla configurazione dell’ambiente.
 
 ## 1. Componenti e direzione delle dipendenze
 
@@ -169,6 +169,23 @@ Il gateway SEPA rilevato nella baseline imposta ancora una commissione applicati
 Nel catalogo 4 il permesso [social](../Casazen.Web/Marketing/Controllers/MarketingSocialController.cs) abilita la pubblicazione diretta dove configurata. Il job verifica di nuovo l’accesso prima della pubblicazione. Campagne, segmenti, inserzioni e generazione di contenuti tramite Studio mantengono i controlli CRM.
 
 [SDI](../Casazen.Web/Fiscal/Controllers/FiscalDocumentSdiController.cs) · [Callback SDI](../Casazen.Web/Fiscal/Controllers/SdiWebhookController.cs) · [Conservazione](../Casazen.Infrastructure/Fiscal/External/Sdi/SdiPreservationClient.cs) · [Rendiconti](../Casazen.Web/Owners/Controllers/OwnerReportsController.cs) · [Regolamento](../Casazen.Web/Owners/Controllers/OwnerSettlementController.cs) · [Canone concordato](../Casazen.Web/Concordato/Controllers/ConcordatoFacileController.cs) · [Registrazione RLI](../Casazen.Infrastructure/Leases/Services/RliRegistrationService.cs) · [Polling registrazione](../Casazen.Web/Leases/Jobs/LeaseRegistrationStatusPollingJob.cs) · [Check-in](../Casazen.Web/CheckIn/Controllers/PublicGuestCheckInController.cs) · [Ricevuta Alloggiati](../Casazen.Infrastructure/Regulatory/Jobs/AlloggiatiReceiptJob.cs) · [Copertura ISTAT](../Casazen.Web/Properties/Controllers/PropertyIstatCoverageController.cs) · [Campagne](../Casazen.Web/Marketing/Controllers/CampaignsController.cs)
+
+### Banco di verifica dell’identità e registro
+
+Con `Features__IdentityOperatorWorkbench=true` la scheda **Adempimenti → Verifiche** diventa un banco di lavoro per l’operatore con permesso `verification.decision`. Con il flag spento restano la coda e le decisioni precedenti. Gli endpoint del banco rispondono 404 prima di leggere qualunque dato.
+
+| Contratto | Comportamento | Verifica |
+|---|---|---|
+| Coda | `GET /api/verification/pending` aggiunge `stage` (`to_review`, `awaiting_guest`) e `photoRequestedAt`. Una richiesta di nuova foto scrive un esito `Escalate` dell’operatore e lascia la verifica in coda fino alla decisione. | Isolamento per organizzazione e immobili assegnati, soggiorno attivo, nessuna perdita della verifica dopo la richiesta. |
+| Caso | `GET /api/verification/{bookingId}/case` restituisce soggiorno, esito, dati precompilati dal check-in, foto conservate e metodi ammessi. Funziona anche senza check-in online. | Prenotazione dell’organizzazione, `canDecide` falso per soggiorni cancellati o conclusi. |
+| Foto | Documento e selfie restano cifrati (`Casazen.IdentityEvidence.Content.v1`) finché la verifica è aperta, anche durante l’attesa della nuova foto. `POST .../evidence` accetta JPEG, PNG, WebP o PDF fino a 12 MB, riconosciuti dal contenuto. `GET/POST .../evidence/whatsapp` elenca e importa i media in ingresso delle conversazioni collegate alla prenotazione, con il flag `WhatsAppHub`. Ogni lettura scrive `IdentityEvidenceViewed`. | Hash SHA-256, origine e autore per ogni foto. Cancellazione alla decisione o alla scadenza, nessuna conservazione per il Ticino. |
+| Decisione | `POST .../decision` richiede metodo (`online_review`, `in_person`, `video_call`, `whatsapp`, `email`, `other`) e nota di 3–2000 caratteri. L’approvazione richiede nome, cognome, tipo e numero del documento. Il blocco advisory per prenotazione impedisce decisioni concorrenti. | 409 per doppia approvazione o soggiorno non attivo, 400 per dati mancanti. |
+| Codice di accesso | Con `sendAccessCode` il codice parte per email, chat del portale o WhatsApp. Senza canali l’esito è `no_channel` e `POST .../access-code/reveal` mostra il codice con `Cache-Control: no-store`. `POST .../access-code/send` lo rimanda. | Solo dopo un’ultima decisione `Accept`, nel rispetto di sospensioni e codice impostato. Ogni invio o visualizzazione entra nel registro. |
+| Registro | `IdentityVerificationRegisterEntries` è una catena per organizzazione: `EntryHash` è lo SHA-256 di hash precedente, sequenza, organizzazione, prenotazione, immobile, azione, metodo, autore, istante in microsecondi e SHA-256 del contenuto cifrato (`Casazen.IdentityVerificationRegister`). La scrittura usa il blocco advisory `70_501`. `GET /api/verification/register` ricalcola la catena; `GET .../register/export.csv` esporta fino a 10.000 voci con l’esito dell’integrità. | `chain.intact`, `firstBrokenSequence`, `payloadIntact` per voce. Le approvazioni automatiche entrano come `auto_approved`. |
+
+La conservazione legale del registro e il trattamento del selfie come dato biometrico restano da confermare con il legale, insieme al [questionario](questionario-avvocato.md). Il registro conserva le impronte delle foto, non le immagini.
+
+[Banco](../Casazen.Web/Identity/Controllers/VerificationController.Workbench.cs) · [Servizio](../Casazen.Infrastructure/Identity/Services/IdentityOperatorWorkbench.cs) · [Registro](../Casazen.Infrastructure/Identity/Services/IdentityVerificationRegister.cs) · [Consegna del codice](../Casazen.Infrastructure/CheckIn/Services/VerifiedAccessCodeDelivery.cs) · [Foto](../Casazen.Infrastructure/Identity/IdentityReviewEvidenceStore.cs) · [Pagina web](https://github.com/casazen/frontend/blob/develop/src/features/verification/workbench/verification-workbench-page.tsx)
 
 ### Mandati Agency e provvigioni per quota
 
@@ -347,7 +364,7 @@ Il [servizio prezzi](../Casazen.Infrastructure/Pricing/Services/PricingAdapterSe
 
 ### 7. Portale ospite, check-in e accesso
 
-GuestPortal gestisce l’accesso dell’ospite, CheckIn la procedura e Identity le verifiche. Per i modelli locali e le licenze consulta la [guida ai modelli](../Casazen.Web/MlModels/README.md).
+GuestPortal gestisce l’accesso dell’ospite, CheckIn la procedura e Identity le verifiche, il banco dell’operatore e il [registro delle verifiche](#banco-di-verifica-dellidentità-e-registro). Per i modelli locali e le licenze consulta la [guida ai modelli](../Casazen.Web/MlModels/README.md).
 
 ### 8. Adempimenti, imposta e archivio
 

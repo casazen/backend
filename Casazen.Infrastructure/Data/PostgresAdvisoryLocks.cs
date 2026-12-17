@@ -486,6 +486,9 @@ internal static class PostgresAdvisoryLocks
         /// each other's lists away. The values 40_000 to 40_099 are the site integration (epic E40); 40_021 is its F01/US02.
         /// </summary>
         Auth0HostRegistration = 40_021,
+
+        // The register of the verifications is a hash chain per organization (key: org id): two entries appended at once would both link to the same previous one.
+        IdentityVerificationRegister = 70_501,
     }
 
     public static bool IsSupported(DbContext context) => context.Database.IsNpgsql();

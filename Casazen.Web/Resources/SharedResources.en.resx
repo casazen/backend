@@ -9593,4 +9593,19 @@ Once active, the function works on the data the channel manager already holds.</
   <data name="SupplierDelegationNotAgencyRequest" xml:space="preserve">
     <value>On the supplier's behalf you can accept only your agency's requests.</value>
   </data>
+  <data name="VerificationBookingNotFound" xml:space="preserve"><value>Booking not found or outside your scope.</value></data>
+  <data name="VerificationStayNotActive" xml:space="preserve"><value>A verification can be decided only for a confirmed or ongoing stay.</value></data>
+  <data name="VerificationMethodInvalid" xml:space="preserve"><value>Say how you verified the identity.</value></data>
+  <data name="VerificationDecisionNoteRequired" xml:space="preserve"><value>Write a note of at least 3 characters (2000 at most).</value></data>
+  <data name="VerificationDocumentRequired" xml:space="preserve"><value>To approve, enter first name, last name, type and number of the verified document.</value></data>
+  <data name="VerificationAlreadyApproved" xml:space="preserve"><value>The verification of this booking is already approved.</value></data>
+  <data name="VerificationWorkbenchUnavailable" xml:space="preserve"><value>Manual verification handling is not enabled.</value></data>
+  <data name="VerificationEvidenceInvalid" xml:space="preserve"><value>Invalid picture kind or source.</value></data>
+  <data name="VerificationEvidenceTooLarge" xml:space="preserve"><value>The file is empty or larger than 12 MB.</value></data>
+  <data name="VerificationEvidenceType" xml:space="preserve"><value>Upload a JPEG, PNG or WebP picture, or a PDF.</value></data>
+  <data name="VerificationWhatsAppUnavailable" xml:space="preserve"><value>The WhatsApp attachment is not available.</value></data>
+  <data name="AccessCodeNoCode" xml:space="preserve"><value>The property has no access code: set it on the property page.</value></data>
+  <data name="AccessCodeHold" xml:space="preserve"><value>The code is held back until the guest pays the tourist tax.</value></data>
+  <data name="AccessCodeNotVerified" xml:space="preserve"><value>The code is released only after an approved verification.</value></data>
+  <data name="AccessCodeUnavailableForStay" xml:space="preserve"><value>The code is not available for this stay.</value></data>
 </root>

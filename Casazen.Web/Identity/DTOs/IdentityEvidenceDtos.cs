@@ -1,3 +1,4 @@
+using Casazen.Core.Identity;
 using Casazen.Core.Services;
 using Casazen.Infrastructure.Identity;
 
@@ -13,12 +14,21 @@ public sealed class IdentityEvidenceItemDto
 
     public DateTime ExpiresAt { get; set; }
 
+    public string Source { get; set; } = IdentityEvidenceSources.CheckIn;
+
+    public string? Sha256 { get; set; }
+
+    public string? ContentType { get; set; }
+
     public static IdentityEvidenceItemDto From(IdentityEvidenceItem item) => new()
     {
         Id = item.Id,
         Kind = IdentityEvidenceKinds.Code(item.Kind),
         CreatedAt = item.CreatedAt,
         ExpiresAt = item.ExpiresAt,
+        Source = item.Source ?? IdentityEvidenceSources.CheckIn,
+        Sha256 = item.ContentSha256,
+        ContentType = item.ContentType,
     };
 }
 

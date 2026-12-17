@@ -66,11 +66,13 @@ public partial class VerificationController(
             FormatId = p.FormatId,
             Channel = p.Channel,
             Evidence = PendingEvidenceDto.From(p.Evidence),
+            Stage = p.Stage,
+            PhotoRequestedAt = p.PhotoRequestedAt,
         }).ToList());
     }
 
     [HttpPost("{bookingId:guid}/request-photo")]
-    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(NewPhotoRequestedDto), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(StatusCodes.Status409Conflict)]
@@ -84,13 +86,13 @@ public partial class VerificationController(
         if (scope == null)
             return Unauthorized();
 
-        var success = await verificationService.RequestNewPhotoAsync(bookingId, scope, userId);
+        var outcome = await verificationService.RequestNewPhotoWithLinkAsync(bookingId, scope, userId);
 
-        if (!success)
+        if (!outcome.Done)
             return this.ApiProblem(StatusCodes.Status404NotFound, "no_session_or_email", "VerificationNoSessionOrEmail");
 
         logger.LogInformation("User {UserId} requested new photo for booking {BookingId}", userId, bookingId);
-        return Ok();
+        return Ok(new NewPhotoRequestedDto { Link = outcome.Link, Channels = outcome.Channels });
     }
 
     /// <summary>

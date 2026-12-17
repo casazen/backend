@@ -51,6 +51,11 @@ public static class IdentityVerificationServiceCollectionExtensions
         services.AddScoped<IPresenceEvidenceCollector, PresenceEvidenceCollector>();
 
         services.AddScoped<IdentityReviewEvidenceStore>();
+        services.AddScoped<Casazen.Core.Identity.Contracts.IIdentityVerificationRegister, Casazen.Infrastructure.Identity.Services.IdentityVerificationRegister>();
+        services.AddScoped<Casazen.Infrastructure.Identity.Services.IdentityOperatorWorkbench>();
+        services.AddScoped<IEventHandler<Casazen.Core.Events.DomainEvent>, Casazen.Infrastructure.Identity.Services.IdentityRegisterAutoApprovals>();
+        services.AddScoped<Casazen.Infrastructure.CheckIn.Services.GuestChatDelivery>();
+        services.AddScoped<Casazen.Infrastructure.CheckIn.Services.VerifiedAccessCodeDelivery>();
         services.AddScoped<IdentityRetentionService>();
         services.AddSingleton<IdentityRetentionRunLog>();
         services.AddScoped<IdentityEvidencePurgeJob>();

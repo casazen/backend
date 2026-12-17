@@ -199,6 +199,9 @@ public static class EncryptedColumns
     /// </summary>
     public const string AccountantPackagePurpose = "Casazen.AccountantPackage.Settings";
 
+    // The register of the identity verifications: guest name, document data and the operator's note. Never change it: stored values would become unreadable.
+    public const string IdentityRegisterPurpose = "Casazen.IdentityVerificationRegister";
+
     /// <summary>
     /// Purpose of the annual tax data of the owners (NF-117, E18/F01/US02/T01): <see cref="TaxReportingDataset.PayloadJson"/>, the Certificazione Unica data of a year with the name, the fiscal code
     /// and the address of every recipient and the property and the period of every stay. Read to make the exports for the accountant and the view of the owner (its own record only), never searched
@@ -472,6 +475,9 @@ public static class EncryptedColumns
         new EncryptedEntity<TaxReportingDataset>(
             TaxReportingDatasetPurpose,
             nameof(TaxReportingDataset.PayloadJson)),
+        new EncryptedEntity<Casazen.Core.Identity.Entities.IdentityVerificationRegisterEntry>(
+            IdentityRegisterPurpose,
+            nameof(Casazen.Core.Identity.Entities.IdentityVerificationRegisterEntry.PayloadJson)),
     ];
 
     public static IReadOnlyList<EncryptedColumn> All { get; } =

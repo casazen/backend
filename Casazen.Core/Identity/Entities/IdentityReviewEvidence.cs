@@ -56,4 +56,14 @@ public class IdentityReviewEvidence : ITenantOwned
 
     [MaxLength(30)]
     public string? DeletionReason { get; set; }
+
+    // The hash of the picture in clear, the one the register cites: it proves which picture the operator saw after the picture itself is deleted.
+    [MaxLength(64)]
+    public string? ContentSha256 { get; set; }
+
+    [MaxLength(30)]
+    public string? Source { get; set; }
+
+    [MaxLength(128)]
+    public string? AddedByUserId { get; set; }
 }
