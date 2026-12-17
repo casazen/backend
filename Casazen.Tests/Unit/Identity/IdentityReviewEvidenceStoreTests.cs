@@ -96,7 +96,7 @@ public sealed class IdentityReviewEvidenceStoreTests
     }
 
     [Fact]
-    public async Task IdentityReviewEvidenceStore_TicinoProperty_StoresNothing()
+    public async Task IdentityReviewEvidenceStore_TicinoPropertyWithoutTheWorkbench_StoresNothing()
     {
         await using var world = new EvidenceWorld();
         var (document, _) = Document(200, 120, seed: 7);
@@ -108,6 +108,61 @@ public sealed class IdentityReviewEvidenceStoreTests
         Assert.Empty(world.Storage.Objects);
         Assert.Empty(await world.RowsAsync());
         Assert.Empty(world.Detector.Calls);
+    }
+
+    [Fact]
+    public async Task IdentityReviewEvidenceStore_TicinoPropertyWithTheWorkbench_KeepsThePicturesForTheOperator()
+    {
+        await using var world = new EvidenceWorld();
+        world.Flags.Set(FeatureFlags.IdentityOperatorWorkbench, true);
+        world.Db.Bookings.Add(new Booking { Id = world.BookingId, OrgId = world.OrgId, CheckInDate = Now.UtcDateTime.Date, CheckOutDate = Now.UtcDateTime.Date.AddDays(2) });
+        await world.Db.SaveChangesAsync(Ct);
+        var (document, _) = Document(200, 120, seed: 7);
+        using var sequence = Sequence(4, withMetadata: false);
+
+        var saved = await world.Store().SaveForReviewAsync(world.Input(document, sequence, chosen: [0, 1], keepsNoDocument: true), Ct);
+        var picture = sequence.Frames[3].Jpeg;
+        var kept = await world.Store().KeepAsync(world.Keep(keepsNoDocument: true, (IdentityEvidenceKind.DocumentFront, picture)), Ct);
+
+        Assert.Equal(3, saved);
+        Assert.Single(kept);
+        Assert.Equal(4, (await world.RowsAsync()).Count);
+    }
+
+    [Fact]
+    public async Task IdentityReviewEvidenceStore_KeepTheSamePictureTwice_KeepsItOnce()
+    {
+        await using var world = new EvidenceWorld();
+        world.Flags.Set(FeatureFlags.IdentityOperatorWorkbench, true);
+        world.Db.Bookings.Add(new Booking { Id = world.BookingId, OrgId = world.OrgId, CheckInDate = Now.UtcDateTime.Date, CheckOutDate = Now.UtcDateTime.Date.AddDays(2) });
+        await world.Db.SaveChangesAsync(Ct);
+        using var sequence = Sequence(2, withMetadata: false);
+        var front = sequence.Frames[0].Jpeg;
+        var back = sequence.Frames[1].Jpeg;
+
+        var first = await world.Store().KeepAsync(world.Keep(false, (IdentityEvidenceKind.DocumentFront, front)), Ct);
+        var second = await world.Store().KeepAsync(world.Keep(false, (IdentityEvidenceKind.DocumentFront, front), (IdentityEvidenceKind.DocumentBack, back)), Ct);
+
+        Assert.Single(first);
+        Assert.Equal(IdentityEvidenceKind.DocumentBack, Assert.Single(second).Kind);
+        Assert.Equal(2, (await world.RowsAsync()).Count);
+    }
+
+    [Fact]
+    public void IdentityReviewEvidenceStore_AttemptFrames_TakesTheChosenFramesOrTheMiddleOne_OnlyWithTheWorkbench()
+    {
+        var world = new EvidenceWorld();
+        using var sequence = Sequence(5, withMetadata: true);
+
+        Assert.Empty(world.Store().AttemptFrames(sequence, [1]));
+
+        world.Flags.Set(FeatureFlags.IdentityOperatorWorkbench, true);
+        var chosen = world.Store().AttemptFrames(sequence, [1, 3, 9]);
+        var middle = Assert.Single(world.Store().AttemptFrames(sequence, null));
+
+        Assert.Equal([Strip(sequence.Frames[1].Jpeg), Strip(sequence.Frames[3].Jpeg)], chosen.Select(p => p.Bytes).ToList());
+        Assert.All(chosen, p => Assert.Equal(IdentityEvidenceKind.Frame, p.Kind));
+        Assert.Equal(Strip(sequence.Frames[2].Jpeg), middle.Bytes);
     }
 
     [Theory]
@@ -359,6 +414,10 @@ public sealed class IdentityReviewEvidenceStoreTests
 
         public ReviewEvidenceInput Input(byte[]? document, FrameSequence? sequence, IReadOnlyList<int>? chosen, bool keepsNoDocument = false) =>
             new(OrgId, BookingId, SessionId, GuestId, LogId, keepsNoDocument, document, sequence, chosen);
+
+        public KeepEvidenceInput Keep(bool keepsNoDocument, params (IdentityEvidenceKind Kind, byte[] Bytes)[] pictures) =>
+            new(OrgId, BookingId, SessionId, GuestId, keepsNoDocument, IdentityEvidenceSources.CheckIn, null,
+                pictures.Select(p => new EvidencePictureInput(p.Kind, IdentityReviewEvidenceStore.JpegContentType, p.Bytes.ToArray())).ToList());
 
         public AppDbContext NewContext() => new(_options);
 

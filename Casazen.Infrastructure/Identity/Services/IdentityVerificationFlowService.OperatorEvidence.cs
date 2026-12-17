@@ -52,13 +52,18 @@ public sealed partial class IdentityVerificationFlowService
                 .OrderByDescending(i => i.UploadedAt)
                 .Select(i => new { i.FrontImageUrl, i.BackImageUrl })
                 .FirstOrDefaultAsync(ct);
-            if (kept is null)
-                return;
+            if (kept is not null)
+            {
+                if (await ReadKeptObjectAsync(kept.FrontImageUrl, ct) is { } front)
+                    pictures.Add(new EvidencePictureInput(IdentityEvidenceKind.DocumentFront, ContentTypeOf(front), front));
+                if (await ReadKeptObjectAsync(kept.BackImageUrl, ct) is { } back)
+                    pictures.Add(new EvidencePictureInput(IdentityEvidenceKind.DocumentBack, ContentTypeOf(back), back));
+            }
 
-            if (await ReadKeptObjectAsync(kept.FrontImageUrl, ct) is { } front)
-                pictures.Add(new EvidencePictureInput(IdentityEvidenceKind.DocumentFront, ContentTypeOf(front), front));
-            if (await ReadKeptObjectAsync(kept.BackImageUrl, ct) is { } back)
-                pictures.Add(new EvidencePictureInput(IdentityEvidenceKind.DocumentBack, ContentTypeOf(back), back));
+            // A document read from the scan of the check-in form is never copied to the archive: without this the operator would not see the
+            // document the guest already sent.
+            if (pictures.Count == 0)
+                AddSavedScan(session, pictures);
 
             await KeepForOperatorAsync(session, pictures, ct);
         }
@@ -71,6 +76,14 @@ public sealed partial class IdentityVerificationFlowService
             foreach (var picture in pictures)
                 ImageBytes.Zero(picture.Bytes);
         }
+    }
+
+    private void AddSavedScan(GuestCheckInSession session, List<EvidencePictureInput> pictures)
+    {
+        if (LoadScannedDocument(session, DocumentSide.Front) is { Length: > 0 } front)
+            pictures.Add(new EvidencePictureInput(IdentityEvidenceKind.DocumentFront, ContentTypeOf(front), front));
+        if (!session.CheckInDocumentIsSingle && LoadScannedDocument(session, DocumentSide.Back) is { Length: > 0 } back)
+            pictures.Add(new EvidencePictureInput(IdentityEvidenceKind.DocumentBack, ContentTypeOf(back), back));
     }
 
     private Task KeepSelfieForOperatorAsync(GuestCheckInSession session, byte[]? selfie, CancellationToken ct) =>
