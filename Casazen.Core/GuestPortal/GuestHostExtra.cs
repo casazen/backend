@@ -25,6 +25,7 @@ public sealed class GuestHostExtra : ITenantOwned
     public bool DuringStay { get; set; }
     public bool RequiresApproval { get; set; }
     public GuestHostExtraCalendar Calendar { get; set; }
+    public TimeOnly? DefaultTime { get; set; }
 }
 
 public sealed class GuestHostExtraOrder : ITenantOwned

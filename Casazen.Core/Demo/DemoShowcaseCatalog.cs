@@ -98,6 +98,7 @@ public static partial class DemoShowcaseCatalog
         /// added at once with their quantity, and a late check-out the host approved. The suppliers' services stay out of it and are booked on their own.
         /// </summary>
         public const string GuestExtrasCart = "guest-extras-cart";
+        public const string GuestExtraDefaultTime = "guest-extra-default-time";
         public const string BookingUpcoming = "booking-upcoming";
         public const string TodayArrivalNeedsCheckIn = "today-arrival-needs-checkin";
         public const string BookingPast = "booking-past";
@@ -553,6 +554,7 @@ public static partial class DemoShowcaseCatalog
         Scenario.CheckinQueueCases,
         Scenario.PropertyAccessFields,
         Scenario.GuestExtrasCart,
+        Scenario.GuestExtraDefaultTime,
         Scenario.TodayArrivalNeedsCheckIn,
         Scenario.BookingPast,
         Scenario.GuidedCheckoutHistory,
@@ -1136,6 +1138,16 @@ public static partial class DemoShowcaseCatalog
     [
         new("villa-lago", "arrivo", "Colazione italiana TEST", 12m, 2, false, Scenario.GuestExtrasCart),
         new("villa-lago", "arrivo", "Late check-out TEST", 30m, 1, true, Scenario.GuestExtrasCart),
+    ];
+
+    // With Features:BookingFlowAgreedTimes the late check-out paid by the guest moves the departure of the stay to its default time,
+    // and the early check-in waiting for approval comes with its time already filled in.
+    public static IReadOnlyList<DemoGuestExtraDefaultTimeTemplate> GuestExtraDefaultTimeExamples { get; } =
+    [
+        new("villa-lago", "arrivo", "Late check-out fino alle 13:00 TEST", 20m, GuestHostExtraCalendar.LateCheckOut, new TimeOnly(13, 0),
+            GuestHostExtraStatus.Paid, Scenario.GuestExtraDefaultTime),
+        new("villa-lago", "arrivo", "Early check-in dalle 12:00 TEST", 25m, GuestHostExtraCalendar.EarlyCheckIn, new TimeOnly(12, 0),
+            GuestHostExtraStatus.Requested, Scenario.GuestExtraDefaultTime),
     ];
 
     public static IReadOnlyList<DemoStayOperationsTemplate> StayOperationsExamples { get; } =
@@ -2708,6 +2720,10 @@ public sealed record DemoGuestExtraPaymentTemplate(
 
 public sealed record DemoGuestExtraCartTemplate(
     string PropertyKey, string BookingKey, string ExtraName, decimal UnitPrice, int Quantity, bool Approved, string Scenario);
+
+public sealed record DemoGuestExtraDefaultTimeTemplate(
+    string PropertyKey, string BookingKey, string ExtraName, decimal Amount, GuestHostExtraCalendar Calendar, TimeOnly DefaultTime,
+    GuestHostExtraStatus Status, string Scenario);
 
 public sealed record DemoGuestExtraRequestTemplate(
     string PropertyKey, string BookingKey, string ExtraName, decimal Amount, GuestHostExtraStatus Status, GuestHostExtraCalendar? Calendar,
