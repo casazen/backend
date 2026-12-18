@@ -19,7 +19,7 @@ namespace Casazen.Infrastructure.GuestPortal;
 public sealed record GuestHostExtraPayment(string ClientSecret, string PublishableKey, string StripeAccountId);
 public sealed record GuestHostExtraOrderView(Guid Id, string Name, int Quantity, decimal Amount, string Currency,
     GuestHostExtraStatus Status, GuestHostExtraCalendar? AgreedCalendar, string? AgreedTime, DateTime? PaymentDueAt = null,
-    Guid? ExtraId = null, bool InCart = false);
+    Guid? ExtraId = null, bool InCart = false, bool CardHeld = false);
 
 public sealed partial class GuestHostExtraService(AppDbContext db, IStripeService stripe, IConfiguration configuration,
     IEnumerable<IGuestPortalPolicy> policies, TimeProvider clock, ILogger<GuestHostExtraService> logger,
@@ -40,7 +40,9 @@ public sealed partial class GuestHostExtraService(AppDbContext db, IStripeServic
             AgreedTimesEnabled || confirmed ? order.AgreedCalendar : null,
             AgreedTimesEnabled || confirmed ? order.AgreedTime?.ToString("HH:mm", CultureInfo.InvariantCulture) : null,
             order.Status is GuestHostExtraStatus.ReadyToPay or GuestHostExtraStatus.Paid or GuestHostExtraStatus.Fulfilled ? order.PaymentDueAt : null,
-            order.ExtraId, CartEnabled && IsInCart(order));
+            order.ExtraId, CartEnabled && IsInCart(order),
+            // A request authorized on the card is charged when the host approves: the guest has nothing more to pay.
+            order.Status == GuestHostExtraStatus.Requested && order.StripeIntentId is not null);
     }
 
     public async Task<(Guid? Id, bool Forbidden)> SaveAsync(Guid orgId, Guid propertyId, Guid id,

@@ -147,6 +147,8 @@ Le email all’ospite usano `EmailHtmlBuilder` con testi in italiano, inglese, t
 
 La migrazione `AddGuestExtraPaymentDeadline` aggiunge a `GuestHostExtraOrders` le colonne `ApprovedAt`, `PaymentDueAt` e `PaymentRemindersSent`. La risposta degli ordini espone `paymentDueAt` per gli ordini da pagare, pagati o evasi. La demo descrive il flusso nello scenario `guest-extra-pay-after-approval`.
 
+**Richieste con la carta bloccata.** Con `Features__GuestExtrasPayAfterApproval` spento, e per gli extra da approvare scelti nella prenotazione diretta anche con il flag acceso, l’ordine nasce `AwaitingAuthorization`: l’ospite inserisce la carta, l’importo resta bloccato e viene addebitato solo quando l’host approva. La risposta degli ordini espone `cardHeld` (vero per un ordine `Requested` con un PaymentIntent) e il portale presenta il passaggio come «Inserisci la carta» invece che come pagamento, poi spiega che l’ospite non deve pagare altro. Gli ordini con la carta bloccata non entrano nel carrello, che raccoglie solo gli extra `ReadyToPay`. La pagina Soggiorno del portale rinnovato elenca in «I tuoi servizi» gli extra dell’host pagati o in incasso e i servizi dei fornitori confermati.
+
 **Richieste extra da approvare.** Con `Features__GuestExtraRequestInbox` (spento di default) l’host decide le richieste degli ospiti da Cruscotto → Richieste ospiti, senza aprire ogni prenotazione. Le API, con la policy `booking.write` e limitate agli immobili raggiunti dall’utente, sono:
 
 | Metodo e percorso | Effetto |
