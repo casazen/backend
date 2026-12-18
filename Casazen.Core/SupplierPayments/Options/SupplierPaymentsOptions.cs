@@ -10,7 +10,7 @@ namespace Casazen.Core.Options;
 /// </summary>
 /// <remarks>
 /// <para><b>The commission is configuration, never code (decision D3).</b> There is no default of the percentage in this class:
-/// the committed <c>appsettings.json</c> carries the <b>provisional</b> hypothesis of the product owner (10) and
+/// the committed <c>appsettings.json</c> carries the 10 the product owner confirmed on 2026-12-18 and
 /// <see cref="CommissionPercent"/> is validated at startup (<see cref="SupplierPaymentsOptionsValidator"/>): a deployment
 /// without it, or with a value outside 0 to <see cref="MaxCommissionPercent"/>, does not start. Nothing computes with a literal
 /// percentage: a payment keeps the percentage it was created with (<c>ServiceRequestPayment.CommissionPercent</c>). Since
