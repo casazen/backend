@@ -217,6 +217,22 @@ public class DemoShowcaseTests
             Assert.StartsWith("TEST", example.DocumentNumber, StringComparison.Ordinal);
         });
     }
+
+    [Fact]
+    public void BookingMove_AConfirmedStayOfTheHostMovesToAnotherUnit()
+    {
+        Assert.Contains(DemoShowcaseCatalog.Scenario.BookingMove, DemoShowcaseCatalog.Scenarios);
+        Assert.All(DemoShowcaseCatalog.BookingMoveExamples, example =>
+        {
+            var booking = AssertBookingExists(example.PropertyKey, example.BookingKey);
+            Assert.NotEqual(example.PropertyKey, example.TargetPropertyKey);
+            Assert.Single(DemoShowcaseCatalog.Properties, p => p.Key == example.TargetPropertyKey);
+            Assert.Equal(BookingStatus.Confirmed, booking.Status);
+            Assert.False(Casazen.Core.Services.FiscalCopy.IsOtaBookingSource(booking.Source));
+            Assert.True(booking.CheckInOffsetDays > 0);
+        });
+    }
+
     private static DemoBookingTemplate AssertBookingExists(string propertyKey, string bookingKey)
     {
         var property = Assert.Single(DemoShowcaseCatalog.Properties, p => p.Key == propertyKey);
@@ -743,6 +759,7 @@ public class DemoShowcaseTests
             .Concat(DemoShowcaseCatalog.DashboardMoneyExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.PaymentReminderExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.GuestSlotExamples.Select(example => example.Scenario))
+            .Concat(DemoShowcaseCatalog.BookingMoveExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.StayJourneyBookingExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.StayTaskExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.CheckinQueueExamples.Select(example => example.Scenario))

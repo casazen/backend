@@ -9991,4 +9991,25 @@ Una volta attiva, la funzione lavora sui dati che il channel manager ha già.</v
   <data name="PaymentReminderTooSoon" xml:space="preserve">
     <value>Hai già inviato un link di pagamento all'ospite: puoi sollecitarlo di nuovo dopo {0} ore.</value>
   </data>
+  <data name="BookingMoveSameProperty" xml:space="preserve">
+    <value>Il soggiorno è già in questa unità.</value>
+  </data>
+  <data name="BookingMoveNotMovable" xml:space="preserve">
+    <value>Si possono spostare solo soggiorni confermati che non sono ancora iniziati.</value>
+  </data>
+  <data name="BookingMoveOnChannel" xml:space="preserve">
+    <value>Questo soggiorno arriva da un canale o da un calendario esterno: spostalo dal canale, poi aggiorna il calendario.</value>
+  </data>
+  <data name="BookingMoveAlreadyReported" xml:space="preserve">
+    <value>La schedina alloggiati di questo soggiorno è già stata inviata o è in invio: non si può cambiare unità.</value>
+  </data>
+  <data name="BookingMoveTargetInactive" xml:space="preserve">
+    <value>L'unità scelta non è attiva per gli affitti brevi.</value>
+  </data>
+  <data name="BookingMoveCurrencyMismatch" xml:space="preserve">
+    <value>L'unità scelta usa un'altra valuta: il prezzo del soggiorno non può essere spostato.</value>
+  </data>
+  <data name="BookingMoveCapacityExceeded" xml:space="preserve">
+    <value>L'unità scelta non accoglie tutti gli ospiti del soggiorno.</value>
+  </data>
 </root>

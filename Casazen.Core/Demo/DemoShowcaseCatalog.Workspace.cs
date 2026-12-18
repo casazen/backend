@@ -103,6 +103,11 @@ public static partial class DemoShowcaseCatalog
     [
         new("villa-lago", "arrivo", ExpectedGuests: 3, "Giulia", "Bianchi", "IDENT", "TESTAB1234", Scenario.BookingGuestSlots),
     ];
+
+    public static IReadOnlyList<DemoBookingMoveTemplate> BookingMoveExamples { get; } =
+    [
+        new("villa-lago", "arrivo", "appartamento-brera", Scenario.BookingMove),
+    ];
 }
 
 public sealed record DemoAccessFieldTemplate(
@@ -149,6 +154,9 @@ public sealed record DemoPaymentReminderTemplate(string PropertyKey, string Book
 
 public sealed record DemoGuestSlotTemplate(
     string PropertyKey, string BookingKey, int ExpectedGuests, string FirstName, string LastName, string DocumentType, string DocumentNumber, string Scenario);
+
+public sealed record DemoBookingMoveTemplate(string PropertyKey, string BookingKey, string TargetPropertyKey, string Scenario);
+
 public sealed record DemoStayTermsTemplate(string PropertyKey, string BookingKey, string CancellationPolicySlug, string GuestCountry, string Scenario);
 
 public sealed record DemoPaymentLinkTemplate(string PropertyKey, string BookingKey, decimal Amount, string Description, string Scenario);

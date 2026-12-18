@@ -24,6 +24,7 @@ public class WorkspaceFeaturesFactory : CasazenWebApplicationFactory
             ["Features:DashboardQueues"] = "true",
             ["Features:InboxTwoColumns"] = "true",
             ["Features:BookingGuestSlots"] = "true",
+            ["Features:PlannerDragMove"] = "true",
         }));
     }
 }

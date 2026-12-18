@@ -98,6 +98,9 @@ public static partial class DemoShowcaseCatalog
         public const string PaymentReminder = "payment-reminder";
 
         public const string BookingGuestSlots = "booking-guest-slots";
+
+        public const string BookingMove = "booking-move";
+
         public const string StayJourneyBlocked = "stay-journey-blocked";
 
         public const string StayTasksPanel = "stay-tasks-panel";
@@ -569,6 +572,7 @@ public static partial class DemoShowcaseCatalog
         Scenario.DashboardMoney,
         Scenario.PaymentReminder,
         Scenario.BookingGuestSlots,
+        Scenario.BookingMove,
         Scenario.StayJourneyBlocked,
         Scenario.StayTasksPanel,
         Scenario.CheckinQueueCases,
