@@ -21,17 +21,26 @@ public static class MessageTemplateUsage
         if (name is null)
             return message;
 
-        var updated = result.Channel switch
+        var linked = result.Channel switch
         {
-            MessageContactChannel.Ota => await db.OtaMessages.IgnoreQueryFilters([AppDbContext.TenantQueryFilter])
-                .Where(m => m.Id == message.Id && m.OrgId == orgId)
-                .ExecuteUpdateAsync(s => s.SetProperty(m => m.TemplateId, id), ct),
-            MessageContactChannel.Direct => await db.GuestMessages.IgnoreQueryFilters([AppDbContext.TenantQueryFilter])
-                .Where(m => m.Id == message.Id && m.OrgId == orgId)
-                .ExecuteUpdateAsync(s => s.SetProperty(m => m.TemplateId, id), ct),
-            _ => 0,
+            MessageContactChannel.Ota => await LinkAsync(db, db.OtaMessages.IgnoreQueryFilters([AppDbContext.TenantQueryFilter])
+                .Where(m => m.Id == message.Id && m.OrgId == orgId), m => m.TemplateId = id, ct),
+            MessageContactChannel.Direct => await LinkAsync(db, db.GuestMessages.IgnoreQueryFilters([AppDbContext.TenantQueryFilter])
+                .Where(m => m.Id == message.Id && m.OrgId == orgId), m => m.TemplateId = id, ct),
+            _ => false,
         };
-        return updated == 0 ? message : message with { TemplateId = id, TemplateName = name };
+        return !linked ? message : message with { TemplateId = id, TemplateName = name };
+    }
+
+    private static async Task<bool> LinkAsync<T>(AppDbContext db, IQueryable<T> query, Action<T> link, CancellationToken ct)
+        where T : class
+    {
+        var entity = await query.FirstOrDefaultAsync(ct);
+        if (entity is null)
+            return false;
+        link(entity);
+        await db.SaveChangesAsync(ct);
+        return true;
     }
 
     public static async Task<IReadOnlyDictionary<Guid, string>> NamesAsync(

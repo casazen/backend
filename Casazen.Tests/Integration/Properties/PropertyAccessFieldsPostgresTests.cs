@@ -34,7 +34,11 @@ public class PropertyAccessFieldsPostgresTests(WorkspaceFeaturesFactory factory)
         var secret = await host.PostAsJsonAsync(url, new { key = "codice_portone", label = "Codice del portone", type = "Secret", visibility = "VerifiedGuest", value = "TEST4821" });
         var wifi = await host.PostAsJsonAsync(url, new
         {
-            key = "rete_wifi", label = "Rete Wi-Fi", type = "Text", visibility = "Public", value = "Casa TEST",
+            key = "rete_wifi",
+            label = "Rete Wi-Fi",
+            type = "Text",
+            visibility = "Public",
+            value = "Casa TEST",
             translations = new[] { new { language = "en", value = "Home TEST" } },
         });
         var looksLikeCode = await host.PostAsJsonAsync(url, new { key = "cassetta", label = "Cassetta", type = "Number", visibility = "Public", value = "4821" });
