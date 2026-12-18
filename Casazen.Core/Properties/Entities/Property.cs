@@ -308,6 +308,15 @@ public class Property : ITenantOwned
 
     public HostCancellationRefundType CancellationRefundType { get; set; } = HostCancellationRefundType.Percent;
 
+    [MaxLength(Properties.Services.PropertyPlannerIdentity.ShortCodeMaxLength)]
+    public string? ShortCode { get; set; }
+
+    [MaxLength(Properties.Services.PropertyPlannerIdentity.PlannerNameMaxLength)]
+    public string? PlannerName { get; set; }
+
+    public Guid? PropertyGroupId { get; set; }
+    public virtual Properties.Entities.PropertyGroup? PropertyGroup { get; set; }
+
     public bool IsActive { get; set; } = true;
 
     /// <summary>

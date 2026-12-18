@@ -19,6 +19,8 @@ public static class PropertyServiceCollectionExtensions
         services.AddScoped<IPropertyFloorPlanService, PropertyFloorPlanService>();
         services.AddScoped<IPropertyPoiService, PropertyPoiService>();
         services.AddScoped<IPropertyRoomService, PropertyRoomService>();
+        services.AddScoped<Casazen.Core.Properties.Contracts.IPropertyGroupService, Casazen.Infrastructure.Properties.Services.PropertyGroupService>();
+        services.AddScoped<Casazen.Core.Properties.Contracts.IPropertyCompletenessService, Casazen.Infrastructure.Properties.Services.PropertyCompletenessService>();
         services.AddScoped<IStayDiscountService, StayDiscountService>();
         services.AddScoped<IPropertyListingTextService, PropertyListingTextService>();
         services.AddScoped<PropertyTextDrafts>();

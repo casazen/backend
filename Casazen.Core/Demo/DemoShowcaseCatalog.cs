@@ -20,9 +20,9 @@ namespace Casazen.Core.Demo;
 /// codes of Como and Milano. At reset the comuni table wins when the city is in it, so the region and the required
 /// documents stay the ones of that comune.
 /// </remarks>
-public static class DemoShowcaseCatalog
+public static partial class DemoShowcaseCatalog
 {
-    public const string Version = "2026-12-17.5";
+    public const string Version = "2026-12-18.1";
 
     public const string ResetConfirmation = "RESET";
 
@@ -78,6 +78,8 @@ public static class DemoShowcaseCatalog
         /// with the guest's message and the agreed time to type, one approved request waiting for the payment, one paid, one declined with its reason.
         /// </summary>
         public const string GuestExtraRequestInbox = "guest-extra-request-inbox";
+
+        public const string PlannerCompactGroups = "planner-compact-groups";
         public const string BookingUpcoming = "booking-upcoming";
         public const string TodayArrivalNeedsCheckIn = "today-arrival-needs-checkin";
         public const string BookingPast = "booking-past";
@@ -510,6 +512,7 @@ public static class DemoShowcaseCatalog
         Scenario.ArrivalAccess,
         Scenario.GuestExtraPayAfterApproval,
         Scenario.GuestExtraRequestInbox,
+        Scenario.PlannerCompactGroups,
         Scenario.TodayArrivalNeedsCheckIn,
         Scenario.BookingPast,
         Scenario.GuidedCheckoutHistory,

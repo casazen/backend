@@ -9651,4 +9651,22 @@ Una volta attiva, la funzione lavora sui dati che il channel manager ha già.</v
   <data name="ServiceDisputeAiSettingsInvalid" xml:space="preserve">
     <value>Imposta una soglia di fiducia tra {0}% e {1}% e, se lo indichi, un rimborso massimo maggiore di zero.</value>
   </data>
+  <data name="PropertyShortCodeInvalid" xml:space="preserve">
+    <value>Il codice breve deve avere da 2 a 4 caratteri tra lettere e cifre.</value>
+  </data>
+  <data name="PropertyShortCodeTaken" xml:space="preserve">
+    <value>Un altro immobile dell'organizzazione usa già questo codice breve.</value>
+  </data>
+  <data name="PropertyPlannerNameTooLong" xml:space="preserve">
+    <value>Il nome sul planner può avere al massimo {0} caratteri.</value>
+  </data>
+  <data name="PropertyGroupNotFound" xml:space="preserve">
+    <value>Gruppo di immobili non trovato.</value>
+  </data>
+  <data name="PropertyGroupInvalid" xml:space="preserve">
+    <value>Indica un nome di al massimo {0} caratteri e un colore nel formato #RRGGBB.</value>
+  </data>
+  <data name="PropertyGroupNameTaken" xml:space="preserve">
+    <value>Esiste già un gruppo con questo nome.</value>
+  </data>
 </root>

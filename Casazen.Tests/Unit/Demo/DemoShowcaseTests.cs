@@ -91,6 +91,26 @@ public class DemoShowcaseTests
     }
 
     [Fact]
+    public void PlannerCompactGroups_ValidShortCodesInExistingGroups()
+    {
+        Assert.Contains(DemoShowcaseCatalog.Scenario.PlannerCompactGroups, DemoShowcaseCatalog.Scenarios);
+        Assert.All(DemoShowcaseCatalog.PropertyGroupExamples, group =>
+        {
+            Assert.Contains("TEST", group.Name, StringComparison.Ordinal);
+            Assert.True(Casazen.Core.Properties.Services.PropertyPlannerIdentity.IsValidColor(group.Color));
+        });
+        var identities = DemoShowcaseCatalog.PlannerIdentityExamples;
+        Assert.Equal(identities.Count, identities.Select(i => i.ShortCode).Distinct(StringComparer.Ordinal).Count());
+        Assert.All(identities, identity =>
+        {
+            Assert.True(Casazen.Core.Properties.Services.PropertyPlannerIdentity.IsValidShortCode(identity.ShortCode));
+            Assert.True(Casazen.Core.Properties.Services.PropertyPlannerIdentity.IsValidPlannerName(identity.PlannerName));
+            Assert.Single(DemoShowcaseCatalog.PropertyGroupExamples, g => g.Name == identity.GroupName);
+            Assert.Single(DemoShowcaseCatalog.Properties, p => p.Key == identity.PropertyKey);
+        });
+    }
+
+    [Fact]
     public void GuestExtraRequestInbox_ShowsEveryTabWithNoteAndDeclineReason()
     {
         var examples = DemoShowcaseCatalog.GuestExtraRequestExamples;
@@ -474,6 +494,7 @@ public class DemoShowcaseTests
             .Concat(DemoShowcaseCatalog.ArrivalAccessExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.GuestExtraPaymentExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.GuestExtraRequestExamples.Select(example => example.Scenario))
+            .Concat(DemoShowcaseCatalog.PlannerIdentityExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.HostInvites.Select(i => i.Scenario))
             .Concat(DemoShowcaseCatalog.PropertyOwners.Select(o => o.Scenario))
             .Concat(DemoShowcaseCatalog.PropertyOwnerships.Select(o => o.Scenario))

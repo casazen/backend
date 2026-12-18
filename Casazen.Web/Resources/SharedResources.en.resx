@@ -9651,4 +9651,22 @@ Once active, the function works on the data the channel manager already holds.</
   <data name="ServiceDisputeAiSettingsInvalid" xml:space="preserve">
     <value>Set a confidence threshold between {0}% and {1}% and, if you give one, a maximum refund above zero.</value>
   </data>
+  <data name="PropertyShortCodeInvalid" xml:space="preserve">
+    <value>The short code must be 2 to 4 letters or digits.</value>
+  </data>
+  <data name="PropertyShortCodeTaken" xml:space="preserve">
+    <value>Another property of the organization already uses this short code.</value>
+  </data>
+  <data name="PropertyPlannerNameTooLong" xml:space="preserve">
+    <value>The planner name can be at most {0} characters long.</value>
+  </data>
+  <data name="PropertyGroupNotFound" xml:space="preserve">
+    <value>Property group not found.</value>
+  </data>
+  <data name="PropertyGroupInvalid" xml:space="preserve">
+    <value>Enter a name of at most {0} characters and a colour in the #RRGGBB format.</value>
+  </data>
+  <data name="PropertyGroupNameTaken" xml:space="preserve">
+    <value>A group with this name already exists.</value>
+  </data>
 </root>

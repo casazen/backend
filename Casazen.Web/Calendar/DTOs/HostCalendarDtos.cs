@@ -24,6 +24,8 @@ public sealed class HostCalendarDto
 
     public IReadOnlyList<HostCalendarItemDto> Items { get; init; } = [];
 
+    public IReadOnlyList<CalendarPropertyGroup> Groups { get; init; } = [];
+
     public static HostCalendarDto Of(HostCalendar calendar, DateOnly from, DateOnly to, string timezone, int utcOffsetMinutes) => new()
     {
         Timezone = timezone,
@@ -34,6 +36,7 @@ public sealed class HostCalendarDto
         PropertiesTotal = calendar.PropertiesTotal,
         Properties = calendar.Properties.Select(HostCalendarPropertyDto.From).ToList(),
         Items = calendar.Items.Select(HostCalendarItemDto.Of).ToList(),
+        Groups = calendar.Groups ?? [],
     };
 }
 
@@ -57,6 +60,14 @@ public sealed class HostCalendarPropertyDto
 
     public long CleaningFeeCents { get; init; }
 
+    public string? ShortCode { get; init; }
+
+    public string? PlannerName { get; init; }
+
+    public Guid? GroupId { get; init; }
+
+    public string Currency { get; init; } = "EUR";
+
     public static HostCalendarPropertyDto From(CalendarProperty property) => new()
     {
         Id = property.Id,
@@ -68,6 +79,10 @@ public sealed class HostCalendarPropertyDto
         BaseRateCents = property.BaseRateCents,
         WeekendSurchargePercent = property.WeekendSurchargePercent,
         CleaningFeeCents = property.CleaningFeeCents,
+        ShortCode = property.ShortCode,
+        PlannerName = property.PlannerName,
+        GroupId = property.GroupId,
+        Currency = property.Currency,
     };
 }
 
@@ -167,6 +182,12 @@ public sealed class HostCalendarItemDto
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public Guid? BookingId { get; init; }
 
+    public string? BookingCode { get; init; }
+
+    public string? ExternalCode { get; init; }
+
+    public bool? ArrivalBlocked { get; init; }
+
     public static HostCalendarItemDto Of(CalendarItem item) => item switch
     {
         BookingCalendarItem booking => new HostCalendarItemDto
@@ -189,6 +210,9 @@ public sealed class HostCalendarItemDto
             ChannelLabel = booking.ChannelLabel,
             OtaReviewReason = booking.OtaReviewReason,
             Origin = booking.Origin,
+            BookingCode = booking.BookingCode,
+            ExternalCode = booking.ExternalCode,
+            ArrivalBlocked = booking.ArrivalBlocked,
         },
         IcalCalendarItem ical => new HostCalendarItemDto
         {

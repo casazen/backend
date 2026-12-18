@@ -130,6 +130,7 @@ public class AppDbContext(
     public DbSet<PhotoUploadTask> PhotoUploadTasks { get; set; } = null!;
 
     public DbSet<PropertyRoom> PropertyRooms { get; set; } = null!;
+    public DbSet<Casazen.Core.Properties.Entities.PropertyGroup> PropertyGroups { get; set; } = null!;
     public DbSet<PropertyStayDiscount> PropertyStayDiscounts { get; set; } = null!;
     public DbSet<TestDataMarker> TestDataMarkers { get; set; } = null!;
     public DbSet<DemoEnvironmentSetting> DemoEnvironmentSettings { get; set; } = null!;
@@ -551,6 +552,7 @@ public class AppDbContext(
         modelBuilder.ApplyConfiguration(new OctoratePreparationConfiguration());
         modelBuilder.ApplyConfiguration(new PropertyImportReviewConfiguration());
         modelBuilder.ApplyConfiguration(new PropertyConfiguration());
+        modelBuilder.ApplyConfiguration(new Casazen.Infrastructure.Properties.Configurations.PropertyGroupConfiguration());
         modelBuilder.ApplyConfiguration(new BookingConfiguration());
         modelBuilder.ApplyConfiguration(new GuestConfiguration());
         modelBuilder.ApplyConfiguration(new MarketingSocialPostConfiguration());

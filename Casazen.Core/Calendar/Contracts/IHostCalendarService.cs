@@ -52,7 +52,10 @@ public sealed record HostCalendar(
     DateOnly Today,
     int PropertiesTotal,
     IReadOnlyList<CalendarProperty> Properties,
-    IReadOnlyList<CalendarItem> Items);
+    IReadOnlyList<CalendarItem> Items,
+    IReadOnlyList<CalendarPropertyGroup>? Groups = null);
+
+public sealed record CalendarPropertyGroup(Guid Id, string Name, string Color, int SortOrder);
 
 public enum CalendarPropertyStatus
 {
@@ -70,7 +73,11 @@ public sealed record CalendarProperty(
     int? MinNights,
     long BaseRateCents,
     decimal WeekendSurchargePercent,
-    long CleaningFeeCents);
+    long CleaningFeeCents,
+    string? ShortCode = null,
+    string? PlannerName = null,
+    Guid? GroupId = null,
+    string Currency = "EUR");
 
 public enum CalendarItemType
 {
@@ -115,7 +122,10 @@ public sealed record BookingCalendarItem(
     Guid? IcalFeedId,
     string? ChannelLabel,
     OtaStayReviewReason? OtaReviewReason,
-    BookingOrigin Origin) : CalendarItem(Id, PropertyId, From, To)
+    BookingOrigin Origin,
+    string? BookingCode = null,
+    string? ExternalCode = null,
+    bool ArrivalBlocked = false) : CalendarItem(Id, PropertyId, From, To)
 {
     public override CalendarItemType Type => CalendarItemType.Booking;
 }

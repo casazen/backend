@@ -1,5 +1,6 @@
 using Casazen.Core.Authorization;
 using Casazen.Core.Bookings;
+using Casazen.Core.Bookings.Services;
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Services;
@@ -45,11 +46,19 @@ public sealed class HostCalendarService(
         items.AddRange(blocks.Where(row => !IsRepresentedByStay(row)).Select(row => BlockItem(row, todayRome)));
         items.AddRange(services.Select(ServiceItem).OfType<CalendarItem>());
 
+        var groups = await db.PropertyGroups
+            .AsNoTracking()
+            .Where(g => g.OrgId == scope.OrgId)
+            .OrderBy(g => g.SortOrder).ThenBy(g => g.Name)
+            .Select(g => new CalendarPropertyGroup(g.Id, g.Name, g.Color, g.SortOrder))
+            .ToListAsync(cancellationToken);
+
         return new HostCalendar(
             today,
             total,
             properties,
-            items.OrderBy(i => i.From).ThenBy(i => i.Type).ThenBy(i => i.Id).ToList());
+            items.OrderBy(i => i.From).ThenBy(i => i.Type).ThenBy(i => i.Id).ToList(),
+            groups);
     }
 
     public async Task<HostCalendarAlerts> GetAlertsAsync(HostScope scope, HostCalendarAlertsQuery query, CancellationToken cancellationToken = default)
@@ -106,6 +115,10 @@ public sealed class HostCalendarService(
                 p.NightlyRate,
                 p.WeekendSurchargePercent,
                 p.CleaningFee,
+                p.ShortCode,
+                p.PlannerName,
+                p.PropertyGroupId,
+                p.Currency,
             })
             .ToListAsync(cancellationToken);
 
@@ -126,7 +139,11 @@ public sealed class HostCalendarService(
                 p.MinNights,
                 PaymentCashRules.ToCents(p.NightlyRate),
                 p.WeekendSurchargePercent,
-                PaymentCashRules.ToCents(p.CleaningFee)))
+                PaymentCashRules.ToCents(p.CleaningFee),
+                p.ShortCode,
+                p.PlannerName,
+                p.PropertyGroupId,
+                p.Currency))
             .ToList();
         return (properties, total);
     }
@@ -148,7 +165,10 @@ public sealed class HostCalendarService(
         int NumberOfGuests,
         decimal TotalPrice,
         string GuestFirstName,
-        string GuestLastName);
+        string GuestLastName,
+        string BookingCode,
+        string ExternalId,
+        string? OctorateReservationId);
 
     private async Task<List<BookingRow>> ReadBookingRowsAsync(
         HostScope scope,
@@ -181,7 +201,10 @@ public sealed class HostCalendarService(
                 b.NumberOfGuests,
                 b.TotalPrice,
                 b.Guest.FirstName,
-                b.Guest.LastName))
+                b.Guest.LastName,
+                b.BookingCode,
+                b.ExternalId,
+                b.OctorateReservationId))
             .ToListAsync(cancellationToken);
 
     private async Task<ILookup<Guid, BookingPaymentFact>> ReadPaymentsAsync(
@@ -231,7 +254,9 @@ public sealed class HostCalendarService(
             row.ICalFeedId,
             row.ChannelLabel,
             row.Status == BookingStatus.Cancelled ? null : row.OtaReviewReason,
-            BookingOrigins.Of(row.Source, row.AttributionSource));
+            BookingOrigins.Of(row.Source, row.AttributionSource),
+            BookingCodes.Format(row.BookingCode),
+            BookingExternalCodes.Of(row.ExternalId, row.ICalFeedId, row.OctorateReservationId));
     }
 
     private sealed record BlockRow(
