@@ -88,6 +88,11 @@ public static partial class DemoShowcaseCatalog
     ];
 
     public static DemoInboxCountsTemplate InboxCountsExample { get; } = new(GuestThreads: 3, Unread: 2, ToRespond: 1, Reviews: 1, Suppliers: 1, Scenario.InboxCounts);
+
+    public static IReadOnlyList<DemoDashboardMoneyTemplate> DashboardMoneyExamples { get; } =
+    [
+        new("villa-lago", "arrivo", "EUR", 350m, 350m, Scenario.DashboardMoney),
+    ];
 }
 
 public sealed record DemoAccessFieldTemplate(
@@ -127,6 +132,8 @@ public sealed record DemoFiscalLineTemplate(
 public sealed record DemoOwnerNetAdjustmentTemplate(string PropertyKey, string BookingKey, string Description, decimal Amount, bool Posted, string Scenario);
 
 public sealed record DemoInboxCountsTemplate(int GuestThreads, int Unread, int ToRespond, int Reviews, int Suppliers, string Scenario);
+
+public sealed record DemoDashboardMoneyTemplate(string PropertyKey, string BookingKey, string Currency, decimal Revenue, decimal ToCollect, string Scenario);
 public sealed record DemoStayTermsTemplate(string PropertyKey, string BookingKey, string CancellationPolicySlug, string GuestCountry, string Scenario);
 
 public sealed record DemoPaymentLinkTemplate(string PropertyKey, string BookingKey, decimal Amount, string Description, string Scenario);

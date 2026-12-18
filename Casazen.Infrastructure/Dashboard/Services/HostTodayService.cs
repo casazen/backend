@@ -1,4 +1,5 @@
 using Casazen.Core.Authorization;
+using Casazen.Core.Bookings.Services;
 using Casazen.Core.Features;
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
@@ -74,11 +75,15 @@ public sealed class HostTodayService(
                 ? await CheckInFollowUps.DueAtArrivalAsync(db, flags, scope, nowUtc, cancellationToken) : [],
             cancellationToken);
 
+        var payments = options.IncludePayments && options.IncludeStayPayments
+            ? await GetStayPaymentsAsync(scope, DateOnly.FromDateTime(stays.TodayInRome), stays.Arrivals.Items.Concat(stays.Departures.Items).Concat(stays.Upcoming.Items), cancellationToken)
+            : [];
+
         return new HostToday(
             stays.TodayInRome,
-            MapList(stays.Arrivals, stay => ArrivingStay(stay, arriving)),
-            MapList(stays.Departures, stay => new HostTodayStay(stay, null, null, cleaning.GetValueOrDefault(stay.BookingId))),
-            MapList(stays.Upcoming, stay => ArrivingStay(stay, arriving)),
+            MapList(stays.Arrivals, stay => ArrivingStay(stay, arriving) with { Payment = payments.GetValueOrDefault(stay.BookingId) }),
+            MapList(stays.Departures, stay => new HostTodayStay(stay, null, null, cleaning.GetValueOrDefault(stay.BookingId), payments.GetValueOrDefault(stay.BookingId))),
+            MapList(stays.Upcoming, stay => ArrivingStay(stay, arriving) with { Payment = payments.GetValueOrDefault(stay.BookingId) }),
             new HostTodayList<HostTodayApproval>(
                 approvals.Count,
                 approvals.Take(ApprovalListSize).Select(ToApproval).ToList()),
@@ -86,6 +91,22 @@ public sealed class HostTodayService(
         {
             Services = await GetServicesOfTheDayAsync(scope, stays.TodayInRome, cancellationToken),
         };
+    }
+
+    private async Task<Dictionary<Guid, HostTodayPayment>> GetStayPaymentsAsync(
+        HostScope scope, DateOnly today, IEnumerable<HostDashboardStay> stays, CancellationToken cancellationToken)
+    {
+        var ids = stays.Select(s => s.BookingId).Distinct().ToList();
+        if (ids.Count == 0)
+            return [];
+        var bookings = await db.Bookings.AsNoTracking()
+            .Where(b => b.OrgId == scope.OrgId && ids.Contains(b.Id))
+            .InScope(scope)
+            .Include(b => b.Property)
+            .Include(b => b.Payments)
+            .AsSplitQuery()
+            .ToListAsync(cancellationToken);
+        return bookings.ToDictionary(b => b.Id, b => HostTodayPayment.Of(BookingMoney.Summarize(BookingMoney.FactsOf(b)), DateOnly.FromDateTime(b.CheckInDate), today));
     }
 
     private static HostTodayStay ArrivingStay(HostDashboardStay stay, IReadOnlyDictionary<Guid, ArrivingStayDetails> arriving)

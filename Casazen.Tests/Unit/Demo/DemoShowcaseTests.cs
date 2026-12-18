@@ -182,6 +182,18 @@ public class DemoShowcaseTests
         Assert.InRange(example.Suppliers, 1, example.Unread);
         Assert.True(example.Reviews > 0);
     }
+
+    [Fact]
+    public void DashboardMoney_ASupportedCurrency_AndNoMoreToCollectThanTheRevenue()
+    {
+        Assert.Contains(DemoShowcaseCatalog.Scenario.DashboardMoney, DemoShowcaseCatalog.Scenarios);
+        Assert.All(DemoShowcaseCatalog.DashboardMoneyExamples, example =>
+        {
+            AssertBookingExists(example.PropertyKey, example.BookingKey);
+            Assert.True(Casazen.Core.Services.StayCurrency.IsSupported(example.Currency));
+            Assert.InRange(example.ToCollect, 0m, example.Revenue);
+        });
+    }
     private static DemoBookingTemplate AssertBookingExists(string propertyKey, string bookingKey)
     {
         var property = Assert.Single(DemoShowcaseCatalog.Properties, p => p.Key == propertyKey);
@@ -705,6 +717,7 @@ public class DemoShowcaseTests
             .Concat(DemoShowcaseCatalog.FiscalLineExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.OwnerNetAdjustmentExamples.Select(example => example.Scenario))
             .Append(DemoShowcaseCatalog.InboxCountsExample.Scenario)
+            .Concat(DemoShowcaseCatalog.DashboardMoneyExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.StayJourneyBookingExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.StayTaskExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.CheckinQueueExamples.Select(example => example.Scenario))
