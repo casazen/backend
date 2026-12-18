@@ -78,6 +78,12 @@ public static class DemoShowcaseCatalog
         /// with the guest's message and the agreed time to type, one approved request waiting for the payment, one paid, one declined with its reason.
         /// </summary>
         public const string GuestExtraRequestInbox = "guest-extra-request-inbox";
+
+        /// <summary>
+        /// With <c>Features:GuestExtrasCart</c> the guest collects the house extras ready to pay in a cart and pays them with one card payment: two breakfasts
+        /// added at once with their quantity, and a late check-out the host approved. The suppliers' services stay out of it and are booked on their own.
+        /// </summary>
+        public const string GuestExtrasCart = "guest-extras-cart";
         public const string BookingUpcoming = "booking-upcoming";
         public const string TodayArrivalNeedsCheckIn = "today-arrival-needs-checkin";
         public const string BookingPast = "booking-past";
@@ -510,6 +516,7 @@ public static class DemoShowcaseCatalog
         Scenario.ArrivalAccess,
         Scenario.GuestExtraPayAfterApproval,
         Scenario.GuestExtraRequestInbox,
+        Scenario.GuestExtrasCart,
         Scenario.TodayArrivalNeedsCheckIn,
         Scenario.BookingPast,
         Scenario.GuidedCheckoutHistory,
@@ -1058,6 +1065,12 @@ public static class DemoShowcaseCatalog
         new("villa-lago", "arrivo", "Cesto di benvenuto TEST", 30m, GuestHostExtraStatus.Paid, null, null, null, Scenario.GuestExtraRequestInbox),
         new("villa-lago", "arrivo", "Culla TEST", 15m, GuestHostExtraStatus.Declined, null, null, GuestExtraDeclineReason.NotReady,
             Scenario.GuestExtraRequestInbox),
+    ];
+
+    public static IReadOnlyList<DemoGuestExtraCartTemplate> GuestExtraCartExamples { get; } =
+    [
+        new("villa-lago", "arrivo", "Colazione italiana TEST", 12m, 2, false, Scenario.GuestExtrasCart),
+        new("villa-lago", "arrivo", "Late check-out TEST", 30m, 1, true, Scenario.GuestExtrasCart),
     ];
 
     public static IReadOnlyList<DemoStayOperationsTemplate> StayOperationsExamples { get; } =
@@ -2626,6 +2639,9 @@ public sealed record DemoArrivalAccessTemplate(
 
 public sealed record DemoGuestExtraPaymentTemplate(
     string PropertyKey, string BookingKey, string ExtraName, decimal Amount, GuestHostExtraStatus Status, int? PaymentDueInHours, string Scenario);
+
+public sealed record DemoGuestExtraCartTemplate(
+    string PropertyKey, string BookingKey, string ExtraName, decimal UnitPrice, int Quantity, bool Approved, string Scenario);
 
 public sealed record DemoGuestExtraRequestTemplate(
     string PropertyKey, string BookingKey, string ExtraName, decimal Amount, GuestHostExtraStatus Status, GuestHostExtraCalendar? Calendar,

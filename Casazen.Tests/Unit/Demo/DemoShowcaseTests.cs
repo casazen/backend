@@ -111,6 +111,25 @@ public class DemoShowcaseTests
     }
 
     [Fact]
+    public void GuestExtrasCart_PaysAnInstantAndAnApprovedExtraTogether()
+    {
+        var examples = DemoShowcaseCatalog.GuestExtraCartExamples;
+        Assert.Contains(DemoShowcaseCatalog.Scenario.GuestExtrasCart, DemoShowcaseCatalog.Scenarios);
+        Assert.Contains(examples, e => !e.Approved && e.Quantity > 1);
+        Assert.Contains(examples, e => e.Approved);
+        Assert.InRange(examples.Count, 2, Casazen.Infrastructure.GuestPortal.GuestHostExtraService.CartLimit);
+        Assert.Single(examples.Select(e => (e.PropertyKey, e.BookingKey)).Distinct());
+        Assert.All(examples, example =>
+        {
+            Assert.Equal(DemoShowcaseCatalog.Scenario.GuestExtrasCart, example.Scenario);
+            Assert.Contains("TEST", example.ExtraName, StringComparison.Ordinal);
+            Assert.True(example.UnitPrice > 0);
+            var property = Assert.Single(DemoShowcaseCatalog.Properties, p => p.Key == example.PropertyKey);
+            Assert.Equal(BookingStatus.Confirmed, Assert.Single(property.Bookings, b => b.Key == example.BookingKey).Status);
+        });
+    }
+
+    [Fact]
     public void StayOperations_ShowsAgreedHoursAndCleaningAfterLateCheckout()
     {
         var example = Assert.Single(DemoShowcaseCatalog.StayOperationsExamples);
@@ -474,6 +493,7 @@ public class DemoShowcaseTests
             .Concat(DemoShowcaseCatalog.ArrivalAccessExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.GuestExtraPaymentExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.GuestExtraRequestExamples.Select(example => example.Scenario))
+            .Concat(DemoShowcaseCatalog.GuestExtraCartExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.HostInvites.Select(i => i.Scenario))
             .Concat(DemoShowcaseCatalog.PropertyOwners.Select(o => o.Scenario))
             .Concat(DemoShowcaseCatalog.PropertyOwnerships.Select(o => o.Scenario))

@@ -107,6 +107,32 @@ public sealed class GuestPortalRedesignOverviewTests : IDisposable
         Assert.Equal(order.Id.ToString("D"), overview.NextStep.Params!["orderId"]);
     }
 
+    [Fact]
+    public async Task GetAsync_InstantExtraInTheCart_AsksForPaymentOnlyWithTheCart()
+    {
+        var context = await _world.ContextAsync();
+        _world.Db.GuestHostExtraOrders.Add(new GuestHostExtraOrder
+        {
+            OrgId = context.OrgId,
+            BookingId = context.BookingId,
+            ExtraId = Guid.NewGuid(),
+            Name = "Colazione",
+            Quantity = 2,
+            Amount = 24m,
+            Currency = "EUR",
+            Status = GuestHostExtraStatus.ReadyToPay,
+        });
+        await _world.Db.SaveChangesAsync();
+        var cart = new TestFeatureFlags(FeatureFlags.GuestPortal, FeatureFlags.GuestPortalRedesign, FeatureFlags.GuestExtrasCart);
+
+        var without = await Overview().GetAsync(context);
+        var with = await _world.OverviewService(sections: Sections(cart), nextSteps: Steps(cart), flags: cart).GetAsync(context);
+
+        Assert.NotEqual(1, Assert.Single(without!.Sections, s => s.Key == GuestPortalSectionKeys.Services).Badge);
+        var services = Assert.Single(with!.Sections, s => s.Key == GuestPortalSectionKeys.Services);
+        Assert.Equal((GuestPortalSectionStates.Attention, 1), (services.State, services.Badge));
+    }
+
     private GuestPortalOverviewService Overview() =>
         _world.OverviewService(sections: Sections(_flags), nextSteps: Steps(_flags), flags: _flags);
 
