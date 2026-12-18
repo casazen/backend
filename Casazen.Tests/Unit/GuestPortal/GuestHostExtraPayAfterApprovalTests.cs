@@ -34,6 +34,7 @@ public sealed class GuestHostExtraPayAfterApprovalTests : IDisposable
         var order = await service.OrderAsync(portal, extra, 1, Guid.NewGuid(), default);
 
         Assert.Equal(GuestHostExtraStatus.Requested, order.Status);
+        Assert.False(order.CardHeld);
         Assert.Null(order.PaymentDueAt);
         await Assert.ThrowsAsync<DomainConflictException>(() => service.PayAsync(portal, order.Id, default));
         _stripe.VerifyNoOtherCalls();

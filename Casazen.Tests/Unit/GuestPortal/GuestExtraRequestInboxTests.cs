@@ -1,6 +1,7 @@
 using Casazen.Core.Authorization;
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
+using Casazen.Core.Events;
 using Casazen.Core.Exceptions;
 using Casazen.Core.Features;
 using Casazen.Core.GuestPortal;
@@ -8,6 +9,7 @@ using Casazen.Core.Services;
 using Casazen.Infrastructure.Email.Templates;
 using Casazen.Infrastructure.External;
 using Casazen.Infrastructure.GuestPortal;
+using Casazen.Infrastructure.GuestPortal.Events;
 using Casazen.Infrastructure.GuestPortal.Jobs;
 using Casazen.Infrastructure.GuestPortal.Services;
 using Casazen.Tests.Unit.Email;
@@ -243,6 +245,64 @@ public sealed class GuestExtraRequestInboxTests : IDisposable
 
         _preferences.VerifyNoOtherCalls();
         Assert.Empty(await _world.Db.InAppNotifications.AsNoTracking().ToListAsync());
+    }
+
+    [Fact]
+    public async Task PrepareCheckoutAsync_PayAfterApproval_AsksForFreeAndTellsTheHostOnceTheBookingIsConfirmed()
+    {
+        var (portal, service, extra) = await SetupAsync();
+        var booking = await SetBookingStatusAsync(BookingStatus.Pending);
+        var property = await _world.Db.Properties.AsNoTracking().SingleAsync(x => x.Id == booking.PropertyId);
+
+        await service.PrepareCheckoutAsync(booking, property, [new DirectCheckoutExtra(extra, 1, 45m)], default);
+        await _world.Db.SaveChangesAsync();
+        _world.Db.ChangeTracker.Clear();
+
+        var order = await _world.Db.GuestHostExtraOrders.AsNoTracking().SingleAsync();
+        Assert.Equal((GuestHostExtraStatus.Requested, (string?)null), (order.Status, order.StripeIntentId));
+        var inbox = Inbox(service);
+        var scope = new HostScope(portal.OrgId);
+        Assert.Equal(0, await inbox.PendingAsync(scope, default));
+        _clock.Now = GuestPortalTestWorld.Now.AddHours(12);
+        Assert.Empty(await service.RequestFollowUpDueAsync(10, default));
+        var handler = new GuestExtraCheckoutRequestHandler(_world.Db,
+            new TestFeatureFlags(FeatureFlags.GuestExtrasPayAfterApproval, FeatureFlags.GuestExtraRequestInbox), Alerts());
+        var confirmedEvent = new DomainEvent(Guid.NewGuid(), portal.OrgId, DomainEventType.BookingConfirmed, booking.Id, _clock.Now.UtcDateTime, "{}");
+        await handler.HandleAsync(confirmedEvent, default);
+        Assert.Empty(_raised);
+
+        await SetBookingStatusAsync(BookingStatus.Confirmed);
+        await handler.HandleAsync(confirmedEvent, default);
+
+        Assert.Equal([(GuestExtraHostNotice.Requested, order.Id)], _raised);
+        Assert.Equal(1, await inbox.PendingAsync(scope, default));
+        Assert.True(await service.ChangeStatusAsync(portal.OrgId, portal.BookingId, order.Id, GuestHostExtraStatus.CapturePending, true, default));
+        var approved = await _world.Db.GuestHostExtraOrders.AsNoTracking().SingleAsync();
+        Assert.Equal(GuestHostExtraStatus.ReadyToPay, approved.Status);
+        Assert.NotNull(approved.PaymentDueAt);
+        _stripe.VerifyNoOtherCalls();
+    }
+
+    [Fact]
+    public async Task PrepareCheckoutAsync_PayAfterApprovalOff_StillAsksForTheCard()
+    {
+        var (_, service, extra) = await SetupAsync(new TestFeatureFlags(FeatureFlags.GuestExtraRequestInbox));
+        var booking = await SetBookingStatusAsync(BookingStatus.Pending);
+        var property = await _world.Db.Properties.AsNoTracking().SingleAsync(x => x.Id == booking.PropertyId);
+
+        await service.PrepareCheckoutAsync(booking, property, [new DirectCheckoutExtra(extra, 1, 45m)], default);
+        await _world.Db.SaveChangesAsync();
+
+        Assert.Equal(GuestHostExtraStatus.AwaitingAuthorization, (await _world.Db.GuestHostExtraOrders.AsNoTracking().SingleAsync()).Status);
+    }
+
+    private async Task<Booking> SetBookingStatusAsync(BookingStatus status)
+    {
+        var booking = await _world.Db.Bookings.SingleAsync(x => x.Id == _world.Booking.Id);
+        booking.Status = status;
+        await _world.Db.SaveChangesAsync();
+        _world.Db.ChangeTracker.Clear();
+        return await _world.Db.Bookings.AsNoTracking().SingleAsync(x => x.Id == _world.Booking.Id);
     }
 
     private GuestExtraHostAlerts Alerts() => new(_world.Db, _preferences.Object, _push.Object, _emails,
