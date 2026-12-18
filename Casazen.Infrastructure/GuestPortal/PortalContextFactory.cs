@@ -2,6 +2,7 @@ using Casazen.Core.Entities;
 using Casazen.Core.GuestPortal;
 using Casazen.Core.Services;
 using Casazen.Core.Utilities;
+using Casazen.Infrastructure.CheckIn.Services;
 using Casazen.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
 
@@ -43,12 +44,14 @@ public class PortalContextFactory(AppDbContext db, TimeProvider clock)
             .AsNoTracking()
             .Where(s => s.BookingId == link.BookingId && s.OrgId == link.OrgId)
             .OrderByDescending(s => s.CreatedAt)
-            .Select(s => new { s.Status, s.Language, s.ExpiresAt })
+            .Select(s => new { s.Status, s.Language })
             .ToListAsync(cancellationToken);
         var checkInCompleted = sessions.Any(s => new GuestCheckInSession { Status = s.Status }.IsCompleted);
         var now = clock.GetUtcNow().UtcDateTime;
-        var newest = sessions.FirstOrDefault(s => s.Status != GuestCheckInSessionStatus.Scaduto && s.ExpiresAt >= now);
-        var identityRequested = checkInCompleted && newest is not null && !new GuestCheckInSession { Status = newest.Status }.IsCompleted;
+        var identityRequested = checkInCompleted && await db.GuestCheckInSessions.IgnoreQueryFilters([AppDbContext.TenantQueryFilter])
+            .Where(s => s.BookingId == link.BookingId && s.OrgId == link.OrgId && s.Status != GuestCheckInSessionStatus.Scaduto && s.ExpiresAt >= now)
+            .StillAsking(db)
+            .AnyAsync(cancellationToken);
         var sessionLanguage = sessions.Select(s => s.Language).FirstOrDefault(l => GuestLanguages.Normalize(l) is not null);
 
         return new PortalContext
