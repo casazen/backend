@@ -36,7 +36,8 @@ public sealed record UserAuthorizationSnapshot(
     Guid? OrgId = null,
     DateTime? OnboardingCompletedAt = null,
     IReadOnlySet<string>? AcceptedConsents = null,
-    OrgMemberSnapshot? OrgMember = null)
+    OrgMemberSnapshot? OrgMember = null,
+    bool LongRentInternal = false)
 {
     public static UserAuthorizationSnapshot Missing { get; } =
         new(Exists: false, IsActive: true, Role: UserRole.None, SupplierOrgId: null, Memberships: []);
@@ -144,6 +145,7 @@ public sealed class UserAuthorizationSnapshotStore(
                 u.SupplierOrgId,
                 OrgId = u.OrgId != null && u.Org!.OrgType == OrgType.Host ? u.OrgId : null,
                 u.OnboardingCompletedAt,
+                LongRentInternal = u.OrgId != null && u.Org!.LongRentInternal,
             })
             .FirstOrDefaultAsync(cancellationToken);
 
@@ -220,6 +222,7 @@ public sealed class UserAuthorizationSnapshotStore(
             user.OrgId,
             user.OnboardingCompletedAt,
             acceptedConsents,
-            orgMember);
+            orgMember,
+            user.LongRentInternal);
     }
 }

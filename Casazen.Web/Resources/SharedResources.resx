@@ -9963,4 +9963,7 @@ Una volta attiva, la funzione lavora sui dati che il channel manager ha già.</v
   <data name="AccessFieldLegacyLabel" xml:space="preserve">
     <value>Codice d'accesso</value>
   </data>
+  <data name="OrgNotFound" xml:space="preserve">
+    <value>L'organizzazione non esiste.</value>
+  </data>
 </root>
