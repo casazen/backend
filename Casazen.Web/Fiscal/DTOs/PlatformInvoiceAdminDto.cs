@@ -1,4 +1,5 @@
 using Casazen.Core.Entities;
+using Casazen.Core.Fiscal;
 using Casazen.Infrastructure.Services;
 
 namespace Casazen.Web.DTOs.Admin;
@@ -15,6 +16,7 @@ public class PlatformInvoiceAdminDto
     public Guid OrgId { get; set; }
     public string OrgName { get; set; } = string.Empty;
     public string? AutomationKind { get; set; }
+    public string Origin { get; set; } = PlatformInvoiceOrigins.Subscription;
     public string? FiscalNumber { get; set; }
     public DateOnly? FiscalDate { get; set; }
     public decimal? CommissionAmount { get; set; }
@@ -65,6 +67,7 @@ public class PlatformInvoiceAdminDto
         OrgId = invoice.OrgId,
         OrgName = invoice.Org?.Name ?? string.Empty,
         AutomationKind = invoice.AutomationKind,
+        Origin = PlatformInvoiceOrigins.Of(invoice.Origin, invoice.AutomationKind),
         FiscalNumber = invoice.FiscalNumber,
         FiscalDate = invoice.FiscalDate,
         CommissionAmount = invoice.CommissionAmount,

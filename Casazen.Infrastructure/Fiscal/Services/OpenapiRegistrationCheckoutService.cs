@@ -1,6 +1,8 @@
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Exceptions;
+using Casazen.Core.Features;
+using Casazen.Core.Fiscal;
 using Casazen.Core.Leases;
 using Casazen.Core.Options;
 using Casazen.Core.Services;
@@ -27,7 +29,8 @@ public sealed class OpenapiRegistrationCheckoutService(
     ILogger<OpenapiRegistrationCheckoutService> logger,
     Stripe.IStripeClient? stripeClient = null,
     TimeProvider? timeProvider = null,
-    IOpenapiRegistrationPreparation? preparation = null) : IOpenapiRegistrationCheckoutService
+    IOpenapiRegistrationPreparation? preparation = null,
+    IFeatureFlags? flags = null) : IOpenapiRegistrationCheckoutService
 {
     public static readonly TimeSpan SessionLifetime = TimeSpan.FromMinutes(30);
 
@@ -123,6 +126,9 @@ public sealed class OpenapiRegistrationCheckoutService(
             CancelUrl = $"{baseUrl}/app/long-rent/leases/{leaseId}?registrationCheckout=cancelled",
             Metadata = metadata,
             PaymentIntentData = new SessionPaymentIntentDataOptions { Metadata = metadata },
+            InvoiceCreation = flags?.IsEnabled(FeatureFlags.PlatformChargeInvoices) == true
+                ? StripeBillingService.PlatformChargeInvoice(PlatformInvoiceOrigins.LeaseRegistration, orgId)
+                : null,
         }, cancellationToken: cancellationToken);
 
         var payment = new OpenapiLeaseRegistrationPayment

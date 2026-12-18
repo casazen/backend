@@ -67,6 +67,54 @@ public class PlatformInvoiceServiceTests
     }
 
     [Fact]
+    public async Task RecordPaidInvoiceAsync_TaggedCheckoutInvoice_KeepsItsOrigin()
+    {
+        var org = await SeedOrgAsync();
+        _stripe.WithTaxRate(new StripeTaxRateSummary("txr_it", "IT", 22m, "Italy"));
+        var service = TestPlatformInvoices.Create(_db, _stripe);
+        var topUp = TaxedInvoice(org, "txr_it");
+        topUp.Metadata = Casazen.Core.Fiscal.PlatformInvoiceOrigins.Tag(Casazen.Core.Fiscal.PlatformInvoiceOrigins.AiCredit, org.Id);
+
+        var recorded = await service.RecordPaidInvoiceAsync(topUp, org);
+        var renewalInvoice = TaxedInvoice(org, "txr_it");
+        renewalInvoice.Parent = new InvoiceParent { SubscriptionDetails = new InvoiceParentSubscriptionDetails { SubscriptionId = "sub_test" } };
+        var renewal = await service.RecordPaidInvoiceAsync(renewalInvoice, org);
+        var oneOff = await service.RecordPaidInvoiceAsync(TaxedInvoice(org, "txr_it"), org);
+
+        Assert.Equal(Casazen.Core.Fiscal.PlatformInvoiceOrigins.AiCredit, recorded.Origin);
+        Assert.Equal(Casazen.Core.Fiscal.PlatformInvoiceOrigins.Subscription, renewal.Origin);
+        Assert.Equal(Casazen.Core.Fiscal.PlatformInvoiceOrigins.Charge, oneOff.Origin);
+    }
+
+    [Fact]
+    public async Task ListAsync_Origin_MatchesRecordedOriginsAndOlderRowsByTheirKind()
+    {
+        var org = await SeedOrgAsync();
+        PlatformInvoice Row(string? origin, string? kind) => new()
+        {
+            OrgId = org.Id,
+            StripeInvoiceId = $"in_test_{Guid.NewGuid():N}",
+            VatTreatment = PlatformInvoiceVatTreatments.Taxed,
+            Origin = origin,
+            AutomationKind = kind,
+        };
+        var topUp = Row(Casazen.Core.Fiscal.PlatformInvoiceOrigins.AiCredit, "subscription");
+        var renewal = Row(Casazen.Core.Fiscal.PlatformInvoiceOrigins.Subscription, "subscription");
+        var older = Row(null, null);
+        var commission = Row(null, "commission");
+        _db.PlatformInvoices.AddRange(topUp, renewal, older, commission);
+        await _db.SaveChangesAsync();
+        var service = TestPlatformInvoices.Create(_db, _stripe);
+
+        async Task<Guid[]> IdsAsync(string origin) =>
+            (await service.ListAsync(null, null, 1, 25, org.Id, null, default, origin)).Items.Select(i => i.Id).Order().ToArray();
+
+        Assert.Equal(new[] { topUp.Id }, await IdsAsync(Casazen.Core.Fiscal.PlatformInvoiceOrigins.AiCredit));
+        Assert.Equal(new[] { renewal.Id, older.Id }.Order().ToArray(), await IdsAsync(Casazen.Core.Fiscal.PlatformInvoiceOrigins.Subscription));
+        Assert.Equal(new[] { commission.Id }, await IdsAsync(Casazen.Core.Fiscal.PlatformInvoiceOrigins.Commission));
+    }
+
+    [Fact]
     public async Task RecordPaidInvoiceAsync_ReverseCharge_ReadsVatIdVerificationFromStripe()
     {
         var org = await SeedOrgAsync();

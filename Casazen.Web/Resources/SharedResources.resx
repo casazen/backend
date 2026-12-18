@@ -2581,6 +2581,9 @@
   <data name="PlatformInvoiceSdiStatusUnknown" xml:space="preserve">
     <value>Stato della fattura elettronica non riconosciuto.</value>
   </data>
+  <data name="PlatformInvoiceOriginUnknown" xml:space="preserve">
+    <value>Origine della fattura non riconosciuta.</value>
+  </data>
   <data name="PlatformInvoiceSdiReferenceInvalid" xml:space="preserve">
     <value>Indica il riferimento della fattura elettronica emessa (al massimo 255 caratteri).</value>
   </data>

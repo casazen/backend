@@ -426,6 +426,13 @@ public static class FeatureFlags
     public const string PlatformFiscalAutomation = nameof(PlatformFiscalAutomation);
 
     /// <summary>
+    /// Every payment collected by CasaZen ends in the staff list of the CasaZen invoices, <b>off by default</b>: the checkouts of the lease on agreed rent and of the lease
+    /// registration ask Stripe for an invoice, as the AI and SDI top-ups already do, and a daily job records the paid Stripe invoices that no webhook delivered
+    /// (<c>platform-invoices-reconcile</c>). Off, those checkouts create no invoice and the schedule of an earlier deploy is removed. It needs no variable to start.
+    /// </summary>
+    public const string PlatformChargeInvoices = nameof(PlatformChargeInvoices);
+
+    /// <summary>
     /// The channel of each organization's electronic invoices to the SDI (decision of the product owner, 2026-12-04): CasaZen pays the intermediary for every file it sends, so
     /// it sends only for the organizations that chose its channel (<c>Org.SdiChannel</c>, <c>PUT api/fiscal/sdi/channel</c>); every other organization uploads the XML to its
     /// own service and declares it sent. <b>Off by default</b>: off, the channel is the same for everybody, as before (<see cref="SdiSubmission"/> and the provider decide),
@@ -769,6 +776,7 @@ public static class FeatureFlags
         GuestContactInfo,
         SdiSubmission,
         PlatformFiscalAutomation,
+        PlatformChargeInvoices,
         SdiChannelChoice,
         TaxReportingExports,
         PurgeDocumentsAfterReceipt,

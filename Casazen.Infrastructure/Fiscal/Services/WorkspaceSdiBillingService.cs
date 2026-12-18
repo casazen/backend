@@ -3,9 +3,10 @@ using System.Text;
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Exceptions;
+using Casazen.Core.Fiscal;
 using Casazen.Core.Services;
-using Casazen.Core.Utilities;
 using Casazen.Core.Suppliers;
+using Casazen.Core.Utilities;
 using Casazen.Infrastructure.Data;
 using Casazen.Infrastructure.Email;
 using Casazen.Infrastructure.Payments;
@@ -338,7 +339,14 @@ public sealed partial class WorkspaceSdiBillingService(
             options.Mode = "payment";
             options.SubscriptionData = null;
             options.PaymentIntentData = new() { Metadata = metadata };
-            options.InvoiceCreation = new() { Enabled = true };
+            options.InvoiceCreation = StripeBillingService.PlatformChargeInvoice(PlatformInvoiceOrigins.SdiCredit, orgId);
+        }
+        else
+        {
+            options.SubscriptionData.Metadata = new Dictionary<string, string>(metadata)
+            {
+                [PlatformInvoiceOrigins.MetadataKey] = PlatformInvoiceOrigins.SdiModule,
+            };
         }
         var session = await sessions.CreateAsync(options, new RequestOptions { IdempotencyKey = $"sdi-{version}" }, ct);
         if (session.Livemode == settings.Sandbox || session.CustomerId != customer || string.IsNullOrEmpty(session.Url))

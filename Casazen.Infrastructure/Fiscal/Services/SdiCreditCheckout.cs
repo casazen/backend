@@ -1,5 +1,6 @@
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
+using Casazen.Core.Fiscal;
 using Casazen.Core.Services;
 using Casazen.Infrastructure.Data;
 using Microsoft.Extensions.Configuration;
@@ -55,7 +56,7 @@ public static class SdiCreditCheckout
                 [SdiDocumentQuota.VatKeyMetadata] = SdiDocumentQuota.Key(configuration, org.Id, vat),
             },
             AutomaticTax = new SessionAutomaticTaxOptions { Enabled = true },
-            InvoiceCreation = new SessionInvoiceCreationOptions { Enabled = true },
+            InvoiceCreation = StripeBillingService.PlatformChargeInvoice(PlatformInvoiceOrigins.SdiCredit, org.Id),
             CustomerUpdate = new SessionCustomerUpdateOptions { Address = "auto", Name = "auto" },
         }, cancellationToken: ct);
         return session.Url;
