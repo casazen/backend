@@ -2,6 +2,7 @@ using System.Security.Claims;
 using Casazen.Core.Authorization;
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
+using Casazen.Core.Features;
 using Casazen.Core.Services;
 using Casazen.Core.Suppliers;
 using Casazen.Core.Utilities;
@@ -29,6 +30,7 @@ public class SuppliersController(
     AppDbContext db,
     IOrgContextResolver orgContextResolver,
     IAuthorizationService authorizationService,
+    IFeatureFlags features,
     ILogger<SuppliersController> logger) : ControllerBase
 {
     /// <summary>
@@ -274,7 +276,8 @@ public class SuppliersController(
         if (failure is not null)
             return failure;
 
-        var (suppliers, hostOriginIds, distances) = await PickerSuppliersAsync(query.IncludeTrusted, query.PropertyId, targets, query.Category, cancellationToken);
+        var (suppliers, hostOriginIds, distances) = await PickerSuppliersAsync(
+            query.IncludeTrusted, query.PropertyId, query.AccountScope, hostScopeResolver, targets, query.Category, cancellationToken);
 
         var listed = await comuneDirectory.GetByIstatCodesAsync(
             suppliers.SelectMany(SupplierComuniView.LookupCodes), cancellationToken);
@@ -328,7 +331,7 @@ public class SuppliersController(
         if (failure is not null)
             return failure;
 
-        var choices = await PickerSuppliersAsync(includeTrusted, propertyId, targets, null, cancellationToken);
+        var choices = await PickerSuppliersAsync(includeTrusted, propertyId, accountScope, hostScopeResolver, targets, null, cancellationToken);
         var supplier = choices.Suppliers.FirstOrDefault(sp => sp.OrgId == orgId);
         if (supplier is null)
             return this.ApiProblem(StatusCodes.Status404NotFound, ServiceRequestErrorCodes.SupplierNotFound, ServiceRequestErrorCodes.SupplierNotFoundMessageKey);
@@ -345,14 +348,24 @@ public class SuppliersController(
             maxServices: int.MaxValue, hostOrigin: choices.HostOriginIds?.Contains(orgId)));
     }
 
-    private async Task<PropertySupplierChoices> PickerSuppliersAsync(bool includeTrusted, Guid? propertyId,
-        IReadOnlyCollection<ComuneTarget> targets, string? category, CancellationToken ct)
+    private async Task<PropertySupplierChoices> PickerSuppliersAsync(bool includeTrusted, Guid? propertyId, bool accountScope,
+        IHostScopeResolver hostScopeResolver, IReadOnlyCollection<ComuneTarget> targets, string? category, CancellationToken ct)
     {
         if (includeTrusted && propertyId is { } property && await orgContextResolver.GetOrProvisionOrgIdAsync(ct) is { } org)
         {
             Response.Headers.CacheControl = "private, no-store";
             return await supplierService.GetActiveForPropertyAsync(org, property, targets, category, ct);
         }
+
+        // The host's own suppliers for a request made for no property: only for who may make one, a member that reaches the whole org.
+        if (includeTrusted && propertyId is null && accountScope && features.IsEnabled(FeatureFlags.ServiceRequestWithoutProperty)
+            && await orgContextResolver.GetOrProvisionOrgIdAsync(ct) is { } orgId
+            && await hostScopeResolver.ResolveHostScopeAsync(User, orgId, ct) is { IsOrgWide: true })
+        {
+            Response.Headers.CacheControl = "private, no-store";
+            return await supplierService.GetActiveForOrgAsync(orgId, targets, category, ct);
+        }
+
         return await supplierService.GetActiveByComuniAsync(targets, category, ct);
     }
 

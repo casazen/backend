@@ -49,20 +49,21 @@ public static class HostSupplierSlotLimits
 /// property, with the codes the creation of a request uses: 404 <c>property_not_found</c>, <c>supplier_not_found</c>,
 /// <c>supplier_service_not_found</c>; 422 <c>service_request_supplier_inactive</c>, <c>service_request_supplier_outside_comune</c>,
 /// <c>service_request_service_unavailable</c>, <c>invalid_service_category</c>. The authorization of the property (read, scope) is the
-/// caller's.
+/// caller's. Without a property (a request for no house) the supplier is one of the host's or of the marketplace, and no comune is checked,
+/// as the creation does.
 /// </remarks>
 public interface IHostSupplierCatalogService
 {
     Task<IReadOnlyList<HostSupplierService>> ListServicesAsync(
         Guid hostOrgId,
-        Guid propertyId,
+        Guid? propertyId,
         Guid supplierOrgId,
         string? category,
         CancellationToken cancellationToken = default);
 
     Task<HostSupplierSlots> GetSlotsAsync(
         Guid hostOrgId,
-        Guid propertyId,
+        Guid? propertyId,
         Guid supplierOrgId,
         Guid serviceId,
         DateOnly? date,

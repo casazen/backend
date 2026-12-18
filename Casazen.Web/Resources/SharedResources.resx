@@ -2131,6 +2131,15 @@
   <data name="GuestDocumentNumberMissing" xml:space="preserve">
     <value>Nessun numero di documento registrato per questo ospite.</value>
   </data>
+  <data name="ServiceRequestBookingRequiresProperty" xml:space="preserve">
+    <value>Una prenotazione si collega solo a una richiesta per un immobile: scegli l'immobile o togli la prenotazione.</value>
+  </data>
+  <data name="ServiceRequestLocationRequired" xml:space="preserve">
+    <value>Indica dove si svolge l'intervento.</value>
+  </data>
+  <data name="ServiceRequestLocationTooLong" xml:space="preserve">
+    <value>Il luogo dell'intervento è troppo lungo: accorcialo.</value>
+  </data>
   <data name="ServiceRequestPropertyRequired" xml:space="preserve">
     <value>Indica l'immobile della richiesta.</value>
   </data>

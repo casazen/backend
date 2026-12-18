@@ -1,3 +1,4 @@
+using Casazen.Core.Features;
 using Casazen.Core.Authorization;
 using Casazen.Core.ServiceRequests;
 using Casazen.Core.Services;
@@ -24,7 +25,8 @@ public class ServiceRequestWorkProofTemplateTests
         Mock.Of<ISupplierOrgContextResolver>(),
         Mock.Of<ISupplierPaymentService>(),
         Mock.Of<IHostServiceRequestReader>(),
-        Mock.Of<IServiceDisputeService>());
+        Mock.Of<IServiceDisputeService>(),
+        Mock.Of<IFeatureFlags>());
 
     [Fact]
     public void WorkProofTemplate_KnownCategory_GivesTheDefaultListAndTheLimitsForTheHostPoints()

@@ -47,6 +47,21 @@ public class PushDeliveryJobTests : IDisposable
         Assert.Equal(["ExponentPushToken[manager]", "ExponentPushToken[owner-a]"], SentTokens());
     }
 
+    [Fact]
+    public async Task SendAsync_OrgHosts_SendsToTheOwnerAndTheAdministratorsOfTheOrg_NotToTheMemberInChargeOfAProperty()
+    {
+        var world = await SeedWorldAsync();
+        _db.Users.Add(NewUser("auth0|admin", world.OrgId, UserRole.None));
+        _db.OrgMembers.Add(NewMember("auth0|admin", world.OrgId, OrgRole.Admin));
+        _db.DeviceRegistrations.Add(NewDevice("auth0|admin", world.OrgId, "ExponentPushToken[admin]"));
+        await _db.SaveChangesAsync();
+        _db.ChangeTracker.Clear();
+
+        await Job().SendAsync("key-org", Push(PushAudience.OrgHosts(world.OrgId)), CancellationToken.None);
+
+        Assert.Equal(["ExponentPushToken[admin]", "ExponentPushToken[owner-a]"], SentTokens());
+    }
+
     private async Task SetResponsibleAsync(Guid propertyId, string? userId)
     {
         var property = await _db.Properties.SingleAsync(p => p.Id == propertyId);

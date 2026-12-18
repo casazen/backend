@@ -263,6 +263,10 @@ public class ServiceRequest
 
     public string? LocationAccessNotes { get; set; }
 
+    // The address or meeting point a host wrote for a short-rent request without a property; null whenever there is a property. It may be
+    // somebody's home, so it is stored encrypted like the address of a showcase request.
+    public string? Location { get; set; }
+
     public DateTime? ReminderSentAt { get; set; }
 
     /// <summary>

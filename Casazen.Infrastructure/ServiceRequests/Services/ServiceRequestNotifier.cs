@@ -183,12 +183,12 @@ public sealed partial class ServiceRequestNotifier(
             var type = PushTypes.ForServiceRequestStatus(request.Status);
             var push = EmailTemplates.ServiceRequestStatusPush(
                 EmailTemplates.DefaultCulture, request.Status, request.Category, PropertyNameOf(request), request.CancelledBy);
-            if (type is null || push is null || request.PropertyId is not { } propertyId)
+            if (type is null || push is null)
                 return;
 
             pushNotifications.Enqueue(
                 PushDeliveryKeys.ServiceRequestStatus(request.Id, request.Status),
-                PushAudience.PropertyHosts(propertyId),
+                HostsOf(request),
                 new PushNotificationPayload(push.Title, push.Body, type, request.BookingId, HostRoute(request), request.Id));
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
@@ -223,7 +223,7 @@ public sealed partial class ServiceRequestNotifier(
             var push = EmailTemplates.ServiceRequestTimeProposedPush(EmailTemplates.DefaultCulture, request.Category, PropertyNameOf(request));
             pushNotifications.Enqueue(
                 PushDeliveryKeys.ServiceRequestTimeProposed(request.Id, proposedAt),
-                PushAudience.PropertyHosts(request.PropertyId ?? throw new InvalidOperationException("A host's request has a property")),
+                HostsOf(request),
                 new PushNotificationPayload(
                     push.Title, push.Body, PushTypes.ServiceRequestTimeProposed, request.BookingId, HostRoute(request), request.Id));
         }
@@ -272,7 +272,7 @@ public sealed partial class ServiceRequestNotifier(
             var push = EmailTemplates.ServiceRequestQuoteSentPush(italian, request.Category, PropertyNameOf(request));
             pushNotifications.Enqueue(
                 PushDeliveryKeys.ServiceRequestQuote(request.Id, quote.SentAt, "sent"),
-                PushAudience.PropertyHosts(request.PropertyId ?? throw new InvalidOperationException("A host's request has a property")),
+                HostsOf(request),
                 new PushNotificationPayload(
                     push.Title, push.Body, PushTypes.ServiceRequestQuoteSent, request.BookingId, HostRoute(request), request.Id));
         }
@@ -563,6 +563,10 @@ public sealed partial class ServiceRequestNotifier(
 
     private static string PropertyNameOf(ServiceRequest request) => request.Property?.Name ?? string.Empty;
 
+    // A request for no house belongs to the org: the people who reach the whole of it hear about it, nobody limited to some houses.
+    internal static PushAudience HostsOf(ServiceRequest request) =>
+        request.PropertyId is { } propertyId ? PushAudience.PropertyHosts(propertyId) : PushAudience.OrgHosts(request.OrgId);
+
     private Task<SupplierContact?> FindSupplierAsync(ServiceRequest request, CancellationToken cancellationToken) =>
         db.SupplierProfiles
             .AsNoTracking()
@@ -571,7 +575,9 @@ public sealed partial class ServiceRequestNotifier(
             .FirstOrDefaultAsync(cancellationToken);
 
     private static string HostRoute(ServiceRequest request) =>
-        request.BookingId is { } bookingId ? PushRoutes.Booking(bookingId) : PushRoutes.Properties;
+        request.BookingId is { } bookingId ? PushRoutes.Booking(bookingId)
+        : request.PropertyId is null ? PushRoutes.HostServiceRequest(request.Id)
+        : PushRoutes.Properties;
 
     private void QueueSupplierPush(ServiceRequest request, string deliveryKey, string type, PushText text)
     {

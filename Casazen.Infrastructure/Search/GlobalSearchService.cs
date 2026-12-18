@@ -286,12 +286,12 @@ public sealed class GlobalSearchService(AppDbContext db, ILogger<GlobalSearchSer
         var (rows, hasMore) = await TakeAsync(
             db.ServiceRequests.AsNoTracking()
                 .OnlyVisibleToHost()
-                .Where(r => r.OrgId == scope.OrgId && contexts.Contains(r.RentalContext) && r.Property != null)
+                .Where(r => r.OrgId == scope.OrgId && contexts.Contains(r.RentalContext) && (r.PropertyId == null || r.Property != null))
                 .InScope(scope)
                 .WhereKeyMatches(query, _fullText)
                 .OrderByDescending(r => r.CreatedAt)
                 .ThenBy(r => r.Id)
-                .Select(r => new { r.Id, r.ServiceNameSnapshot, r.Category, r.RentalContext, PropertyName = r.Property!.Name }),
+                .Select(r => new { r.Id, r.ServiceNameSnapshot, r.Category, r.RentalContext, PropertyName = r.Property != null ? r.Property.Name : null }),
             limit,
             ct);
 
