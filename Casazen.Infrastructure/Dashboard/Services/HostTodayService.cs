@@ -226,9 +226,10 @@ public sealed class HostTodayService(
                 r.Status,
                 r.SupplierOrgId,
                 r.SupplierOrg.DisplayName != "" ? r.SupplierOrg.DisplayName : r.SupplierOrg.Name,
-                r.Property!.Id,
-                r.Property.Name,
-                r.BookingId))
+                r.PropertyId,
+                r.Property != null ? r.Property.Name : null,
+                r.BookingId,
+                r.PropertyId == null ? r.Location : null))
             .ToListAsync(cancellationToken);
 
         var count = items.Count < ServiceListSize ? items.Count : await ofTheDay.CountAsync(cancellationToken);
@@ -238,7 +239,7 @@ public sealed class HostTodayService(
     private IQueryable<ServiceRequest> HostServiceRequestsInScope(HostScope scope) => db.ServiceRequests
         .AsNoTracking()
         .OnlyVisibleToHost()
-        .Where(r => r.OrgId == scope.OrgId && r.RentalContext == ServiceRequestRentalContext.ShortRent && r.Property != null)
+        .Where(r => r.OrgId == scope.OrgId && r.RentalContext == ServiceRequestRentalContext.ShortRent && (r.PropertyId == null || r.Property != null))
         .InScope(scope);
 
     private async Task<ServiceRequestTodos> GetServiceRequestsToAnswerAsync(HostScope scope, CancellationToken cancellationToken)
@@ -258,8 +259,8 @@ public sealed class HostTodayService(
                 r.FinalAmountNeedsConfirmation,
                 r.ScheduledStartUtc,
                 r.BookingId,
-                r.Property!.Id,
-                r.Property.Name,
+                r.PropertyId,
+                r.Property != null ? r.Property.Name : null,
                 r.SupplierOrg.DisplayName != "" ? r.SupplierOrg.DisplayName : r.SupplierOrg.Name))
             .ToListAsync(cancellationToken);
 
@@ -526,8 +527,8 @@ public sealed class HostTodayService(
         bool FinalAmountNeedsConfirmation,
         DateTime? ScheduledStart,
         Guid? BookingId,
-        Guid PropertyId,
-        string PropertyName,
+        Guid? PropertyId,
+        string? PropertyName,
         string SupplierName);
 
     private sealed record ServiceRequestTodos(int Count, IReadOnlyList<ServiceRequestToAnswer> Items);

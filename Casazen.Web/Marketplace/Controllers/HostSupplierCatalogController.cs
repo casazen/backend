@@ -1,8 +1,10 @@
 using Casazen.Core.Authorization;
+using Casazen.Core.Features;
 using Casazen.Core.Services;
 using Casazen.Web.Authorization;
 using Casazen.Web.DTOs.Supplier;
 using Casazen.Web.Infrastructure;
+using Casazen.Web.ServiceRequests.Support;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
@@ -16,12 +18,15 @@ public class HostSupplierCatalogController(
     IHostSupplierCatalogService catalog,
     IHostResourceLookup hostResources,
     IAuthorizationService authorizationService,
-    IOrgContextResolver orgContextResolver) : ControllerBase
+    IOrgContextResolver orgContextResolver,
+    IHostScopeResolver hostScopeResolver,
+    IFeatureFlags features) : ControllerBase
 {
     /// <summary>
     /// The <c>Active</c> services of the supplier in its catalog order, with the price a request for each starts with. <c>propertyId</c>
     /// is required (400 <c>validation_error</c> without it, 404 <c>property_not_found</c> outside the caller's org, 403 for a property the
-    /// caller may not read); <c>category</c> narrows the list to a code of <c>GET api/service-categories</c> (422
+    /// caller may not read) unless <c>Features:ServiceRequestWithoutProperty</c> is on: then, without it, the caller must reach the whole
+    /// org (403 otherwise) and the comune is not checked; <c>category</c> narrows the list to a code of <c>GET api/service-categories</c> (422
     /// <c>invalid_service_category</c> otherwise). 404 <c>supplier_not_found</c>; 422 <c>service_request_supplier_inactive</c> or
     /// <c>service_request_supplier_outside_comune</c>. No public text, photo, supplement or slug of the service comes out.
     /// </summary>
@@ -33,7 +38,7 @@ public class HostSupplierCatalogController(
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status422UnprocessableEntity)]
     public async Task<ActionResult<HostSupplierServicesResponse>> ListServices(
         Guid supplierOrgId,
-        [FromQuery] Guid propertyId,
+        [FromQuery] Guid? propertyId,
         [FromQuery] string? category,
         CancellationToken cancellationToken)
     {
@@ -65,7 +70,7 @@ public class HostSupplierCatalogController(
     public async Task<ActionResult<HostSupplierSlotsResponse>> GetSlots(
         Guid supplierOrgId,
         Guid serviceId,
-        [FromQuery] Guid propertyId,
+        [FromQuery] Guid? propertyId,
         [FromQuery] DateOnly? date,
         CancellationToken cancellationToken)
     {
@@ -77,7 +82,7 @@ public class HostSupplierCatalogController(
         return Ok(HostSupplierSlotsResponse.Of(slots));
     }
 
-    private async Task<(ActionResult? Failure, Guid OrgId)> AuthorizeAsync(Guid propertyId, CancellationToken cancellationToken)
+    private async Task<(ActionResult? Failure, Guid OrgId)> AuthorizeAsync(Guid? propertyId, CancellationToken cancellationToken)
     {
         if (propertyId == Guid.Empty)
         {
@@ -88,7 +93,14 @@ public class HostSupplierCatalogController(
         if (orgId is null)
             return (Unauthorized(), Guid.Empty);
 
-        var property = await hostResources.ForPropertyAsync(propertyId, cancellationToken);
+        if (propertyId is not { } id)
+        {
+            var denied = await HostServiceRequestAccess.AuthorizeWithoutPropertyAsync(
+                this, features, hostScopeResolver, authorizationService, orgId.Value, PropertyOperations.Read, cancellationToken);
+            return (denied, denied is null ? orgId.Value : Guid.Empty);
+        }
+
+        var property = await hostResources.ForPropertyAsync(id, cancellationToken);
         if (property is null)
             return (this.ApiProblem(StatusCodes.Status404NotFound, "property_not_found", "PropertyNotFound"), Guid.Empty);
 

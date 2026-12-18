@@ -26,12 +26,14 @@ public partial class ServiceRequestService
 
     private async Task<IReadOnlyList<SupplierProfile>> SelectBackupsAsync(
         CreateServiceRequestCommand command,
-        Property property,
+        Property? property,
         string category,
         RequestSchedule schedule,
         CancellationToken cancellationToken)
     {
-        if (backupSelector is null
+        // The backups are found by the comune of the property: a request without one goes to the chosen supplier alone.
+        if (property is null
+            || backupSelector is null
             || featureFlags?.IsEnabled(FeatureFlags.SupplierRequestBackups) != true
             || !(command.UseBackupSuppliers ?? property.Org.SupplierBackupsEnabled))
         {

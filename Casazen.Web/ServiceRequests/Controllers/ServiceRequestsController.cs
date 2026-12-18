@@ -10,6 +10,7 @@ using Casazen.Web.Authorization;
 using Casazen.Web.DTOs.ServiceRequests;
 using Casazen.Web.DTOs.Supplier;
 using Casazen.Web.Infrastructure;
+using Casazen.Web.ServiceRequests.Support;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.ModelBinding;
@@ -42,7 +43,8 @@ public class ServiceRequestsController(
     ISupplierOrgContextResolver supplierOrgContextResolver,
     ISupplierPaymentService supplierPayments,
     IHostServiceRequestReader hostReader,
-    IServiceDisputeService disputes) : ControllerBase
+    IServiceDisputeService disputes,
+    IFeatureFlags features) : ControllerBase
 {
     [HttpGet("work-proof")]
     [FeatureGate(FeatureFlags.ServiceWorkProof)]
@@ -78,7 +80,7 @@ public class ServiceRequestsController(
         var orgId = await orgContextResolver.GetOrProvisionOrgIdAsync(cancellationToken);
         if (orgId is null) return Unauthorized();
 
-        if (await AuthorizePropertyAsync(request.PropertyId, ServiceRequestOperations.Write, cancellationToken) is { } denied)
+        if (await AuthorizeTargetAsync(request.PropertyId, orgId.Value, ServiceRequestOperations.Write, cancellationToken) is { } denied)
             return denied;
 
         var result = await supplierMatchService.MatchAsync(
@@ -104,7 +106,7 @@ public class ServiceRequestsController(
         var userId = User.GetUserId();
         if (orgId is null || userId is null) return Unauthorized();
 
-        if (await AuthorizePropertyAsync(request.PropertyId, ServiceRequestOperations.Write, cancellationToken) is { } denied)
+        if (await AuthorizeTargetAsync(request.PropertyId, orgId.Value, ServiceRequestOperations.Write, cancellationToken) is { } denied)
             return denied;
 
         var created = await serviceRequestService.CreateAsync(
@@ -123,7 +125,8 @@ public class ServiceRequestsController(
                 request.ScheduledStartUtc,
                 request.DurationMinutes,
                 request.UseBackupSuppliers,
-                ChecklistExtras: request.ChecklistExtras),
+                ChecklistExtras: request.ChecklistExtras,
+                Location: request.Location),
             cancellationToken);
 
         var dto = await HostDtoAsync(created, orgId.Value, cancellationToken);
@@ -768,8 +771,7 @@ public class ServiceRequestsController(
             id, scope, ServiceRequestRentalContext.ShortRent, cancellationToken);
         if (existing is null) return ServiceRequestNotFound();
 
-        var resource = new HostResource(existing.OrgId, existing.Property?.OwnerId, existing.PropertyId);
-        if (existing.Property is null ||
+        if (HostServiceRequestAccess.ResourceOf(existing, scope) is not { } resource ||
             !await authorizationService.IsAuthorizedAsync(User, resource, PropertyOperations.Write))
             return Forbid();
 
@@ -809,8 +811,7 @@ public class ServiceRequestsController(
             id, scope, ServiceRequestRentalContext.ShortRent, cancellationToken);
         if (existing is null) return ServiceRequestNotFound();
 
-        var resource = new HostResource(existing.OrgId, existing.Property?.OwnerId, existing.PropertyId);
-        if (existing.Property is null ||
+        if (HostServiceRequestAccess.ResourceOf(existing, scope) is not { } resource ||
             !await authorizationService.IsAuthorizedAsync(User, resource, PropertyOperations.Write))
             return Forbid();
 
@@ -841,8 +842,7 @@ public class ServiceRequestsController(
             id, scope, ServiceRequestRentalContext.ShortRent, cancellationToken);
         if (existing is null) return ServiceRequestNotFound();
 
-        var resource = new HostResource(existing.OrgId, existing.Property?.OwnerId, existing.PropertyId);
-        if (existing.Property is null ||
+        if (HostServiceRequestAccess.ResourceOf(existing, scope) is not { } resource ||
             !await authorizationService.IsAuthorizedAsync(User, resource, ServiceRequestOperations.Write))
             return Forbid();
 
@@ -873,8 +873,7 @@ public class ServiceRequestsController(
             id, scope, ServiceRequestRentalContext.ShortRent, cancellationToken);
         if (existing is null) return ServiceRequestNotFound();
 
-        var resource = new HostResource(existing.OrgId, existing.Property?.OwnerId, existing.PropertyId);
-        if (existing.Property is null ||
+        if (HostServiceRequestAccess.ResourceOf(existing, scope) is not { } resource ||
             !await authorizationService.IsAuthorizedAsync(User, resource, ServiceRequestOperations.Write))
             return Forbid();
 
@@ -916,6 +915,16 @@ public class ServiceRequestsController(
             ? await AuthorizePropertyAsync(id, PropertyOperations.Read, cancellationToken)
             : null;
     }
+
+    private Task<ActionResult?> AuthorizeTargetAsync(
+        Guid? propertyId,
+        Guid orgId,
+        HostOperationRequirement operation,
+        CancellationToken cancellationToken) =>
+        propertyId is { } id
+            ? AuthorizePropertyAsync(id, operation, cancellationToken)
+            : HostServiceRequestAccess.AuthorizeWithoutPropertyAsync(
+                this, features, hostScopeResolver, authorizationService, orgId, operation, cancellationToken);
 
     private async Task<ActionResult?> AuthorizePropertyAsync(
         Guid propertyId,
@@ -1020,6 +1029,7 @@ public class ServiceRequestsController(
             RentalContext = r.RentalContext.ToString(),
             PropertyId = r.PropertyId,
             PropertyName = disclosed ? r.Property?.Name : null,
+            Location = r.PropertyId is null ? r.Location : null,
             LeaseId = forSupplier ? null : r.LeaseContractId,
             SupplierOrgId = r.SupplierOrgId,
             SupplierName = r.SupplierOrg?.DisplayName ?? r.SupplierOrg?.Name,

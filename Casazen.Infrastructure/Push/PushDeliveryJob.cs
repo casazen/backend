@@ -230,6 +230,7 @@ public sealed class PushDeliveryJob(
             PushAudienceKind.SupplierOrg => await SupplierDevicesAsync(audience.Id, cancellationToken),
             PushAudienceKind.VerificationOperators => await VerificationOperatorDevicesAsync(audience.Id, cancellationToken),
             PushAudienceKind.User => await UserDevicesAsync(audience.Id, audience.UserId, cancellationToken),
+            PushAudienceKind.OrgHosts => await OrgHostDevicesAsync(audience.Id, cancellationToken),
 
             PushAudienceKind.PlatformStaff or PushAudienceKind.OrgAdmins => [],
             _ => throw new ArgumentOutOfRangeException(nameof(audience), audience.Kind, "Unknown push audience."),
@@ -383,6 +384,18 @@ public sealed class PushDeliveryJob(
             .AsNoTracking()
             .Join(
                 HostNotificationAudience.UsersToTell(db, orgId, propertyId, responsibleUserId, ownerId),
+                device => device.UserId,
+                user => user.Id,
+                (device, user) => device)
+            .Where(device => device.OrgId == orgId)
+            .OrderBy(d => d.CreatedAt)
+            .ToListAsync(cancellationToken);
+
+    private Task<List<DeviceRegistration>> OrgHostDevicesAsync(Guid orgId, CancellationToken cancellationToken) =>
+        db.DeviceRegistrations
+            .AsNoTracking()
+            .Join(
+                HostNotificationAudience.AdministratorsToTell(db, orgId),
                 device => device.UserId,
                 user => user.Id,
                 (device, user) => device)

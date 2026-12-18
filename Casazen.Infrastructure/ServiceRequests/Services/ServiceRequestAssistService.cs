@@ -31,7 +31,7 @@ public sealed class ServiceRequestAssistService(
     public async Task<bool> IsAvailableAsync(CancellationToken cancellationToken = default) =>
         (await settings.GetEffectiveAsync(cancellationToken)).IsExternalProviderActive();
 
-    public async Task<ServiceRequestAssist> AssistAsync(
+    public Task<ServiceRequestAssist> AssistAsync(
         Property property,
         string text,
         string language,
@@ -42,23 +42,45 @@ public sealed class ServiceRequestAssistService(
 
         if (!string.IsNullOrWhiteSpace(property.Address))
             text = text.Replace(property.Address.Trim(), " ", StringComparison.OrdinalIgnoreCase);
+        return SuggestAsync(property.OrgId, property.Id, text, language, category => ChannelAsync(property, category, cancellationToken), cancellationToken);
+    }
+
+    public Task<ServiceRequestAssist> AssistForOrgAsync(
+        Guid orgId,
+        string text,
+        string language,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+
+        return SuggestAsync(orgId, null, text, language, category => OrgChannelAsync(orgId, category, cancellationToken), cancellationToken);
+    }
+
+    private async Task<ServiceRequestAssist> SuggestAsync(
+        Guid orgId,
+        Guid? propertyId,
+        string text,
+        string language,
+        Func<string, Task<(string Channel, int Covering)>> channelOf,
+        CancellationToken cancellationToken)
+    {
         var cleaned = ServiceRequestAssistPrompt.CleanText(text);
         if (cleaned.Length < ServiceRequestAssistLimits.MinTextLength)
         {
             return ServiceRequestAssist.Without(ServiceRequestAssistReasons.NotUnderstood);
         }
 
-        var (answer, reason) = await AskAsync(property.OrgId, cleaned, language, cancellationToken);
+        var (answer, reason) = await AskAsync(orgId, cleaned, language, cancellationToken);
         if (answer is null)
         {
-            logger.LogInformation("Request assist for property {PropertyId}: no suggestion ({Reason})", property.Id, reason);
+            logger.LogInformation("Request assist for org {OrgId}, property {PropertyId}: no suggestion ({Reason})", orgId, propertyId, reason);
             return ServiceRequestAssist.Without(reason!);
         }
 
-        var (channel, covering) = await ChannelAsync(property, answer.Category, cancellationToken);
+        var (channel, covering) = await channelOf(answer.Category);
         logger.LogInformation(
-            "Request assist for property {PropertyId}: {Category}, {Urgency}, channel {Channel} ({Covering} CasaZen suppliers)",
-            property.Id, answer.Category, answer.Urgency, channel, covering);
+            "Request assist for org {OrgId}, property {PropertyId}: {Category}, {Urgency}, channel {Channel} ({Covering} CasaZen suppliers)",
+            orgId, propertyId, answer.Category, answer.Urgency, channel, covering);
         return new ServiceRequestAssist(true, null, answer.Category, answer.Urgency, answer.Summary, answer.Explanation, channel, covering);
     }
 
@@ -133,6 +155,14 @@ public sealed class ServiceRequestAssistService(
 
         var covering = await suppliers.GetActiveByComuneAsync(ComuneTarget.ForProperty(property), category, cancellationToken);
         return covering.Count > 0 ? (ServiceRequestAssistChannels.CasaZen, covering.Count) : (ServiceRequestAssistChannels.External, 0);
+    }
+
+    private async Task<(string Channel, int Covering)> OrgChannelAsync(Guid orgId, string category, CancellationToken cancellationToken)
+    {
+        var covering = await suppliers.GetActiveForOrgComuniAsync(orgId, category, cancellationToken);
+        return covering.Suppliers.Count > 0
+            ? (ServiceRequestAssistChannels.CasaZen, covering.Suppliers.Count)
+            : (ServiceRequestAssistChannels.External, 0);
     }
 
     private static string? Clean(string? text, int limit)

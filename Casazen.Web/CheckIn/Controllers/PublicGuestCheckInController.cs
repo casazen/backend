@@ -409,6 +409,36 @@ public partial class PublicGuestCheckInController(
         return Ok(new { sessionId = result.SessionId, message = "Check-in completed.", accessCode });
     }
 
+    [HttpPost("{token}/access-code")]
+    [EnableRateLimiting(RateLimitPolicies.GuestCheckIn)]
+    public async Task<ActionResult<CheckInAccessCodeResponse>> RevealAccessCode(string token)
+    {
+        if (accessCodes is null)
+            return NotFound();
+
+        var session = await checkInService.GetCompletedSessionByTokenAsync(token);
+        if (session is null)
+            return NotFound();
+
+        var ct = HttpContext.RequestAborted;
+        var code = await accessCodes.ReleaseToGuestAsync(session.BookingId, AccessCodeReleaseChannels.CheckInScreen, ct);
+        // The code of the scheduled arrival needs no verification, so it goes only to the holder of the portal link, as on the portal itself: a check-in link
+        // can also come from the QR at the door, opened with the booking code and the arrival date.
+        if (code is null && PortalCheckInSessions.IsProof(token)
+            && await accessCodes.GetArrivalCodeAsync(session.OrgId, session.BookingId, ct) is { } arrivalCode)
+        {
+            await accessCodes.RecordReleaseAsync(session.BookingId, AccessCodeReleaseChannels.ArrivalPortal, ct);
+            code = arrivalCode;
+        }
+
+        Response.Headers.CacheControl = "no-store";
+        return Ok(new CheckInAccessCodeResponse
+        {
+            Code = code,
+            Held = code is null ? await accessCodes.GetHoldReasonAsync(session.BookingId, ct) : null,
+        });
+    }
+
     /// <summary>
     /// The legal texts of the identity step for the stay of the link (E22/F01/US02/T02, NF-24, NF-50): the active version of the biometric consent and, for a property that
     /// keeps no document (Ticino, or Switzerland with a canton CasaZen does not know), of the Ticino notice, from the registry of the legal texts. <c>lang</c> is one of

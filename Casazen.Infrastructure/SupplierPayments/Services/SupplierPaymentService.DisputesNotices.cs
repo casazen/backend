@@ -363,13 +363,13 @@ public sealed partial class SupplierPaymentService
         Func<System.Globalization.CultureInfo, PushText> text,
         CancellationToken cancellationToken)
     {
-        if (payment is not { PayerKind: ServicePayerKind.Host, PayerOrgId: { } hostOrgId } || context.PropertyId is not { } propertyId)
+        if (payment is not { PayerKind: ServicePayerKind.Host, PayerOrgId: { } hostOrgId })
             return;
 
         var push = text(await ReadOrgCultureAsync(hostOrgId, cancellationToken));
         pushNotifications.Enqueue(
             deliveryKey,
-            PushAudience.PropertyHosts(propertyId),
+            context.PropertyId is { } propertyId ? PushAudience.PropertyHosts(propertyId) : PushAudience.OrgHosts(hostOrgId),
             new PushNotificationPayload(push.Title, push.Body, type, BookingId: null, PushRoutes.HostServiceRequest(payment.ServiceRequestId), payment.ServiceRequestId));
     }
 

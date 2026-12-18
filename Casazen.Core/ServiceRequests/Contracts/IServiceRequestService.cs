@@ -45,10 +45,15 @@ namespace Casazen.Core.Services;
 /// automatically for a trusted supplier of the host on the property that turned the automatic acceptance on, when the time is free in its agenda
 /// (<see cref="Casazen.Core.Suppliers.ServiceRequestAutoAccept.IsAgreedRequest"/>).
 /// </param>
+/// <param name="Location">
+/// Where the supplier goes when the request names no property (<see cref="Casazen.Core.Features.FeatureFlags.ServiceRequestWithoutProperty"/>): an
+/// address or a meeting point, required unless the service is given to people (<see cref="ServiceRequestLocation.IsRequiredWithoutProperty"/>).
+/// Dropped when the request has a property, whose address the supplier already reads.
+/// </param>
 public record CreateServiceRequestCommand(
     Guid OrgId,
     string UserId,
-    Guid PropertyId,
+    Guid? PropertyId,
     Guid? BookingId,
     Guid SupplierOrgId,
     string Category,
@@ -62,7 +67,8 @@ public record CreateServiceRequestCommand(
     bool? UseBackupSuppliers = null,
     Guid? LeaseContractId = null,
     int? AgreedAmountCents = null,
-    IReadOnlyList<string>? ChecklistExtras = null);
+    IReadOnlyList<string>? ChecklistExtras = null,
+    string? Location = null);
 
 public record TakeServiceRequestCommand(
     DateTime? ScheduledStartUtc = null,
@@ -129,6 +135,14 @@ public static class ServiceRequestErrorCodes
 
     public const string BookingNotAllowed = "service_request_booking_not_allowed";
 
+    public const string BookingRequiresProperty = "service_request_booking_requires_property";
+
+    public const string PropertyRequired = "service_request_property_required";
+
+    public const string LocationRequired = "service_request_location_required";
+
+    public const string LocationInvalid = "service_request_location_invalid";
+
     public const string LeaseNotFound = "lease_not_found";
 
     public const string LeaseMismatch = "service_request_lease_mismatch";
@@ -194,6 +208,10 @@ public static class ServiceRequestErrorCodes
     public const string OutsideStayMessageKey = "ServiceRequestOutsideStay";
     public const string BookingMismatchMessageKey = "ServiceRequestBookingMismatch";
     public const string BookingNotAllowedMessageKey = "ServiceRequestBookingNotAllowed";
+    public const string BookingRequiresPropertyMessageKey = "ServiceRequestBookingRequiresProperty";
+    public const string PropertyRequiredMessageKey = "ServiceRequestPropertyRequired";
+    public const string LocationRequiredMessageKey = "ServiceRequestLocationRequired";
+    public const string LocationInvalidMessageKey = "ServiceRequestLocationTooLong";
     public const string LeaseNotFoundMessageKey = "ServiceRequestLeaseNotFound";
     public const string LeaseMismatchMessageKey = "ServiceRequestLeaseMismatch";
     public const string LeaseNotAllowedMessageKey = "ServiceRequestLeaseNotAllowed";
@@ -245,6 +263,10 @@ public static class ServiceRequestErrorCodes
         OutsideStayMessageKey,
         BookingMismatchMessageKey,
         BookingNotAllowedMessageKey,
+        BookingRequiresPropertyMessageKey,
+        PropertyRequiredMessageKey,
+        LocationRequiredMessageKey,
+        LocationInvalidMessageKey,
         LeaseNotFoundMessageKey,
         LeaseMismatchMessageKey,
         LeaseNotAllowedMessageKey,

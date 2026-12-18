@@ -58,6 +58,10 @@ public class ServiceRequestAssistServiceTests
         suppliers
             .Setup(s => s.GetActiveByComuneAsync(It.IsAny<ComuneTarget>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(Enumerable.Range(0, covering).Select(i => Supplier($"Fornitore {i}")).ToList());
+        suppliers
+            .Setup(s => s.GetActiveForOrgComuniAsync(Org, It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new PropertySupplierChoices(
+                Enumerable.Range(0, covering).Select(i => Supplier($"Fornitore {i}")).ToList(), null, new Dictionary<Guid, double>()));
 
         var settings = new Mock<IAiRuntimeSettings>();
         settings
@@ -103,6 +107,24 @@ public class ServiceRequestAssistServiceTests
         Assert.Equal("Una perdita al rubinetto è un lavoro da idraulico.", result.Explanation);
         Assert.Equal(ServiceRequestAssistChannels.CasaZen, result.Channel);
         Assert.Equal(2, result.CasazenSuppliers);
+    }
+
+    [Theory]
+    [InlineData(1, ServiceRequestAssistChannels.CasaZen)]
+    [InlineData(0, ServiceRequestAssistChannels.External)]
+    public async Task AssistForOrg_WithoutProperty_TheSuppliersAreLookedForInTheComuniOfTheOrg(int covering, string channel)
+    {
+        var rig = Create(covering: covering);
+
+        var result = await rig.Service.AssistForOrgAsync(Org, Words, "it");
+
+        Assert.True(result.AiUsed);
+        Assert.Equal(ServiceCategories.Plumbing, result.Category);
+        Assert.Equal(channel, result.Channel);
+        Assert.Equal(covering, result.CasazenSuppliers);
+        rig.Suppliers.Verify(s => s.GetActiveForOrgComuniAsync(Org, ServiceCategories.Plumbing, It.IsAny<CancellationToken>()), Times.Once);
+        rig.Suppliers.Verify(
+            s => s.GetActiveByComuneAsync(It.IsAny<ComuneTarget>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Fact]

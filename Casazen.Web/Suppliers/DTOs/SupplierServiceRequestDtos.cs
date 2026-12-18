@@ -32,6 +32,8 @@ public class SupplierServiceRequestDto
 
     public string? PropertyName { get; set; }
 
+    public string? Location { get; set; }
+
     public string City { get; set; } = string.Empty;
 
     public string? PostalCode { get; set; }
@@ -364,6 +366,7 @@ public static class SupplierServiceRequestMapper
         dto.PaidAt = view.PaidAt;
         dto.PropertyId = view.Location.PropertyId;
         dto.PropertyName = view.Location.PropertyName;
+        dto.Location = view.Location.Place;
         dto.City = view.Location.City;
         dto.PostalCode = view.Location.PostalCode;
         dto.Address = view.Location.Address;
