@@ -47,7 +47,7 @@ public class ServicePaymentDisputeTenancyTests
         ["Casazen.Infrastructure/SupplierPayments/Services/SupplierPaymentService.DisputesJobs.cs"] = [".AsNoTracking().Where(d=>d.Status=="],
         ["Casazen.Infrastructure/SupplierPayments/Services/SupplierPaymentService.DisputesAdmin.cs"] = [".AsNoTracking()"],
         ["Casazen.Infrastructure/SupplierPayments/Services/SupplierPaymentService.DisputesAi.cs"] = [".AsNoTracking().Where(d=>d.Status=="],
-        ["Casazen.Infrastructure/SupplierPayments/Services/SupplierPaymentService.Disputes.cs"] = [".AsNoTracking().Where(d=>requestIds.Contains(d.ServiceRequestId)&&"],
+        ["Casazen.Infrastructure/SupplierPayments/Services/SupplierPaymentService.Disputes.cs"] = [".AsNoTracking().Where(d=>d.ServiceRequestPayment.PayerOrgId==hostOrgId", ".AsNoTracking().Where(d=>d.SupplierOrgId==supplierOrgId"],
     };
 
     private static readonly Regex AnyTableUse = new(@"\.ServicePaymentDisputes\b|Set<ServicePaymentDispute>\(", RegexOptions.Compiled);

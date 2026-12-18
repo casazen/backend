@@ -579,11 +579,9 @@ public sealed partial class SupplierPaymentService
             return new Dictionary<Guid, ServiceDisputeBadge>();
 
         var requestIds = serviceRequestIds.Distinct().ToList();
-        var rows = await db.ServicePaymentDisputes
-            .AsNoTracking()
-            .Where(d => requestIds.Contains(d.ServiceRequestId)
+        var rows = await db.ServicePaymentDisputes.AsNoTracking().Where(d => d.ServiceRequestPayment.PayerOrgId == hostOrgId
                         && d.ServiceRequestPayment.PayerKind == ServicePayerKind.Host
-                        && d.ServiceRequestPayment.PayerOrgId == hostOrgId)
+                        && requestIds.Contains(d.ServiceRequestId))
             .Select(d => new { d.ServiceRequestId, d.OpenedAt, Badge = new ServiceDisputeBadge(d.Status, d.SupplierReplyDueAt, d.RedoAnswer, d.AiAppliesAt) })
             .ToListAsync(cancellationToken);
         return rows.GroupBy(r => r.ServiceRequestId).ToDictionary(g => g.Key, g => g.OrderByDescending(r => r.OpenedAt).First().Badge);
@@ -598,9 +596,8 @@ public sealed partial class SupplierPaymentService
             return new Dictionary<Guid, ServiceDisputeBadge>();
 
         var requestIds = serviceRequestIds.Distinct().ToList();
-        var rows = await db.ServicePaymentDisputes
-            .AsNoTracking()
-            .Where(d => requestIds.Contains(d.ServiceRequestId) && d.SupplierOrgId == supplierOrgId)
+        var rows = await db.ServicePaymentDisputes.AsNoTracking().Where(d => d.SupplierOrgId == supplierOrgId
+                        && requestIds.Contains(d.ServiceRequestId))
             .Select(d => new { d.ServiceRequestId, d.OpenedAt, Badge = new ServiceDisputeBadge(d.Status, d.SupplierReplyDueAt, d.RedoAnswer, d.AiAppliesAt) })
             .ToListAsync(cancellationToken);
         return rows.GroupBy(r => r.ServiceRequestId).ToDictionary(g => g.Key, g => g.OrderByDescending(r => r.OpenedAt).First().Badge);
