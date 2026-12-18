@@ -94,6 +94,7 @@ public sealed class GuestExtraRequestInboxTests : IDisposable
         Assert.Equal(("2026-10-10", "2026-10-13", 3, "Nota"), (item.CheckIn, item.CheckOut, item.Guests, item.GuestNote));
         Assert.Equal(new GuestExtraRequestCounts(1, 0, 0, 0), counts);
         Assert.Equal(1, await inbox.PendingAsync(scope, default));
+        Assert.Null(item.HostRemindedAt);
 
         await service.ChangeStatusAsync(portal.OrgId, portal.BookingId, order.Id, GuestHostExtraStatus.CapturePending, true, default);
         var (pay, after) = await inbox.ListAsync(scope, GuestExtraRequestTab.Pay, null, default);
@@ -166,6 +167,9 @@ public sealed class GuestExtraRequestInboxTests : IDisposable
         await service.FollowUpRequestAsync(due.OrgId, due.OrderId, default);
 
         Assert.Equal([(GuestExtraHostNotice.Requested, order.Id), (GuestExtraHostNotice.Reminder, order.Id)], _raised);
+        var view = await new GuestExtraRequestInbox(_world.Db, new TestFeatureFlags(FeatureFlags.GuestExtraRequestInbox), service)
+            .GetAsync(new HostScope(portal.OrgId), order.Id, default);
+        Assert.Equal(_clock.Now.UtcDateTime, view!.HostRemindedAt);
         Assert.Empty(await service.RequestFollowUpDueAsync(10, default));
     }
 

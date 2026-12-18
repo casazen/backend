@@ -19,14 +19,14 @@ public sealed record GuestExtraRequestView(
     string Name, string? Calendar, int Quantity, decimal UnitAmount, decimal Amount, string Currency,
     string Status, string Tab, string? ClosedReason, DateTime CreatedAt, DateTime? ServiceStartsAt, string? StandardTime,
     DateTime? ApprovedAt, DateTime? PaymentDueAt, int PaymentRemindersSent, string? AgreedTime, bool NeedsTime,
-    string? GuestNote, string? DeclineReason, string? DeclineMessage, bool CanWithdraw, DateTime? PaidAt, DateTime? ClosedAt);
+    string? GuestNote, string? DeclineReason, string? DeclineMessage, bool CanWithdraw, DateTime? PaidAt, DateTime? ClosedAt, string? PropertyCity, DateTime? HostRemindedAt);
 
 public sealed class GuestExtraRequestInbox(AppDbContext db, IFeatureFlags flags, GuestHostExtraService extras)
 {
     public const int MaxItems = 100;
 
     private sealed record Row(GuestHostExtraOrder Order, string BookingCode, Guid PropertyId, string PropertyName,
-        string FirstName, string LastName, DateTime CheckIn, DateTime CheckOut, int Guests, TimeOnly? CheckInFrom, TimeOnly? CheckOutBy);
+        string FirstName, string LastName, DateTime CheckIn, DateTime CheckOut, int Guests, TimeOnly? CheckInFrom, TimeOnly? CheckOutBy, string City);
 
     public async Task<(IReadOnlyList<GuestExtraRequestView> Items, GuestExtraRequestCounts Counts)> ListAsync(
         HostScope scope, GuestExtraRequestTab tab, Guid? bookingId, CancellationToken ct)
@@ -91,7 +91,7 @@ public sealed class GuestExtraRequestInbox(AppDbContext db, IFeatureFlags flags,
         join booking in db.Bookings on order.BookingId equals booking.Id
         select new Row(order, booking.BookingCode, booking.PropertyId, booking.Property.Name, booking.Guest.FirstName,
             booking.Guest.LastName, booking.CheckInDate, booking.CheckOutDate, booking.NumberOfGuests,
-            booking.Property.CheckInFrom, booking.Property.CheckOutBy);
+            booking.Property.CheckInFrom, booking.Property.CheckOutBy, booking.Property.City);
 
     private GuestExtraRequestView View(Row row)
     {
@@ -123,7 +123,8 @@ public sealed class GuestExtraRequestInbox(AppDbContext db, IFeatureFlags flags,
             order.CreatedAt, order.ServiceStartsAt, Time(standard),
             order.ApprovedAt, order.PaymentDueAt, order.PaymentRemindersSent, Time(order.AgreedTime),
             agreedTimes && calendar is not null && order.Status == GuestHostExtraStatus.Requested,
-            order.GuestNote, order.DeclineReason?.ToString(), order.DeclineMessage, extras.CanWithdraw(order), order.PaidAt, order.ClosedAt);
+            order.GuestNote, order.DeclineReason?.ToString(), order.DeclineMessage, extras.CanWithdraw(order), order.PaidAt, order.ClosedAt,
+            string.IsNullOrWhiteSpace(row.City) ? null : row.City.Trim(), order.HostRemindedAt);
     }
 
     private static string Day(DateTime value) => value.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
