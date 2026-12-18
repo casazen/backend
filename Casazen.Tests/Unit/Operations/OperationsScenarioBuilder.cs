@@ -670,6 +670,9 @@ internal sealed class DirectThreadRecorder(TimeProvider clock) : IGuestMessageSe
     public Task<SentGuestMessage> ReplyAsHostAsync(Guid bookingId, string? text, string? idempotencyKey, string? userId, CancellationToken cancellationToken = default) =>
         throw new NotSupportedException();
 
+    public Task<SentGuestMessage> ReplyAsAssistantAsync(Guid bookingId, string? text, string? idempotencyKey, string? userId, CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException();
+
     public Task<HostThreadView> MarkReadAsync(Guid bookingId, string? userId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
 
     public Task<HostThreadPage> ListForHostAsync(

@@ -262,7 +262,7 @@ public class GuestMessageNotificationsPostgresTests : IAsyncLifetime
     }
 
     [PostgresFact]
-    public async Task ReplyAsAutomation_AnswersNobody_TheQuestionOfTheGuestStaysUnreadAndWaiting_UntilAPersonAnswers()
+    public async Task ReplyAsAutomation_IsNoLongerToAnswer_ButTheQuestionOfTheGuestStaysUnread_UntilAPersonAnswers()
     {
         var world = await SeedAsync();
         await SendAsGuestAsync(world, "uno", "key-00000020");
@@ -286,7 +286,9 @@ public class GuestMessageNotificationsPostgresTests : IAsyncLifetime
         {
             var waiting = await Service(db).GetForHostAsync(world.BookingId);
             Assert.Equal(1, waiting.UnreadCount);
-            Assert.True(waiting.NeedsReply);
+            Assert.False(waiting.NeedsReply);
+            var list = await Service(db).ListForHostAsync(new HostScope(world.OrgId), needsReply: true, null, 1, 20);
+            Assert.Empty(list.Items);
         }
 
         await using (var db = NewDb())

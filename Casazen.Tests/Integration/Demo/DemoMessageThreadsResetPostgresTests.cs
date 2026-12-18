@@ -159,8 +159,8 @@ public class DemoMessageThreadsResetPostgresTests : IAsyncLifetime
 
         await using (var db = NewDb())
         {
-            Assert.Equal(3, await db.OtaMessageThreads.IgnoreQueryFilters().CountAsync(t => t.OrgId == orgId));
-            Assert.Equal(2, await db.TestDataMarkers.IgnoreQueryFilters().CountAsync(m => m.OrgId == orgId && m.EntityType == TestDataEntities.OtaMessageThread));
+            Assert.Equal(4, await db.OtaMessageThreads.IgnoreQueryFilters().CountAsync(t => t.OrgId == orgId));
+            Assert.Equal(3, await db.TestDataMarkers.IgnoreQueryFilters().CountAsync(m => m.OrgId == orgId && m.EntityType == TestDataEntities.OtaMessageThread));
             Assert.Equal(1, await db.TestDataMarkers.IgnoreQueryFilters().CountAsync(m => m.OrgId == orgId && m.EntityType == TestDataEntities.GuestThread));
         }
 

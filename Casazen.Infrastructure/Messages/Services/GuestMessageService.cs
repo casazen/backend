@@ -162,7 +162,7 @@ public sealed class GuestMessageService(
         var thread = await db.GuestThreads
             .AsNoTracking()
             .Where(t => t.BookingId == bookingId)
-            .Select(t => new { t.LastGuestMessageAt, t.LastHostMessageAt, t.HostReadAt })
+            .Select(t => new { t.LastMessageAt, t.LastGuestMessageAt, t.LastHostMessageAt, t.HostReadAt })
             .FirstOrDefaultAsync(cancellationToken);
         var closesAt = GuestMessageRules.ClosesAtUtc(booking.CheckOutDate);
         if (thread is null)
@@ -174,7 +174,7 @@ public sealed class GuestMessageService(
             state,
             closesAt,
             unread,
-            state == GuestThreadState.Open && NeedsReply(thread.LastGuestMessageAt, thread.LastHostMessageAt),
+            state == GuestThreadState.Open && NeedsReply(thread.LastMessageAt, thread.LastGuestMessageAt, thread.LastHostMessageAt),
             messages);
     }
 
@@ -192,6 +192,14 @@ public sealed class GuestMessageService(
         string? idempotencyKey,
         CancellationToken cancellationToken = default) =>
         ReplyOfAsync(bookingId, text, idempotencyKey, null, MessageOrigin.Automation, cancellationToken);
+
+    public Task<SentGuestMessage> ReplyAsAssistantAsync(
+        Guid bookingId,
+        string? text,
+        string? idempotencyKey,
+        string? userId,
+        CancellationToken cancellationToken = default) =>
+        ReplyOfAsync(bookingId, text, idempotencyKey, userId, MessageOrigin.Assistant, cancellationToken);
 
     private async Task<SentGuestMessage> ReplyOfAsync(
         Guid bookingId,
@@ -297,12 +305,14 @@ public sealed class GuestMessageService(
         if (needsReply == true)
         {
             threads = threads.Where(t => t.LastGuestMessageAt != null
+                && t.LastMessageAt <= t.LastGuestMessageAt
                 && (t.LastHostMessageAt == null || t.LastHostMessageAt < t.LastGuestMessageAt)
                 && t.Booking.CheckOutDate >= openFrom);
         }
         else if (needsReply == false)
         {
             threads = threads.Where(t => t.LastGuestMessageAt == null
+                || t.LastMessageAt > t.LastGuestMessageAt
                 || (t.LastHostMessageAt != null && t.LastHostMessageAt >= t.LastGuestMessageAt)
                 || t.Booking.CheckOutDate < openFrom);
         }
@@ -355,7 +365,7 @@ public sealed class GuestMessageService(
                     : lastIsHost ? GuestMessageSender.Host : GuestMessageSender.Guest,
                 r.LastGuestMessageText is null ? null : GuestMessageRules.Preview(r.LastGuestMessageText),
                 r.UnreadCount,
-                state == GuestThreadState.Open && NeedsReply(r.LastGuestMessageAt, r.LastHostMessageAt));
+                state == GuestThreadState.Open && NeedsReply(r.LastMessageAt, r.LastGuestMessageAt, r.LastHostMessageAt));
         }).ToList();
         return new HostThreadPage(items, total, page, pageSize);
     }
@@ -386,8 +396,10 @@ public sealed class GuestMessageService(
         return rows.Select(r => new HostUnreadThread(r.BookingId, r.Unread)).ToList();
     }
 
-    private static bool NeedsReply(DateTime? lastGuestMessageAt, DateTime? lastHostMessageAt) =>
-        lastGuestMessageAt is not null && (lastHostMessageAt is null || lastHostMessageAt < lastGuestMessageAt);
+    // The guest waits only while their message is the last one. An automatic message of CasaZen does not move LastHostMessageAt (it answers nobody
+    // and leaves the guest's messages unread) but it moves LastMessageAt, so after it the conversation is no longer «Da rispondere».
+    private static bool NeedsReply(DateTime lastMessageAt, DateTime? lastGuestMessageAt, DateTime? lastHostMessageAt) =>
+        lastGuestMessageAt is not null && lastMessageAt <= lastGuestMessageAt && (lastHostMessageAt is null || lastHostMessageAt < lastGuestMessageAt);
 
     private async Task<IReadOnlyList<GuestThreadMessage>> ReadMessagesAsync(Guid bookingId, CancellationToken cancellationToken)
     {
