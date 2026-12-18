@@ -282,6 +282,11 @@ public sealed class PublicSiteLinks(IOptions<PublicSiteOptions> options)
 
     public string HostBooking(Guid bookingId) => Build($"/app/short-rent/bookings/{bookingId:D}");
 
+    public string HostBookingIdentity(Guid bookingId) =>
+        Build($"/app/short-rent/bookings/{bookingId:D}?task=identity&booking={bookingId:D}&step=identity");
+
+    public string HostCheckinQueue(Guid bookingId) => Build($"/app/short-rent/checkin?booking={bookingId:D}");
+
     public string HostBookingMessages(Guid bookingId) => Build($"/app/short-rent/bookings/{bookingId:D}?tab=messages");
 
     public string HostMessageThread(string threadKey)

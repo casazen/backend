@@ -33,7 +33,7 @@ public class NotificationPreferenceRulesTests
     [Fact]
     public void EventTypes_AreTheEightKindsOfEvent_InTheOrderOfThePage()
     {
-        Assert.Equal(10, NotificationPreferenceRules.EventTypes.Count);
+        Assert.Equal(12, NotificationPreferenceRules.EventTypes.Count);
         Assert.Equal(Enum.GetValues<NotificationEventType>(), NotificationPreferenceRules.EventTypes);
         Assert.All(NotificationPreferenceRules.EventTypes, type => Assert.NotEqual(NotificationChannels.None, NotificationPreferenceRules.DefaultChannelsOf(type)));
     }

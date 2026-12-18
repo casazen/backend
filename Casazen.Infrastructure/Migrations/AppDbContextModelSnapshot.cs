@@ -70,6 +70,37 @@ namespace Casazen.Infrastructure.Migrations
                     b.ToTable("BookingNotes");
                 });
 
+            modelBuilder.Entity("Casazen.Core.CheckIn.Entities.CheckinQueueAlert", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("BookingId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Event")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<Guid>("OrgId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("RaisedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OrgId");
+
+                    b.HasIndex("BookingId", "Event")
+                        .IsUnique()
+                        .HasDatabaseName("UIX_CheckinQueueAlerts_BookingId_Event");
+
+                    b.ToTable("CheckinQueueAlerts", (string)null);
+                });
+
             modelBuilder.Entity("Casazen.Core.Entities.AccessCodeReleaseLog", b =>
                 {
                     b.Property<Guid>("Id")
@@ -22558,6 +22589,21 @@ namespace Casazen.Infrastructure.Migrations
                         .IsRequired();
 
                     b.Navigation("Booking");
+                });
+
+            modelBuilder.Entity("Casazen.Core.CheckIn.Entities.CheckinQueueAlert", b =>
+                {
+                    b.HasOne("Casazen.Core.Entities.Booking", null)
+                        .WithMany()
+                        .HasForeignKey("BookingId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Casazen.Core.Entities.Org", null)
+                        .WithMany()
+                        .HasForeignKey("OrgId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("Casazen.Core.Entities.AccessCodeReleaseLog", b =>

@@ -1,4 +1,5 @@
 using Casazen.Core.Bookings.Enums;
+using Casazen.Core.CheckIn.Services;
 
 namespace Casazen.Core.Demo;
 
@@ -44,6 +45,12 @@ public static partial class DemoShowcaseCatalog
         new("villa-lago", "arrivo", "payment", Scenario.StayTasksPanel),
     ];
 
+    public static IReadOnlyList<DemoCheckinQueueTemplate> CheckinQueueExamples { get; } =
+    [
+        new("villa-lago", "arrivo", CheckinQueueFilter.ToVerify, CheckinCaseKind.Verification, CheckinCaseReasons.FaceMatchBelowThreshold,
+            CheckinQueueEvents.IdentityToVerify, Scenario.CheckinQueueCases),
+    ];
+
     public static IReadOnlyList<DemoOwnerBookingNetTemplate> OwnerBookingNetExamples { get; } =
     [
         new("villa-lago", "arrivo", "TEST Proprietario Lago", 100m, 1050m, -186m, -172.80m, -60m, Scenario.OwnerBookingNet),
@@ -57,6 +64,15 @@ public sealed record DemoStayJourneyTemplate(int BlockedThresholdHours, IReadOnl
 public sealed record DemoStayJourneyBookingTemplate(string PropertyKey, string BookingKey, string BlockedReason, string Scenario);
 
 public sealed record DemoStayTaskTemplate(string PropertyKey, string BookingKey, string Type, string Scenario);
+
+public sealed record DemoCheckinQueueTemplate(
+    string PropertyKey,
+    string BookingKey,
+    CheckinQueueFilter Filter,
+    CheckinCaseKind? CaseKind,
+    string? CaseReason,
+    string? Alert,
+    string Scenario);
 
 public sealed record DemoOwnerBookingNetTemplate(
     string PropertyKey,

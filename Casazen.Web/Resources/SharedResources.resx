@@ -9924,4 +9924,25 @@ Una volta attiva, la funzione lavora sui dati che il channel manager ha già.</v
   <data name="CheckInReminderTooSoon" xml:space="preserve">
     <value>Hai già sollecitato il check-in: puoi farlo di nuovo dopo {0} ore.</value>
   </data>
+  <data name="CheckinCaseReason_face_match_below_threshold" xml:space="preserve">
+    <value>Il volto non corrisponde abbastanza alla foto del documento</value>
+  </data>
+  <data name="CheckinCaseReason_document_unreadable" xml:space="preserve">
+    <value>Documento non leggibile</value>
+  </data>
+  <data name="CheckinCaseReason_document_expired" xml:space="preserve">
+    <value>Documento scaduto</value>
+  </data>
+  <data name="CheckinCaseReason_liveness_failed" xml:space="preserve">
+    <value>Verifica di presenza non superata</value>
+  </data>
+  <data name="CheckinCaseReason_other" xml:space="preserve">
+    <value>Un controllo automatico non è stato superato</value>
+  </data>
+  <data name="CheckinQueuePeriodInvalid" xml:space="preserve">
+    <value>Il periodo non è valido: al massimo {0} giorni, con la fine dopo l'inizio.</value>
+  </data>
+  <data name="CheckinQueuePageInvalid" xml:space="preserve">
+    <value>La pagina non è valida: pagina da 1 in su, al massimo {0} elementi per pagina.</value>
+  </data>
 </root>

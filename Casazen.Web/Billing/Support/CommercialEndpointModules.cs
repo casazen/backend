@@ -51,7 +51,7 @@ internal static class CommercialEndpointModules
             "ManualBookings" when request is CreateManualBookingRequest { PaymentArrangement: HostPaymentArrangement.PaymentLink } => "direct-booking",
             "BookingApproval" when action != "Approve" => "direct-booking",
             "PropertySiteProfile" when action is not ("GetPhotos" or "PutPhotos") => "direct-booking",
-            "Verification" or "BiometricSettings" or "BookingCheckInLink" or "PropertyDoorQr" or "AccessCode" => "identification",
+            "Verification" or "BiometricSettings" or "BookingCheckInLink" or "PropertyDoorQr" or "AccessCode" or "CheckinQueue" => "identification",
             "CheckInWizard" when action != "MarkNoShow" => "identification",
             "Istat" or "Compliance" or "ComplianceAutopilot" or "ComplianceArchive" or "ComplianceConnectionHealth" or "PropertySender" or
             "OrgComplianceSender" or "PropertyIstatCredentials" or "PropertyIstatCoverage" or "Alloggiati" or

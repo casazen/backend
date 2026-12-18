@@ -27,7 +27,9 @@ public static class NotificationPreferenceRules
             or NotificationEventType.AiDraftToApprove
             or NotificationEventType.NewBooking => NotificationChannels.MobilePush | NotificationChannels.CounterOnly,
         NotificationEventType.LegalDeadline
-            or NotificationEventType.GuestExtraRequest =>
+            or NotificationEventType.GuestExtraRequest
+            or NotificationEventType.IdentityToVerify
+            or NotificationEventType.CheckInIncompleteBeforeArrival =>
             NotificationChannels.MobilePush | NotificationChannels.CounterOnly | NotificationChannels.Email,
         NotificationEventType.BookingCancelled
             or NotificationEventType.SyncError

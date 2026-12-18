@@ -3241,4 +3241,49 @@
   <data name="BookingPaymentLink_Reason" xml:space="preserve">
     <value>Reason: {0}</value>
   </data>
+  <data name="CheckinQueueIdentity_Pill" xml:space="preserve">
+    <value>To verify</value>
+  </data>
+  <data name="CheckinQueueIdentity_Title" xml:space="preserve">
+    <value>Identity of {0} to verify</value>
+  </data>
+  <data name="CheckinQueueIdentity_Body" xml:space="preserve">
+    <value>The automatic identity check for {0} (arrival {1}) did not finish: your decision is needed before the access code can be sent.</value>
+  </data>
+  <data name="CheckinQueueIdentity_Cta" xml:space="preserve">
+    <value>Verify the identity</value>
+  </data>
+  <data name="CheckinQueueIdentity_Subject" xml:space="preserve">
+    <value>Identity to verify · {0} · {1}</value>
+  </data>
+  <data name="CheckinQueueIncomplete_Pill" xml:space="preserve">
+    <value>Check-in incomplete</value>
+  </data>
+  <data name="CheckinQueueIncomplete_Title" xml:space="preserve">
+    <value>The check-in of {0} is not complete</value>
+  </data>
+  <data name="CheckinQueueIncomplete_Body" xml:space="preserve">
+    <value>The arrival at {0} ({1}) is only hours away and the online check-in is not complete: {2} of {3} guests registered. Without the check-in the arrival stays blocked.</value>
+  </data>
+  <data name="CheckinQueueIncomplete_Cta" xml:space="preserve">
+    <value>Open the check-in queue</value>
+  </data>
+  <data name="CheckinQueueIncomplete_Subject" xml:space="preserve">
+    <value>Check-in not completed · {0} · {1}</value>
+  </data>
+  <data name="CheckinQueue_BookingLine" xml:space="preserve">
+    <value>Booking {0}</value>
+  </data>
+  <data name="CheckinQueue_StayLine" xml:space="preserve">
+    <value>Stay {0}</value>
+  </data>
+  <data name="CheckinQueue_Footer" xml:space="preserve">
+    <value>You get this alert because you follow the bookings of this property. You can change the channels in Settings → Notifications.</value>
+  </data>
+  <data name="Push_CheckinQueueIdentity_Title" xml:space="preserve">
+    <value>Identity to verify</value>
+  </data>
+  <data name="Push_CheckinQueueIncomplete_Title" xml:space="preserve">
+    <value>Check-in not completed</value>
+  </data>
 </root>

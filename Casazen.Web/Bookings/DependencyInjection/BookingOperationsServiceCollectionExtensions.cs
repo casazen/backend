@@ -42,6 +42,10 @@ public static class BookingOperationsServiceCollectionExtensions
         services.AddScoped<Casazen.Core.Operations.Contracts.IStayJourneyService, Casazen.Infrastructure.Operations.Services.StayJourneyService>();
         services.AddScoped<Casazen.Web.Operations.Mapping.StayJourneyTexts>();
         services.AddScoped<Casazen.Core.Operations.Contracts.IStayTaskService, Casazen.Infrastructure.Operations.Services.StayTaskService>();
+        services.AddScoped<Casazen.Core.CheckIn.Contracts.ICheckinQueueService, Casazen.Infrastructure.CheckIn.Services.CheckinQueueService>();
+        services.AddScoped<Casazen.Infrastructure.CheckIn.Services.CheckinQueueAlerts>();
+        services.AddScoped<Casazen.Infrastructure.CheckIn.Jobs.CheckinQueueAlertJob>();
+        services.AddScoped<Casazen.Web.CheckIn.Jobs.CheckinQueueAlertsJob>();
         services.AddScoped<PaymentReminderTokens>();
         services.AddScoped<PaymentRecoveryService>();
         services.AddScoped<OnSiteCardGuarantee>();

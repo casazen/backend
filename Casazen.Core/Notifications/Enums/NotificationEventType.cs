@@ -29,6 +29,10 @@ public enum NotificationEventType
 
     /// <summary>An extra the host approved was paid, or was not paid in time, or a request nobody decided closed at the time of the service.</summary>
     GuestExtraOutcome = 10,
+
+    IdentityToVerify = 11,
+
+    CheckInIncompleteBeforeArrival = 12,
 }
 
 /// <summary>

@@ -43,6 +43,9 @@ public class HostNotifyingPathsArchitectureTests
         "EmailTemplates.Names.HostGuestExtraRequest",
         "EmailTemplates.Names.HostGuestExtraOutcome",
 
+        "EmailTemplates.Names.CheckinQueueIdentityToVerify",
+        "EmailTemplates.Names.CheckinQueueIncomplete",
+
         "InAppNotifications.Add",
         "PopupAlerts.Add",
     ];

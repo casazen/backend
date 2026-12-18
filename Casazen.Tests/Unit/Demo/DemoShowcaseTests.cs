@@ -169,6 +169,22 @@ public class DemoShowcaseTests
     }
 
     [Fact]
+    public void CheckinQueueCases_UseKnownReasonsAndAlertsOnExistingBookings()
+    {
+        Assert.Contains(DemoShowcaseCatalog.Scenario.CheckinQueueCases, DemoShowcaseCatalog.Scenarios);
+        Assert.NotEmpty(DemoShowcaseCatalog.CheckinQueueExamples);
+        Assert.All(DemoShowcaseCatalog.CheckinQueueExamples, example =>
+        {
+            if (example.CaseReason is { } reason)
+                Assert.Contains(reason, Casazen.Core.CheckIn.Services.CheckinCaseReasons.All);
+            if (example.Alert is { } alert)
+                Assert.Contains(alert, Casazen.Core.CheckIn.Services.CheckinQueueEvents.All);
+            var property = Assert.Single(DemoShowcaseCatalog.Properties, p => p.Key == example.PropertyKey);
+            Assert.Single(property.Bookings, b => b.Key == example.BookingKey);
+        });
+    }
+
+    [Fact]
     public void StayTasksPanel_UsesKnownTypesOnExistingBookings()
     {
         Assert.Contains(DemoShowcaseCatalog.Scenario.StayTasksPanel, DemoShowcaseCatalog.Scenarios);
@@ -570,6 +586,7 @@ public class DemoShowcaseTests
             .Concat(DemoShowcaseCatalog.OwnerBookingNetExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.StayJourneyBookingExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.StayTaskExamples.Select(example => example.Scenario))
+            .Concat(DemoShowcaseCatalog.CheckinQueueExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.HostInvites.Select(i => i.Scenario))
             .Concat(DemoShowcaseCatalog.PropertyOwners.Select(o => o.Scenario))
             .Concat(DemoShowcaseCatalog.PropertyOwnerships.Select(o => o.Scenario))

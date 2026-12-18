@@ -88,6 +88,8 @@ public static partial class DemoShowcaseCatalog
         public const string StayJourneyBlocked = "stay-journey-blocked";
 
         public const string StayTasksPanel = "stay-tasks-panel";
+
+        public const string CheckinQueueCases = "checkin-queue-cases";
         public const string BookingUpcoming = "booking-upcoming";
         public const string TodayArrivalNeedsCheckIn = "today-arrival-needs-checkin";
         public const string BookingPast = "booking-past";
@@ -525,6 +527,7 @@ public static partial class DemoShowcaseCatalog
         Scenario.OwnerBookingNet,
         Scenario.StayJourneyBlocked,
         Scenario.StayTasksPanel,
+        Scenario.CheckinQueueCases,
         Scenario.TodayArrivalNeedsCheckIn,
         Scenario.BookingPast,
         Scenario.GuidedCheckoutHistory,
