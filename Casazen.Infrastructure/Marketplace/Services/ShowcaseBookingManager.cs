@@ -2,6 +2,9 @@ using Casazen.Core.Entities.Enums;
 using Casazen.Core.Exceptions;
 using Casazen.Core.Options;
 using Casazen.Core.Services;
+using Casazen.Core.SupplierPayments;
+using Casazen.Core.SupplierPayments.Contracts;
+using Casazen.Core.SupplierPayments.Enums;
 using Casazen.Core.Suppliers;
 using Casazen.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
@@ -42,7 +45,8 @@ public sealed class ShowcaseBookingManager(
     TimeProvider? timeProvider = null,
     ISupplierFundsService? funds = null,
     IServiceDisputeService? disputes = null,
-    IShowcaseAlternativesService? alternatives = null) : IShowcaseBookingManager
+    IShowcaseAlternativesService? alternatives = null,
+    IServiceDisputeEvidenceService? evidence = null) : IShowcaseBookingManager
 {
     private const string NothingToMatch = "-";
 
@@ -150,10 +154,18 @@ public sealed class ShowcaseBookingManager(
         return await AfterAsync(found, cancellationToken);
     }
 
+    public Task<ShowcaseBookingView> ReportProblemAsync(
+        ShowcaseBookingCredentials credentials,
+        string? reason,
+        string? text,
+        CancellationToken cancellationToken = default) =>
+        ReportProblemAsync(credentials, reason, text, ask: null, cancellationToken);
+
     public async Task<ShowcaseBookingView> ReportProblemAsync(
         ShowcaseBookingCredentials credentials,
         string? reason,
         string? text,
+        string? ask,
         CancellationToken cancellationToken = default)
     {
         var found = await IdentifyAsync(credentials, cancellationToken);
@@ -163,10 +175,75 @@ public sealed class ShowcaseBookingManager(
 
         if (!ServiceDisputeRules.TryParseReason(reason, out var parsed))
             throw ServiceDisputeErrors.InvalidFields(ServiceDisputeLimits.ReasonField);
+        if (!ServiceDisputeAiRules.TryParseAsk(ask, out var parsedAsk))
+            throw ServiceDisputeErrors.InvalidFields(ServiceDisputeLimits.AskField);
 
         await disputes.OpenDisputeAsync(
-            new OpenServiceDisputeRequest(found.Row.Id, ServiceDisputeOpener.Customer, parsed, text), cancellationToken);
+            new OpenServiceDisputeRequest(found.Row.Id, ServiceDisputeOpener.Customer, parsed, text, Ask: parsedAsk), cancellationToken);
         return await AfterAsync(found, cancellationToken);
+    }
+
+    public async Task<ShowcaseBookingView> AddProblemPhotoAsync(
+        ShowcaseBookingCredentials credentials,
+        Stream content,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(content);
+        var found = await IdentifyPaidInsideAsync(credentials, cancellationToken);
+        if (evidence is null)
+            throw ServiceDisputeErrors.DisputeNotFound();
+
+        await evidence.AddPhotoAsync(found.Row.Id, ServiceDisputeParty.Payer, partyOrgId: null, content, cancellationToken);
+        return await AfterAsync(found, cancellationToken);
+    }
+
+    public async Task<ServiceRequestPhotoContent?> OpenProblemPhotoAsync(
+        ShowcaseBookingCredentials credentials,
+        Guid photoId,
+        CancellationToken cancellationToken = default)
+    {
+        var found = await IdentifyPaidInsideAsync(credentials, cancellationToken);
+        return evidence is null
+            ? null
+            : await evidence.OpenPhotoAsync(found.Row.Id, ServiceDisputeParty.Payer, partyOrgId: null, photoId, cancellationToken);
+    }
+
+    // The customer sees the proof of the work it paid for inside CasaZen, as a host does; a booking paid outside has no proof to check against.
+    public async Task<ServiceRequestPhotoContent?> OpenWorkPhotoAsync(
+        ShowcaseBookingCredentials credentials,
+        Guid photoId,
+        CancellationToken cancellationToken = default)
+    {
+        var found = await IdentifyPaidInsideAsync(credentials, cancellationToken);
+        return evidence is null ? null : await evidence.OpenWorkPhotoForPayerAsync(found.Row.Id, photoId, cancellationToken);
+    }
+
+    public async Task<ShowcaseBookingView> RequestHumanReviewAsync(
+        ShowcaseBookingCredentials credentials,
+        CancellationToken cancellationToken = default)
+    {
+        var found = await IdentifyPaidInsideAsync(credentials, cancellationToken);
+        await disputes!.RequestHumanReviewAsCustomerAsync(found.Row.Id, cancellationToken);
+        return await AfterAsync(found, cancellationToken);
+    }
+
+    public async Task<ShowcaseBookingView> AnswerRedoAsync(
+        ShowcaseBookingCredentials credentials,
+        bool accept,
+        CancellationToken cancellationToken = default)
+    {
+        var found = await IdentifyPaidInsideAsync(credentials, cancellationToken);
+        await disputes!.AnswerRedoAsync(found.Row.Id, ServiceDisputeOpener.Customer, hostOrgId: null, accept, cancellationToken);
+        return await AfterAsync(found, cancellationToken);
+    }
+
+    private async Task<Found> IdentifyPaidInsideAsync(ShowcaseBookingCredentials credentials, CancellationToken cancellationToken)
+    {
+        var found = await IdentifyAsync(credentials, cancellationToken);
+        if (disputes is null || found.Row.PaymentMode != ServiceRequestPaymentMode.Online)
+            throw ServiceDisputeErrors.DisputeNotFound();
+
+        return found;
     }
 
     public async Task<ShowcaseBookingView> WithdrawProblemAsync(
@@ -323,6 +400,13 @@ public sealed class ShowcaseBookingManager(
             ? await disputes.FindDisputeForPayerAsync(row.Id, cancellationToken)
             : null;
         var disputeOpen = dispute is not null && ServiceDisputeRules.IsOpen(dispute.Status);
+        var workProof = held is not null && paidInside && disputes is not null
+                        && (dispute is not null || row.Status is ServiceRequestStatus.Completato or ServiceRequestStatus.Pagato)
+            ? await disputes.FindWorkProofAsync(row.Id, cancellationToken)
+            : null;
+        // The supplier's closing report is a note for itself and the host, never for the private customer.
+        if (workProof is not null)
+            workProof = workProof with { CompletionNotes = null };
 
         var payment = held is null
             ? null
@@ -334,7 +418,8 @@ public sealed class ShowcaseBookingManager(
                 held.Status is ServicePaymentStatus.Held or ServicePaymentStatus.TransferFailed ? held.ReleaseAt : null,
                 dispute is null ? null : ToDisputeView(dispute),
                 held.Guaranteed ? held.ApplicationFeeCents : 0,
-                ServiceBilling.Read(held.BillingJson)?.Sale.Number);
+                ServiceBilling.Read(held.BillingJson)?.Sale.Number,
+                workProof);
         var canConfirmOk = held?.ReleaseAt is { } due && due <= now
             && ShowcaseBookingManagementRules.CanConfirmOk(row.Status, held.Status, held.NetCents, held.RefundedCents);
 
@@ -430,7 +515,8 @@ public sealed class ShowcaseBookingManager(
         dispute.SupplierReplied,
         dispute.ResolvedAt,
         dispute.RefundCents,
-        dispute.Settled);
+        dispute.Settled,
+        dispute);
 
     private static ShowcaseBookingPrice PriceOf(ShowcaseBookingRow row)
     {

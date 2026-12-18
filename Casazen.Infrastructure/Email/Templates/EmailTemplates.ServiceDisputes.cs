@@ -23,6 +23,10 @@ public static partial class EmailTemplates
         public const string ServiceDisputeAdminAlert = "service-dispute-admin-alert";
         public const string ServiceDisputeAiDecisionPayer = "service-dispute-ai-decision-payer";
         public const string ServiceDisputeAiDecisionSupplier = "service-dispute-ai-decision-supplier";
+
+        public const string ServiceDisputeRedoAnsweredSupplier = "service-dispute-redo-answered-supplier";
+
+        public const string ServiceDisputeHumanReviewSupplier = "service-dispute-human-review-supplier";
     }
 
     public static string ServiceDisputeReasonLabel(CultureInfo culture, ServiceDisputeReason reason) =>
@@ -210,4 +214,16 @@ public static partial class EmailTemplates
             .Button("ServiceDisputeAiDecisionSupplier_Cta", requestUrl)
             .Build("ServiceDisputeAiDecision_Subject", serviceName);
     }
+
+    public static EmailContent ServiceDisputeRedoAnsweredToSupplier(CultureInfo culture, string serviceName, bool accepted, string requestUrl) =>
+        new EmailHtmlBuilder(culture)
+            .Paragraph(accepted ? "ServiceDisputeRedoAnsweredSupplier_Accepted" : "ServiceDisputeRedoAnsweredSupplier_Declined", serviceName)
+            .Button("ServiceDisputeRedoAnsweredSupplier_Cta", requestUrl)
+            .Build("ServiceDisputeRedoAnsweredSupplier_Subject", serviceName);
+
+    public static EmailContent ServiceDisputeHumanReviewToSupplier(CultureInfo culture, string serviceName, string requestUrl) =>
+        new EmailHtmlBuilder(culture)
+            .Paragraph("ServiceDisputeHumanReview_Supplier", serviceName)
+            .Button("ServiceDisputeRedoAnsweredSupplier_Cta", requestUrl)
+            .Build("ServiceDisputeAiDecision_Subject", serviceName);
 }

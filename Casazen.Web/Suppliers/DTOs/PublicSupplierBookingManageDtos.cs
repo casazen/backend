@@ -2,8 +2,12 @@ using System.ComponentModel.DataAnnotations;
 using System.Text.Json.Serialization;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Services;
+using Casazen.Core.SupplierPayments;
+using Casazen.Core.SupplierPayments.Enums;
 using Casazen.Core.Suppliers;
 using Casazen.Core.Utilities;
+using Casazen.Web.DTOs.Admin;
+using Casazen.Web.DTOs.ServiceRequests;
 
 namespace Casazen.Web.DTOs.Supplier;
 
@@ -46,6 +50,24 @@ public class SupplierBookingReportProblemRequest : SupplierBookingAccessRequest
 
     [MaxLength(ServiceDisputeLimits.TextMaxLength + 200, ErrorMessage = ServiceDisputeErrors.FormInvalidMessageKey)]
     public string? Text { get; set; }
+
+    [MaxLength(32, ErrorMessage = ServiceDisputeErrors.FormInvalidMessageKey)]
+    public string? Ask { get; set; }
+}
+
+public class SupplierBookingPhotoRequest : SupplierBookingAccessRequest
+{
+    public Guid PhotoId { get; set; }
+}
+
+public class SupplierBookingRedoAnswerRequest : SupplierBookingAccessRequest
+{
+    public bool Accept { get; set; }
+}
+
+public class SupplierBookingProblemPhotoForm : SupplierBookingAccessRequest
+{
+    public IFormFile? File { get; set; }
 }
 
 public class SupplierBookingRescheduleRequest : SupplierBookingAccessRequest
@@ -255,6 +277,10 @@ public class PublicSupplierBookingPaymentDto
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public PublicSupplierBookingDisputeDto? Dispute { get; set; }
+
+    /// <summary>The proof of the work (list, photos without URL: <c>POST work-photo</c>), once it is done or a problem was reported.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public AdminServiceDisputeWorkProofDto? WorkProof { get; set; }
 }
 
 public class PublicSupplierBookingDisputeDto
@@ -280,6 +306,27 @@ public class PublicSupplierBookingDisputeDto
     public int? RefundCents { get; set; }
 
     public bool Settled { get; set; }
+
+    public string? Ask { get; set; }
+
+    public string SupplierOffer { get; set; } = "none";
+
+    public string? SupplierReply { get; set; }
+
+    /// <summary>Without a URL: the page fetches each photo with <c>POST problem/photo</c> and the booking's code and e-mail.</summary>
+    public IReadOnlyList<ServiceDisputePhotoDto> Photos { get; set; } = [];
+
+    public bool CanAddPhotos { get; set; }
+
+    public ServiceDisputeAiDto? Ai { get; set; }
+
+    public bool CanRequestHumanReview { get; set; }
+
+    public string RedoAnswer { get; set; } = "none";
+
+    public DateTime? RedoAnsweredAt { get; set; }
+
+    public bool CanAnswerRedo { get; set; }
 }
 
 public class PublicSupplierBookingServiceDto
@@ -593,8 +640,19 @@ public static class PublicSupplierBookingViewMapper
                             ResolvedAt = dispute.ResolvedAt is { } resolvedAt ? AsUtc(resolvedAt) : null,
                             RefundCents = dispute.RefundCents,
                             Settled = dispute.Settled,
+                            Ask = dispute.Details?.Ask is { } ask ? ServiceDisputeAiRules.AskName(ask) : null,
+                            SupplierOffer = ServiceDisputeAiRules.OfferName(dispute.Details?.SupplierOffer ?? ServiceDisputeSupplierOffer.None),
+                            SupplierReply = dispute.Details?.SupplierReply,
+                            Photos = ServiceDisputePhotoDto.From(dispute.Details?.Photos, basePath: null),
+                            CanAddPhotos = dispute.Details?.CanAddPhotos ?? false,
+                            Ai = ServiceDisputeAiDto.From(dispute.Details?.Ai),
+                            CanRequestHumanReview = dispute.Details?.CanRequestHumanReview ?? false,
+                            RedoAnswer = ServiceDisputePayerDto.RedoAnswerName(dispute.Details?.RedoAnswer ?? ServiceDisputeRedoAnswer.None),
+                            RedoAnsweredAt = dispute.Details?.RedoAnsweredAt is { } answeredAt ? AsUtc(answeredAt) : null,
+                            CanAnswerRedo = dispute.Details?.CanAnswerRedo ?? false,
                         }
                         : null,
+                    WorkProof = AdminServiceDisputeWorkProofDto.From(payment.WorkProof, _ => string.Empty),
                 }
                 : null,
         };

@@ -22,7 +22,7 @@ namespace Casazen.Core.Demo;
 /// </remarks>
 public static class DemoShowcaseCatalog
 {
-    public const string Version = "2026-12-17.5";
+    public const string Version = "2026-12-18.1";
 
     public const string ResetConfirmation = "RESET";
 
@@ -323,7 +323,8 @@ public static class DemoShowcaseCatalog
         /// The dispute of a job paid through CasaZen with its evidence and the AI first pass (<c>Features:ServiceDisputeEvidence</c>,
         /// <c>Features:ServiceDisputeAiTriage</c>): a host asks for a partial refund with two photos and the supplier offers to come back, the AI
         /// decides for the supplier above the threshold and the decision applies after the review time; one where the AI is unsure and the staff
-        /// decides; one where the host asks a person to decide instead of the AI. A template only: no photo is stored and no money moves.
+        /// decides; one where the host asks a person to decide instead of the AI and accepts the supplier coming back; one of a private customer
+        /// of the showcase about a breakfast. The AI reasons come in Italian and English. A template only: no photo is stored and no money moves.
         /// </summary>
         public const string ServiceDisputeEvidence = "service-dispute-evidence";
 
@@ -804,6 +805,8 @@ public static class DemoShowcaseCatalog
             Scenario.ServiceWorkProof),
         new("pulizia-con-punti-host", "villa-lago", "TEST Pulizie", ServiceCategories.Cleaning, OpenItems: [], BeforePhotos: 1, AfterPhotos: 2, Report: null,
             Scenario.ServiceWorkProof, HostPoints: ["TEST - bagna le piante del terrazzo", "TEST - lascia le chiavi nel box"]),
+        new("colazione-consegnata", "casa-trastevere", "TEST Colazioni", ServiceCategories.Breakfast, OpenItems: [], BeforePhotos: 0, AfterPhotos: 1, Report: null,
+            Scenario.ServiceWorkProof),
     ];
 
     public static IReadOnlyList<DemoServiceDisputeTemplate> ServiceDisputeExamples { get; } =
@@ -811,13 +814,21 @@ public static class DemoShowcaseCatalog
         new("contestazione-decisa-da-ia", "pulizia-checkout-voce-aperta", ServiceDisputeReason.Incomplete, ServiceDisputeAsk.PartialRefund, PayerPhotos: 2,
             SupplierPhotos: 1, ServiceDisputeSupplierOffer.Redo, ServiceDisputeStatus.ResolvedForSupplier, AiRefundCents: null, AiConfidence: 94,
             ["TEST - le voci della lista sono spuntate durante l'intervento", "TEST - il fornitore propone di tornare per il kit di cortesia"],
-            DemoServiceDisputeAiPath.AppliedByAi, Scenario.ServiceDisputeEvidence),
+            DemoServiceDisputeAiPath.AppliedByAi, Scenario.ServiceDisputeEvidence,
+            AiReasonsEn: ["TEST - the checklist items were ticked during the job", "TEST - the supplier offers to come back for the courtesy kit"],
+            RedoAnswer: ServiceDisputeRedoAnswer.Declined),
         new("contestazione-sotto-soglia", "pulizia-checkout-provata", ServiceDisputeReason.PoorQuality, ServiceDisputeAsk.PartialRefund, PayerPhotos: 3,
             SupplierPhotos: 0, ServiceDisputeSupplierOffer.None, ServiceDisputeStatus.ResolvedForCustomer, AiRefundCents: 2_000, AiConfidence: 72,
-            ["TEST - le versioni delle parti non coincidono"], DemoServiceDisputeAiPath.StaffDecides, Scenario.ServiceDisputeEvidence),
+            ["TEST - le versioni delle parti non coincidono"], DemoServiceDisputeAiPath.StaffDecides, Scenario.ServiceDisputeEvidence,
+            AiReasonsEn: ["TEST - the two sides do not tell the same story"]),
         new("contestazione-revisione-umana", "pulizia-con-punti-host", ServiceDisputeReason.Incomplete, ServiceDisputeAsk.Redo, PayerPhotos: 1,
             SupplierPhotos: 2, ServiceDisputeSupplierOffer.Redo, ServiceDisputeStatus.ResolvedForSupplier, AiRefundCents: null, AiConfidence: 91,
-            ["TEST - le foto finali sono successive all'avvio"], DemoServiceDisputeAiPath.PersonAsked, Scenario.ServiceDisputeEvidence),
+            ["TEST - le foto finali sono successive all'avvio"], DemoServiceDisputeAiPath.PersonAsked, Scenario.ServiceDisputeEvidence,
+            AiReasonsEn: ["TEST - the final photos were taken after the start"], RedoAnswer: ServiceDisputeRedoAnswer.Accepted),
+        new("vetrina-colazione-incompleta", "colazione-consegnata", ServiceDisputeReason.Incomplete, ServiceDisputeAsk.PartialRefund, PayerPhotos: 1,
+            SupplierPhotos: 0, ServiceDisputeSupplierOffer.None, ServiceDisputeStatus.ResolvedForCustomer, AiRefundCents: 1_500, AiConfidence: 80,
+            ["TEST - manca una voce dell'ordine nella foto finale"], DemoServiceDisputeAiPath.StaffDecides, Scenario.ServiceDisputeEvidence,
+            AiReasonsEn: ["TEST - an ordered item is missing from the final photo"], PrivateCustomer: true),
     ];
 
     public static IReadOnlyList<DemoSelfBillingTemplate> SelfBillingExamples { get; } =
@@ -2961,7 +2972,10 @@ public sealed record DemoServiceDisputeTemplate(
     int AiConfidence,
     IReadOnlyList<string> AiReasons,
     DemoServiceDisputeAiPath Path,
-    string Scenario);
+    string Scenario,
+    IReadOnlyList<string>? AiReasonsEn = null,
+    ServiceDisputeRedoAnswer RedoAnswer = ServiceDisputeRedoAnswer.None,
+    bool PrivateCustomer = false);
 
 public sealed record DemoServiceGuaranteeTemplate(
     string Key,

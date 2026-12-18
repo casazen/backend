@@ -280,6 +280,9 @@ public sealed class PublicSiteLinks(IOptions<PublicSiteOptions> options)
 
     public string HostLease(Guid leaseId) => Build($"/app/long-rent/leases/{leaseId:D}");
 
+    public string HostServiceRequest(Guid serviceRequestId, bool longRent) =>
+        Build(longRent ? $"/app/long-rent/service-requests/{serviceRequestId:D}" : $"/app/short-rent/interventions/{serviceRequestId:D}");
+
     public string HostBooking(Guid bookingId) => Build($"/app/short-rent/bookings/{bookingId:D}");
 
     public string HostBookingMessages(Guid bookingId) => Build($"/app/short-rent/bookings/{bookingId:D}?tab=messages");
