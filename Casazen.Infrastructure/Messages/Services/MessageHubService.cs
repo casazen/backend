@@ -659,9 +659,12 @@ public sealed partial class MessageHubService(
                 m.DeliveryState,
                 HasAttachment = m.AttachmentUrl != null,
                 m.AttachmentContentType,
+                m.TemplateId,
             })
             .ToListAsync(cancellationToken);
         var hasEarlier = latest.Count > GuestMessageRules.TranscriptMaxMessages;
+        var templateNames = await Casazen.Infrastructure.Messages.Services.MessageTemplateUsage.NamesAsync(
+            db, scope.OrgId, latest.Select(m => m.TemplateId), cancellationToken);
         var messages = latest
             .Take(GuestMessageRules.TranscriptMaxMessages)
             .Reverse()
@@ -675,7 +678,9 @@ public sealed partial class MessageHubService(
                 m.SentAt,
                 m.Direction == OtaMessageDirection.Inbound ? m.ReadAt : null,
                 m.Direction == OtaMessageDirection.Outbound ? m.DeliveryState : null,
-                m.HasAttachment ? m.AttachmentContentType : null))
+                m.HasAttachment ? m.AttachmentContentType : null,
+                TemplateId: m.TemplateId is { } usedId && templateNames.ContainsKey(usedId) ? usedId : null,
+                TemplateName: m.TemplateId is { } nameId ? templateNames.GetValueOrDefault(nameId) : null))
             .ToList();
 
         var card = await BookingCardAsync(scope, thread.BookingId, thread.PropertyId, thread.GuestDisplayName, includeAmounts, cancellationToken);
@@ -806,18 +811,32 @@ public sealed partial class MessageHubService(
         var actions = open
             ? ActionsOf(OtaChannelCapabilities.Direct)
             : MessageThreadActions.Blocked(MessageThreadActions.ThreadClosedReason);
+        var messageIds = view.Messages.Select(m => m.Id).ToList();
+        var stored = await db.GuestMessages.AsNoTracking()
+            .Where(m => m.OrgId == scope.OrgId && messageIds.Contains(m.Id))
+            .Select(m => new { m.Id, m.Origin, m.TemplateId })
+            .ToDictionaryAsync(m => m.Id, cancellationToken);
+        var directTemplates = await Casazen.Infrastructure.Messages.Services.MessageTemplateUsage.NamesAsync(
+            db, scope.OrgId, stored.Values.Select(m => m.TemplateId), cancellationToken);
         var messages = view.Messages
-            .Select(m => new MessageHubMessage(
-                m.Id,
-                m.Sender == GuestMessageSender.Guest ? OtaMessageDirection.Inbound : OtaMessageDirection.Outbound,
-                m.Sender == GuestMessageSender.Guest ? MessageOrigin.Guest : MessageOrigin.Person,
-                null,
-                null,
-                m.Text,
-                m.CreatedAt,
-                null,
-                null,
-                null))
+            .Select(m =>
+            {
+                var row = stored.GetValueOrDefault(m.Id);
+                var templateName = row?.TemplateId is { } id ? directTemplates.GetValueOrDefault(id) : null;
+                return new MessageHubMessage(
+                    m.Id,
+                    m.Sender == GuestMessageSender.Guest ? OtaMessageDirection.Inbound : OtaMessageDirection.Outbound,
+                    m.Sender == GuestMessageSender.Guest ? MessageOrigin.Guest : row?.Origin ?? MessageOrigin.Person,
+                    null,
+                    null,
+                    m.Text,
+                    m.CreatedAt,
+                    null,
+                    null,
+                    null,
+                    TemplateId: templateName is null ? null : row!.TemplateId,
+                    TemplateName: templateName);
+            })
             .ToList();
 
         return new MessageThreadView(

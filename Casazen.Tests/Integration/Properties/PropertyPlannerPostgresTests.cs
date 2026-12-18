@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Casazen.Core.Utilities;
 using Casazen.Tests.Integration.Postgres;
 using Xunit;
 
@@ -103,7 +104,7 @@ public class PropertyPlannerPostgresTests(WorkspaceFeaturesFactory factory) : IC
         using var host = factory.CreateAuthenticatedClient(hostId, Manager);
         await host.PostAsJsonAsync("/api/property-groups", new { name = "Mare", color = "#0055AA" });
         await host.PutAsJsonAsync($"/api/properties/{property.Id}/planner-identity", new { shortCode = "MR1", plannerName = "Mare 1" });
-        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var today = TimeProvider.System.TodayInRomeAsDateOnly();
 
         var calendar = await host.GetFromJsonAsync<JsonElement>(
             $"/api/calendar?from={today:yyyy-MM-dd}&to={today.AddDays(14):yyyy-MM-dd}");

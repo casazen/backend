@@ -168,7 +168,8 @@ public sealed class HostCalendarService(
         string GuestLastName,
         string BookingCode,
         string ExternalId,
-        string? OctorateReservationId);
+        string? OctorateReservationId,
+        string? ExpectedArrivalTime);
 
     private async Task<List<BookingRow>> ReadBookingRowsAsync(
         HostScope scope,
@@ -204,7 +205,8 @@ public sealed class HostCalendarService(
                 b.Guest.LastName,
                 b.BookingCode,
                 b.ExternalId,
-                b.OctorateReservationId))
+                b.OctorateReservationId,
+                b.ExpectedArrivalTime))
             .ToListAsync(cancellationToken);
 
     private async Task<ILookup<Guid, BookingPaymentFact>> ReadPaymentsAsync(
@@ -256,7 +258,8 @@ public sealed class HostCalendarService(
             row.Status == BookingStatus.Cancelled ? null : row.OtaReviewReason,
             BookingOrigins.Of(row.Source, row.AttributionSource),
             BookingCodes.Format(row.BookingCode),
-            BookingExternalCodes.Of(row.ExternalId, row.ICalFeedId, row.OctorateReservationId));
+            BookingExternalCodes.Of(row.ExternalId, row.ICalFeedId, row.OctorateReservationId),
+            ExpectedArrivalTime: row.ExpectedArrivalTime);
     }
 
     private sealed record BlockRow(

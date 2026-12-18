@@ -195,7 +195,9 @@ public sealed record MessageHubMessage(
     OtaMessageDeliveryState? DeliveryState,
     string? AttachmentContentType,
     string? AttachmentFileName = null,
-    string? AttachmentKind = null);
+    string? AttachmentKind = null,
+    Guid? TemplateId = null,
+    string? TemplateName = null);
 
 /// <summary>
 /// The amounts of a booking in <see cref="MessageBookingCard.Currency"/>. For a booking whose money is the channel manager's

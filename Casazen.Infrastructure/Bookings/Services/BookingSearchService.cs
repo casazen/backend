@@ -253,7 +253,10 @@ public sealed class BookingSearchService(
                 (b.Guest.FirstName + " " + b.Guest.LastName).ToLower().Contains(lower)
                 || (b.Guest.LastName + " " + b.Guest.FirstName).ToLower().Contains(lower)
                 || b.Guest.Email.ToLower().Contains(lower)
-                || b.Property.Name.ToLower().Contains(lower));
+                || b.Property.Name.ToLower().Contains(lower)
+                || (b.ICalFeedId == null && b.ExternalId.ToLower().Contains(lower))
+                || (b.OctorateReservationId != null && b.OctorateReservationId.ToLower().Contains(lower))
+                || (b.Property.ShortCode != null && b.Property.ShortCode.ToLower() == lower));
         }
 
         return query.Where(b =>
@@ -261,6 +264,9 @@ public sealed class BookingSearchService(
             || (b.Guest.LastName + " " + b.Guest.FirstName).ToLower().Contains(lower)
             || b.Guest.Email.ToLower().Contains(lower)
             || b.Property.Name.ToLower().Contains(lower)
+            || (b.ICalFeedId == null && b.ExternalId.ToLower().Contains(lower))
+            || (b.OctorateReservationId != null && b.OctorateReservationId.ToLower().Contains(lower))
+            || (b.Property.ShortCode != null && b.Property.ShortCode.ToLower() == lower)
             || b.BookingCode.Contains(code));
     }
 

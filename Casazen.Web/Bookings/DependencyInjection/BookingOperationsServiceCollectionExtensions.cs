@@ -38,6 +38,10 @@ public static class BookingOperationsServiceCollectionExtensions
         services.AddScoped<IEventHandler<DomainEvent>, OctoratePaymentHandler>();
 
         services.AddScoped<IBookingPaymentLinkService, BookingPaymentLinkService>();
+
+        services.AddScoped<Casazen.Core.Operations.Contracts.IStayJourneyService, Casazen.Infrastructure.Operations.Services.StayJourneyService>();
+        services.AddScoped<Casazen.Web.Operations.Mapping.StayJourneyTexts>();
+        services.AddScoped<Casazen.Core.Operations.Contracts.IStayTaskService, Casazen.Infrastructure.Operations.Services.StayTaskService>();
         services.AddScoped<PaymentReminderTokens>();
         services.AddScoped<PaymentRecoveryService>();
         services.AddScoped<OnSiteCardGuarantee>();

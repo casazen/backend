@@ -454,6 +454,9 @@ public sealed class ScheduledMessageDispatcher(
         if (result.State == OtaMessageDeliveryState.Error)
             return await FailAsync(row, result.ErrorCode ?? "message_not_sent", now, userId, ct);
 
+        if (string.IsNullOrWhiteSpace(row.TextOverride) && Guid.TryParse(row.TemplateRef, out var templateId))
+            await Casazen.Infrastructure.Messages.Services.MessageTemplateUsage.RecordAsync(db, row.OrgId, result, templateId, ct);
+
         if (codeChannel is not null && !result.Replayed)
             await accessCodes.RecordReleaseAsync(row.BookingId, codeChannel, ct);
 

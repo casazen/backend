@@ -413,6 +413,10 @@ public sealed class BookingImportService(
                                  && !await IsPushedByCasaZenAsync(booking, ct);
         var note = Clip(reservation.Notes, 1000);
         var noteChanged = booking.SpecialRequests.Length == 0 && note.Length > 0;
+        // The channel's own reservation code never changes; an older import did not keep it. Saved with the version, not a change of the stay.
+        var channelCode = Clip(reservation.ChannelRefer, 500);
+        if (booking.ExternalId.Length == 0 && channelCode.Length > 0)
+            booking.ExternalId = channelCode;
 
         var collectionChanged = channelBooking
                                 && (booking.OtaCompanyCollect != collection.CompanyCollect
@@ -548,6 +552,7 @@ public sealed class BookingImportService(
             ChannelLabel = channel.Label,
             AttributionSource = mapper.ToAttributionSource(channel.Source),
             SpecialRequests = Clip(reservation.Notes, 1000),
+            ExternalId = Clip(reservation.ChannelRefer, 500),
             OctorateReservationId = reservation.Id,
             OctorateUpdatedAt = reservation.UpdatedAt,
             ConfirmedAt = status == BookingStatus.Confirmed ? now : null,

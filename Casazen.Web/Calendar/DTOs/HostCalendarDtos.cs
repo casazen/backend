@@ -188,6 +188,12 @@ public sealed class HostCalendarItemDto
 
     public bool? ArrivalBlocked { get; init; }
 
+    public string? ExpectedArrivalTime { get; init; }
+
+    public string? ArrivalBlockedReason { get; init; }
+
+    public string? ArrivalBlockedText { get; init; }
+
     public static HostCalendarItemDto Of(CalendarItem item) => item switch
     {
         BookingCalendarItem booking => new HostCalendarItemDto
@@ -213,6 +219,9 @@ public sealed class HostCalendarItemDto
             BookingCode = booking.BookingCode,
             ExternalCode = booking.ExternalCode,
             ArrivalBlocked = booking.ArrivalBlocked,
+            ExpectedArrivalTime = booking.ExpectedArrivalTime,
+            ArrivalBlockedReason = booking.ArrivalBlockedReason,
+            ArrivalBlockedText = booking.ArrivalBlockedText,
         },
         IcalCalendarItem ical => new HostCalendarItemDto
         {

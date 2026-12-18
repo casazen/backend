@@ -19,6 +19,7 @@ public class WorkspaceFeaturesFactory : CasazenWebApplicationFactory
             ["Features:PropertyAccessFields"] = "true",
             ["Features:LongRentInternal"] = "true",
             ["Features:AgencyTier"] = "true",
+            ["Features:CheckInIdentityVerification"] = "true",
         }));
     }
 }

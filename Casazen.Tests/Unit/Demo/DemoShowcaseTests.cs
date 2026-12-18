@@ -111,6 +111,77 @@ public class DemoShowcaseTests
     }
 
     [Fact]
+    public void BookingWorkspaceNotes_OneNotePerAudienceAndAPartialPaymentLink()
+    {
+        Assert.Contains(DemoShowcaseCatalog.Scenario.BookingWorkspaceNotes, DemoShowcaseCatalog.Scenarios);
+        Assert.Equal(Enum.GetValues<Casazen.Core.Bookings.Enums.BookingNoteAudience>(), DemoShowcaseCatalog.BookingNoteExamples.Select(n => n.Audience));
+        Assert.All(DemoShowcaseCatalog.BookingNoteExamples, note =>
+        {
+            Assert.Contains("TEST", note.Text, StringComparison.Ordinal);
+            Assert.InRange(note.Text.Length, 1, Casazen.Core.Bookings.Entities.BookingNote.TextMaxLength);
+            var property = Assert.Single(DemoShowcaseCatalog.Properties, p => p.Key == note.PropertyKey);
+            Assert.Single(property.Bookings, b => b.Key == note.BookingKey);
+        });
+        var link = Assert.Single(DemoShowcaseCatalog.PaymentLinkExamples);
+        Assert.True(link.Amount > 0m);
+        Assert.InRange(link.Description.Length, 1, Casazen.Core.Services.BookingPaymentLinkOptions.DescriptionMaxLength);
+    }
+
+    [Fact]
+    public void OwnerBookingNet_CascadeAddsUpAndPointsAtABooking()
+    {
+        Assert.Contains(DemoShowcaseCatalog.Scenario.OwnerBookingNet, DemoShowcaseCatalog.Scenarios);
+        Assert.All(DemoShowcaseCatalog.OwnerBookingNetExamples, example =>
+        {
+            Assert.Contains("TEST", example.OwnerName, StringComparison.Ordinal);
+            Assert.InRange(example.SharePercent, 0.01m, 100m);
+            Assert.True(example.Stay > 0m && example.ChannelCommission <= 0m && example.AgencyCommission <= 0m && example.Costs <= 0m);
+            var lines = Casazen.Core.Owners.Services.OwnerBookingNetRules.Cascade(
+            [
+                (Casazen.Core.Entities.Enums.OwnerLedgerEntryType.BookingRevenue, example.Stay),
+                (Casazen.Core.Entities.Enums.OwnerLedgerEntryType.ChannelFee, example.ChannelCommission),
+                (Casazen.Core.Entities.Enums.OwnerLedgerEntryType.AgencyCommission, example.AgencyCommission),
+                (Casazen.Core.Entities.Enums.OwnerLedgerEntryType.OwnerCharge, example.Costs),
+            ]);
+            Assert.True(Casazen.Core.Owners.Services.OwnerBookingNetRules.NetOf(lines) > 0m);
+            var property = Assert.Single(DemoShowcaseCatalog.Properties, p => p.Key == example.PropertyKey);
+            Assert.Single(property.Bookings, b => b.Key == example.BookingKey);
+        });
+    }
+
+    [Fact]
+    public void StayJourneyBlocked_UsesAnAllowedThresholdAndOnlyOptionalSteps()
+    {
+        Assert.Contains(DemoShowcaseCatalog.Scenario.StayJourneyBlocked, DemoShowcaseCatalog.Scenarios);
+        var settings = DemoShowcaseCatalog.StayJourneySettingsExample;
+        Assert.Contains(settings.BlockedThresholdHours, Casazen.Core.Operations.Services.StayJourneyPolicy.AllowedThresholds);
+        Assert.All(settings.DisabledSteps, step =>
+        {
+            Assert.Contains(step, Casazen.Core.Operations.Services.StayStepKeys.Ordered);
+            Assert.DoesNotContain(step, Casazen.Core.Operations.Services.StayStepKeys.Required);
+        });
+        Assert.All(DemoShowcaseCatalog.StayJourneyBookingExamples, example =>
+        {
+            Assert.Contains(example.BlockedReason, new[] { "checkin", "identity" });
+            var property = Assert.Single(DemoShowcaseCatalog.Properties, p => p.Key == example.PropertyKey);
+            Assert.Single(property.Bookings, b => b.Key == example.BookingKey);
+        });
+    }
+
+    [Fact]
+    public void StayTasksPanel_UsesKnownTypesOnExistingBookings()
+    {
+        Assert.Contains(DemoShowcaseCatalog.Scenario.StayTasksPanel, DemoShowcaseCatalog.Scenarios);
+        Assert.NotEmpty(DemoShowcaseCatalog.StayTaskExamples);
+        Assert.All(DemoShowcaseCatalog.StayTaskExamples, example =>
+        {
+            Assert.Contains(example.Type, Casazen.Core.Operations.Services.StayTaskTypes.All);
+            var property = Assert.Single(DemoShowcaseCatalog.Properties, p => p.Key == example.PropertyKey);
+            Assert.Single(property.Bookings, b => b.Key == example.BookingKey);
+        });
+    }
+
+    [Fact]
     public void GuestExtraRequestInbox_ShowsEveryTabWithNoteAndDeclineReason()
     {
         var examples = DemoShowcaseCatalog.GuestExtraRequestExamples;
@@ -495,6 +566,10 @@ public class DemoShowcaseTests
             .Concat(DemoShowcaseCatalog.GuestExtraPaymentExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.GuestExtraRequestExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.PlannerIdentityExamples.Select(example => example.Scenario))
+            .Concat(DemoShowcaseCatalog.BookingNoteExamples.Select(example => example.Scenario))
+            .Concat(DemoShowcaseCatalog.OwnerBookingNetExamples.Select(example => example.Scenario))
+            .Concat(DemoShowcaseCatalog.StayJourneyBookingExamples.Select(example => example.Scenario))
+            .Concat(DemoShowcaseCatalog.StayTaskExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.HostInvites.Select(i => i.Scenario))
             .Concat(DemoShowcaseCatalog.PropertyOwners.Select(o => o.Scenario))
             .Concat(DemoShowcaseCatalog.PropertyOwnerships.Select(o => o.Scenario))

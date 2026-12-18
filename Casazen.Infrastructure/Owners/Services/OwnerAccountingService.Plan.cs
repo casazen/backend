@@ -15,10 +15,10 @@ public sealed partial class OwnerAccountingService
 {
     private static readonly BookingSource[] PortalSources = [.. ChannelCommissionRules.Portals];
 
-    private async Task<Plan> PlanAsync(Guid orgId, Period period, CancellationToken ct, SettlementPreviewInput? preview = null)
+    private async Task<Plan> PlanAsync(Guid orgId, Period period, CancellationToken ct, SettlementPreviewInput? preview = null, Guid? onlyPropertyId = null)
     {
         var plan = new Plan();
-        var propertyId = preview?.PropertyId;
+        var propertyId = preview?.PropertyId ?? onlyPropertyId;
 
         var payments = await db.Payments.AsNoTracking()
             .Where(p => p.OrgId == orgId && (propertyId == null || p.Booking.PropertyId == propertyId) && CollectedStatuses.Contains(p.Status) && p.ProcessedAt != null && p.ProcessedAt < period.EndUtc
@@ -179,7 +179,7 @@ public sealed partial class OwnerAccountingService
             builder.Add(source, new Share(wire.OwnerId, null, 100m), -wire.Amount, context);
         }
 
-        if (preview is null)
+        if (preview is null && onlyPropertyId is null)
             await AddLateSourceIssuesAsync(orgId, period, plan, ct);
         return plan;
     }

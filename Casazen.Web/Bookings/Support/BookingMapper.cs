@@ -48,6 +48,9 @@ public static class BookingMapper
         response.BookingCode = BookingCodes.Format(booking.BookingCode);
         response.PropertyId = booking.PropertyId;
         response.PropertyName = booking.Property?.Name;
+        response.PropertyShortCode = booking.Property?.ShortCode;
+        response.PropertyPlannerName = booking.Property?.PlannerName;
+        response.ExternalCode = Casazen.Core.Bookings.Services.BookingExternalCodes.Of(booking.ExternalId, booking.ICalFeedId, booking.OctorateReservationId);
         response.CheckInDate = booking.CheckInDate;
         response.CheckOutDate = booking.CheckOutDate;
         response.NumberOfGuests = booking.NumberOfGuests;

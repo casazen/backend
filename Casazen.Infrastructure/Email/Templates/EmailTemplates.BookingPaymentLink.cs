@@ -40,17 +40,21 @@ public static partial class EmailTemplates
         decimal amount,
         string currency,
         string paymentUrl,
-        GuestEmailBranding? branding = null)
+        GuestEmailBranding? branding = null,
+        string? reason = null)
     {
         var amountText = string.Create(culture, $"{amount:N2} {currency}");
         var language = culture.TwoLetterISOLanguageName;
         var securityKey = branding is null && (language == "it" || language == "en")
             ? "Legacy_BookingPaymentLink_Secure"
             : "BookingPaymentLink_Secure";
-        return new EmailHtmlBuilder(culture, branding)
+        var builder = new EmailHtmlBuilder(culture, branding)
             .Paragraph("BookingPaymentLink_Greeting", guestName)
             .Paragraph("BookingPaymentLink_Body", propertyName, checkInDate, checkOutDate)
-            .Paragraph("BookingPaymentLink_Amount", amountText)
+            .Paragraph("BookingPaymentLink_Amount", amountText);
+        if (reason is not null)
+            builder = builder.Paragraph("BookingPaymentLink_Reason", reason);
+        return builder
             .Button("BookingPaymentLink_Cta", paymentUrl)
             .LinkFallback("BookingPaymentLink_LinkFallback", paymentUrl)
             .Muted(securityKey)

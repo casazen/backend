@@ -131,6 +131,8 @@ public class AppDbContext(
 
     public DbSet<PropertyRoom> PropertyRooms { get; set; } = null!;
     public DbSet<Casazen.Core.Properties.Entities.PropertyGroup> PropertyGroups { get; set; } = null!;
+    public DbSet<Casazen.Core.Bookings.Entities.BookingNote> BookingNotes { get; set; } = null!;
+    public DbSet<Casazen.Core.Operations.Entities.StayJourneySettings> StayJourneySettings { get; set; } = null!;
     public DbSet<PropertyStayDiscount> PropertyStayDiscounts { get; set; } = null!;
     public DbSet<TestDataMarker> TestDataMarkers { get; set; } = null!;
     public DbSet<DemoEnvironmentSetting> DemoEnvironmentSettings { get; set; } = null!;
@@ -553,6 +555,8 @@ public class AppDbContext(
         modelBuilder.ApplyConfiguration(new PropertyImportReviewConfiguration());
         modelBuilder.ApplyConfiguration(new PropertyConfiguration());
         modelBuilder.ApplyConfiguration(new Casazen.Infrastructure.Properties.Configurations.PropertyGroupConfiguration());
+        modelBuilder.ApplyConfiguration(new Casazen.Infrastructure.Bookings.Configurations.BookingNoteConfiguration());
+        modelBuilder.ApplyConfiguration(new Casazen.Infrastructure.Operations.Configurations.StayJourneySettingsConfiguration());
         modelBuilder.ApplyConfiguration(new BookingConfiguration());
         modelBuilder.ApplyConfiguration(new GuestConfiguration());
         modelBuilder.ApplyConfiguration(new MarketingSocialPostConfiguration());

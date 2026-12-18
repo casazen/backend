@@ -3238,4 +3238,7 @@
   <data name="Guest_ExtraNotConfirmed_Subject" xml:space="preserve"><value>“{0}” was not confirmed in time</value></data>
   <data name="Guest_ExtraNotConfirmed_Heading" xml:space="preserve"><value>Request not confirmed</value></data>
   <data name="Guest_ExtraNotConfirmed_Body" xml:space="preserve"><value>Your host could not answer your request for &lt;strong&gt;{0}&lt;/strong&gt; before the time of the service, so the request closed. You have not been charged.</value></data>
+  <data name="BookingPaymentLink_Reason" xml:space="preserve">
+    <value>Reason: {0}</value>
+  </data>
 </root>

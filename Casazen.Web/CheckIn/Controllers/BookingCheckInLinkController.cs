@@ -4,6 +4,7 @@ using Casazen.Core.Services;
 using Casazen.Infrastructure.Email;
 using Casazen.Infrastructure.Services;
 using Casazen.Core.Features;
+using Casazen.Core.Operations.Contracts;
 using Casazen.Web.Authorization;
 using Casazen.Web.DTOs.CheckIn;
 using Casazen.Web.Infrastructure;
@@ -37,7 +38,8 @@ public class BookingCheckInLinkController(
     ICheckInLinkDeliveryService? deliveries = null,
     AgencyDomainLinks? agencyLinks = null,
     ManualCheckInRelease? releases = null,
-    IFeatureFlags? flags = null) : ControllerBase
+    IFeatureFlags? flags = null,
+    IStayJourneyService? journeys = null) : ControllerBase
 {
     public const string BookingNotEligibleCode = "checkin_link_booking_not_eligible";
 
@@ -117,6 +119,34 @@ public class BookingCheckInLinkController(
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     [ProducesResponseType(StatusCodes.Status409Conflict)]
     public Task<ActionResult<CheckInLinkResponse>> ResendCheckInLink(Guid id) => IssueAsync(id, sendEmail: true);
+
+    [HttpPost("{id:guid}/checkin/remind")]
+    [Authorize(Policy = CasazenPolicies.BookingWrite)]
+    [FeatureGate(FeatureFlags.StayJourney)]
+    [ProducesResponseType(typeof(CheckInReminderResult), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    [ProducesResponseType(StatusCodes.Status429TooManyRequests)]
+    public async Task<ActionResult<CheckInReminderResult>> RemindCheckIn(Guid id)
+    {
+        var (booking, denied) = await AuthorizeBookingAsync(id, BookingOperations.Write);
+        if (denied is not null)
+            return denied;
+
+        var now = _clock.GetUtcNow().UtcDateTime;
+        if (booking!.CheckInManualReminderAt is { } last && now - last < TimeSpan.FromHours(CheckInReminderErrors.MinimumHoursBetween))
+            return this.ApiProblem(StatusCodes.Status429TooManyRequests, CheckInReminderErrors.TooSoon, CheckInReminderErrors.TooSoonMessageKey,
+                CheckInReminderErrors.MinimumHoursBetween);
+
+        var issued = await IssueAsync(id, sendEmail: true);
+        if (issued.Result is not OkObjectResult)
+            return issued.Result!;
+
+        var service = journeys ?? throw new InvalidOperationException("The stay journey is not registered (AddCasazenBookingOperations).");
+        await service.RecordReminderAsync(booking.OrgId, booking.Id, now, HttpContext.RequestAborted);
+        var entry = await service.GetAsync(booking.OrgId, booking.Id, HttpContext.RequestAborted);
+        return Ok(new CheckInReminderResult(now, entry?.Booking.NextReminderAt));
+    }
 
     private async Task<ActionResult<CheckInLinkResponse>> IssueAsync(Guid id, bool sendEmail)
     {

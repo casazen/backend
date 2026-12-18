@@ -54,6 +54,11 @@ public static class AlloggiatiOperations
     public static readonly HostOperationRequirement Submit = new("short-rent", Casazen.Core.Authorization.HostPermissions.AlloggiatiSubmit);
 }
 
+public static class VerificationOperations
+{
+    public static readonly HostOperationRequirement Decide = new("short-rent", Casazen.Core.Authorization.HostPermissions.VerificationDecision);
+}
+
 public static class PaymentOperations
 {
     public static readonly HostOperationRequirement Read = new("short-rent", "payment.read");

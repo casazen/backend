@@ -125,7 +125,10 @@ public sealed record BookingCalendarItem(
     BookingOrigin Origin,
     string? BookingCode = null,
     string? ExternalCode = null,
-    bool ArrivalBlocked = false) : CalendarItem(Id, PropertyId, From, To)
+    bool ArrivalBlocked = false,
+    string? ExpectedArrivalTime = null,
+    string? ArrivalBlockedReason = null,
+    string? ArrivalBlockedText = null) : CalendarItem(Id, PropertyId, From, To)
 {
     public override CalendarItemType Type => CalendarItemType.Booking;
 }

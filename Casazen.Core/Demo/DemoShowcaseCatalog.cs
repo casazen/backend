@@ -80,6 +80,14 @@ public static partial class DemoShowcaseCatalog
         public const string GuestExtraRequestInbox = "guest-extra-request-inbox";
 
         public const string PlannerCompactGroups = "planner-compact-groups";
+
+        public const string BookingWorkspaceNotes = "booking-workspace-notes";
+
+        public const string OwnerBookingNet = "owner-booking-net";
+
+        public const string StayJourneyBlocked = "stay-journey-blocked";
+
+        public const string StayTasksPanel = "stay-tasks-panel";
         public const string BookingUpcoming = "booking-upcoming";
         public const string TodayArrivalNeedsCheckIn = "today-arrival-needs-checkin";
         public const string BookingPast = "booking-past";
@@ -513,6 +521,10 @@ public static partial class DemoShowcaseCatalog
         Scenario.GuestExtraPayAfterApproval,
         Scenario.GuestExtraRequestInbox,
         Scenario.PlannerCompactGroups,
+        Scenario.BookingWorkspaceNotes,
+        Scenario.OwnerBookingNet,
+        Scenario.StayJourneyBlocked,
+        Scenario.StayTasksPanel,
         Scenario.TodayArrivalNeedsCheckIn,
         Scenario.BookingPast,
         Scenario.GuidedCheckoutHistory,
