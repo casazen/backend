@@ -19,9 +19,11 @@ public sealed class ServicesPortalSection(IFeatureFlags flags, AppDbContext db, 
     {
         if (!flags.IsEnabled(FeatureFlags.GuestPortalRedesign))
             return null;
+        // With the cart an instant extra waits there to be paid, so it asks for attention like an approved one.
+        var cart = flags.IsEnabled(FeatureFlags.GuestExtrasCart);
         var toPay = await db.GuestHostExtraOrders
             .CountAsync(x => x.OrgId == context.OrgId && x.BookingId == context.BookingId &&
-                x.Status == GuestHostExtraStatus.ReadyToPay && x.ApprovedAt != null, cancellationToken);
+                x.Status == GuestHostExtraStatus.ReadyToPay && (x.ApprovedAt != null || cart), cancellationToken);
         var supplierActions = await supplierOrders.ForStay(context)
             .CountAsync(x => GuestActionStates.Contains(x.State), cancellationToken);
         var waiting = toPay + supplierActions;

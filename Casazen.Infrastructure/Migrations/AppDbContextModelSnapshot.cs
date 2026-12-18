@@ -16999,6 +16999,12 @@ namespace Casazen.Infrastructure.Migrations
                     b.Property<int>("Reason")
                         .HasColumnType("integer");
 
+                    b.Property<int>("RedoAnswer")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime?>("RedoAnsweredAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<DateTime?>("RefundAlertedAt")
                         .HasColumnType("timestamp with time zone");
 

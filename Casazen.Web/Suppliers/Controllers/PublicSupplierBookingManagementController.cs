@@ -1,5 +1,6 @@
 using Casazen.Core.Features;
 using Casazen.Core.Services;
+using Casazen.Core.SupplierPayments;
 using Casazen.Core.Suppliers;
 using Casazen.Web.DTOs.Supplier;
 using Casazen.Web.Infrastructure;
@@ -299,7 +300,100 @@ public class PublicSupplierBookingManagementController(IShowcaseBookingManager b
         CancellationToken ct)
     {
         return Ok(PublicSupplierBookingViewMapper.ToDto(
-            await bookings.ReportProblemAsync(request.ToCredentials(), request.Reason, request.Text, ct)));
+            await bookings.ReportProblemAsync(request.ToCredentials(), request.Reason, request.Text, request.Ask, ct)));
+    }
+
+    /// <summary>
+    /// Adds a photo of the problem (JPEG, PNG or WebP, at most 4 MB, three per side) as a multipart form with <c>slug</c>, <c>code</c>, <c>email</c> and
+    /// <c>file</c>; a photo sent twice is kept once. Behind <c>ServiceDisputeEvidence</c>. 404 <c>service_dispute_not_found</c>; 409
+    /// <c>service_dispute_not_open</c>; 422 <c>service_dispute_photo_invalid</c>, <c>service_dispute_photos_full</c>; 429.
+    /// </summary>
+    [HttpPost("problem/photos")]
+    [FeatureGate(FeatureFlags.SupplierShowcaseBooking)]
+    [FeatureGate(FeatureFlags.ServiceDisputeEvidence)]
+    [EnableRateLimiting(RateLimitPolicies.PublicGuestBookingLookup)]
+    [SupplierBookingManageRateLimit]
+    [Consumes("multipart/form-data")]
+    [RequestSizeLimit(ServiceDisputeEvidence.MaxPhotoBytes + 64 * 1024)]
+    [ProducesResponseType(typeof(PublicSupplierBookingViewResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status422UnprocessableEntity)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status429TooManyRequests)]
+    public async Task<ActionResult<PublicSupplierBookingViewResponse>> AddProblemPhoto(
+        [FromForm] SupplierBookingProblemPhotoForm request,
+        CancellationToken ct)
+    {
+        if (request.File is not { Length: > 0 and <= ServiceDisputeEvidence.MaxPhotoBytes } file)
+            throw ServiceDisputeErrors.PhotoNotValid();
+
+        await using var content = file.OpenReadStream();
+        return Ok(PublicSupplierBookingViewMapper.ToDto(await bookings.AddProblemPhotoAsync(request.ToCredentials(), content, ct)));
+    }
+
+    [HttpPost("problem/photo")]
+    [FeatureGate(FeatureFlags.SupplierShowcaseBooking)]
+    [EnableRateLimiting(RateLimitPolicies.PublicGuestBookingLookup)]
+    [SupplierBookingManageRateLimit]
+    [RequestSizeLimit(ShowcaseBookingLimits.ManageMaxBodyBytes)]
+    [ProducesResponseType(typeof(FileStreamResult), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status429TooManyRequests)]
+    public async Task<IActionResult> GetProblemPhoto([FromBody] SupplierBookingPhotoRequest request, CancellationToken ct)
+    {
+        var photo = await bookings.OpenProblemPhotoAsync(request.ToCredentials(), request.PhotoId, ct) ?? throw ServiceDisputeErrors.DisputePhotoNotFound();
+        Response.Headers.CacheControl = "private, no-store";
+        return File(photo.Content, photo.ContentType, photo.FileName);
+    }
+
+    [HttpPost("work-photo")]
+    [FeatureGate(FeatureFlags.SupplierShowcaseBooking)]
+    [EnableRateLimiting(RateLimitPolicies.PublicGuestBookingLookup)]
+    [SupplierBookingManageRateLimit]
+    [RequestSizeLimit(ShowcaseBookingLimits.ManageMaxBodyBytes)]
+    [ProducesResponseType(typeof(FileStreamResult), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status429TooManyRequests)]
+    public async Task<IActionResult> GetWorkPhoto([FromBody] SupplierBookingPhotoRequest request, CancellationToken ct)
+    {
+        var photo = await bookings.OpenWorkPhotoAsync(request.ToCredentials(), request.PhotoId, ct) ?? throw ServiceDisputeErrors.DisputePhotoNotFound();
+        Response.Headers.CacheControl = "private, no-store";
+        return File(photo.Content, photo.ContentType, photo.FileName);
+    }
+
+    /// <summary>The customer asks a person of CasaZen to decide instead of the AI. 409 <c>service_dispute_review_not_available</c>; 404; 429.</summary>
+    [HttpPost("problem/human-review")]
+    [FeatureGate(FeatureFlags.SupplierShowcaseBooking)]
+    [EnableRateLimiting(RateLimitPolicies.PublicGuestBookingLookup)]
+    [SupplierBookingManageRateLimit]
+    [RequestSizeLimit(ShowcaseBookingLimits.ManageMaxBodyBytes)]
+    [ProducesResponseType(typeof(PublicSupplierBookingViewResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status429TooManyRequests)]
+    public async Task<ActionResult<PublicSupplierBookingViewResponse>> RequestHumanReview(
+        [FromBody] SupplierBookingAccessRequest request,
+        CancellationToken ct)
+    {
+        return Ok(PublicSupplierBookingViewMapper.ToDto(await bookings.RequestHumanReviewAsync(request.ToCredentials(), ct)));
+    }
+
+    /// <summary>The customer answers the supplier's offer to come back (<c>accept</c>). 409 <c>service_dispute_not_open</c>; 422 <c>service_dispute_redo_not_offered</c>; 404; 429.</summary>
+    [HttpPost("problem/redo-answer")]
+    [FeatureGate(FeatureFlags.SupplierShowcaseBooking)]
+    [EnableRateLimiting(RateLimitPolicies.PublicGuestBookingLookup)]
+    [SupplierBookingManageRateLimit]
+    [RequestSizeLimit(ShowcaseBookingLimits.ManageMaxBodyBytes)]
+    [ProducesResponseType(typeof(PublicSupplierBookingViewResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status422UnprocessableEntity)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status429TooManyRequests)]
+    public async Task<ActionResult<PublicSupplierBookingViewResponse>> AnswerRedo(
+        [FromBody] SupplierBookingRedoAnswerRequest request,
+        CancellationToken ct)
+    {
+        return Ok(PublicSupplierBookingViewMapper.ToDto(await bookings.AnswerRedoAsync(request.ToCredentials(), request.Accept, ct)));
     }
 
     [HttpPost("withdraw-problem")]

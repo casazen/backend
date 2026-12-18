@@ -90,6 +90,10 @@ public static class ServiceDisputeErrors
 
     public const string AiSettingsInvalidMessageKey = "ServiceDisputeAiSettingsInvalid";
 
+    public const string RedoNotOffered = "service_dispute_redo_not_offered";
+
+    public const string RedoNotOfferedMessageKey = "ServiceDisputeRedoNotOffered";
+
     public static IReadOnlyList<string> MessageKeys { get; } =
     [
         NotFoundMessageKey,
@@ -112,6 +116,7 @@ public static class ServiceDisputeErrors
         PhotoNotFoundMessageKey,
         ReviewNotAvailableMessageKey,
         AiSettingsInvalidMessageKey,
+        RedoNotOfferedMessageKey,
     ];
 
     public static NotFoundException DisputeNotFound() =>
@@ -180,6 +185,8 @@ public static class ServiceDisputeErrors
         };
 
     public static DomainConflictException HumanReviewNotAvailable() => new(ReviewNotAvailable, ReviewNotAvailableMessageKey);
+
+    public static DomainRuleException RedoNotOfferedToAnswer() => new(RedoNotOffered, RedoNotOfferedMessageKey);
 
     public static DomainRuleException AiSettingsNotValid() =>
         new(AiSettingsInvalid, AiSettingsInvalidMessageKey, ServiceDisputeAiRules.MinThresholdPercent, ServiceDisputeAiRules.MaxThresholdPercent);

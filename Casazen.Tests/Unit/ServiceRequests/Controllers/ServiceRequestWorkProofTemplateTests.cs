@@ -23,7 +23,8 @@ public class ServiceRequestWorkProofTemplateTests
         Mock.Of<IHostScopeResolver>(),
         Mock.Of<ISupplierOrgContextResolver>(),
         Mock.Of<ISupplierPaymentService>(),
-        Mock.Of<IHostServiceRequestReader>());
+        Mock.Of<IHostServiceRequestReader>(),
+        Mock.Of<IServiceDisputeService>());
 
     [Fact]
     public void WorkProofTemplate_KnownCategory_GivesTheDefaultListAndTheLimitsForTheHostPoints()
@@ -42,4 +43,17 @@ public class ServiceRequestWorkProofTemplateTests
     [Fact]
     public void WorkProofTemplate_UnknownCategory_IsNotFound() =>
         Assert.IsType<NotFoundResult>(Controller().WorkProofTemplate("unknown").Result);
+
+    [Fact]
+    public void WorkProofTemplate_LongRent_GivesTheSameTemplateAsShortStays()
+    {
+        var longRent = new LongRentServiceRequestsController(null!, null!, null!, null!, null!, null!, null!, null!, null!);
+
+        var template = Assert.IsType<WorkProofTemplateDto>(Assert.IsType<OkObjectResult>(longRent.WorkProofTemplate(ServiceCategories.Breakfast).Result).Value);
+
+        Assert.Equal(WorkProofProfile.Delivery, template.ProofKind);
+        Assert.Equal(WorkChecklist.TemplateFor(ServiceCategories.Breakfast), template.Items);
+        Assert.Equal(1, template.RequiredAfterPhotos);
+        Assert.IsType<NotFoundResult>(longRent.WorkProofTemplate("unknown").Result);
+    }
 }

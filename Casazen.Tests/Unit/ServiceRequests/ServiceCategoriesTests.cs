@@ -14,7 +14,7 @@ public class ServiceCategoriesTests
             new[]
             {
                 "cleaning", "maintenance", "plumbing", "laundry", "linen", "check-in", "gardening", "events", "rental", "excursions",
-                "electrical",
+                "electrical", "breakfast",
             },
             ServiceCategories.All);
     }

@@ -23,7 +23,7 @@ namespace Casazen.Infrastructure.Services;
 /// </remarks>
 public static partial class ServiceRequestAssistPrompt
 {
-    public const string Version = "request-assist-2026-11-v1";
+    public const string Version = "request-assist-2026-12-v1";
 
     private static readonly IReadOnlyDictionary<string, string> CategoryHints = new Dictionary<string, string>(StringComparer.Ordinal)
     {
@@ -35,7 +35,8 @@ public static partial class ServiceRequestAssistPrompt
         [ServiceCategories.Linen] = "biancheria: fornitura, cambio e noleggio di lenzuola, asciugamani e coperte",
         [ServiceCategories.CheckIn] = "accoglienza degli ospiti: consegna delle chiavi, check-in e check-out di persona",
         [ServiceCategories.Gardening] = "giardinaggio: prato, siepi, piante, terrazzo, pulizia del giardino",
-        [ServiceCategories.Events] = "eventi: colazioni, cene, feste e altri servizi per gli ospiti",
+        [ServiceCategories.Events] = "eventi: cene, feste e altri servizi per gli ospiti",
+        [ServiceCategories.Breakfast] = "colazione: colazione consegnata a casa per gli ospiti",
         [ServiceCategories.Rental] = "noleggio: biciclette, attrezzatura, passeggini e simili",
         [ServiceCategories.Excursions] = "escursioni ed esperienze per gli ospiti",
     };

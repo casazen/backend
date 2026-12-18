@@ -29,7 +29,17 @@ public sealed partial class SupplierPaymentService
             ServiceDisputeParty.Payer,
             payment => EnsureOwnPayment(payment, ServiceDisputeOpener.Host, hostOrgId),
             cancellationToken);
-        return ToPayerView(dispute);
+        return await PayerViewAsync(dispute, cancellationToken);
+    }
+
+    public async Task<ServiceDisputePayerView> RequestHumanReviewAsCustomerAsync(Guid serviceRequestId, CancellationToken cancellationToken = default)
+    {
+        var dispute = await RequestHumanReviewAsync(
+            serviceRequestId,
+            ServiceDisputeParty.Payer,
+            payment => EnsureOwnPayment(payment, ServiceDisputeOpener.Customer, hostOrgId: null),
+            cancellationToken);
+        return await PayerViewAsync(dispute, cancellationToken);
     }
 
     public async Task<ServiceDisputeSupplierView> RequestHumanReviewAsSupplierAsync(
@@ -46,7 +56,7 @@ public sealed partial class SupplierPaymentService
                     throw ServiceDisputeErrors.DisputeNotFound();
             },
             cancellationToken);
-        return ToSupplierView(dispute);
+        return await SupplierViewAsync(dispute, cancellationToken);
     }
 
     private async Task<ServicePaymentDispute> RequestHumanReviewAsync(
@@ -249,7 +259,11 @@ public sealed partial class SupplierPaymentService
             dispute.AiOutcome = valid ? assessment.Outcome : null;
             dispute.AiRefundCents = valid && assessment.Outcome == ServiceDisputeStatus.ResolvedForCustomer ? assessment.RefundCents : null;
             dispute.AiConfidence = valid ? assessment.Confidence : null;
-            dispute.AiReasons = valid ? JsonSerializer.Serialize(ServiceDisputeAiRules.CleanReasons(assessment.Reasons)) : null;
+            dispute.AiReasons = valid
+                ? new ServiceDisputeAiReasons(
+                    ServiceDisputeAiRules.CleanReasons(assessment.Reasons),
+                    ServiceDisputeAiRules.CleanReasons(assessment.ReasonsEn ?? [])).Write()
+                : null;
             dispute.AiReadJson = JsonSerializer.Serialize(disputeCase.Read());
             dispute.AiHold = hold;
             dispute.AiAssessedAt = now;
@@ -340,6 +354,7 @@ public sealed partial class SupplierPaymentService
             evidence.Count(p => p.Side == ServiceDisputeParty.Payer),
             evidence.Count(p => p.Side == ServiceDisputeParty.Supplier),
             refundable,
-            payment.Currency);
+            payment.Currency,
+            dispute.RedoAnswer);
     }
 }

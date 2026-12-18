@@ -102,6 +102,8 @@ public class SupplierServiceRequestDto
 
     public string PaymentMode { get; set; } = nameof(Casazen.Core.Entities.Enums.ServiceRequestPaymentMode.Manual);
 
+    public Casazen.Web.DTOs.ServiceRequests.ServiceDisputeBadgeDto? Dispute { get; set; }
+
     public bool AutoAccepted { get; set; }
 
     public string Kind { get; set; } = nameof(Casazen.Core.Entities.Enums.ServiceRequestKind.Standard);
