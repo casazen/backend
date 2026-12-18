@@ -2,6 +2,7 @@ using Casazen.Core.Bookings.Contracts;
 using Casazen.Core.Bookings.Enums;
 using Casazen.Core.Bookings.Services;
 using Casazen.Core.Entities;
+using Casazen.Core.Entities.Enums;
 using Casazen.Core.Services;
 using Casazen.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
@@ -10,8 +11,23 @@ namespace Casazen.Infrastructure.Bookings.Services;
 
 public sealed class BookingWorkspaceService(AppDbContext db) : IBookingWorkspaceService
 {
-    public async Task<BookingMoneySummary?> GetMoneyAsync(Guid orgId, Guid bookingId, CancellationToken ct = default) =>
-        (await LoadAsync(orgId, bookingId, ct)) is { } booking ? BookingMoney.Summarize(MoneyFactsOf(booking)) : null;
+    public async Task<BookingMoneySummary?> GetMoneyAsync(Guid orgId, Guid bookingId, CancellationToken ct = default)
+    {
+        var booking = await LoadAsync(orgId, bookingId, ct);
+        if (booking is null)
+            return null;
+
+        var issued = await (
+                from line in db.FiscalDocumentLines.AsNoTracking()
+                join document in db.FiscalDocuments.AsNoTracking() on line.DocumentId equals document.Id
+                where document.OrgId == orgId && document.BookingId == bookingId
+                    && (document.Purpose == FiscalDocumentPurpose.GuestStay || document.Purpose == FiscalDocumentPurpose.GuestExtraSupplement)
+                    && document.Status == FiscalDocumentStatus.Issued && !document.CreditedInFull
+                    && (document.Kind == FiscalDocumentKind.Invoice || document.Kind == FiscalDocumentKind.Receipt)
+                select new BookingIssuedFiscalLine(line.LineType, document.Number, document.IssueDate))
+            .ToListAsync(ct);
+        return BookingLineFiscalRules.WithFiscal(BookingMoney.Summarize(BookingMoney.FactsOf(booking)), issued, booking.Status == BookingStatus.Cancelled);
+    }
 
     public async Task<BookingSummaryFacts?> GetSummaryAsync(Guid orgId, Guid bookingId, CancellationToken ct = default)
     {
@@ -37,7 +53,7 @@ public sealed class BookingWorkspaceService(AppDbContext db) : IBookingWorkspace
             booking.ChannelLabel,
             BookingExternalCodes.Of(booking.ExternalId, booking.ICalFeedId, booking.OctorateReservationId),
             booking.Status,
-            BookingMoney.Summarize(MoneyFactsOf(booking)),
+            BookingMoney.Summarize(BookingMoney.FactsOf(booking)),
             notes);
     }
 
@@ -48,19 +64,4 @@ public sealed class BookingWorkspaceService(AppDbContext db) : IBookingWorkspace
             .Include(b => b.Payments)
             .AsSplitQuery()
             .FirstOrDefaultAsync(b => b.Id == bookingId && b.OrgId == orgId, ct);
-
-    private static BookingMoneyFacts MoneyFactsOf(Booking booking) => new(
-        booking.TotalPrice,
-        booking.BasePrice,
-        booking.CleaningFee,
-        booking.TouristTax,
-        StayCurrency.ForProperty(booking.Property),
-        OtaChannelActionPolicy.IsChannelBooking(booking),
-        booking.OtaCompanyCollect,
-        booking.OtaCommission,
-        DateOnly.FromDateTime(booking.CheckInDate),
-        booking.Property.Timezone,
-        booking.Payments
-            .Select(p => new BookingMoneyPayment(p.Status, p.Amount, p.RefundedAmount, p.ProcessedAt, p.StripePaymentIntentId != null))
-            .ToList());
 }

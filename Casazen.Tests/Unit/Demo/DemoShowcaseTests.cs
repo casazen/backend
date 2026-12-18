@@ -142,6 +142,34 @@ public class DemoShowcaseTests
         });
     }
 
+    [Fact]
+    public void BookingMoneyFiscal_LinesOfABookingWithAnIssuedTestDocument()
+    {
+        Assert.Contains(DemoShowcaseCatalog.Scenario.BookingMoneyFiscal, DemoShowcaseCatalog.Scenarios);
+        Assert.Contains(DemoShowcaseCatalog.FiscalLineExamples, e => e.State == Casazen.Core.Bookings.Services.BookingLineFiscalState.Issued);
+        Assert.All(DemoShowcaseCatalog.FiscalLineExamples, example =>
+        {
+            AssertBookingExists(example.PropertyKey, example.BookingKey);
+            if (example.State == Casazen.Core.Bookings.Services.BookingLineFiscalState.Issued)
+                Assert.StartsWith("TEST-", example.DocumentNumber);
+            else
+                Assert.Null(example.DocumentNumber);
+        });
+    }
+
+    [Fact]
+    public void OwnerNetAdjustment_OneCountedAndOneWaiting()
+    {
+        Assert.Contains(DemoShowcaseCatalog.Scenario.OwnerNetAdjustment, DemoShowcaseCatalog.Scenarios);
+        Assert.Contains(DemoShowcaseCatalog.OwnerNetAdjustmentExamples, e => e.Posted);
+        Assert.Contains(DemoShowcaseCatalog.OwnerNetAdjustmentExamples, e => !e.Posted);
+        Assert.All(DemoShowcaseCatalog.OwnerNetAdjustmentExamples, example =>
+        {
+            AssertBookingExists(example.PropertyKey, example.BookingKey);
+            Assert.True(example.Amount > 0);
+            Assert.Contains("TEST", example.Description, StringComparison.Ordinal);
+        });
+    }
     private static DemoBookingTemplate AssertBookingExists(string propertyKey, string bookingKey)
     {
         var property = Assert.Single(DemoShowcaseCatalog.Properties, p => p.Key == propertyKey);
@@ -662,6 +690,8 @@ public class DemoShowcaseTests
             .Concat(DemoShowcaseCatalog.BookingNoteExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.OwnerBookingNetExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.StayTermsExamples.Select(example => example.Scenario))
+            .Concat(DemoShowcaseCatalog.FiscalLineExamples.Select(example => example.Scenario))
+            .Concat(DemoShowcaseCatalog.OwnerNetAdjustmentExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.StayJourneyBookingExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.StayTaskExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.CheckinQueueExamples.Select(example => example.Scenario))

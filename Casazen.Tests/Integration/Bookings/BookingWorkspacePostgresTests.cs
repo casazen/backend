@@ -99,6 +99,20 @@ public class BookingWorkspacePostgresTests(WorkspaceFeaturesFactory factory) : I
     }
 
     [PostgresFact]
+    public async Task Money_EveryLineSaysWhetherItsFiscalDocumentIsIssued()
+    {
+        var hostId = $"auth0|ws-fiscal-{Guid.NewGuid():N}";
+        var property = await factory.SeedPropertyAsync(hostId);
+        var booking = await factory.SeedBookingAsync(property, DateTime.UtcNow.AddDays(12));
+        using var host = factory.CreateAuthenticatedClient(hostId, Manager);
+
+        var money = await host.GetFromJsonAsync<JsonElement>($"/api/bookings/{booking.Id}/money");
+
+        var lines = money.GetProperty("lines").EnumerateArray().ToList();
+        Assert.NotEmpty(lines);
+        Assert.All(lines, line => Assert.Equal("ToIssue", line.GetProperty("fiscalDocument").GetString()));
+    }
+    [PostgresFact]
     public async Task Notes_RoundTrip_AndStayInTheOrg()
     {
         var hostId = $"auth0|ws-notes-{Guid.NewGuid():N}";

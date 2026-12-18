@@ -1,4 +1,5 @@
 using Casazen.Core.Bookings.Enums;
+using Casazen.Core.Bookings.Services;
 using Casazen.Core.CheckIn.Services;
 using Casazen.Core.Properties.Enums;
 
@@ -73,6 +74,18 @@ public static partial class DemoShowcaseCatalog
     [
         new("villa-lago", "arrivo", "intermedia", "DE", Scenario.BookingStayTerms),
     ];
+
+    public static IReadOnlyList<DemoFiscalLineTemplate> FiscalLineExamples { get; } =
+    [
+        new("villa-lago", "arrivo", BookingMoneyLineKind.Stay, BookingLineFiscalState.Issued, "TEST-RIC-2026-001", Scenario.BookingMoneyFiscal),
+        new("villa-lago", "arrivo", BookingMoneyLineKind.Cleaning, BookingLineFiscalState.ToIssue, null, Scenario.BookingMoneyFiscal),
+    ];
+
+    public static IReadOnlyList<DemoOwnerNetAdjustmentTemplate> OwnerNetAdjustmentExamples { get; } =
+    [
+        new("villa-lago", "arrivo", "Sostituzione lampadina TEST", 12m, true, Scenario.OwnerNetAdjustment),
+        new("villa-lago", "arrivo", "Riparazione persiana TEST", 40m, false, Scenario.OwnerNetAdjustment),
+    ];
 }
 
 public sealed record DemoAccessFieldTemplate(
@@ -106,6 +119,10 @@ public sealed record DemoOwnerBookingNetTemplate(
     decimal Costs,
     string Scenario);
 
+public sealed record DemoFiscalLineTemplate(
+    string PropertyKey, string BookingKey, BookingMoneyLineKind Line, BookingLineFiscalState State, string? DocumentNumber, string Scenario);
+
+public sealed record DemoOwnerNetAdjustmentTemplate(string PropertyKey, string BookingKey, string Description, decimal Amount, bool Posted, string Scenario);
 
 public sealed record DemoStayTermsTemplate(string PropertyKey, string BookingKey, string CancellationPolicySlug, string GuestCountry, string Scenario);
 

@@ -244,6 +244,8 @@ public sealed record OwnerChargeCommand
     public string? AttachmentReference { get; init; }
 
     public decimal? VatPercent { get; init; }
+
+    public Guid? BookingId { get; init; }
 }
 
 public sealed record OwnerFxRateCommand
