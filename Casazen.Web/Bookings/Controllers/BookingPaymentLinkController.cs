@@ -4,6 +4,7 @@ using Casazen.Core.Services;
 using Casazen.Web.Authorization;
 using Casazen.Web.Bookings.DTOs;
 using Casazen.Web.DTOs;
+using Casazen.Web.Infrastructure;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.ModelBinding;
@@ -54,5 +55,28 @@ public class BookingPaymentLinkController(
         var link = await paymentLinks.CreateAsync(id, options, cancellationToken);
         logger.LogInformation("Payment link of booking {BookingId} made by user {UserId}", id, User.GetUserId());
         return Ok(BookingPaymentLinkResponse.From(link));
+    }
+
+    [HttpPost("remind")]
+    [Authorize(Policy = CasazenPolicies.PaymentWrite)]
+    [FeatureGate(FeatureFlags.StayJourney)]
+    [ProducesResponseType(typeof(BookingPaymentReminderResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status422UnprocessableEntity)]
+    [ProducesResponseType(StatusCodes.Status429TooManyRequests)]
+    public async Task<ActionResult<BookingPaymentReminderResponse>> Remind(Guid id, CancellationToken cancellationToken)
+    {
+        var resource = await hostResources.ForBookingAsync(id, cancellationToken);
+        if (resource is null
+            || !await authorizationService.IsAuthorizedAsync(User, resource, BookingOperations.Write)
+            || !await authorizationService.IsAuthorizedAsync(User, resource, PaymentOperations.Write))
+        {
+            return NotFound();
+        }
+
+        var link = await paymentLinks.CreateAsync(id, new BookingPaymentLinkOptions(null, null, Reminder: true), cancellationToken);
+        logger.LogInformation("Payment reminder of booking {BookingId} sent by user {UserId}", id, User.GetUserId());
+        return Ok(new BookingPaymentReminderResponse(
+            link.SentAt, link.SentAt.AddHours(BookingPaymentLinkOptions.ReminderMinimumHoursBetween), BookingPaymentLinkResponse.From(link)));
     }
 }

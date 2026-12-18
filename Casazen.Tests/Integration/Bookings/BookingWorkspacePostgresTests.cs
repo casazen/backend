@@ -112,6 +112,21 @@ public class BookingWorkspacePostgresTests(WorkspaceFeaturesFactory factory) : I
         Assert.NotEmpty(lines);
         Assert.All(lines, line => Assert.Equal("ToIssue", line.GetProperty("fiscalDocument").GetString()));
     }
+
+    [PostgresFact]
+    public async Task PaymentReminder_SoonAfterTheLastLink_IsTooSoon()
+    {
+        var hostId = $"auth0|ws-remind-{Guid.NewGuid():N}";
+        var property = await factory.SeedPropertyAsync(hostId);
+        var booking = await factory.SeedBookingAsync(property, DateTime.UtcNow.AddDays(9), b => b.PaymentLinkSentAt = DateTime.UtcNow.AddHours(-1));
+        using var host = factory.CreateAuthenticatedClient(hostId, Manager);
+
+        var response = await host.PostAsync($"/api/bookings/{booking.Id}/payment-link/remind", null);
+
+        Assert.Equal(HttpStatusCode.TooManyRequests, response.StatusCode);
+        Assert.Equal("payment_reminder_too_soon", (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString());
+    }
+
     [PostgresFact]
     public async Task Notes_RoundTrip_AndStayInTheOrg()
     {

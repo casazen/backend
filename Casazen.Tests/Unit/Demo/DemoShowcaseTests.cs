@@ -194,6 +194,17 @@ public class DemoShowcaseTests
             Assert.InRange(example.ToCollect, 0m, example.Revenue);
         });
     }
+
+    [Fact]
+    public void PaymentReminder_TheLastLinkIsOldEnoughToRemindAgain()
+    {
+        Assert.Contains(DemoShowcaseCatalog.Scenario.PaymentReminder, DemoShowcaseCatalog.Scenarios);
+        Assert.All(DemoShowcaseCatalog.PaymentReminderExamples, example =>
+        {
+            AssertBookingExists(example.PropertyKey, example.BookingKey);
+            Assert.True(example.HoursSinceLastLink >= Casazen.Core.Services.BookingPaymentLinkOptions.ReminderMinimumHoursBetween);
+        });
+    }
     private static DemoBookingTemplate AssertBookingExists(string propertyKey, string bookingKey)
     {
         var property = Assert.Single(DemoShowcaseCatalog.Properties, p => p.Key == propertyKey);
@@ -718,6 +729,7 @@ public class DemoShowcaseTests
             .Concat(DemoShowcaseCatalog.OwnerNetAdjustmentExamples.Select(example => example.Scenario))
             .Append(DemoShowcaseCatalog.InboxCountsExample.Scenario)
             .Concat(DemoShowcaseCatalog.DashboardMoneyExamples.Select(example => example.Scenario))
+            .Concat(DemoShowcaseCatalog.PaymentReminderExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.StayJourneyBookingExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.StayTaskExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.CheckinQueueExamples.Select(example => example.Scenario))

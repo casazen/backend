@@ -94,6 +94,8 @@ public static partial class DemoShowcaseCatalog
         public const string InboxCounts = "inbox-counts";
 
         public const string DashboardMoney = "dashboard-money";
+
+        public const string PaymentReminder = "payment-reminder";
         public const string StayJourneyBlocked = "stay-journey-blocked";
 
         public const string StayTasksPanel = "stay-tasks-panel";
@@ -563,6 +565,7 @@ public static partial class DemoShowcaseCatalog
         Scenario.OwnerNetAdjustment,
         Scenario.InboxCounts,
         Scenario.DashboardMoney,
+        Scenario.PaymentReminder,
         Scenario.StayJourneyBlocked,
         Scenario.StayTasksPanel,
         Scenario.CheckinQueueCases,

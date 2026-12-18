@@ -9988,4 +9988,7 @@ Una volta attiva, la funzione lavora sui dati che il channel manager ha già.</v
   <data name="ServiceDisputeRedoNotOffered" xml:space="preserve">
     <value>Il fornitore non ha proposto di tornare, oppure hai già risposto alla sua proposta.</value>
   </data>
+  <data name="PaymentReminderTooSoon" xml:space="preserve">
+    <value>Hai già inviato un link di pagamento all'ospite: puoi sollecitarlo di nuovo dopo {0} ore.</value>
+  </data>
 </root>

@@ -9988,4 +9988,7 @@ Once active, the function works on the data the channel manager already holds.</
   <data name="ServiceDisputeRedoNotOffered" xml:space="preserve">
     <value>The supplier did not offer to come back, or you already answered the offer.</value>
   </data>
+  <data name="PaymentReminderTooSoon" xml:space="preserve">
+    <value>You already sent the guest a payment link: you can remind them again after {0} hours.</value>
+  </data>
 </root>

@@ -93,6 +93,11 @@ public static partial class DemoShowcaseCatalog
     [
         new("villa-lago", "arrivo", "EUR", 350m, 350m, Scenario.DashboardMoney),
     ];
+
+    public static IReadOnlyList<DemoPaymentReminderTemplate> PaymentReminderExamples { get; } =
+    [
+        new("villa-lago", "arrivo", HoursSinceLastLink: 13, Scenario.PaymentReminder),
+    ];
 }
 
 public sealed record DemoAccessFieldTemplate(
@@ -134,6 +139,8 @@ public sealed record DemoOwnerNetAdjustmentTemplate(string PropertyKey, string B
 public sealed record DemoInboxCountsTemplate(int GuestThreads, int Unread, int ToRespond, int Reviews, int Suppliers, string Scenario);
 
 public sealed record DemoDashboardMoneyTemplate(string PropertyKey, string BookingKey, string Currency, decimal Revenue, decimal ToCollect, string Scenario);
+
+public sealed record DemoPaymentReminderTemplate(string PropertyKey, string BookingKey, int HoursSinceLastLink, string Scenario);
 public sealed record DemoStayTermsTemplate(string PropertyKey, string BookingKey, string CancellationPolicySlug, string GuestCountry, string Scenario);
 
 public sealed record DemoPaymentLinkTemplate(string PropertyKey, string BookingKey, decimal Amount, string Description, string Scenario);
