@@ -2,6 +2,7 @@ using Casazen.Core.Authorization;
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Exceptions;
+using Casazen.Core.Features;
 using Casazen.Core.Services;
 using Casazen.Core.Suppliers;
 using Casazen.Core.Utilities;
@@ -1205,4 +1206,27 @@ public class ServiceRequestServiceTests
         NumberOfGuests = 2,
         Status = BookingStatus.Confirmed,
     };
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task CreateAsync_SupplierOfAnotherCurrency_IsRefusedUnlessCrossCurrencySuppliersIsOn_AndItsCatalogEstimateIsNotCopied(bool crossCurrency)
+    {
+        using var scenario = await ServiceRequestScenario.CreateAsync();
+        scenario.Flags.Set(FeatureFlags.CrossCurrencySuppliers, crossCurrency);
+        var property = await scenario.Db.Properties.SingleAsync(p => p.Id == scenario.PropertyId);
+        property.Currency = "CHF";
+        await scenario.Db.SaveChangesAsync();
+        scenario.Db.ChangeTracker.Clear();
+
+        if (!crossCurrency)
+        {
+            var refused = await Assert.ThrowsAsync<DomainRuleException>(() => scenario.RequestAsync());
+            Assert.Equal(ServiceRequestErrorCodes.SupplierCurrencyMismatch, refused.Code);
+            return;
+        }
+
+        var created = await scenario.RequestAsync();
+        Assert.Equal(("CHF", (int?)null), (created.Currency, created.EstimatedAmountCents));
+    }
 }

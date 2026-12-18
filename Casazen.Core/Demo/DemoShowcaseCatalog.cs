@@ -20,7 +20,7 @@ namespace Casazen.Core.Demo;
 /// codes of Como and Milano. At reset the comuni table wins when the city is in it, so the region and the required
 /// documents stay the ones of that comune.
 /// </remarks>
-public static class DemoShowcaseCatalog
+public static partial class DemoShowcaseCatalog
 {
     public const string Version = "2026-12-18.3";
 
@@ -78,6 +78,20 @@ public static class DemoShowcaseCatalog
         /// with the guest's message and the agreed time to type, one approved request waiting for the payment, one paid, one declined with its reason.
         /// </summary>
         public const string GuestExtraRequestInbox = "guest-extra-request-inbox";
+
+        public const string PlannerCompactGroups = "planner-compact-groups";
+
+        public const string BookingWorkspaceNotes = "booking-workspace-notes";
+
+        public const string OwnerBookingNet = "owner-booking-net";
+
+        public const string StayJourneyBlocked = "stay-journey-blocked";
+
+        public const string StayTasksPanel = "stay-tasks-panel";
+
+        public const string CheckinQueueCases = "checkin-queue-cases";
+
+        public const string PropertyAccessFields = "property-access-fields";
 
         /// <summary>
         /// With <c>Features:GuestExtrasCart</c> the guest collects the house extras ready to pay in a cart and pays them with one card payment: two breakfasts
@@ -531,6 +545,13 @@ public static class DemoShowcaseCatalog
         Scenario.ArrivalAccess,
         Scenario.GuestExtraPayAfterApproval,
         Scenario.GuestExtraRequestInbox,
+        Scenario.PlannerCompactGroups,
+        Scenario.BookingWorkspaceNotes,
+        Scenario.OwnerBookingNet,
+        Scenario.StayJourneyBlocked,
+        Scenario.StayTasksPanel,
+        Scenario.CheckinQueueCases,
+        Scenario.PropertyAccessFields,
         Scenario.GuestExtrasCart,
         Scenario.TodayArrivalNeedsCheckIn,
         Scenario.BookingPast,

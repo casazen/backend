@@ -113,6 +113,7 @@ public class EncryptedColumnsTests
                 "PlatformInvoiceAttempt.TransmittedXml:Casazen.PlatformInvoice.File",
                 "PlatformInvoiceAttempt.Xml:Casazen.PlatformInvoice.File",
                 "PropertyAccessCode.EncryptedCode:Casazen.PropertyAccessCode",
+                "PropertyAccessField.EncryptedSecret:Casazen.PropertyAccessField.Secret",
                 "PropertyActivationCredential.Password:Casazen.PropertyActivation.Credential",
                 "PropertyActivationCredential.Username:Casazen.PropertyActivation.Credential",
                 "PropertyActivationCredential.WebServiceKey:Casazen.PropertyActivation.Credential",

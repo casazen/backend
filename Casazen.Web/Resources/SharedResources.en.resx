@@ -9664,6 +9664,321 @@ Once active, the function works on the data the channel manager already holds.</
   <data name="ServiceDisputeAiSettingsInvalid" xml:space="preserve">
     <value>Set a confidence threshold between {0}% and {1}% and, if you give one, a maximum refund above zero.</value>
   </data>
+  <data name="PropertyShortCodeInvalid" xml:space="preserve">
+    <value>The short code must be 2 to 4 letters or digits.</value>
+  </data>
+  <data name="PropertyShortCodeTaken" xml:space="preserve">
+    <value>Another property of the organization already uses this short code.</value>
+  </data>
+  <data name="PropertyPlannerNameTooLong" xml:space="preserve">
+    <value>The planner name can be at most {0} characters long.</value>
+  </data>
+  <data name="PropertyGroupNotFound" xml:space="preserve">
+    <value>Property group not found.</value>
+  </data>
+  <data name="PropertyGroupInvalid" xml:space="preserve">
+    <value>Enter a name of at most {0} characters and a colour in the #RRGGBB format.</value>
+  </data>
+  <data name="PropertyGroupNameTaken" xml:space="preserve">
+    <value>A group with this name already exists.</value>
+  </data>
+  <data name="PaymentLinkAmountInvalid" xml:space="preserve">
+    <value>Enter an amount greater than zero and not above the balance ({0}).</value>
+  </data>
+  <data name="BookingNoteInvalid" xml:space="preserve">
+    <value>Choose who the note is for and write at most {0} characters.</value>
+  </data>
+  <data name="BookingNoteNotFound" xml:space="preserve">
+    <value>Note not found.</value>
+  </data>
+  <data name="BookingNoteNotAuthor" xml:space="preserve">
+    <value>Only the author of the note or an administrator can change it.</value>
+  </data>
+  <data name="BookingMoneyLineStay" xml:space="preserve">
+    <value>Stay</value>
+  </data>
+  <data name="BookingMoneyLineCleaning" xml:space="preserve">
+    <value>Cleaning</value>
+  </data>
+  <data name="BookingMoneyLineTouristTax" xml:space="preserve">
+    <value>Tourist tax</value>
+  </data>
+  <data name="BookingMoneyLineExtra" xml:space="preserve">
+    <value>Extras</value>
+  </data>
+  <data name="BookingSummaryTitle" xml:space="preserve">
+    <value>Booking {0}</value>
+  </data>
+  <data name="BookingSummaryCode" xml:space="preserve">
+    <value>Code</value>
+  </data>
+  <data name="BookingSummaryProperty" xml:space="preserve">
+    <value>Property</value>
+  </data>
+  <data name="BookingSummaryDates" xml:space="preserve">
+    <value>Dates</value>
+  </data>
+  <data name="BookingSummaryDatesValue" xml:space="preserve">
+    <value>from {0} to {1} ({2} nights)</value>
+  </data>
+  <data name="BookingSummaryGuests" xml:space="preserve">
+    <value>Guests</value>
+  </data>
+  <data name="BookingSummaryGuestsValue" xml:space="preserve">
+    <value>{0} · booked by {1}</value>
+  </data>
+  <data name="BookingSummaryChannel" xml:space="preserve">
+    <value>Channel</value>
+  </data>
+  <data name="BookingSummaryStatus" xml:space="preserve">
+    <value>Status</value>
+  </data>
+  <data name="BookingSummaryAmounts" xml:space="preserve">
+    <value>Amounts</value>
+  </data>
+  <data name="BookingSummaryTotal" xml:space="preserve">
+    <value>Total</value>
+  </data>
+  <data name="BookingSummaryCollected" xml:space="preserve">
+    <value>Collected</value>
+  </data>
+  <data name="BookingSummaryToCollect" xml:space="preserve">
+    <value>To collect</value>
+  </data>
+  <data name="BookingSummaryCommission" xml:space="preserve">
+    <value>Channel commission</value>
+  </data>
+  <data name="BookingSummaryNotes" xml:space="preserve">
+    <value>Staff notes</value>
+  </data>
+  <data name="OwnerNetLineStay" xml:space="preserve">
+    <value>Stay</value>
+  </data>
+  <data name="OwnerNetLineChannelCommission" xml:space="preserve">
+    <value>Channel commission</value>
+  </data>
+  <data name="OwnerNetLineBase" xml:space="preserve">
+    <value>Calculation base</value>
+  </data>
+  <data name="OwnerNetLineAgencyCommission" xml:space="preserve">
+    <value>Agency commission</value>
+  </data>
+  <data name="OwnerNetLineCosts" xml:space="preserve">
+    <value>Charged costs</value>
+  </data>
+  <data name="OwnerNetLineNet" xml:space="preserve">
+    <value>Owner net</value>
+  </data>
+  <data name="OwnerPortalPeriodInvalid" xml:space="preserve">
+    <value>The period is not valid: the end date cannot precede the start date and the period cannot exceed {0} days.</value>
+  </data>
+  <data name="OwnerPortalBookingNotFound" xml:space="preserve">
+    <value>Booking not found.</value>
+  </data>
+  <data name="StayStep_payment" xml:space="preserve">
+    <value>Payment</value>
+  </data>
+  <data name="StayStep_checkin" xml:space="preserve">
+    <value>Online check-in</value>
+  </data>
+  <data name="StayStep_identity" xml:space="preserve">
+    <value>Identity</value>
+  </data>
+  <data name="StayStep_alloggiati" xml:space="preserve">
+    <value>Police report (Alloggiati Web)</value>
+  </data>
+  <data name="StayStep_alloggiati_ch" xml:space="preserve">
+    <value>Cantonal notification</value>
+  </data>
+  <data name="StayStep_accessCode" xml:space="preserve">
+    <value>Access code</value>
+  </data>
+  <data name="StayStep_arrival" xml:space="preserve">
+    <value>Arrival</value>
+  </data>
+  <data name="StayStep_cleaning" xml:space="preserve">
+    <value>Cleaning</value>
+  </data>
+  <data name="StayStep_departure" xml:space="preserve">
+    <value>Departure</value>
+  </data>
+  <data name="StayJourney_payment_by_channel" xml:space="preserve">
+    <value>Collected by the channel</value>
+  </data>
+  <data name="StayJourney_payment_paid" xml:space="preserve">
+    <value>Paid</value>
+  </data>
+  <data name="StayJourney_payment_balance_due" xml:space="preserve">
+    <value>Balance of {0} {1} to collect</value>
+  </data>
+  <data name="StayJourney_checkin_done" xml:space="preserve">
+    <value>{0} of {1} guests completed</value>
+  </data>
+  <data name="StayJourney_checkin_not_sent" xml:space="preserve">
+    <value>Check-in link not sent yet</value>
+  </data>
+  <data name="StayJourney_checkin_expired" xml:space="preserve">
+    <value>Check-in link expired</value>
+  </data>
+  <data name="StayJourney_checkin_progress" xml:space="preserve">
+    <value>{0} of {1} guests completed</value>
+  </data>
+  <data name="StayJourney_identity_approved" xml:space="preserve">
+    <value>Identity approved</value>
+  </data>
+  <data name="StayJourney_identity_to_verify" xml:space="preserve">
+    <value>Document uploaded, to verify</value>
+  </data>
+  <data name="StayJourney_identity_rejected" xml:space="preserve">
+    <value>Identity rejected: a new check is needed</value>
+  </data>
+  <data name="StayJourney_identity_photo_requested" xml:space="preserve">
+    <value>New photo requested from the guest</value>
+  </data>
+  <data name="StayJourney_identity_waiting_checkin" xml:space="preserve">
+    <value>Waiting for the online check-in</value>
+  </data>
+  <data name="StayJourney_identity_not_started" xml:space="preserve">
+    <value>The guest has not verified their identity yet</value>
+  </data>
+  <data name="StayJourney_alloggiati_sent" xml:space="preserve">
+    <value>Guest records sent</value>
+  </data>
+  <data name="StayJourney_alloggiati_failed" xml:space="preserve">
+    <value>Sending failed: retry</value>
+  </data>
+  <data name="StayJourney_alloggiati_to_send" xml:space="preserve">
+    <value>Guest records to send within 24 hours of arrival</value>
+  </data>
+  <data name="StayJourney_alloggiati_scheduled" xml:space="preserve">
+    <value>Sent on the arrival day</value>
+  </data>
+  <data name="StayJourney_canton_sent" xml:space="preserve">
+    <value>Cantonal notification declared</value>
+  </data>
+  <data name="StayJourney_canton_failed" xml:space="preserve">
+    <value>Cantonal notification failed</value>
+  </data>
+  <data name="StayJourney_canton_to_send" xml:space="preserve">
+    <value>Cantonal notification to declare</value>
+  </data>
+  <data name="StayJourney_canton_scheduled" xml:space="preserve">
+    <value>Notified on the arrival day</value>
+  </data>
+  <data name="StayJourney_access_code_sent" xml:space="preserve">
+    <value>Code sent to the guest</value>
+  </data>
+  <data name="StayJourney_access_code_waiting_identity" xml:space="preserve">
+    <value>Waiting for the approved identity</value>
+  </data>
+  <data name="StayJourney_access_code_to_send" xml:space="preserve">
+    <value>Code to send</value>
+  </data>
+  <data name="StayJourney_access_code_scheduled" xml:space="preserve">
+    <value>Sent automatically at arrival</value>
+  </data>
+  <data name="StayJourney_arrival_done" xml:space="preserve">
+    <value>Guest arrived</value>
+  </data>
+  <data name="StayJourney_arrival_scheduled" xml:space="preserve">
+    <value>Expected arrival</value>
+  </data>
+  <data name="StayJourney_arrival_expected_at" xml:space="preserve">
+    <value>Expected arrival at {0}</value>
+  </data>
+  <data name="StayJourney_cleaning_done" xml:space="preserve">
+    <value>Cleaning completed</value>
+  </data>
+  <data name="StayJourney_cleaning_assigned" xml:space="preserve">
+    <value>Cleaning assigned</value>
+  </data>
+  <data name="StayJourney_cleaning_unassigned" xml:space="preserve">
+    <value>Cleaning to assign</value>
+  </data>
+  <data name="StayJourney_cleaning_to_schedule" xml:space="preserve">
+    <value>Cleaning to schedule</value>
+  </data>
+  <data name="StayJourney_departure_done" xml:space="preserve">
+    <value>Guest departed</value>
+  </data>
+  <data name="StayJourney_departure_scheduled" xml:space="preserve">
+    <value>Expected departure</value>
+  </data>
+  <data name="StayJourneyBlocked_checkin" xml:space="preserve">
+    <value>Arrival blocked: online check-in not completed</value>
+  </data>
+  <data name="StayJourneyBlocked_identity" xml:space="preserve">
+    <value>Arrival blocked: identity to verify</value>
+  </data>
+  <data name="StayJourneyBlocked_payment" xml:space="preserve">
+    <value>Arrival blocked: payment to collect</value>
+  </data>
+  <data name="StayJourneyStepRequired" xml:space="preserve">
+    <value>The {0} step is required and cannot be turned off.</value>
+  </data>
+  <data name="StayJourneyThresholdInvalid" xml:space="preserve">
+    <value>The threshold must be one of these values: {0} hours.</value>
+  </data>
+  <data name="StayJourneyStepUnknown" xml:space="preserve">
+    <value>The {0} step does not exist.</value>
+  </data>
+  <data name="StayJourney_task_extra_request" xml:space="preserve">
+    <value>Extra request to approve: {0}</value>
+  </data>
+  <data name="StayJourney_task_conflict" xml:space="preserve">
+    <value>Channel conflict to check in the planner</value>
+  </data>
+  <data name="StayTasksPeriodInvalid" xml:space="preserve">
+    <value>The period is not valid: the end date cannot precede the start date and the period cannot exceed {0} days.</value>
+  </data>
+  <data name="StayTasksTypeInvalid" xml:space="preserve">
+    <value>The task type {0} does not exist.</value>
+  </data>
+  <data name="CheckInReminderTooSoon" xml:space="preserve">
+    <value>You already sent a check-in reminder: you can send another after {0} hours.</value>
+  </data>
+  <data name="CheckinCaseReason_face_match_below_threshold" xml:space="preserve">
+    <value>The face does not match the document photo closely enough</value>
+  </data>
+  <data name="CheckinCaseReason_document_unreadable" xml:space="preserve">
+    <value>Document not readable</value>
+  </data>
+  <data name="CheckinCaseReason_document_expired" xml:space="preserve">
+    <value>Document expired</value>
+  </data>
+  <data name="CheckinCaseReason_liveness_failed" xml:space="preserve">
+    <value>Liveness check not passed</value>
+  </data>
+  <data name="CheckinCaseReason_other" xml:space="preserve">
+    <value>An automatic check did not pass</value>
+  </data>
+  <data name="CheckinQueuePeriodInvalid" xml:space="preserve">
+    <value>The period is not valid: at most {0} days, with the end after the start.</value>
+  </data>
+  <data name="CheckinQueuePageInvalid" xml:space="preserve">
+    <value>The page is not valid: page 1 or higher, at most {0} items per page.</value>
+  </data>
+  <data name="AccessFieldInvalid" xml:space="preserve">
+    <value>The access field is not valid: check key, label, type, visibility and value.</value>
+  </data>
+  <data name="AccessFieldKeyTaken" xml:space="preserve">
+    <value>This property already has a field with the same key.</value>
+  </data>
+  <data name="AccessFieldSecretNotPrivate" xml:space="preserve">
+    <value>A secret field cannot be public: choose "Internal only" or "Verified guest".</value>
+  </data>
+  <data name="AccessFieldNotReleased" xml:space="preserve">
+    <value>This information will be available once the identity is approved and the stay has started.</value>
+  </data>
+  <data name="AccessFieldNotFound" xml:space="preserve">
+    <value>The access field does not exist.</value>
+  </data>
+  <data name="AccessFieldLegacyLabel" xml:space="preserve">
+    <value>Access code</value>
+  </data>
+  <data name="OrgNotFound" xml:space="preserve">
+    <value>The organization does not exist.</value>
+  </data>
   <data name="ServiceDisputeRedoNotOffered" xml:space="preserve">
     <value>The supplier did not offer to come back, or you already answered the offer.</value>
   </data>

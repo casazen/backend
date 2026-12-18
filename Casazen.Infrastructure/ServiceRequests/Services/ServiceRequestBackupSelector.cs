@@ -1,4 +1,5 @@
 using Casazen.Core.Entities;
+using Casazen.Core.Features;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Services;
 using Casazen.Core.Suppliers;
@@ -12,7 +13,7 @@ namespace Casazen.Infrastructure.Services;
 /// <summary>
 /// Chooses the backup suppliers of a new request (SP-BKP): the active suppliers of the same category that cover the same comune, best
 /// score first (the ranking of <see cref="ISupplierMatchService"/>), without the primary and the host's own org, without the ones that
-/// cannot take work (a new version of the Terms to accept), without the ones that work in another currency than the property's and without the ones whose time is not free. At most
+/// cannot take work (a new version of the Terms to accept), without the ones that work in another currency than the property's (unless <c>CrossCurrencySuppliers</c> is on) and without the ones whose time is not free. At most
 /// <c>Suppliers:ServiceRequests:MaxBackupSuppliers</c> of them; fewer, or none, when the comune has fewer.
 /// </summary>
 /// <remarks>
@@ -28,7 +29,8 @@ public sealed class ServiceRequestBackupSelector(
     ISupplierAgendaService agenda,
     ILegalDocumentService legalDocuments,
     AppDbContext db,
-    ILogger<ServiceRequestBackupSelector> logger)
+    ILogger<ServiceRequestBackupSelector> logger,
+    IFeatureFlags? featureFlags = null)
 {
     public const int MaxCandidatesExamined = 12;
 
@@ -57,7 +59,7 @@ public sealed class ServiceRequestBackupSelector(
             var profile = candidate.Profile;
             if (profile.OrgId == primarySupplierOrgId
                 || profile.OrgId == hostOrgId
-                || !SupplierCurrency.Serves(profile.Currency, currency)
+                || !SupplierCurrency.Serves(profile.Currency, currency, featureFlags)
                 || SupplierActivationRules.TosState(profile, tosVersion).BlocksActions)
             {
                 continue;

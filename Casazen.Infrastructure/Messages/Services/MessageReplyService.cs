@@ -120,6 +120,21 @@ public sealed class MessageReplyService(
             : await ReplyOtaAsync(scope, key, text, idempotencyKey, userId, origin, ruleCode, ct);
     }
 
+    public async Task<MessageReplyResult> ReplyAsync(
+        HostScope scope,
+        MessageThreadKey key,
+        string? text,
+        string? idempotencyKey,
+        string? userId,
+        MessageOrigin origin,
+        string? ruleCode,
+        Guid? templateId,
+        CancellationToken ct)
+    {
+        var result = await ReplyAsync(scope, key, text, idempotencyKey, userId, origin, ruleCode, ct);
+        return result with { Message = await Casazen.Infrastructure.Messages.Services.MessageTemplateUsage.RecordAsync(db, scope.OrgId, result, templateId, ct) };
+    }
+
     public async Task<MessageContactOptions> ChooseChannelAsync(HostScope scope, Guid bookingId, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(scope);

@@ -1,9 +1,12 @@
 using Casazen.Core.Authorization;
+using Casazen.Core.Features;
+using Casazen.Core.Operations.Contracts;
 using Casazen.Core.Services;
 using Casazen.Core.Utilities;
 using Casazen.Web.Authorization;
 using Casazen.Web.DTOs;
 using Casazen.Web.Infrastructure;
+using Casazen.Web.Operations.Mapping;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -22,7 +25,10 @@ public class CalendarController(
     IHostCalendarService calendarService,
     IOrgContextResolver orgContextResolver,
     IHostScopeResolver hostScopeResolver,
-    TimeProvider timeProvider) : ControllerBase
+    TimeProvider timeProvider,
+    IFeatureFlags? flags = null,
+    IStayJourneyService? journeys = null,
+    StayJourneyTexts? journeyTexts = null) : ControllerBase
 {
     private const int MinYear = 2000;
     private const int MaxYear = 2100;
@@ -72,8 +78,28 @@ public class CalendarController(
             return this.ApiProblem(StatusCodes.Status403Forbidden, ProblemCodes.Forbidden, "Forbidden");
 
         var calendar = await calendarService.GetCalendarAsync(scope, new HostCalendarQuery(from, to, ids), cancellationToken);
+        calendar = await WithArrivalBlocksAsync(orgId.Value, calendar, cancellationToken);
         return Ok(HostCalendarDto.Of(
             calendar, from, to, zone, TimezoneHelper.GetUtcOffsetMinutes(zone, timeProvider.GetUtcNow().UtcDateTime)));
+    }
+
+    private async Task<HostCalendar> WithArrivalBlocksAsync(Guid orgId, HostCalendar calendar, CancellationToken ct)
+    {
+        if (flags?.IsEnabled(FeatureFlags.StayJourney) != true || journeys is null || journeyTexts is null)
+            return calendar;
+        var bookingIds = calendar.Items.OfType<BookingCalendarItem>().Select(b => b.Id).ToList();
+        var found = await journeys.ForBookingsAsync(orgId, bookingIds, ct);
+        return calendar with
+        {
+            Items = calendar.Items.Select(item => item is BookingCalendarItem booking && found.TryGetValue(booking.Id, out var journey) && journey.ArrivalBlocked
+                ? booking with
+                {
+                    ArrivalBlocked = true,
+                    ArrivalBlockedReason = journey.BlockedReason,
+                    ArrivalBlockedText = journeyTexts.Blocked(journey.BlockedReason),
+                }
+                : item).ToList(),
+        };
     }
 
     internal static bool InBounds(DateOnly? day) => day is null || day.Value.Year is >= MinYear and <= MaxYear;

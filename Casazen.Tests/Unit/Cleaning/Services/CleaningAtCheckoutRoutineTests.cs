@@ -30,6 +30,9 @@ public class CleaningAtCheckoutRoutineTests
 
     [Theory]
     [InlineData("YES", true, RoutineActionOutcomes.Done, null)]
+    [InlineData("Yes.", true, RoutineActionOutcomes.Done, null)]
+    [InlineData("Sì", true, RoutineActionOutcomes.Done, null)]
+    [InlineData("no", true, RoutineActionOutcomes.Skipped, RoutineCodes.AiConditionFalse)]
     [InlineData("<think>YES was considered</think>\nNO", true, RoutineActionOutcomes.Skipped, RoutineCodes.AiConditionFalse)]
     [InlineData("NO", true, RoutineActionOutcomes.Skipped, RoutineCodes.AiConditionFalse)]
     [InlineData("UNKNOWN", true, RoutineActionOutcomes.Blocked, RoutineCodes.AiFactsMissing)]

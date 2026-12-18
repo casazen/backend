@@ -42,6 +42,9 @@ public class Org
 
     public bool IsAgency { get; set; }
 
+    // Set by the staff only: with the LongRentInternal flag on, only these orgs keep the long-term rentals context.
+    public bool LongRentInternal { get; set; }
+
     [ConcurrencyCheck]
     public ComplianceSenderType? DefaultComplianceSender { get; set; }
     [ConcurrencyCheck]

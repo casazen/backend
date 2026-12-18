@@ -74,6 +74,8 @@ public class OtaMessage : ITenantOwned
 
     public MessageOrigin Origin { get; set; }
 
+    public Guid? TemplateId { get; set; }
+
     [MaxLength(RuleCodeMaxLength)]
     public string? RuleCode { get; set; }
 

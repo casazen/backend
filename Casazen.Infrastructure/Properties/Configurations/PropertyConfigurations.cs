@@ -138,6 +138,13 @@ internal sealed class PropertyConfiguration : IEntityTypeConfiguration<Property>
             .IsUnique()
             .HasFilter("\"DoorToken\" IS NOT NULL")
             .HasDatabaseName("UIX_Properties_DoorToken");
+        entity.HasIndex(p => new { p.OrgId, p.ShortCode })
+            .IsUnique()
+            .HasFilter("\"ShortCode\" IS NOT NULL AND \"IsDeleted\" = false")
+            .HasDatabaseName(Casazen.Core.Properties.Services.PropertyPlannerIdentity.ShortCodeIndexName);
+
+        entity.HasOne(p => p.PropertyGroup).WithMany().HasForeignKey(p => p.PropertyGroupId)
+            .OnDelete(DeleteBehavior.SetNull);
     }
 
     internal static void ConfigureOrgIdIndex(EntityTypeBuilder<Property> entity)

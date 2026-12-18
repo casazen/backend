@@ -1,5 +1,6 @@
 using Casazen.Core.Authorization;
 using Casazen.Core.Entities;
+using Casazen.Core.Features;
 using Casazen.Core.Services;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging;
@@ -23,7 +24,8 @@ public class ContextAuthorizationService(
     IUserAuthorizationSnapshotStore snapshotStore,
     ILegalDocumentService legalDocuments,
     IHttpContextAccessor httpContextAccessor,
-    ILogger<ContextAuthorizationService> logger) : IContextAuthorizationService
+    ILogger<ContextAuthorizationService> logger,
+    IFeatureFlags? flags = null) : IContextAuthorizationService
 {
     public async Task<IReadOnlyList<ContextAccess>> GetUserContextsAsync(string userId, CancellationToken cancellationToken = default)
     {
@@ -35,7 +37,7 @@ public class ContextAuthorizationService(
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             logger.LogError(ex, "Unexpected error in GetUserContextsAsync for user {UserId}", userId);
-            return RequirePlatformRole(ContextAccessBootstrap.BuildFallbackAccess(ResolveJwtRoles()));
+            return WithoutLongRent(RequirePlatformRole(ContextAccessBootstrap.BuildFallbackAccess(ResolveJwtRoles())), false);
         }
     }
 
@@ -56,11 +58,19 @@ public class ContextAuthorizationService(
                     : c.Permissions.Where(p => p != HostPermissions.Marketing).ToArray(),
             }).ToList();
         }
+        contexts = WithoutLongRent(contexts, snapshot.LongRentInternal);
         if (HostOnboardingGate.Evaluate(snapshot, legalDocuments).IsComplete)
             return contexts;
 
         return contexts.Where(c => !HostOnboarding.IsHostContext(c.ContextKey)).ToList();
     }
+
+    // The price list still sells long-term rentals while the product is not ready for customers: the context, and so every
+    // long-rent policy, stays only for the orgs the staff marked as internal.
+    private IReadOnlyList<ContextAccess> WithoutLongRent(IReadOnlyList<ContextAccess> contexts, bool internalOrg) =>
+        flags?.IsEnabled(FeatureFlags.LongRentInternal) == true && !internalOrg
+            ? contexts.Where(c => c.ContextKey != OrgRoleCatalog.LongRent).ToList()
+            : contexts;
 
     // Staff endpoints use AdminOnly (RequireRole("Admin")). Apply the same test to both the regular
     // bootstrap and the JWT fallback. An old membership can outlive a role change in Auth0.

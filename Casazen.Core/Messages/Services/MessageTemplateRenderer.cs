@@ -17,7 +17,8 @@ public sealed record MessageTemplateValues(
     string? CheckInMethod = null,
     string? AccessCode = null,
     string? PropertyAddress = null,
-    string? ReviewLink = null);
+    string? ReviewLink = null,
+    IReadOnlyDictionary<string, string?>? Fields = null);
 
 /// <summary>
 /// Replaces the variables of a template of the host with the values of a conversation (E05/F02/US02/T02, NF-63), pure: no database, no clock. A
@@ -77,7 +78,10 @@ public static partial class MessageTemplateRenderer
         ReviewLinkVariable,
     ];
 
-    public static IReadOnlyList<string> VariablesOf(string body)
+    public static IReadOnlyList<string> VariablesOf(string body) => VariablesOf(body, null);
+
+    // The keys of the access fields of the org are variables too ({{codice_portone}}): known to the org, filled per property.
+    public static IReadOnlyList<string> VariablesOf(string body, IReadOnlySet<string>? fieldKeys)
     {
         ArgumentNullException.ThrowIfNull(body);
         CheckBraces(body);
@@ -86,7 +90,7 @@ public static partial class MessageTemplateRenderer
         foreach (Match match in Variable().Matches(body))
         {
             var name = NameOf(match);
-            if (!Variables.Contains(name, StringComparer.Ordinal))
+            if (!Variables.Contains(name, StringComparer.Ordinal) && fieldKeys?.Contains(name) != true)
                 throw Unknown(match.Groups["name"].Value);
 
             if (!used.Contains(name, StringComparer.Ordinal))
@@ -102,7 +106,7 @@ public static partial class MessageTemplateRenderer
         ArgumentNullException.ThrowIfNull(values);
         ArgumentNullException.ThrowIfNull(culture);
 
-        return [.. VariablesOf(body).Where(name => string.IsNullOrWhiteSpace(ValueOf(name, values, culture)))];
+        return [.. VariablesOf(body, FieldKeysOf(values)).Where(name => string.IsNullOrWhiteSpace(ValueOf(name, values, culture)))];
     }
 
     public static string Render(string body, MessageTemplateValues values, CultureInfo culture)
@@ -115,7 +119,7 @@ public static partial class MessageTemplateRenderer
         var text = Variable().Replace(body, match =>
         {
             var name = NameOf(match);
-            if (!Variables.Contains(name, StringComparer.Ordinal))
+            if (!IsKnown(name, values))
                 throw Unknown(match.Groups["name"].Value);
 
             var value = ValueOf(name, values, culture);
@@ -145,7 +149,7 @@ public static partial class MessageTemplateRenderer
         var text = Variable().Replace(body, match =>
         {
             var name = NameOf(match);
-            var value = Variables.Contains(name, StringComparer.Ordinal) ? ValueOf(name, values, culture) : null;
+            var value = IsKnown(name, values) ? ValueOf(name, values, culture) : null;
             if (!string.IsNullOrWhiteSpace(value))
                 return value.Trim();
 
@@ -179,8 +183,14 @@ public static partial class MessageTemplateRenderer
         AccessCodeVariable => values.AccessCode,
         PropertyAddressVariable => values.PropertyAddress,
         ReviewLinkVariable => values.ReviewLink,
-        _ => null,
+        _ => values.Fields?.GetValueOrDefault(name),
     };
+
+    private static bool IsKnown(string name, MessageTemplateValues values) =>
+        Variables.Contains(name, StringComparer.Ordinal) || values.Fields?.ContainsKey(name) == true;
+
+    private static HashSet<string>? FieldKeysOf(MessageTemplateValues values) =>
+        values.Fields is { } fields ? fields.Keys.ToHashSet(StringComparer.Ordinal) : null;
 
     private static string? Date(DateOnly? date, CultureInfo culture) => date?.ToString("d MMMM yyyy", culture);
 

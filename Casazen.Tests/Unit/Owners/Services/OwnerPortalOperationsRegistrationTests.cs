@@ -1,5 +1,7 @@
+using Casazen.Core.Owners.Contracts;
 using Casazen.Core.Services;
 using Casazen.Infrastructure.Jobs;
+using Casazen.Infrastructure.Owners.Services;
 using Casazen.Infrastructure.Services;
 using Casazen.Web.Extensions;
 using Microsoft.Extensions.DependencyInjection;
@@ -25,6 +27,8 @@ public class OwnerPortalOperationsRegistrationTests
             (typeof(IOwnerPortalAccessResolver), typeof(OwnerPortalAccessResolver), ServiceLifetime.Scoped),
 
             (typeof(IOwnerStayService), typeof(OwnerStayService), ServiceLifetime.Scoped),
+            (typeof(IOwnerBookingNetService), null, ServiceLifetime.Scoped),
+            (typeof(IOwnerPortalBookingService), typeof(OwnerPortalBookingService), ServiceLifetime.Scoped),
             (typeof(OwnerPortalOperationsJob), typeof(OwnerPortalOperationsJob), ServiceLifetime.Scoped),
 
             (typeof(IOwnerFileScanner), typeof(OwnerFileContentScanner), ServiceLifetime.Singleton),

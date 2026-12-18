@@ -1,6 +1,8 @@
 using Casazen.Core.Options;
+using Casazen.Core.Owners.Contracts;
 using Casazen.Core.Services;
 using Casazen.Infrastructure.Jobs;
+using Casazen.Infrastructure.Owners.Services;
 using Casazen.Infrastructure.Services;
 using Microsoft.Extensions.Options;
 
@@ -13,6 +15,8 @@ public static class OwnerPortalOperationsServiceCollectionExtensions
         services.AddScoped<IOwnerPortalAccessResolver, OwnerPortalAccessResolver>();
 
         services.AddScoped<IOwnerStayService, OwnerStayService>();
+        services.AddScoped<IOwnerBookingNetService>(sp => (OwnerAccountingService)sp.GetRequiredService<IOwnerAccountingService>());
+        services.AddScoped<IOwnerPortalBookingService, OwnerPortalBookingService>();
         services.AddScoped<OwnerPortalOperationsJob>();
 
         services.AddSingleton<IOwnerFileScanner, OwnerFileContentScanner>();

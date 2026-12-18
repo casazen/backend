@@ -84,6 +84,8 @@ public class GuestMessage : ITenantOwned
     [MaxLength(64)]
     public string? IdempotencyKey { get; set; }
 
+    public Guid? TemplateId { get; set; }
+
     [MaxLength(255)]
     public string? AuthorUserId { get; set; }
 

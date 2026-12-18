@@ -50,6 +50,7 @@ HTTPS is NOT used inside the container — Railway handles it externally.
 - **PR backend**: Railway PR deploys (if enabled) OR validate on shared test after merge to `develop`
 - **Version tags** (`v*`): GitHub Release / changelog only — **do not** trigger Railway or Vercel deploys
 - **Never deploy to production** without verifying all features in the epic on the test environment
+- **Feature flags on test**: every release to the test environment (merge into `develop`) turns on, on the Railway test backend, the `Features__<Name>` flags of the released features, because they must be tested. Only flags declared without a complete flow stay off. In production flags stay off until the user approves turning them on.
 
 ## Secrets management
 

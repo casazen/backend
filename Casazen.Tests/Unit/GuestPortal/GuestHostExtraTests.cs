@@ -129,8 +129,11 @@ public sealed class GuestHostExtraTests
         intent.AmountCapturable = 4500;
         await service.ObserveAsync(intent, "acct_other", default);
         Assert.Equal(GuestHostExtraStatus.AwaitingAuthorization, Assert.Single((await service.ListAsync(portal, default)).Orders).Status);
+        Assert.False(Assert.Single((await service.ListAsync(portal, default)).Orders).CardHeld);
         await service.ObserveAsync(intent, "acct_extra", default);
-        Assert.Equal(GuestHostExtraStatus.Requested, Assert.Single((await service.ListAsync(portal, default)).Orders).Status);
+        var held = Assert.Single((await service.ListAsync(portal, default)).Orders);
+        Assert.Equal(GuestHostExtraStatus.Requested, held.Status);
+        Assert.True(held.CardHeld);
 
         stripe.Setup(x => x.GetPaymentIntentAsync(intent.Id, "acct_extra", default)).ReturnsAsync(intent);
         stripe.Setup(x => x.CaptureConnectedAuthorizationAsync("acct_extra", intent.Id,

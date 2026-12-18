@@ -700,6 +700,38 @@ public static class FeatureFlags
     /// </summary>
     public const string ServiceRequestWithoutProperty = nameof(ServiceRequestWithoutProperty);
 
+    // Mockup of 2026-12-18: every flag below starts off and gates only what it names in docs/documentazione-tecnica.md.
+    public const string UnifiedNavigation = nameof(UnifiedNavigation);
+
+    public const string PlannerCompact = nameof(PlannerCompact);
+
+    public const string BookingWorkspace = nameof(BookingWorkspace);
+
+    public const string StayJourney = nameof(StayJourney);
+
+    public const string CheckinQueue = nameof(CheckinQueue);
+
+    public const string OwnerBookingNet = nameof(OwnerBookingNet);
+
+    public const string PropertyAccessFields = nameof(PropertyAccessFields);
+
+    // Long-term rentals stay for internal organizations only while the price list still sells them: the server hides the context from the others.
+    public const string LongRentInternal = nameof(LongRentInternal);
+
+    // Declared so the client can show the closed sections; no collection flow exists behind them yet.
+    public const string BookingDeposits = nameof(BookingDeposits);
+
+    public const string BookingDueDates = nameof(BookingDueDates);
+
+    public const string PlannerDragMove = nameof(PlannerDragMove);
+
+    /// <summary>
+    /// A host's work (a cleaning, a service request, its backups) may go to a supplier that works in another currency than the property's. The request, its
+    /// agreed price and its payment stay in the property's currency; the catalog estimate of the supplier, in its own currency, is not copied. Off: a supplier
+    /// serves only the properties in its currency (<c>*_supplier_currency_mismatch</c>). The public showcase of a supplier is not behind it.
+    /// </summary>
+    public const string CrossCurrencySuppliers = nameof(CrossCurrencySuppliers);
+
     public static IReadOnlyList<string> All { get; } =
     [
         OtaPartnerApi,
@@ -793,6 +825,18 @@ public static class FeatureFlags
         GuestPortalRedesign,
         GuestExtrasPayAfterApproval,
         GuestExtraRequestInbox,
+        UnifiedNavigation,
+        PlannerCompact,
+        BookingWorkspace,
+        StayJourney,
+        CheckinQueue,
+        OwnerBookingNet,
+        PropertyAccessFields,
+        LongRentInternal,
+        BookingDeposits,
+        BookingDueDates,
+        PlannerDragMove,
         GuestExtrasCart,
+        CrossCurrencySuppliers,
     ];
 }

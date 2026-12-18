@@ -14,6 +14,7 @@ using Casazen.Core.Utilities;
 using Casazen.Infrastructure.Data;
 using Casazen.Infrastructure.Email;
 using Casazen.Infrastructure.Octorate;
+using Casazen.Infrastructure.Properties.Services;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
@@ -60,7 +61,8 @@ public sealed class ScheduledMessageDispatcher(
     AgencyDomainLinks? agencyLinks = null,
     ICrmContactIndex? contactIndex = null,
     IOptions<CrmOptions>? crmOptions = null,
-    IConfiguration? configuration = null) : IScheduledMessageDispatcher
+    IConfiguration? configuration = null,
+    AccessFieldTemplateFields? accessFields = null) : IScheduledMessageDispatcher
 {
     internal const string UnexpectedErrorCode = "scheduled_message_error";
 
@@ -201,6 +203,7 @@ public sealed class ScheduledMessageDispatcher(
             CheckInLink = "[" + MessageTemplateRenderer.CheckInLinkVariable + "]",
             AccessCode = "[" + MessageTemplateRenderer.AccessCodeVariable + "]",
             ReviewLink = CanMakeReviewLink(facts) ? "[" + MessageTemplateRenderer.ReviewLinkVariable + "]" : null,
+            Fields = await FieldsOfAsync(row, language, body.Text, preview: true, ct),
         };
         try
         {
@@ -245,12 +248,12 @@ public sealed class ScheduledMessageDispatcher(
             return await BlockAsync(row, TemplateMissingCode, wasBlocked, previousReason, now, ct);
 
         var conversation = await MessageConversationLookup.FindAsync(db, scope, MessageThreadKey.ForDirect(row.BookingId), ct);
-        var values = ValuesOf(conversation, facts, language);
+        var values = ValuesOf(conversation, facts, language) with { Fields = await FieldsOfAsync(row, language, body.Text, preview: true, ct) };
 
         IReadOnlyList<string> used;
         try
         {
-            used = MessageTemplateRenderer.VariablesOf(body.Text);
+            used = MessageTemplateRenderer.VariablesOf(body.Text, values.Fields?.Keys.ToHashSet(StringComparer.Ordinal));
         }
         catch (DomainRuleException)
         {
@@ -336,6 +339,8 @@ public sealed class ScheduledMessageDispatcher(
         }
 
         var reviewLink = used.Contains(MessageTemplateRenderer.ReviewLinkVariable) ? ReviewLinkOf(facts, conversation) : null;
+        if (values.Fields is not null)
+            values = values with { Fields = await FieldsOfAsync(row, language, body.Text, preview: false, ct) };
         var standIn = checkInLinks?.GuestCheckIn(new string('0', CheckInTokenLength));
         var trial = RenderOrReason(body, values with { CheckInLink = standIn, AccessCode = accessCode, ReviewLink = reviewLink }, out var trialReason);
         if (trial is null)
@@ -453,6 +458,9 @@ public sealed class ScheduledMessageDispatcher(
 
         if (result.State == OtaMessageDeliveryState.Error)
             return await FailAsync(row, result.ErrorCode ?? "message_not_sent", now, userId, ct);
+
+        if (string.IsNullOrWhiteSpace(row.TextOverride) && Guid.TryParse(row.TemplateRef, out var templateId))
+            await Casazen.Infrastructure.Messages.Services.MessageTemplateUsage.RecordAsync(db, row.OrgId, result, templateId, ct);
 
         if (codeChannel is not null && !result.Replayed)
             await accessCodes.RecordReleaseAsync(row.BookingId, codeChannel, ct);
@@ -875,8 +883,12 @@ public sealed class ScheduledMessageDispatcher(
         MessageTemplateRenderer.HostNameVariable => values.HostName,
         MessageTemplateRenderer.CheckInMethodVariable => values.CheckInMethod,
         MessageTemplateRenderer.PropertyAddressVariable => values.PropertyAddress,
-        _ => null,
+        _ => values.Fields?.GetValueOrDefault(name),
     };
+
+    // A secret of an access field goes out as the link to the guest area, issued only for a message that is about to be sent (preview: a stand-in).
+    private async Task<IReadOnlyDictionary<string, string?>?> FieldsOfAsync(ScheduledMessage row, string language, string body, bool preview, CancellationToken ct) =>
+        accessFields is null ? null : await accessFields.FieldsAsync(row.OrgId, row.PropertyId, row.BookingId, language, body, preview, ct);
 
     private static string? CheckInMethodOf(string? siteProfileJson, string language)
     {

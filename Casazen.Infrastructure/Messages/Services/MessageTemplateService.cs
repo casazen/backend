@@ -8,6 +8,7 @@ using Casazen.Core.SiteProfile;
 using Casazen.Core.Utilities;
 using Casazen.Infrastructure.Data;
 using Casazen.Infrastructure.Octorate;
+using Casazen.Infrastructure.Properties.Services;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Npgsql;
@@ -30,7 +31,8 @@ public sealed class MessageTemplateService(
     IOctorateOrgScope orgScope,
     IFeatureFlags featureFlags,
     ILogger<MessageTemplateService> logger,
-    TimeProvider? timeProvider = null) : IMessageTemplateService
+    TimeProvider? timeProvider = null,
+    AccessFieldTemplateFields? accessFields = null) : IMessageTemplateService
 {
     public const string NotFoundCode = "message_template_not_found";
 
@@ -48,7 +50,8 @@ public sealed class MessageTemplateService(
             templates = templates.Where(t => t.IsActive);
 
         var rows = await templates.OrderBy(t => t.Name).ThenBy(t => t.Language).ToListAsync(ct);
-        return rows.Select(ItemOf).ToList();
+        var keys = await FieldKeysAsync(scope.OrgId, ct);
+        return rows.Select(t => ItemOf(t, keys)).ToList();
     }
 
     public async Task<MessageTemplateItem> CreateAsync(
@@ -60,7 +63,8 @@ public sealed class MessageTemplateService(
         CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(scope);
-        var (cleanName, cleanLanguage, cleanBody) = Validate(name, language, body);
+        var keys = await FieldKeysAsync(scope.OrgId, ct);
+        var (cleanName, cleanLanguage, cleanBody) = Validate(name, language, body, keys);
         if (await ExistsAsync(scope.OrgId, cleanName, cleanLanguage, null, ct))
             throw Exists();
 
@@ -79,7 +83,7 @@ public sealed class MessageTemplateService(
         await SaveAsync(ct);
 
         logger.LogInformation("Message template {TemplateId} of org {OrgId} created", template.Id, scope.OrgId);
-        return ItemOf(template);
+        return ItemOf(template, keys);
     }
 
     public async Task<MessageTemplateItem> UpdateAsync(
@@ -95,7 +99,8 @@ public sealed class MessageTemplateService(
         var template = await db.MessageTemplates.FirstOrDefaultAsync(t => t.OrgId == scope.OrgId && t.Id == id, ct)
             ?? throw NotFound();
 
-        var (cleanName, cleanLanguage, cleanBody) = Validate(name, language, body);
+        var keys = await FieldKeysAsync(scope.OrgId, ct);
+        var (cleanName, cleanLanguage, cleanBody) = Validate(name, language, body, keys);
         if (await ExistsAsync(scope.OrgId, cleanName, cleanLanguage, id, ct))
             throw Exists();
 
@@ -107,7 +112,7 @@ public sealed class MessageTemplateService(
         await SaveAsync(ct);
 
         logger.LogInformation("Message template {TemplateId} of org {OrgId} changed", template.Id, scope.OrgId);
-        return ItemOf(template);
+        return ItemOf(template, keys);
     }
 
     public async Task DeleteAsync(HostScope scope, Guid id, CancellationToken ct = default)
@@ -139,7 +144,10 @@ public sealed class MessageTemplateService(
             conversation.CheckOutDate is { } checkOut ? RomeCalendar.DateInRome(checkOut) : null,
             conversation.CheckInFrom,
             conversation.CheckOutBy,
-            conversation.HostNameForTemplates);
+            conversation.HostNameForTemplates,
+            Fields: accessFields is null
+                ? null
+                : await accessFields.FieldsAsync(scope.OrgId, conversation.PropertyId, conversation.BookingId, template.Language, template.Body, preview: false, ct));
         return MessageTemplateRenderer.Render(template.Body, values, CultureOf(template.Language));
     }
 
@@ -174,7 +182,7 @@ public sealed class MessageTemplateService(
         }
     }
 
-    private static (string Name, string Language, string Body) Validate(string? name, string? language, string? body)
+    private static (string Name, string Language, string Body) Validate(string? name, string? language, string? body, IReadOnlySet<string> fieldKeys)
     {
         var cleanName = name?.Trim();
         var cleanLanguage = ListingLanguages.Normalize(language);
@@ -189,7 +197,7 @@ public sealed class MessageTemplateService(
             throw new DomainRuleException(InvalidCode, "MessageTemplateInvalid");
         }
 
-        MessageTemplateRenderer.VariablesOf(cleanBody);
+        MessageTemplateRenderer.VariablesOf(cleanBody, fieldKeys);
         return (cleanName, cleanLanguage, cleanBody);
     }
 
@@ -211,20 +219,23 @@ public sealed class MessageTemplateService(
         }
     }
 
-    private static MessageTemplateItem ItemOf(MessageTemplate template) => new(
+    private async Task<IReadOnlySet<string>> FieldKeysAsync(Guid orgId, CancellationToken ct) =>
+        accessFields is null ? new HashSet<string>() : await accessFields.KnownKeysAsync(orgId, ct);
+
+    private static MessageTemplateItem ItemOf(MessageTemplate template, IReadOnlySet<string> fieldKeys) => new(
         template.Id,
         template.Name,
         template.Language,
         template.Body,
         template.IsActive,
-        VariablesOf(template.Body),
+        VariablesOf(template.Body, fieldKeys),
         template.UpdatedAt);
 
-    private static IReadOnlyList<string> VariablesOf(string body)
+    private static IReadOnlyList<string> VariablesOf(string body, IReadOnlySet<string> fieldKeys)
     {
         try
         {
-            return MessageTemplateRenderer.VariablesOf(body);
+            return MessageTemplateRenderer.VariablesOf(body, fieldKeys);
         }
         catch (DomainRuleException)
         {

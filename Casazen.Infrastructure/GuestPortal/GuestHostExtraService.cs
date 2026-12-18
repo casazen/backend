@@ -19,7 +19,7 @@ namespace Casazen.Infrastructure.GuestPortal;
 public sealed record GuestHostExtraPayment(string ClientSecret, string PublishableKey, string StripeAccountId);
 public sealed record GuestHostExtraOrderView(Guid Id, string Name, int Quantity, decimal Amount, string Currency,
     GuestHostExtraStatus Status, GuestHostExtraCalendar? AgreedCalendar, string? AgreedTime, DateTime? PaymentDueAt = null,
-    Guid? ExtraId = null, bool InCart = false);
+    Guid? ExtraId = null, bool InCart = false, bool CardHeld = false);
 
 public sealed partial class GuestHostExtraService(AppDbContext db, IStripeService stripe, IConfiguration configuration,
     IEnumerable<IGuestPortalPolicy> policies, TimeProvider clock, ILogger<GuestHostExtraService> logger,
@@ -40,7 +40,9 @@ public sealed partial class GuestHostExtraService(AppDbContext db, IStripeServic
             AgreedTimesEnabled || confirmed ? order.AgreedCalendar : null,
             AgreedTimesEnabled || confirmed ? order.AgreedTime?.ToString("HH:mm", CultureInfo.InvariantCulture) : null,
             order.Status is GuestHostExtraStatus.ReadyToPay or GuestHostExtraStatus.Paid or GuestHostExtraStatus.Fulfilled ? order.PaymentDueAt : null,
-            order.ExtraId, CartEnabled && IsInCart(order));
+            order.ExtraId, CartEnabled && IsInCart(order),
+            // A request authorized on the card is charged when the host approves: the guest has nothing more to pay.
+            order.Status == GuestHostExtraStatus.Requested && order.StripeIntentId is not null);
     }
 
     public async Task<(Guid? Id, bool Forbidden)> SaveAsync(Guid orgId, Guid propertyId, Guid id,
@@ -202,7 +204,8 @@ public sealed partial class GuestHostExtraService(AppDbContext db, IStripeServic
                 NeedsApproval = extra.RequiresApproval,
                 ServiceStartsAt = ServiceStartsAt(null, extra, stay),
                 Status = bundled ? GuestHostExtraStatus.PendingBookingPayment :
-                    extra.RequiresApproval ? GuestHostExtraStatus.AwaitingAuthorization : GuestHostExtraStatus.ReadyToPay
+                    !extra.RequiresApproval ? GuestHostExtraStatus.ReadyToPay :
+                    PayAfterApproval ? GuestHostExtraStatus.Requested : GuestHostExtraStatus.AwaitingAuthorization
             });
         }
         db.GuestHostExtraOrders.AddRange(orders);
@@ -573,9 +576,13 @@ public sealed partial class GuestHostExtraService(AppDbContext db, IStripeServic
         if (!InboxEnabled) return [];
         var now = clock.GetUtcNow().UtcDateTime;
         var remindBefore = now - HostReminderAfter;
+        // A request chosen at checkout is reminded once its booking is confirmed: the host cannot see it before.
+        var pendingBookings = db.Bookings.IgnoreQueryFilters([AppDbContext.TenantQueryFilter])
+            .Where(b => b.Status == BookingStatus.Pending).Select(b => b.Id);
         var rows = await db.GuestHostExtraOrders.IgnoreQueryFilters([AppDbContext.TenantQueryFilter])
             .Where(x => x.Status == GuestHostExtraStatus.Requested && x.NeedsApproval &&
-                (x.ServiceStartsAt == null || x.ServiceStartsAt <= now || (x.HostRemindedAt == null && x.CreatedAt <= remindBefore)))
+                (x.ServiceStartsAt == null || x.ServiceStartsAt <= now || (x.HostRemindedAt == null && x.CreatedAt <= remindBefore &&
+                    !pendingBookings.Contains(x.BookingId))))
             .OrderBy(x => x.ServiceStartsAt).Take(take)
             .Select(x => new { x.OrgId, x.Id }).ToListAsync(ct);
         return rows.Select(x => (x.OrgId, x.Id)).ToList();

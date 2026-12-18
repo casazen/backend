@@ -125,8 +125,9 @@ public class MessageThreadsController(
         if (scope is null)
             return Forbidden();
 
-        var result = await Replies().ReplyAsync(
-            scope, key, request.Text, idempotencyKey, User.GetUserId(), MessageOrigin.Person, null, cancellationToken);
+        var result = request.TemplateId is { } templateId
+            ? await Replies().ReplyAsync(scope, key, request.Text, idempotencyKey, User.GetUserId(), MessageOrigin.Person, null, templateId, cancellationToken)
+            : await Replies().ReplyAsync(scope, key, request.Text, idempotencyKey, User.GetUserId(), MessageOrigin.Person, null, cancellationToken);
         var answer = MessageReplyDto.From(result);
         return result.State == OtaMessageDeliveryState.ManualVerify ? StatusCode(StatusCodes.Status202Accepted, answer) : Ok(answer);
     }
