@@ -23,6 +23,7 @@ public class WorkspaceFeaturesFactory : CasazenWebApplicationFactory
             ["Features:CheckInIdentityVerification"] = "true",
             ["Features:DashboardQueues"] = "true",
             ["Features:InboxTwoColumns"] = "true",
+            ["Features:BookingGuestSlots"] = "true",
         }));
     }
 }

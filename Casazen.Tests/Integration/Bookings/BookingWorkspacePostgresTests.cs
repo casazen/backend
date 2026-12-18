@@ -114,6 +114,48 @@ public class BookingWorkspacePostgresTests(WorkspaceFeaturesFactory factory) : I
     }
 
     [PostgresFact]
+    public async Task GuestSlots_OneRowPerExpectedGuest_AndTheDocumentNumberOnlyMasked()
+    {
+        var hostId = $"auth0|ws-slots-{Guid.NewGuid():N}";
+        var otherId = $"auth0|ws-slots-other-{Guid.NewGuid():N}";
+        var property = await factory.SeedPropertyAsync(hostId);
+        await factory.SeedPropertyAsync(otherId);
+        var booking = await factory.SeedBookingAsync(property, DateTime.UtcNow.AddDays(8), b => b.NumberOfGuests = 3);
+        const string documentNumber = "TESTAB1234";
+        await factory.WithDbAsync(async db =>
+        {
+            db.StayGuests.Add(new StayGuest
+            {
+                OrgId = booking.OrgId,
+                BookingId = booking.Id,
+                Position = 1,
+                Type = StayGuestType.HeadOfFamily,
+                FirstName = "Anna",
+                LastName = "Verdi",
+                DocumentNumber = documentNumber,
+            });
+            await db.SaveChangesAsync();
+        });
+        using var host = factory.CreateAuthenticatedClient(hostId, Manager);
+        using var other = factory.CreateAuthenticatedClient(otherId, Manager);
+
+        var response = await host.GetAsync($"/api/bookings/{booking.Id}/guest-slots");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var raw = await response.Content.ReadAsStringAsync();
+        Assert.DoesNotContain(documentNumber, raw, StringComparison.Ordinal);
+        var slots = JsonDocument.Parse(raw).RootElement;
+        Assert.Equal(3, slots.GetProperty("expected").GetInt32());
+        Assert.Equal(1, slots.GetProperty("saved").GetInt32());
+        var rows = slots.GetProperty("slots").EnumerateArray().ToList();
+        Assert.Equal(3, rows.Count);
+        Assert.Equal("ToComplete", rows[0].GetProperty("status").GetString());
+        Assert.EndsWith("234", rows[0].GetProperty("documentNumberMasked").GetString());
+        Assert.Equal("Empty", rows[2].GetProperty("status").GetString());
+        Assert.Equal(HttpStatusCode.NotFound, (await other.GetAsync($"/api/bookings/{booking.Id}/guest-slots")).StatusCode);
+    }
+
+    [PostgresFact]
     public async Task PaymentReminder_SoonAfterTheLastLink_IsTooSoon()
     {
         var hostId = $"auth0|ws-remind-{Guid.NewGuid():N}";
