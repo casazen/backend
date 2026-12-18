@@ -9945,4 +9945,22 @@ Una volta attiva, la funzione lavora sui dati che il channel manager ha già.</v
   <data name="CheckinQueuePageInvalid" xml:space="preserve">
     <value>La pagina non è valida: pagina da 1 in su, al massimo {0} elementi per pagina.</value>
   </data>
+  <data name="AccessFieldInvalid" xml:space="preserve">
+    <value>Il campo di accesso non è valido: controlla chiave, etichetta, tipo, visibilità e valore.</value>
+  </data>
+  <data name="AccessFieldKeyTaken" xml:space="preserve">
+    <value>Questo immobile ha già un campo con la stessa chiave.</value>
+  </data>
+  <data name="AccessFieldSecretNotPrivate" xml:space="preserve">
+    <value>Un campo segreto non può essere pubblico: scegli «Solo interno» o «Ospite verificato».</value>
+  </data>
+  <data name="AccessFieldNotReleased" xml:space="preserve">
+    <value>Questa informazione sarà disponibile quando l'identità sarà approvata e il soggiorno sarà iniziato.</value>
+  </data>
+  <data name="AccessFieldNotFound" xml:space="preserve">
+    <value>Il campo di accesso non esiste.</value>
+  </data>
+  <data name="AccessFieldLegacyLabel" xml:space="preserve">
+    <value>Codice d'accesso</value>
+  </data>
 </root>

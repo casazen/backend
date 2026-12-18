@@ -1,5 +1,6 @@
 using Casazen.Core.Bookings.Enums;
 using Casazen.Core.CheckIn.Services;
+using Casazen.Core.Properties.Enums;
 
 namespace Casazen.Core.Demo;
 
@@ -51,11 +52,26 @@ public static partial class DemoShowcaseCatalog
             CheckinQueueEvents.IdentityToVerify, Scenario.CheckinQueueCases),
     ];
 
+    public static IReadOnlyList<DemoAccessFieldTemplate> AccessFieldExamples { get; } =
+    [
+        new("villa-lago", "codice_portone", "Codice del portone (TEST)", AccessFieldType.Secret, AccessFieldVisibility.VerifiedGuest, "TEST4821",
+            Scenario.PropertyAccessFields),
+        new("villa-lago", "rete_wifi", "Rete Wi-Fi (TEST)", AccessFieldType.Text, AccessFieldVisibility.Public, "CasaZen TEST Villa Lago",
+            Scenario.PropertyAccessFields),
+        new("villa-lago", "istruzioni_parcheggio", "Istruzioni per il parcheggio (TEST)", AccessFieldType.Link, AccessFieldVisibility.Public,
+            "https://example.com/parcheggio-test", Scenario.PropertyAccessFields),
+        new("villa-lago", "contatore_luce", "Numero del contatore (TEST)", AccessFieldType.Number, AccessFieldVisibility.Internal, "123456",
+            Scenario.PropertyAccessFields),
+    ];
+
     public static IReadOnlyList<DemoOwnerBookingNetTemplate> OwnerBookingNetExamples { get; } =
     [
         new("villa-lago", "arrivo", "TEST Proprietario Lago", 100m, 1050m, -186m, -172.80m, -60m, Scenario.OwnerBookingNet),
     ];
 }
+
+public sealed record DemoAccessFieldTemplate(
+    string PropertyKey, string Key, string Label, AccessFieldType Type, AccessFieldVisibility Visibility, string Value, string Scenario);
 
 public sealed record DemoBookingNoteTemplate(string PropertyKey, string BookingKey, BookingNoteAudience Audience, string Text, string Scenario);
 

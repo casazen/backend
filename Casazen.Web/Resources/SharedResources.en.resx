@@ -9945,4 +9945,22 @@ Once active, the function works on the data the channel manager already holds.</
   <data name="CheckinQueuePageInvalid" xml:space="preserve">
     <value>The page is not valid: page 1 or higher, at most {0} items per page.</value>
   </data>
+  <data name="AccessFieldInvalid" xml:space="preserve">
+    <value>The access field is not valid: check key, label, type, visibility and value.</value>
+  </data>
+  <data name="AccessFieldKeyTaken" xml:space="preserve">
+    <value>This property already has a field with the same key.</value>
+  </data>
+  <data name="AccessFieldSecretNotPrivate" xml:space="preserve">
+    <value>A secret field cannot be public: choose "Internal only" or "Verified guest".</value>
+  </data>
+  <data name="AccessFieldNotReleased" xml:space="preserve">
+    <value>This information will be available once the identity is approved and the stay has started.</value>
+  </data>
+  <data name="AccessFieldNotFound" xml:space="preserve">
+    <value>The access field does not exist.</value>
+  </data>
+  <data name="AccessFieldLegacyLabel" xml:space="preserve">
+    <value>Access code</value>
+  </data>
 </root>

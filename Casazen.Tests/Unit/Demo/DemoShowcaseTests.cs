@@ -169,6 +169,24 @@ public class DemoShowcaseTests
     }
 
     [Fact]
+    public void PropertyAccessFields_AreValidFieldsOnExistingProperties_AndNoSecretIsPublic()
+    {
+        Assert.Contains(DemoShowcaseCatalog.Scenario.PropertyAccessFields, DemoShowcaseCatalog.Scenarios);
+        Assert.NotEmpty(DemoShowcaseCatalog.AccessFieldExamples);
+        Assert.Contains(DemoShowcaseCatalog.AccessFieldExamples, f => f.Type == Casazen.Core.Properties.Enums.AccessFieldType.Secret);
+        Assert.All(DemoShowcaseCatalog.AccessFieldExamples, field =>
+        {
+            Assert.Null(Casazen.Core.Properties.Services.PropertyAccessFieldRules.InvalidFieldOf(
+                field.Key, field.Label, field.Type, field.Visibility, field.Value, creating: true));
+            Assert.False(field.Type == Casazen.Core.Properties.Enums.AccessFieldType.Secret
+                && field.Visibility == Casazen.Core.Properties.Enums.AccessFieldVisibility.Public);
+            Assert.Contains("TEST", field.Label, StringComparison.Ordinal);
+            Assert.Single(DemoShowcaseCatalog.Properties, p => p.Key == field.PropertyKey);
+        });
+        Assert.Equal(DemoShowcaseCatalog.AccessFieldExamples.Count, DemoShowcaseCatalog.AccessFieldExamples.Select(f => (f.PropertyKey, f.Key)).Distinct().Count());
+    }
+
+    [Fact]
     public void CheckinQueueCases_UseKnownReasonsAndAlertsOnExistingBookings()
     {
         Assert.Contains(DemoShowcaseCatalog.Scenario.CheckinQueueCases, DemoShowcaseCatalog.Scenarios);
@@ -587,6 +605,7 @@ public class DemoShowcaseTests
             .Concat(DemoShowcaseCatalog.StayJourneyBookingExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.StayTaskExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.CheckinQueueExamples.Select(example => example.Scenario))
+            .Concat(DemoShowcaseCatalog.AccessFieldExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.HostInvites.Select(i => i.Scenario))
             .Concat(DemoShowcaseCatalog.PropertyOwners.Select(o => o.Scenario))
             .Concat(DemoShowcaseCatalog.PropertyOwnerships.Select(o => o.Scenario))

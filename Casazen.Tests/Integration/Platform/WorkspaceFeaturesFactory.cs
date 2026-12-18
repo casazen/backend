@@ -17,6 +17,7 @@ public class WorkspaceFeaturesFactory : CasazenWebApplicationFactory
             ["Features:CheckinQueue"] = "true",
             ["Features:OwnerBookingNet"] = "true",
             ["Features:PropertyAccessFields"] = "true",
+            ["Features:GuestPortal"] = "true",
             ["Features:LongRentInternal"] = "true",
             ["Features:AgencyTier"] = "true",
             ["Features:CheckInIdentityVerification"] = "true",

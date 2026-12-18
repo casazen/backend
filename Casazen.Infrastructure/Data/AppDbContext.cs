@@ -135,6 +135,8 @@ public class AppDbContext(
     public DbSet<Casazen.Core.Operations.Entities.StayJourneySettings> StayJourneySettings { get; set; } = null!;
 
     public DbSet<Casazen.Core.CheckIn.Entities.CheckinQueueAlert> CheckinQueueAlerts { get; set; } = null!;
+
+    public DbSet<Casazen.Core.Properties.Entities.PropertyAccessField> PropertyAccessFields { get; set; } = null!;
     public DbSet<PropertyStayDiscount> PropertyStayDiscounts { get; set; } = null!;
     public DbSet<TestDataMarker> TestDataMarkers { get; set; } = null!;
     public DbSet<DemoEnvironmentSetting> DemoEnvironmentSettings { get; set; } = null!;
@@ -560,6 +562,7 @@ public class AppDbContext(
         modelBuilder.ApplyConfiguration(new Casazen.Infrastructure.Bookings.Configurations.BookingNoteConfiguration());
         modelBuilder.ApplyConfiguration(new Casazen.Infrastructure.Operations.Configurations.StayJourneySettingsConfiguration());
         modelBuilder.ApplyConfiguration(new Casazen.Infrastructure.CheckIn.Configurations.CheckinQueueAlertConfiguration());
+        modelBuilder.ApplyConfiguration(new Casazen.Infrastructure.Properties.Configurations.PropertyAccessFieldConfiguration());
         modelBuilder.ApplyConfiguration(new BookingConfiguration());
         modelBuilder.ApplyConfiguration(new GuestConfiguration());
         modelBuilder.ApplyConfiguration(new MarketingSocialPostConfiguration());
