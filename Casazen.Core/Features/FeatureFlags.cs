@@ -718,6 +718,13 @@ public static class FeatureFlags
 
     public const string PlannerDragMove = nameof(PlannerDragMove);
 
+    /// <summary>
+    /// A host's work (a cleaning, a service request, its backups) may go to a supplier that works in another currency than the property's. The request, its
+    /// agreed price and its payment stay in the property's currency; the catalog estimate of the supplier, in its own currency, is not copied. Off: a supplier
+    /// serves only the properties in its currency (<c>*_supplier_currency_mismatch</c>). The public showcase of a supplier is not behind it.
+    /// </summary>
+    public const string CrossCurrencySuppliers = nameof(CrossCurrencySuppliers);
+
     public static IReadOnlyList<string> All { get; } =
     [
         OtaPartnerApi,
@@ -822,5 +829,6 @@ public static class FeatureFlags
         BookingDueDates,
         PlannerDragMove,
         GuestExtrasCart,
+        CrossCurrencySuppliers,
     ];
 }

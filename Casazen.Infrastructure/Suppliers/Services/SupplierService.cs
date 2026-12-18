@@ -796,13 +796,17 @@ public partial class SupplierService(
     public async Task<PropertySupplierChoices> GetActiveForPropertyAsync(Guid hostOrgId, Guid propertyId,
         IReadOnlyCollection<ComuneTarget> targets, string? category, CancellationToken cancellationToken = default)
     {
-        // Nothing is converted: a property is offered only the suppliers that work in its currency.
-        var propertyCurrency = db.Properties.IgnoreQueryFilters([AppDbContext.TenantQueryFilter])
-            .Where(p => p.Id == propertyId && p.OrgId == hostOrgId)
-            .Select(p => p.Currency);
-        var visible = await ActiveCoveringAsync(
-            SupplierServiceCatalogService.SuppliersForProperty(db, hostOrgId, propertyId).Where(sp => propertyCurrency.Contains(sp.Currency)),
-            targets, category, cancellationToken);
+        // Nothing is converted: unless the host may use suppliers of another currency, a property is offered only the suppliers that work in its currency.
+        var suppliers = SupplierServiceCatalogService.SuppliersForProperty(db, hostOrgId, propertyId);
+        if (featureFlags?.IsEnabled(FeatureFlags.CrossCurrencySuppliers) != true)
+        {
+            var propertyCurrency = db.Properties.IgnoreQueryFilters([AppDbContext.TenantQueryFilter])
+                .Where(p => p.Id == propertyId && p.OrgId == hostOrgId)
+                .Select(p => p.Currency);
+            suppliers = suppliers.Where(sp => propertyCurrency.Contains(sp.Currency));
+        }
+
+        var visible = await ActiveCoveringAsync(suppliers, targets, category, cancellationToken);
         var ids = visible.Suppliers.Select(s => s.OrgId).ToArray();
         var hostOrigin = await SupplierServiceCatalogService.HostOriginSupplierIds(db, hostOrgId)
             .Where(id => ids.Contains(id)).ToHashSetAsync(cancellationToken);

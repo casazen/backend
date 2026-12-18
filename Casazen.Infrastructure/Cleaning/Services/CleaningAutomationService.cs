@@ -213,15 +213,15 @@ public sealed class CleaningAutomationService(
         if (setup is not { SupplierOrgId: not null, PriceCents: not null })
             return new DomainRuleException(CleaningAutomationCodes.SetupInvalid, "CleaningAutomationSetupInvalid");
 
-        // Nothing is converted: the price of the setup is in the currency of the property, and the supplier must work in it. A supplier that changed currency since the setup was
-        // saved, or a property that did, gets no request.
+        // Nothing is converted: the price of the setup is in the currency of the property. Unless the host may use suppliers of another currency, the supplier must work in
+        // it, and a supplier that changed currency since the setup was saved, or a property that did, gets no request.
         var supplierCurrency = await db.SupplierProfiles
             .AsNoTracking()
             .Where(sp => sp.OrgId == setup.SupplierOrgId)
             .Select(sp => sp.Currency)
             .FirstOrDefaultAsync(cancellationToken);
         var currency = StayCurrency.Normalize(stay.Currency);
-        return supplierCurrency is null || SupplierCurrency.Serves(supplierCurrency, currency)
+        return supplierCurrency is null || SupplierCurrency.Serves(supplierCurrency, currency, featureFlags)
             ? null
             : new DomainRuleException(
                 CleaningAutomationCodes.SupplierCurrencyMismatch, "CleaningAutomationSupplierCurrencyMismatch", StayCurrency.Normalize(supplierCurrency), currency);

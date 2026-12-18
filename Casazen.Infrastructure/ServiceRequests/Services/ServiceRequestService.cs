@@ -125,7 +125,7 @@ public partial class ServiceRequestService(
         }
 
         var currency = StayCurrency.ForProperty(property);
-        if (!SupplierCurrency.Serves(supplier.Currency, currency))
+        if (!SupplierCurrency.Serves(supplier.Currency, currency, featureFlags))
         {
             throw new DomainRuleException(
                 ServiceRequestErrorCodes.SupplierCurrencyMismatch,
@@ -168,7 +168,9 @@ public partial class ServiceRequestService(
             ServiceListingId = service?.Id,
             ServiceNameSnapshot = service?.Name,
             Currency = currency,
-            EstimatedAmountCents = command.AgreedAmountCents ?? service?.EstimatedAmountCents,
+            // The catalog estimate is in the supplier's currency: it is a figure of the request only when that is the property's one.
+            EstimatedAmountCents = command.AgreedAmountCents
+                                   ?? (SupplierCurrency.Serves(supplier.Currency, currency) ? service?.EstimatedAmountCents : null),
             ScheduledStartUtc = schedule.Start,
             ScheduledEndUtc = schedule.End,
             ResponseDueAt = now.AddMinutes(options.Value.HostResponseMinutes),
