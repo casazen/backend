@@ -2,12 +2,7 @@ using System.Globalization;
 
 namespace Casazen.Core.Services;
 
-/// <summary>
-/// The expected arrival time a guest can give at the public checkout (DB-03b): <c>HH:mm</c> (24 hours, <c>09:30</c>, <c>15:00</c>) or
-/// <see cref="Late"/>, "after the check-in window". It is a preference the host reads ("arrivo previsto alle…"), never a rule: it moves
-/// no price, no availability and no check, and the window of the check-in is <b>not</b> enforced (the property has no end of window, and an
-/// optional note must never be what stops a paid booking); only the shape is checked.
-/// </summary>
+// Validate only the format here. The stay lifecycle checks the local time when registering arrival.
 public static class ArrivalTimeRules
 {
     public const string Late = "late";

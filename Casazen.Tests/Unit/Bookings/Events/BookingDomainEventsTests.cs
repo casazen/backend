@@ -452,7 +452,7 @@ public class BookingDomainEventsTests
             Mock.Of<IAlloggiatiReportScheduler>(),
             Mock.Of<IServiceRequestService>(),
             NullLogger<StayLifecycleService>.Instance,
-            new FixedTimeProvider(Now),
+            new FixedTimeProvider(Now.AddHours(6)),
             Recorder(db));
 
     private static BookingCancellationService Cancellation(AppDbContext db)

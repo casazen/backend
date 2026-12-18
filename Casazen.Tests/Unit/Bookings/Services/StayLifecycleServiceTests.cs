@@ -24,10 +24,75 @@ public class StayLifecycleServiceTests
         _alloggiati.Setup(a => a.IsStayDataCompleteAsync(It.IsAny<Guid>())).ReturnsAsync(true);
     }
 
-    [Fact]
-    public async Task RegisterArrivalAsync_AfterMidnightInRomeOnTheCheckInDay_ChecksInWithTheArrivalTimeAndSchedulesAlloggiati()
+    [Theory]
+    [InlineData("15:42", 8, 7)]
+    [InlineData("15:42", 13, 41)]
+    [InlineData("10:00", 12, 59)]
+    public async Task ArrivalBeforeLocalThreshold_LeavesStayConfirmedAcrossAllPaths(string expected, int hour, int minute)
     {
-        var now = new DateTimeOffset(2026, 9, 30, 22, 30, 0, TimeSpan.Zero);
+        await using var db = CreateDb();
+        var booking = await SeedAsync(db, BookingStatus.Confirmed, October1, October3);
+        (await db.Bookings.SingleAsync()).ExpectedArrivalTime = expected;
+        (await db.Properties.SingleAsync()).CheckInFrom = new TimeOnly(15, 0);
+        await db.SaveChangesAsync();
+        var service = CreateService(db, new DateTimeOffset(2026, 10, 1, hour, minute, 0, TimeSpan.Zero));
+
+        var error = await Assert.ThrowsAsync<DomainRuleException>(() => service.RegisterArrivalAsync(booking.Id));
+        Assert.Equal(BookingErrorCodes.ArrivalTooEarly, error.Code);
+        Assert.Null(await service.RegisterArrivalAutomaticallyAsync(booking.Id));
+        await Assert.ThrowsAsync<DomainRuleException>(() => service.StartCheckOutAsync(booking.Id, true));
+        await Assert.ThrowsAsync<DomainRuleException>(() => service.CheckOutAsync(booking.Id, new StayCheckOut(true)));
+        var stay = await ReloadAsync(db, booking.Id);
+        Assert.Equal(BookingStatus.Confirmed, stay.Status);
+        Assert.Null(stay.ArrivedAt);
+        Assert.Null(stay.CheckoutWizardStartedAt);
+        _alloggiatiScheduler.Verify(s => s.EnsureScheduledAsync(booking.Id), Times.Never);
+    }
+
+    [Fact]
+    public async Task CodeProperty_RequiresCurrentReleaseAndHostConfirmationAtExpectedTime()
+    {
+        await using var db = CreateDb();
+        var booking = await SeedAsync(db, BookingStatus.Confirmed, October1, October3);
+        (await db.Bookings.SingleAsync()).ExpectedArrivalTime = "15:42";
+        var now = October1.AddHours(13).AddMinutes(42);
+        var service = CreateService(db, new DateTimeOffset(now));
+        db.PropertyAccessCodes.Add(new PropertyAccessCode
+        {
+            OrgId = booking.OrgId,
+            PropertyId = booking.PropertyId,
+            UpdatedAt = now.AddMinutes(-2),
+            EncryptedCode = "test"
+        });
+        AccessCodeReleaseLog Release(string channel, DateTime time) => new()
+        {
+            BookingId = booking.Id,
+            OrgId = booking.OrgId,
+            Channel = channel,
+            ReleasedAt = time
+        };
+        db.AccessCodeReleaseLogs.AddRange(Release(AccessCodeReleaseChannels.Operator, now),
+            Release(AccessCodeReleaseChannels.ArrivalPortal, now.AddMinutes(-3)));
+        await db.SaveChangesAsync();
+
+        var error = await Assert.ThrowsAsync<DomainConflictException>(() => service.RegisterArrivalAsync(booking.Id));
+        Assert.Equal(BookingErrorCodes.AccessCodePending, error.Code);
+        Assert.Null(await service.CheckOutAutomaticallyAsync(booking.Id, true));
+        Assert.Null((await ReloadAsync(db, booking.Id)).ArrivedAt);
+        db.AccessCodeReleaseLogs.Add(Release(AccessCodeReleaseChannels.ArrivalPortal, now));
+        await db.SaveChangesAsync();
+        Assert.Null(await service.RegisterArrivalAutomaticallyAsync(booking.Id));
+        _alloggiatiScheduler.Verify(s => s.EnsureScheduledAsync(booking.Id), Times.Never);
+
+        var result = await service.RegisterArrivalAsync(booking.Id);
+        Assert.Equal(now, result.Booking.ArrivedAt);
+        _alloggiatiScheduler.Verify(s => s.EnsureScheduledAsync(booking.Id), Times.Once);
+    }
+
+    [Fact]
+    public async Task RegisterArrivalAsync_AtDefaultCheckInTimeInRome_ChecksInWithTheArrivalTimeAndSchedulesAlloggiati()
+    {
+        var now = new DateTimeOffset(2026, 10, 1, 13, 0, 0, TimeSpan.Zero);
         await using var db = CreateDb();
         var booking = await SeedAsync(db, BookingStatus.Confirmed, October1, October3);
 

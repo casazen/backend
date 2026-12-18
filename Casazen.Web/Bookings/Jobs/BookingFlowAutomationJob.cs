@@ -39,6 +39,8 @@ public sealed class BookingFlowAutomationJob(
         var arrivalLimit = latest.AddDays(1);
         var oldest = today.AddDays(-1 - BookingFlowRules.AutomationLookbackDays);
 
+        // A code release alone cannot confirm physical entry. Leave these arrivals to the host.
+        var codes = db.PropertyAccessCodes.IgnoreQueryFilters([AppDbContext.TenantQueryFilter]);
         var stays = await db.Bookings
             .IgnoreQueryFilters([AppDbContext.TenantQueryFilter])
             .AsNoTracking()
@@ -48,8 +50,10 @@ public sealed class BookingFlowAutomationJob(
                     ((b.CheckInDate >= oldest && b.CheckInDate < arrivalLimit) || (b.CheckOutDate >= oldest && b.CheckOutDate <= latest))) ||
                 (b.Status == BookingStatus.CheckedIn && b.CheckOutDate <= latest &&
                     (b.CheckOutDate >= oldest || b.CheckoutWizardStartedAt != null)))
+            .Where(b => b.Status != BookingStatus.Confirmed ||
+                !codes.Any(c => c.OrgId == b.OrgId && c.PropertyId == b.PropertyId))
             .Select(b => new Stay(b.Id, b.OrgId, b.Status, b.CheckInDate, b.CheckOutDate, b.Property.CheckOutBy,
-                b.Property.Timezone, b.Property.CheckInFrom, b.CheckoutWizardStartedAt != null))
+                b.Property.Timezone, b.Property.CheckInFrom, b.CheckoutWizardStartedAt != null, b.ExpectedArrivalTime))
             .ToListAsync();
         if (stays.Count == 0)
             return;
@@ -132,7 +136,7 @@ public sealed class BookingFlowAutomationJob(
 
         if (flow.RegistersArrival && stay.Status == BookingStatus.Confirmed && (times is null
             ? stay.CheckInDate.Date < todayInRome.Date
-            : times.ArrivalUtc(stay.CheckInDate, stay.Timezone) <= nowUtc))
+            : times.RegistrationUtc(stay.CheckInDate, stay.Timezone, stay.ExpectedArrivalTime) <= nowUtc))
             return BookingFlowAutomaticStep.Arrival;
 
         return null;
@@ -153,5 +157,6 @@ public sealed class BookingFlowAutomationJob(
         TimeOnly? CheckOutBy,
         string? Timezone,
         TimeOnly? CheckInFrom = null,
-        bool WizardStarted = false);
+        bool WizardStarted = false,
+        string? ExpectedArrivalTime = null);
 }
