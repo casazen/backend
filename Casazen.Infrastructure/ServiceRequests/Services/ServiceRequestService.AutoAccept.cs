@@ -90,7 +90,7 @@ public partial class ServiceRequestService
 
     private async Task<string?> AgreedRequestBlockerAsync(
         Guid hostOrgId,
-        Guid propertyId,
+        Guid? propertyId,
         SupplierProfile supplier,
         DateTime startUtc,
         DateTime endUtc,
@@ -99,7 +99,7 @@ public partial class ServiceRequestService
         var assignments = await TrustedRelations(hostOrgId, supplier.OrgId)
             .Select(t => new { t.AssignedPropertyIds, t.AutoAcceptEnabled })
             .ToListAsync(cancellationToken);
-        if (!assignments.Any(t => t.AssignedPropertyIds.Count == 0 || t.AssignedPropertyIds.Contains(propertyId)))
+        if (!assignments.Any(t => t.AssignedPropertyIds.Count == 0 || (propertyId is { } id && t.AssignedPropertyIds.Contains(id))))
             return ServiceRequestAutoAcceptCodes.NotTrusted;
 
         if (assignments.Any(t => t.AutoAcceptEnabled == false))

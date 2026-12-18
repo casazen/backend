@@ -12,6 +12,7 @@ using Casazen.Infrastructure.Data;
 using Casazen.Infrastructure.Email;
 using Casazen.Infrastructure.Email.Templates;
 using Casazen.Infrastructure.Http;
+using Casazen.Infrastructure.ServiceRequests.Services;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Npgsql;
@@ -813,6 +814,19 @@ public partial class SupplierService(
         return visible with { HostOriginIds = hostOrigin };
     }
 
+    public async Task<PropertySupplierChoices> GetActiveForOrgAsync(Guid hostOrgId,
+        IReadOnlyCollection<ComuneTarget> targets, string? category, CancellationToken cancellationToken = default)
+    {
+        var currency = await OrgRequestCurrency.OfAsync(db, hostOrgId, cancellationToken);
+        var visible = await ActiveCoveringAsync(
+            SupplierServiceCatalogService.SuppliersForOrg(db, hostOrgId).Where(sp => sp.Currency == currency),
+            targets, category, cancellationToken);
+        var ids = visible.Suppliers.Select(s => s.OrgId).ToArray();
+        var hostOrigin = await SupplierServiceCatalogService.HostOriginSupplierIds(db, hostOrgId)
+            .Where(id => ids.Contains(id)).ToHashSetAsync(cancellationToken);
+        return visible with { HostOriginIds = hostOrigin };
+    }
+
     public Task<PropertySupplierChoices> GetActiveByComuniAsync(
         IReadOnlyCollection<ComuneTarget> targets,
         string? category,
@@ -820,6 +834,24 @@ public partial class SupplierService(
     {
         var publicIds = SupplierServiceCatalogService.PublicSupplierIds(db);
         return ActiveCoveringAsync(db.SupplierProfiles.Where(sp => sp.GuestPortalMarketplaceEnabled || publicIds.Contains(sp.OrgId)), targets, category, cancellationToken);
+    }
+
+    public async Task<PropertySupplierChoices> GetActiveForOrgComuniAsync(
+        Guid hostOrgId,
+        string? category,
+        CancellationToken cancellationToken = default)
+    {
+        var locations = await db.Properties
+            .IgnoreQueryFilters([AppDbContext.TenantQueryFilter])
+            .AsNoTracking()
+            .Where(p => p.OrgId == hostOrgId && p.RentalMode == RentalMode.Short)
+            .Select(p => new { p.ComuneIstatCode, p.City, p.Latitude, p.Longitude, p.RegionCode, p.Country })
+            .Distinct()
+            .ToListAsync(cancellationToken);
+        var targets = locations
+            .Select(p => ComuneTarget.ForLocation(p.ComuneIstatCode, p.City, p.Latitude, p.Longitude, p.RegionCode, p.Country))
+            .ToList();
+        return await GetActiveByComuniAsync(targets, category, cancellationToken);
     }
 
     private async Task<PropertySupplierChoices> ActiveCoveringAsync(IQueryable<SupplierProfile> profiles,

@@ -832,6 +832,13 @@ public class SelfieUploadResponse
     public string? LockCodeHeld { get; set; }
 }
 
+public sealed class CheckInAccessCodeResponse
+{
+    public string? Code { get; init; }
+
+    public string? Held { get; init; }
+}
+
 /// <summary>
 /// Answer of <c>POST /api/public/checkin/{token}/read-document</c>. The photo itself is never returned. With the self-hosted flow on (<c>Features:CheckInIdentitySelfHosted</c>,
 /// E71/F01/US03/T01, NF-190) it also carries <c>fields</c> (what the zones of the card gave, each with its side, zone and confidence), <c>missing</c> (the check-in fields the guest

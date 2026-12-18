@@ -2137,6 +2137,15 @@
   <data name="GuestDocumentNumberMissing" xml:space="preserve">
     <value>No document number is recorded for this guest.</value>
   </data>
+  <data name="ServiceRequestBookingRequiresProperty" xml:space="preserve">
+    <value>A booking can only be linked to a request for a property: choose the property or remove the booking.</value>
+  </data>
+  <data name="ServiceRequestLocationRequired" xml:space="preserve">
+    <value>Say where the job takes place.</value>
+  </data>
+  <data name="ServiceRequestLocationTooLong" xml:space="preserve">
+    <value>The place of the job is too long: shorten it.</value>
+  </data>
   <data name="ServiceRequestPropertyRequired" xml:space="preserve">
     <value>Select the property of the request.</value>
   </data>

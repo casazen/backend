@@ -683,6 +683,8 @@ public class DemoShowcaseTests
             .Concat(DemoShowcaseCatalog.WorkspacePlans.Select(_ => DemoShowcaseCatalog.Scenario.WorkspacePlans))
             .Concat(DemoShowcaseCatalog.ServiceGuaranteeExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.ServiceWorkProofExamples.Select(example => example.Scenario))
+            .Concat(DemoShowcaseCatalog.ServiceRequestWithoutPropertyExamples.Select(example => example.Scenario))
+            .Concat(DemoShowcaseCatalog.PrepaidServiceBookingExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.ServiceDisputeExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.SelfBillingExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.SelfBillingCorrectionExamples.Select(example => example.Scenario))
@@ -2530,6 +2532,61 @@ public class DemoShowcaseTests
                 Assert.True(example.Report?.Count(char.IsLetterOrDigit) >= 10, example.Key);
         });
         Assert.Contains(DemoShowcaseCatalog.ServiceWorkProofExamples, example => example.HostPoints is { Count: > 0 });
+    }
+
+    [Fact]
+    public void ServiceRequestWithoutProperty_EveryExampleMeetsTheRuleOfThePlace()
+    {
+        Assert.Contains(DemoShowcaseCatalog.Scenario.ServiceRequestWithoutProperty, DemoShowcaseCatalog.Scenarios);
+        Assert.Contains(Casazen.Core.Features.FeatureFlags.ServiceRequestWithoutProperty, Casazen.Core.Features.FeatureFlags.All);
+        Assert.NotEmpty(DemoShowcaseCatalog.ServiceRequestWithoutPropertyExamples);
+        Assert.All(DemoShowcaseCatalog.ServiceRequestWithoutPropertyExamples, example =>
+        {
+            Assert.Equal(DemoShowcaseCatalog.Scenario.ServiceRequestWithoutProperty, example.Scenario);
+            Assert.True(Casazen.Core.Suppliers.ServiceCategories.IsKnown(example.Category), example.Key);
+            Assert.Contains("TEST", example.SupplierName, StringComparison.Ordinal);
+            var location = Casazen.Core.ServiceRequests.ServiceRequestLocation.Normalize(example.Location);
+            if (location is null)
+                Assert.False(Casazen.Core.ServiceRequests.ServiceRequestLocation.IsRequiredWithoutProperty(example.Category), example.Key);
+            else
+            {
+                Assert.StartsWith("TEST", location, StringComparison.Ordinal);
+                Assert.InRange(location.Length, 1, Casazen.Core.ServiceRequests.ServiceRequestLocation.MaxLength);
+            }
+        });
+        Assert.Contains(DemoShowcaseCatalog.ServiceRequestWithoutPropertyExamples, example => example.Marketplace);
+        Assert.Contains(DemoShowcaseCatalog.ServiceRequestWithoutPropertyExamples, example => !example.Marketplace);
+        Assert.Contains(DemoShowcaseCatalog.ServiceRequestWithoutPropertyExamples, example => example.Location is null);
+    }
+
+    [Fact]
+    public void MarketplaceServicePrepaidBooking_EveryExampleCarriesTheGuaranteeOnTopOfAFixedPrice()
+    {
+        Assert.Contains(DemoShowcaseCatalog.Scenario.MarketplaceServicePrepaidBooking, DemoShowcaseCatalog.Scenarios);
+        Assert.NotEmpty(DemoShowcaseCatalog.PrepaidServiceBookingExamples);
+        Assert.All(DemoShowcaseCatalog.PrepaidServiceBookingExamples, example =>
+        {
+            Assert.Equal(DemoShowcaseCatalog.Scenario.MarketplaceServicePrepaidBooking, example.Scenario);
+            Assert.True(Casazen.Core.Suppliers.ServiceCategories.IsKnown(example.Category), example.Key);
+            Assert.StartsWith("TEST", example.SupplierName, StringComparison.Ordinal);
+            Assert.StartsWith("TEST", example.ServiceName, StringComparison.Ordinal);
+            Assert.True(example.SupplierPrice > 0m, example.Key);
+            var priceCents = (int)(example.SupplierPrice * 100m);
+            Assert.Equal(Casazen.Core.Suppliers.SupplierCommission.SurchargeCents(priceCents, 10m) / 100m, example.Guarantee);
+            if (example.PropertyKey is { } propertyKey)
+            {
+                Assert.Contains(DemoShowcaseCatalog.Properties, p => p.Key == propertyKey);
+                Assert.Null(example.Location);
+            }
+            else
+            {
+                var location = Casazen.Core.ServiceRequests.ServiceRequestLocation.Normalize(example.Location);
+                Assert.True(location is not null || !Casazen.Core.ServiceRequests.ServiceRequestLocation.IsRequiredWithoutProperty(example.Category), example.Key);
+                Assert.StartsWith("TEST", location ?? "TEST", StringComparison.Ordinal);
+            }
+        });
+        Assert.Contains(DemoShowcaseCatalog.PrepaidServiceBookingExamples, example => example.PropertyKey is null);
+        Assert.Contains(DemoShowcaseCatalog.PrepaidServiceBookingExamples, example => example.PropertyKey is not null);
     }
 
     [Fact]

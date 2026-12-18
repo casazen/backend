@@ -26,14 +26,19 @@ internal sealed class ServiceRequestShowcaseConfiguration : IEntityTypeConfigura
             $"\"Kind\" = {(int)ServiceRequestKind.Standard} "
             + $"OR (\"Kind\" = {(int)ServiceRequestKind.Custom} AND \"RentalContext\" = {(int)ServiceRequestRentalContext.Showcase})"));
 
+        // A host's request names a property, except a short-rent one for no house (Features:ServiceRequestWithoutProperty): that one has
+        // no stay, no lease, and the free-text Location the supplier reads instead of the property's address.
         entity.ToTable(t => t.HasCheckConstraint(
             "CK_ServiceRequests_Context",
             $"(\"RentalContext\" = {(int)ServiceRequestRentalContext.Showcase} "
             + "AND \"PropertyId\" IS NULL AND \"BookingId\" IS NULL "
             + $"AND \"Source\" = {(int)ServiceRequestSource.Showcase} "
-            + "AND \"CustomerId\" IS NOT NULL AND \"PublicCode\" IS NOT NULL AND \"LocationCity\" IS NOT NULL) OR "
+            + "AND \"CustomerId\" IS NOT NULL AND \"PublicCode\" IS NOT NULL AND \"LocationCity\" IS NOT NULL "
+            + "AND \"Location\" IS NULL) OR "
             + $"(\"RentalContext\" IN ({(int)ServiceRequestRentalContext.ShortRent}, {(int)ServiceRequestRentalContext.LongRent}) "
-            + "AND \"PropertyId\" IS NOT NULL "
+            + "AND ((\"PropertyId\" IS NOT NULL AND \"Location\" IS NULL) "
+            + $"OR (\"PropertyId\" IS NULL AND \"RentalContext\" = {(int)ServiceRequestRentalContext.ShortRent} "
+            + "AND \"BookingId\" IS NULL AND \"LeaseContractId\" IS NULL)) "
             + $"AND \"Source\" = {(int)ServiceRequestSource.Host} "
             + "AND \"CustomerId\" IS NULL AND \"PublicCode\" IS NULL "
             + "AND \"LocationComuneIstat\" IS NULL AND \"LocationCity\" IS NULL AND \"LocationPostalCode\" IS NULL "

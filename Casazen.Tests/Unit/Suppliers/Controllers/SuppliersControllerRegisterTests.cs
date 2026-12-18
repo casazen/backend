@@ -1,3 +1,4 @@
+using Casazen.Core.Features;
 using System.Security.Claims;
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
@@ -222,6 +223,7 @@ public class SuppliersControllerRegisterTests
             db,
             Mock.Of<IOrgContextResolver>(),
             Mock.Of<IAuthorizationService>(),
+            Mock.Of<IFeatureFlags>(),
             NullLogger<SuppliersController>.Instance)
         {
             ControllerContext = new ControllerContext

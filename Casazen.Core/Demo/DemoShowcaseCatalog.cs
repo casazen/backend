@@ -22,7 +22,7 @@ namespace Casazen.Core.Demo;
 /// </remarks>
 public static partial class DemoShowcaseCatalog
 {
-    public const string Version = "2026-12-18.1";
+    public const string Version = "2026-12-18.3";
 
     public const string ResetConfirmation = "RESET";
 
@@ -340,6 +340,20 @@ public static partial class DemoShowcaseCatalog
         public const string ServiceWorkProof = "service-work-proof";
 
         /// <summary>
+        /// A request a host makes for no property (<c>Features:ServiceRequestWithoutProperty</c>): an excursion with its meeting point asked of a
+        /// marketplace supplier, bikes delivered to a place the host wrote by the host's own supplier, and an event with no place at all. A
+        /// template only: no request is written.
+        /// </summary>
+        public const string ServiceRequestWithoutProperty = "service-request-without-property";
+
+        /// <summary>
+        /// A marketplace service the host books straight from the supplier's catalog and pays at once, without a request to be accepted first:
+        /// a boat tour for a stay with its price and the 10% guarantee on top, and a cooking class for no property with the place written. A
+        /// template only: the demo moves no money.
+        /// </summary>
+        public const string MarketplaceServicePrepaidBooking = "marketplace-service-prepaid-booking";
+
+        /// <summary>
         /// The dispute of a job paid through CasaZen with its evidence and the AI first pass (<c>Features:ServiceDisputeEvidence</c>,
         /// <c>Features:ServiceDisputeAiTriage</c>): a host asks for a partial refund with two photos and the supplier offers to come back, the AI
         /// decides for the supplier above the threshold and the decision applies after the review time; one where the AI is unsure and the staff
@@ -640,6 +654,8 @@ public static partial class DemoShowcaseCatalog
         Scenario.StaffIntegrations,
         Scenario.SupplierServiceGuarantee,
         Scenario.ServiceWorkProof,
+        Scenario.ServiceRequestWithoutProperty,
+        Scenario.MarketplaceServicePrepaidBooking,
         Scenario.ServiceDisputeEvidence,
         Scenario.SelfBilling,
         Scenario.SelfBillingCorrection,
@@ -835,6 +851,23 @@ public static partial class DemoShowcaseCatalog
             Scenario.ServiceWorkProof, HostPoints: ["TEST - bagna le piante del terrazzo", "TEST - lascia le chiavi nel box"]),
         new("colazione-consegnata", "casa-trastevere", "TEST Colazioni", ServiceCategories.Breakfast, OpenItems: [], BeforePhotos: 0, AfterPhotos: 1, Report: null,
             Scenario.ServiceWorkProof),
+    ];
+
+    public static IReadOnlyList<DemoServiceRequestWithoutPropertyTemplate> ServiceRequestWithoutPropertyExamples { get; } =
+    [
+        new("escursione-punto-di-ritrovo", "TEST Escursioni", ServiceCategories.Excursions, "TEST - Piazza del Duomo, davanti alla fontana", Marketplace: true,
+            Scenario.ServiceRequestWithoutProperty),
+        new("bici-consegnate-al-porto", "TEST Noleggio bici", ServiceCategories.Rental, "TEST - Porto turistico, molo 3", Marketplace: false,
+            Scenario.ServiceRequestWithoutProperty),
+        new("evento-senza-luogo", "TEST Eventi", ServiceCategories.Events, Location: null, Marketplace: true, Scenario.ServiceRequestWithoutProperty),
+    ];
+
+    public static IReadOnlyList<DemoPrepaidServiceBookingTemplate> PrepaidServiceBookingExamples { get; } =
+    [
+        new("giro-in-barca-prepagato", "TEST Gite in barca", "TEST Giro del lago al tramonto", ServiceCategories.Excursions, PropertyKey: "villa-lago", Location: null,
+            SupplierPrice: 90.00m, Guarantee: 9.00m, Scenario.MarketplaceServicePrepaidBooking),
+        new("corso-di-cucina-prepagato", "TEST Cucina di casa", "TEST Corso di pasta fresca", ServiceCategories.Events, PropertyKey: null,
+            Location: "TEST - Via del Mercato 5, scuola di cucina", SupplierPrice: 65.50m, Guarantee: 6.55m, Scenario.MarketplaceServicePrepaidBooking),
     ];
 
     public static IReadOnlyList<DemoServiceDisputeTemplate> ServiceDisputeExamples { get; } =
@@ -2989,6 +3022,25 @@ public sealed record DemoServiceWorkProofTemplate(
     string? Report,
     string Scenario,
     IReadOnlyList<string>? HostPoints = null);
+
+public sealed record DemoPrepaidServiceBookingTemplate(
+    string Key,
+    string SupplierName,
+    string ServiceName,
+    string Category,
+    string? PropertyKey,
+    string? Location,
+    decimal SupplierPrice,
+    decimal Guarantee,
+    string Scenario);
+
+public sealed record DemoServiceRequestWithoutPropertyTemplate(
+    string Key,
+    string SupplierName,
+    string Category,
+    string? Location,
+    bool Marketplace,
+    string Scenario);
 
 public enum DemoServiceDisputeAiPath
 {

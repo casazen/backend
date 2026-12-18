@@ -8,7 +8,7 @@ namespace Casazen.Web.DTOs.ServiceRequests;
 public class ServiceRequestAssistRequest
 {
     [NotEmptyGuid(ErrorMessage = "ServiceRequestPropertyRequired")]
-    public Guid PropertyId { get; set; }
+    public Guid? PropertyId { get; set; }
 
     [Required(ErrorMessage = "ServiceRequestAssistTextRequired")]
     [MaxLength(ServiceRequestAssistLimits.MaxTextLength, ErrorMessage = "ServiceRequestAssistTextTooLong")]

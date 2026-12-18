@@ -162,11 +162,13 @@ public sealed class HostTodayServiceRequestDto
 
     public string SupplierName { get; init; } = string.Empty;
 
-    public Guid PropertyId { get; init; }
+    public Guid? PropertyId { get; init; }
 
-    public string PropertyName { get; init; } = string.Empty;
+    public string? PropertyName { get; init; }
 
     public Guid? BookingId { get; init; }
+
+    public string? Location { get; init; }
 
     public static HostTodayServiceRequestDto From(HostTodayServiceRequest request) => new()
     {
@@ -181,6 +183,7 @@ public sealed class HostTodayServiceRequestDto
         PropertyId = request.PropertyId,
         PropertyName = request.PropertyName,
         BookingId = request.BookingId,
+        Location = request.Location,
     };
 }
 

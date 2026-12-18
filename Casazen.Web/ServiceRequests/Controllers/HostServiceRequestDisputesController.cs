@@ -10,6 +10,7 @@ using Casazen.Core.Suppliers;
 using Casazen.Web.Authorization;
 using Casazen.Web.DTOs.ServiceRequests;
 using Casazen.Web.Infrastructure;
+using Casazen.Web.ServiceRequests.Support;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -172,10 +173,9 @@ public abstract class HostServiceRequestDisputesControllerBase(
             return (null, Unauthorized());
 
         var existing = await serviceRequests.GetByIdForHostAsync(id, scope, Context, cancellationToken);
-        if (existing?.Property is null)
+        if (existing is null || HostServiceRequestAccess.ResourceOf(existing, scope) is not { } resource)
             return (null, ServiceRequestsController.ServiceRequestNotFound(this));
 
-        var resource = new HostResource(existing.OrgId, existing.Property.OwnerId, existing.PropertyId);
         return await authorizationService.IsAuthorizedAsync(User, resource, WriteOperation) ? (scope, null) : (null, Forbid());
     }
 

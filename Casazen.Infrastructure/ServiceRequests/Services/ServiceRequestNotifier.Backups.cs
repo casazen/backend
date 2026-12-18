@@ -169,11 +169,11 @@ public sealed partial class ServiceRequestNotifier
                 request.Category,
                 PropertyNameOf(request),
                 ServiceRequestActorParty.System);
-            if (push is not null && request.PropertyId is { } propertyId)
+            if (push is not null)
             {
                 pushNotifications.Enqueue(
                     PushDeliveryKeys.ServiceRequestStatus(request.Id, ServiceRequestStatus.Annullato),
-                    PushAudience.PropertyHosts(propertyId),
+                    HostsOf(request),
                     new PushNotificationPayload(push.Title, push.Body, PushTypes.ServiceRequestCancelled, request.BookingId, HostRoute(request), request.Id));
             }
         }
@@ -198,15 +198,12 @@ public sealed partial class ServiceRequestNotifier
                 .FirstOrDefaultAsync(cancellationToken);
             emailQueue.Enqueue(hostEmail, email, EmailTemplates.Names.ServiceRequestTakenByBackup);
 
-            if (request.PropertyId is { } propertyId)
-            {
-                var push = EmailTemplates.ServiceRequestTakenByBackupPush(
-                    EmailTemplates.DefaultCulture, request.Category, PropertyNameOf(request), supplierName);
-                pushNotifications.Enqueue(
-                    PushDeliveryKeys.ServiceRequestStatus(request.Id, ServiceRequestStatus.PresoInCarico),
-                    PushAudience.PropertyHosts(propertyId),
-                    new PushNotificationPayload(push.Title, push.Body, PushTypes.ServiceRequestTaken, request.BookingId, HostRoute(request), request.Id));
-            }
+            var push = EmailTemplates.ServiceRequestTakenByBackupPush(
+                EmailTemplates.DefaultCulture, request.Category, PropertyNameOf(request), supplierName);
+            pushNotifications.Enqueue(
+                PushDeliveryKeys.ServiceRequestStatus(request.Id, ServiceRequestStatus.PresoInCarico),
+                HostsOf(request),
+                new PushNotificationPayload(push.Title, push.Body, PushTypes.ServiceRequestTaken, request.BookingId, HostRoute(request), request.Id));
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {

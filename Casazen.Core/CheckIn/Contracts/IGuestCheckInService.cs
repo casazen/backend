@@ -8,6 +8,8 @@ public interface IGuestCheckInService
 
     Task<GuestCheckInSession?> GetSessionByTokenAsync(string token);
 
+    Task<GuestCheckInSession?> GetCompletedSessionByTokenAsync(string token);
+
     /// <summary>
     /// What the public check-in portal may show for the raw token, or null if the token is unknown, expired or
     /// its booking is no longer eligible. A completed session exposes only its status (no booking data, no guest

@@ -428,11 +428,20 @@ public class SupplierServiceCatalogService(
         profile.GuestPortalMarketplaceFirstPublishedAt ??= Now();
     }
 
-    internal static IQueryable<SupplierProfile> SuppliersForProperty(AppDbContext db, Guid hostOrgId, Guid propertyId)
+    internal static IQueryable<SupplierProfile> SuppliersForProperty(AppDbContext db, Guid hostOrgId, Guid propertyId) =>
+        MarketplaceOrTrusted(db, TrustedRelationsOf(db, hostOrgId)
+            .Where(t => t.AssignedPropertyIds.Count == 0 || t.AssignedPropertyIds.Contains(propertyId)));
+
+    // A request for no house: every supplier of the host, whatever houses it was given, and the marketplace.
+    internal static IQueryable<SupplierProfile> SuppliersForOrg(AppDbContext db, Guid hostOrgId) =>
+        MarketplaceOrTrusted(db, TrustedRelationsOf(db, hostOrgId));
+
+    private static IQueryable<TrustedSupplier> TrustedRelationsOf(AppDbContext db, Guid hostOrgId) =>
+        db.TrustedSuppliers.IgnoreQueryFilters([AppDbContext.TenantQueryFilter]).Where(t => t.OrgId == hostOrgId);
+
+    private static IQueryable<SupplierProfile> MarketplaceOrTrusted(AppDbContext db, IQueryable<TrustedSupplier> relations)
     {
-        var trusted = db.TrustedSuppliers.IgnoreQueryFilters([AppDbContext.TenantQueryFilter])
-            .Where(t => t.OrgId == hostOrgId && (t.AssignedPropertyIds.Count == 0 || t.AssignedPropertyIds.Contains(propertyId)))
-            .Select(t => t.SupplierOrgId);
+        var trusted = relations.Select(t => t.SupplierOrgId);
         var publicIds = PublicSupplierIds(db);
         return db.SupplierProfiles.Where(p => p.GuestPortalMarketplaceEnabled || publicIds.Contains(p.OrgId) || trusted.Contains(p.OrgId));
     }

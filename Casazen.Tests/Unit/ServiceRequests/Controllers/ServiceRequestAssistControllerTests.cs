@@ -3,6 +3,7 @@ using System.Reflection;
 using System.Security.Claims;
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
+using Casazen.Core.Features;
 using Casazen.Core.Services;
 using Casazen.Core.Suppliers;
 using Casazen.Tests.Unit.Authorization;
@@ -33,11 +34,80 @@ public class ServiceRequestAssistControllerTests
 
     public ServiceRequestAssistControllerTests()
     {
-        _controller = new ServiceRequestAssistController(
+        _controller = Controller(HostAuthorizationTestHarness.Create(TestOrgId));
+    }
+
+    private ServiceRequestAssistController Controller(IAuthorizationService authorization, bool withoutPropertyOn = false)
+    {
+        var orgContext = new Mock<IOrgContextResolver>();
+        orgContext.Setup(o => o.GetOrProvisionOrgIdAsync(It.IsAny<CancellationToken>())).ReturnsAsync(TestOrgId);
+        var features = new Mock<IFeatureFlags>();
+        features.Setup(f => f.IsEnabled(FeatureFlags.ServiceRequestWithoutProperty)).Returns(withoutPropertyOn);
+        return new ServiceRequestAssistController(
             _assist.Object,
             _properties.Object,
-            HostAuthorizationTestHarness.Create(TestOrgId),
+            authorization,
+            orgContext.Object,
+            HostAuthorizationTestHarness.ScopeResolver(),
+            features.Object,
             NullLogger<ServiceRequestAssistController>.Instance);
+    }
+
+    private static ControllerContext ContextOf(string userId, params string[] roles) => new()
+    {
+        HttpContext = new DefaultHttpContext
+        {
+            User = HostAuthorizationTestHarness.User(userId, roles),
+            RequestServices = ApiProblemServices(),
+        },
+    };
+
+    [Fact]
+    public async Task Assist_WithoutProperty_WhileTheFlagIsOff_IsAValidationError()
+    {
+        var controller = Controller(HostAuthorizationTestHarness.Create(TestOrgId));
+        controller.ControllerContext = ContextOf(OwnerId, "Admin");
+
+        var result = await controller.Assist(new ServiceRequestAssistRequest { Text = Words }, CancellationToken.None);
+
+        var problem = Assert.IsType<ObjectResult>(result.Result);
+        Assert.Equal(StatusCodes.Status400BadRequest, problem.StatusCode);
+        _assist.Verify(
+            a => a.AssistForOrgAsync(It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()),
+            Times.Never);
+    }
+
+    [Fact]
+    public async Task Assist_WithoutProperty_ForWhoReachesTheWholeOrg_AsksAtTheLevelOfTheOrg()
+    {
+        var suggestion = new ServiceRequestAssist(
+            true, null, ServiceCategories.Excursions, ServiceRequestUrgency.Normal, "Escursione", "Gita", ServiceRequestAssistChannels.CasaZen, 1);
+        _assist
+            .Setup(a => a.AssistForOrgAsync(TestOrgId, Words, It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(suggestion);
+        var controller = Controller(HostAuthorizationTestHarness.Create(TestOrgId), withoutPropertyOn: true);
+        controller.ControllerContext = ContextOf(OwnerId, "Admin");
+
+        var result = await controller.Assist(new ServiceRequestAssistRequest { Text = Words }, CancellationToken.None);
+
+        var dto = Assert.IsType<ServiceRequestAssistResponse>(Assert.IsType<OkObjectResult>(result.Result).Value);
+        Assert.Equal(ServiceCategories.Excursions, dto.Category);
+        Assert.Equal(ServiceRequestAssistChannels.CasaZen, dto.Channel);
+        _properties.Verify(p => p.GetPropertyRecordAsync(It.IsAny<Guid>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task Assist_WithoutProperty_ForAMemberLimitedToItsProperties_IsForbidden()
+    {
+        var controller = Controller(HostAuthorizationTestHarness.Create(TestOrgId), withoutPropertyOn: true);
+        controller.ControllerContext = ContextOf(OtherId);
+
+        var result = await controller.Assist(new ServiceRequestAssistRequest { Text = Words }, CancellationToken.None);
+
+        Assert.IsType<ForbidResult>(result.Result);
+        _assist.Verify(
+            a => a.AssistForOrgAsync(It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()),
+            Times.Never);
     }
 
     [Fact]
@@ -170,14 +240,9 @@ public class ServiceRequestAssistControllerTests
     public async Task Assist_ARoleWithoutThePermissionToAskForInterventions_IsForbidden()
     {
         var property = MakeProperty();
-        var controller = new ServiceRequestAssistController(
-            _assist.Object,
-            _properties.Object,
-            HostAuthorizationTestHarness.Create(TestOrgId, hasPermission: (_, permission) => permission != "servicerequest.write"),
-            NullLogger<ServiceRequestAssistController>.Instance)
-        {
-            ControllerContext = ContextOf(OwnerId),
-        };
+        var controller = Controller(
+            HostAuthorizationTestHarness.Create(TestOrgId, hasPermission: (_, permission) => permission != "servicerequest.write"));
+        controller.ControllerContext = ContextOf(OwnerId);
         _properties.Setup(p => p.GetPropertyRecordAsync(property.Id)).ReturnsAsync(property);
 
         var result = await controller.Assist(new ServiceRequestAssistRequest { PropertyId = property.Id, Text = Words }, CancellationToken.None);
@@ -237,13 +302,6 @@ public class ServiceRequestAssistControllerTests
 
     private void SetUser(string userId) => _controller.ControllerContext = ContextOf(userId);
 
-    private static ControllerContext ContextOf(string userId) => new()
-    {
-        HttpContext = new DefaultHttpContext
-        {
-            User = new ClaimsPrincipal(new ClaimsIdentity([new Claim("sub", userId)], "TestAuth")),
-        },
-    };
 
     private static Property MakeProperty() =>
         new() { Id = Guid.NewGuid(), OwnerId = OwnerId, OrgId = TestOrgId, Name = "Casa Como", NightlyRate = 0m, ComuneIstatCode = "013075" };
