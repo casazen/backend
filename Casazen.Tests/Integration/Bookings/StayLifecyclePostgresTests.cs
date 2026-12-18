@@ -101,6 +101,33 @@ public class StayLifecyclePostgresTests : IClassFixture<CasazenWebApplicationFac
     }
 
     [PostgresFact]
+    public async Task CheckIn_MissingCodeRelease_RejectsArrivalWithoutCreatingComplianceWork()
+    {
+        var (hostId, property) = await SeedHostPropertyAsync();
+        var bookingId = await SeedBookingAsync(property, BookingStatus.Confirmed, Today, Today.AddDays(2), completeGuestData: true);
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        db.PropertyAccessCodes.Add(new PropertyAccessCode
+        {
+            PropertyId = property.Id,
+            OrgId = property.OrgId,
+            EncryptedCode = "test"
+        });
+        await db.SaveChangesAsync();
+        using var host = _factory.CreateAuthenticatedClient(hostId, HostRole);
+
+        var response = await host.PostAsync($"/api/bookings/{bookingId}/check-in", null);
+
+        var problem = await ProblemAsync(response, HttpStatusCode.Conflict);
+        Assert.Equal("booking_access_code_pending", problem.GetProperty("code").GetString());
+        var stay = await LoadAsync(bookingId);
+        Assert.Equal(BookingStatus.Confirmed, stay.Status);
+        Assert.Null(stay.ArrivedAt);
+        Assert.False(await db.OutboxEvents.AnyAsync(e => e.EntityId == bookingId && e.EventType == DomainEventType.CheckInCompleted));
+        VerifyAlloggiatiScheduled(bookingId, Times.Never());
+    }
+
+    [PostgresFact]
     public async Task CheckIn_BeforeTheCheckInDay_Returns422AndKeepsTheBookingConfirmed()
     {
         var (hostId, property) = await SeedHostPropertyAsync();
@@ -331,7 +358,7 @@ public class StayLifecyclePostgresTests : IClassFixture<CasazenWebApplicationFac
     private async Task<(string HostId, Property Property)> SeedHostPropertyAsync()
     {
         var hostId = $"auth0|co08-{Guid.NewGuid():N}";
-        var property = await _factory.SeedPropertyAsync(hostId);
+        var property = await _factory.SeedPropertyAsync(hostId, checkInFrom: TimeOnly.MinValue);
         return (hostId, property);
     }
 

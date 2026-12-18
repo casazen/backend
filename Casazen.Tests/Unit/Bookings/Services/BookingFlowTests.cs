@@ -385,6 +385,43 @@ public class StayLifecycleBookingFlowTests
     }
 
     [Fact]
+    public async Task ExecuteAsync_WaitsForExpectedTimeAndLeavesCodedStayForHost()
+    {
+        await using var db = BookingFlowTestData.CreateDb();
+        var stay = await BookingFlowTestData.SeedStayAsync(db, BookingStatus.Confirmed, October1, October3);
+        var coded = await BookingFlowTestData.SeedStayAsync(db, BookingStatus.Confirmed, October1, October3);
+        (await db.Bookings.SingleAsync(b => b.Id == stay.Id)).ExpectedArrivalTime = "15:42";
+        db.PropertyAccessCodes.Add(new PropertyAccessCode
+        {
+            OrgId = coded.OrgId,
+            PropertyId = coded.PropertyId,
+            UpdatedAt = October1,
+            EncryptedCode = "test"
+        });
+        db.AccessCodeReleaseLogs.Add(new AccessCodeReleaseLog
+        {
+            OrgId = coded.OrgId,
+            BookingId = coded.Id,
+            Channel = AccessCodeReleaseChannels.ArrivalChat,
+            ReleasedAt = October1.AddHours(13)
+        });
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+        var flags = Mock.Of<IFeatureFlags>(f => f.IsEnabled(FeatureFlags.BookingFlowAgreedTimes));
+        var due = new DateTimeOffset(October1.AddHours(13).AddMinutes(42));
+        async Task Tick(DateTimeOffset now) =>
+            await new BookingFlowAutomationJob(db, BookingFlowSettingsServiceTests.Service(db), CreateService(db, now, flags),
+                NullLogger<BookingFlowAutomationJob>.Instance, new FixedTimeProvider(now), flags).ExecuteAsync();
+
+        await Tick(due.AddSeconds(-1));
+        Assert.False(await db.Bookings.AnyAsync(b => b.Status == BookingStatus.CheckedIn));
+        await Tick(due);
+        Assert.Equal(due.UtcDateTime, (await db.Bookings.AsNoTracking().SingleAsync(b => b.Id == stay.Id)).ArrivedAt);
+        await Tick(DepartureNoon);
+        Assert.Equal(BookingStatus.Confirmed, (await db.Bookings.AsNoTracking().SingleAsync(b => b.Id == coded.Id)).Status);
+    }
+
+    [Fact]
     public async Task ExecuteAsync_SydneyArrivalBeforeRomeMidnight_UsesPropertyDayAndRespectsManualMode()
     {
         await using var db = BookingFlowTestData.CreateDb();

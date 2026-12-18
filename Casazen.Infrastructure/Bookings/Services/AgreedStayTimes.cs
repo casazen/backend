@@ -51,6 +51,13 @@ public sealed record AgreedStayTimes(TimeOnly Arrival, TimeOnly Departure, bool 
         return new(arrival, departure, arrival < start, departure > end);
     }
 
+    public TimeOnly RegistrationTime(string? expected) =>
+        TimeOnly.TryParseExact(expected, "HH:mm", System.Globalization.CultureInfo.InvariantCulture,
+            System.Globalization.DateTimeStyles.None, out var time) && time > Arrival ? time : Arrival;
+
+    public DateTime RegistrationUtc(DateTime date, string? timezone, string? expected) =>
+        RomeCalendar.ToUtc(DateOnly.FromDateTime(date), RegistrationTime(expected), RomeCalendar.ZoneOf(timezone));
+
     public DateTime ArrivalUtc(DateTime date, string? timezone) =>
         RomeCalendar.ToUtc(DateOnly.FromDateTime(date), Arrival, RomeCalendar.ZoneOf(timezone));
 

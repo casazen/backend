@@ -419,6 +419,7 @@ public sealed class StayLifecycleService(
     /// </summary>
     private async Task MarkArrivedAsync(Booking booking, DateTime todayInRome, BookingEventOrigin origin, CancellationToken cancellationToken)
     {
+        await EnsureArrivalAllowedAsync(booking, origin, cancellationToken);
         booking.Status = BookingStatus.CheckedIn;
 
         booking.NoShowAt = null;
@@ -427,6 +428,31 @@ public sealed class StayLifecycleService(
         booking.UpdatedAt = UtcNow();
 
         await BookingEvents.RecordAsync(domainEvents, db, DomainEventType.CheckInCompleted, booking, origin, cancellationToken);
+    }
+
+    private async Task EnsureArrivalAllowedAsync(Booking booking, BookingEventOrigin origin, CancellationToken ct)
+    {
+        await db.Entry(booking.Property).ReloadAsync(ct);
+        var times = await AgreedStayTimes.ForBookingAsync(db, booking.OrgId, booking.Id,
+            booking.Property.CheckInFrom, booking.Property.CheckOutBy, ct);
+        var now = UtcNow();
+        if (now < times.RegistrationUtc(booking.CheckInDate, booking.Property.Timezone, booking.ExpectedArrivalTime))
+            throw new DomainRuleException(BookingErrorCodes.ArrivalTooEarly, "BookingArrivalBeforeTime",
+                times.RegistrationTime(booking.ExpectedArrivalTime).ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture));
+
+        var codeUpdatedAt = await db.PropertyAccessCodes
+            .Where(c => c.OrgId == booking.OrgId && c.PropertyId == booking.PropertyId)
+            .Select(c => (DateTime?)c.UpdatedAt).SingleOrDefaultAsync(ct);
+        if (codeUpdatedAt is not { } updated)
+            return;
+
+        // Operator approval alone can precede delivery. Only accept a release of the current code.
+        if (!await db.AccessCodeReleaseLogs.AnyAsync(r => r.OrgId == booking.OrgId && r.BookingId == booking.Id &&
+            r.Channel != AccessCodeReleaseChannels.Operator && r.ReleasedAt >= updated && r.ReleasedAt <= now, ct))
+            throw new DomainConflictException(BookingErrorCodes.AccessCodePending, "BookingAccessCodePending");
+
+        if (origin == BookingEventOrigin.System)
+            throw new DomainConflictException(BookingErrorCodes.ArrivalNotRegistered, "BookingArrivalNotRegistered");
     }
 
     private async Task<bool> IsReadyAtCheckOutAsync(Booking booking, CancellationToken cancellationToken)
