@@ -36,12 +36,12 @@ public class OctorateTokenRefreshTests
     {
         var refusals = new (string Name, HttpStatusCode Status, string Body, bool Forgets, string Code)[]
         {
-            ("errRefreshTokenInvalid", HttpStatusCode.Forbidden, """{"type":"ApiSecurityException","suggestion":"errRefreshTokenInvalid"}""", true, "octorate_auth_failed"),
-            ("invalid_grant", HttpStatusCode.BadRequest, """{"error":"invalid_grant"}""", true, "octorate_auth_failed"),
+            ("errRefreshTokenInvalid", HttpStatusCode.Forbidden, """{"type":"ApiSecurityException","suggestion":"errRefreshTokenInvalid"}""", true, "cm_auth_failed"),
+            ("invalid_grant", HttpStatusCode.BadRequest, """{"error":"invalid_grant"}""", true, "cm_auth_failed"),
 
             ("WrongEnviroment", HttpStatusCode.Forbidden, """{"type":"WrongEnviroment"}""", false, "octorate_wrong_environment"),
-            ("invalid_client", HttpStatusCode.Unauthorized, """{"error":"invalid_client"}""", false, "octorate_auth_failed"),
-            ("other ApiSecurityException", HttpStatusCode.Forbidden, """{"type":"ApiSecurityException","suggestion":"errOtherReason"}""", false, "octorate_auth_failed"),
+            ("invalid_client", HttpStatusCode.Unauthorized, """{"error":"invalid_client"}""", false, "cm_auth_failed"),
+            ("other ApiSecurityException", HttpStatusCode.Forbidden, """{"type":"ApiSecurityException","suggestion":"errOtherReason"}""", false, "cm_auth_failed"),
         };
 
         foreach (var (name, status, body, forgets, code) in refusals)

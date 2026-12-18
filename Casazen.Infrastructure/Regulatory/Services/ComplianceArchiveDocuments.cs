@@ -22,7 +22,7 @@ public static class ComplianceArchiveDocuments
 {
     public const string CheckInOctorate = "Da verificare nel Cassetto Compliance";
 
-    public const string OctorateSource = "Octorate";
+    public const string OctorateSource = "Il tuo channel manager";
 
     public const string NotIssuedByAnAuthority =
         "Documento generato da CasaZen dalle prove archiviate e dai dati dell'organizzazione. Non è emesso, certificato né verificato da "
@@ -131,10 +131,10 @@ public static class ComplianceArchiveDocuments
 
         blocks.Add(new PdfHeading("Note"));
         blocks.Add(new PdfParagraph(
-            $"«{CheckInOctorate}»: l'esito di questo obbligo è nell'area collegata di Octorate (origine «{OctorateSource}»). CasaZen non lo conosce e "
+            $"«{CheckInOctorate}»: l'esito di questo obbligo è nell'area collegata del tuo channel manager (origine «{OctorateSource}»). CasaZen non lo conosce e "
             + "non lo deduce: nessuna riga di questo tipo è una prova."));
         blocks.Add(new PdfParagraph(
-            "«Prova archiviata»: una ricevuta o un documento conservato da CasaZen per cinque anni. Un avvio del passaggio a Octorate, un ritorno dal "
+            "«Prova archiviata»: una ricevuta o un documento conservato da CasaZen per cinque anni. Un avvio del passaggio al tuo channel manager, un ritorno dal "
             + "passaggio o una dichiarazione non sono prove."));
         if (report.Rows.Any(row => row.Kind == ComplianceItemKind.SwissGuestNotification))
         {
