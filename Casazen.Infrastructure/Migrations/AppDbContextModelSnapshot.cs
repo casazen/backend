@@ -22247,6 +22247,9 @@ namespace Casazen.Infrastructure.Migrations
                     b.Property<int>("CutoffHours")
                         .HasColumnType("integer");
 
+                    b.Property<TimeOnly?>("DefaultTime")
+                        .HasColumnType("time without time zone");
+
                     b.Property<string>("Description")
                         .IsRequired()
                         .HasMaxLength(2000)

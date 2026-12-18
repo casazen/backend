@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using System.Globalization;
 using Casazen.Core.Features;
 using Casazen.Core.GuestPortal;
 using Casazen.Core.Services;
@@ -41,6 +42,7 @@ public sealed class GuestHostExtrasController(
             x.DuringStay,
             x.RequiresApproval,
             x.Calendar,
+            DefaultTime = x.DefaultTime?.ToString("HH:mm", CultureInfo.InvariantCulture),
             HasTranslations = x.TranslationsJson != null,
             Published = x.PropertyIds.Contains(propertyId)
         }));
@@ -58,6 +60,15 @@ public sealed class GuestHostExtrasController(
             !Enum.IsDefined(input.Pricing) || !Enum.IsDefined(input.Calendar) ||
             (input.Calendar == GuestHostExtraCalendar.EarlyCheckIn && input.DuringStay))
             return BadRequest();
+        TimeOnly? defaultTime = null;
+        if (!string.IsNullOrEmpty(input.DefaultTime))
+        {
+            if (!TimeOnly.TryParseExact(input.DefaultTime, "HH:mm", CultureInfo.InvariantCulture, DateTimeStyles.None, out var parsed))
+                return BadRequest();
+            defaultTime = parsed;
+        }
+        if (!GuestExtraDefaultTime.IsValid(input.Calendar, defaultTime))
+            return BadRequest();
 
         var (savedId, forbidden) = await extras.SaveAsync(scope.OrgId, propertyId, id, new GuestHostExtra
         {
@@ -70,6 +81,7 @@ public sealed class GuestHostExtrasController(
             DuringStay = input.DuringStay,
             RequiresApproval = input.RequiresApproval,
             Calendar = input.Calendar,
+            DefaultTime = defaultTime,
         }, input.Published, async otherId =>
         {
             var other = await resources.ForPropertyAsync(otherId, ct);
@@ -129,7 +141,8 @@ public sealed class GuestHostExtrasController(
         GuestHostExtraPricing Pricing,
         [Range(1, 10000)] int? Inventory,
         [Range(0, 720)] int CutoffHours,
-        bool DuringStay, bool RequiresApproval, GuestHostExtraCalendar Calendar, bool Published);
+        bool DuringStay, bool RequiresApproval, GuestHostExtraCalendar Calendar, bool Published,
+        [RegularExpression("^([01][0-9]|2[0-3]):[0-5][0-9]$")] string? DefaultTime = null);
 }
 
 public sealed class PublicGuestHostExtrasController(GuestHostExtraService extras) : GuestPortalControllerBase
