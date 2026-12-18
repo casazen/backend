@@ -26,6 +26,7 @@ public partial class VerificationController
         [WorkbenchErrors.NoteRequired] = (StatusCodes.Status400BadRequest, "VerificationDecisionNoteRequired"),
         [WorkbenchErrors.DocumentRequired] = (StatusCodes.Status400BadRequest, "VerificationDocumentRequired"),
         [WorkbenchErrors.AlreadyApproved] = (StatusCodes.Status409Conflict, "VerificationAlreadyApproved"),
+        [WorkbenchErrors.NotRejected] = (StatusCodes.Status409Conflict, "VerificationNotRejected"),
         [WorkbenchErrors.Unavailable] = (StatusCodes.Status409Conflict, "VerificationWorkbenchUnavailable"),
         [WorkbenchErrors.EvidenceInvalid] = (StatusCodes.Status400BadRequest, "VerificationEvidenceInvalid"),
         [WorkbenchErrors.EvidenceTooLarge] = (StatusCodes.Status413PayloadTooLarge, "VerificationEvidenceTooLarge"),
@@ -110,6 +111,37 @@ public partial class VerificationController
             Outcome = request.Approve ? "accept" : "reject",
             AccessCode = AccessCodeDeliveryDto.From(result.AccessCode),
         });
+    }
+
+    [HttpPost("{bookingId:guid}/reopen")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> Reopen(
+        Guid bookingId,
+        [FromBody] VerificationReopenRequest request,
+        [FromServices] IFeatureFlags featureFlags,
+        [FromServices] IdentityOperatorWorkbench workbench,
+        CancellationToken cancellationToken)
+    {
+        if (!IdentityReviewEvidenceStore.IsWorkbenchOn(featureFlags))
+            return NotFound();
+
+        var userId = GetUserId();
+        if (userId == null)
+            return Unauthorized();
+
+        var scope = await ResolveScopeAsync(userId);
+        if (scope == null)
+            return Unauthorized();
+
+        var result = await workbench.ReopenAsync(scope, bookingId, request.Note, userId, cancellationToken);
+        if (result.Error is not null)
+            return WorkbenchProblem(result.Error);
+
+        return NoContent();
     }
 
     [HttpPost("{bookingId:guid}/evidence")]

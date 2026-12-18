@@ -18,7 +18,7 @@ namespace Casazen.Infrastructure.GuestPortal;
 /// stays), because the token is the tenant of a portal request whoever is signed in. A booking that is gone, of another org than the link's, or whose
 /// property was deleted gives no context: the same 404 as a token that does not open.
 /// </remarks>
-public class PortalContextFactory(AppDbContext db)
+public class PortalContextFactory(AppDbContext db, TimeProvider clock)
 {
     public virtual async Task<PortalContext?> CreateAsync(GuestPortalLink link, CancellationToken cancellationToken = default)
     {
@@ -43,9 +43,12 @@ public class PortalContextFactory(AppDbContext db)
             .AsNoTracking()
             .Where(s => s.BookingId == link.BookingId && s.OrgId == link.OrgId)
             .OrderByDescending(s => s.CreatedAt)
-            .Select(s => new { s.Status, s.Language })
+            .Select(s => new { s.Status, s.Language, s.ExpiresAt })
             .ToListAsync(cancellationToken);
         var checkInCompleted = sessions.Any(s => new GuestCheckInSession { Status = s.Status }.IsCompleted);
+        var now = clock.GetUtcNow().UtcDateTime;
+        var newest = sessions.FirstOrDefault(s => s.Status != GuestCheckInSessionStatus.Scaduto && s.ExpiresAt >= now);
+        var identityRequested = checkInCompleted && newest is not null && !new GuestCheckInSession { Status = newest.Status }.IsCompleted;
         var sessionLanguage = sessions.Select(s => s.Language).FirstOrDefault(l => GuestLanguages.Normalize(l) is not null);
 
         return new PortalContext
@@ -60,6 +63,7 @@ public class PortalContextFactory(AppDbContext db)
             IsOta = FiscalCopy.IsOtaBookingSource(booking.Source),
             IsDirect = booking.Source == BookingSource.Direct,
             CheckInCompleted = checkInCompleted,
+            IdentityRequested = identityRequested,
 
             CanSeeReserved = checkInCompleted && GuestPortalRules.IsStayOpenToReservedData(booking.Status, booking.NoShowAt),
             CheckInDate = booking.CheckInDate,

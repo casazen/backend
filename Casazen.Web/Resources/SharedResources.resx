@@ -9630,6 +9630,7 @@ Una volta attiva, la funzione lavora sui dati che il channel manager ha già.</v
   <data name="VerificationDecisionNoteRequired" xml:space="preserve"><value>Scrivi una nota di almeno 3 caratteri (massimo 2000).</value></data>
   <data name="VerificationDocumentRequired" xml:space="preserve"><value>Per approvare indica nome, cognome, tipo e numero del documento verificato.</value></data>
   <data name="VerificationAlreadyApproved" xml:space="preserve"><value>La verifica di questa prenotazione è già approvata.</value></data>
+  <data name="VerificationNotRejected" xml:space="preserve"><value>Solo una verifica rifiutata si può riaprire.</value></data>
   <data name="VerificationWorkbenchUnavailable" xml:space="preserve"><value>La gestione manuale delle verifiche non è attiva.</value></data>
   <data name="VerificationEvidenceInvalid" xml:space="preserve"><value>Tipo di foto o origine non validi.</value></data>
   <data name="VerificationEvidenceTooLarge" xml:space="preserve"><value>Il file è vuoto o supera 12 MB.</value></data>

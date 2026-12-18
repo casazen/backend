@@ -173,6 +173,72 @@ public sealed class IdentityOperatorWorkbench(
         return new WorkbenchDecisionResult(null, outcome, delivery);
     }
 
+    // A rejection is not final while the stay still needs the verification: the operator takes the case back, with the reason in the register.
+    public async Task<WorkbenchDecisionResult> ReopenAsync(HostScope scope, Guid bookingId, string? note, string operatorUserId, CancellationToken ct)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(operatorUserId);
+
+        var reason = note?.Trim();
+        if (reason is null || reason.Length < NoteMinLength || reason.Length > NoteMaxLength)
+            return WorkbenchDecisionResult.Refused(WorkbenchErrors.NoteRequired);
+
+        await using var transaction = await PostgresAdvisoryLocks.BeginLockedTransactionAsync(
+            db, ct, (PostgresAdvisoryLocks.Scope.VerificationPhotoRequest, bookingId.ToString("N")));
+
+        var booking = await BookingInScope(scope, bookingId).Include(b => b.Guest).FirstOrDefaultAsync(ct);
+        if (booking is null)
+            return WorkbenchDecisionResult.Refused(WorkbenchErrors.NotFound);
+        if (!CanDecide(booking))
+            return WorkbenchDecisionResult.Refused(WorkbenchErrors.StayNotActive);
+
+        var latest = await LatestOutcomeAsync(booking.OrgId, bookingId, ct);
+        if (latest?.Outcome == BiometricOutcome.Accept)
+            return WorkbenchDecisionResult.Refused(WorkbenchErrors.AlreadyApproved);
+        if (latest is not { Method: VerificationMethod.Operator, Outcome: BiometricOutcome.Reject })
+            return WorkbenchDecisionResult.Refused(WorkbenchErrors.NotRejected);
+
+        var now = clock.GetUtcNow().UtcDateTime;
+        var latestSession = await db.GuestCheckInSessions
+            .Where(s => s.OrgId == booking.OrgId && s.BookingId == bookingId)
+            .OrderByDescending(s => s.CreatedAt)
+            .FirstOrDefaultAsync(ct);
+        db.BiometricVerificationLogs.Add(new BiometricVerificationLog
+        {
+            OrgId = booking.OrgId,
+            BookingId = bookingId,
+            GuestId = booking.GuestId,
+            Outcome = BiometricOutcome.Escalate,
+            Method = VerificationMethod.Operator,
+            Attempts = latestSession?.BiometricAttempts ?? 0,
+            ModelName = VerificationQueueService.OperatorModelName,
+            ModelVersion = VerificationQueueService.OperatorModelVersion,
+            ThresholdsJson = "{}",
+            ReasonsJson = "[]",
+            OperatorUserId = operatorUserId,
+            OperatorNote = reason,
+            CreatedAt = now,
+        });
+        if (latestSession is not null)
+        {
+            // The hand-off starts after the reopening row (which is not a decision), so the queue lists the case under «to verify» again.
+            latestSession.OperatorRequestedAt = now.AddMilliseconds(1);
+            latestSession.BiometricOutcome = BiometricOutcome.Escalate;
+            latestSession.UpdatedAt = now;
+        }
+
+        await db.SaveChangesAsync(ct);
+        await register.AppendAsync(new IdentityRegisterAppend(
+            booking.OrgId, bookingId, booking.PropertyId, IdentityRegisterActions.Reopened, null, operatorUserId,
+            IdentityRegisterPayload.Empty(GuestName(booking.Guest)) with { Note = reason },
+            now), ct);
+
+        if (transaction is not null)
+            await transaction.CommitAsync(ct);
+
+        logger.LogInformation("Rejected verification of booking {BookingId} reopened by {UserId}", bookingId, operatorUserId);
+        return new WorkbenchDecisionResult(null, null, null);
+    }
+
     public async Task<WorkbenchEvidenceResult> AddEvidenceAsync(
         HostScope scope,
         Guid bookingId,
@@ -399,6 +465,7 @@ public static class WorkbenchErrors
     public const string NoteRequired = "verification_note_required";
     public const string DocumentRequired = "verification_document_required";
     public const string AlreadyApproved = "verification_already_approved";
+    public const string NotRejected = "verification_not_rejected";
     public const string Unavailable = "verification_workbench_unavailable";
     public const string EvidenceInvalid = "verification_evidence_invalid";
     public const string EvidenceTooLarge = "verification_evidence_too_large";
