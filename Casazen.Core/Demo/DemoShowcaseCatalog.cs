@@ -85,6 +85,7 @@ public static partial class DemoShowcaseCatalog
 
         public const string OwnerBookingNet = "owner-booking-net";
 
+        public const string BookingStayTerms = "booking-stay-terms";
         public const string StayJourneyBlocked = "stay-journey-blocked";
 
         public const string StayTasksPanel = "stay-tasks-panel";
@@ -549,6 +550,7 @@ public static partial class DemoShowcaseCatalog
         Scenario.PlannerCompactGroups,
         Scenario.BookingWorkspaceNotes,
         Scenario.OwnerBookingNet,
+        Scenario.BookingStayTerms,
         Scenario.StayJourneyBlocked,
         Scenario.StayTasksPanel,
         Scenario.CheckinQueueCases,

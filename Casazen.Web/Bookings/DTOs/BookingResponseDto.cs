@@ -1,4 +1,5 @@
 using Casazen.Core.Bookings;
+using Casazen.Core.Bookings.Services;
 using Casazen.Core.Services;
 
 namespace Casazen.Web.DTOs;
@@ -148,9 +149,31 @@ public class BookingDetailDto : BookingResponseDto
     /// communication (a request, a hold, a cancelled booking).
     /// </summary>
     public bool? GuestDataComplete { get; set; }
+
+    public BookingCancellationPolicyDto? CancellationPolicy { get; set; }
+
+    public BookingGuestLanguageDto? GuestLanguage { get; set; }
 }
 
 public sealed record BookingPropertyGroupDto(Guid Id, string Name, string Color);
+
+public sealed record BookingCancellationPolicyDto(
+    string Slug,
+    string Name,
+    bool Customized,
+    BookingRefundStatus Status,
+    DateOnly? FullRefundUntil,
+    decimal? PartialRefundPercent,
+    DateOnly? PartialRefundUntil,
+    DateOnly? NoRefundFrom,
+    bool ChannelTermsApply)
+{
+    public static BookingCancellationPolicyDto From(BookingCancellationTerms terms) => new(
+        terms.Slug, terms.Name, terms.Customized, terms.Status, terms.FullRefundUntil, terms.PartialRefundPercent, terms.PartialRefundUntil,
+        terms.NoRefundFrom, terms.ChannelTermsApply);
+}
+
+public sealed record BookingGuestLanguageDto(string Language, GuestLanguageSource Source);
 
 public sealed class OtaAmountsDto
 {

@@ -68,6 +68,11 @@ public static partial class DemoShowcaseCatalog
     [
         new("villa-lago", "arrivo", "TEST Proprietario Lago", 100m, 1050m, -186m, -172.80m, -60m, Scenario.OwnerBookingNet),
     ];
+
+    public static IReadOnlyList<DemoStayTermsTemplate> StayTermsExamples { get; } =
+    [
+        new("villa-lago", "arrivo", "intermedia", "DE", Scenario.BookingStayTerms),
+    ];
 }
 
 public sealed record DemoAccessFieldTemplate(
@@ -100,6 +105,9 @@ public sealed record DemoOwnerBookingNetTemplate(
     decimal AgencyCommission,
     decimal Costs,
     string Scenario);
+
+
+public sealed record DemoStayTermsTemplate(string PropertyKey, string BookingKey, string CancellationPolicySlug, string GuestCountry, string Scenario);
 
 public sealed record DemoPaymentLinkTemplate(string PropertyKey, string BookingKey, decimal Amount, string Description, string Scenario);
 

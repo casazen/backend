@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using Casazen.Core.Entities;
 using Casazen.Tests.Integration.Postgres;
+using Microsoft.EntityFrameworkCore;
 using Xunit;
 
 namespace Casazen.Tests.Integration;
@@ -35,6 +36,36 @@ public class BookingWorkspacePostgresTests(WorkspaceFeaturesFactory factory) : I
         var search = await host.GetFromJsonAsync<JsonElement>($"/api/bookings?q={code.ToLowerInvariant()}");
         var items = search.ValueKind == JsonValueKind.Array ? search : search.GetProperty("items");
         Assert.Contains(items.EnumerateArray(), b => b.GetProperty("id").GetGuid() == booking.Id);
+    }
+
+    [PostgresFact]
+    public async Task Detail_CarriesTheCancellationPolicyAndTheGuestLanguage()
+    {
+        var hostId = $"auth0|ws-terms-{Guid.NewGuid():N}";
+        var property = await factory.SeedPropertyAsync(hostId);
+        var booking = await factory.SeedBookingAsync(property, DateTime.UtcNow.AddDays(30));
+        await factory.WithDbAsync(async db =>
+        {
+            var policy = await db.CancellationPolicies.SingleAsync(p => p.Slug == "intermedia");
+            var stored = await db.Properties.SingleAsync(p => p.Id == property.Id);
+            stored.CancellationPolicyId = policy.Id;
+            var guest = await db.Guests.SingleAsync(g => g.Id == booking.GuestId);
+            guest.Country = "DE";
+            await db.SaveChangesAsync();
+        });
+        using var host = factory.CreateAuthenticatedClient(hostId, Manager);
+
+        var detail = await host.GetFromJsonAsync<JsonElement>($"/api/bookings/{booking.Id}");
+
+        var terms = detail.GetProperty("cancellationPolicy");
+        Assert.Equal("intermedia", terms.GetProperty("slug").GetString());
+        Assert.Equal("FullRefund", terms.GetProperty("status").GetString());
+        Assert.False(terms.GetProperty("customized").GetBoolean());
+        Assert.False(terms.GetProperty("channelTermsApply").GetBoolean());
+        Assert.Equal(DateOnly.FromDateTime(booking.CheckInDate), DateOnly.Parse(terms.GetProperty("noRefundFrom").GetString()!));
+        var language = detail.GetProperty("guestLanguage");
+        Assert.Equal("de", language.GetProperty("language").GetString());
+        Assert.Equal("Country", language.GetProperty("source").GetString());
     }
 
     [PostgresFact]

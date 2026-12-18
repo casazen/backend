@@ -128,6 +128,27 @@ public class DemoShowcaseTests
     }
 
     [Fact]
+    public void BookingStayTerms_CatalogPolicyAndAGuestLanguageFromTheCountry()
+    {
+        Assert.Contains(DemoShowcaseCatalog.Scenario.BookingStayTerms, DemoShowcaseCatalog.Scenarios);
+        Assert.All(DemoShowcaseCatalog.StayTermsExamples, example =>
+        {
+            Assert.Contains(example.CancellationPolicySlug, new[] { "ampia", "intermedia" });
+            var language = Assert.IsType<Casazen.Core.Bookings.Services.BookingGuestLanguage>(
+                Casazen.Core.Bookings.Services.BookingGuestLanguage.Of(null, example.GuestCountry));
+            Assert.NotEqual("it", language.Language);
+            var property = Assert.Single(DemoShowcaseCatalog.Properties, p => p.Key == example.PropertyKey);
+            Assert.Single(property.Bookings, b => b.Key == example.BookingKey);
+        });
+    }
+
+    private static DemoBookingTemplate AssertBookingExists(string propertyKey, string bookingKey)
+    {
+        var property = Assert.Single(DemoShowcaseCatalog.Properties, p => p.Key == propertyKey);
+        return Assert.Single(property.Bookings, b => b.Key == bookingKey);
+    }
+
+    [Fact]
     public void OwnerBookingNet_CascadeAddsUpAndPointsAtABooking()
     {
         Assert.Contains(DemoShowcaseCatalog.Scenario.OwnerBookingNet, DemoShowcaseCatalog.Scenarios);
@@ -640,6 +661,7 @@ public class DemoShowcaseTests
             .Concat(DemoShowcaseCatalog.PlannerIdentityExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.BookingNoteExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.OwnerBookingNetExamples.Select(example => example.Scenario))
+            .Concat(DemoShowcaseCatalog.StayTermsExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.StayJourneyBookingExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.StayTaskExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.CheckinQueueExamples.Select(example => example.Scenario))
