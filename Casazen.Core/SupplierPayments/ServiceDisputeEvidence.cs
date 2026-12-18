@@ -3,7 +3,7 @@ using Casazen.Core.SupplierPayments.Enums;
 
 namespace Casazen.Core.SupplierPayments;
 
-public sealed record ServiceDisputePhoto(Guid Id, ServiceDisputeParty Side, string ContentType, DateTime AddedAt);
+public sealed record ServiceDisputePhoto(Guid Id, ServiceDisputeParty Side, string ContentType, DateTime AddedAt, string? Sha256 = null);
 
 public static class ServiceDisputeEvidence
 {

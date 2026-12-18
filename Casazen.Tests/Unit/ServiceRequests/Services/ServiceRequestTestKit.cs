@@ -178,7 +178,8 @@ internal sealed class ServiceRequestTestKit : IDisposable
             Clock,
             Payments,
             Payments,
-            alternatives);
+            alternatives,
+            DisputeEvidence);
         Reminders = new ShowcaseReplyReminderService(db, ShowcaseNotifier, NullLogger<ShowcaseReplyReminderService>.Instance, Clock);
     }
 

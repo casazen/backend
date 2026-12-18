@@ -43,9 +43,11 @@ public enum AdminServiceDisputeView
     ToDecide = 1,
 
     Ai = 2,
+
+    AwaitingSupplier = 3,
 }
 
-public sealed record AdminServiceDisputeCounts(int ToDecide, int Ai, int All);
+public sealed record AdminServiceDisputeCounts(int ToDecide, int Ai, int All, int AwaitingSupplier = 0);
 
 public sealed record ServiceDisputeAiView(
     ServiceDisputeStatus? Outcome,
@@ -58,7 +60,9 @@ public sealed record ServiceDisputeAiView(
     DateTime? AppliesAt,
     bool DecidedByAi,
     DateTime? HumanReviewRequestedAt,
-    ServiceDisputeParty? HumanReviewRequestedBy);
+    ServiceDisputeParty? HumanReviewRequestedBy,
+    DateTime? ReviewDueAt = null,
+    IReadOnlyList<string>? ReasonsEn = null);
 
 public sealed record ServiceDisputeWorkProof(
     string? ProofKind,
@@ -100,7 +104,11 @@ public sealed record ServiceDisputePayerView(
     IReadOnlyList<ServiceDisputePhoto>? Photos = null,
     bool CanAddPhotos = false,
     ServiceDisputeAiView? Ai = null,
-    bool CanRequestHumanReview = false);
+    bool CanRequestHumanReview = false,
+    ServiceDisputeRedoAnswer RedoAnswer = ServiceDisputeRedoAnswer.None,
+    DateTime? RedoAnsweredAt = null,
+    bool CanAnswerRedo = false,
+    string Currency = "EUR");
 
 /// <summary>What the supplier reads of a complaint against it: the payer's words, its own reply, the state and the decision. Never the admin's note.</summary>
 /// <param name="Id">The dispute.</param>
@@ -137,7 +145,12 @@ public sealed record ServiceDisputeSupplierView(
     IReadOnlyList<ServiceDisputePhoto>? Photos = null,
     bool CanAddPhotos = false,
     ServiceDisputeAiView? Ai = null,
-    bool CanRequestHumanReview = false);
+    bool CanRequestHumanReview = false,
+    ServiceDisputeRedoAnswer RedoAnswer = ServiceDisputeRedoAnswer.None,
+    DateTime? RedoAnsweredAt = null,
+    string Currency = "EUR");
+
+public sealed record ServiceDisputeBadge(ServiceDisputeStatus Status, DateTime SupplierReplyDueAt, ServiceDisputeRedoAnswer RedoAnswer, DateTime? AiAppliesAt);
 
 /// <summary>
 /// What the host reads of the payment of its request: what it paid, CasaZen's guarantee in it, when the money goes to the supplier and whether it can still
@@ -154,7 +167,8 @@ public sealed record ServicePaymentHostView(
     int RefundedCents,
     DateTime? ReleaseAt,
     bool CanConfirmOk,
-    bool CanReportProblem);
+    bool CanReportProblem,
+    string Currency = "EUR");
 
 public sealed record AdminServiceDisputeSummary(
     Guid Id,
@@ -180,7 +194,11 @@ public sealed record AdminServiceDisputeSummary(
     bool Settled,
     bool Guaranteed = false,
     ServiceDisputeAsk? Ask = null,
-    ServiceDisputeAiView? Ai = null);
+    ServiceDisputeAiView? Ai = null,
+    string? PropertyName = null,
+    ServicePayerKind PayerKind = ServicePayerKind.Host,
+    string? PayerName = null,
+    string Currency = "EUR");
 
 /// <summary>One dispute for the admin who decides it: everything, the words of both parties and its own note included.</summary>
 /// <param name="Summary">The line of the list.</param>
@@ -207,7 +225,9 @@ public sealed record AdminServiceDisputeDetail(
     string? Category = null,
     ServiceDisputeSupplierOffer SupplierOffer = ServiceDisputeSupplierOffer.None,
     IReadOnlyList<ServiceDisputePhoto>? Photos = null,
-    ServiceDisputeWorkProof? WorkProof = null);
+    ServiceDisputeWorkProof? WorkProof = null,
+    ServiceDisputeRedoAnswer RedoAnswer = ServiceDisputeRedoAnswer.None,
+    DateTime? RedoAnsweredAt = null);
 
 /// <summary>What one run of the dispute step of the funds job did.</summary>
 /// <param name="ReachedAdmins">Disputes whose supplier did not reply in time: they went to the admins.</param>
@@ -280,6 +300,29 @@ public interface IServiceDisputeService
 
     Task<ServiceDisputeSupplierView> RequestHumanReviewAsSupplierAsync(
         Guid serviceRequestId,
+        Guid supplierOrgId,
+        CancellationToken cancellationToken = default);
+
+    Task<ServiceDisputePayerView> RequestHumanReviewAsCustomerAsync(Guid serviceRequestId, CancellationToken cancellationToken = default);
+
+    /// <summary>The payer answers the supplier's offer to come back. Accepting keeps the dispute open: the payer withdraws it once the work is fine.</summary>
+    Task<ServiceDisputePayerView> AnswerRedoAsync(
+        Guid serviceRequestId,
+        ServiceDisputeOpener party,
+        Guid? hostOrgId,
+        bool accept,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>The work proof of a request (to-do list, photos, notes) for a payer whose access the caller already checked.</summary>
+    Task<ServiceDisputeWorkProof?> FindWorkProofAsync(Guid serviceRequestId, CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyDictionary<Guid, ServiceDisputeBadge>> FindBadgesForHostAsync(
+        IReadOnlyCollection<Guid> serviceRequestIds,
+        Guid hostOrgId,
+        CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyDictionary<Guid, ServiceDisputeBadge>> FindBadgesForSupplierAsync(
+        IReadOnlyCollection<Guid> serviceRequestIds,
         Guid supplierOrgId,
         CancellationToken cancellationToken = default);
 

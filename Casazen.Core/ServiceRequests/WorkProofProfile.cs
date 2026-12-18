@@ -33,6 +33,8 @@ public sealed record WorkProofProfile(string Kind, IReadOnlyList<string> Items, 
     private static readonly WorkProofProfile Excursion = new(GuestService,
         ["excursion.meeting", "excursion.participants", "excursion.done", "excursion.returned"], 0, 0);
 
+    private static readonly WorkProofProfile Breakfast = new(Delivery, ["breakfast.delivered", "breakfast.complete", "breakfast.allergies"], 0, 1);
+
     private static readonly WorkProofProfile Events = new(Event, ["events.setup", "events.held", "events.cleared"], 0, 1);
 
     public static WorkProofProfile? For(string? category) => category switch
@@ -45,6 +47,7 @@ public sealed record WorkProofProfile(string Kind, IReadOnlyList<string> Items, 
         ServiceCategories.CheckIn => CheckIn,
         ServiceCategories.Excursions => Excursion,
         ServiceCategories.Events => Events,
+        ServiceCategories.Breakfast => Breakfast,
         _ => null,
     };
 }

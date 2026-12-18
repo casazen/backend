@@ -101,7 +101,10 @@ public class SupplierRequestsController(
     [ProducesResponseType(typeof(SupplierTodayDto), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
-    public async Task<ActionResult<SupplierTodayDto>> GetToday([FromQuery] int days = 1, CancellationToken cancellationToken = default)
+    public async Task<ActionResult<SupplierTodayDto>> GetToday(
+        [FromQuery] int days = 1,
+        [FromServices] IServiceDisputeService? disputes = null,
+        CancellationToken cancellationToken = default)
     {
         if (days is < 1 or > SupplierTodayLimits.MaxDays)
             return this.ApiProblem(
@@ -111,7 +114,12 @@ public class SupplierRequestsController(
         if (orgId is null)
             return this.ApiProblem(StatusCodes.Status404NotFound, ProblemCodes.NotFound, "SupplierProfileNotFound");
 
-        return Ok(SupplierServiceRequestMapper.ToTodayDto(await today.GetTodayAsync(orgId.Value, days, cancellationToken)));
+        var dto = SupplierServiceRequestMapper.ToTodayDto(await today.GetTodayAsync(orgId.Value, days, cancellationToken));
+        if (disputes is not null)
+            await ServiceDisputeBadgeDto.AttachAsync(
+                [.. dto.Jobs, .. dto.NewRequests], ids => disputes.FindBadgesForSupplierAsync(ids, orgId.Value, cancellationToken));
+
+        return Ok(dto);
     }
 
     /// <summary>

@@ -103,6 +103,26 @@ public class AiServiceDisputeAssessorTests
         Assert.DoesNotContain("iban", prompt, StringComparison.OrdinalIgnoreCase);
     }
 
+    [Fact]
+    public void BuildPrompt_TellsWhetherTheCustomerAcceptedTheSupplierComingBack()
+    {
+        Assert.Contains("\"customerAcceptsComeBack\":null", AiServiceDisputeAssessor.BuildPrompt(Case()), StringComparison.Ordinal);
+        Assert.Contains(
+            "\"customerAcceptsComeBack\":false",
+            AiServiceDisputeAssessor.BuildPrompt(Case() with { RedoAnswer = ServiceDisputeRedoAnswer.Declined }),
+            StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Parse_ReadsTheReasonsInBothLanguages()
+    {
+        var assessment = AiServiceDisputeAssessor.Parse(
+            "{\"outcome\":\"for_supplier\",\"confidence\":90,\"reasons\":[\"Lista completa\"],\"reasonsEn\":[\"Checklist complete\"]}");
+
+        Assert.Equal(["Lista completa"], assessment.Reasons);
+        Assert.Equal(["Checklist complete"], assessment.ReasonsEn);
+    }
+
     [Theory]
     [InlineData("{\"outcome\":\"for_supplier\",\"refundCents\":null,\"confidence\":0.92,\"reasons\":[]}", 92)]
     [InlineData("{\"outcome\":\"for_supplier\",\"refundCents\":null,\"confidence\":1,\"reasons\":[]}", 1)]

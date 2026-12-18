@@ -14,6 +14,7 @@ public class WorkChecklistTests
     [InlineData(ServiceCategories.Cleaning, "cleaning.bathrooms")]
     [InlineData(ServiceCategories.Plumbing, "repair.tested")]
     [InlineData(ServiceCategories.Electrical, "repair.tested")]
+    [InlineData(ServiceCategories.Breakfast, "breakfast.allergies")]
     [InlineData(ServiceCategories.Maintenance, "repair.cause")]
     [InlineData(ServiceCategories.Gardening, "garden.waste")]
     [InlineData(ServiceCategories.Linen, "linen.counted")]

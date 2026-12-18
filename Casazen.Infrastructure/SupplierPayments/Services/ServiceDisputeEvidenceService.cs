@@ -28,7 +28,7 @@ public sealed class ServiceDisputeEvidenceService(
     public async Task<IReadOnlyList<ServiceDisputePhoto>> AddPhotoAsync(
         Guid serviceRequestId,
         ServiceDisputeParty party,
-        Guid partyOrgId,
+        Guid? partyOrgId,
         Stream content,
         CancellationToken cancellationToken = default)
     {
@@ -47,11 +47,16 @@ public sealed class ServiceDisputeEvidenceService(
             throw ServiceDisputeErrors.DisputeNotOpen();
 
         var photos = ServiceDisputeEvidence.Read(dispute.EvidenceJson).ToList();
+        // A photo sent twice (a retry on a slow connection, the same picture chosen again) is kept once and does not use a place of the side.
+        var hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(clean));
+        if (photos.Any(p => p.Side == party && p.Sha256 == hash))
+            return photos;
+
         if (!ServiceDisputeEvidence.HasRoom(photos, party))
             throw ServiceDisputeErrors.PhotosAtLimit();
 
         var now = Now();
-        var photo = new ServiceDisputePhoto(Guid.NewGuid(), party, type, now);
+        var photo = new ServiceDisputePhoto(Guid.NewGuid(), party, type, now, hash);
         using (var stream = new MemoryStream(clean, writable: false))
             await storage.PutAsync(StorageBucket.Private, ServiceDisputeEvidence.StorageKey(dispute.SupplierOrgId, dispute.Id, photo), stream, type, cancellationToken);
 
@@ -69,12 +74,18 @@ public sealed class ServiceDisputeEvidenceService(
     public async Task<ServiceRequestPhotoContent?> OpenPhotoAsync(
         Guid serviceRequestId,
         ServiceDisputeParty party,
-        Guid partyOrgId,
+        Guid? partyOrgId,
         Guid photoId,
         CancellationToken cancellationToken = default)
     {
         var dispute = await LatestOfPartyAsync(serviceRequestId, party, partyOrgId, tracking: false, cancellationToken);
         return dispute is null ? null : await OpenAsync(dispute, photoId, cancellationToken);
+    }
+
+    public async Task<ServiceRequestPhotoContent?> OpenWorkPhotoForPayerAsync(Guid serviceRequestId, Guid photoId, CancellationToken cancellationToken = default)
+    {
+        var request = await db.ServiceRequests.IgnoreQueryFilters().AsNoTracking().FirstOrDefaultAsync(r => r.Id == serviceRequestId, cancellationToken);
+        return request is null ? null : await serviceRequests.OpenWorkPhotoAsync(request, photoId, cancellationToken);
     }
 
     public async Task<ServiceRequestPhotoContent?> OpenPhotoForAdminAsync(Guid disputeId, Guid photoId, CancellationToken cancellationToken = default)
@@ -100,16 +111,19 @@ public sealed class ServiceDisputeEvidenceService(
     private async Task<ServicePaymentDispute?> LatestOfPartyAsync(
         Guid serviceRequestId,
         ServiceDisputeParty party,
-        Guid partyOrgId,
+        Guid? partyOrgId,
         bool tracking,
         CancellationToken cancellationToken)
     {
         var disputes = tracking
             ? db.ServicePaymentDisputes.Where(d => d.ServiceRequestId == serviceRequestId)
             : db.ServicePaymentDisputes.AsNoTracking().Where(d => d.ServiceRequestId == serviceRequestId);
+        // A payer without an org is the private customer of a showcase, whose access the caller proved with the booking's code and e-mail.
         disputes = party == ServiceDisputeParty.Supplier
-            ? disputes.Where(d => d.SupplierOrgId == partyOrgId)
-            : disputes.Where(d => d.ServiceRequestPayment.PayerKind == ServicePayerKind.Host && d.ServiceRequestPayment.PayerOrgId == partyOrgId);
+            ? disputes.Where(d => partyOrgId != null && d.SupplierOrgId == partyOrgId)
+            : partyOrgId is null
+                ? disputes.Where(d => d.ServiceRequestPayment.PayerKind == ServicePayerKind.Private && d.ServiceRequestPayment.PayerOrgId == null)
+                : disputes.Where(d => d.ServiceRequestPayment.PayerKind == ServicePayerKind.Host && d.ServiceRequestPayment.PayerOrgId == partyOrgId);
         return await disputes.OrderByDescending(d => d.OpenedAt).FirstOrDefaultAsync(cancellationToken);
     }
 

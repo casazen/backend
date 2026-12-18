@@ -152,6 +152,18 @@ public abstract class HostServiceRequestDisputesControllerBase(
         return Ok(ServiceDisputePayerDto.From(dispute, PhotoBasePath(id)));
     }
 
+    [NonAction]
+    protected async Task<ActionResult<ServiceDisputePayerDto>> AnswerRedoAsync(Guid id, AnswerRedoRequest request, CancellationToken cancellationToken)
+    {
+        var (scope, failure) = await AuthorizeAsync(id, cancellationToken);
+        if (scope is null)
+            return failure!;
+
+        var dispute = await disputes.AnswerRedoAsync(id, ServiceDisputeOpener.Host, scope.OrgId, request.Accept, cancellationToken);
+        SetNoStore();
+        return Ok(ServiceDisputePayerDto.From(dispute, PhotoBasePath(id)));
+    }
+
     private async Task<(HostScope? Scope, ActionResult? Failure)> AuthorizeAsync(Guid id, CancellationToken cancellationToken)
     {
         var orgId = await orgContextResolver.GetOrProvisionOrgIdAsync(cancellationToken);
@@ -222,6 +234,7 @@ public sealed class ServiceRequestDisputesController(
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
     public Task<ActionResult<ServiceDisputePayerDto>> Withdraw(Guid id, CancellationToken cancellationToken) => WithdrawAsync(id, cancellationToken);
+
     [HttpPost("{id:guid}/problem/photos")]
     [FeatureGate(FeatureFlags.ServiceDisputeEvidence)]
     [Consumes("multipart/form-data")]
@@ -239,12 +252,19 @@ public sealed class ServiceRequestDisputesController(
     public Task<IActionResult> GetPhoto(Guid id, Guid photoId, CancellationToken cancellationToken) => GetPhotoAsync(id, photoId, cancellationToken);
 
     [HttpPost("{id:guid}/problem/human-review")]
-    [FeatureGate(FeatureFlags.ServiceDisputeAiTriage)]
     [ProducesResponseType(typeof(ServiceDisputePayerDto), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
     public Task<ActionResult<ServiceDisputePayerDto>> RequestHumanReview(Guid id, CancellationToken cancellationToken) =>
         RequestHumanReviewAsync(id, cancellationToken);
+
+    [HttpPost("{id:guid}/problem/redo-answer")]
+    [ProducesResponseType(typeof(ServiceDisputePayerDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status422UnprocessableEntity)]
+    public Task<ActionResult<ServiceDisputePayerDto>> AnswerRedo(Guid id, [FromBody] AnswerRedoRequest request, CancellationToken cancellationToken) =>
+        AnswerRedoAsync(id, request, cancellationToken);
 }
 
 [ApiController]
@@ -294,6 +314,7 @@ public sealed class LongRentServiceRequestDisputesController(
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
     public Task<ActionResult<ServiceDisputePayerDto>> Withdraw(Guid id, CancellationToken cancellationToken) => WithdrawAsync(id, cancellationToken);
+
     [HttpPost("{id:guid}/problem/photos")]
     [FeatureGate(FeatureFlags.ServiceDisputeEvidence)]
     [Consumes("multipart/form-data")]
@@ -311,10 +332,17 @@ public sealed class LongRentServiceRequestDisputesController(
     public Task<IActionResult> GetPhoto(Guid id, Guid photoId, CancellationToken cancellationToken) => GetPhotoAsync(id, photoId, cancellationToken);
 
     [HttpPost("{id:guid}/problem/human-review")]
-    [FeatureGate(FeatureFlags.ServiceDisputeAiTriage)]
     [ProducesResponseType(typeof(ServiceDisputePayerDto), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
     public Task<ActionResult<ServiceDisputePayerDto>> RequestHumanReview(Guid id, CancellationToken cancellationToken) =>
         RequestHumanReviewAsync(id, cancellationToken);
+
+    [HttpPost("{id:guid}/problem/redo-answer")]
+    [ProducesResponseType(typeof(ServiceDisputePayerDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status422UnprocessableEntity)]
+    public Task<ActionResult<ServiceDisputePayerDto>> AnswerRedo(Guid id, [FromBody] AnswerRedoRequest request, CancellationToken cancellationToken) =>
+        AnswerRedoAsync(id, request, cancellationToken);
 }

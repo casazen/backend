@@ -4054,6 +4054,9 @@
   <data name="SeoSupplierCategory_electrical" xml:space="preserve">
     <value>Elettricista</value>
   </data>
+  <data name="SeoSupplierCategory_breakfast" xml:space="preserve">
+    <value>Colazione</value>
+  </data>
   <data name="ReviewLinkInvalid" xml:space="preserve">
     <value>Il link per la recensione non è valido o è scaduto.</value>
   </data>
@@ -9650,5 +9653,8 @@ Una volta attiva, la funzione lavora sui dati che il channel manager ha già.</v
   </data>
   <data name="ServiceDisputeAiSettingsInvalid" xml:space="preserve">
     <value>Imposta una soglia di fiducia tra {0}% e {1}% e, se lo indichi, un rimborso massimo maggiore di zero.</value>
+  </data>
+  <data name="ServiceDisputeRedoNotOffered" xml:space="preserve">
+    <value>Il fornitore non ha proposto di tornare, oppure hai già risposto alla sua proposta.</value>
   </data>
 </root>

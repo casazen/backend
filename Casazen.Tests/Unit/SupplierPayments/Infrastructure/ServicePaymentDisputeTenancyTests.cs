@@ -23,7 +23,7 @@ public class ServicePaymentDisputeTenancyTests
     private static readonly IReadOnlyDictionary<string, string> AllowedFiles = new Dictionary<string, string>
     {
         ["Casazen.Infrastructure/Data/AppDbContext.cs"] = "Declares the DbSet and the model.",
-        ["Casazen.Infrastructure/SupplierPayments/Services/SupplierPaymentService.Disputes.cs"] = "The payer's complaint, the supplier's reply and the payer's withdrawal: by payment id or request id, under the payment lock; the supplier's read adds its own supplier org.",
+        ["Casazen.Infrastructure/SupplierPayments/Services/SupplierPaymentService.Disputes.cs"] = "The payer's complaint, the supplier's reply and the payer's withdrawal: by payment id or request id, under the payment lock; the supplier's read adds its own supplier org. The list badges read the requests of a page the caller already scoped, with its own payer or supplier org.",
         ["Casazen.Infrastructure/SupplierPayments/Services/SupplierPaymentService.DisputesAdmin.cs"] = "The platform admin's queue, detail and decision (AdminOnly): the queue is a read-only projection across the suppliers, on purpose; the decision is by dispute id, under the payment lock.",
         ["Casazen.Infrastructure/SupplierPayments/Services/SupplierPaymentService.DisputesJobs.cs"] = "The system job of the disputes: it runs over the disputes in a state, across every supplier, and handles each one by id under the payment lock of its request; a job has no tenant.",
         ["Casazen.Infrastructure/SupplierPayments/Services/SupplierPaymentService.DisputesNotices.cs"] = "The e-mails after a commit: the dispute is read by its id.",
@@ -47,6 +47,7 @@ public class ServicePaymentDisputeTenancyTests
         ["Casazen.Infrastructure/SupplierPayments/Services/SupplierPaymentService.DisputesJobs.cs"] = [".AsNoTracking().Where(d=>d.Status=="],
         ["Casazen.Infrastructure/SupplierPayments/Services/SupplierPaymentService.DisputesAdmin.cs"] = [".AsNoTracking()"],
         ["Casazen.Infrastructure/SupplierPayments/Services/SupplierPaymentService.DisputesAi.cs"] = [".AsNoTracking().Where(d=>d.Status=="],
+        ["Casazen.Infrastructure/SupplierPayments/Services/SupplierPaymentService.Disputes.cs"] = [".AsNoTracking().Where(d=>d.ServiceRequestPayment.PayerOrgId==hostOrgId", ".AsNoTracking().Where(d=>d.SupplierOrgId==supplierOrgId"],
     };
 
     private static readonly Regex AnyTableUse = new(@"\.ServicePaymentDisputes\b|Set<ServicePaymentDispute>\(", RegexOptions.Compiled);

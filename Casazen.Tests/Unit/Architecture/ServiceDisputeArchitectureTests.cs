@@ -53,6 +53,10 @@ public class ServiceDisputeArchitectureTests
         ["Casazen.Web/ServiceRequests/Controllers/HostServiceRequestDisputesController.cs"] = "The host's door.",
         ["Casazen.Web/SupplierPayments/Controllers/SupplierServiceDisputesController.cs"] = "The supplier's door.",
         ["Casazen.Web/SupplierPayments/Controllers/AdminServiceDisputesController.cs"] = "The admin's door.",
+        ["Casazen.Web/ServiceRequests/Controllers/ServiceRequestsController.cs"] = "Reads the list badges, scoped to the caller's host org or linked supplier org.",
+        ["Casazen.Web/Leases/Controllers/LongRentServiceRequestsController.cs"] = "Reads the list badges, scoped to the caller's host org.",
+        ["Casazen.Web/Suppliers/Controllers/SupplierProfileController.cs"] = "Reads the inbox badges, scoped to the caller's supplier org.",
+        ["Casazen.Web/Suppliers/Controllers/SupplierRequestsController.cs"] = "Reads the badges of the day's jobs, scoped to the caller's supplier org.",
         ["Casazen.Web/Suppliers/DependencyInjection/SupplierRequestsServiceCollectionExtensions.cs"] = "Registers it.",
     };
 

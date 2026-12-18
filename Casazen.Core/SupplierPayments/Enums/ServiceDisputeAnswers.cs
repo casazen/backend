@@ -16,6 +16,15 @@ public enum ServiceDisputeSupplierOffer
     Redo = 1,
 }
 
+public enum ServiceDisputeRedoAnswer
+{
+    None = 0,
+
+    Accepted = 1,
+
+    Declined = 2,
+}
+
 public enum ServiceDisputeParty
 {
     Payer = 0,

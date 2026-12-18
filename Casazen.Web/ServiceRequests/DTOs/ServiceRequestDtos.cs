@@ -294,6 +294,8 @@ public class ServiceRequestDto
     public string? ServiceInvoiceNumber { get; set; }
     public int? PaymentAmountCents { get; set; }
 
+    public ServiceDisputeBadgeDto? Dispute { get; set; }
+
     public bool AutoAccepted { get; set; }
 
     public string? PropertyCity { get; set; }
@@ -477,6 +479,16 @@ public class WorkProofTemplateDto
     public int RequiredAfterPhotos { get; set; }
     public int MaxExtras { get; set; }
     public int MaxExtraLength { get; set; }
+
+    public static WorkProofTemplateDto From(WorkProofProfile profile) => new()
+    {
+        ProofKind = profile.Kind,
+        Items = profile.Items,
+        RequiredBeforePhotos = profile.BeforePhotos,
+        RequiredAfterPhotos = profile.AfterPhotos,
+        MaxExtras = WorkChecklist.MaxExtras,
+        MaxExtraLength = WorkChecklist.MaxExtraLength,
+    };
 }
 
 public static class ServiceRequestDtoParts

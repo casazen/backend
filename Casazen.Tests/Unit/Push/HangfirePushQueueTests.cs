@@ -50,7 +50,7 @@ public class HangfirePushQueueTests
         var queued = pipeline.Queue.Enqueue(
             "key",
             PushAudience.BookingHosts(BookingId),
-            new PushNotificationPayload("t", "b", PushTypes.NewBooking, BookingId, $"/service-requests/{BookingId}"));
+            new PushNotificationPayload("t", "b", PushTypes.NewBooking, BookingId, $"/admin/service-requests/{BookingId}"));
 
         Assert.False(queued);
         Assert.Empty(pipeline.Jobs);

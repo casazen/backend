@@ -22,7 +22,7 @@ namespace Casazen.Core.Demo;
 /// </remarks>
 public static class DemoShowcaseCatalog
 {
-    public const string Version = "2026-12-17.5";
+    public const string Version = "2026-12-18.1";
 
     public const string ResetConfirmation = "RESET";
 
@@ -78,6 +78,12 @@ public static class DemoShowcaseCatalog
         /// with the guest's message and the agreed time to type, one approved request waiting for the payment, one paid, one declined with its reason.
         /// </summary>
         public const string GuestExtraRequestInbox = "guest-extra-request-inbox";
+
+        /// <summary>
+        /// With <c>Features:GuestExtrasCart</c> the guest collects the house extras ready to pay in a cart and pays them with one card payment: two breakfasts
+        /// added at once with their quantity, and a late check-out the host approved. The suppliers' services stay out of it and are booked on their own.
+        /// </summary>
+        public const string GuestExtrasCart = "guest-extras-cart";
         public const string BookingUpcoming = "booking-upcoming";
         public const string TodayArrivalNeedsCheckIn = "today-arrival-needs-checkin";
         public const string BookingPast = "booking-past";
@@ -323,7 +329,8 @@ public static class DemoShowcaseCatalog
         /// The dispute of a job paid through CasaZen with its evidence and the AI first pass (<c>Features:ServiceDisputeEvidence</c>,
         /// <c>Features:ServiceDisputeAiTriage</c>): a host asks for a partial refund with two photos and the supplier offers to come back, the AI
         /// decides for the supplier above the threshold and the decision applies after the review time; one where the AI is unsure and the staff
-        /// decides; one where the host asks a person to decide instead of the AI. A template only: no photo is stored and no money moves.
+        /// decides; one where the host asks a person to decide instead of the AI and accepts the supplier coming back; one of a private customer
+        /// of the showcase about a breakfast. The AI reasons come in Italian and English. A template only: no photo is stored and no money moves.
         /// </summary>
         public const string ServiceDisputeEvidence = "service-dispute-evidence";
 
@@ -510,6 +517,7 @@ public static class DemoShowcaseCatalog
         Scenario.ArrivalAccess,
         Scenario.GuestExtraPayAfterApproval,
         Scenario.GuestExtraRequestInbox,
+        Scenario.GuestExtrasCart,
         Scenario.TodayArrivalNeedsCheckIn,
         Scenario.BookingPast,
         Scenario.GuidedCheckoutHistory,
@@ -804,6 +812,8 @@ public static class DemoShowcaseCatalog
             Scenario.ServiceWorkProof),
         new("pulizia-con-punti-host", "villa-lago", "TEST Pulizie", ServiceCategories.Cleaning, OpenItems: [], BeforePhotos: 1, AfterPhotos: 2, Report: null,
             Scenario.ServiceWorkProof, HostPoints: ["TEST - bagna le piante del terrazzo", "TEST - lascia le chiavi nel box"]),
+        new("colazione-consegnata", "casa-trastevere", "TEST Colazioni", ServiceCategories.Breakfast, OpenItems: [], BeforePhotos: 0, AfterPhotos: 1, Report: null,
+            Scenario.ServiceWorkProof),
     ];
 
     public static IReadOnlyList<DemoServiceDisputeTemplate> ServiceDisputeExamples { get; } =
@@ -811,13 +821,21 @@ public static class DemoShowcaseCatalog
         new("contestazione-decisa-da-ia", "pulizia-checkout-voce-aperta", ServiceDisputeReason.Incomplete, ServiceDisputeAsk.PartialRefund, PayerPhotos: 2,
             SupplierPhotos: 1, ServiceDisputeSupplierOffer.Redo, ServiceDisputeStatus.ResolvedForSupplier, AiRefundCents: null, AiConfidence: 94,
             ["TEST - le voci della lista sono spuntate durante l'intervento", "TEST - il fornitore propone di tornare per il kit di cortesia"],
-            DemoServiceDisputeAiPath.AppliedByAi, Scenario.ServiceDisputeEvidence),
+            DemoServiceDisputeAiPath.AppliedByAi, Scenario.ServiceDisputeEvidence,
+            AiReasonsEn: ["TEST - the checklist items were ticked during the job", "TEST - the supplier offers to come back for the courtesy kit"],
+            RedoAnswer: ServiceDisputeRedoAnswer.Declined),
         new("contestazione-sotto-soglia", "pulizia-checkout-provata", ServiceDisputeReason.PoorQuality, ServiceDisputeAsk.PartialRefund, PayerPhotos: 3,
             SupplierPhotos: 0, ServiceDisputeSupplierOffer.None, ServiceDisputeStatus.ResolvedForCustomer, AiRefundCents: 2_000, AiConfidence: 72,
-            ["TEST - le versioni delle parti non coincidono"], DemoServiceDisputeAiPath.StaffDecides, Scenario.ServiceDisputeEvidence),
+            ["TEST - le versioni delle parti non coincidono"], DemoServiceDisputeAiPath.StaffDecides, Scenario.ServiceDisputeEvidence,
+            AiReasonsEn: ["TEST - the two sides do not tell the same story"]),
         new("contestazione-revisione-umana", "pulizia-con-punti-host", ServiceDisputeReason.Incomplete, ServiceDisputeAsk.Redo, PayerPhotos: 1,
             SupplierPhotos: 2, ServiceDisputeSupplierOffer.Redo, ServiceDisputeStatus.ResolvedForSupplier, AiRefundCents: null, AiConfidence: 91,
-            ["TEST - le foto finali sono successive all'avvio"], DemoServiceDisputeAiPath.PersonAsked, Scenario.ServiceDisputeEvidence),
+            ["TEST - le foto finali sono successive all'avvio"], DemoServiceDisputeAiPath.PersonAsked, Scenario.ServiceDisputeEvidence,
+            AiReasonsEn: ["TEST - the final photos were taken after the start"], RedoAnswer: ServiceDisputeRedoAnswer.Accepted),
+        new("vetrina-colazione-incompleta", "colazione-consegnata", ServiceDisputeReason.Incomplete, ServiceDisputeAsk.PartialRefund, PayerPhotos: 1,
+            SupplierPhotos: 0, ServiceDisputeSupplierOffer.None, ServiceDisputeStatus.ResolvedForCustomer, AiRefundCents: 1_500, AiConfidence: 80,
+            ["TEST - manca una voce dell'ordine nella foto finale"], DemoServiceDisputeAiPath.StaffDecides, Scenario.ServiceDisputeEvidence,
+            AiReasonsEn: ["TEST - an ordered item is missing from the final photo"], PrivateCustomer: true),
     ];
 
     public static IReadOnlyList<DemoSelfBillingTemplate> SelfBillingExamples { get; } =
@@ -1058,6 +1076,12 @@ public static class DemoShowcaseCatalog
         new("villa-lago", "arrivo", "Cesto di benvenuto TEST", 30m, GuestHostExtraStatus.Paid, null, null, null, Scenario.GuestExtraRequestInbox),
         new("villa-lago", "arrivo", "Culla TEST", 15m, GuestHostExtraStatus.Declined, null, null, GuestExtraDeclineReason.NotReady,
             Scenario.GuestExtraRequestInbox),
+    ];
+
+    public static IReadOnlyList<DemoGuestExtraCartTemplate> GuestExtraCartExamples { get; } =
+    [
+        new("villa-lago", "arrivo", "Colazione italiana TEST", 12m, 2, false, Scenario.GuestExtrasCart),
+        new("villa-lago", "arrivo", "Late check-out TEST", 30m, 1, true, Scenario.GuestExtrasCart),
     ];
 
     public static IReadOnlyList<DemoStayOperationsTemplate> StayOperationsExamples { get; } =
@@ -2627,6 +2651,9 @@ public sealed record DemoArrivalAccessTemplate(
 public sealed record DemoGuestExtraPaymentTemplate(
     string PropertyKey, string BookingKey, string ExtraName, decimal Amount, GuestHostExtraStatus Status, int? PaymentDueInHours, string Scenario);
 
+public sealed record DemoGuestExtraCartTemplate(
+    string PropertyKey, string BookingKey, string ExtraName, decimal UnitPrice, int Quantity, bool Approved, string Scenario);
+
 public sealed record DemoGuestExtraRequestTemplate(
     string PropertyKey, string BookingKey, string ExtraName, decimal Amount, GuestHostExtraStatus Status, GuestHostExtraCalendar? Calendar,
     string? GuestNote, GuestExtraDeclineReason? DeclineReason, string Scenario);
@@ -2961,7 +2988,10 @@ public sealed record DemoServiceDisputeTemplate(
     int AiConfidence,
     IReadOnlyList<string> AiReasons,
     DemoServiceDisputeAiPath Path,
-    string Scenario);
+    string Scenario,
+    IReadOnlyList<string>? AiReasonsEn = null,
+    ServiceDisputeRedoAnswer RedoAnswer = ServiceDisputeRedoAnswer.None,
+    bool PrivateCustomer = false);
 
 public sealed record DemoServiceGuaranteeTemplate(
     string Key,

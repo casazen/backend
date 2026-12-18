@@ -153,6 +153,7 @@ public class ConfigurationFeatureFlagsTests
                 "GuestPortalRedesign",
                 "GuestExtrasPayAfterApproval",
                 "GuestExtraRequestInbox",
+                "GuestExtrasCart",
             },
             FeatureFlags.All);
     }

@@ -1,6 +1,7 @@
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Services;
+using Casazen.Core.SupplierPayments.Enums;
 using Casazen.Core.Suppliers;
 using Casazen.Infrastructure.Email.Templates;
 using Microsoft.EntityFrameworkCore;
@@ -38,7 +39,10 @@ public sealed partial class SupplierPaymentService
                 await SendDisputeOpenedAsync(payment, dispute, context, cancellationToken);
                 break;
             case ServicePaymentNoticeKind.DisputeReplied:
-                await SendDisputeRepliedAsync(payment, context, cancellationToken);
+                await SendDisputeRepliedAsync(payment, dispute, context, cancellationToken);
+                break;
+            case ServicePaymentNoticeKind.DisputeRedoAnswered:
+                await SendDisputeRedoAnsweredAsync(payment, dispute, context, cancellationToken);
                 break;
             case ServicePaymentNoticeKind.DisputeResolved:
                 await SendDisputeResolvedAsync(payment, dispute, context, cancellationToken);
@@ -69,7 +73,7 @@ public sealed partial class SupplierPaymentService
         else
         {
             var content = EmailTemplates.ServiceDisputeOpenedToSupplier(
-                EmailTemplates.DefaultCulture,
+                await ReadOrgCultureAsync(payment.SupplierOrgId, cancellationToken),
                 context.ServiceName,
                 dispute.Reason,
                 dispute.NoShow,
@@ -82,7 +86,7 @@ public sealed partial class SupplierPaymentService
 
         if (EvidenceOn)
         {
-            var push = EmailTemplates.ServiceDisputeOpenedPush(EmailTemplates.DefaultCulture, context.ServiceName);
+            var push = EmailTemplates.ServiceDisputeOpenedPush(await ReadOrgCultureAsync(payment.SupplierOrgId, cancellationToken), context.ServiceName);
             pushNotifications.Enqueue(
                 PushDeliveryKeys.ServiceDisputeOpened(dispute.Id),
                 PushAudience.SupplierOrg(payment.SupplierOrgId),
@@ -100,13 +104,25 @@ public sealed partial class SupplierPaymentService
             context.ServiceName,
             byCasaZen: dispute.OpenedBy == ServiceDisputeOpener.System,
             dispute.SupplierReplyDueAt,
-            await ReadBookingManageUrlAsync(payment, cancellationToken));
+            PayerPageUrl(payment, context, await ReadBookingManageUrlAsync(payment, cancellationToken)));
         if (!emailQueue.Enqueue(contact.Email, content2, EmailTemplates.Names.ServiceDisputeOpenedPayer))
             logger.LogWarning("The notice of dispute {DisputeId} to the payer was not queued", dispute.Id);
     }
 
-    private async Task SendDisputeRepliedAsync(ServiceRequestPayment payment, PaymentContext context, CancellationToken cancellationToken)
+    private async Task SendDisputeRepliedAsync(
+        ServiceRequestPayment payment,
+        ServicePaymentDispute dispute,
+        PaymentContext context,
+        CancellationToken cancellationToken)
     {
+        await PushToHostAsync(
+            payment,
+            context,
+            PushDeliveryKeys.ServiceDisputeReplied(dispute.Id),
+            PushTypes.ServiceDisputeReplied,
+            culture => EmailTemplates.ServiceDisputeRepliedPush(culture, context.ServiceName),
+            cancellationToken);
+
         var payer = await ReadPayerContactAsync(payment, cancellationToken);
         if (payer is not { } contact)
             return;
@@ -114,7 +130,7 @@ public sealed partial class SupplierPaymentService
         emailQueue.Enqueue(
             contact.Email,
             EmailTemplates.ServiceDisputeRepliedToPayer(
-                contact.Culture, context.SupplierName, context.ServiceName, await ReadBookingManageUrlAsync(payment, cancellationToken)),
+                contact.Culture, context.SupplierName, context.ServiceName, PayerPageUrl(payment, context, await ReadBookingManageUrlAsync(payment, cancellationToken))),
             EmailTemplates.Names.ServiceDisputeRepliedPayer);
     }
 
@@ -126,6 +142,20 @@ public sealed partial class SupplierPaymentService
     {
         var forCustomer = dispute.Status == ServiceDisputeStatus.ResolvedForCustomer;
         var refund = forCustomer ? dispute.DecidedRefundCents ?? 0 : 0;
+
+        await PushToHostAsync(
+            payment,
+            context,
+            PushDeliveryKeys.ServiceDisputeResolved(dispute.Id, toHost: true),
+            PushTypes.ServiceDisputeResolved,
+            culture => EmailTemplates.ServiceDisputeResolvedPush(culture, context.ServiceName, toHost: true),
+            cancellationToken);
+        await PushToSupplierAsync(
+            payment,
+            PushDeliveryKeys.ServiceDisputeResolved(dispute.Id, toHost: false),
+            PushTypes.ServiceDisputeResolved,
+            culture => EmailTemplates.ServiceDisputeResolvedPush(culture, context.ServiceName, toHost: false),
+            cancellationToken);
 
         var payer = await ReadPayerContactAsync(payment, cancellationToken);
         if (payer is { } contact)
@@ -144,7 +174,7 @@ public sealed partial class SupplierPaymentService
         emailQueue.Enqueue(
             supplier,
             EmailTemplates.ServiceDisputeResolvedToSupplier(
-                EmailTemplates.DefaultCulture,
+                await ReadOrgCultureAsync(payment.SupplierOrgId, cancellationToken),
                 context.ServiceName,
                 forCustomer,
                 PayableToSupplier(payment),
@@ -162,7 +192,8 @@ public sealed partial class SupplierPaymentService
 
         emailQueue.Enqueue(
             supplier,
-            EmailTemplates.ServiceDisputeWithdrawnToSupplier(EmailTemplates.DefaultCulture, context.ServiceName, PayableToSupplier(payment), currency: payment.Currency),
+            EmailTemplates.ServiceDisputeWithdrawnToSupplier(
+                await ReadOrgCultureAsync(payment.SupplierOrgId, cancellationToken), context.ServiceName, PayableToSupplier(payment), currency: payment.Currency),
             EmailTemplates.Names.ServiceDisputeWithdrawnSupplier);
     }
 
@@ -184,6 +215,9 @@ public sealed partial class SupplierPaymentService
             logger.LogError("No active platform admin has an email: the alert of dispute {DisputeId} could not be sent", dispute.Id);
             return;
         }
+
+        if (detail == DisputeAlertCodes.HumanReview && dispute.HumanReviewRequestedBy == ServiceDisputeParty.Payer)
+            await SendHumanReviewToSupplierAsync(payment, dispute, context, cancellationToken);
 
         var content = EmailTemplates.ServiceDisputeAdminAlert(
             EmailTemplates.DefaultCulture, dispute.Id, payment.Id, payment.ServiceRequestId, context.SupplierName, payment.AmountCents, detail, currency: payment.Currency);
@@ -218,7 +252,7 @@ public sealed partial class SupplierPaymentService
                     forCustomer,
                     refund,
                     appliesAt,
-                    await ReadBookingManageUrlAsync(payment, cancellationToken),
+                    PayerPageUrl(payment, context, await ReadBookingManageUrlAsync(payment, cancellationToken)),
                     currency: payment.Currency),
                 EmailTemplates.Names.ServiceDisputeAiDecisionPayer);
         }
@@ -229,7 +263,7 @@ public sealed partial class SupplierPaymentService
             emailQueue.Enqueue(
                 supplier,
                 EmailTemplates.ServiceDisputeAiDecisionToSupplier(
-                    EmailTemplates.DefaultCulture,
+                    await ReadOrgCultureAsync(payment.SupplierOrgId, cancellationToken),
                     context.ServiceName,
                     forCustomer,
                     refund,
@@ -239,13 +273,110 @@ public sealed partial class SupplierPaymentService
                 EmailTemplates.Names.ServiceDisputeAiDecisionSupplier);
         }
 
-        var push = EmailTemplates.ServiceDisputeAiDecisionPush(EmailTemplates.DefaultCulture, context.ServiceName);
-        pushNotifications.Enqueue(
+        await PushToSupplierAsync(
+            payment,
             PushDeliveryKeys.ServiceDisputeAiDecision(dispute.Id),
-            PushAudience.SupplierOrg(payment.SupplierOrgId),
-            new PushNotificationPayload(
-                push.Title, push.Body, PushTypes.ServiceDisputeAiDecision, BookingId: null, PushRoutes.SupplierRequest(payment.ServiceRequestId), payment.ServiceRequestId));
+            PushTypes.ServiceDisputeAiDecision,
+            culture => EmailTemplates.ServiceDisputeAiDecisionPush(culture, context.ServiceName),
+            cancellationToken);
+        await PushToHostAsync(
+            payment,
+            context,
+            PushDeliveryKeys.ServiceDisputeAiDecisionToHost(dispute.Id),
+            PushTypes.ServiceDisputeAiDecision,
+            culture => EmailTemplates.ServiceDisputeAiDecisionHostPush(culture, context.ServiceName),
+            cancellationToken);
     }
+
+    private async Task SendHumanReviewToSupplierAsync(
+        ServiceRequestPayment payment,
+        ServicePaymentDispute dispute,
+        PaymentContext context,
+        CancellationToken cancellationToken)
+    {
+        var supplier = await ReadSupplierEmailAsync(payment.SupplierOrgId, cancellationToken);
+        if (!string.IsNullOrWhiteSpace(supplier))
+        {
+            emailQueue.Enqueue(
+                supplier,
+                EmailTemplates.ServiceDisputeHumanReviewToSupplier(
+                    await ReadOrgCultureAsync(payment.SupplierOrgId, cancellationToken), context.ServiceName, links.SupplierRequest(payment.ServiceRequestId)),
+                EmailTemplates.Names.ServiceDisputeHumanReviewSupplier);
+        }
+
+        await PushToSupplierAsync(
+            payment,
+            PushDeliveryKeys.ServiceDisputeHumanReview(dispute.Id),
+            PushTypes.ServiceDisputeHumanReview,
+            culture => EmailTemplates.ServiceDisputeHumanReviewPush(culture, context.ServiceName),
+            cancellationToken);
+    }
+
+    private async Task SendDisputeRedoAnsweredAsync(
+        ServiceRequestPayment payment,
+        ServicePaymentDispute dispute,
+        PaymentContext context,
+        CancellationToken cancellationToken)
+    {
+        if (dispute.RedoAnswer == ServiceDisputeRedoAnswer.None)
+            return;
+
+        var accepted = dispute.RedoAnswer == ServiceDisputeRedoAnswer.Accepted;
+        var supplier = await ReadSupplierEmailAsync(payment.SupplierOrgId, cancellationToken);
+        if (!string.IsNullOrWhiteSpace(supplier))
+        {
+            emailQueue.Enqueue(
+                supplier,
+                EmailTemplates.ServiceDisputeRedoAnsweredToSupplier(
+                    await ReadOrgCultureAsync(payment.SupplierOrgId, cancellationToken), context.ServiceName, accepted, links.SupplierRequest(payment.ServiceRequestId)),
+                EmailTemplates.Names.ServiceDisputeRedoAnsweredSupplier);
+        }
+
+        await PushToSupplierAsync(
+            payment,
+            PushDeliveryKeys.ServiceDisputeRedoAnswered(dispute.Id),
+            PushTypes.ServiceDisputeRedoAnswered,
+            culture => EmailTemplates.ServiceDisputeRedoAnsweredPush(culture, context.ServiceName, accepted),
+            cancellationToken);
+    }
+
+    private async Task PushToSupplierAsync(
+        ServiceRequestPayment payment,
+        string deliveryKey,
+        string type,
+        Func<System.Globalization.CultureInfo, PushText> text,
+        CancellationToken cancellationToken)
+    {
+        var push = text(await ReadOrgCultureAsync(payment.SupplierOrgId, cancellationToken));
+        pushNotifications.Enqueue(
+            deliveryKey,
+            PushAudience.SupplierOrg(payment.SupplierOrgId),
+            new PushNotificationPayload(push.Title, push.Body, type, BookingId: null, PushRoutes.SupplierRequest(payment.ServiceRequestId), payment.ServiceRequestId));
+    }
+
+    // Only a host payer has an app to be told in: the customer of a showcase is reached by e-mail.
+    private async Task PushToHostAsync(
+        ServiceRequestPayment payment,
+        PaymentContext context,
+        string deliveryKey,
+        string type,
+        Func<System.Globalization.CultureInfo, PushText> text,
+        CancellationToken cancellationToken)
+    {
+        if (payment is not { PayerKind: ServicePayerKind.Host, PayerOrgId: { } hostOrgId } || context.PropertyId is not { } propertyId)
+            return;
+
+        var push = text(await ReadOrgCultureAsync(hostOrgId, cancellationToken));
+        pushNotifications.Enqueue(
+            deliveryKey,
+            PushAudience.PropertyHosts(propertyId),
+            new PushNotificationPayload(push.Title, push.Body, type, BookingId: null, PushRoutes.HostServiceRequest(payment.ServiceRequestId), payment.ServiceRequestId));
+    }
+
+    private string? PayerPageUrl(ServiceRequestPayment payment, PaymentContext context, string? showcaseUrl) =>
+        payment is { PayerKind: ServicePayerKind.Host, PayerOrgId: not null }
+            ? links.HostServiceRequest(payment.ServiceRequestId, context.RentalContext == ServiceRequestRentalContext.LongRent)
+            : showcaseUrl;
 
     private static int PayableToSupplier(ServiceRequestPayment payment) =>
         HeldPaymentRules.ReleasableCents(payment.NetCents, SupplierRefundShare(payment, payment.RefundedCents), 0);

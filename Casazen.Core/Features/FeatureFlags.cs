@@ -561,6 +561,13 @@ public static class FeatureFlags
     public const string GuestExtraRequestInbox = "GuestExtraRequestInbox";
 
     /// <summary>
+    /// The guest portal collects the house extras ready to pay in a cart and charges them together, with one Stripe payment on the host's account: an instant extra is
+    /// added to the cart instead of being paid at once, an approved one joins it, and the quantity can change until payment. Supplier services stay out: they are charged
+    /// on the supplier's account with a hold. Off: each extra is paid on its own, as before.
+    /// </summary>
+    public const string GuestExtrasCart = "GuestExtrasCart";
+
+    /// <summary>
     /// A supplier's work zone can also be whole regions (every comune of Toscana) or a radius from a comune ("entro 20 km da Milano"),
     /// besides the comuni it picks one by one. Off: the profile does not take them (422 <c>coverage_areas_disabled</c>), the matching of
     /// every flow ignores the ones already stored and works by comune as before, so turning it off gives back exactly the old answers.
@@ -778,5 +785,6 @@ public static class FeatureFlags
         GuestPortalRedesign,
         GuestExtrasPayAfterApproval,
         GuestExtraRequestInbox,
+        GuestExtrasCart,
     ];
 }

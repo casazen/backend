@@ -612,6 +612,9 @@
   <data name="ServiceCategory_electrical" xml:space="preserve">
     <value>Elettricista</value>
   </data>
+  <data name="ServiceCategory_breakfast" xml:space="preserve">
+    <value>Colazione</value>
+  </data>
   <data name="Booking_LinkFallback" xml:space="preserve">
     <value>Se il pulsante non funziona, copia questo link nel browser:</value>
   </data>
@@ -2707,7 +2710,7 @@
     <value>Il fornitore ha risposto alla tua segnalazione: {0}</value>
   </data>
   <data name="ServiceDisputeRepliedPayer_Body" xml:space="preserve">
-    <value>{0} ha risposto alla tua segnalazione sul lavoro «{1}». Ora la valuta il team di CasaZen: il pagamento resta custodito fino alla decisione e ti scriviamo quando c'è.</value>
+    <value>{0} ha risposto alla tua segnalazione sul lavoro «{1}». Ora si decide: può decidere prima l’AI di CasaZen, e in quel caso puoi chiedere che la riveda una persona, oppure decide lo staff. Il pagamento resta custodito fino alla decisione e ti scriviamo quando c'è.</value>
   </data>
   <data name="ServiceDisputeResolvedPayer_Subject" xml:space="preserve">
     <value>La tua segnalazione è stata valutata: {0}</value>
@@ -3179,7 +3182,7 @@
     <value>La prima valutazione automatica di CasaZen sulla segnalazione per «{0}» ti dà ragione: il pagamento ti arriva quando la decisione diventa definitiva.</value>
   </data>
   <data name="ServiceDisputeAiDecision_Review" xml:space="preserve">
-    <value>Questa decisione l’ha presa l’AI di CasaZen e diventa definitiva il {0}. Se non sei d’accordo, apri l’intervento e scegli «Chiedi che la riveda una persona»: la decisione si ferma e decide lo staff di CasaZen.</value>
+    <value>Questa decisione l’ha presa l’AI di CasaZen e diventa definitiva il {0}. Se non sei d’accordo, apri l’intervento e scegli «Chiedi che la riveda una persona»: la decisione si ferma e la riesamina una persona dello staff di CasaZen. Se nessuno decide entro il termine indicato nell’intervento, vale questa decisione.</value>
   </data>
   <data name="ServiceDisputeAiDecisionSupplier_Cta" xml:space="preserve">
     <value>Apri l’intervento</value>
@@ -3238,4 +3241,61 @@
   <data name="Guest_ExtraNotConfirmed_Subject" xml:space="preserve"><value>«{0}» non è stato confermato in tempo</value></data>
   <data name="Guest_ExtraNotConfirmed_Heading" xml:space="preserve"><value>Richiesta non confermata</value></data>
   <data name="Guest_ExtraNotConfirmed_Body" xml:space="preserve"><value>Il tuo host non ha potuto rispondere alla richiesta di &lt;strong&gt;{0}&lt;/strong&gt; prima dell'ora del servizio, quindi la richiesta si è chiusa. Non ti è stato addebitato nulla.</value></data>
+  <data name="Push_ServiceDisputeReplied_Title" xml:space="preserve">
+    <value>Risposta alla segnalazione</value>
+  </data>
+  <data name="Push_ServiceDisputeReplied_Body" xml:space="preserve">
+    <value>{0}: il fornitore ha risposto alla tua segnalazione.</value>
+  </data>
+  <data name="Push_ServiceDisputeAiDecisionHost_Title" xml:space="preserve">
+    <value>Decisione sulla segnalazione</value>
+  </data>
+  <data name="Push_ServiceDisputeAiDecisionHost_Body" xml:space="preserve">
+    <value>{0}: l’AI di CasaZen ha deciso sulla tua segnalazione. Se non sei d’accordo puoi chiedere che la riveda una persona.</value>
+  </data>
+  <data name="Push_ServiceDisputeResolvedHost_Title" xml:space="preserve">
+    <value>Segnalazione decisa</value>
+  </data>
+  <data name="Push_ServiceDisputeResolvedHost_Body" xml:space="preserve">
+    <value>{0}: c’è la decisione sulla tua segnalazione.</value>
+  </data>
+  <data name="Push_ServiceDisputeResolvedSupplier_Title" xml:space="preserve">
+    <value>Segnalazione decisa</value>
+  </data>
+  <data name="Push_ServiceDisputeResolvedSupplier_Body" xml:space="preserve">
+    <value>{0}: c’è la decisione sulla segnalazione del cliente.</value>
+  </data>
+  <data name="Push_ServiceDisputeHumanReview_Title" xml:space="preserve">
+    <value>Revisione richiesta</value>
+  </data>
+  <data name="Push_ServiceDisputeHumanReview_Body" xml:space="preserve">
+    <value>{0}: il cliente ha chiesto che decida una persona dello staff di CasaZen.</value>
+  </data>
+  <data name="Push_ServiceDisputeRedoAccepted_Title" xml:space="preserve">
+    <value>Puoi tornare a sistemare</value>
+  </data>
+  <data name="Push_ServiceDisputeRedoAccepted_Body" xml:space="preserve">
+    <value>{0}: il cliente accetta che tu torni. Concordate l’orario nei messaggi.</value>
+  </data>
+  <data name="Push_ServiceDisputeRedoDeclined_Title" xml:space="preserve">
+    <value>Proposta non accettata</value>
+  </data>
+  <data name="Push_ServiceDisputeRedoDeclined_Body" xml:space="preserve">
+    <value>{0}: il cliente preferisce che decida CasaZen.</value>
+  </data>
+  <data name="ServiceDisputeRedoAnsweredSupplier_Subject" xml:space="preserve">
+    <value>Risposta alla tua proposta: {0}</value>
+  </data>
+  <data name="ServiceDisputeRedoAnsweredSupplier_Accepted" xml:space="preserve">
+    <value>Il cliente accetta che tu torni a sistemare il lavoro «{0}». Concordate l’orario nei messaggi dell’intervento. Il pagamento resta custodito finché il cliente ritira la segnalazione o decide CasaZen.</value>
+  </data>
+  <data name="ServiceDisputeRedoAnsweredSupplier_Declined" xml:space="preserve">
+    <value>Il cliente preferisce non farti tornare per il lavoro «{0}»: la segnalazione la decide CasaZen.</value>
+  </data>
+  <data name="ServiceDisputeRedoAnsweredSupplier_Cta" xml:space="preserve">
+    <value>Apri l’intervento</value>
+  </data>
+  <data name="ServiceDisputeHumanReview_Supplier" xml:space="preserve">
+    <value>Il cliente ha chiesto che la decisione dell’AI sul lavoro «{0}» la riveda una persona dello staff di CasaZen. Il pagamento resta custodito fino alla decisione.</value>
+  </data>
 </root>
