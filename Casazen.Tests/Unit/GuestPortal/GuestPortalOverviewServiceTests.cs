@@ -133,6 +133,36 @@ public class GuestPortalOverviewServiceTests
         Assert.Equal(BookingStatus.Confirmed, context.Status);
     }
 
+    [Theory]
+    [InlineData(GuestCheckInSessionStatus.Inviato, true)]
+    [InlineData(GuestCheckInSessionStatus.InCompilazione, true)]
+    [InlineData(GuestCheckInSessionStatus.Scaduto, false)]
+    public async Task Context_NewSessionAfterACompletedCheckIn_AsksTheIdentityAndKeepsTheReservedData(GuestCheckInSessionStatus newer, bool asked)
+    {
+        using var world = new GuestPortalTestWorld();
+        world.Db.GuestCheckInSessions.AddRange(
+            Session(world, GuestCheckInSessionStatus.Completo, "it", new DateTime(2026, 10, 5, 0, 0, 0, DateTimeKind.Utc)),
+            Session(world, newer, "it", new DateTime(2026, 10, 8, 0, 0, 0, DateTimeKind.Utc)));
+        await world.Db.SaveChangesAsync();
+
+        var context = await world.ContextAsync();
+
+        Assert.True(context.CheckInCompleted);
+        Assert.True(context.CanSeeReserved);
+        Assert.Equal(asked, context.IdentityRequested);
+        var flags = new TestFeatureFlags(FeatureFlags.GuestPortal, FeatureFlags.GuestPortalRedesign);
+        var overview = await world.OverviewService(
+                sections: [new StayPortalSection(), new CheckInPortalSection(flags, world.Clock)],
+                nextSteps: [new StayOverviewNextStep(), new CheckInNextStep(flags, world.Clock)],
+                flags: flags)
+            .GetAsync(context);
+        Assert.Equal(asked, overview!.IdentityRequested);
+        Assert.Contains(overview.Sections, s => s.Key == GuestPortalSectionKeys.CheckIn
+            && s.State == (asked ? GuestPortalSectionStates.Attention : GuestPortalSectionStates.Done));
+        if (asked)
+            Assert.Equal(new GuestPortalStep(CheckInNextStep.IdentityKey, GuestPortalSectionKeys.CheckIn), overview.NextStep);
+    }
+
     [Fact]
     public async Task Context_NoSession_IsTheLanguageOfTheOrg_AndNothingReserved()
     {

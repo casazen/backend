@@ -879,12 +879,13 @@ public class DemoShowcaseTests
     }
 
     [Fact]
-    public void IdentityRegister_TheDemoShowsAManualApprovalAndAGuestWaitingForANewPhoto()
+    public void IdentityRegister_TheDemoShowsAManualApprovalAGuestWaitingForANewPhotoAndAReopenedRejection()
     {
         var entries = DemoShowcaseCatalog.IdentityRegisterExamples;
 
         Assert.Contains(entries, e => e.Action == IdentityRegisterActions.Approved && IdentityVerificationMethods.Manual.Contains(e.Method));
         Assert.Contains(entries, e => e.Action == IdentityRegisterActions.NewPhotoRequested && e.Method is null);
+        Assert.Contains(entries, e => e.Action == IdentityRegisterActions.Reopened && e.Method is null && e.Channels.Count == 0);
         Assert.All(entries, entry =>
         {
             var property = Assert.Single(DemoShowcaseCatalog.Properties, p => p.Key == entry.PropertyKey);
@@ -892,7 +893,8 @@ public class DemoShowcaseTests
             Assert.EndsWith("@example.com", booking.Email, StringComparison.Ordinal);
             Assert.Contains(entry.Action, IdentityRegisterActions.All);
             Assert.StartsWith("TEST", entry.Note, StringComparison.Ordinal);
-            Assert.NotEmpty(entry.Channels);
+            if (entry.Action != IdentityRegisterActions.Reopened)
+                Assert.NotEmpty(entry.Channels);
         });
     }
 

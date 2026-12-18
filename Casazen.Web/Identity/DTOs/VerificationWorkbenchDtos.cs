@@ -163,6 +163,12 @@ public sealed class WhatsAppEvidenceCandidateDto
     };
 }
 
+public sealed class VerificationReopenRequest
+{
+    [MaxLength(IdentityOperatorWorkbench.NoteMaxLength)]
+    public string? Note { get; set; }
+}
+
 public sealed class VerificationGuestMessageRequest
 {
     [Required]
