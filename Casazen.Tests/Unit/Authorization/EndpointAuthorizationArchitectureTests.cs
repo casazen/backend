@@ -30,7 +30,7 @@ public class EndpointAuthorizationArchitectureTests
         ["AuthController.GetProfile"] = "Profile of the caller, read from the token.",
         ["AuthController.Logout"] = "Ends the caller's own session.",
         ["MeController.GetContexts"] = "Lists the contexts the caller may enter (how the client picks host, landlord or supplier UI).",
-        ["SettingsSectionsController.List"] = "The sections of Settings the caller reaches, in every context: each one is filtered by the caller's own context permissions and HostScope, and the to-complete codes never name a property.",
+        ["SettingsSectionsController.List"] = "The sections of Settings, for the agency owner and administrators only (org.settings.manage or billing admin, else 403), in every context: each one is filtered by the caller's own context permissions and HostScope, and the to-complete codes never name a property.",
         ["MeNotificationsController.List"] = "UI-12a: the bell of the shell, in every context (host, landlord, supplier): the caller's own notifications, by the token's sub, in the orgs the caller belongs to.",
         ["MeNotificationsController.UnreadCount"] = "UI-12a: the number on the bell, the caller's own unread notifications (same reason as List).",
         ["MeNotificationsController.MarkRead"] = "UI-12a: the caller marks one of its own notifications as read; the id of another user's is a 404 (same reason as List).",

@@ -10012,4 +10012,7 @@ Once active, the function works on the data the channel manager already holds.</
   <data name="BookingMoveCapacityExceeded" xml:space="preserve">
     <value>The chosen unit does not fit all the guests of the stay.</value>
   </data>
+  <data name="SettingsAdminOnly" xml:space="preserve">
+    <value>Agency settings are reserved to the owner and the administrators.</value>
+  </data>
 </root>

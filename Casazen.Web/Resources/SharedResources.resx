@@ -10012,4 +10012,7 @@ Una volta attiva, la funzione lavora sui dati che il channel manager ha già.</v
   <data name="BookingMoveCapacityExceeded" xml:space="preserve">
     <value>L'unità scelta non accoglie tutti gli ospiti del soggiorno.</value>
   </data>
+  <data name="SettingsAdminOnly" xml:space="preserve">
+    <value>Le impostazioni dell'agenzia sono riservate al titolare e agli amministratori.</value>
+  </data>
 </root>
