@@ -209,6 +209,9 @@ public static class EncryptedColumns
     /// </summary>
     public const string TaxReportingDatasetPurpose = "Casazen.TaxReportingDataset";
 
+    // The secrets of the typed access fields (door and key-box codes, Wi-Fi passwords): write-only, read only to release them to a verified guest. Never change it.
+    public const string PropertyAccessFieldSecretPurpose = "Casazen.PropertyAccessField.Secret";
+
     public const string ProtectedPayloadPrefix = "CfDJ8";
 
     private const int BatchSize = 200;
@@ -323,6 +326,9 @@ public static class EncryptedColumns
         new EncryptedEntity<PropertyAccessCode>(
             PropertyAccessCodeEncryptionPurpose.Purpose,
             nameof(PropertyAccessCode.EncryptedCode)),
+        new EncryptedEntity<Casazen.Core.Properties.Entities.PropertyAccessField>(
+            PropertyAccessFieldSecretPurpose,
+            nameof(Casazen.Core.Properties.Entities.PropertyAccessField.EncryptedSecret)),
         new EncryptedEntity<WizardDraft>(
             WizardDraftPiiPurpose,
             nameof(WizardDraft.EncryptedFieldsJson)),

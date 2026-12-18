@@ -62,9 +62,14 @@ public class MeNotificationPreferencesController(INotificationPreferenceService 
         return Ok(NotificationPreferencesDto.From(Visible(await preferences.SaveAsync(userId, update, cancellationToken))));
     }
 
-    // The events of the guest extra requests are offered only once they can be raised: a row for an alert that never comes would only confuse.
-    private NotificationPreferencesView Visible(NotificationPreferencesView view) =>
-        flags?.IsEnabled(FeatureFlags.GuestExtraRequestInbox) == true
-            ? view
-            : view with { Events = [.. view.Events.Where(e => e.EventType is not (NotificationEventType.GuestExtraRequest or NotificationEventType.GuestExtraOutcome))] };
+    // An event is offered only once it can be raised: a row for an alert that never comes would only confuse.
+    private NotificationPreferencesView Visible(NotificationPreferencesView view)
+    {
+        var hidden = new HashSet<NotificationEventType>();
+        if (flags?.IsEnabled(FeatureFlags.GuestExtraRequestInbox) != true)
+            hidden.UnionWith([NotificationEventType.GuestExtraRequest, NotificationEventType.GuestExtraOutcome]);
+        if (flags?.IsEnabled(FeatureFlags.CheckinQueue) != true)
+            hidden.UnionWith([NotificationEventType.IdentityToVerify, NotificationEventType.CheckInIncompleteBeforeArrival]);
+        return hidden.Count == 0 ? view : view with { Events = [.. view.Events.Where(e => !hidden.Contains(e.EventType))] };
+    }
 }

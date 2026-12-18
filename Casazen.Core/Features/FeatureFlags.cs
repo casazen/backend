@@ -693,6 +693,31 @@ public static class FeatureFlags
     /// </summary>
     public const string ServiceDisputeAiTriage = nameof(ServiceDisputeAiTriage);
 
+    // Mockup of 2026-12-18: every flag below starts off and gates only what it names in docs/documentazione-tecnica.md.
+    public const string UnifiedNavigation = nameof(UnifiedNavigation);
+
+    public const string PlannerCompact = nameof(PlannerCompact);
+
+    public const string BookingWorkspace = nameof(BookingWorkspace);
+
+    public const string StayJourney = nameof(StayJourney);
+
+    public const string CheckinQueue = nameof(CheckinQueue);
+
+    public const string OwnerBookingNet = nameof(OwnerBookingNet);
+
+    public const string PropertyAccessFields = nameof(PropertyAccessFields);
+
+    // Long-term rentals stay for internal organizations only while the price list still sells them: the server hides the context from the others.
+    public const string LongRentInternal = nameof(LongRentInternal);
+
+    // Declared so the client can show the closed sections; no collection flow exists behind them yet.
+    public const string BookingDeposits = nameof(BookingDeposits);
+
+    public const string BookingDueDates = nameof(BookingDueDates);
+
+    public const string PlannerDragMove = nameof(PlannerDragMove);
+
     public static IReadOnlyList<string> All { get; } =
     [
         OtaPartnerApi,
@@ -785,6 +810,17 @@ public static class FeatureFlags
         GuestPortalRedesign,
         GuestExtrasPayAfterApproval,
         GuestExtraRequestInbox,
+        UnifiedNavigation,
+        PlannerCompact,
+        BookingWorkspace,
+        StayJourney,
+        CheckinQueue,
+        OwnerBookingNet,
+        PropertyAccessFields,
+        LongRentInternal,
+        BookingDeposits,
+        BookingDueDates,
+        PlannerDragMove,
         GuestExtrasCart,
     ];
 }

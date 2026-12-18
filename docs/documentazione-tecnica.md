@@ -1,8 +1,8 @@
 # CasaZen · Architettura e contratti tecnici
 
-**Versione 2.28 · Riferimento di ingegneria**
+**Versione 2.29 · Riferimento di ingegneria**
 
-Verificato il 2026-12-15 su backend `develop@59e370838`, frontend `develop@81ace249` e sulle modifiche agli abbonamenti in corso di integrazione. Il banco di verifica dell’identità è descritto come verificato il 2026-12-18 sul ramo `claude/affectionate-sagan-bzp4f5` (riapertura dopo un rifiuto, nuova verifica dal portale ospite) e il 2026-12-17 sullo stesso ramo (foto già inviate dall’ospite, Ticino) e prima sul ramo di integrazione basato su backend `develop@ec9ae0127` e frontend `develop@2609e5d0`. Le sezioni sul portale ospite rinnovato e sugli extra pagati dopo l’approvazione sono verificate il 2026-12-17 su backend `b125d1c` e frontend `f1f2c58` con le modifiche del ramo `claude/jolly-brahmagupta-n12rcd`. Il paragrafo sulle richieste extra da approvare è verificato il 2026-12-17 sui test unitari dello stesso ramo, non ancora in un ambiente. Il paragrafo sul carrello degli extra è verificato il 2026-12-18 sui test unitari dello stesso ramo, non ancora in un ambiente. La sezione sull’assistente dei messaggi è verificata il 2026-12-17 su backend `fe6e5ee` e frontend `84b75e0`. I paragrafi sulle prove e sulla prima lettura dell’AI nelle contestazioni sono verificati il 2026-12-18 sui test unitari del ramo `claude/bold-gauss-am3fg6`, non ancora in un ambiente. La disponibilità dei servizi dipende dalla configurazione dell’ambiente.
+Verificato il 2026-12-15 su backend `develop@59e370838`, frontend `develop@81ace249` e sulle modifiche agli abbonamenti in corso di integrazione. Il banco di verifica dell’identità è descritto come verificato il 2026-12-18 sul ramo `claude/affectionate-sagan-bzp4f5` (riapertura dopo un rifiuto, nuova verifica dal portale ospite) e il 2026-12-17 sullo stesso ramo (foto già inviate dall’ospite, Ticino) e prima sul ramo di integrazione basato su backend `develop@ec9ae0127` e frontend `develop@2609e5d0`. Le sezioni sul portale ospite rinnovato e sugli extra pagati dopo l’approvazione sono verificate il 2026-12-17 su backend `b125d1c` e frontend `f1f2c58` con le modifiche del ramo `claude/jolly-brahmagupta-n12rcd`. Il paragrafo sulle richieste extra da approvare è verificato il 2026-12-17 sui test unitari dello stesso ramo, non ancora in un ambiente. Il paragrafo sul carrello degli extra è verificato il 2026-12-18 sui test unitari dello stesso ramo, non ancora in un ambiente. La sezione sull’assistente dei messaggi è verificata il 2026-12-17 su backend `fe6e5ee` e frontend `84b75e0`. I paragrafi sulle prove e sulla prima lettura dell’AI nelle contestazioni sono verificati il 2026-12-18 sui test unitari del ramo `claude/bold-gauss-am3fg6`, non ancora in un ambiente. Il paragrafo sullo spazio di lavoro dell’host (planner, prenotazione, soggiorno, coda check-in, accessi, impostazioni e affitti lunghi interni) è verificato il 2026-12-18 sui test del ramo `claude/fervent-johnson-vcvkul`, non ancora in un ambiente. La disponibilità dei servizi dipende dalla configurazione dell’ambiente.
 
 ## 1. Componenti e direzione delle dipendenze
 
@@ -174,6 +174,28 @@ Prima di creare il nuovo pagamento il servizio stacca gli ordini dai PaymentInte
 ### Calendario delle attività
 
 Il calendario legge gli interventi programmati da `GET /api/service-requests` e gli ordini degli ospiti da `GET /api/guest-supplier-orders/calendar?from=YYYY-MM-DD&to=YYYY-MM-DD`. La seconda lettura accetta fino a 93 giorni inclusivi con estremi in Europe/Rome. Richiede i moduli del portale e dei servizi ospite, i permessi di gestione del portale e scrittura sull’immobile. Include gli ordini accettati e quelli successivi all’esecuzione, solo per gli immobili brevi accessibili all’utente e per l’ambiente di pagamento corrente. Non espone importi o dati di contatto.
+
+### Spazio di lavoro dell’host: planner, prenotazione, soggiorno e accessi
+
+Le funzioni di questo paragrafo sono dietro flag spenti di default e sono verificate il 2026-12-18 sui test del ramo `claude/fervent-johnson-vcvkul`, non ancora in un ambiente. Gli endpoint applicano l’organizzazione e lo scope sugli immobili del chiamante. Un immobile o una prenotazione di un’altra organizzazione risponde 404. `BookingDeposits`, `BookingDueDates` e `PlannerDragMove` sono solo dichiarati e non hanno ancora un flusso.
+
+**Planner compatto (`PlannerCompact`).** L’immobile ha un codice breve, un nome sul planner e un gruppo. `PUT /api/properties/{id}/planner-identity` li aggiorna. `api/property-groups` gestisce i gruppi, che sono unici per nome nell’organizzazione. Creare o modificare un gruppo richiede l’accesso a tutta l’organizzazione. La migrazione è `AddPropertyPlannerIdentity`.
+
+**Completezza e impostazioni (`UnifiedNavigation`).** `GET /api/properties/{id}/completeness` restituisce lo stato di ogni sezione della scheda e i codici da completare. Il conteggio di «Accesso» somma il codice d’accesso e i campi di accesso tipizzati. `GET /api/settings/sections` elenca le sezioni di Impostazioni che il chiamante raggiunge. Per ognuna indica modulo, stato (`Active` o `NotIncluded`), codici da completare e se il chiamante può modificarla. Una sezione con un modulo non incluso compare solo a chi amministra la fatturazione. Le altre sezioni non raggiungibili non compaiono. I codici da completare sono `cin`, `alloggiati_credentials` e `description` e non indicano quale immobile. Le API che salvano la configurazione di un modulo non attivo continuano a rispondere 403 `commercial_module_required` tramite `CommercialEndpointModules`.
+
+**Prenotazione (`BookingWorkspace`).** `GET /api/bookings/{id}/money` riassume totale, incassato, da incassare dall’ospite e dal canale, commissione del canale, accredito atteso e righe. Richiede anche la lettura dei pagamenti. `api/bookings/{id}/notes` conserva note per destinatario (staff, proprietario, pulizie). `GET /api/bookings/{id}/summary.pdf` produce il riepilogo in italiano o inglese e mostra gli importi solo a chi legge i pagamenti. Il link di pagamento vale anche per le prenotazioni esistenti. I messaggi riportano il modello usato e l’autore. La migrazione è `AddBookingWorkspace`.
+
+**Netto del proprietario (`OwnerBookingNet`).** `GET /api/bookings/{id}/owner-net` calcola il netto del proprietario per prenotazione, con il periodo dato dal mese di partenza. `GET /api/owner-portal/bookings` espone al proprietario le sue prenotazioni senza alcun dato degli ospiti (ADR-011-R3).
+
+**Percorso del soggiorno e attività (`StayJourney`).** `GET /api/bookings/{id}/stay-journey` restituisce le tappe del soggiorno, lo stato e il motivo per cui l’arrivo è bloccato. `api/settings/stay-journey` imposta la soglia in ore e le tappe spente. Le tappe dei moduli non attivi non compaiono. `GET /api/stay-tasks` elenca le attività da fare con i conteggi per tipo. `POST /api/bookings/{id}/checkin/remind` sollecita l’ospite. La migrazione è `AddStayJourney`.
+
+**Coda check-in e identità (`CheckinQueue`, modulo `identification`).** `GET /api/checkin-queue` raggruppa gli arrivi in «da verificare», «in attesa dell’ospite», «pronti» e «chiusi». Accetta un periodo fino a 62 giorni e pagine fino a 100 righe. Ogni caso aperto riporta tipo e motivo, senza immagini né dati del documento. Il job `checkin-queue-alerts` gira ogni 15 minuti. Invia gli eventi `IdentityToVerify` e `CheckInIncompleteBeforeArrival` secondo le preferenze di notifica (campanella, push ed email di default), una sola volta per prenotazione ed evento. La tabella `CheckinQueueAlerts` (migrazione `AddCheckinQueueAlerts`) registra l’avviso con un indice univoco. Il push porta a `/bookings/{id}?step=identity` o a `/checkin-queue?booking={id}` senza il nome dell’ospite.
+
+**Accesso e istruzioni (`PropertyAccessFields`).** `api/properties/{id}/access-fields` gestisce campi tipizzati (`Secret`, `Text`, `Link`, `Number`) con visibilità `Internal`, `VerifiedGuest` o `Public`. Un campo segreto non può essere pubblico. Il suo valore è cifrato con lo scopo dedicato `Casazen.PropertyAccessField.Secret` e non torna mai dalle API dell’host. Il codice d’accesso esistente compare come campo `codice_accesso` e scriverlo aggiorna lo stesso `PropertyAccessCode`. La chiave di un campo diventa il segnaposto `{{chiave}}` dei modelli e dei messaggi programmati. Un campo di testo, link o numero diventa il suo valore nella lingua dell’ospite. Un segreto diventa il link al portale ospite, creato solo per un messaggio in partenza. Nel portale (`api/public/guest-portal/{token}/access-fields`) l’ospite vede i campi pubblici. I campi `VerifiedGuest` compaiono solo con l’identità approvata e il soggiorno in corso, nel fuso dell’immobile. Un segreto si rivela uno alla volta con `POST …/access-fields/{key}/reveal`, alle condizioni del rilascio del codice. Ogni rivelazione lascia traccia in `AccessCodeReleaseLog` con canale `guest-area`, senza il valore. La migrazione è `AddPropertyAccessFields`.
+
+**Affitti lunghi interni (`LongRentInternal`).** Con il flag acceso il contesto `long-rent` sparisce dai contesti dell’utente e ogni policy `RequireContext:long-rent:*` risponde 403. Fanno eccezione le organizzazioni che lo staff marca con `PUT /api/admin/orgs/{orgId}/long-rent-internal` (policy `AdminOnly`). La migrazione `AddOrgLongRentInternal` aggiunge il campo all’organizzazione. Il listino vigente vende gli affitti lunghi ai clienti: il conflitto è da decidere e il listino non è stato modificato.
+
+[Coda check-in](../Casazen.Infrastructure/CheckIn/Services/CheckinQueueService.cs) · [Avvisi della coda](../Casazen.Infrastructure/CheckIn/Services/CheckinQueueAlerts.cs) · [Campi di accesso](../Casazen.Infrastructure/Properties/Services/PropertyAccessFieldService.cs) · [Segnaposto](../Casazen.Infrastructure/Properties/Services/AccessFieldTemplateFields.cs) · [Sezioni delle impostazioni](../Casazen.Core/Organizations/Services/SettingsSectionRules.cs) · [Contesti](../Casazen.Infrastructure/Authorization/Services/ContextAuthorizationService.cs)
 
 ### Channel Manager e Revenue Manager
 
@@ -382,6 +404,8 @@ Gli esempi versionati descrivono i nomi delle chiavi. Le credenziali reali risie
 
 La CI esegue build Release, controlli formato, test a shard in PostgreSQL e Golden Journey. Il workflow Railway parte dall’evento di deploy riuscito del provider e verifica che la revisione attesa sia pronta. La liveness misura il processo. La readiness verifica dipendenze, può restituire uno stato degradato per configurazioni esterne mancanti e fallisce quando database o Hangfire sono indisponibili secondo i controlli implementati.
 
+**Flag nei rilasci.** Ogni rilascio sull’ambiente di test (merge in `develop`) accende sul backend di test, su Railway, i flag `Features__<Nome>` delle funzioni rilasciate, perché vanno provate. Restano spenti solo i flag dichiarati senza un flusso completo. In produzione i flag restano spenti finché l’utente non ne approva l’attivazione.
+
 **Diagnosi su richiesta.** `POST /api/admin/health/{name}/guidance` richiede la policy `AdminOnly` e la funzione `StaffConsole`, con un limite di frequenza. Il browser indica il controllo senza inviare prompt. Il server ripete solo la verifica richiesta e consulta il provider IA configurato solo se lo stato resta `degraded` o `unhealthy`. Seleziona le possibili cause da un elenco predefinito ed esclude log, messaggi grezzi e segreti. La generazione usa il budget IA della piattaforma. Gli aggiornamenti automatici non attivano l’IA.
 
 | Evento | Sequenza di triage |
@@ -408,7 +432,7 @@ Per ricostruire i permessi di un utente, verifica la risoluzione del workspace e
 
 ### 3. Immobili, PMS e calendario
 
-Properties gestisce la scheda, Bookings il soggiorno e Calendar la disponibilità. Per un evento esterno controlla il [parser iCal](../Casazen.Infrastructure/Calendar/Services/ICal/ICalFeedParser.cs) e il risultato dell’importazione.
+Properties gestisce la scheda, i gruppi del planner e i [campi di accesso](../Casazen.Infrastructure/Properties/Services/PropertyAccessFieldService.cs), Bookings il soggiorno e Calendar la disponibilità. Il percorso del soggiorno e le attività da fare sono in Operations, la coda check-in in CheckIn (§4, [spazio di lavoro dell’host](#spazio-di-lavoro-dellhost-planner-prenotazione-soggiorno-e-accessi)). Per un evento esterno controlla il [parser iCal](../Casazen.Infrastructure/Calendar/Services/ICal/ICalFeedParser.cs) e il risultato dell’importazione.
 
 ### 4. Booking Engine e siti pubblici
 
@@ -440,7 +464,7 @@ Per riconciliare il saldo del proprietario parti dal [rendiconto](../Casazen.Inf
 
 ### 11. Affitti lunghi e inquilini
 
-Leases gestisce contratti e canoni. Per verificare la lettura di un attestato energetico usa i [facsimili APE](../Casazen.Tests/Fixtures/ape/README.md) con i test di conformità.
+Leases gestisce contratti e canoni. Per verificare la lettura di un attestato energetico usa i [facsimili APE](../Casazen.Tests/Fixtures/ape/README.md) con i test di conformità. Con `LongRentInternal` il contesto resta solo alle organizzazioni marcate dallo staff ([contesti](../Casazen.Infrastructure/Authorization/Services/ContextAuthorizationService.cs)).
 
 ### 12. Marketplace, fornitori e interventi
 

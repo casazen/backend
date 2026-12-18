@@ -84,7 +84,7 @@ public class NotificationPreferenceServiceTests : IDisposable
 
         var view = await Service().GetAsync(Owner, CancellationToken.None);
 
-        Assert.Equal(10, view.Events.Count);
+        Assert.Equal(12, view.Events.Count);
         Assert.All(view.Events, e => Assert.True(e.IsDefault));
         var message = Assert.Single(view.Events, e => e.EventType == NotificationEventType.NewGuestMessage);
         Assert.Equal(NotificationChannels.MobilePush | NotificationChannels.CounterOnly, message.Channels);
@@ -124,7 +124,7 @@ public class NotificationPreferenceServiceTests : IDisposable
         var message = Assert.Single(again.Events, e => e.EventType == NotificationEventType.NewGuestMessage);
         Assert.Equal(NotificationChannels.Email | NotificationChannels.CounterOnly, message.Channels);
         Assert.False(message.IsDefault);
-        Assert.Equal(9, again.Events.Count(e => e.IsDefault));
+        Assert.Equal(11, again.Events.Count(e => e.IsDefault));
         Assert.Equal(new TimeOnly(23, 30), again.QuietHours.Start);
         Assert.Equal(new TimeOnly(7, 0), again.QuietHours.End);
     }
