@@ -292,6 +292,7 @@ public class SupplierProfileController(
         [FromQuery] string? source = null,
         [FromQuery] string? q = null,
         [FromServices] ISupplierDelegationContext? delegation = null,
+        [FromServices] IServiceDisputeService? disputes = null,
         CancellationToken cancellationToken = default)
     {
         IReadOnlyCollection<ServiceRequestStatus> statuses;
@@ -371,9 +372,13 @@ public class SupplierProfileController(
 
         logger.LogDebug("Supplier inbox: tab={Tab}, status={Status}, page={Page}, total={Total}", tab, status, page, total);
 
+        var listed = items.Select(SupplierServiceRequestMapper.ToDto).ToList();
+        if (disputes is not null)
+            await Casazen.Web.DTOs.ServiceRequests.ServiceDisputeBadgeDto.AttachAsync(listed, ids => disputes.FindBadgesForSupplierAsync(ids, orgId.Value, cancellationToken));
+
         return Ok(new SupplierInboxResponse
         {
-            Items = items.Select(SupplierServiceRequestMapper.ToDto).ToList(),
+            Items = listed,
             Total = total,
             Page = page,
             PageSize = pageSize,

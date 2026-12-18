@@ -26,10 +26,12 @@ public static partial class PushRoutes
 
     public static string GuestExtraRequest(Guid orderId) => $"/guest-requests/{orderId}";
 
+    public static string HostServiceRequest(Guid serviceRequestId) => $"/service-requests/{serviceRequestId}";
+
     public static bool IsAppRoute(string? route) => route is not null && AppRoutePattern().IsMatch(route);
 
     [GeneratedRegex(
-        "^(/properties|/approvals|/bookings/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(/checkout|/messages)?|/messages/(ota|direct):[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|/supplier/requests/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|/guest-requests/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$",
+        "^(/properties|/approvals|/bookings/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(/checkout|/messages)?|/messages/(ota|direct):[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|/supplier/requests/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|/service-requests/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|/guest-requests/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$",
         RegexOptions.CultureInvariant)]
     private static partial Regex AppRoutePattern();
 

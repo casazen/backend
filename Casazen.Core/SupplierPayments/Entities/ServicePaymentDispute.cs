@@ -86,6 +86,10 @@ public class ServicePaymentDispute
 
     public ServiceDisputeSupplierOffer SupplierOffer { get; set; } = ServiceDisputeSupplierOffer.None;
 
+    public ServiceDisputeRedoAnswer RedoAnswer { get; set; } = ServiceDisputeRedoAnswer.None;
+
+    public DateTime? RedoAnsweredAt { get; set; }
+
     public string EvidenceJson { get; set; } = "[]";
 
     public ServiceDisputeStatus? AiOutcome { get; set; }

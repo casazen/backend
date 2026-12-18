@@ -2412,6 +2412,11 @@ public class DemoShowcaseTests
             Assert.NotEmpty(example.AiReasons);
             Assert.All(example.AiReasons, reason => Assert.StartsWith("TEST", reason, StringComparison.Ordinal));
             Assert.Equal(example.AiReasons, Casazen.Core.SupplierPayments.ServiceDisputeAiRules.CleanReasons(example.AiReasons));
+            Assert.NotNull(example.AiReasonsEn);
+            Assert.Equal(example.AiReasons.Count, example.AiReasonsEn.Count);
+            Assert.All(example.AiReasonsEn, reason => Assert.StartsWith("TEST", reason, StringComparison.Ordinal));
+            if (example.RedoAnswer != Casazen.Core.SupplierPayments.Enums.ServiceDisputeRedoAnswer.None)
+                Assert.Equal(Casazen.Core.SupplierPayments.Enums.ServiceDisputeSupplierOffer.Redo, example.Offer);
 
             var assessment = new Casazen.Core.SupplierPayments.ServiceDisputeAiAssessment(example.AiOutcome, example.AiRefundCents, example.AiConfidence, example.AiReasons);
             var facts = new Casazen.Core.SupplierPayments.ServiceDisputeAiFacts(example.Reason, NoShow: false, SupplierReplied: true, RefundableCents: 6_000, opened);
@@ -2424,5 +2429,8 @@ public class DemoShowcaseTests
         Assert.Equal(
             Enum.GetValues<DemoServiceDisputeAiPath>().Order(),
             DemoShowcaseCatalog.ServiceDisputeExamples.Select(example => example.Path).Distinct().Order());
+        Assert.Contains(DemoShowcaseCatalog.ServiceDisputeExamples, example => example.PrivateCustomer);
+        Assert.Contains(DemoShowcaseCatalog.ServiceDisputeExamples, example => example.RedoAnswer == Casazen.Core.SupplierPayments.Enums.ServiceDisputeRedoAnswer.Accepted);
+        Assert.Contains(DemoShowcaseCatalog.ServiceDisputeExamples, example => example.RedoAnswer == Casazen.Core.SupplierPayments.Enums.ServiceDisputeRedoAnswer.Declined);
     }
 }

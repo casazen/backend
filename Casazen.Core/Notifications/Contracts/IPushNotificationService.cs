@@ -127,6 +127,16 @@ public static class PushDeliveryKeys
 
     public static string ServiceDisputeAiDecision(Guid disputeId) => $"service-dispute:{disputeId:N}:ai-decision";
 
+    public static string ServiceDisputeAiDecisionToHost(Guid disputeId) => $"service-dispute:{disputeId:N}:ai-decision:host";
+
+    public static string ServiceDisputeReplied(Guid disputeId) => $"service-dispute:{disputeId:N}:replied";
+
+    public static string ServiceDisputeResolved(Guid disputeId, bool toHost) => $"service-dispute:{disputeId:N}:resolved:{(toHost ? "host" : "supplier")}";
+
+    public static string ServiceDisputeHumanReview(Guid disputeId) => $"service-dispute:{disputeId:N}:human-review";
+
+    public static string ServiceDisputeRedoAnswered(Guid disputeId) => $"service-dispute:{disputeId:N}:redo-answered";
+
     public static string ServiceRequestStatus(Guid serviceRequestId, ServiceRequestStatus status) =>
         $"service-request:{serviceRequestId:N}:{status}";
 
@@ -402,6 +412,14 @@ public static class PushTypes
     public const string ServiceDisputeOpened = "service-dispute-opened";
 
     public const string ServiceDisputeAiDecision = "service-dispute-ai-decision";
+
+    public const string ServiceDisputeReplied = "service-dispute-replied";
+
+    public const string ServiceDisputeResolved = "service-dispute-resolved";
+
+    public const string ServiceDisputeHumanReview = "service-dispute-human-review";
+
+    public const string ServiceDisputeRedoAnswered = "service-dispute-redo-answered";
 
     public const string NewBooking = "new-booking";
 
