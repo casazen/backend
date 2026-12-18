@@ -379,7 +379,7 @@ public static class AlloggiatiTestSeedExtensions
         int numberOfGuests = 2)
     {
         ownerId ??= $"auth0|alloggiati-{Guid.NewGuid():N}";
-        var property = await factory.SeedPropertyAsync(ownerId);
+        var property = await factory.SeedPropertyAsync(ownerId, checkInFrom: TimeOnly.MinValue);
         var guestId = Guid.NewGuid();
         var bookingId = Guid.NewGuid();
 

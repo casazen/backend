@@ -202,6 +202,7 @@ public class ManualBookingPostgresIntegrationTests : IClassFixture<CheckInWebApp
         org.StripeConnectedAccountId = "acct_test_connect_ready";
         org.ConnectChargesEnabled = true;
         var property = await db.Properties.SingleAsync(p => p.Id == seeded.Id);
+        property.CheckInFrom = TimeOnly.MinValue;
         property.CinCode = "IT058091C27G5FFZDZ";
         property.ComplianceStatus = PropertyComplianceStatus.Active;
         await db.SaveChangesAsync();

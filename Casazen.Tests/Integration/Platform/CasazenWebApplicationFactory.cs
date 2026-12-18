@@ -231,7 +231,7 @@ public class CasazenWebApplicationFactory : WebApplicationFactory<Program>
         return client;
     }
 
-    public async Task<Property> SeedPropertyAsync(string ownerId = TestAuthHandler.DefaultUserId, decimal nightlyRate = 100m, PlanTier? paidTier = PlanTier.Pro)
+    public async Task<Property> SeedPropertyAsync(string ownerId = TestAuthHandler.DefaultUserId, decimal nightlyRate = 100m, PlanTier? paidTier = PlanTier.Pro, TimeOnly? checkInFrom = null)
     {
         var org = await SeedOrgForOwnerAsync(ownerId, paidTier);
 
@@ -243,6 +243,7 @@ public class CasazenWebApplicationFactory : WebApplicationFactory<Program>
             OwnerId = ownerId,
             OrgId = org.Id,
             Name = "Pricing Integration Property",
+            CheckInFrom = checkInFrom,
             Description = "Integration test property",
             Address = $"Via Test {Guid.NewGuid():N}",
             City = "Rome",

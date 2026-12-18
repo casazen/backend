@@ -22,7 +22,7 @@ public record DirectBookingGuestInput(
 /// </param>
 /// <param name="ExpectedArrivalTime">
 /// When the guest thinks they will arrive (DB-03b): <c>HH:mm</c> or <c>late</c> (after the check-in window), <c>null</c> when they
-/// do not say. Only a note for the host (<see cref="ArrivalTimeRules"/>): it changes no price, no availability and no check.
+/// do not say. A precise time can delay arrival registration without affecting price or availability.
 /// </param>
 /// <param name="MarketingConsentEmail">
 /// The guest ticked the optional box for offers by e-mail (E07/F04/US01/T02, NF-90): never preselected, never required. The legacy
