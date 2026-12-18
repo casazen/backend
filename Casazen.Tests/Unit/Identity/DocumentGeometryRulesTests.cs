@@ -38,7 +38,10 @@ public class DocumentGeometryRulesTests
         int TiltCandidates = 0,
         double TiltPeakFactor = 0,
         double TiltPeakSeparationDegrees = 0,
-        double TiltPlateauShare = 0);
+        double TiltPlateauShare = 0,
+        double MaxSideDriftShare = 0,
+        int SideLineTolerance = 0,
+        double MrzInkShareOfPercentile = 0);
 
     private static readonly IReadOnlyDictionary<string, RuleValues> Shipped = new Dictionary<string, RuleValues>
     {
@@ -47,6 +50,11 @@ public class DocumentGeometryRulesTests
         ["geometry-2026.11-2"] = new(
             EdgeFloor: 40, EdgeRelative: 0.2, PercentileShare: 0.99, DominanceFactor: 2, BandRadius: 2, SideSupportMin: 0.75, MaxLineCandidates: 8, MinWorkingSide: 32, SmallestCardSideDivisor: 8,
             MaxTiltDegrees: 10, TiltSearchDegrees: 20, TiltCoarseStepDegrees: 0.5, TiltFineStepDegrees: 0.05, TiltRoundingStepDegrees: 0.25, TiltCandidates: 3, TiltPeakFactor: 2, TiltPeakSeparationDegrees: 2, TiltPlateauShare: 0.95),
+
+        ["geometry-2026.12-1"] = new(
+            EdgeFloor: 40, EdgeRelative: 0.2, PercentileShare: 0.99, DominanceFactor: 2, BandRadius: 2, SideSupportMin: 0.75, MaxLineCandidates: 8, MinWorkingSide: 32, SmallestCardSideDivisor: 8,
+            MaxTiltDegrees: 10, TiltSearchDegrees: 20, TiltCoarseStepDegrees: 0.5, TiltFineStepDegrees: 0.05, TiltRoundingStepDegrees: 0.25, TiltCandidates: 3, TiltPeakFactor: 2, TiltPeakSeparationDegrees: 2, TiltPlateauShare: 0.95,
+            MaxSideDriftShare: 0.06, SideLineTolerance: 1, MrzInkShareOfPercentile: 0.5),
     };
 
     private static RuleValues Current() => new(
@@ -67,7 +75,10 @@ public class DocumentGeometryRulesTests
         DocumentGeometryRules.TiltCandidates,
         DocumentGeometryRules.TiltPeakFactor,
         DocumentGeometryRules.TiltPeakSeparationDegrees,
-        DocumentGeometryRules.TiltPlateauShare);
+        DocumentGeometryRules.TiltPlateauShare,
+        DocumentGeometryRules.MaxSideDriftShare,
+        DocumentGeometryRules.SideLineTolerance,
+        DocumentGeometryRules.MrzInkShareOfPercentile);
 
     [Fact]
     public void TheRules_AreTheValuesOfTheirVersion_SoNobodyCanRetouchOneWithoutANewVersion()

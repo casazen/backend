@@ -74,6 +74,8 @@ public sealed class MrzImageLocator(IOptions<MrzOcrOptions>? options = null) : I
 
     private const double TargetLineHeight = 40;
 
+    private const int MaxGroups = 9;
+
     public MrzLocation Locate(GrayBitmap page, CancellationToken cancellationToken)
     {
         var settings = options?.Value ?? new MrzOcrOptions();
@@ -95,28 +97,66 @@ public sealed class MrzImageLocator(IOptions<MrzOcrOptions>? options = null) : I
 
             cancellationToken.ThrowIfCancellationRequested();
             var tilt = EstimateTiltDegrees(source);
-            levelled = Math.Abs(tilt) < 0.25 ? null : source.Rotated(-tilt);
-            var picture = levelled ?? source;
-
-            cancellationToken.ThrowIfCancellationRequested();
-            ink = InkMask(picture, Math.Clamp(picture.Width / 32, 8, 80), 0.85);
-            var runs = FindTextRuns(picture, ink);
-            if (runs.Count == 0)
-                return MrzLocation.Empty;
-
             var lines = new List<MrzLine>();
-            var geometry = new List<Run>();
-            foreach (var run in runs)
-            {
-                var line = CutLine(picture, ink, run);
-                if (line is null)
-                    continue;
+            var groups = new List<IReadOnlyList<int>>();
+            var cut = new Dictionary<(bool Levelled, int Top, int Bottom), int>();
 
-                lines.Add(line);
-                geometry.Add(run with { Left = line.Left, Right = line.Right });
+            try
+            {
+                // The tilt is measured on every mark of the lower part of the picture, and a strip of table under a card held at a slant can outweigh the MRZ, so the picture
+                // as it came is read too.
+                foreach (var levelledPass in Math.Abs(tilt) < 0.25 ? [false] : new[] { true, false })
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    levelled?.Dispose();
+                    levelled = levelledPass ? source.Rotated(-tilt) : null;
+                    var picture = levelled ?? source;
+                    if (ink is not null)
+                        Array.Clear(ink);
+
+                    ink = InkMask(picture, Math.Clamp(picture.Width / 32, 8, 80), 0.85);
+                    foreach (var runs in TextRunPasses(picture, ink))
+                    {
+                        var indices = new List<int>();
+                        var geometry = new List<Run>();
+                        foreach (var run in runs)
+                        {
+                            if (!cut.TryGetValue((levelledPass, run.Top, run.Bottom), out var index))
+                            {
+                                index = -1;
+                                if (CutLine(picture, ink, run) is { } line)
+                                {
+                                    index = lines.Count;
+                                    lines.Add(line);
+                                }
+
+                                cut[(levelledPass, run.Top, run.Bottom)] = index;
+                            }
+
+                            if (index < 0)
+                                continue;
+
+                            indices.Add(index);
+                            geometry.Add(run with { Left = lines[index].Left, Right = lines[index].Right });
+                        }
+
+                        foreach (var group in GroupLines(geometry, picture.Width, picture.Height))
+                        {
+                            var mapped = group.Select(i => indices[i]).ToArray();
+                            if (groups.Count < MaxGroups && !groups.Any(known => known.SequenceEqual(mapped)))
+                                groups.Add(mapped);
+                        }
+                    }
+                }
+            }
+            catch
+            {
+                foreach (var line in lines)
+                    line.Dispose();
+
+                throw;
             }
 
-            var groups = GroupLines(geometry, picture.Width, picture.Height);
             if (groups.Count == 0)
             {
                 foreach (var line in lines)
@@ -271,7 +311,7 @@ public sealed class MrzImageLocator(IOptions<MrzOcrOptions>? options = null) : I
         }
     }
 
-    internal static List<Run> FindTextRuns(GrayBitmap picture, bool[] ink)
+    internal static List<List<Run>> TextRunPasses(GrayBitmap picture, bool[] ink)
     {
         var width = picture.Width;
         var height = picture.Height;
@@ -306,12 +346,38 @@ public sealed class MrzImageLocator(IOptions<MrzOcrOptions>? options = null) : I
         if (peak < width * 0.04)
             return [];
 
-        var threshold = peak * 0.35;
+        var passes = new List<List<Run>> { Lines(Above(smooth, start, height, peak * 0.35), height, width) };
+
+        // One threshold for the whole picture is set by its densest rows, a barcode or a block of fields: the last line of a TD1, mostly thin '<', falls under it, and
+        // the lines of a back with a watermark printed across the MRZ run into one. Each stretch of the profile is therefore cut again by its own peak.
+        var stretches = Above(smooth, start, height, peak * 0.12);
+        foreach (var share in new[] { 0.35, 0.6 })
+        {
+            var runs = new List<(int Top, int Bottom)>();
+            foreach (var (top, bottom) in stretches)
+            {
+                var local = 0f;
+                for (var y = top; y <= bottom; y++)
+                    local = Math.Max(local, smooth[y]);
+
+                runs.AddRange(Above(smooth, top, bottom + 1, local * share));
+            }
+
+            var pass = Lines(runs, height, width);
+            if (pass.Count > 0 && !passes.Any(known => known.SequenceEqual(pass)))
+                passes.Add(pass);
+        }
+
+        return passes;
+    }
+
+    private static List<(int Top, int Bottom)> Above(float[] smooth, int from, int to, double threshold)
+    {
         var runs = new List<(int Top, int Bottom)>();
         var openTop = -1;
-        for (var y = start; y <= height; y++)
+        for (var y = from; y <= to; y++)
         {
-            var dense = y < height && smooth[y] >= threshold;
+            var dense = y < to && smooth[y] >= threshold;
             if (dense && openTop < 0)
             {
                 openTop = y;
@@ -323,6 +389,13 @@ public sealed class MrzImageLocator(IOptions<MrzOcrOptions>? options = null) : I
             }
         }
 
+        return runs;
+    }
+
+    private static List<Run> Lines(List<(int Top, int Bottom)> runs, int height, int width)
+    {
+        var minHeight = Math.Max(8, (int)(height * 0.008));
+        var maxHeight = Math.Max(minHeight + 1, (int)(height * 0.09));
         var merged = new List<(int Top, int Bottom)>();
         foreach (var run in runs)
         {
@@ -331,7 +404,9 @@ public sealed class MrzImageLocator(IOptions<MrzOcrOptions>? options = null) : I
                 var previous = merged[^1];
                 var gap = run.Top - previous.Bottom - 1;
                 var larger = Math.Max(previous.Bottom - previous.Top + 1, run.Bottom - run.Top + 1);
-                if (gap <= Math.Max(2, larger / 3))
+
+                // Two halves of one line of text are joined; a barcode is not, or the gap it allows (a third of its height) would swallow the MRZ under it line by line.
+                if (gap <= Math.Max(2, larger / 3) && run.Bottom - previous.Top + 1 <= maxHeight)
                 {
                     merged[^1] = (previous.Top, run.Bottom);
                     continue;
@@ -341,8 +416,6 @@ public sealed class MrzImageLocator(IOptions<MrzOcrOptions>? options = null) : I
             merged.Add(run);
         }
 
-        var minHeight = Math.Max(8, (int)(height * 0.008));
-        var maxHeight = Math.Max(minHeight + 1, (int)(height * 0.09));
         return merged
             .Where(run => run.Bottom - run.Top + 1 >= minHeight && run.Bottom - run.Top + 1 <= maxHeight)
             .Select(run => new Run(run.Top, run.Bottom, 0, width - 1))
