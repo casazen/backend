@@ -165,6 +165,7 @@ public class ConfigurationFeatureFlagsTests
                 "BookingDueDates",
                 "PlannerDragMove",
                 "GuestExtrasCart",
+                "CrossCurrencySuppliers",
             },
             FeatureFlags.All);
     }
