@@ -31,7 +31,7 @@ public sealed class HostSupplierCatalogService(
 
     public async Task<IReadOnlyList<HostSupplierService>> ListServicesAsync(
         Guid hostOrgId,
-        Guid propertyId,
+        Guid? propertyId,
         Guid supplierOrgId,
         string? category,
         CancellationToken cancellationToken = default)
@@ -59,7 +59,7 @@ public sealed class HostSupplierCatalogService(
 
     public async Task<HostSupplierSlots> GetSlotsAsync(
         Guid hostOrgId,
-        Guid propertyId,
+        Guid? propertyId,
         Guid supplierOrgId,
         Guid serviceId,
         DateOnly? date,
@@ -94,25 +94,31 @@ public sealed class HostSupplierCatalogService(
 
     /// <summary>
     /// The rules of the creation of a request that come before the service: the property is the host's, the supplier exists, is active
-    /// and covers the comune of the property (by ISTAT code when the property has a chosen comune, by its written city otherwise).
+    /// and covers the comune of the property (by ISTAT code when the property has a chosen comune, by its written city otherwise). Without a
+    /// property there is no comune to cover.
     /// </summary>
     private async Task EnsureSupplierForPropertyAsync(
         Guid hostOrgId,
-        Guid propertyId,
+        Guid? propertyId,
         Guid supplierOrgId,
         CancellationToken cancellationToken)
     {
-        var property = await db.Properties
-            .IgnoreQueryFilters([AppDbContext.TenantQueryFilter])
-            .AsNoTracking()
-            .FirstOrDefaultAsync(p => p.Id == propertyId && p.OrgId == hostOrgId, cancellationToken)
-            ?? throw new NotFoundException($"Property {propertyId} not found for the services of a supplier")
-            {
-                Code = ServiceRequestErrorCodes.PropertyNotFound,
-                MessageKey = ServiceRequestErrorCodes.PropertyNotFoundMessageKey,
-            };
+        var property = propertyId is { } id
+            ? await db.Properties
+                .IgnoreQueryFilters([AppDbContext.TenantQueryFilter])
+                .AsNoTracking()
+                .FirstOrDefaultAsync(p => p.Id == id && p.OrgId == hostOrgId, cancellationToken)
+                ?? throw new NotFoundException($"Property {id} not found for the services of a supplier")
+                {
+                    Code = ServiceRequestErrorCodes.PropertyNotFound,
+                    MessageKey = ServiceRequestErrorCodes.PropertyNotFoundMessageKey,
+                }
+            : null;
 
-        var supplier = await SupplierServiceCatalogService.SuppliersForProperty(db, hostOrgId, propertyId)
+        var admitted = property is null
+            ? SupplierServiceCatalogService.SuppliersForOrg(db, hostOrgId)
+            : SupplierServiceCatalogService.SuppliersForProperty(db, hostOrgId, property.Id);
+        var supplier = await admitted
             .AsNoTracking()
             .FirstOrDefaultAsync(sp => sp.OrgId == supplierOrgId, cancellationToken)
             ?? throw new NotFoundException($"Supplier {supplierOrgId} not found")
@@ -127,7 +133,7 @@ public sealed class HostSupplierCatalogService(
                 ServiceRequestErrorCodes.SupplierInactive, ServiceRequestErrorCodes.SupplierInactiveMessageKey);
         }
 
-        if (!await comuneMatcher.CoversAsync(supplier, ComuneTarget.ForProperty(property), cancellationToken))
+        if (property is not null && !await comuneMatcher.CoversAsync(supplier, ComuneTarget.ForProperty(property), cancellationToken))
         {
             throw new DomainRuleException(
                 ServiceRequestErrorCodes.SupplierOutsideComune, ServiceRequestErrorCodes.SupplierOutsideComuneMessageKey);

@@ -145,8 +145,35 @@ public class HostTodayInterventionsTests
 
         Assert.Equal([world.Granted.Id], restricted.Services.Items.Select(s => s.PropertyId));
         Assert.Equal(1, restricted.Services.Count);
-        Assert.Equal(new[] { world.Granted.Id, world.Hidden.Id }.Order(), orgWide.Services.Items.Select(s => s.PropertyId).Order());
+        Assert.Equal(new Guid?[] { world.Granted.Id, world.Hidden.Id }.Order(), orgWide.Services.Items.Select(s => s.PropertyId).Order());
         Assert.DoesNotContain(orgWide.Services.Items, s => s.PropertyId == world.OtherOrgProperty.Id);
+    }
+
+    [Fact]
+    public async Task Services_ARequestWithoutAProperty_CarriesItsPlace_AndOnlyWhoReachesTheWholeOrgSeesIt()
+    {
+        await using var db = HostScopeScenario.NewInMemoryDb();
+        var world = await HostScopeScenario.SeedAsync(db);
+        var orgLevel = new ServiceRequest
+        {
+            OrgId = world.OrgWide.OrgId,
+            SupplierOrgId = world.SupplierOrgId,
+            RentalContext = ServiceRequestRentalContext.ShortRent,
+            Category = ServiceCategories.Excursions,
+            Status = ServiceRequestStatus.PresoInCarico,
+            ScheduledStartUtc = At(10, 9, 8),
+            ScheduledEndUtc = At(10, 9, 10),
+            Location = "Piazza del Duomo, davanti alla fontana",
+        };
+        db.ServiceRequests.Add(orgLevel);
+        await db.SaveChangesAsync();
+
+        var restricted = await Service(db).GetTodayAsync(world.Restricted, new HostTodayOptions());
+        var orgWide = await Service(db).GetTodayAsync(world.OrgWide, new HostTodayOptions());
+
+        Assert.DoesNotContain(restricted.Services.Items, s => s.Id == orgLevel.Id);
+        var item = Assert.Single(orgWide.Services.Items, s => s.Id == orgLevel.Id);
+        Assert.Equal(((Guid?)null, (string?)null, "Piazza del Duomo, davanti alla fontana"), (item.PropertyId, item.PropertyName, item.Location));
     }
 
     [Fact]

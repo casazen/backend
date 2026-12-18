@@ -18,8 +18,14 @@ namespace Casazen.Web.DTOs.ServiceRequests;
 /// </remarks>
 public class CreateServiceRequestRequest
 {
+    // Short-rent only, with Features:ServiceRequestWithoutProperty on: null for a request for no house (no booking then). Long-rent
+    // requires it.
     [NotEmptyGuid(ErrorMessage = "ServiceRequestPropertyRequired")]
-    public Guid PropertyId { get; set; }
+    public Guid? PropertyId { get; set; }
+
+    // Where the supplier goes when there is no property; ignored with one.
+    [MaxLength(ServiceRequestLocation.MaxLength, ErrorMessage = "ServiceRequestLocationTooLong")]
+    public string? Location { get; set; }
 
     /// <summary>
     /// The stay the request is for (short-rent only), a booking of the property: optional since SR-08a, a request can be for the house
@@ -157,7 +163,7 @@ public class AnswerServiceRequestQuoteRequest
 public class MatchSupplierRequest
 {
     [NotEmptyGuid(ErrorMessage = "ServiceRequestPropertyRequired")]
-    public Guid PropertyId { get; set; }
+    public Guid? PropertyId { get; set; }
 
     [Required(ErrorMessage = "ServiceCategoryRequired")]
     [ServiceCategoryCode(ErrorMessage = "ServiceCategoryNotSupported")]
@@ -212,6 +218,8 @@ public class ServiceRequestDto
 
     public Guid? PropertyId { get; set; }
     public string? PropertyName { get; set; }
+
+    public string? Location { get; set; }
 
     /// <summary>
     /// The lease contract a long-rent request was made for, when it was asked from the sheet of that contract (LR-03c); <c>null</c> otherwise.

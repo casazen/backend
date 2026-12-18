@@ -198,7 +198,9 @@ public sealed record AdminServiceDisputeSummary(
     string? PropertyName = null,
     ServicePayerKind PayerKind = ServicePayerKind.Host,
     string? PayerName = null,
-    string Currency = "EUR");
+    string Currency = "EUR",
+    Guid? PropertyId = null,
+    string? Location = null);
 
 /// <summary>One dispute for the admin who decides it: everything, the words of both parties and its own note included.</summary>
 /// <param name="Summary">The line of the list.</param>

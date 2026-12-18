@@ -497,6 +497,7 @@ public partial class SupplierServiceRequestReader(
                 // the other would be read without, or with the wrong, decryption).
                 Address = r.Property != null ? r.Property.Address : null,
                 LocationAddress = DisclosedStatuses.Contains(r.Status) ? r.LocationAddress : null,
+                Location = r.Location,
                 Floor = DisclosedStatuses.Contains(r.Status) ? r.LocationFloor : null,
                 AccessNotes = DisclosedStatuses.Contains(r.Status) ? r.LocationAccessNotes : null,
                 OwnerId = r.Property != null ? r.Property.OwnerId : string.Empty,
@@ -646,7 +647,8 @@ public partial class SupplierServiceRequestReader(
                 NullIfBlank(row.PostalCode),
                 disclosed ? NullIfBlank(row.Address ?? row.LocationAddress) : null,
                 disclosed ? NullIfBlank(row.Floor) : null,
-                disclosed ? NullIfBlank(row.AccessNotes) : null),
+                disclosed ? NullIfBlank(row.AccessNotes) : null)
+            { Place = NullIfBlank(row.Location) },
             scheduledFor,
             stay,
             disclosed,
@@ -778,6 +780,7 @@ public partial class SupplierServiceRequestReader(
         public string? PostalCode { get; init; }
         public string? Address { get; init; }
         public string? LocationAddress { get; init; }
+        public string? Location { get; init; }
         public string? Floor { get; init; }
         public string? AccessNotes { get; init; }
         public string OwnerId { get; init; } = string.Empty;

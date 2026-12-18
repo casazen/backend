@@ -1,6 +1,6 @@
 # CasaZen · Documentazione di business
 
-**Versione 1.12 · Modello operativo, ruoli e flussi**
+**Versione 1.13 · Modello operativo, ruoli e flussi**
 
 Verificato il 2026-12-15 su backend `develop@d1e29459c`, frontend `develop@81ace249` e sulle modifiche agli abbonamenti in corso di integrazione. La disponibilità dei servizi dipende dalla configurazione dell’ambiente.
 
@@ -79,7 +79,7 @@ Per una contestazione, raccogliere ordine o prenotazione, politica applicabile, 
 
 Il fornitore entra con contatto diretto sul territorio, passaparola oppure invito da parte di host e agenzie che già ci lavorano. Si raccoglie una scheda con identità professionale, aree coperte, categorie e disponibilità. Il programma **Certificato CasaZen** prevede una verifica documentata definita dalla piattaforma per la specifica categoria. Un invito o lo stato di fornitore fidato di un workspace non comportano il rilascio del badge. Modalità, criteri pubblici e formulazione del badge vanno validati prima del lancio.
 
-Il gestore crea una richiesta per immobile con finestra e ambito. Il fornitore accetta o propone una variazione di importo o orario. L’operatore autorizza l’offerta, il fornitore esegue e documenta l’intervento, il committente controlla l’esito e viene riconciliato l’eventuale pagamento. Rifiuto, annullamento, ritardo e contestazione richiedono presa in carico e, quando possibile, riassegnazione. Se l’ordine è idoneo e pagato tramite il circuito CasaZen, l’eventuale commissione CasaZen è esposta prima della conferma e riconciliata separatamente dal compenso del fornitore, dai costi Stripe e dagli storni.
+Il gestore crea una richiesta per immobile con finestra e ambito. Con il flag `ServiceRequestWithoutProperty` attivo può chiedere un intervento anche senza immobile né prenotazione, indicando a parole il luogo (obbligatorio per lavori sul posto, consegne e noleggi); questa richiesta è dell’organizzazione e la vedono solo i membri che hanno accesso a tutti gli immobili. Può rivolgersi ai propri fornitori, senza Garanzia CasaZen, o a quelli del marketplace: CasaZen non verifica la zona coperta dal fornitore, non coinvolge fornitori di riserva e avvisa titolare e amministratori dell’organizzazione. Il fornitore accetta o propone una variazione di importo o orario. L’operatore autorizza l’offerta, il fornitore esegue e documenta l’intervento, il committente controlla l’esito e viene riconciliato l’eventuale pagamento. Rifiuto, annullamento, ritardo e contestazione richiedono presa in carico e, quando possibile, riassegnazione. Se l’ordine è idoneo e pagato tramite il circuito CasaZen, l’eventuale commissione CasaZen è esposta prima della conferma e riconciliata separatamente dal compenso del fornitore, dai costi Stripe e dagli storni.
 
 **Prova del lavoro.** Con il flag `ServiceWorkProof` attivo, quando il gestore chiede un servizio vede la lista predefinita della categoria e può aggiungere fino a 8 punti suoi. CasaZen fissa la lista all’invio della richiesta, così il fornitore sa cosa deve fare prima di accettare. Il fornitore spunta le voci dal telefono e scatta le foto richieste dal tipo di prestazione. Per chiudere servono tutte le voci spuntate oppure il motivo di quelle rimaste aperte, e le foto richieste: il resoconto scritto non le sostituisce.
 

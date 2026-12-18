@@ -16,7 +16,8 @@ namespace Casazen.Core.Suppliers;
 /// <param name="Location">
 /// The property: comune and postal code always; the name of the property and the street address only when
 /// <see cref="ContactDisclosed"/> (decision D9). For a request from the public showcase (SP-10) the place is the one the
-/// customer wrote on the request: comune and postal code always, street address, floor and access notes once taken.
+/// customer wrote on the request: comune and postal code always, street address, floor and access notes once taken. For a request
+/// made for no property only what the host wrote as its place (<see cref="SupplierJobLocation.Place"/>).
 /// </param>
 /// <param name="ScheduledFor">
 /// Europe/Rome calendar date of the job: the day of the scheduled time when the request has one (SP-04), otherwise the
@@ -194,7 +195,12 @@ public sealed record SupplierJobLocation(
     string? PostalCode,
     string? Address,
     string? Floor = null,
-    string? AccessNotes = null);
+    string? AccessNotes = null)
+{
+    // What the host wrote for a request made for no property: it is the only clue of the place, so it is shown before the take, like the
+    // comune of a property.
+    public string? Place { get; init; }
+}
 
 public sealed record SupplierJobStay(Guid BookingId, DateOnly CheckIn, DateOnly CheckOut);
 

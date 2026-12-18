@@ -11,7 +11,7 @@ internal sealed class FakeSupplierRanking(AppDbContext db) : ISupplierMatchServi
 {
     public Task<SupplierMatchResult> MatchAsync(
         Guid orgId,
-        Guid propertyId,
+        Guid? propertyId,
         string category,
         ServiceRequestUrgency urgency,
         CancellationToken cancellationToken = default) =>

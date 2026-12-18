@@ -58,7 +58,11 @@ public class AdminServiceDisputeDto
 
     public ServiceDisputeAiDto? Ai { get; set; }
 
+    public Guid? PropertyId { get; set; }
+
     public string? PropertyName { get; set; }
+
+    public string? Location { get; set; }
 
     /// <summary><c>host</c> or <c>private</c> (the customer of a showcase).</summary>
     public string PayerKind { get; set; } = "host";
@@ -96,7 +100,9 @@ public class AdminServiceDisputeDto
         dto.Guaranteed = summary.Guaranteed;
         dto.Ask = summary.Ask is { } ask ? ServiceDisputeAiRules.AskName(ask) : null;
         dto.Ai = ServiceDisputeAiDto.From(summary.Ai);
+        dto.PropertyId = summary.PropertyId;
         dto.PropertyName = summary.PropertyName;
+        dto.Location = summary.Location;
         dto.PayerKind = summary.PayerKind == ServicePayerKind.Private ? "private" : "host";
         dto.PayerName = summary.PayerName;
         dto.Currency = summary.Currency;

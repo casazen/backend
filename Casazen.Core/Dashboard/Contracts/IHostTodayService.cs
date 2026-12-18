@@ -81,9 +81,10 @@ public sealed record HostTodayServiceRequest(
     ServiceRequestStatus Status,
     Guid SupplierOrgId,
     string SupplierName,
-    Guid PropertyId,
-    string PropertyName,
-    Guid? BookingId);
+    Guid? PropertyId,
+    string? PropertyName,
+    Guid? BookingId,
+    string? Location = null);
 
 /// <summary>How far the online check-in of a stay is (the guest's link and the data of the guests).</summary>
 /// <param name="State">What happened to the link.</param>

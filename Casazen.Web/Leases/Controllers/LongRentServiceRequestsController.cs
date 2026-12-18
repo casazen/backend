@@ -185,14 +185,17 @@ public class LongRentServiceRequestsController(
         var userId = User.GetUserId();
         if (orgId is null || userId is null) return Unauthorized();
 
-        var (_, denied) = await AuthorizePropertyAsync(request.PropertyId, LongRentPropertyOperations.Write, cancellationToken);
+        if (request.PropertyId is not { } propertyId)
+            return this.ApiProblem(StatusCodes.Status400BadRequest, ProblemCodes.ValidationError, "ServiceRequestPropertyRequired");
+
+        var (_, denied) = await AuthorizePropertyAsync(propertyId, LongRentPropertyOperations.Write, cancellationToken);
         if (denied is not null) return denied;
 
         var created = await serviceRequestService.CreateAsync(
             new CreateServiceRequestCommand(
                 orgId.Value,
                 userId,
-                request.PropertyId,
+                propertyId,
                 request.BookingId,
                 request.SupplierOrgId,
                 request.Category,

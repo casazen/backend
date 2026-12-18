@@ -249,6 +249,7 @@ public sealed class InAppNotificationJob(
             case PushAudienceKind.PlatformStaff:
                 return await PlatformStaffAsync(cancellationToken);
             case PushAudienceKind.OrgAdmins:
+            case PushAudienceKind.OrgHosts:
                 return await OrgAdministratorsAsync(notification.AudienceId, cancellationToken);
             default:
                 // A new kind of audience the push knows and this job does not: nothing to retry, the log says which.

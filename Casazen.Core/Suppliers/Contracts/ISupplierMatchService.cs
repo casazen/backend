@@ -40,9 +40,10 @@ public interface ISupplierMatchService
         ServiceRequestUrgency urgency,
         CancellationToken cancellationToken = default);
 
+    // Without a property (a request for no house) the suppliers are those of the comuni of the org's short-rent houses.
     Task<SupplierMatchResult> MatchAsync(
         Guid orgId,
-        Guid propertyId,
+        Guid? propertyId,
         string category,
         ServiceRequestUrgency urgency,
         CancellationToken cancellationToken = default);

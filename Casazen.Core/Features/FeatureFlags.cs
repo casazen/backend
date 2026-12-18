@@ -693,6 +693,13 @@ public static class FeatureFlags
     /// </summary>
     public const string ServiceDisputeAiTriage = nameof(ServiceDisputeAiTriage);
 
+    /// <summary>
+    /// A short-rent request to a supplier that names no property, and so no stay (an excursion with a meeting point, a delivery to an address),
+    /// <b>off by default</b>. Off, <c>POST api/service-requests</c> and the helpers of its wizard still require a property. On, only a person who
+    /// reaches the whole org may create or read such a request; the frontend reads the key <c>serviceRequestWithoutProperty</c>.
+    /// </summary>
+    public const string ServiceRequestWithoutProperty = nameof(ServiceRequestWithoutProperty);
+
     // Mockup of 2026-12-18: every flag below starts off and gates only what it names in docs/documentazione-tecnica.md.
     public const string UnifiedNavigation = nameof(UnifiedNavigation);
 
@@ -809,6 +816,7 @@ public static class FeatureFlags
         ServiceWorkProof,
         ServiceDisputeEvidence,
         ServiceDisputeAiTriage,
+        ServiceRequestWithoutProperty,
         BookingTimelineOperations,
         BookingFlowAgreedTimes,
         OnSiteRequestInlineLookup,
