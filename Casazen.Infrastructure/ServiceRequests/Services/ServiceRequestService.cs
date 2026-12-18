@@ -117,7 +117,8 @@ public partial class ServiceRequestService(
         var currency = property is null
             ? await OrgRequestCurrency.OfAsync(db, command.OrgId, cancellationToken)
             : StayCurrency.ForProperty(property);
-        if (!SupplierCurrency.Serves(supplier.Currency, currency, featureFlags))
+        var cleaningAgreement = category == ServiceCategories.Cleaning && command.ServiceListingId is null;
+        if (!(cleaningAgreement ? SupplierCurrency.ServesCleaning(supplier, currency, featureFlags) : SupplierCurrency.Serves(supplier.Currency, currency, featureFlags)))
         {
             throw new DomainRuleException(
                 ServiceRequestErrorCodes.SupplierCurrencyMismatch,

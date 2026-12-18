@@ -801,7 +801,15 @@ public class DemoShowcaseTests
         {
             Assert.InRange(routine.Name.Length, 1, RoutineLimits.MaxNameLength);
             Assert.True(routine.Name.Contains("DEMO", StringComparison.Ordinal) || routine.Name.Contains("TEST", StringComparison.Ordinal), $"{routine.Key}: the name says neither DEMO nor TEST");
-            Assert.Contains(routine.EventType, TimeTrigger.StayKinds.Keys);
+            if (routine.Scenario == DemoShowcaseCatalog.Scenario.CleaningAtCheckout)
+            {
+                Assert.Equal(RoutineEventType.CheckinOccurred, routine.EventType);
+                Assert.Equal("{}", DemoEnvironmentService.BuildShowcaseRoutine(Guid.NewGuid(), routine).EventConfig);
+            }
+            else
+            {
+                Assert.Contains(routine.EventType, TimeTrigger.StayKinds.Keys);
+            }
             Assert.InRange(routine.DaysBefore, 0, RoutineLimits.MaxEventConfigMember);
             Assert.InRange(routine.Actions.Count, 1, RoutineLimits.MaxActions);
             foreach (var action in routine.Actions)
@@ -872,7 +880,7 @@ public class DemoShowcaseTests
     public void CleaningAtCheckout_TheDemoHasTheReadyRoutine_AndOnlySupplierSetups()
     {
         var routine = Assert.Single(DemoShowcaseCatalog.Routines, r => r.Scenario == DemoShowcaseCatalog.Scenario.CleaningAtCheckout);
-        Assert.Equal((RoutineEventType.AfterCheckout, 0, false), (routine.EventType, routine.DaysBefore, routine.IsTestMode));
+        Assert.Equal((RoutineEventType.CheckinOccurred, 0, false), (routine.EventType, routine.DaysBefore, routine.IsTestMode));
         Assert.Equal([RoutineActionType.CreateCleaningRequest], routine.Actions.Select(a => a.Type));
         Assert.Contains("DEMO", routine.Name, StringComparison.Ordinal);
 

@@ -14,6 +14,7 @@ using Casazen.Core.SiteProfile;
 using Casazen.Core.Suppliers;
 using Casazen.Core.Utilities;
 using Casazen.Infrastructure.Data;
+using Casazen.Infrastructure.Events;
 using Casazen.Infrastructure.GuestPortal;
 using Casazen.Infrastructure.Identity;
 using Casazen.Infrastructure.Marketing;
@@ -377,7 +378,9 @@ public partial class DemoEnvironmentService(
             OrgId = orgId,
             Name = template.Name,
             EventType = template.EventType,
-            EventConfig = System.Text.Json.JsonSerializer.Serialize(new { days = template.DaysBefore }),
+            EventConfig = TimeTrigger.StayKinds.ContainsKey(template.EventType)
+                ? System.Text.Json.JsonSerializer.Serialize(new { days = template.DaysBefore })
+                : "{}",
             ConditionJson = template.ConditionJson,
             ActionsJson = System.Text.Json.JsonSerializer.Serialize(actions),
             TestMode = template.IsTestMode,

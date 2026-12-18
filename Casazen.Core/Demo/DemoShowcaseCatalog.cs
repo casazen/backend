@@ -2276,13 +2276,11 @@ public static partial class DemoShowcaseCatalog
             true,
             Scenario.RoutineTestMode),
 
-        // E24/F01/US01/T02: the ready routine «Pulizia al check-out»: an offset of 0 after the check-out is the check-out time of the property on its own clock, even when the
-        // host never registers the departure, and the action creates the cleaning for the default cleaner of the property (a supplier's request or a staff activity), once for each
-        // stay. A property with no cleaner set up is skipped (the action is blocked and says so in the log), so it changes nothing in the demo until a cleaner is set.
+        // Request the departure cleaning when arrival is recorded.
         new(
             "pulizia-al-checkout",
             "Pulizia al check-out (DEMO)",
-            RoutineEventType.AfterCheckout,
+            RoutineEventType.CheckinOccurred,
             0,
             [new DemoRoutineAction(RoutineActionType.CreateCleaningRequest, "{}")],
             false,

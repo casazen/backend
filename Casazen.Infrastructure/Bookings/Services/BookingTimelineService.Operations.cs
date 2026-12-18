@@ -218,8 +218,8 @@ public sealed partial class BookingTimelineService
                 operations.Add(Entry(kind, step.At, data with
                 {
                     Actor = actor,
-                    ScheduledStartUtc = kind == Kind.ServiceAccepted ? request.ScheduledStartUtc : null,
-                    ScheduledEndUtc = kind == Kind.ServiceAccepted ? request.ScheduledEndUtc : null,
+                    ScheduledStartUtc = kind is Kind.ServiceRequested or Kind.ServiceAccepted ? request.ScheduledStartUtc : null,
+                    ScheduledEndUtc = kind is Kind.ServiceRequested or Kind.ServiceAccepted ? request.ScheduledEndUtc : null,
                 }));
             }
             if (request.ProposedAt is { } proposed)

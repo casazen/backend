@@ -28,6 +28,24 @@ public class CleaningAtCheckoutRoutineTests
         { CleaningAutomationOutcome.ModuleOff, null, RoutineActionOutcomes.Failed, RoutineCodes.ActionError },
     };
 
+    [Fact]
+    public async Task CheckInCompleted_RequestsCheckoutCleaningOnceWithoutRunningOtherEventRoutines()
+    {
+        var rig = new RoutineRig();
+        var booking = await rig.SeedBookingAsync(OrgA);
+        var cleaning = new Mock<ICleaningAutomationService>(MockBehavior.Strict);
+        cleaning.Setup(c => c.CreateForStayAsync(OrgA, booking.Id, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new CleaningAutomationResult(CleaningAutomationOutcome.Created, null));
+        rig.Cleaning = cleaning.Object;
+        await rig.SeedRoutineAsync(OrgA, RoutineEventType.CheckinOccurred, CleaningAction);
+        await rig.SeedRoutineAsync(OrgA, RoutineEventType.CheckoutOccurred, RoutineRig.Actions(("NotifyOwner", "{}")));
+        var trigger = RoutineEventMap.Of(DomainEventType.CheckInCompleted)!.Value;
+        await rig.TriggerAsync(OrgA, trigger, RoutineRig.PayloadOf(booking), "arrival");
+        await rig.TriggerAsync(OrgA, trigger, RoutineRig.PayloadOf(booking), "arrival");
+        Assert.Equal(RoutineExecutionOutcomes.Success, (await rig.SingleExecutionAsync()).Outcome);
+        cleaning.Verify(c => c.CreateForStayAsync(OrgA, booking.Id, It.IsAny<CancellationToken>()), Times.Once);
+    }
+
     [Theory]
     [InlineData("YES", true, RoutineActionOutcomes.Done, null)]
     [InlineData("Yes.", true, RoutineActionOutcomes.Done, null)]

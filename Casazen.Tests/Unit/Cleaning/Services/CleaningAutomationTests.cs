@@ -488,6 +488,39 @@ public class CleaningAutomationTests
         Assert.Equal(2, (await rig.RequestsAsync()).Count);
     }
 
+    [Theory]
+    [InlineData("Pending", null, true)]
+    [InlineData("Pending", "assigned", false)]
+    [InlineData("InProgress", null, false)]
+    [InlineData("Completed", null, false)]
+    public async Task CreateForStayAsync_OnlyUnassignedPendingWorkCanBeReplaced(string status, string? staff, bool replace)
+    {
+        using var rig = await Rig.CreateAsync();
+        await rig.SupplierSetupAsync();
+        var db = rig.Scenario.Db;
+        var activity = new InternalActivity
+        {
+            OrgId = rig.OrgId,
+            BookingId = rig.BookingId,
+            PropertyId = rig.Scenario.PropertyId,
+            ActivityType = InternalActivity.CleaningActivityType,
+            Status = status,
+            StaffUserId = staff,
+            ScheduledAt = CheckOutStart,
+        };
+        db.InternalActivities.Add(activity);
+        await db.SaveChangesAsync();
+        var result = await rig.Automation.CreateForStayAsync(rig.OrgId, rig.BookingId);
+        Assert.Equal(replace ? CleaningAutomationOutcome.Created : CleaningAutomationOutcome.AlreadyPlanned, result.Outcome);
+        Assert.Equal(replace ? InternalActivity.StatusCancelled : status,
+            await db.InternalActivities.AsNoTracking().Where(a => a.Id == activity.Id).Select(a => a.Status).SingleAsync());
+        if (replace)
+        {
+            await rig.Automation.CreateForStayAsync(rig.OrgId, rig.BookingId);
+            Assert.Equal(CheckOutStart, Assert.Single(await rig.RequestsAsync()).ScheduledStartUtc);
+        }
+    }
+
     [Fact]
     public async Task TheRoutinesAreOff_NothingIsReadOrWritten()
     {
@@ -644,14 +677,17 @@ public class CleaningAutomationTests
     }
 
     /// <summary>Nothing is converted: a supplier that works in francs cleans a property in francs, and the request carries that currency.</summary>
-    [Fact]
-    public async Task ASupplierThatWorksInTheCurrencyOfTheProperty_GetsTheRequestInThatCurrency()
+    [Theory]
+    [InlineData("CHF", false)]
+    [InlineData("EUR", true)]
+    public async Task ASupplierThatWorksInTheCurrencyOfTheProperty_GetsTheRequestInThatCurrency(string primary, bool dual)
     {
         using var rig = await Rig.CreateAsync();
         await rig.SupplierSetupAsync();
         await rig.ChangePropertyAsync(p => p.Currency = "CHF");
         var supplier = await rig.Scenario.Db.SupplierProfiles.SingleAsync(sp => sp.OrgId == rig.Scenario.SupplierOrgId);
-        supplier.Currency = "CHF";
+        supplier.Currency = primary;
+        supplier.AcceptsEurAndChfCleaning = dual;
         await rig.Scenario.Db.SaveChangesAsync();
 
         var result = await rig.Automation.CreateForStayAsync(rig.OrgId, rig.BookingId);

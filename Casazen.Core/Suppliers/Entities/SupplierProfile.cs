@@ -25,7 +25,9 @@ public class SupplierProfile
     [Required, MaxLength(255)]
     public string Email { get; set; } = string.Empty;
 
-    // The currency of the supplier's prices and payments (EUR or CHF). Nothing is converted: the supplier works only for properties in this currency.
+    // Property cleaning agreements carry the property's currency. Catalogue prices keep the primary currency.
+    public bool AcceptsEurAndChfCleaning { get; set; }
+
     [Required, MaxLength(3)]
     public string Currency { get; set; } = "EUR";
 

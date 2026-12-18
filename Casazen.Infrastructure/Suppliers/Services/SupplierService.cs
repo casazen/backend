@@ -495,7 +495,8 @@ public partial class SupplierService(
         IEnumerable<string>? comuneIstatCodes = null,
         IEnumerable<string>? coverageRegions = null,
         IReadOnlyCollection<SupplierRadiusArea>? coverageRadiusAreas = null,
-        string? currency = null)
+        string? currency = null,
+        bool? acceptsEurAndChfCleaning = null)
     {
         if (currency is not null && !StayCurrency.IsSupported(currency))
             throw new DomainRuleException(SupplierCurrency.InvalidCode, SupplierCurrency.InvalidMessageKey);
@@ -514,6 +515,9 @@ public partial class SupplierService(
             return null;
 
         var missingBefore = SupplierActivationRules.ProfileBlockers(profile).Select(b => b.Code).ToHashSet();
+
+        if (acceptsEurAndChfCleaning.HasValue)
+            profile.AcceptsEurAndChfCleaning = acceptsEurAndChfCleaning.Value;
 
         if (currency is not null && StayCurrency.Normalize(currency) != SupplierCurrency.Of(profile))
         {
@@ -797,14 +801,18 @@ public partial class SupplierService(
     public async Task<PropertySupplierChoices> GetActiveForPropertyAsync(Guid hostOrgId, Guid propertyId,
         IReadOnlyCollection<ComuneTarget> targets, string? category, CancellationToken cancellationToken = default)
     {
-        // Nothing is converted: unless the host may use suppliers of another currency, a property is offered only the suppliers that work in its currency.
+        // Nothing is converted: unless the host may use suppliers of another currency, a property is offered only the suppliers that work in its currency,
+        // or, for cleaning, those that accept both euro and Swiss franc properties.
         var suppliers = SupplierServiceCatalogService.SuppliersForProperty(db, hostOrgId, propertyId);
         if (featureFlags?.IsEnabled(FeatureFlags.CrossCurrencySuppliers) != true)
         {
             var propertyCurrency = db.Properties.IgnoreQueryFilters([AppDbContext.TenantQueryFilter])
                 .Where(p => p.Id == propertyId && p.OrgId == hostOrgId)
                 .Select(p => p.Currency);
-            suppliers = suppliers.Where(sp => propertyCurrency.Contains(sp.Currency));
+            suppliers = suppliers.Where(sp =>
+                propertyCurrency.Contains(sp.Currency) ||
+                (sp.AcceptsEurAndChfCleaning && (category == null || category == ServiceCategories.Cleaning)
+                 && propertyCurrency.Any(c => c == StayCurrency.Euro || c == StayCurrency.SwissFranc)));
         }
 
         var visible = await ActiveCoveringAsync(suppliers, targets, category, cancellationToken);

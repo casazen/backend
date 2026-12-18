@@ -215,16 +215,15 @@ public sealed class CleaningAutomationService(
 
         // Nothing is converted: the price of the setup is in the currency of the property. Unless the host may use suppliers of another currency, the supplier must work in
         // it, and a supplier that changed currency since the setup was saved, or a property that did, gets no request.
-        var supplierCurrency = await db.SupplierProfiles
+        var profile = await db.SupplierProfiles
             .AsNoTracking()
             .Where(sp => sp.OrgId == setup.SupplierOrgId)
-            .Select(sp => sp.Currency)
             .FirstOrDefaultAsync(cancellationToken);
         var currency = StayCurrency.Normalize(stay.Currency);
-        return supplierCurrency is null || SupplierCurrency.Serves(supplierCurrency, currency, featureFlags)
+        return profile is null || SupplierCurrency.ServesCleaning(profile, currency, featureFlags)
             ? null
             : new DomainRuleException(
-                CleaningAutomationCodes.SupplierCurrencyMismatch, "CleaningAutomationSupplierCurrencyMismatch", StayCurrency.Normalize(supplierCurrency), currency);
+                CleaningAutomationCodes.SupplierCurrencyMismatch, "CleaningAutomationSupplierCurrencyMismatch", SupplierCurrency.Of(profile), currency);
     }
 
     // The creation leaves these checks to the request itself (same codes); the preview runs them so that a test never promises a request the supplier rules would refuse.
@@ -368,6 +367,18 @@ public sealed class CleaningAutomationService(
                 AgreedAmountCents: price),
             cancellationToken);
 
+        // Retire only unassigned placeholders after creation, in the same transaction as the stay key.
+        var placeholders = await db.InternalActivities.Where(a =>
+            a.OrgId == orgId && a.BookingId == stay.BookingId && a.PropertyId == stay.PropertyId
+            && a.Action == null && a.ActivityType == InternalActivity.CleaningActivityType
+            && a.Status == InternalActivity.StatusPending && string.IsNullOrWhiteSpace(a.StaffUserId))
+            .ToListAsync(cancellationToken);
+        foreach (var placeholder in placeholders)
+        {
+            placeholder.Status = InternalActivity.StatusCancelled;
+            placeholder.ClosedBy = InternalActivity.ClosedBySystem;
+        }
+
         await KeyAsync(orgId, stay, PropertyCleanerKind.Supplier, request.Id, null, start, cancellationToken);
         return new CleaningAutomationResult(CleaningAutomationOutcome.Created, null, ServiceRequestId: request.Id);
     }
@@ -417,7 +428,8 @@ public sealed class CleaningAutomationService(
                             && a.BookingId == bookingId
                             && a.Action == null
                             && a.ActivityType == InternalActivity.CleaningActivityType
-                            && a.Status != InternalActivity.StatusCancelled,
+                            && a.Status != InternalActivity.StatusCancelled
+                            && (a.Status != InternalActivity.StatusPending || !string.IsNullOrWhiteSpace(a.StaffUserId)),
                        cancellationToken);
     }
 

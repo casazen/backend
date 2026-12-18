@@ -77,6 +77,7 @@ public class UpdateSupplierProfileRequest
     /// <summary>EUR or CHF: the currency of the supplier's prices and payments; omitted keeps it. 422 <c>supplier_currency_locked</c> while jobs or orders are not over.</summary>
     [MaxLength(3)]
     public string? Currency { get; set; }
+    public bool? AcceptsEurAndChfCleaning { get; set; }
 }
 
 public class CompleteActivationRequest
@@ -200,6 +201,7 @@ public class SupplierProfileDto
     public string Phone { get; set; } = string.Empty;
     public string Email { get; set; } = string.Empty;
     public string Currency { get; set; } = "EUR";
+    public bool AcceptsEurAndChfCleaning { get; set; }
     public IEnumerable<string> Categories { get; set; } = [];
 
     public IEnumerable<string> Comuni { get; set; } = [];
