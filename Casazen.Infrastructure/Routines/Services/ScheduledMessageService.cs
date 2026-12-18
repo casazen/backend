@@ -11,6 +11,7 @@ using Casazen.Core.Services;
 using Casazen.Core.Utilities;
 using Casazen.Infrastructure.Data;
 using Casazen.Infrastructure.Octorate;
+using Casazen.Infrastructure.Properties.Services;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -42,7 +43,8 @@ public sealed class ScheduledMessageService(
     TimeProvider timeProvider,
     ILogger<ScheduledMessageService> logger,
     ICrmContactIndex? contactIndex = null,
-    IOptions<CrmOptions>? crmOptions = null) : IScheduledMessageService
+    IOptions<CrmOptions>? crmOptions = null,
+    AccessFieldTemplateFields? accessFields = null) : IScheduledMessageService
 {
     private const string Tenant = AppDbContext.TenantQueryFilter;
 
@@ -315,7 +317,7 @@ public sealed class ScheduledMessageService(
             if (clean is null || clean.Length > GuestMessageRules.TextMaxLength)
                 throw new DomainRuleException(MessageChannelRules.TextInvalidCode, "GuestMessageTextInvalid");
 
-            MessageTemplateRenderer.VariablesOf(clean);
+            MessageTemplateRenderer.VariablesOf(clean, accessFields is null ? null : await accessFields.KnownKeysAsync(scope.OrgId, ct));
         }
 
         row.TextOverride = clean;

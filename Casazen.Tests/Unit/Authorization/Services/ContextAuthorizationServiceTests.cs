@@ -259,6 +259,25 @@ public class ContextAuthorizationServiceTests
         Assert.DoesNotContain(longRent.Permissions, p => p == "booking.read");
     }
 
+    [Theory]
+    [InlineData(false, false, true)]
+    [InlineData(true, false, false)]
+    [InlineData(true, true, true)]
+    public async Task LongRent_WithTheInternalFlag_StaysOnlyForTheOrgsTheStaffMarked(bool flagOn, bool internalOrg, bool expected)
+    {
+        await using var db = CreateDbContext();
+        var id = $"auth0|long-internal-{flagOn}-{internalOrg}";
+        await SeedOnboardedUserAsync(db, id, Core.Entities.UserRole.LongTermLandlord);
+        var org = await db.Orgs.SingleAsync(o => o.Id == db.Users.Single(u => u.Id == id).OrgId);
+        org.LongRentInternal = internalOrg;
+        await db.SaveChangesAsync();
+        var flags = new TestFeatureFlags(flagOn ? [Casazen.Core.Features.FeatureFlags.LongRentInternal] : []);
+        var service = CreateService(db, BuildHttpContext(id, ["LongTermLandlord"]), flags: flags);
+
+        Assert.Equal(expected, await service.HasPermissionAsync(id, "long-rent", "property.read"));
+        Assert.Equal(expected, (await service.GetUserContextsAsync(id)).Any(c => c.ContextKey == "long-rent"));
+    }
+
     [Fact]
     public async Task HasPermissionAsync_LongTermLandlord_HasPropertyPermissionsOnlyInLongRent()
     {
@@ -331,7 +350,8 @@ public class ContextAuthorizationServiceTests
     private static ContextAuthorizationService CreateService(
         AppDbContext db,
         HttpContext httpContext,
-        IDictionary<string, string?>? settings = null)
+        IDictionary<string, string?>? settings = null,
+        Casazen.Core.Features.IFeatureFlags? flags = null)
     {
         var accessor = new HttpContextAccessor { HttpContext = httpContext };
         var configuration = new ConfigurationBuilder().AddInMemoryCollection(settings ?? new Dictionary<string, string?>()).Build();
@@ -344,7 +364,8 @@ public class ContextAuthorizationServiceTests
             store,
             new LegalDocumentService(configuration, NullLogger<LegalDocumentService>.Instance),
             accessor,
-            NullLogger<ContextAuthorizationService>.Instance);
+            NullLogger<ContextAuthorizationService>.Instance,
+            flags);
     }
 
     /// <summary>

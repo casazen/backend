@@ -343,4 +343,7 @@
   <data name="Guest_ExtraNotConfirmed_Subject" xml:space="preserve"><value>« {0} » n'a pas été confirmé à temps</value></data>
   <data name="Guest_ExtraNotConfirmed_Heading" xml:space="preserve"><value>Demande non confirmée</value></data>
   <data name="Guest_ExtraNotConfirmed_Body" xml:space="preserve"><value>Votre hôte n'a pas pu répondre à votre demande de &lt;strong&gt;{0}&lt;/strong&gt; avant l'heure du service, la demande a donc été fermée. Rien ne vous a été débité.</value></data>
+  <data name="BookingPaymentLink_Reason" xml:space="preserve">
+    <value>Motif : {0}</value>
+  </data>
 </root>

@@ -2,6 +2,7 @@ using System.Text.Json.Serialization;
 using Casazen.Core.Bookings;
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
+using Casazen.Core.Messages.Services;
 using Casazen.Core.Services;
 using Casazen.Core.Utilities;
 using Casazen.Web.DTOs.Reviews;
@@ -128,9 +129,17 @@ public sealed class MessageHubMessageDto
     public DateTime? ReadAt { get; init; }
     public OtaMessageDeliveryState? DeliveryState { get; init; }
     public MessageAttachmentDto? Attachment { get; init; }
+    public MessageAuthorKind AuthorKind { get; init; }
+    public string? AuthorName { get; init; }
+    public MessageTemplateRefDto? Template { get; init; }
 
     public static MessageHubMessageDto From(MessageHubMessage message) => new()
     {
+        AuthorKind = MessageAuthorKinds.Of(message.Origin),
+        AuthorName = message.Origin == MessageOrigin.Person ? message.SenderName : null,
+        Template = message.TemplateId is { } templateId && message.TemplateName is { } templateName
+            ? new MessageTemplateRefDto(templateId, templateName)
+            : null,
         Id = message.Id,
         Direction = message.Direction,
         Origin = message.Origin,
@@ -145,6 +154,8 @@ public sealed class MessageHubMessageDto
             : null,
     };
 }
+
+public sealed record MessageTemplateRefDto(Guid Id, string Name);
 
 public sealed class MessageBookingAmountsDto
 {

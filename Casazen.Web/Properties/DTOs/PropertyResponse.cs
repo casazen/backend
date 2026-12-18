@@ -86,6 +86,12 @@ public sealed class PropertyResponse
 
     public string? CinCode { get; init; }
 
+    public string? ShortCode { get; init; }
+
+    public string? PlannerName { get; init; }
+
+    public Guid? GroupId { get; init; }
+
     /// <summary>ISTAT code of the comune chosen from the official list (SU-04); null until chosen.</summary>
     public string? ComuneIstatCode { get; init; }
 
@@ -222,6 +228,9 @@ public sealed class PropertyResponse
             PetFee = property.PetFee,
             PetFeeUnit = property.PetFeeUnit,
             CinCode = property.CinCode,
+            ShortCode = property.ShortCode,
+            PlannerName = property.PlannerName,
+            GroupId = property.PropertyGroupId,
             ComuneIstatCode = property.ComuneIstatCode,
             RegionCode = property.RegionCode,
             CinIstatMismatch = CinFormat.HasIstatComuneMismatch(property.CinCode, property.ComuneIstatCode),

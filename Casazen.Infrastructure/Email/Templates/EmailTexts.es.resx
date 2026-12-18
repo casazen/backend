@@ -343,4 +343,7 @@
   <data name="Guest_ExtraNotConfirmed_Subject" xml:space="preserve"><value>«{0}» no se confirmó a tiempo</value></data>
   <data name="Guest_ExtraNotConfirmed_Heading" xml:space="preserve"><value>Solicitud no confirmada</value></data>
   <data name="Guest_ExtraNotConfirmed_Body" xml:space="preserve"><value>Tu anfitrión no pudo responder a tu solicitud de &lt;strong&gt;{0}&lt;/strong&gt; antes de la hora del servicio, así que la solicitud se ha cerrado. No se te ha cobrado nada.</value></data>
+  <data name="BookingPaymentLink_Reason" xml:space="preserve">
+    <value>Concepto: {0}</value>
+  </data>
 </root>

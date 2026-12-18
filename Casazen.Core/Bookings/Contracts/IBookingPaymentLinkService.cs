@@ -27,9 +27,17 @@ public interface IBookingPaymentLinkService
     /// </exception>
     Task<BookingPaymentLink> CreateAsync(Guid bookingId, CancellationToken ct);
 
+    Task<BookingPaymentLink> CreateAsync(Guid bookingId, BookingPaymentLinkOptions? options, CancellationToken ct) =>
+        CreateAsync(bookingId, ct);
+
     Task<GuestStayBalance?> ReadGuestBalanceAsync(Guid orgId, Guid bookingId, CancellationToken ct);
 
     Task<GuestStayBalanceIntent> PrepareGuestBalanceAsync(Guid orgId, Guid bookingId, CancellationToken ct);
+}
+
+public sealed record BookingPaymentLinkOptions(decimal? Amount, string? Description)
+{
+    public const int DescriptionMaxLength = 120;
 }
 
 public sealed record GuestStayBalance(decimal Amount, decimal Total, string Currency, bool CanPay, bool Deferred, bool Processing, bool External = false);
@@ -49,6 +57,10 @@ public static class BookingPaymentLinkErrorCodes
     public const string Unavailable = "payment_link_unavailable";
 
     public const string UnavailableMessageKey = "PaymentLinkUnavailable";
+
+    public const string AmountInvalid = "payment_link_amount_invalid";
+
+    public const string AmountInvalidMessageKey = "PaymentLinkAmountInvalid";
 }
 
 public static class HostPaymentLinks

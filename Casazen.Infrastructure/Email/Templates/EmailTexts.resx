@@ -3241,6 +3241,54 @@
   <data name="Guest_ExtraNotConfirmed_Subject" xml:space="preserve"><value>«{0}» non è stato confermato in tempo</value></data>
   <data name="Guest_ExtraNotConfirmed_Heading" xml:space="preserve"><value>Richiesta non confermata</value></data>
   <data name="Guest_ExtraNotConfirmed_Body" xml:space="preserve"><value>Il tuo host non ha potuto rispondere alla richiesta di &lt;strong&gt;{0}&lt;/strong&gt; prima dell'ora del servizio, quindi la richiesta si è chiusa. Non ti è stato addebitato nulla.</value></data>
+  <data name="BookingPaymentLink_Reason" xml:space="preserve">
+    <value>Causale: {0}</value>
+  </data>
+  <data name="CheckinQueueIdentity_Pill" xml:space="preserve">
+    <value>Da verificare</value>
+  </data>
+  <data name="CheckinQueueIdentity_Title" xml:space="preserve">
+    <value>Identità di {0} da verificare</value>
+  </data>
+  <data name="CheckinQueueIdentity_Body" xml:space="preserve">
+    <value>La verifica automatica dell'identità per {0} (arrivo {1}) non si è conclusa: serve la tua decisione prima che il codice d'accesso possa partire.</value>
+  </data>
+  <data name="CheckinQueueIdentity_Cta" xml:space="preserve">
+    <value>Verifica l'identità</value>
+  </data>
+  <data name="CheckinQueueIdentity_Subject" xml:space="preserve">
+    <value>Identità da verificare · {0} · {1}</value>
+  </data>
+  <data name="CheckinQueueIncomplete_Pill" xml:space="preserve">
+    <value>Check-in incompleto</value>
+  </data>
+  <data name="CheckinQueueIncomplete_Title" xml:space="preserve">
+    <value>Il check-in di {0} non è completo</value>
+  </data>
+  <data name="CheckinQueueIncomplete_Body" xml:space="preserve">
+    <value>Mancano poche ore all'arrivo in {0} ({1}) e il check-in online non è completo: {2} ospiti su {3} registrati. Senza check-in l'arrivo resta bloccato.</value>
+  </data>
+  <data name="CheckinQueueIncomplete_Cta" xml:space="preserve">
+    <value>Apri la coda check-in</value>
+  </data>
+  <data name="CheckinQueueIncomplete_Subject" xml:space="preserve">
+    <value>Check-in non completato · {0} · {1}</value>
+  </data>
+  <data name="CheckinQueue_BookingLine" xml:space="preserve">
+    <value>Prenotazione {0}</value>
+  </data>
+  <data name="CheckinQueue_StayLine" xml:space="preserve">
+    <value>Soggiorno {0}</value>
+  </data>
+  <data name="CheckinQueue_Footer" xml:space="preserve">
+    <value>Ricevi questo avviso perché segui le prenotazioni di questo immobile. Puoi cambiare i canali in Impostazioni → Notifiche.</value>
+  </data>
+  <data name="Push_CheckinQueueIdentity_Title" xml:space="preserve">
+    <value>Identità da verificare</value>
+  </data>
+  <data name="Push_CheckinQueueIncomplete_Title" xml:space="preserve">
+    <value>Check-in non completato</value>
+  </data>
   <data name="Push_ServiceDisputeReplied_Title" xml:space="preserve">
     <value>Risposta alla segnalazione</value>
   </data>
