@@ -2,6 +2,7 @@ using Casazen.Core.Entities;
 using Casazen.Core.Features;
 using Casazen.Core.GuestPortal;
 using Casazen.Core.Utilities;
+using Casazen.Infrastructure.CheckIn.Services;
 using Casazen.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
 
@@ -24,8 +25,9 @@ public sealed class PortalCheckInSessions(
     {
         var now = clock.GetUtcNow().UtcDateTime;
         // Every sender of a link refuses a completed check-in except the request for a new photo: a session newer than the completed one is the
-        // identity the host asked again, and the portal opens it instead of the receipt of the check-in already done.
+        // identity the host asked again, and the portal opens it instead of the receipt of the check-in already done, until that verification is answered.
         return sessions.Where(s => s.ExpiresAt >= now && s.Status != GuestCheckInSessionStatus.Scaduto)
+            .WithoutAnswered(db)
             .OrderByDescending(s => s.CreatedAt);
     }
 

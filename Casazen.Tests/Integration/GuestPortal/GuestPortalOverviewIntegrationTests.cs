@@ -3,6 +3,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Casazen.Core.Entities;
+using Casazen.Core.Entities.Enums;
 using Casazen.Core.GuestPortal;
 using Casazen.Core.Services;
 using Casazen.Core.Utilities;
@@ -254,6 +255,38 @@ public class GuestPortalOverviewIntegrationTests(GuestPortalEnabledFactory facto
         using var overview = JsonDocument.Parse(await client.GetStringAsync($"/api/public/guest-portal/{asked}"));
         Assert.True(overview.RootElement.GetProperty("checkInCompleted").GetBoolean());
         Assert.True(overview.RootElement.GetProperty("identityRequested").GetBoolean());
+    }
+
+    [PostgresFact]
+    public async Task PortalCheckIn_NewPhotoThenApprovedByThePerson_ShowsTheCheckInDoneAgain()
+    {
+        var asked = await SeedStayWithLinkAsync(withCheckIn: true, completed: true);
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var link = await db.GuestPortalLinks.SingleAsync(l => l.Token == asked);
+            var guestId = await db.Bookings.Where(b => b.Id == link.BookingId).Select(b => b.GuestId).SingleAsync();
+            db.BiometricVerificationLogs.Add(new BiometricVerificationLog
+            {
+                OrgId = link.OrgId,
+                BookingId = link.BookingId,
+                GuestId = guestId,
+                Method = VerificationMethod.Operator,
+                Outcome = BiometricOutcome.Accept,
+                ModelName = "operator",
+                ModelVersion = "n/a",
+                CreatedAt = DateTime.UtcNow,
+            });
+            await db.SaveChangesAsync();
+        }
+        using var client = factory.CreateClient();
+
+        using var context = JsonDocument.Parse(await client.GetStringAsync($"/api/public/checkin/stay_{asked}"));
+        Assert.True(context.RootElement.GetProperty("completed").GetBoolean());
+
+        using var overview = JsonDocument.Parse(await client.GetStringAsync($"/api/public/guest-portal/{asked}"));
+        Assert.True(overview.RootElement.GetProperty("checkInCompleted").GetBoolean());
+        Assert.False(overview.RootElement.TryGetProperty("identityRequested", out _));
     }
 
     [PostgresFact]
