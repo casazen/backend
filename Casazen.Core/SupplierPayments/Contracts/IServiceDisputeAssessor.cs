@@ -26,7 +26,8 @@ public sealed record ServiceDisputeCase(
     int PayerPhotoCount,
     int SupplierPhotoCount,
     int RefundableCents,
-    string Currency)
+    string Currency,
+    ServiceDisputeRedoAnswer RedoAnswer = ServiceDisputeRedoAnswer.None)
 {
     public const string ReadCustomerText = "customer_text";
     public const string ReadAsk = "customer_ask";

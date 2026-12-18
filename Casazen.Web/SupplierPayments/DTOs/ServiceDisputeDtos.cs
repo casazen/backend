@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using Casazen.Core.Entities.Enums;
 using Casazen.Core.Services;
 using Casazen.Core.SupplierPayments;
 using Casazen.Core.SupplierPayments.Enums;
@@ -66,6 +67,8 @@ public sealed class ServiceDisputeAiDto
 
     public IReadOnlyList<string> Reasons { get; set; } = [];
 
+    public IReadOnlyList<string> ReasonsEn { get; set; } = [];
+
     public IReadOnlyList<string> Read { get; set; } = [];
 
     public IReadOnlyList<string> NotRead { get; set; } = NeverRead;
@@ -84,6 +87,8 @@ public sealed class ServiceDisputeAiDto
     /// <summary><c>payer</c> or <c>supplier</c>.</summary>
     public string? HumanReviewRequestedBy { get; set; }
 
+    public DateTime? ReviewDueAt { get; set; }
+
     public static ServiceDisputeAiDto? From(ServiceDisputeAiView? view) => view is null
         ? null
         : new ServiceDisputeAiDto
@@ -92,6 +97,7 @@ public sealed class ServiceDisputeAiDto
             RefundCents = view.RefundCents,
             Confidence = view.Confidence,
             Reasons = view.Reasons,
+            ReasonsEn = view.ReasonsEn ?? [],
             Read = view.Read,
             Hold = view.Hold is { } hold ? ServiceDisputeAiRules.HoldName(hold) : null,
             AssessedAt = Utc(view.AssessedAt),
@@ -99,6 +105,7 @@ public sealed class ServiceDisputeAiDto
             DecidedByAi = view.DecidedByAi,
             HumanReviewRequestedAt = Utc(view.HumanReviewRequestedAt),
             HumanReviewRequestedBy = view.HumanReviewRequestedBy is { } party ? ServiceDisputeEvidence.SideName(party) : null,
+            ReviewDueAt = Utc(view.ReviewDueAt),
         };
 
     private static DateTime? Utc(DateTime? value) => value is { } at ? DateTime.SpecifyKind(at, DateTimeKind.Utc) : null;
@@ -144,6 +151,15 @@ public sealed class ServiceDisputePayerDto
 
     public bool CanRequestHumanReview { get; set; }
 
+    /// <summary><c>none</c>, <c>accepted</c> or <c>declined</c>: the payer's answer to the supplier's offer to come back.</summary>
+    public string RedoAnswer { get; set; } = "none";
+
+    public DateTime? RedoAnsweredAt { get; set; }
+
+    public bool CanAnswerRedo { get; set; }
+
+    public string Currency { get; set; } = "EUR";
+
     public static ServiceDisputePayerDto From(ServiceDisputePayerView view, string? photoBasePath = null) => new()
     {
         Id = view.Id,
@@ -165,9 +181,25 @@ public sealed class ServiceDisputePayerDto
         CanAddPhotos = view.CanAddPhotos && photoBasePath is not null,
         Ai = ServiceDisputeAiDto.From(view.Ai),
         CanRequestHumanReview = view.CanRequestHumanReview,
+        RedoAnswer = RedoAnswerName(view.RedoAnswer),
+        RedoAnsweredAt = view.RedoAnsweredAt is { } answeredAt ? AsUtc(answeredAt) : null,
+        CanAnswerRedo = view.CanAnswerRedo,
+        Currency = view.Currency,
+    };
+
+    public static string RedoAnswerName(ServiceDisputeRedoAnswer answer) => answer switch
+    {
+        ServiceDisputeRedoAnswer.Accepted => "accepted",
+        ServiceDisputeRedoAnswer.Declined => "declined",
+        _ => "none",
     };
 
     private static DateTime AsUtc(DateTime value) => DateTime.SpecifyKind(value, DateTimeKind.Utc);
+}
+
+public sealed class AnswerRedoRequest
+{
+    public bool Accept { get; set; }
 }
 
 public sealed class ServiceDisputeSupplierDto
@@ -212,6 +244,12 @@ public sealed class ServiceDisputeSupplierDto
 
     public bool CanRequestHumanReview { get; set; }
 
+    public string RedoAnswer { get; set; } = "none";
+
+    public DateTime? RedoAnsweredAt { get; set; }
+
+    public string Currency { get; set; } = "EUR";
+
     public static ServiceDisputeSupplierDto From(ServiceDisputeSupplierView view) => new()
     {
         Id = view.Id,
@@ -234,6 +272,9 @@ public sealed class ServiceDisputeSupplierDto
         CanAddPhotos = view.CanAddPhotos,
         Ai = ServiceDisputeAiDto.From(view.Ai),
         CanRequestHumanReview = view.CanRequestHumanReview,
+        RedoAnswer = ServiceDisputePayerDto.RedoAnswerName(view.RedoAnswer),
+        RedoAnsweredAt = view.RedoAnsweredAt is { } answeredAt ? AsUtc(answeredAt) : null,
+        Currency = view.Currency,
     };
 
     private static DateTime AsUtc(DateTime value) => DateTime.SpecifyKind(value, DateTimeKind.Utc);
@@ -259,6 +300,8 @@ public sealed class ServicePaymentHostDto
 
     public bool CanReportProblem { get; set; }
 
+    public string Currency { get; set; } = "EUR";
+
     public static ServicePaymentHostDto From(ServicePaymentHostView view) => new()
     {
         Status = view.Status.ToString(),
@@ -270,5 +313,55 @@ public sealed class ServicePaymentHostDto
         ReleaseAt = view.ReleaseAt is { } releaseAt ? DateTime.SpecifyKind(releaseAt, DateTimeKind.Utc) : null,
         CanConfirmOk = view.CanConfirmOk,
         CanReportProblem = view.CanReportProblem,
+        Currency = view.Currency,
     };
+}
+
+public sealed class ServiceDisputeBadgeDto
+{
+    public string Status { get; set; } = string.Empty;
+
+    public DateTime ReplyDueAt { get; set; }
+
+    public string RedoAnswer { get; set; } = "none";
+
+    public DateTime? AiAppliesAt { get; set; }
+
+    public static ServiceDisputeBadgeDto From(ServiceDisputeBadge badge) => new()
+    {
+        Status = badge.Status.ToString(),
+        ReplyDueAt = DateTime.SpecifyKind(badge.SupplierReplyDueAt, DateTimeKind.Utc),
+        RedoAnswer = ServiceDisputePayerDto.RedoAnswerName(badge.RedoAnswer),
+        AiAppliesAt = badge.AiAppliesAt is { } at ? DateTime.SpecifyKind(at, DateTimeKind.Utc) : null,
+    };
+
+    public static Task AttachAsync(
+        IReadOnlyList<ServiceRequestDto> items,
+        Func<IReadOnlyCollection<Guid>, Task<IReadOnlyDictionary<Guid, ServiceDisputeBadge>>> find) =>
+        AttachAsync(items, item => item.Id, item => item.PaymentMode, (item, badge) => item.Dispute = badge, find);
+
+    public static Task AttachAsync(
+        IReadOnlyList<Casazen.Web.DTOs.Supplier.SupplierServiceRequestDto> items,
+        Func<IReadOnlyCollection<Guid>, Task<IReadOnlyDictionary<Guid, ServiceDisputeBadge>>> find) =>
+        AttachAsync(items, item => item.Id, item => item.PaymentMode, (item, badge) => item.Dispute = badge, find);
+
+    // Only a job paid through CasaZen can have a dispute: the others are not looked up.
+    private static async Task AttachAsync<T>(
+        IReadOnlyList<T> items,
+        Func<T, Guid> idOf,
+        Func<T, string> paymentModeOf,
+        Action<T, ServiceDisputeBadgeDto> set,
+        Func<IReadOnlyCollection<Guid>, Task<IReadOnlyDictionary<Guid, ServiceDisputeBadge>>> find)
+    {
+        var ids = items.Where(item => paymentModeOf(item) == nameof(ServiceRequestPaymentMode.Online)).Select(idOf).ToArray();
+        if (ids.Length == 0)
+            return;
+
+        var badges = await find(ids);
+        foreach (var item in items)
+        {
+            if (badges.TryGetValue(idOf(item), out var badge))
+                set(item, From(badge));
+        }
+    }
 }

@@ -61,4 +61,19 @@ public static partial class EmailTemplates
 
     public static PushText ServiceDisputeAiDecisionPush(CultureInfo culture, string serviceName) =>
         Push(culture, "Push_ServiceDisputeAiDecision", serviceName);
+
+    public static PushText ServiceDisputeAiDecisionHostPush(CultureInfo culture, string serviceName) =>
+        Push(culture, "Push_ServiceDisputeAiDecisionHost", serviceName);
+
+    public static PushText ServiceDisputeRepliedPush(CultureInfo culture, string serviceName) =>
+        Push(culture, "Push_ServiceDisputeReplied", serviceName);
+
+    public static PushText ServiceDisputeResolvedPush(CultureInfo culture, string serviceName, bool toHost) =>
+        Push(culture, toHost ? "Push_ServiceDisputeResolvedHost" : "Push_ServiceDisputeResolvedSupplier", serviceName);
+
+    public static PushText ServiceDisputeHumanReviewPush(CultureInfo culture, string serviceName) =>
+        Push(culture, "Push_ServiceDisputeHumanReview", serviceName);
+
+    public static PushText ServiceDisputeRedoAnsweredPush(CultureInfo culture, string serviceName, bool accepted) =>
+        Push(culture, accepted ? "Push_ServiceDisputeRedoAccepted" : "Push_ServiceDisputeRedoDeclined", serviceName);
 }

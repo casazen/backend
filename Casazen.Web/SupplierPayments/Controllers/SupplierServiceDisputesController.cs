@@ -110,7 +110,6 @@ public sealed class SupplierServiceDisputesController(
     }
 
     [HttpPost("human-review")]
-    [FeatureGate(FeatureFlags.ServiceDisputeAiTriage)]
     [ProducesResponseType(typeof(ServiceDisputeSupplierDto), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
