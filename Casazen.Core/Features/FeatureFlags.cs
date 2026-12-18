@@ -67,6 +67,13 @@ public static class FeatureFlags
     public const string SupplierOnlinePayments = "SupplierOnlinePayments";
 
     /// <summary>
+    /// The agency's admin works in the portal of one of its trusted suppliers for it: the services and the agenda, and the requests of
+    /// the agency only. Off: <c>api/trusted-suppliers/{id}/delegated-access</c> answers 404, an invite cannot ask for it and the
+    /// <c>X-Casazen-Delegated-Supplier</c> header is refused on every supplier route.
+    /// </summary>
+    public const string SupplierDelegatedAccess = "SupplierDelegatedAccess";
+
+    /// <summary>
     /// SP-04 (redesign wave, decision D8): automatic cancellation of the service requests nobody answered. Every request now
     /// gets a deadline (<c>ResponseDueAt</c>, 120 minutes after its creation for a host's request); with the flag on, the
     /// recurring job <c>service-request-auto-cancel</c> (every 10 minutes) moves the new requests past their deadline to
@@ -330,6 +337,20 @@ public static class FeatureFlags
     /// </summary>
     public const string MessageAssistant = "MessageAssistant";
 
+    /// <summary>
+    /// Lets the assistant of the guests' messages send a draft by itself, <b>off by default</b>. Even on, a draft goes out only for an organization (or a property)
+    /// that turned its own auto-send switch on, when its confidence reaches the threshold of the rules and no rule of <c>ThresholdAutoSendGate</c> stops it; every
+    /// other draft waits for approval as before. Off, the gate refuses every draft and the frontend (key <c>assistantAutoSend</c>) does not draw the switch.
+    /// </summary>
+    public const string AssistantAutoSend = "AssistantAutoSend";
+
+    /// <summary>
+    /// Adds the house guide of a property («Guida della casa») to what the assistant knows, <b>off by default</b>: the facts of the guide go into the drafts next to
+    /// the listing, and where the two disagree the assistant says so and asks the host which is right (<c>KnowledgeConflicts</c>). The reserved sections of the
+    /// guide (access, Wi-Fi) are never read. The frontend reads the key <c>assistantHouseGuideKnowledge</c>.
+    /// </summary>
+    public const string AssistantHouseGuideKnowledge = "AssistantHouseGuideKnowledge";
+
     public const string WhatsAppHub = "WhatsAppHub";
 
     /// <summary>
@@ -519,6 +540,34 @@ public static class FeatureFlags
     public const string GuestPortalAutoReplies = "GuestPortalAutoReplies";
 
     /// <summary>
+    /// The redesigned guest portal: the overview carries the photos of the house, the check-in and services sections with their badges and the next step that asks the guest
+    /// to pay an approved extra or to check in. Off: the overview is exactly the one before. The frontend reads the key <c>guestPortalRedesign</c>.
+    /// </summary>
+    public const string GuestPortalRedesign = "GuestPortalRedesign";
+
+    /// <summary>
+    /// A host extra that needs approval is requested without touching the guest's card: the host approves, the guest is e-mailed and pays from the portal before a deadline,
+    /// with reminders, and the extra is confirmed only once paid; an unpaid one lapses at the deadline. Off: the guest authorizes a hold on the card when asking, as before.
+    /// Orders already approved keep their deadline and their reminders whatever the flag.
+    /// </summary>
+    public const string GuestExtrasPayAfterApproval = "GuestExtrasPayAfterApproval";
+
+    /// <summary>
+    /// The requests of extras from the guest portal reach the host: the page «Richieste ospiti» of the Cruscotto lists them across bookings, a new one rings the bell, pops up,
+    /// pushes and e-mails the people who manage the bookings of the house, one still undecided after 12 hours is reminded, and one never decided closes at the time of the
+    /// service at no cost for the guest. The host declines with a reason and a message for the guest and may withdraw an approval not paid yet. Off: the requests are only in
+    /// the guest portal panel of each booking, as before, and nobody is told.
+    /// </summary>
+    public const string GuestExtraRequestInbox = "GuestExtraRequestInbox";
+
+    /// <summary>
+    /// The guest portal collects the house extras ready to pay in a cart and charges them together, with one Stripe payment on the host's account: an instant extra is
+    /// added to the cart instead of being paid at once, an approved one joins it, and the quantity can change until payment. Supplier services stay out: they are charged
+    /// on the supplier's account with a hold. Off: each extra is paid on its own, as before.
+    /// </summary>
+    public const string GuestExtrasCart = "GuestExtrasCart";
+
+    /// <summary>
     /// A supplier's work zone can also be whole regions (every comune of Toscana) or a radius from a comune ("entro 20 km da Milano"),
     /// besides the comuni it picks one by one. Off: the profile does not take them (422 <c>coverage_areas_disabled</c>), the matching of
     /// every flow ignores the ones already stored and works by comune as before, so turning it off gives back exactly the old answers.
@@ -609,8 +658,72 @@ public static class FeatureFlags
     /// </summary>
     public const string CheckInSoftOptIn = "CheckInSoftOptIn";
 
+    /// <summary>
+    /// The operator's identity workbench, <b>off by default</b>. On: the person who reviews a verification sees the whole document (front and back) and the selfie the guest
+    /// sent, kept encrypted until the decision (or until the day after the check-out when nobody decides), adds the pictures received outside CasaZen (WhatsApp, e-mail, in
+    /// person), keeps working on a verification while a new photo is awaited, approves by hand with the method, the document data and a note, sends or shows the access code,
+    /// and every step goes to the append-only register of the verifications (a hash chain per organization). Off, the queue and the evidence behave as before. The frontend
+    /// reads the key <c>identityOperatorWorkbench</c>.
+    /// </summary>
+    public const string IdentityOperatorWorkbench = nameof(IdentityOperatorWorkbench);
+
     public const string PaymentRecovery = "PaymentRecovery";
     public const string StaffConsole = nameof(StaffConsole);
+
+    /// <summary>
+    /// The proof of a supplier's work, <b>off by default</b>. On, a request taken or started from then on gets the to-do list of its category
+    /// (<c>ServiceRequest.ChecklistJson</c>); to be completed it needs every item ticked or the reason of the open ones in the report and, for work
+    /// with a visible result, two photos of the end state taken after the start. Before photos are optional. A request keeps the list it got:
+    /// turning the flag off does not relax the jobs already under way. The frontend reads the key <c>serviceWorkProof</c>.
+    /// </summary>
+    public const string ServiceWorkProof = nameof(ServiceWorkProof);
+
+    /// <summary>
+    /// The evidence of a dispute on a job paid through CasaZen, <b>off by default</b>. On, the payer says what it asks (redo, partial or full
+    /// refund) and may add up to three photos, the supplier may answer with one tap ("I come back to fix it today") and add its own photos, and
+    /// each side sees the other's answer. Off, the dispute is text only (VT-D12). The frontend reads the key <c>serviceDisputeEvidence</c>.
+    /// </summary>
+    public const string ServiceDisputeEvidence = nameof(ServiceDisputeEvidence);
+
+    /// <summary>
+    /// The AI first pass on disputes, <b>off by default</b>. On, a dispute waiting for a decision is read by the AI (text and facts, never the
+    /// photos), which proposes an outcome with a confidence. Above the staff's threshold, within the refund the staff allows and with
+    /// "decide automatically" on, the decision applies after <c>DisputeAiReviewHours</c> unless either party asks for a person; otherwise the
+    /// staff decides with the proposal in view. The frontend reads the key <c>serviceDisputeAiTriage</c>.
+    /// </summary>
+    public const string ServiceDisputeAiTriage = nameof(ServiceDisputeAiTriage);
+
+    // Mockup of 2026-12-18: every flag below starts off and gates only what it names in docs/documentazione-tecnica.md.
+    public const string UnifiedNavigation = nameof(UnifiedNavigation);
+
+    public const string PlannerCompact = nameof(PlannerCompact);
+
+    public const string BookingWorkspace = nameof(BookingWorkspace);
+
+    public const string StayJourney = nameof(StayJourney);
+
+    public const string CheckinQueue = nameof(CheckinQueue);
+
+    public const string OwnerBookingNet = nameof(OwnerBookingNet);
+
+    public const string PropertyAccessFields = nameof(PropertyAccessFields);
+
+    // Long-term rentals stay for internal organizations only while the price list still sells them: the server hides the context from the others.
+    public const string LongRentInternal = nameof(LongRentInternal);
+
+    // Declared so the client can show the closed sections; no collection flow exists behind them yet.
+    public const string BookingDeposits = nameof(BookingDeposits);
+
+    public const string BookingDueDates = nameof(BookingDueDates);
+
+    public const string PlannerDragMove = nameof(PlannerDragMove);
+
+    /// <summary>
+    /// A host's work (a cleaning, a service request, its backups) may go to a supplier that works in another currency than the property's. The request, its
+    /// agreed price and its payment stay in the property's currency; the catalog estimate of the supplier, in its own currency, is not copied. Off: a supplier
+    /// serves only the properties in its currency (<c>*_supplier_currency_mismatch</c>). The public showcase of a supplier is not behind it.
+    /// </summary>
+    public const string CrossCurrencySuppliers = nameof(CrossCurrencySuppliers);
 
     public static IReadOnlyList<string> All { get; } =
     [
@@ -638,6 +751,8 @@ public static class FeatureFlags
         MessageTranslationAi,
         OctorateDocumentImport,
         MessageAssistant,
+        AssistantAutoSend,
+        AssistantHouseGuideKnowledge,
         WhatsAppHub,
         OwnerInvoicing,
         AccountantPackage,
@@ -691,8 +806,29 @@ public static class FeatureFlags
         CheckInSoftOptIn,
         PaymentRecovery,
         StaffConsole,
+        ServiceWorkProof,
+        ServiceDisputeEvidence,
+        ServiceDisputeAiTriage,
         BookingTimelineOperations,
         BookingFlowAgreedTimes,
         OnSiteRequestInlineLookup,
+        SupplierDelegatedAccess,
+        IdentityOperatorWorkbench,
+        GuestPortalRedesign,
+        GuestExtrasPayAfterApproval,
+        GuestExtraRequestInbox,
+        UnifiedNavigation,
+        PlannerCompact,
+        BookingWorkspace,
+        StayJourney,
+        CheckinQueue,
+        OwnerBookingNet,
+        PropertyAccessFields,
+        LongRentInternal,
+        BookingDeposits,
+        BookingDueDates,
+        PlannerDragMove,
+        GuestExtrasCart,
+        CrossCurrencySuppliers,
     ];
 }

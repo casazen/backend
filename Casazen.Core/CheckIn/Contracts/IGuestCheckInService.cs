@@ -179,6 +179,10 @@ public sealed class GuestCheckInPublicView
     public string? OrgSlug { get; init; }
 
     public Guid? SessionId { get; init; }
+
+    // A request for a new photo after a completed check-in: the page starts from the identity, the data of the guests are already on file.
+    public bool IdentityRequested { get; init; }
+
     public bool DocumentCorrectionNeeded { get; init; }
     public string? PropertyName { get; init; }
     public DateTime? CheckInDate { get; init; }

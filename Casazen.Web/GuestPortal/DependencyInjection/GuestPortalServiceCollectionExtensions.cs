@@ -1,5 +1,7 @@
 using System.Reflection;
+using Casazen.Core.Events;
 using Casazen.Core.GuestPortal;
+using Casazen.Core.Services;
 using Casazen.Infrastructure.GuestPortal;
 using Casazen.Web.BackgroundJobs;
 using Casazen.Web.Infrastructure;
@@ -20,7 +22,12 @@ public static class GuestPortalServiceCollectionExtensions
         services.AddScoped<GuestPortalSetupSuggestions>();
         services.AddScoped<GuestGuideSectionDrafts>();
         services.AddScoped<GuestExtrasDrafts>();
+        services.AddScoped<GuestHostExtraEmails>();
         services.AddScoped<GuestHostExtraService>();
+        services.AddScoped<Casazen.Infrastructure.GuestPortal.Services.GuestExtraHostAlerts>();
+        services.AddScoped<Casazen.Infrastructure.GuestPortal.Services.GuestExtraRequestInbox>();
+        services.AddScoped<Casazen.Infrastructure.GuestPortal.Jobs.GuestExtraHostAlertJob>();
+        services.AddScoped<IEventHandler<DomainEvent>, Casazen.Infrastructure.GuestPortal.Events.GuestExtraCheckoutRequestHandler>();
         services.AddScoped<GuestSupplierOrders>();
         services.AddScoped<GuestSupplierMarketplace>();
         services.AddScoped<GuestSupplierDocuments>();

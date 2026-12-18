@@ -1,6 +1,9 @@
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Services;
+using Casazen.Core.ServiceRequests;
+using Casazen.Core.SupplierPayments;
+using Casazen.Core.SupplierPayments.Enums;
 using Casazen.Core.Suppliers;
 using Casazen.Infrastructure.Email.Templates;
 using Microsoft.EntityFrameworkCore;
@@ -45,7 +48,17 @@ public sealed partial class SupplierPaymentService
         bool CommissionAddedToPrice,
         bool Guaranteed,
         bool PrepaidAtAcceptance,
-        int RefundedCents);
+        int RefundedCents,
+        ServiceDisputeAsk? Ask = null,
+        ServiceDisputeStatus? AiOutcome = null,
+        int? AiRefundCents = null,
+        int? AiConfidence = null,
+        ServiceDisputeAiHold? AiHold = null,
+        DateTime? AiAssessedAt = null,
+        DateTime? AiAppliesAt = null,
+        bool DecidedByAi = false,
+        DateTime? HumanReviewRequestedAt = null,
+        ServiceDisputeParty? HumanReviewRequestedBy = null);
 
     public async Task<(IReadOnlyList<AdminServiceDisputeSummary> Items, int TotalCount)> ListDisputesAsync(
         AdminServiceDisputeQuery query,
@@ -60,6 +73,13 @@ public sealed partial class SupplierPaymentService
             disputes = disputes.Where(d => d.SupplierOrgId == supplierOrgId);
         if (query.OpenOnly)
             disputes = disputes.Where(d => d.Status == ServiceDisputeStatus.AwaitingSupplier || d.Status == ServiceDisputeStatus.AwaitingDecision);
+        disputes = query.View switch
+        {
+            AdminServiceDisputeView.ToDecide => ToDecide(disputes),
+            AdminServiceDisputeView.Ai => DecidedByTheAi(disputes),
+            AdminServiceDisputeView.AwaitingSupplier => disputes.Where(d => d.Status == ServiceDisputeStatus.AwaitingSupplier),
+            _ => disputes,
+        };
 
         var total = await disputes.CountAsync(cancellationToken);
 
@@ -90,7 +110,17 @@ public sealed partial class SupplierPaymentService
                 d.ServiceRequestPayment.CommissionAddedToPrice,
                 d.ServiceRequestPayment.Guaranteed,
                 d.ServiceRequestPayment.PrepaidAtAcceptance,
-                d.ServiceRequestPayment.RefundedCents))
+                d.ServiceRequestPayment.RefundedCents,
+                d.CustomerAsk,
+                d.AiOutcome,
+                d.AiRefundCents,
+                d.AiConfidence,
+                d.AiHold,
+                d.AiAssessedAt,
+                d.AiAppliesAt,
+                d.DecidedByAi,
+                d.HumanReviewRequestedAt,
+                d.HumanReviewRequestedBy))
             .ToListAsync(cancellationToken);
 
         var supplierIds = rows.Select(r => r.SupplierOrgId).Distinct().ToList();
@@ -101,7 +131,7 @@ public sealed partial class SupplierPaymentService
             .ToListAsync(cancellationToken);
 
         var now = Now();
-        var items = rows
+        var summaries = rows
             .Select(r =>
             {
                 var org = names.FirstOrDefault(n => n.Id == r.SupplierOrgId);
@@ -109,7 +139,71 @@ public sealed partial class SupplierPaymentService
                 return ToAdminSummary(r, name, ServiceDisputeRules.RefundableToPayer(ServiceGuarantee.DisputeRefundBase(r.AmountCents, r.NetCents, r.CommissionAddedToPrice, r.Guaranteed && !r.PrepaidAtAcceptance), r.RefundedCents, 0), now);
             })
             .ToList();
-        return (items, total);
+        return (await WithPartiesAsync(summaries, cancellationToken), total);
+    }
+
+    // The admin sees who paid and for which property, to recognise a case at a glance; names only, read by id across the orgs on purpose (AdminOnly).
+    private async Task<IReadOnlyList<AdminServiceDisputeSummary>> WithPartiesAsync(
+        IReadOnlyList<AdminServiceDisputeSummary> summaries,
+        CancellationToken cancellationToken)
+    {
+        if (summaries.Count == 0)
+            return summaries;
+
+        var disputeIds = summaries.Select(s => s.Id).ToList();
+        var payers = await db.ServicePaymentDisputes
+            .AsNoTracking()
+            .Where(d => disputeIds.Contains(d.Id))
+            .Select(d => new { d.Id, d.ServiceRequestPayment.PayerKind, d.ServiceRequestPayment.PayerOrgId, d.ServiceRequestPayment.Currency })
+            .ToListAsync(cancellationToken);
+
+        var requestIds = summaries.Select(s => s.ServiceRequestId).Distinct().ToList();
+        var properties = await db.ServiceRequests
+            .IgnoreQueryFilters()
+            .AsNoTracking()
+            .Where(r => requestIds.Contains(r.Id))
+            .Join(db.Properties.IgnoreQueryFilters().AsNoTracking(), r => r.PropertyId, p => p.Id, (r, p) => new { RequestId = r.Id, p.Name })
+            .ToListAsync(cancellationToken);
+
+        var payerOrgIds = payers.Where(p => p.PayerOrgId != null).Select(p => p.PayerOrgId!.Value).Distinct().ToList();
+        var payerNames = await db.Orgs
+            .AsNoTracking()
+            .Where(o => payerOrgIds.Contains(o.Id))
+            .Select(o => new { o.Id, o.DisplayName, o.Name })
+            .ToListAsync(cancellationToken);
+
+        return summaries
+            .Select(s =>
+            {
+                var payer = payers.FirstOrDefault(p => p.Id == s.Id);
+                var org = payer?.PayerOrgId is { } orgId ? payerNames.FirstOrDefault(n => n.Id == orgId) : null;
+                return s with
+                {
+                    PropertyName = properties.FirstOrDefault(p => p.RequestId == s.ServiceRequestId)?.Name,
+                    PayerKind = payer?.PayerKind ?? ServicePayerKind.Host,
+                    PayerName = org is null ? null : string.IsNullOrWhiteSpace(org.DisplayName) ? org.Name : org.DisplayName,
+                    Currency = (payer?.Currency ?? "eur").ToUpperInvariant(),
+                };
+            })
+            .ToList();
+    }
+
+    // "To decide" is what a person must decide now: a dispute still waiting for the supplier has its own tab, and a decision the AI will apply waits
+    // in its own tab until it applies or a party asks for a person.
+    private static IQueryable<ServicePaymentDispute> ToDecide(IQueryable<ServicePaymentDispute> disputes) =>
+        disputes.Where(d => d.Status == ServiceDisputeStatus.AwaitingDecision && d.AiAppliesAt == null);
+
+    private static IQueryable<ServicePaymentDispute> DecidedByTheAi(IQueryable<ServicePaymentDispute> disputes) =>
+        disputes.Where(d => d.AiAppliesAt != null || d.DecidedByAi);
+
+    public async Task<AdminServiceDisputeCounts> CountDisputesAsync(CancellationToken cancellationToken = default)
+    {
+        IQueryable<ServicePaymentDispute> disputes = db.ServicePaymentDisputes.AsNoTracking();
+        return new AdminServiceDisputeCounts(
+            await ToDecide(disputes).CountAsync(cancellationToken),
+            await DecidedByTheAi(disputes).CountAsync(cancellationToken),
+            await disputes.CountAsync(cancellationToken),
+            await disputes.Where(d => d.Status == ServiceDisputeStatus.AwaitingSupplier).CountAsync(cancellationToken));
     }
 
     public async Task<AdminServiceDisputeDetail> GetDisputeAsync(Guid disputeId, CancellationToken cancellationToken = default)
@@ -149,7 +243,18 @@ public sealed partial class SupplierPaymentService
             .IgnoreQueryFilters()
             .AsNoTracking()
             .Where(r => r.Id == dispute.ServiceRequestId)
-            .Select(r => new { r.Status, r.ScheduledEndUtc, r.ServiceNameSnapshot, r.Category })
+            .Select(r => new
+            {
+                r.Status,
+                r.ScheduledEndUtc,
+                r.ServiceNameSnapshot,
+                r.Category,
+                r.ChecklistJson,
+                r.WorkPhotosJson,
+                r.CompletionNotes,
+                r.StartedAt,
+                r.CompletedAt,
+            })
             .FirstOrDefaultAsync(cancellationToken);
 
         var supplier = await ReadSupplierAsync(dispute.SupplierOrgId, cancellationToken);
@@ -174,10 +279,18 @@ public sealed partial class SupplierPaymentService
             payment.CommissionAddedToPrice,
             payment.Guaranteed,
             payment.PrepaidAtAcceptance,
-            payment.RefundedCents);
+            payment.RefundedCents,
+            dispute.CustomerAsk);
 
-        return new AdminServiceDisputeDetail(
-            ToAdminSummary(row, supplier.Name, ServiceDisputeRules.RefundableToPayer(ServiceGuarantee.DisputeRefundBase(payment.AmountCents, payment.NetCents, payment.CommissionAddedToPrice, payment.Guaranteed && !payment.PrepaidAtAcceptance), payment.RefundedCents, inProgress), Now()),
+        var workProof = request is null
+            ? null
+            : WorkProofOf(request.Category, request.ChecklistJson, request.WorkPhotosJson, request.CompletionNotes, request.StartedAt, request.CompletedAt);
+
+        var detail = new AdminServiceDisputeDetail(
+            ToAdminSummary(row, supplier.Name, ServiceDisputeRules.RefundableToPayer(ServiceGuarantee.DisputeRefundBase(payment.AmountCents, payment.NetCents, payment.CommissionAddedToPrice, payment.Guaranteed && !payment.PrepaidAtAcceptance), payment.RefundedCents, inProgress), Now()) with
+            {
+                Ai = AiViewOf(dispute),
+            },
             payment.Status,
             payment.ApplicationFeeCents,
             !string.IsNullOrWhiteSpace(request?.ServiceNameSnapshot)
@@ -188,7 +301,14 @@ public sealed partial class SupplierPaymentService
             dispute.CustomerText,
             dispute.SupplierReply,
             dispute.AdminNote,
-            dispute.ResolvedByUserId);
+            dispute.ResolvedByUserId,
+            request?.Category,
+            dispute.SupplierOffer,
+            ServiceDisputeEvidence.Read(dispute.EvidenceJson),
+            workProof,
+            dispute.RedoAnswer,
+            dispute.RedoAnsweredAt);
+        return detail with { Summary = (await WithPartiesAsync([detail.Summary], cancellationToken))[0] };
     }
 
     private static AdminServiceDisputeSummary ToAdminSummary(DisputeRow r, string supplierName, int refundableCents, DateTime now) => new(
@@ -213,7 +333,22 @@ public sealed partial class SupplierPaymentService
         refundableCents,
         r.DecidedRefundCents,
         Settled: r.Status == ServiceDisputeStatus.ResolvedForCustomer && r.SettledAt is not null,
-        r.Guaranteed);
+        r.Guaranteed,
+        r.Ask,
+        r.AiAssessedAt is null && r.HumanReviewRequestedAt is null
+            ? null
+            : new ServiceDisputeAiView(
+                r.AiOutcome,
+                r.AiRefundCents,
+                r.AiConfidence,
+                [],
+                [],
+                r.AiHold,
+                r.AiAssessedAt,
+                r.AiAppliesAt,
+                r.DecidedByAi,
+                r.HumanReviewRequestedAt,
+                r.HumanReviewRequestedBy));
 
     public async Task<AdminServiceDisputeDetail> ResolveDisputeAsync(
         Guid disputeId,

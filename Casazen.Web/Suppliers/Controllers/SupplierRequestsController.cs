@@ -1,10 +1,13 @@
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Features;
 using Casazen.Core.Services;
+using Casazen.Core.Suppliers;
+using Casazen.Core.Suppliers.Contracts;
 using Casazen.Web.Authorization;
 using Casazen.Web.DTOs.ServiceRequests;
 using Casazen.Web.DTOs.Supplier;
 using Casazen.Web.Infrastructure;
+using Casazen.Web.Suppliers.Support;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -31,12 +34,19 @@ public class SupplierRequestsController(
     ISupplierTodayService today,
     ISupplierOrgContextResolver supplierOrgContextResolver) : ControllerBase
 {
+    /// <summary>
+    /// Takes several new requests at once. An agency admin working for the supplier (<c>X-Casazen-Delegated-Supplier</c>) takes only
+    /// the agency's own requests: any other is answered <c>supplier_delegation_not_agency_request</c> and left to the supplier.
+    /// </summary>
     [HttpPost("inbox/accept")]
+    [SupplierDelegable]
     [ProducesResponseType(typeof(AcceptServiceRequestsResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
     public async Task<ActionResult<AcceptServiceRequestsResponse>> AcceptMany(
         [FromBody] AcceptServiceRequestsRequest request,
+        [FromServices] ISupplierDelegationContext delegation,
+        [FromServices] ISupplierDelegationService delegationService,
         CancellationToken cancellationToken)
     {
         var orgId = await supplierOrgContextResolver.GetLinkedSupplierOrgIdAsync(cancellationToken);
@@ -44,7 +54,21 @@ public class SupplierRequestsController(
         if (orgId is null || userId is null)
             return this.ApiProblem(StatusCodes.Status404NotFound, ProblemCodes.NotFound, "SupplierProfileNotFound");
 
-        var results = await serviceRequests.AcceptManyAsync(orgId.Value, userId, request.Ids!, cancellationToken);
+        var ids = request.Ids!;
+        IReadOnlyList<ServiceRequestBatchResult> results;
+        if (delegation.Grant is { } grant)
+        {
+            var agencyIds = await delegationService.AgencyRequestIdsAsync(grant, ids, cancellationToken);
+            var allowed = ids.Where(agencyIds.Contains).ToList();
+            var accepted = allowed.Count == 0
+                ? []
+                : await serviceRequests.AcceptManyAsync(orgId.Value, userId, allowed, cancellationToken);
+            results = SupplierDelegation.MergeAgencyOnly(ids, agencyIds, accepted);
+        }
+        else
+        {
+            results = await serviceRequests.AcceptManyAsync(orgId.Value, userId, ids, cancellationToken);
+        }
 
         return Ok(new AcceptServiceRequestsResponse
         {
@@ -77,7 +101,10 @@ public class SupplierRequestsController(
     [ProducesResponseType(typeof(SupplierTodayDto), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
-    public async Task<ActionResult<SupplierTodayDto>> GetToday([FromQuery] int days = 1, CancellationToken cancellationToken = default)
+    public async Task<ActionResult<SupplierTodayDto>> GetToday(
+        [FromQuery] int days = 1,
+        [FromServices] IServiceDisputeService? disputes = null,
+        CancellationToken cancellationToken = default)
     {
         if (days is < 1 or > SupplierTodayLimits.MaxDays)
             return this.ApiProblem(
@@ -87,7 +114,12 @@ public class SupplierRequestsController(
         if (orgId is null)
             return this.ApiProblem(StatusCodes.Status404NotFound, ProblemCodes.NotFound, "SupplierProfileNotFound");
 
-        return Ok(SupplierServiceRequestMapper.ToTodayDto(await today.GetTodayAsync(orgId.Value, days, cancellationToken)));
+        var dto = SupplierServiceRequestMapper.ToTodayDto(await today.GetTodayAsync(orgId.Value, days, cancellationToken));
+        if (disputes is not null)
+            await ServiceDisputeBadgeDto.AttachAsync(
+                [.. dto.Jobs, .. dto.NewRequests], ids => disputes.FindBadgesForSupplierAsync(ids, orgId.Value, cancellationToken));
+
+        return Ok(dto);
     }
 
     /// <summary>

@@ -26,11 +26,15 @@ public static class NotificationPreferenceRules
             or NotificationEventType.UrgentGuestMessage
             or NotificationEventType.AiDraftToApprove
             or NotificationEventType.NewBooking => NotificationChannels.MobilePush | NotificationChannels.CounterOnly,
-        NotificationEventType.LegalDeadline =>
+        NotificationEventType.LegalDeadline
+            or NotificationEventType.GuestExtraRequest
+            or NotificationEventType.IdentityToVerify
+            or NotificationEventType.CheckInIncompleteBeforeArrival =>
             NotificationChannels.MobilePush | NotificationChannels.CounterOnly | NotificationChannels.Email,
         NotificationEventType.BookingCancelled
             or NotificationEventType.SyncError
-            or NotificationEventType.ScheduledMessageIssue => NotificationChannels.CounterOnly,
+            or NotificationEventType.ScheduledMessageIssue
+            or NotificationEventType.GuestExtraOutcome => NotificationChannels.CounterOnly,
         _ => throw new ArgumentOutOfRangeException(nameof(type), type, "Unknown kind of notification event."),
     };
 

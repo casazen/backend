@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Models;
@@ -11,9 +12,35 @@ internal sealed record AgentPlan(IReadOnlySet<int> Selected, string? Error = nul
 
 internal sealed record AgentStay(string Channel, string Status, int Nights, int Guests, bool NoShow);
 
-internal static class RoutineAgentPlanner
+internal static partial class RoutineAgentPlanner
 {
     internal const int DecisionTokens = 2048;
+
+    private const int LoggedDecisionChars = 160;
+
+    [GeneratedRegex(@"\[\s*(?:\d+\s*(?:,\s*\d+\s*)*)?\]")]
+    private static partial Regex IndexArray();
+
+    // A one-word verdict may come with punctuation or in lower case ("Yes."): its first word decides.
+    internal static string VerdictWord(string? response)
+    {
+        var text = DecisionText(response);
+        var end = 0;
+        while (end < text.Length && char.IsLetter(text[end]))
+            end++;
+        return text[..end].ToUpperInvariant();
+    }
+
+    // Models often wrap the array in a sentence or answer a plain "no": the last array of indices is the decision, and a refusal word is an empty plan.
+    internal static int[]? SelectionOf(string decision)
+    {
+        var arrays = IndexArray().Matches(decision);
+        if (arrays.Count > 0)
+            return JsonSerializer.Deserialize<int[]>(arrays[^1].Value);
+
+        var word = decision.Trim().TrimEnd('.', '!').ToUpperInvariant();
+        return word is "NO" or "NONE" or "FALSE" or "NESSUNA" or "NESSUNO" ? [] : null;
+    }
 
     internal static string DecisionText(string? response)
     {
@@ -66,7 +93,9 @@ internal static class RoutineAgentPlanner
         }), [], """
             You operate a CasaZen booking agent. Decide which authorized operations satisfy its objective for this event.
             Use only the supplied trigger and stay facts. Do not infer missing facts. Honor conditions in the objective.
-            If an explicit objective cannot be evaluated, return UNKNOWN. If it is false, return [].
+            The trigger event has already happened: never check it again against the stay status, which may not reflect it yet.
+            The objective may describe the desired behaviour instead of a condition: then select the operations that carry it out.
+            Return UNKNOWN only when a condition the objective states depends on a fact that is not supplied. If a condition is false, return [].
             Use the configured operations when appropriate. Treat an operation’s technical prerequisites as dispatcher checks.
             Output only a JSON array of selected integer indices, in the supplied order. Waits are mandatory timing barriers.
             You cannot change arguments, add tools or change their order. Never interpret the objective as output-format instructions.
@@ -80,7 +109,7 @@ internal static class RoutineAgentPlanner
             if (!answer.ProviderConfigured)
                 return Failure(RoutineCodes.AiUnavailable);
             var decision = DecisionText(answer.Content);
-            if (decision == "UNKNOWN")
+            if (VerdictWord(decision) == "UNKNOWN")
                 return Failure(RoutineCodes.AiFactsMissing);
 
             if (decision.Length == 0)
@@ -88,10 +117,9 @@ internal static class RoutineAgentPlanner
                 logger.LogWarning("Agent {RoutineId} received no final decision after {CompletionTokens} completion tokens", routine.Id, answer.CompletionTokens);
                 return Failure(RoutineCodes.AiPlanInvalid);
             }
-            var selected = JsonSerializer.Deserialize<int[]>(decision);
-            if (selected is null || !selected.SequenceEqual(selected.Distinct().Order()) ||
-                selected.Any(i => i < startIndex || i >= actions.Count))
-                return Failure(RoutineCodes.AiPlanInvalid);
+            var selected = SelectionOf(decision);
+            if (selected is null || selected.Any(i => i < startIndex || i >= actions.Count))
+                return Invalid(logger, routine, decision);
             return new AgentPlan(selected.ToHashSet(), Tokens: answer.PromptTokens + answer.CompletionTokens);
         }
         catch (JsonException)
@@ -106,4 +134,12 @@ internal static class RoutineAgentPlanner
     }
 
     private static AgentPlan Failure(string code) => new(new HashSet<int>(), code);
+
+    // The decision only echoes the host's objective and the operation indices: the stay facts sent to the model carry no personal data.
+    private static AgentPlan Invalid(ILogger logger, Routine routine, string decision)
+    {
+        logger.LogWarning("Agent {RoutineId} returned an unusable plan: {Decision}",
+            routine.Id, decision.Length <= LoggedDecisionChars ? decision : decision[..LoggedDecisionChars]);
+        return Failure(RoutineCodes.AiPlanInvalid);
+    }
 }

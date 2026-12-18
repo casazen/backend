@@ -68,6 +68,70 @@ public class MrzImageLocatorTests
         Assert.Equal((line.Gray.Width, line.Gray.Height), (line.Binary.Width, line.Binary.Height));
     }
 
+    private static void Barcode(GrayBitmap page, int top, int bottom)
+    {
+        for (var x = 100; x + 6 <= 1100; x += 10)
+        {
+            for (var y = top; y < bottom; y++)
+            {
+                for (var dx = 0; dx < 6; dx++)
+                    page.Pixels[(y * PageWidth) + x + dx] = Ink;
+            }
+        }
+    }
+
+    private static bool FoundAsBlock(MrzLocation location, params int[] tops) =>
+        location.Groups.Any(group => group.Count == tops.Length
+            && group.Select((index, k) => Math.Abs(location.Lines[index].Top - tops[k]) <= 6).All(near => near));
+
+    [Fact]
+    public void Locate_ABarcodeRightAboveTheMrz_DoesNotSwallowItsLines()
+    {
+        using var page = Page(560, 610, 660);
+        Barcode(page, 400, 530);
+
+        using var location = Locator.Locate(page, CancellationToken.None);
+
+        Assert.True(FoundAsBlock(location, 560, 610, 660));
+    }
+
+    [Fact]
+    public void Locate_ALastLineOfThinMarksUnderADenseBarcode_IsStillPartOfTheBlock()
+    {
+        using var page = Page(560, 610);
+        Barcode(page, 380, 500);
+        for (var x = 100; x + 3 <= 1100; x += 20)
+        {
+            for (var y = 660; y < 690; y++)
+            {
+                for (var dx = 0; dx < 3; dx++)
+                    page.Pixels[(y * PageWidth) + x + dx] = Ink;
+            }
+        }
+
+        using var location = Locator.Locate(page, CancellationToken.None);
+
+        Assert.True(FoundAsBlock(location, 560, 610, 660));
+    }
+
+    [Fact]
+    public void Locate_AWatermarkPrintedAcrossTheLines_DoesNotRunThemIntoOne()
+    {
+        using var page = Page(560, 610, 660);
+        foreach (var (top, bottom) in new[] { (590, 610), (640, 660) })
+        {
+            for (var y = top; y < bottom; y++)
+            {
+                for (var x = 100; x < 1100; x += 4)
+                    page.Pixels[(y * PageWidth) + x] = Ink;
+            }
+        }
+
+        using var location = Locator.Locate(page, CancellationToken.None);
+
+        Assert.True(FoundAsBlock(location, 560, 610, 660));
+    }
+
     [Fact]
     public void Locate_StripsAreZeroedWhenTheLocationIsDisposed()
     {

@@ -32,6 +32,7 @@ public static class ShowcaseTextPrompt
         [ServiceCategories.Rental] = "noleggio",
         [ServiceCategories.Excursions] = "escursioni",
         [ServiceCategories.Electrical] = "elettricista",
+        [ServiceCategories.Breakfast] = "colazione",
     };
 
     public static string CategoryLabel(string code) => CategoryLabels.TryGetValue(code, out var label) ? label : code;

@@ -100,7 +100,12 @@ public sealed record GuestAccountBookingSummary(
     PaymentOption PaymentOption,
     string? HostName);
 
-public sealed record GuestAccountBookingDetail(Guid Id, string OrgSlug, GuestBookingView View);
+public sealed record GuestAccountBookingDetail(
+    Guid Id,
+    string OrgSlug,
+    GuestBookingView View,
+    string? PhotoUrl = null,
+    string? PortalUrl = null);
 
 public sealed record GuestAccountSessionOpened(string AccessToken, DateTime ExpiresAt, string BookingCode, string OrgSlug);
 

@@ -31,6 +31,8 @@ public class Booking : ITenantOwned
 
     public DateTime? FirstCheckInReminderSentAt { get; set; }
 
+    public DateTime? CheckInManualReminderAt { get; set; }
+
     [Required]
     public DateTime CheckInDate { get; set; }
 

@@ -1,0 +1,82 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+using Casazen.Tests.Integration.Postgres;
+using Xunit;
+
+namespace Casazen.Tests.Integration;
+
+public class StayJourneyPostgresTests(WorkspaceFeaturesFactory factory) : IClassFixture<WorkspaceFeaturesFactory>
+{
+    private const string Manager = "PropertyOwner,PropertyManager";
+
+    [PostgresFact]
+    public async Task Journey_WithoutCheckInLink_IsTheHostsTurn_AndBlocksNearArrival()
+    {
+        var hostId = $"auth0|journey-{Guid.NewGuid():N}";
+        var property = await factory.SeedPropertyAsync(hostId);
+        var booking = await factory.SeedBookingAsync(property, DateTime.UtcNow.AddDays(1));
+        using var host = factory.CreateAuthenticatedClient(hostId, Manager);
+
+        var journey = await host.GetFromJsonAsync<JsonElement>($"/api/bookings/{booking.Id}/stay-journey");
+
+        var steps = journey.GetProperty("steps").EnumerateArray().ToList();
+        Assert.Equal("payment", steps[0].GetProperty("key").GetString());
+        var checkIn = steps.Single(s => s.GetProperty("key").GetString() == "checkin");
+        Assert.Equal("Blocked", checkIn.GetProperty("state").GetString());
+        Assert.Equal("checkin", checkIn.GetProperty("task").GetString());
+        Assert.True(journey.GetProperty("arrivalBlocked").GetBoolean());
+        Assert.Equal("checkin", journey.GetProperty("blockedReason").GetString());
+
+        var calendar = await host.GetFromJsonAsync<JsonElement>(
+            $"/api/calendar?from={DateTime.UtcNow.AddDays(1):yyyy-MM-dd}&to={DateTime.UtcNow.AddDays(3):yyyy-MM-dd}&propertyIds={property.Id}");
+        var item = calendar.GetProperty("items").EnumerateArray().Single(i => i.GetProperty("id").GetGuid() == booking.Id);
+        Assert.True(item.GetProperty("arrivalBlocked").GetBoolean());
+        Assert.Equal("checkin", item.GetProperty("arrivalBlockedReason").GetString());
+        Assert.False(string.IsNullOrWhiteSpace(item.GetProperty("arrivalBlockedText").GetString()));
+    }
+
+    [PostgresFact]
+    public async Task Journey_OfAnotherOrg_IsNotFound()
+    {
+        var hostId = $"auth0|journey-own-{Guid.NewGuid():N}";
+        var otherId = $"auth0|journey-other-{Guid.NewGuid():N}";
+        var property = await factory.SeedPropertyAsync(hostId);
+        await factory.SeedPropertyAsync(otherId);
+        var booking = await factory.SeedBookingAsync(property, DateTime.UtcNow.AddDays(10));
+        using var other = factory.CreateAuthenticatedClient(otherId, Manager);
+
+        var response = await other.GetAsync($"/api/bookings/{booking.Id}/stay-journey");
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    [PostgresFact]
+    public async Task Settings_RefuseRequiredStepsAndOddThresholds_AndSaveTheRest()
+    {
+        var hostId = $"auth0|journey-settings-{Guid.NewGuid():N}";
+        await factory.SeedPropertyAsync(hostId);
+        using var host = factory.CreateAuthenticatedClient(hostId, "PropertyOwner");
+
+        var odd = await host.PutAsJsonAsync("/api/settings/stay-journey", new { blockedThresholdHours = 36, disabledSteps = Array.Empty<string>() });
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, odd.StatusCode);
+        Assert.Contains("stay_journey_threshold_invalid", await odd.Content.ReadAsStringAsync());
+
+        var required = await host.PutAsJsonAsync("/api/settings/stay-journey", new { blockedThresholdHours = 24, disabledSteps = new[] { "identity" } });
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, required.StatusCode);
+        Assert.Contains("stay_journey_step_required", await required.Content.ReadAsStringAsync());
+
+        var saved = await host.PutAsJsonAsync("/api/settings/stay-journey", new
+        {
+            blockedThresholdHours = 24,
+            disabledSteps = new[] { "cleaning" },
+            guestReminders = new { sevenDaysBefore = false, twoDaysBefore = true, arrivalDayAt10 = true },
+        });
+        Assert.Equal(HttpStatusCode.OK, saved.StatusCode);
+
+        var read = await host.GetFromJsonAsync<JsonElement>("/api/settings/stay-journey");
+        Assert.Equal(24, read.GetProperty("blockedThresholdHours").GetInt32());
+        Assert.False(read.GetProperty("steps").EnumerateArray().Single(s => s.GetProperty("key").GetString() == "cleaning").GetProperty("enabled").GetBoolean());
+        Assert.False(read.GetProperty("guestReminders").GetProperty("sevenDaysBefore").GetBoolean());
+    }
+}

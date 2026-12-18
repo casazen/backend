@@ -123,6 +123,44 @@ internal static class DocumentImageFactory
         return new RasterImage(source.Width, source.Height, rgb);
     }
 
+    public static RasterImage Keystoned(RasterImage source, double spread)
+    {
+        var centreX = (source.Width - 1) / 2.0;
+        var rgb = new byte[source.Rgb.Length];
+        for (var y = 0; y < source.Height; y++)
+        {
+            var scale = 1 + (spread * (((double)y / (source.Height - 1)) - 0.5));
+            for (var x = 0; x < source.Width; x++)
+            {
+                var fromX = centreX + ((x - centreX) / scale);
+                var at = ((y * source.Width) + x) * 3;
+                for (var channel = 0; channel < 3; channel++)
+                    rgb[at + channel] = Sample(source, fromX, y, channel);
+            }
+        }
+
+        return new RasterImage(source.Width, source.Height, rgb);
+    }
+
+    public static RasterImage WithFinePattern(RasterImage source, Placement card, double shareOfHeight)
+    {
+        var rgb = (byte[])source.Rgb.Clone();
+        var bottom = card.Top + (int)Math.Round(card.Height * shareOfHeight);
+        for (var y = card.Top + BorderThickness; y < bottom; y += 2)
+        {
+            for (var x = card.Left + BorderThickness; x < card.Right - BorderThickness; x++)
+            {
+                var at = ((y * source.Width) + x) * 3;
+                if (rgb[at] != CardLevel)
+                    continue;
+
+                rgb[at] = rgb[at + 1] = rgb[at + 2] = CardLevel - 40;
+            }
+        }
+
+        return new RasterImage(source.Width, source.Height, rgb);
+    }
+
     public static RasterImage Brightened(RasterImage source, int delta)
     {
         var rgb = new byte[source.Rgb.Length];

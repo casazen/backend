@@ -677,6 +677,23 @@ public class CleaningAutomationTests
     }
 
     [Fact]
+    public async Task CreateForStayAsync_CrossCurrencySuppliersOn_SendsTheRequestInThePropertyCurrencyAtTheAgreedPrice()
+    {
+        using var rig = await Rig.CreateAsync();
+        await rig.SupplierSetupAsync();
+        await rig.ChangePropertyAsync(p => p.Currency = "CHF");
+        rig.Scenario.Flags.Set(FeatureFlags.CrossCurrencySuppliers, true);
+
+        var result = await rig.Automation.CreateForStayAsync(rig.OrgId, rig.BookingId);
+
+        Assert.Equal(CleaningAutomationOutcome.Created, result.Outcome);
+        var request = Assert.Single(await rig.RequestsAsync());
+        var setup = await rig.Scenario.Db.PropertyCleaningSetups.AsNoTracking().SingleAsync();
+        Assert.Equal(("CHF", setup.PriceCents), (request.Currency, request.EstimatedAmountCents));
+        Assert.Empty(await rig.TodosAsync(nameof(ActivityType.CleaningDue)));
+    }
+
+    [Fact]
     public async Task TheToDoOfAStayWithoutACleaning_IsClosedWhenTheCleaningIsMade()
     {
         using var rig = await Rig.CreateAsync();

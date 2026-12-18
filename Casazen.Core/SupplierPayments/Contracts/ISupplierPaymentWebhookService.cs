@@ -106,7 +106,11 @@ public enum ServicePaymentNoticeKind
 
     DisputeAdminAlert,
 
+    DisputeAiDecision,
+
     OfferBlocked,
+
+    DisputeRedoAnswered,
 }
 
 /// <summary>An email to send once the webhook transaction has committed.</summary>

@@ -22,6 +22,7 @@ public static class GuestExtraFiscalPayment
                 .OrderByDescending(d => d.ForAgencyServices).ThenByDescending(d => d.CreatedAt)
                 .Select(d => (Guid?)d.Id).FirstOrDefaultAsync(ct);
             order.Status = GuestHostExtraStatus.Paid;
+            order.PaidAt ??= DateTime.UtcNow;
             await db.SaveChangesAsync(ct);
         }
         if (transaction is not null) await transaction.CommitAsync(ct);

@@ -25,14 +25,21 @@ public sealed partial class SupplierPaymentService
 {
     public async Task<ServiceDisputesRun> RunDisputesAsync(CancellationToken cancellationToken = default)
     {
-        int reached = 0, overdue = 0, refundAlerts = 0, noShows = 0, errors = 0, closed = 0;
+        int reached = 0, overdue = 0, refundAlerts = 0, noShows = 0, errors = 0, closed = 0, aiAssessed = 0, aiApplied = 0;
         var now = Now();
+
+        // A due AI decision applies before the end-of-day default, so a dispute the AI decided is not closed for the customer instead. It applies
+        // with the flag off too: the parties were told it would, and only new assessments stop.
+        var (applied, failedToApply) = await ApplyDueAiDecisionsAsync(now, cancellationToken);
+        aiApplied += applied;
+        errors += failedToApply;
 
         var closeBefore = now - options.Value.DisputeClose;
         var expired = await db.ServicePaymentDisputes
             .AsNoTracking()
             .Where(d => d.Status == ServiceDisputeStatus.AwaitingSupplier || d.Status == ServiceDisputeStatus.AwaitingDecision)
             .Where(d => d.OpenedAt <= closeBefore)
+            .Where(d => d.HumanReviewRequestedAt == null || d.DecisionDueAt == null || d.DecisionDueAt <= now)
             .OrderBy(d => d.OpenedAt)
             .Take(ServicePaymentLimits.SyncBatchSize)
             .Select(d => new DisputeRef(d.Id, d.ServiceRequestId))
@@ -74,6 +81,13 @@ public sealed partial class SupplierPaymentService
                 db.ChangeTracker.Clear();
                 logger.LogError(ex, "Dispute {DisputeId} could not be sent to the admins; the next run tries again", candidate.Id);
             }
+        }
+
+        if (AiTriageOn)
+        {
+            var (assessedNow, failed) = await AssessDisputesAsync(cancellationToken);
+            aiAssessed += assessedNow;
+            errors += failed;
         }
 
         var late = await db.ServicePaymentDisputes
@@ -170,7 +184,7 @@ public sealed partial class SupplierPaymentService
             }
         }
 
-        return new ServiceDisputesRun(reached, overdue, refundAlerts, noShows, errors, closed);
+        return new ServiceDisputesRun(reached, overdue, refundAlerts, noShows, errors, closed, aiAssessed, aiApplied);
     }
 
     internal const string DisputeCloseActor = "system:dispute-close";
@@ -178,13 +192,18 @@ public sealed partial class SupplierPaymentService
     private async Task<bool> CloseForCustomerAsync(DisputeRef candidate, CancellationToken cancellationToken)
     {
         db.ChangeTracker.Clear();
-        ServiceRequestPaymentRefund? reserved;
+        ServiceRequestPaymentRefund? reserved = null;
         ServicePaymentDispute? dispute;
+        ServiceDisputeStatus outcome;
         var now = Now();
         await using (var transaction = await LockAsync(candidate.ServiceRequestId, cancellationToken))
         {
             dispute = await db.ServicePaymentDisputes.Where(d => d.Id == candidate.Id).FirstOrDefaultAsync(cancellationToken);
             if (dispute is null || !ServiceDisputeRules.CloseTermPassed(dispute.Status, dispute.OpenedAt, options.Value.DisputeClose, now))
+                return false;
+
+            // A party asked a person instead of the AI: the staff has its own time, and the request must not turn into a full refund.
+            if (dispute.HumanReviewRequestedAt is not null && dispute.DecisionDueAt > now)
                 return false;
 
             var payment = await LoadPaymentAsync(dispute.ServiceRequestPaymentId, cancellationToken);
@@ -194,18 +213,35 @@ public sealed partial class SupplierPaymentService
                 return false;
             }
 
-            reserved = await DecideForCustomerAsync(payment, dispute, requestedCents: null, DisputeCloseActor, now, cancellationToken);
-            RecordResolution(dispute, ServiceDisputeStatus.ResolvedForCustomer, DisputeCloseActor, note: null, now);
+            // Nobody of the staff decided in the time a party asked for: the decision the AI announced stands, as it would have without the request,
+            // so asking for a person never costs the one who asked nor rewards the other side.
+            if (dispute.HumanReviewRequestedAt is not null && dispute.AiOutcome is { } announced)
+            {
+                outcome = announced;
+                if (announced == ServiceDisputeStatus.ResolvedForSupplier)
+                    await ResumeSupplierPaymentAsync(payment, dispute, now, cancellationToken);
+                else
+                    reserved = await DecideForCustomerAsync(payment, dispute, dispute.AiRefundCents, DisputeCloseActor, now, cancellationToken);
+                dispute.DecidedByAi = true;
+            }
+            else
+            {
+                outcome = ServiceDisputeStatus.ResolvedForCustomer;
+                reserved = await DecideForCustomerAsync(payment, dispute, requestedCents: null, DisputeCloseActor, now, cancellationToken);
+            }
+
+            RecordResolution(dispute, outcome, DisputeCloseActor, note: null, now);
+            dispute.AiAppliesAt = null;
 
             await SaveAsync(cancellationToken);
             await CommitAsync(transaction, cancellationToken);
         }
 
         logger.LogWarning(
-            "Dispute {DisputeId} of request {RequestId} was not decided within {Hours} hours: closed for the customer, {RefundCents} cents to the payer",
-            dispute.Id, dispute.ServiceRequestId, options.Value.DisputeCloseHours, dispute.DecidedRefundCents ?? 0);
+            "Dispute {DisputeId} of request {RequestId} was not decided in time: closed {Outcome} by the system, {RefundCents} cents to the payer",
+            dispute.Id, dispute.ServiceRequestId, outcome, dispute.DecidedRefundCents ?? 0);
 
-        await AfterResolutionAsync(dispute, ServiceDisputeStatus.ResolvedForCustomer, reserved, now, cancellationToken);
+        await AfterResolutionAsync(dispute, outcome, reserved, now, cancellationToken);
         return true;
     }
 

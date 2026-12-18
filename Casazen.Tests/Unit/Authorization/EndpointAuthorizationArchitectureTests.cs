@@ -1,4 +1,5 @@
 using System.Reflection;
+using Casazen.Core.SupplierPayments;
 using Casazen.Core.Features;
 using Casazen.Core.Suppliers;
 using Casazen.Web.Authorization;
@@ -29,6 +30,7 @@ public class EndpointAuthorizationArchitectureTests
         ["AuthController.GetProfile"] = "Profile of the caller, read from the token.",
         ["AuthController.Logout"] = "Ends the caller's own session.",
         ["MeController.GetContexts"] = "Lists the contexts the caller may enter (how the client picks host, landlord or supplier UI).",
+        ["SettingsSectionsController.List"] = "The sections of Settings the caller reaches, in every context: each one is filtered by the caller's own context permissions and HostScope, and the to-complete codes never name a property.",
         ["MeNotificationsController.List"] = "UI-12a: the bell of the shell, in every context (host, landlord, supplier): the caller's own notifications, by the token's sub, in the orgs the caller belongs to.",
         ["MeNotificationsController.UnreadCount"] = "UI-12a: the number on the bell, the caller's own unread notifications (same reason as List).",
         ["MeNotificationsController.MarkRead"] = "UI-12a: the caller marks one of its own notifications as read; the id of another user's is a 404 (same reason as List).",
@@ -135,8 +137,16 @@ public class EndpointAuthorizationArchitectureTests
         ["PublicSupplierBookingManagementController.ConfirmOk"] = "The customer of a booking paid inside CasaZen says the work is fine, proving it with the code and the e-mail address in the body, and the money CasaZen holds goes to the supplier at once (SP-15c-a, behind SupplierShowcaseBooking, rate limited per IP and per address); a booking not paid inside CasaZen is the same 422 as one whose work is not done.",
         ["PublicSupplierBookingManagementController.ReportProblem"] = "The customer of a booking paid inside CasaZen reports a problem with the job, proving it with the code and the e-mail address in the body, and the money CasaZen holds stops until a person decides (SP-15c-c, behind SupplierShowcaseBooking, rate limited per IP and per address).",
         ["PublicSupplierBookingManagementController.Alternatives"] = "The customer of a request that CasaZen closed because the supplier did not answer in time reads the other suppliers it can turn to (at most three, no personal data), proving it is the one who made the request with the code and the e-mail address in the body (SP-10c, behind SupplierShowcaseBooking, rate limited per IP and per address); for any other booking the list is empty.",
+        ["PublicSupplierBookingManagementController.AddProblemPhoto"] = "The customer of a booking paid inside CasaZen adds a photo of the problem it reported, proving it with the code and the e-mail address in the multipart form (behind SupplierShowcaseBooking and ServiceDisputeEvidence, rate limited per IP and per address, one photo of at most 4 MB).",
+        ["PublicSupplierBookingManagementController.GetProblemPhoto"] = "The customer opens a photo of its own complaint, proving it with the code and the e-mail address in the body (behind SupplierShowcaseBooking, rate limited per IP and per address); any other photo is the same 404.",
+        ["PublicSupplierBookingManagementController.GetWorkPhoto"] = "The customer opens a photo of the work proof of its own job paid inside CasaZen, proving it with the code and the e-mail address in the body (behind SupplierShowcaseBooking, rate limited per IP and per address); any other photo is the same 404.",
+        ["PublicSupplierBookingManagementController.RequestHumanReview"] = "The customer asks a person of CasaZen to decide instead of the announced AI decision on its own complaint, proving it with the code and the e-mail address in the body (behind SupplierShowcaseBooking, rate limited per IP and per address).",
+        ["PublicSupplierBookingManagementController.AnswerRedo"] = "The customer accepts or declines the supplier's offer to come back and redo the job of its own complaint, proving it with the code and the e-mail address in the body (behind SupplierShowcaseBooking, rate limited per IP and per address).",
         ["PublicSupplierBookingManagementController.WithdrawProblem"] = "The customer takes its complaint back, proving it with the code and the e-mail address in the body (SP-15c-c, behind SupplierShowcaseBooking, rate limited per IP and per address).",
     };
+
+    // The one action that takes a file: a multipart form, still carrying the code and the address the per-address limit counts.
+    private const string PhotoUpload = nameof(PublicSupplierBookingManagementController.AddProblemPhoto);
 
     private static IEnumerable<MethodInfo> PublicBookingManagementActions() =>
         typeof(PublicSupplierBookingManagementController)
@@ -170,7 +180,10 @@ public class EndpointAuthorizationArchitectureTests
         foreach (var action in PublicBookingManagementActions())
         {
             var gates = action.GetCustomAttributes<FeatureGateAttribute>(inherit: true).Select(g => g.Flag).ToList();
-            Assert.Equal(new[] { FeatureFlags.SupplierShowcaseBooking }, gates);
+            var upload = action.Name == PhotoUpload;
+            Assert.Equal(
+                upload ? new[] { FeatureFlags.SupplierShowcaseBooking, FeatureFlags.ServiceDisputeEvidence } : new[] { FeatureFlags.SupplierShowcaseBooking },
+                gates);
 
             Assert.Equal(RateLimitPolicies.PublicGuestBookingLookup, RateLimitPolicyOf(action));
             Assert.Contains(RateLimitPolicyOf(action)!, registered);
@@ -178,6 +191,12 @@ public class EndpointAuthorizationArchitectureTests
 
             var limit = action.GetCustomAttribute<RequestSizeLimitAttribute>();
             Assert.NotNull(limit);
+            if (upload)
+            {
+                Assert.Equal((long?)(ServiceDisputeEvidence.MaxPhotoBytes + 64 * 1024), GetBytes(limit));
+                continue;
+            }
+
             Assert.Equal((long?)ShowcaseBookingLimits.ManageMaxBodyBytes, GetBytes(limit));
             Assert.True(GetBytes(limit) <= 64 * 1024, $"{action.Name}: the body of an anonymous call is small");
         }
@@ -200,7 +219,7 @@ public class EndpointAuthorizationArchitectureTests
             Assert.DoesNotContain(action.GetParameters(), p => p.GetCustomAttributes<FromQueryAttribute>().Any() || p.GetCustomAttributes<FromRouteAttribute>().Any());
             Assert.All(
                 action.GetParameters().Where(p => p.ParameterType != typeof(CancellationToken)),
-                p => Assert.NotEmpty(p.GetCustomAttributes<FromBodyAttribute>()));
+                p => Assert.NotEmpty(action.Name == PhotoUpload ? p.GetCustomAttributes<FromFormAttribute>() : p.GetCustomAttributes<FromBodyAttribute>()));
         }
     }
 
@@ -209,7 +228,9 @@ public class EndpointAuthorizationArchitectureTests
     {
         foreach (var action in PublicBookingManagementActions())
         {
-            var body = Assert.Single(action.GetParameters(), p => p.GetCustomAttributes<FromBodyAttribute>().Any());
+            var body = Assert.Single(
+                action.GetParameters(),
+                p => p.GetCustomAttributes<FromBodyAttribute>().Any() || (action.Name == PhotoUpload && p.GetCustomAttributes<FromFormAttribute>().Any()));
             Assert.True(
                 typeof(Casazen.Web.DTOs.IPerEmailRateLimitedRequest).IsAssignableFrom(body.ParameterType),
                 $"{action.Name}: its body has to carry the address the limit counts");

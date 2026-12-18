@@ -23,6 +23,8 @@ public class NotificationPreferenceRulesTests
     [InlineData(NotificationEventType.BookingCancelled, NotificationChannels.CounterOnly)]
     [InlineData(NotificationEventType.SyncError, NotificationChannels.CounterOnly)]
     [InlineData(NotificationEventType.ScheduledMessageIssue, NotificationChannels.CounterOnly)]
+    [InlineData(NotificationEventType.GuestExtraRequest, NotificationChannels.MobilePush | NotificationChannels.CounterOnly | NotificationChannels.Email)]
+    [InlineData(NotificationEventType.GuestExtraOutcome, NotificationChannels.CounterOnly)]
     public void DefaultChannelsOf_EachKindOfEvent_IsTheDefaultOfPo10(NotificationEventType type, NotificationChannels expected)
     {
         Assert.Equal(expected, NotificationPreferenceRules.DefaultChannelsOf(type));
@@ -31,7 +33,7 @@ public class NotificationPreferenceRulesTests
     [Fact]
     public void EventTypes_AreTheEightKindsOfEvent_InTheOrderOfThePage()
     {
-        Assert.Equal(8, NotificationPreferenceRules.EventTypes.Count);
+        Assert.Equal(12, NotificationPreferenceRules.EventTypes.Count);
         Assert.Equal(Enum.GetValues<NotificationEventType>(), NotificationPreferenceRules.EventTypes);
         Assert.All(NotificationPreferenceRules.EventTypes, type => Assert.NotEqual(NotificationChannels.None, NotificationPreferenceRules.DefaultChannelsOf(type)));
     }

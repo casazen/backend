@@ -19,7 +19,16 @@ public sealed class GuestPortalOverviewDto
 
     public bool CheckInCompleted { get; init; }
 
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool IdentityRequested { get; init; }
+
     public required GuestPortalFeaturesDto Features { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<string>? Photos { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public GuestPortalWelcomeDto? Welcome { get; init; }
 
     public static GuestPortalOverviewDto From(GuestPortalOverview overview)
     {
@@ -66,6 +75,7 @@ public sealed class GuestPortalOverviewDto
                 : null,
             CanSeeReserved = overview.CanSeeReserved,
             CheckInCompleted = overview.CheckInCompleted,
+            IdentityRequested = overview.IdentityRequested,
             Features = new GuestPortalFeaturesDto
             {
                 PaidServices = overview.Features.PaidServices,
@@ -73,6 +83,15 @@ public sealed class GuestPortalOverviewDto
                 AutoReplies = overview.Features.AutoReplies,
                 HasSyncedChannelConversation = overview.Features.HasSyncedChannelConversation,
             },
+            Photos = overview.Photos,
+            Welcome = overview.Welcome is { } welcome
+                ? new GuestPortalWelcomeDto
+                {
+                    GuestFirstName = welcome.GuestFirstName,
+                    CheckInFrom = welcome.CheckInFrom,
+                    CheckOutBy = welcome.CheckOutBy,
+                }
+                : null,
         };
     }
 }
@@ -119,6 +138,15 @@ public sealed class GuestPortalBrandingDto
     public string? Tagline { get; init; }
 
     public string? Phone { get; init; }
+}
+
+public sealed class GuestPortalWelcomeDto
+{
+    public string? GuestFirstName { get; init; }
+
+    public string? CheckInFrom { get; init; }
+
+    public string? CheckOutBy { get; init; }
 }
 
 public sealed class GuestPortalSectionDto

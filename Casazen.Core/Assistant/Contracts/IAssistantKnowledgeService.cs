@@ -5,7 +5,7 @@ namespace Casazen.Core.Services;
 
 /// <summary>
 /// What the assistant may say about a property (E05/F05/US01/T02, NF-66): the facts built from the listing the host already entered (never stored, so they never go
-/// stale: <see cref="ListingKnowledgeBuilder"/>), the custom entries a person wrote and the ones a lesson taught it, of the property and of the whole organization
+/// stale: <see cref="ListingKnowledgeBuilder"/>), with <c>Features:AssistantHouseGuideKnowledge</c> the facts of the house guide (<see cref="HouseGuideKnowledgeBuilder"/>), the custom entries a person wrote and the ones a lesson taught it, of the property and of the whole organization
 /// (the organization-wide ones apply to every property that has no entry of its own with the same topic and kind), and the topics that have no data at all, which the
 /// wizard turns into questions.
 /// </summary>
@@ -46,6 +46,25 @@ public interface IAssistantKnowledgeService
         IReadOnlyCollection<KnowledgeTopic> topics,
         string? language,
         CancellationToken ct = default);
+
+    /// <summary>
+    /// Where the listing and the house guide of the property disagree (<see cref="KnowledgeConflicts"/>); none while <c>Features:AssistantHouseGuideKnowledge</c>
+    /// is off. 404 <c>property_not_found</c> for a property that is not the organization's.
+    /// </summary>
+    Task<IReadOnlyList<KnowledgeConflict>> ConflictsAsync(Guid orgId, Guid propertyId, CancellationToken ct = default);
+
+    /// <summary>
+    /// The host says which source of a conflict is right, and the other is changed to agree: the guide field gets <see cref="KnowledgeConflict.GuideProposal"/>
+    /// (<paramref name="keep"/> = listing), or the listing gets <see cref="KnowledgeConflict.ListingProposal"/> (<paramref name="keep"/> = guide). 404
+    /// <c>assistant_conflict_not_found</c> when the conflict is no longer there, 422 <c>assistant_conflict_not_resolvable</c> when that side has no proposal.
+    /// </summary>
+    Task<IReadOnlyList<KnowledgeConflict>> ResolveConflictAsync(Guid orgId, Guid propertyId, string code, KnowledgeSide keep, string userId, CancellationToken ct = default);
+}
+
+public enum KnowledgeSide
+{
+    Listing = 1,
+    Guide = 2,
 }
 
 public sealed record AssistantKnowledgeView(
@@ -53,7 +72,9 @@ public sealed record AssistantKnowledgeView(
     string Language,
     IReadOnlyList<ListingFact> Facts,
     IReadOnlyList<KnowledgeEntryItem> Entries,
-    IReadOnlyList<KnowledgeTopic> TopicsWithoutData);
+    IReadOnlyList<KnowledgeTopic> TopicsWithoutData,
+    IReadOnlyList<ListingFact>? GuideFacts = null,
+    IReadOnlyList<KnowledgeConflict>? Conflicts = null);
 
 public sealed record KnowledgeEntryItem(
     Guid Id,
@@ -80,5 +101,9 @@ public sealed record KnowledgeEntryInput(
 
 public sealed record RetrievedFact(KnowledgeTopic Topic, string Text, string? SourceField, Guid? EntryId, bool Inherited)
 {
-    public string SourceRef => EntryId is { } id ? $"entry:{id}" : $"listing:{SourceField}";
+    public bool FromGuide => EntryId is null && HouseGuideFactSources.IsGuide(SourceField);
+
+    public string SourceRef => EntryId is { } id ? $"entry:{id}"
+        : FromGuide ? $"guide:{HouseGuideFactSources.FieldOf(SourceField!)}"
+        : $"listing:{SourceField}";
 }

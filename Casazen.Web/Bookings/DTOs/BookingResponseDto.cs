@@ -11,6 +11,12 @@ public class BookingResponseDto
 
     public Guid PropertyId { get; set; }
     public string? PropertyName { get; set; }
+
+    public string? PropertyShortCode { get; set; }
+
+    public string? PropertyPlannerName { get; set; }
+
+    public string? ExternalCode { get; set; }
     public DateTime CheckInDate { get; set; }
     public DateTime CheckOutDate { get; set; }
     public int NumberOfGuests { get; set; }
@@ -107,6 +113,10 @@ public sealed class BookingEditabilityDto
 
 public class BookingDetailDto : BookingResponseDto
 {
+    public BookingPropertyGroupDto? PropertyGroup { get; set; }
+
+    public string? ChannelNotes { get; set; }
+
     public string? AgreedCheckInTime { get; set; }
     public string? AgreedCheckOutTime { get; set; }
 
@@ -139,6 +149,8 @@ public class BookingDetailDto : BookingResponseDto
     /// </summary>
     public bool? GuestDataComplete { get; set; }
 }
+
+public sealed record BookingPropertyGroupDto(Guid Id, string Name, string Color);
 
 public sealed class OtaAmountsDto
 {

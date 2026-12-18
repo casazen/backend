@@ -1,5 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 using Casazen.Core.Entities.Enums;
+using Casazen.Core.ServiceRequests;
 using Casazen.Core.Suppliers;
 using Casazen.Core.Validation;
 using Casazen.Web.DTOs.Supplier;
@@ -56,6 +57,9 @@ public class CreateServiceRequestRequest
     public int? DurationMinutes { get; set; }
 
     public bool? UseBackupSuppliers { get; set; }
+
+    // Points the host adds to the default list of the category; validated by the domain so the message is localized.
+    public List<string>? ChecklistExtras { get; set; }
 }
 
 public class RejectServiceRequestRequest
@@ -264,6 +268,18 @@ public class ServiceRequestDto
 
     public IEnumerable<ServiceRequestWorkPhotoDto> WorkPhotos { get; set; } = [];
 
+    /// <summary>The to-do list of the job, empty when it has none (it gets one when taken or started with <c>Features:ServiceWorkProof</c> on).</summary>
+    public IEnumerable<ServiceRequestChecklistItemDto> Checklist { get; set; } = [];
+
+    /// <summary>Photos of the finished work (<c>After</c>) needed to complete the job: 0 when none is required.</summary>
+    public int RequiredAfterPhotos { get; set; }
+
+    /// <summary>Photos of the place on arrival (<c>Before</c>) needed to complete the job: 0 when none is required.</summary>
+    public int RequiredBeforePhotos { get; set; }
+
+    /// <summary>How the kind of service proves it was delivered (<c>OnSite</c>, <c>Delivery</c>, <c>Handover</c>, <c>GuestService</c>, <c>Event</c>); null without a list.</summary>
+    public string? ProofKind { get; set; }
+
     public ServiceRequestProposalDto? Proposal { get; set; }
 
     public ServiceRequestQuoteDto? Quote { get; set; }
@@ -277,6 +293,8 @@ public class ServiceRequestDto
     public DateTime? ReleaseAtUtc { get; set; }
     public string? ServiceInvoiceNumber { get; set; }
     public int? PaymentAmountCents { get; set; }
+
+    public ServiceDisputeBadgeDto? Dispute { get; set; }
 
     public bool AutoAccepted { get; set; }
 
@@ -430,6 +448,47 @@ public class ServiceRequestWorkPhotoDto
     public Guid Id { get; set; }
     public string Url { get; set; } = string.Empty;
     public DateTime UploadedAt { get; set; }
+
+    /// <summary><c>After</c> (the finished work, the default) or <c>Before</c> (the state the supplier found).</summary>
+    public string Phase { get; set; } = nameof(WorkPhotoPhase.After);
+}
+
+public class MarkChecklistItemRequest
+{
+    [Required(ErrorMessage = "ServiceRequestChecklistItemRequired")]
+    [MaxLength(64, ErrorMessage = "ServiceRequestChecklistItemUnknown")]
+    public string ItemId { get; set; } = string.Empty;
+
+    public bool Done { get; set; }
+}
+
+// The client translates workProof.items.<id>, unless the item carries the host's own Label.
+public class ServiceRequestChecklistItemDto
+{
+    public string Id { get; set; } = string.Empty;
+    public string? Label { get; set; }
+    public bool Done { get; set; }
+    public DateTime? DoneAt { get; set; }
+}
+
+public class WorkProofTemplateDto
+{
+    public string ProofKind { get; set; } = string.Empty;
+    public IReadOnlyList<string> Items { get; set; } = [];
+    public int RequiredBeforePhotos { get; set; }
+    public int RequiredAfterPhotos { get; set; }
+    public int MaxExtras { get; set; }
+    public int MaxExtraLength { get; set; }
+
+    public static WorkProofTemplateDto From(WorkProofProfile profile) => new()
+    {
+        ProofKind = profile.Kind,
+        Items = profile.Items,
+        RequiredBeforePhotos = profile.BeforePhotos,
+        RequiredAfterPhotos = profile.AfterPhotos,
+        MaxExtras = WorkChecklist.MaxExtras,
+        MaxExtraLength = WorkChecklist.MaxExtraLength,
+    };
 }
 
 public static class ServiceRequestDtoParts
@@ -528,7 +587,11 @@ public static class ServiceRequestDtoParts
             Id = photo.Id,
             Url = $"{basePath}/{requestId}/photos/{photo.Id}",
             UploadedAt = photo.UploadedAt,
+            Phase = photo.Phase.ToString(),
         }).ToList();
+
+    public static IReadOnlyList<ServiceRequestChecklistItemDto> ToChecklistDtos(IReadOnlyList<WorkChecklistEntry> entries) =>
+        entries.Select(entry => new ServiceRequestChecklistItemDto { Id = entry.Id, Label = entry.Label, Done = entry.DoneAt is not null, DoneAt = entry.DoneAt }).ToList();
 }
 
 public class ServiceRequestListResponse

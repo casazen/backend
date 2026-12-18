@@ -10,7 +10,7 @@ namespace Casazen.Core.Options;
 /// </summary>
 /// <remarks>
 /// <para><b>The commission is configuration, never code (decision D3).</b> There is no default of the percentage in this class:
-/// the committed <c>appsettings.json</c> carries the <b>provisional</b> hypothesis of the product owner (10) and
+/// the committed <c>appsettings.json</c> carries the 10 the product owner confirmed on 2026-12-18 and
 /// <see cref="CommissionPercent"/> is validated at startup (<see cref="SupplierPaymentsOptionsValidator"/>): a deployment
 /// without it, or with a value outside 0 to <see cref="MaxCommissionPercent"/>, does not start. Nothing computes with a literal
 /// percentage: a payment keeps the percentage it was created with (<c>ServiceRequestPayment.CommissionPercent</c>). Since
@@ -122,6 +122,12 @@ public sealed class SupplierPaymentsOptions
 
     public int DisputeRefundAlertMinutes { get; set; } = 30;
 
+    // How long both parties have to ask for a person before an automatic decision of the AI applies (Features:ServiceDisputeAiTriage). Never past
+    // the end of the dispute's day: the decision then applies at DisputeCloseHours, before the default for the customer would.
+    public int DisputeAiReviewHours { get; set; } = 4;
+
+    public TimeSpan DisputeAiReview => TimeSpan.FromHours(DisputeAiReviewHours);
+
     public TimeSpan DisputeSupplierReply => TimeSpan.FromHours(DisputeSupplierReplyHours);
 
     public TimeSpan DisputeDecisionTarget => TimeSpan.FromHours(DisputeDecisionTargetHours);
@@ -194,6 +200,8 @@ public sealed class SupplierPaymentsOptions
             failures.Add($"{SectionName}__DisputeDecisionTargetHours must be between 1 and {MaxDisputeHours} hours.");
         if (DisputeNoShowHours is < 1 or > MaxDisputeHours)
             failures.Add($"{SectionName}__DisputeNoShowHours must be between 1 and {MaxDisputeHours} hours.");
+        if (DisputeAiReviewHours is < 1 or > MaxDisputeHours)
+            failures.Add($"{SectionName}__DisputeAiReviewHours must be between 1 and {MaxDisputeHours} hours.");
         if (DisputeCloseHours is < 1 or > MaxDisputeHours)
             failures.Add($"{SectionName}__DisputeCloseHours must be between 1 and {MaxDisputeHours} hours.");
         if (GuaranteeWindowHours is < 1 or > MaxDisputeHours)

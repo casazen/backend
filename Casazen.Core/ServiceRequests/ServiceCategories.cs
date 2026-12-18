@@ -40,6 +40,8 @@ public static class ServiceCategories
     /// </summary>
     public const string Electrical = "electrical";
 
+    public const string Breakfast = "breakfast";
+
     public const string InvalidCategoryCode = "invalid_service_category";
 
     public const string InvalidCategoryMessageKey = "ServiceCategoryInvalid";
@@ -59,6 +61,7 @@ public static class ServiceCategories
         Rental,
         Excursions,
         Electrical,
+        Breakfast,
     ];
 
     private static readonly FrozenSet<string> Known = All.ToFrozenSet(StringComparer.Ordinal);

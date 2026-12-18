@@ -16,9 +16,9 @@ public static class ServiceRequestLimits
 
     public const int ExtraLabelMaxLength = 80;
 
-    public const int MaxWorkPhotos = 6;
+    public const int MaxWorkPhotos = 12;
 
-    public const int MaxFilesPerRequest = MaxWorkPhotos;
+    public const int MaxFilesPerRequest = 6;
 
     public const long MaxPhotoFileSizeBytes = SupplierServiceCatalogLimits.MaxPhotoFileSizeBytes;
 

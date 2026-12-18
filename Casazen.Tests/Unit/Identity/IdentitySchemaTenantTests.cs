@@ -101,7 +101,7 @@ public class IdentitySchemaTenantTests
             .Concat(db.Model.FindEntityType(typeof(BiometricVerificationLog))!.GetProperties().Where(p => newLogColumns.Contains(p.Name)))
             .ToList();
 
-        Assert.Equal(17 + 14 + 13 + 7, columns.Count);
+        Assert.Equal(17 + 17 + 13 + 7, columns.Count);
         Assert.All(columns, column =>
         {
             var type = Nullable.GetUnderlyingType(column.ClrType) ?? column.ClrType;

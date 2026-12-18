@@ -7,6 +7,11 @@ namespace Casazen.Infrastructure.Events;
 /// <see cref="RoutineEventType"/> of the routine engine. A time trigger is resolved from the kind of its payload. Every other type
 /// (<c>ServiceRequestCreated</c>, the Octorate events, the types later epics add) starts no routine.
 /// </summary>
+/// <remarks>
+/// The arrival of the guests, registered by the host or automatically, is <see cref="DomainEventType.CheckInCompleted"/>: it starts the
+/// routines the host configures on "Check-in effettuato" (<see cref="RoutineEventType.CheckinOccurred"/>). No event is written when the
+/// guest only completes the online check-in, so <see cref="RoutineEventType.OnlineCheckinCompleted"/> starts nothing yet.
+/// </remarks>
 public static class RoutineEventMap
 {
     private static readonly IReadOnlyDictionary<DomainEventType, RoutineEventType> DomainEvents =
@@ -16,8 +21,7 @@ public static class RoutineEventMap
             [DomainEventType.BookingConfirmed] = RoutineEventType.BookingConfirmed,
             [DomainEventType.BookingModified] = RoutineEventType.BookingModified,
             [DomainEventType.BookingCancelled] = RoutineEventType.BookingCanceled,
-            [DomainEventType.CheckInStarted] = RoutineEventType.CheckinOccurred,
-            [DomainEventType.CheckInCompleted] = RoutineEventType.OnlineCheckinCompleted,
+            [DomainEventType.CheckInCompleted] = RoutineEventType.CheckinOccurred,
             [DomainEventType.CheckOutCompleted] = RoutineEventType.CheckoutOccurred,
             [DomainEventType.IdVerificationCompleted] = RoutineEventType.IdVerificationCompleted,
             [DomainEventType.AlloggiatiReceiptArrived] = RoutineEventType.AlloggiatiReceiptArrived,

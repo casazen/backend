@@ -34,6 +34,9 @@ public sealed record PortalContext
 
     public required bool CheckInCompleted { get; init; }
 
+    // The host asked the identity again after a completed check-in: the stay keeps what the completed check-in opened, and the portal asks for it.
+    public bool IdentityRequested { get; init; }
+
     /// <summary>
     /// Whether the portal may show the reserved data of the stay (the precise address, the access instructions, the door code, the Wi-Fi): only
     /// after the check-in is completed (§5.1 of the specification, AC-NF153-3) and only for a stay to come or in progress, a confirmed or checked-in

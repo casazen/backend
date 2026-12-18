@@ -1,9 +1,12 @@
 using Casazen.Core.Authorization;
+using Casazen.Core.Features;
 using Casazen.Core.Services;
 using Casazen.Web.Authorization;
+using Casazen.Web.Bookings.DTOs;
 using Casazen.Web.DTOs;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.ModelBinding;
 
 namespace Casazen.Web.Controllers;
 
@@ -19,6 +22,7 @@ public class BookingPaymentLinkController(
     IBookingPaymentLinkService paymentLinks,
     IHostResourceLookup hostResources,
     IAuthorizationService authorizationService,
+    IFeatureFlags features,
     ILogger<BookingPaymentLinkController> logger) : ControllerBase
 {
     /// <summary>
@@ -33,7 +37,8 @@ public class BookingPaymentLinkController(
     [ProducesResponseType(typeof(BookingPaymentLinkResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     [ProducesResponseType(StatusCodes.Status422UnprocessableEntity)]
-    public async Task<ActionResult<BookingPaymentLinkResponse>> Create(Guid id, CancellationToken cancellationToken)
+    public async Task<ActionResult<BookingPaymentLinkResponse>> Create(
+        Guid id, [FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] BookingPaymentLinkRequest? request, CancellationToken cancellationToken)
     {
         var resource = await hostResources.ForBookingAsync(id, cancellationToken);
         if (resource is null
@@ -43,7 +48,10 @@ public class BookingPaymentLinkController(
             return NotFound();
         }
 
-        var link = await paymentLinks.CreateAsync(id, cancellationToken);
+        var options = features.IsEnabled(FeatureFlags.BookingWorkspace) && request is not null
+            ? new BookingPaymentLinkOptions(request.Amount, request.Description)
+            : null;
+        var link = await paymentLinks.CreateAsync(id, options, cancellationToken);
         logger.LogInformation("Payment link of booking {BookingId} made by user {UserId}", id, User.GetUserId());
         return Ok(BookingPaymentLinkResponse.From(link));
     }

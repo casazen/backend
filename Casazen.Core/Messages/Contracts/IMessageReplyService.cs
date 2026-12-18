@@ -56,6 +56,18 @@ public interface IMessageReplyService
         string? ruleCode,
         CancellationToken ct = default);
 
+    Task<MessageReplyResult> ReplyAsync(
+        HostScope scope,
+        MessageThreadKey key,
+        string? text,
+        string? idempotencyKey,
+        string? userId,
+        MessageOrigin origin,
+        string? ruleCode,
+        Guid? templateId,
+        CancellationToken ct) =>
+        ReplyAsync(scope, key, text, idempotencyKey, userId, origin, ruleCode, ct);
+
     /// <summary>
     /// Through which channel the guest of a booking is reached now (NF-63, AC-NF63-3): the conversation the booking has on a channel
     /// (<see cref="MessageContactChannel.Ota"/>), else the conversation with the guest of a direct booking while it is open

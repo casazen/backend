@@ -305,7 +305,7 @@ public sealed partial class IdentityVerificationFlowService
             logger.LogInformation(
                 "Presence of session {SessionId}: guided retry {Retry} ({Guidance}), mode {Mode}",
                 session.Id, session.IdentityGuidedRetries, string.Join(',', guidance), decision.Mode);
-            return PresenceClosure.Retry(guidance);
+            return PresenceClosure.Retry(guidance, evidence);
         }
 
         var policy = snapshot.IsReady ? snapshot.Policy : null;
@@ -385,6 +385,7 @@ public sealed partial class IdentityVerificationFlowService
                 return await AnswerReplayAsync(session, closure.Answer!, ct);
 
             case PresenceClosureKind.Retry:
+                await KeepAttemptForOperatorAsync(session, buffers, closure.Evidence);
                 return Answered(IdentityVerificationGuestResults.Retry, closure.Guidance, await GetStateAsync(session, ct));
 
             case PresenceClosureKind.HandedOff:
@@ -396,6 +397,7 @@ public sealed partial class IdentityVerificationFlowService
         {
             await DeleteStoredDocumentAsync(session, ct);
             await db.SaveChangesAsync(ct);
+            await ForgetOperatorEvidenceAsync(session);
             await alerts.ResolveAsync(session.OrgId, session.BookingId, ct);
             var held = await CodeHoldReasonAsync(session, ct);
             return Answered(IdentityVerificationGuestResults.Ok, [], await GetStateAsync(session, ct), lockCodeHeld: held);
@@ -424,7 +426,7 @@ public sealed partial class IdentityVerificationFlowService
             ExceptionDispatchInfo? failure = null;
             try
             {
-                await DeleteStoredDocumentAsync(session, ct);
+                await HandDocumentToOperatorAsync(session, ct);
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
@@ -513,6 +515,33 @@ public sealed partial class IdentityVerificationFlowService
         }
     }
 
+    private async Task KeepAttemptForOperatorAsync(GuestCheckInSession session, PresenceBuffers buffers, PresenceEvidence? evidence)
+    {
+        if (reviewEvidence is null || !WorkbenchOn || buffers.Sequence is not { } sequence)
+            return;
+
+        var pictures = new List<EvidencePictureInput>();
+        try
+        {
+            pictures.AddRange(reviewEvidence.AttemptFrames(sequence, evidence?.Selection?.MatchIndices));
+            if (buffers.Document is { Length: > 0 } front)
+                pictures.Add(new EvidencePictureInput(IdentityEvidenceKind.DocumentFront, ContentTypeOf(front), front.ToArray()));
+            if (buffers.Back is { Length: > 0 } back)
+                pictures.Add(new EvidencePictureInput(IdentityEvidenceKind.DocumentBack, ContentTypeOf(back), back.ToArray()));
+
+            await KeepForOperatorAsync(session, pictures, CancellationToken.None);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogError("Presence of session {SessionId}: the pictures of the guided retry were not kept for the operator ({ErrorType})", session.Id, ex.GetType().Name);
+        }
+        finally
+        {
+            foreach (var picture in pictures)
+                ImageBytes.Zero(picture.Bytes);
+        }
+    }
+
     private sealed class PresenceBuffers : IDisposable
     {
         public FrameSequence? Sequence { get; set; }
@@ -543,7 +572,7 @@ public sealed partial class IdentityVerificationFlowService
         }
         else
         {
-            await DeleteStoredDocumentAsync(session, ct);
+            await HandDocumentToOperatorAsync(session, ct);
             await ToOperatorAsync(session, alertReason, ct);
         }
 
@@ -706,7 +735,8 @@ public sealed partial class IdentityVerificationFlowService
 
         public static PresenceClosure Replay(PresenceReplay replay) => new(PresenceClosureKind.Replay, Answer: replay);
 
-        public static PresenceClosure Retry(IReadOnlyList<string> guidance) => new(PresenceClosureKind.Retry, Guidance: guidance);
+        public static PresenceClosure Retry(IReadOnlyList<string> guidance, PresenceEvidence? evidence) =>
+            new(PresenceClosureKind.Retry, Guidance: guidance, Evidence: evidence);
 
         public static PresenceClosure Decided(IdentityDecision decision, PresenceEvidence? evidence, Guid logId) =>
             new(PresenceClosureKind.Decided, Decision: decision, Evidence: evidence, LogId: logId);

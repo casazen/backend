@@ -612,6 +612,9 @@
   <data name="ServiceCategory_electrical" xml:space="preserve">
     <value>Electrician</value>
   </data>
+  <data name="ServiceCategory_breakfast" xml:space="preserve">
+    <value>Breakfast</value>
+  </data>
   <data name="Booking_LinkFallback" xml:space="preserve">
     <value>If the button does not work, copy this link into your browser:</value>
   </data>
@@ -2707,7 +2710,7 @@
     <value>The supplier replied to your report: {0}</value>
   </data>
   <data name="ServiceDisputeRepliedPayer_Body" xml:space="preserve">
-    <value>{0} replied to your report on the job “{1}”. The CasaZen team now reviews it: the payment stays held until the decision and we write to you when there is one.</value>
+    <value>{0} replied to your report on the job “{1}”. Now it gets decided: CasaZen’s AI may decide first, and then you can ask a person to review it, or the staff decides. The payment stays held until the decision and we write to you when there is one.</value>
   </data>
   <data name="ServiceDisputeResolvedPayer_Subject" xml:space="preserve">
     <value>Your report was reviewed: {0}</value>
@@ -3134,5 +3137,213 @@
   </data>
   <data name="PaymentReminder_Offline" xml:space="preserve">
     <value>Please pay using the method agreed with the property. If you have already paid, please contact the property to check the record.</value>
+  </data>
+  <data name="GuestVerifiedAccess_Chat" xml:space="preserve"><value>Identity verified. Here is the access code for {0}: {1}. Do not share it with anyone.</value></data>
+  <data name="GuestNewPhotoRequest_Chat" xml:space="preserve"><value>To complete the check-in for {0} we need a new photo. Open this link: {1}</value></data>
+  <data name="Guest_Extra_Greeting" xml:space="preserve"><value>Dear {0},</value></data>
+  <data name="Guest_Extra_PaymentNote" xml:space="preserve"><value>You pay securely from your guest space. The service is confirmed only once it is paid.</value></data>
+  <data name="Guest_ExtraApproved_Pill" xml:space="preserve"><value>Approved by {0}</value></data>
+  <data name="Guest_ExtraApproved_Title" xml:space="preserve"><value>Hi {0}, {1} is ready for you</value></data>
+  <data name="Guest_ExtraReminder_Title" xml:space="preserve"><value>{0}, {1} only needs your payment</value></data>
+  <data name="Guest_Extra_Total" xml:space="preserve"><value>Total</value></data>
+  <data name="Guest_Extra_PayAmountCta" xml:space="preserve"><value>Pay {0} and confirm</value></data>
+  <data name="Guest_Extra_PortalPanel" xml:space="preserve"><value>You also find it in your guest portal, with your check-in and the other extras.</value></data>
+  <data name="Guest_Extra_PortalLink" xml:space="preserve"><value>Open the portal</value></data>
+  <data name="Guest_Extra_FooterBooking" xml:space="preserve"><value>You receive this e-mail for booking {0} at {1}.</value></data>
+  <data name="Guest_Extra_FooterReminders" xml:space="preserve"><value>We will remind you of the deadline 24 hours and 2 hours before.</value></data>
+  <data name="Guest_Extra_FooterLastReminder" xml:space="preserve"><value>We will remind you of the deadline 2 hours before.</value></data>
+  <data name="Guest_Extra_OtherExtrasCta" xml:space="preserve"><value>See the other extras</value></data>
+  <data name="Guest_ExtraApproved_Subject" xml:space="preserve"><value>“{0}” is approved: pay to confirm it</value></data>
+  <data name="Guest_ExtraApproved_Body" xml:space="preserve"><value>Your request for &lt;strong&gt;{0}&lt;/strong&gt; has been approved. It is held for you until &lt;strong&gt;{1}&lt;/strong&gt;: pay by then to confirm it. If you do not pay, the request is cancelled at no cost.</value></data>
+  <data name="Guest_ExtraReminder_Subject" xml:space="preserve"><value>Reminder: pay for “{0}” by {1}</value></data>
+  <data name="Guest_ExtraReminder_Body" xml:space="preserve"><value>Only the payment is missing to confirm &lt;strong&gt;{0}&lt;/strong&gt;. The deadline is &lt;strong&gt;{1}&lt;/strong&gt;: after that the request is cancelled at no cost.</value></data>
+  <data name="Guest_ExtraDeclined_Subject" xml:space="preserve"><value>“{0}” is not available</value></data>
+  <data name="Guest_ExtraDeclined_Heading" xml:space="preserve"><value>Not available this time</value></data>
+  <data name="Guest_ExtraDeclined_Body" xml:space="preserve"><value>We are sorry, your request for &lt;strong&gt;{0}&lt;/strong&gt; cannot be accepted. You have not been charged.</value></data>
+  <data name="Guest_ExtraLapsed_Subject" xml:space="preserve"><value>Your request for “{0}” has lapsed</value></data>
+  <data name="Guest_ExtraLapsed_Heading" xml:space="preserve"><value>The request has lapsed</value></data>
+  <data name="Guest_ExtraLapsed_Body" xml:space="preserve"><value>The payment for &lt;strong&gt;{0}&lt;/strong&gt; did not arrive by the deadline, so the request was cancelled. You have not been charged: if you still want the service, you can request it again.</value></data>
+  <data name="Guest_ExtraConfirmed_Subject" xml:space="preserve"><value>“{0}” is confirmed</value></data>
+  <data name="Guest_ExtraConfirmed_Heading" xml:space="preserve"><value>Extra confirmed</value></data>
+  <data name="Guest_ExtraConfirmed_Body" xml:space="preserve"><value>We have received your payment of &lt;strong&gt;{1}&lt;/strong&gt;: &lt;strong&gt;{0}&lt;/strong&gt; is confirmed. You will find all the details in your guest space.</value></data>
+  <data name="ServiceDisputeAiDecision_Subject" xml:space="preserve">
+    <value>Decision on the report about “{0}”</value>
+  </data>
+  <data name="ServiceDisputeAiDecisionPayer_ForCustomer" xml:space="preserve">
+    <value>CasaZen’s automatic first review of your report about “{0}” by {1} finds in your favour: you are due a refund of {2}.</value>
+  </data>
+  <data name="ServiceDisputeAiDecisionPayer_ForSupplier" xml:space="preserve">
+    <value>CasaZen’s automatic first review of your report about “{0}” finds in favour of {1}: the work appears done as agreed.</value>
+  </data>
+  <data name="ServiceDisputeAiDecisionSupplier_ForCustomer" xml:space="preserve">
+    <value>CasaZen’s automatic first review of the report about “{0}” finds in the customer’s favour: {1} is refunded from your payment.</value>
+  </data>
+  <data name="ServiceDisputeAiDecisionSupplier_ForSupplier" xml:space="preserve">
+    <value>CasaZen’s automatic first review of the report about “{0}” finds in your favour: you are paid when the decision becomes final.</value>
+  </data>
+  <data name="ServiceDisputeAiDecision_Review" xml:space="preserve">
+    <value>This decision was made by CasaZen’s AI and becomes final on {0}. If you disagree, open the job and choose “Ask a person to review it”: the decision stops and a person from the CasaZen staff reviews it. If nobody decides by the time shown in the job, this decision applies.</value>
+  </data>
+  <data name="ServiceDisputeAiDecisionSupplier_Cta" xml:space="preserve">
+    <value>Open the job</value>
+  </data>
+  <data name="Push_ServiceDisputeOpened_Title" xml:space="preserve">
+    <value>Report on a job</value>
+  </data>
+  <data name="Push_ServiceDisputeOpened_Body" xml:space="preserve">
+    <value>{0}: the customer reported a problem. Reply in time from the app.</value>
+  </data>
+  <data name="Push_ServiceDisputeAiDecision_Title" xml:space="preserve">
+    <value>Decision on the report</value>
+  </data>
+  <data name="Push_ServiceDisputeAiDecision_Body" xml:space="preserve">
+    <value>{0}: CasaZen’s AI decided. If you disagree you can ask a person to review it.</value>
+  </data>
+  <data name="Host_GuestExtra_Subject" xml:space="preserve"><value>To approve: {0} at {1} ({2})</value></data>
+  <data name="Host_GuestExtraReminder_Subject" xml:space="preserve"><value>Reminder: {0} at {1} ({2}) is waiting for your answer</value></data>
+  <data name="Host_GuestExtra_Pill" xml:space="preserve"><value>New request to approve</value></data>
+  <data name="Host_GuestExtraReminder_Pill" xml:space="preserve"><value>Still to decide</value></data>
+  <data name="Host_GuestExtra_Title" xml:space="preserve"><value>{0} asks for: {1}</value></data>
+  <data name="Host_GuestExtra_Body" xml:space="preserve"><value>{0} asked for it from the guest portal. If you approve, we send them the payment link right away: the service is confirmed only once paid.</value></data>
+  <data name="Host_GuestExtraReminder_Body" xml:space="preserve"><value>{0} has been waiting for an answer for 12 hours. If you approve, we send them the payment link right away: the service is confirmed only once paid.</value></data>
+  <data name="Host_GuestExtra_StayValue" xml:space="preserve"><value>{0} · {1} · {2} guests</value></data>
+  <data name="Host_GuestExtra_Booking" xml:space="preserve"><value>Booking</value></data>
+  <data name="Host_GuestExtra_Property" xml:space="preserve"><value>Property</value></data>
+  <data name="Host_GuestExtra_WhenValue" xml:space="preserve"><value>{0} at {1}</value></data>
+  <data name="Host_GuestExtra_InsteadOf" xml:space="preserve"><value>, instead of {0}</value></data>
+  <data name="Host_GuestExtra_When" xml:space="preserve"><value>Request</value></data>
+  <data name="Host_GuestExtra_Price" xml:space="preserve"><value>Price for the guest</value></data>
+  <data name="Host_GuestExtra_Approve" xml:space="preserve"><value>Approve</value></data>
+  <data name="Host_GuestExtra_Decline" xml:space="preserve"><value>Decline</value></data>
+  <data name="Host_GuestExtra_How" xml:space="preserve"><value>The buttons open the request in CasaZen, where you confirm the time or write why you decline. If you do not decide, we remind you after 12 hours; at the time of the service the request closes by itself and the guest pays nothing.</value></data>
+  <data name="Host_GuestExtra_Footer" xml:space="preserve"><value>You receive this email because you manage the bookings of {0}. Choose your notifications in Settings → Notifications.</value></data>
+  <data name="Host_GuestExtra_OpenCta" xml:space="preserve"><value>Open the guest requests</value></data>
+  <data name="Host_GuestExtraPaid_Subject" xml:space="preserve"><value>Extra paid: {0} at {1}</value></data>
+  <data name="Host_GuestExtraPaid_Heading" xml:space="preserve"><value>Extra paid and confirmed</value></data>
+  <data name="Host_GuestExtraPaid_Body" xml:space="preserve"><value>{2} paid {3} for &lt;strong&gt;{0}&lt;/strong&gt; at {1}: the service is confirmed.</value></data>
+  <data name="Host_GuestExtraLapsed_Subject" xml:space="preserve"><value>Extra not paid: {0} at {1}</value></data>
+  <data name="Host_GuestExtraLapsed_Heading" xml:space="preserve"><value>Extra not paid, cancelled</value></data>
+  <data name="Host_GuestExtraLapsed_Body" xml:space="preserve"><value>{2} did not pay &lt;strong&gt;{0}&lt;/strong&gt; at {1} by the deadline: the request was cancelled at no cost.</value></data>
+  <data name="Host_GuestExtraExpired_Subject" xml:space="preserve"><value>Request closed: {0} at {1}</value></data>
+  <data name="Host_GuestExtraExpired_Heading" xml:space="preserve"><value>Request closed without an answer</value></data>
+  <data name="Host_GuestExtraExpired_Body" xml:space="preserve"><value>Nobody decided {2}'s request for &lt;strong&gt;{0}&lt;/strong&gt; at {1} before the time of the service: it closed by itself and the guest pays nothing.</value></data>
+  <data name="Push_GuestExtraRequest_Title" xml:space="preserve"><value>New extra request to approve</value></data>
+  <data name="Push_GuestExtraReminder_Title" xml:space="preserve"><value>Extra request still to decide</value></data>
+  <data name="Push_GuestExtraPaid_Title" xml:space="preserve"><value>Extra paid: confirmed</value></data>
+  <data name="Push_GuestExtraLapsed_Title" xml:space="preserve"><value>Extra not paid: cancelled</value></data>
+  <data name="Push_GuestExtraExpired_Title" xml:space="preserve"><value>Extra request closed without an answer</value></data>
+  <data name="Guest_ExtraDeclined_ReasonDate" xml:space="preserve"><value>The reason: it is not possible on that date.</value></data>
+  <data name="Guest_ExtraDeclined_ReasonNotReady" xml:space="preserve"><value>The reason: the property will not be ready in time.</value></data>
+  <data name="Guest_ExtraDeclined_MessageLabel" xml:space="preserve"><value>Your host's message:</value></data>
+  <data name="Guest_ExtraWithdrawn_Subject" xml:space="preserve"><value>“{0}”: no payment needed any more</value></data>
+  <data name="Guest_ExtraWithdrawn_Heading" xml:space="preserve"><value>The confirmation was withdrawn</value></data>
+  <data name="Guest_ExtraWithdrawn_Body" xml:space="preserve"><value>Your host withdrew the confirmation of &lt;strong&gt;{0}&lt;/strong&gt;: you do not need to pay for it and you have not been charged. The request is waiting again: we will write to you as soon as the host decides.</value></data>
+  <data name="Guest_ExtraNotConfirmed_Subject" xml:space="preserve"><value>“{0}” was not confirmed in time</value></data>
+  <data name="Guest_ExtraNotConfirmed_Heading" xml:space="preserve"><value>Request not confirmed</value></data>
+  <data name="Guest_ExtraNotConfirmed_Body" xml:space="preserve"><value>Your host could not answer your request for &lt;strong&gt;{0}&lt;/strong&gt; before the time of the service, so the request closed. You have not been charged.</value></data>
+  <data name="BookingPaymentLink_Reason" xml:space="preserve">
+    <value>Reason: {0}</value>
+  </data>
+  <data name="CheckinQueueIdentity_Pill" xml:space="preserve">
+    <value>To verify</value>
+  </data>
+  <data name="CheckinQueueIdentity_Title" xml:space="preserve">
+    <value>Identity of {0} to verify</value>
+  </data>
+  <data name="CheckinQueueIdentity_Body" xml:space="preserve">
+    <value>The automatic identity check for {0} (arrival {1}) did not finish: your decision is needed before the access code can be sent.</value>
+  </data>
+  <data name="CheckinQueueIdentity_Cta" xml:space="preserve">
+    <value>Verify the identity</value>
+  </data>
+  <data name="CheckinQueueIdentity_Subject" xml:space="preserve">
+    <value>Identity to verify · {0} · {1}</value>
+  </data>
+  <data name="CheckinQueueIncomplete_Pill" xml:space="preserve">
+    <value>Check-in incomplete</value>
+  </data>
+  <data name="CheckinQueueIncomplete_Title" xml:space="preserve">
+    <value>The check-in of {0} is not complete</value>
+  </data>
+  <data name="CheckinQueueIncomplete_Body" xml:space="preserve">
+    <value>The arrival at {0} ({1}) is only hours away and the online check-in is not complete: {2} of {3} guests registered. Without the check-in the arrival stays blocked.</value>
+  </data>
+  <data name="CheckinQueueIncomplete_Cta" xml:space="preserve">
+    <value>Open the check-in queue</value>
+  </data>
+  <data name="CheckinQueueIncomplete_Subject" xml:space="preserve">
+    <value>Check-in not completed · {0} · {1}</value>
+  </data>
+  <data name="CheckinQueue_BookingLine" xml:space="preserve">
+    <value>Booking {0}</value>
+  </data>
+  <data name="CheckinQueue_StayLine" xml:space="preserve">
+    <value>Stay {0}</value>
+  </data>
+  <data name="CheckinQueue_Footer" xml:space="preserve">
+    <value>You get this alert because you follow the bookings of this property. You can change the channels in Settings → Notifications.</value>
+  </data>
+  <data name="Push_CheckinQueueIdentity_Title" xml:space="preserve">
+    <value>Identity to verify</value>
+  </data>
+  <data name="Push_CheckinQueueIncomplete_Title" xml:space="preserve">
+    <value>Check-in not completed</value>
+  </data>
+  <data name="Push_ServiceDisputeReplied_Title" xml:space="preserve">
+    <value>Reply to your report</value>
+  </data>
+  <data name="Push_ServiceDisputeReplied_Body" xml:space="preserve">
+    <value>{0}: the supplier replied to your report.</value>
+  </data>
+  <data name="Push_ServiceDisputeAiDecisionHost_Title" xml:space="preserve">
+    <value>Decision on your report</value>
+  </data>
+  <data name="Push_ServiceDisputeAiDecisionHost_Body" xml:space="preserve">
+    <value>{0}: CasaZen’s AI decided on your report. If you disagree you can ask a person to review it.</value>
+  </data>
+  <data name="Push_ServiceDisputeResolvedHost_Title" xml:space="preserve">
+    <value>Report decided</value>
+  </data>
+  <data name="Push_ServiceDisputeResolvedHost_Body" xml:space="preserve">
+    <value>{0}: your report has been decided.</value>
+  </data>
+  <data name="Push_ServiceDisputeResolvedSupplier_Title" xml:space="preserve">
+    <value>Report decided</value>
+  </data>
+  <data name="Push_ServiceDisputeResolvedSupplier_Body" xml:space="preserve">
+    <value>{0}: the customer’s report has been decided.</value>
+  </data>
+  <data name="Push_ServiceDisputeHumanReview_Title" xml:space="preserve">
+    <value>Review requested</value>
+  </data>
+  <data name="Push_ServiceDisputeHumanReview_Body" xml:space="preserve">
+    <value>{0}: the customer asked a person from the CasaZen staff to decide.</value>
+  </data>
+  <data name="Push_ServiceDisputeRedoAccepted_Title" xml:space="preserve">
+    <value>You can come back to fix it</value>
+  </data>
+  <data name="Push_ServiceDisputeRedoAccepted_Body" xml:space="preserve">
+    <value>{0}: the customer agrees you come back. Agree the time in the messages.</value>
+  </data>
+  <data name="Push_ServiceDisputeRedoDeclined_Title" xml:space="preserve">
+    <value>Offer declined</value>
+  </data>
+  <data name="Push_ServiceDisputeRedoDeclined_Body" xml:space="preserve">
+    <value>{0}: the customer prefers CasaZen to decide.</value>
+  </data>
+  <data name="ServiceDisputeRedoAnsweredSupplier_Subject" xml:space="preserve">
+    <value>Answer to your offer: {0}</value>
+  </data>
+  <data name="ServiceDisputeRedoAnsweredSupplier_Accepted" xml:space="preserve">
+    <value>The customer agrees you come back to fix the job “{0}”. Agree the time in the job’s messages. The payment stays held until the customer withdraws the report or CasaZen decides.</value>
+  </data>
+  <data name="ServiceDisputeRedoAnsweredSupplier_Declined" xml:space="preserve">
+    <value>The customer prefers you do not come back for the job “{0}”: CasaZen decides the report.</value>
+  </data>
+  <data name="ServiceDisputeRedoAnsweredSupplier_Cta" xml:space="preserve">
+    <value>Open the job</value>
+  </data>
+  <data name="ServiceDisputeHumanReview_Supplier" xml:space="preserve">
+    <value>The customer asked a person from the CasaZen staff to review the AI’s decision on the job “{0}”. The payment stays held until the decision.</value>
   </data>
 </root>

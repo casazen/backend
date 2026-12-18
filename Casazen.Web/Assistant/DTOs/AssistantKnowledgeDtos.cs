@@ -54,6 +54,8 @@ public sealed class AssistantKnowledgeViewDto
     public IReadOnlyList<ListingFactDto> Facts { get; init; } = [];
     public IReadOnlyList<KnowledgeEntryDto> Entries { get; init; } = [];
     public IReadOnlyList<KnowledgeTopic> TopicsWithoutData { get; init; } = [];
+    public IReadOnlyList<ListingFactDto> GuideFacts { get; init; } = [];
+    public IReadOnlyList<KnowledgeConflictDto> Conflicts { get; init; } = [];
 
     public static AssistantKnowledgeViewDto From(AssistantKnowledgeView view) => new()
     {
@@ -62,7 +64,39 @@ public sealed class AssistantKnowledgeViewDto
         Facts = [.. view.Facts.Select(ListingFactDto.From)],
         Entries = [.. view.Entries.Select(KnowledgeEntryDto.From)],
         TopicsWithoutData = view.TopicsWithoutData,
+        GuideFacts = [.. (view.GuideFacts ?? []).Select(ListingFactDto.From)],
+        Conflicts = [.. (view.Conflicts ?? []).Select(KnowledgeConflictDto.From)],
     };
+}
+
+public sealed class KnowledgeConflictDto
+{
+    public string Code { get; init; } = string.Empty;
+    public KnowledgeTopic Topic { get; init; }
+    public string ListingField { get; init; } = string.Empty;
+    public string ListingValue { get; init; } = string.Empty;
+    public string GuideField { get; init; } = string.Empty;
+    public string GuideValue { get; init; } = string.Empty;
+    public string? GuideProposal { get; init; }
+    public TimeOnly? ListingProposal { get; init; }
+
+    public static KnowledgeConflictDto From(KnowledgeConflict conflict) => new()
+    {
+        Code = conflict.Code,
+        Topic = conflict.Topic,
+        ListingField = conflict.ListingField,
+        ListingValue = conflict.ListingValue,
+        GuideField = conflict.GuideField,
+        GuideValue = conflict.GuideValue,
+        GuideProposal = conflict.GuideProposal,
+        ListingProposal = conflict.ListingProposal,
+    };
+}
+
+/// <summary>The body of <c>POST api/assistant/properties/{propertyId}/knowledge/conflicts/{code}/resolve</c>: which source is right (<c>Listing</c> or <c>Guide</c>).</summary>
+public sealed class ResolveKnowledgeConflictRequest
+{
+    public KnowledgeSide? Keep { get; set; }
 }
 
 public sealed class SaveKnowledgeEntryRequest
@@ -89,6 +123,7 @@ public sealed class AssistantRulesDto
     public IReadOnlyList<string> ForbiddenTopics { get; init; } = [];
     public decimal ConfidenceThreshold { get; init; }
     public int InstructionVersion { get; init; }
+    public bool AutoSend { get; init; }
 
     public static AssistantRulesDto From(EffectiveAssistantRules rules) => new()
     {
@@ -102,6 +137,7 @@ public sealed class AssistantRulesDto
         ForbiddenTopics = rules.ForbiddenTopics,
         ConfidenceThreshold = rules.ConfidenceThreshold,
         InstructionVersion = rules.InstructionVersion,
+        AutoSend = rules.AutoSend,
     };
 }
 
@@ -116,9 +152,10 @@ public sealed class SaveAssistantRulesRequest
     public List<string>? AllowedTopics { get; set; }
     public List<string>? ForbiddenTopics { get; set; }
     public decimal? ConfidenceThreshold { get; set; }
+    public bool? AutoSend { get; set; }
 
     public AssistantRulesInput ToInput() =>
-        new(Enabled, Tone, Languages, Signature, HoursFrom, HoursTo, AllowedTopics, ForbiddenTopics, ConfidenceThreshold);
+        new(Enabled, Tone, Languages, Signature, HoursFrom, HoursTo, AllowedTopics, ForbiddenTopics, ConfidenceThreshold, AutoSend);
 }
 
 public sealed class PropertyAssistantSettingsDto
@@ -132,6 +169,7 @@ public sealed class PropertyAssistantSettingsDto
     public decimal? ConfidenceThreshold { get; init; }
     public IReadOnlyList<string>? ForbiddenTopics { get; init; }
     public DateTime? UpdatedAt { get; init; }
+    public bool? AutoSend { get; init; }
 
     public static PropertyAssistantSettingsDto From(PropertyAssistantSettingsItem item) => new()
     {
@@ -144,6 +182,7 @@ public sealed class PropertyAssistantSettingsDto
         ConfidenceThreshold = item.ConfidenceThreshold,
         ForbiddenTopics = item.ForbiddenTopics,
         UpdatedAt = item.UpdatedAt,
+        AutoSend = item.AutoSend,
     };
 }
 
@@ -161,7 +200,8 @@ public sealed class SavePropertyAssistantSettingsRequest
     public TimeOnly? HoursTo { get; set; }
     public decimal? ConfidenceThreshold { get; set; }
     public List<string>? ForbiddenTopics { get; set; }
+    public bool? AutoSend { get; set; }
 
     public PropertyAssistantSettingsInput ToInput() =>
-        new(Enabled, Tone, Signature, HoursFrom, HoursTo, ConfidenceThreshold, ForbiddenTopics);
+        new(Enabled, Tone, Signature, HoursFrom, HoursTo, ConfidenceThreshold, ForbiddenTopics, AutoSend);
 }

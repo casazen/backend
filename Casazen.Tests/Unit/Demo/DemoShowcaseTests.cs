@@ -1,9 +1,11 @@
 using System.Text.Json;
+using Casazen.Core.Assistant;
 using Casazen.Core.Bookings;
 using Casazen.Core.Condominium;
 using Casazen.Core.Demo;
 using Casazen.Core.Entities;
 using Casazen.Core.GuestPortal;
+using Casazen.Core.Identity.Contracts;
 using Casazen.Core.Leases;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Enums;
@@ -67,6 +69,188 @@ public class DemoShowcaseTests
             var stay = Assert.Single(property.Bookings, b => b.Key == example.BookingKey);
             Assert.Equal(BookingStatus.Confirmed, stay.Status);
             Assert.True(example.EarlyCheckIn < BookingFlowRules.FallbackCheckInTime);
+        });
+    }
+
+    [Fact]
+    public void GuestExtraPayAfterApproval_ShowsRequestPaymentDueAndPaid()
+    {
+        var examples = DemoShowcaseCatalog.GuestExtraPaymentExamples;
+        Assert.Equal(
+            [GuestHostExtraStatus.Requested, GuestHostExtraStatus.ReadyToPay, GuestHostExtraStatus.Paid],
+            examples.Select(e => e.Status));
+        Assert.All(examples, example =>
+        {
+            Assert.Equal(DemoShowcaseCatalog.Scenario.GuestExtraPayAfterApproval, example.Scenario);
+            Assert.Contains("TEST", example.ExtraName, StringComparison.Ordinal);
+            Assert.True(example.Amount > 0);
+            Assert.Equal(example.Status == GuestHostExtraStatus.ReadyToPay, example.PaymentDueInHours is > 0 and <= 48);
+            var property = Assert.Single(DemoShowcaseCatalog.Properties, p => p.Key == example.PropertyKey);
+            Assert.Equal(BookingStatus.Confirmed, Assert.Single(property.Bookings, b => b.Key == example.BookingKey).Status);
+        });
+    }
+
+    [Fact]
+    public void PlannerCompactGroups_ValidShortCodesInExistingGroups()
+    {
+        Assert.Contains(DemoShowcaseCatalog.Scenario.PlannerCompactGroups, DemoShowcaseCatalog.Scenarios);
+        Assert.All(DemoShowcaseCatalog.PropertyGroupExamples, group =>
+        {
+            Assert.Contains("TEST", group.Name, StringComparison.Ordinal);
+            Assert.True(Casazen.Core.Properties.Services.PropertyPlannerIdentity.IsValidColor(group.Color));
+        });
+        var identities = DemoShowcaseCatalog.PlannerIdentityExamples;
+        Assert.Equal(identities.Count, identities.Select(i => i.ShortCode).Distinct(StringComparer.Ordinal).Count());
+        Assert.All(identities, identity =>
+        {
+            Assert.True(Casazen.Core.Properties.Services.PropertyPlannerIdentity.IsValidShortCode(identity.ShortCode));
+            Assert.True(Casazen.Core.Properties.Services.PropertyPlannerIdentity.IsValidPlannerName(identity.PlannerName));
+            Assert.Single(DemoShowcaseCatalog.PropertyGroupExamples, g => g.Name == identity.GroupName);
+            Assert.Single(DemoShowcaseCatalog.Properties, p => p.Key == identity.PropertyKey);
+        });
+    }
+
+    [Fact]
+    public void BookingWorkspaceNotes_OneNotePerAudienceAndAPartialPaymentLink()
+    {
+        Assert.Contains(DemoShowcaseCatalog.Scenario.BookingWorkspaceNotes, DemoShowcaseCatalog.Scenarios);
+        Assert.Equal(Enum.GetValues<Casazen.Core.Bookings.Enums.BookingNoteAudience>(), DemoShowcaseCatalog.BookingNoteExamples.Select(n => n.Audience));
+        Assert.All(DemoShowcaseCatalog.BookingNoteExamples, note =>
+        {
+            Assert.Contains("TEST", note.Text, StringComparison.Ordinal);
+            Assert.InRange(note.Text.Length, 1, Casazen.Core.Bookings.Entities.BookingNote.TextMaxLength);
+            var property = Assert.Single(DemoShowcaseCatalog.Properties, p => p.Key == note.PropertyKey);
+            Assert.Single(property.Bookings, b => b.Key == note.BookingKey);
+        });
+        var link = Assert.Single(DemoShowcaseCatalog.PaymentLinkExamples);
+        Assert.True(link.Amount > 0m);
+        Assert.InRange(link.Description.Length, 1, Casazen.Core.Services.BookingPaymentLinkOptions.DescriptionMaxLength);
+    }
+
+    [Fact]
+    public void OwnerBookingNet_CascadeAddsUpAndPointsAtABooking()
+    {
+        Assert.Contains(DemoShowcaseCatalog.Scenario.OwnerBookingNet, DemoShowcaseCatalog.Scenarios);
+        Assert.All(DemoShowcaseCatalog.OwnerBookingNetExamples, example =>
+        {
+            Assert.Contains("TEST", example.OwnerName, StringComparison.Ordinal);
+            Assert.InRange(example.SharePercent, 0.01m, 100m);
+            Assert.True(example.Stay > 0m && example.ChannelCommission <= 0m && example.AgencyCommission <= 0m && example.Costs <= 0m);
+            var lines = Casazen.Core.Owners.Services.OwnerBookingNetRules.Cascade(
+            [
+                (Casazen.Core.Entities.Enums.OwnerLedgerEntryType.BookingRevenue, example.Stay),
+                (Casazen.Core.Entities.Enums.OwnerLedgerEntryType.ChannelFee, example.ChannelCommission),
+                (Casazen.Core.Entities.Enums.OwnerLedgerEntryType.AgencyCommission, example.AgencyCommission),
+                (Casazen.Core.Entities.Enums.OwnerLedgerEntryType.OwnerCharge, example.Costs),
+            ]);
+            Assert.True(Casazen.Core.Owners.Services.OwnerBookingNetRules.NetOf(lines) > 0m);
+            var property = Assert.Single(DemoShowcaseCatalog.Properties, p => p.Key == example.PropertyKey);
+            Assert.Single(property.Bookings, b => b.Key == example.BookingKey);
+        });
+    }
+
+    [Fact]
+    public void StayJourneyBlocked_UsesAnAllowedThresholdAndOnlyOptionalSteps()
+    {
+        Assert.Contains(DemoShowcaseCatalog.Scenario.StayJourneyBlocked, DemoShowcaseCatalog.Scenarios);
+        var settings = DemoShowcaseCatalog.StayJourneySettingsExample;
+        Assert.Contains(settings.BlockedThresholdHours, Casazen.Core.Operations.Services.StayJourneyPolicy.AllowedThresholds);
+        Assert.All(settings.DisabledSteps, step =>
+        {
+            Assert.Contains(step, Casazen.Core.Operations.Services.StayStepKeys.Ordered);
+            Assert.DoesNotContain(step, Casazen.Core.Operations.Services.StayStepKeys.Required);
+        });
+        Assert.All(DemoShowcaseCatalog.StayJourneyBookingExamples, example =>
+        {
+            Assert.Contains(example.BlockedReason, new[] { "checkin", "identity" });
+            var property = Assert.Single(DemoShowcaseCatalog.Properties, p => p.Key == example.PropertyKey);
+            Assert.Single(property.Bookings, b => b.Key == example.BookingKey);
+        });
+    }
+
+    [Fact]
+    public void PropertyAccessFields_AreValidFieldsOnExistingProperties_AndNoSecretIsPublic()
+    {
+        Assert.Contains(DemoShowcaseCatalog.Scenario.PropertyAccessFields, DemoShowcaseCatalog.Scenarios);
+        Assert.NotEmpty(DemoShowcaseCatalog.AccessFieldExamples);
+        Assert.Contains(DemoShowcaseCatalog.AccessFieldExamples, f => f.Type == Casazen.Core.Properties.Enums.AccessFieldType.Secret);
+        Assert.All(DemoShowcaseCatalog.AccessFieldExamples, field =>
+        {
+            Assert.Null(Casazen.Core.Properties.Services.PropertyAccessFieldRules.InvalidFieldOf(
+                field.Key, field.Label, field.Type, field.Visibility, field.Value, creating: true));
+            Assert.False(field.Type == Casazen.Core.Properties.Enums.AccessFieldType.Secret
+                && field.Visibility == Casazen.Core.Properties.Enums.AccessFieldVisibility.Public);
+            Assert.Contains("TEST", field.Label, StringComparison.Ordinal);
+            Assert.Single(DemoShowcaseCatalog.Properties, p => p.Key == field.PropertyKey);
+        });
+        Assert.Equal(DemoShowcaseCatalog.AccessFieldExamples.Count, DemoShowcaseCatalog.AccessFieldExamples.Select(f => (f.PropertyKey, f.Key)).Distinct().Count());
+    }
+
+    [Fact]
+    public void CheckinQueueCases_UseKnownReasonsAndAlertsOnExistingBookings()
+    {
+        Assert.Contains(DemoShowcaseCatalog.Scenario.CheckinQueueCases, DemoShowcaseCatalog.Scenarios);
+        Assert.NotEmpty(DemoShowcaseCatalog.CheckinQueueExamples);
+        Assert.All(DemoShowcaseCatalog.CheckinQueueExamples, example =>
+        {
+            if (example.CaseReason is { } reason)
+                Assert.Contains(reason, Casazen.Core.CheckIn.Services.CheckinCaseReasons.All);
+            if (example.Alert is { } alert)
+                Assert.Contains(alert, Casazen.Core.CheckIn.Services.CheckinQueueEvents.All);
+            var property = Assert.Single(DemoShowcaseCatalog.Properties, p => p.Key == example.PropertyKey);
+            Assert.Single(property.Bookings, b => b.Key == example.BookingKey);
+        });
+    }
+
+    [Fact]
+    public void StayTasksPanel_UsesKnownTypesOnExistingBookings()
+    {
+        Assert.Contains(DemoShowcaseCatalog.Scenario.StayTasksPanel, DemoShowcaseCatalog.Scenarios);
+        Assert.NotEmpty(DemoShowcaseCatalog.StayTaskExamples);
+        Assert.All(DemoShowcaseCatalog.StayTaskExamples, example =>
+        {
+            Assert.Contains(example.Type, Casazen.Core.Operations.Services.StayTaskTypes.All);
+            var property = Assert.Single(DemoShowcaseCatalog.Properties, p => p.Key == example.PropertyKey);
+            Assert.Single(property.Bookings, b => b.Key == example.BookingKey);
+        });
+    }
+
+    [Fact]
+    public void GuestExtraRequestInbox_ShowsEveryTabWithNoteAndDeclineReason()
+    {
+        var examples = DemoShowcaseCatalog.GuestExtraRequestExamples;
+        Assert.Equal(
+            [GuestHostExtraStatus.Requested, GuestHostExtraStatus.ReadyToPay, GuestHostExtraStatus.Paid, GuestHostExtraStatus.Declined],
+            examples.Select(e => e.Status));
+        Assert.Contains(DemoShowcaseCatalog.Scenario.GuestExtraRequestInbox, DemoShowcaseCatalog.Scenarios);
+        Assert.Contains(examples, e => e.Status == GuestHostExtraStatus.Requested && e.GuestNote is { Length: <= 300 } && e.Calendar is not null);
+        Assert.Contains(examples, e => e.Status == GuestHostExtraStatus.Declined && e.DeclineReason is not null);
+        Assert.All(examples, example =>
+        {
+            Assert.Equal(DemoShowcaseCatalog.Scenario.GuestExtraRequestInbox, example.Scenario);
+            Assert.Contains("TEST", example.ExtraName, StringComparison.Ordinal);
+            Assert.True(example.Amount > 0);
+            var property = Assert.Single(DemoShowcaseCatalog.Properties, p => p.Key == example.PropertyKey);
+            Assert.Equal(BookingStatus.Confirmed, Assert.Single(property.Bookings, b => b.Key == example.BookingKey).Status);
+        });
+    }
+
+    [Fact]
+    public void GuestExtrasCart_PaysAnInstantAndAnApprovedExtraTogether()
+    {
+        var examples = DemoShowcaseCatalog.GuestExtraCartExamples;
+        Assert.Contains(DemoShowcaseCatalog.Scenario.GuestExtrasCart, DemoShowcaseCatalog.Scenarios);
+        Assert.Contains(examples, e => !e.Approved && e.Quantity > 1);
+        Assert.Contains(examples, e => e.Approved);
+        Assert.InRange(examples.Count, 2, Casazen.Infrastructure.GuestPortal.GuestHostExtraService.CartLimit);
+        Assert.Single(examples.Select(e => (e.PropertyKey, e.BookingKey)).Distinct());
+        Assert.All(examples, example =>
+        {
+            Assert.Equal(DemoShowcaseCatalog.Scenario.GuestExtrasCart, example.Scenario);
+            Assert.Contains("TEST", example.ExtraName, StringComparison.Ordinal);
+            Assert.True(example.UnitPrice > 0);
+            var property = Assert.Single(DemoShowcaseCatalog.Properties, p => p.Key == example.PropertyKey);
+            Assert.Equal(BookingStatus.Confirmed, Assert.Single(property.Bookings, b => b.Key == example.BookingKey).Status);
         });
     }
 
@@ -144,6 +328,19 @@ public class DemoShowcaseTests
         Assert.Equal(section.Text!.Length, paragraph.Runs.Sum(run => run.Size));
         Assert.Contains(paragraph.Runs, run => run.Style == 1);
         Assert.Contains(DemoShowcaseCatalog.Scenario.GuestGuideSections, DemoShowcaseCatalog.Scenarios);
+    }
+
+    [Fact]
+    public void AssistantSourcesConflict_TheGuideAndTheListingOfTheHomeDisagreeOnTheCheckIn()
+    {
+        var home = Assert.Single(DemoShowcaseCatalog.Properties, p => p.Scenarios.Contains(DemoShowcaseCatalog.Scenario.AssistantSourcesConflict));
+        var listing = new Property { Name = home.Name, CheckInFrom = home.Profile!.CheckInFrom, CheckOutBy = home.Profile.CheckOutBy };
+
+        var conflict = Assert.Single(KnowledgeConflicts.Detect(listing, home.HouseGuide));
+
+        Assert.Equal(KnowledgeConflicts.CheckInTime, conflict.Code);
+        Assert.Contains("TEST", home.HouseGuide!.CheckInHours, StringComparison.Ordinal);
+        Assert.Contains(DemoShowcaseCatalog.Scenario.AssistantSourcesConflict, DemoShowcaseCatalog.Scenarios);
     }
 
     [Fact]
@@ -398,6 +595,18 @@ public class DemoShowcaseTests
     }
 
     [Fact]
+    public void Catalog_SupplierDelegatedAccess_ATrustedSupplierTheAgencyWorksFor()
+    {
+        var supplier = Assert.Single(DemoShowcaseCatalog.Suppliers, s => s.Scenario == DemoShowcaseCatalog.Scenario.SupplierDelegatedAccess);
+
+        Assert.True(supplier.IsTrusted);
+        Assert.True(supplier.DelegatedAccess);
+        Assert.EndsWith("@example.com", supplier.Email, StringComparison.Ordinal);
+        Assert.Contains("TEST", supplier.Name, StringComparison.Ordinal);
+        Assert.All(DemoShowcaseCatalog.Suppliers.Where(s => s.DelegatedAccess), s => Assert.True(s.IsTrusted, s.Key));
+    }
+
+    [Fact]
     public void Catalog_CoversEveryScenario_WithUniqueKeys()
     {
         var keys = DemoShowcaseCatalog.Properties.Select(p => p.Key).ToList();
@@ -407,6 +616,16 @@ public class DemoShowcaseTests
             .SelectMany(p => p.Scenarios.Concat(p.Bookings.Select(b => b.Scenario)))
             .Concat(DemoShowcaseCatalog.StayOperationsExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.ArrivalAccessExamples.Select(example => example.Scenario))
+            .Concat(DemoShowcaseCatalog.GuestExtraPaymentExamples.Select(example => example.Scenario))
+            .Concat(DemoShowcaseCatalog.GuestExtraRequestExamples.Select(example => example.Scenario))
+            .Concat(DemoShowcaseCatalog.PlannerIdentityExamples.Select(example => example.Scenario))
+            .Concat(DemoShowcaseCatalog.BookingNoteExamples.Select(example => example.Scenario))
+            .Concat(DemoShowcaseCatalog.OwnerBookingNetExamples.Select(example => example.Scenario))
+            .Concat(DemoShowcaseCatalog.StayJourneyBookingExamples.Select(example => example.Scenario))
+            .Concat(DemoShowcaseCatalog.StayTaskExamples.Select(example => example.Scenario))
+            .Concat(DemoShowcaseCatalog.CheckinQueueExamples.Select(example => example.Scenario))
+            .Concat(DemoShowcaseCatalog.AccessFieldExamples.Select(example => example.Scenario))
+            .Concat(DemoShowcaseCatalog.GuestExtraCartExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.HostInvites.Select(i => i.Scenario))
             .Concat(DemoShowcaseCatalog.PropertyOwners.Select(o => o.Scenario))
             .Concat(DemoShowcaseCatalog.PropertyOwnerships.Select(o => o.Scenario))
@@ -418,6 +637,8 @@ public class DemoShowcaseTests
             .Concat(DemoShowcaseCatalog.Suppliers.Select(sup => sup.Scenario))
             .Concat(DemoShowcaseCatalog.SupplierCalendarReads.Select(read => read.Scenario))
             .Concat(DemoShowcaseCatalog.CheckIns.Select(ci => ci.Scenario))
+            .Concat(DemoShowcaseCatalog.IdentityRegisterExamples.Select(entry => entry.Scenario))
+            .Concat(DemoShowcaseCatalog.PendingVerifications.Select(verification => verification.Scenario))
             .Concat(DemoShowcaseCatalog.AlloggiatiReports.Select(ar => ar.Scenario))
             .Concat(DemoShowcaseCatalog.Statements.Select(st => st.Scenario))
             .Concat(DemoShowcaseCatalog.WithholdingSummaries.Select(wh => wh.Scenario))
@@ -461,6 +682,8 @@ public class DemoShowcaseTests
             .Concat(DemoShowcaseCatalog.WorkspaceAddons.Select(_ => DemoShowcaseCatalog.Scenario.WorkspaceAddons))
             .Concat(DemoShowcaseCatalog.WorkspacePlans.Select(_ => DemoShowcaseCatalog.Scenario.WorkspacePlans))
             .Concat(DemoShowcaseCatalog.ServiceGuaranteeExamples.Select(example => example.Scenario))
+            .Concat(DemoShowcaseCatalog.ServiceWorkProofExamples.Select(example => example.Scenario))
+            .Concat(DemoShowcaseCatalog.ServiceDisputeExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.SelfBillingExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.SelfBillingCorrectionExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.SelfBillingClosedExamples.Select(example => example.Scenario))
@@ -785,6 +1008,45 @@ public class DemoShowcaseTests
         Assert.True(verified.AgeAtCheckIn >= 18);
         Assert.All(booking.Guests.Where((_, position) => position != template.VerifiedGuestPosition), g => Assert.False(AlloggiatiRecordRules.RequiresDocument(g.Type)));
         Assert.EndsWith("@example.com", booking.Email, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void IdentityRegister_TheDemoShowsAManualApprovalAGuestWaitingForANewPhotoAndAReopenedRejection()
+    {
+        var entries = DemoShowcaseCatalog.IdentityRegisterExamples;
+
+        Assert.Contains(entries, e => e.Action == IdentityRegisterActions.Approved && IdentityVerificationMethods.Manual.Contains(e.Method));
+        Assert.Contains(entries, e => e.Action == IdentityRegisterActions.NewPhotoRequested && e.Method is null);
+        Assert.Contains(entries, e => e.Action == IdentityRegisterActions.Reopened && e.Method is null && e.Channels.Count == 0);
+        Assert.All(entries, entry =>
+        {
+            var property = Assert.Single(DemoShowcaseCatalog.Properties, p => p.Key == entry.PropertyKey);
+            var booking = Assert.Single(property.Bookings, b => b.Key == entry.BookingKey);
+            Assert.EndsWith("@example.com", booking.Email, StringComparison.Ordinal);
+            Assert.Contains(entry.Action, IdentityRegisterActions.All);
+            Assert.StartsWith("TEST", entry.Note, StringComparison.Ordinal);
+            if (entry.Action != IdentityRegisterActions.Reopened)
+                Assert.NotEmpty(entry.Channels);
+        });
+    }
+
+    [Fact]
+    public void PendingVerifications_ThreeUpcomingStays_OneForEachWayToTheOperator()
+    {
+        var verifications = DemoShowcaseCatalog.PendingVerifications;
+
+        Assert.Equal(3, verifications.Count);
+        Assert.Equal(Enum.GetValues<DemoPendingVerificationKind>().Order(), verifications.Select(v => v.Kind).Order());
+        Assert.All(verifications, verification =>
+        {
+            var property = Assert.Single(DemoShowcaseCatalog.Properties, p => p.Key == verification.PropertyKey);
+            var booking = Assert.Single(property.Bookings, b => b.Key == verification.BookingKey);
+            Assert.Equal(BookingStatus.Confirmed, booking.Status);
+            Assert.True(booking.CheckInOffsetDays > 0);
+            Assert.EndsWith("@example.com", booking.Email, StringComparison.Ordinal);
+            Assert.Single(booking.Guests!);
+            Assert.NotEqual("TIC", property.Place.RegionCode);
+        });
     }
 
     [Fact]
@@ -2243,5 +2505,66 @@ public class DemoShowcaseTests
                 taken[index - 1].CheckInOffsetDays + taken[index - 1].Nights <= taken[index].CheckInOffsetDays,
                 $"{taken[index - 1].Key} and {taken[index].Key} overlap.");
         }
+    }
+
+    [Fact]
+    public void ServiceWorkProof_EveryExampleMeetsTheRuleOfCompletion()
+    {
+        Assert.Contains(DemoShowcaseCatalog.Scenario.ServiceWorkProof, DemoShowcaseCatalog.Scenarios);
+        Assert.NotEmpty(DemoShowcaseCatalog.ServiceWorkProofExamples);
+        Assert.All(DemoShowcaseCatalog.ServiceWorkProofExamples, example =>
+        {
+            Assert.Contains(DemoShowcaseCatalog.Properties, p => p.Key == example.PropertyKey);
+            Assert.Contains("TEST", example.SupplierName, StringComparison.Ordinal);
+            var template = Casazen.Core.ServiceRequests.WorkChecklist.TemplateFor(example.Category);
+            Assert.NotEmpty(template);
+            var hostPoints = Casazen.Core.ServiceRequests.WorkChecklist.NormalizeExtras(example.HostPoints);
+            Assert.Equal(example.HostPoints ?? [], hostPoints);
+            Assert.All(hostPoints, point => Assert.Contains("TEST", point, StringComparison.Ordinal));
+            var items = Casazen.Core.Suppliers.ServiceRequestJson.ReadChecklist(
+                Casazen.Core.ServiceRequests.WorkChecklist.FixedFor(example.Category, hostPoints)).Select(entry => entry.Id).ToList();
+            Assert.All(example.OpenItems, item => Assert.Contains(item, items));
+            Assert.True(example.AfterPhotos >= Casazen.Core.Suppliers.ServiceRequestCompletion.RequiredAfterPhotos(example.Category, hasChecklist: true), example.Key);
+            Assert.True(example.BeforePhotos >= Casazen.Core.Suppliers.ServiceRequestCompletion.RequiredBeforePhotos(example.Category, hasChecklist: true), example.Key);
+            if (example.OpenItems.Count > 0)
+                Assert.True(example.Report?.Count(char.IsLetterOrDigit) >= 10, example.Key);
+        });
+        Assert.Contains(DemoShowcaseCatalog.ServiceWorkProofExamples, example => example.HostPoints is { Count: > 0 });
+    }
+
+    [Fact]
+    public void ServiceDisputeEvidence_EveryExampleIsAValidDisputeOfAProvedJob()
+    {
+        Assert.Contains(DemoShowcaseCatalog.Scenario.ServiceDisputeEvidence, DemoShowcaseCatalog.Scenarios);
+        var policy = new Casazen.Core.SupplierPayments.ServiceDisputeAiPolicy(AutoDecide: true, ThresholdPercent: 90, MaxAutoRefundCents: 3_000);
+        var opened = new DateTime(2026, 12, 17, 8, 0, 0, DateTimeKind.Utc);
+        Assert.All(DemoShowcaseCatalog.ServiceDisputeExamples, example =>
+        {
+            Assert.Contains(DemoShowcaseCatalog.ServiceWorkProofExamples, proof => proof.Key == example.WorkProofKey);
+            Assert.InRange(example.PayerPhotos, 0, Casazen.Core.SupplierPayments.ServiceDisputeEvidence.MaxPhotosPerSide);
+            Assert.InRange(example.SupplierPhotos, 0, Casazen.Core.SupplierPayments.ServiceDisputeEvidence.MaxPhotosPerSide);
+            Assert.NotEmpty(example.AiReasons);
+            Assert.All(example.AiReasons, reason => Assert.StartsWith("TEST", reason, StringComparison.Ordinal));
+            Assert.Equal(example.AiReasons, Casazen.Core.SupplierPayments.ServiceDisputeAiRules.CleanReasons(example.AiReasons));
+            Assert.NotNull(example.AiReasonsEn);
+            Assert.Equal(example.AiReasons.Count, example.AiReasonsEn.Count);
+            Assert.All(example.AiReasonsEn, reason => Assert.StartsWith("TEST", reason, StringComparison.Ordinal));
+            if (example.RedoAnswer != Casazen.Core.SupplierPayments.Enums.ServiceDisputeRedoAnswer.None)
+                Assert.Equal(Casazen.Core.SupplierPayments.Enums.ServiceDisputeSupplierOffer.Redo, example.Offer);
+
+            var assessment = new Casazen.Core.SupplierPayments.ServiceDisputeAiAssessment(example.AiOutcome, example.AiRefundCents, example.AiConfidence, example.AiReasons);
+            var facts = new Casazen.Core.SupplierPayments.ServiceDisputeAiFacts(example.Reason, NoShow: false, SupplierReplied: true, RefundableCents: 6_000, opened);
+            var hold = Casazen.Core.SupplierPayments.ServiceDisputeAiRules.Hold(policy, assessment, facts, TimeSpan.FromHours(24), opened.AddHours(7));
+            var expected = example.Path == DemoServiceDisputeAiPath.StaffDecides
+                ? Casazen.Core.SupplierPayments.Enums.ServiceDisputeAiHold.BelowThreshold
+                : Casazen.Core.SupplierPayments.Enums.ServiceDisputeAiHold.None;
+            Assert.Equal(expected, hold);
+        });
+        Assert.Equal(
+            Enum.GetValues<DemoServiceDisputeAiPath>().Order(),
+            DemoShowcaseCatalog.ServiceDisputeExamples.Select(example => example.Path).Distinct().Order());
+        Assert.Contains(DemoShowcaseCatalog.ServiceDisputeExamples, example => example.PrivateCustomer);
+        Assert.Contains(DemoShowcaseCatalog.ServiceDisputeExamples, example => example.RedoAnswer == Casazen.Core.SupplierPayments.Enums.ServiceDisputeRedoAnswer.Accepted);
+        Assert.Contains(DemoShowcaseCatalog.ServiceDisputeExamples, example => example.RedoAnswer == Casazen.Core.SupplierPayments.Enums.ServiceDisputeRedoAnswer.Declined);
     }
 }

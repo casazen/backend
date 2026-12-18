@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using Casazen.Core.Entities;
 using Casazen.Core.Services;
 
@@ -56,19 +57,32 @@ public sealed record GuestAccountBookingPageResponse(IReadOnlyList<GuestAccountB
 
 public sealed record GuestAccountBookingDetailResponse : GuestBookingLookupResponse
 {
-    public GuestAccountBookingDetailResponse(Guid id, string orgSlug, GuestBookingLookupResponse booking)
+    public GuestAccountBookingDetailResponse(
+        Guid id,
+        string orgSlug,
+        GuestBookingLookupResponse booking,
+        string? photoUrl = null,
+        string? portalUrl = null)
         : base(booking)
     {
         Id = id;
         OrgSlug = orgSlug;
+        PhotoUrl = photoUrl;
+        PortalUrl = portalUrl;
     }
 
     public Guid Id { get; }
 
     public string OrgSlug { get; }
 
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? PhotoUrl { get; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? PortalUrl { get; }
+
     public static GuestAccountBookingDetailResponse From(GuestAccountBookingDetail detail) =>
-        new(detail.Id, detail.OrgSlug, GuestBookingLookupResponse.From(detail.View));
+        new(detail.Id, detail.OrgSlug, GuestBookingLookupResponse.From(detail.View), detail.PhotoUrl, detail.PortalUrl);
 }
 
 public sealed record GuestAccountSessionResponse(string AccessToken, DateTime ExpiresAt, string BookingCode, string OrgSlug)

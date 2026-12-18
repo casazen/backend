@@ -140,7 +140,7 @@ public sealed partial class IdentityVerificationFlowService(
             session.BiometricConsentAt = null;
             session.BiometricConsentTextHash = null;
             session.UpdatedAt = now;
-            await DeleteStoredDocumentAsync(session, ct);
+            await HandDocumentToOperatorAsync(session, ct);
             await ToOperatorAsync(session, VerificationAlertReasons.ConsentRefused, ct);
             return new BiometricConsentResult(BiometricConsentStatus.Refused, State(session, context));
         }
@@ -153,28 +153,28 @@ public sealed partial class IdentityVerificationFlowService(
 
         if (!context.Enabled)
         {
-            await DeleteStoredDocumentAsync(session, ct);
+            await HandDocumentToOperatorAsync(session, ct);
             await ToOperatorAsync(session, VerificationAlertReasons.BiometricsDisabled, ct);
             return new BiometricConsentResult(BiometricConsentStatus.Operator, State(session, context));
         }
 
         if (context.IsMinor || ReadCheck(session)?.Check.HolderIsMinor == true)
         {
-            await DeleteStoredDocumentAsync(session, ct);
+            await HandDocumentToOperatorAsync(session, ct);
             await ToOperatorAsync(session, VerificationAlertReasons.MinorExcluded, ct);
             return new BiometricConsentResult(BiometricConsentStatus.Operator, State(session, context));
         }
 
         if (context.BoundGuestMissing)
         {
-            await DeleteStoredDocumentAsync(session, ct);
+            await HandDocumentToOperatorAsync(session, ct);
             await ToOperatorAsync(session, VerificationAlertReasons.Review, ct);
             return new BiometricConsentResult(BiometricConsentStatus.Operator, State(session, context));
         }
 
         if (!context.ConsentTextServed)
         {
-            await DeleteStoredDocumentAsync(session, ct);
+            await HandDocumentToOperatorAsync(session, ct);
             await ToOperatorAsync(session, VerificationAlertReasons.LegalTextNotApproved, ct);
             return new BiometricConsentResult(BiometricConsentStatus.Operator, State(session, context));
         }
@@ -507,6 +507,11 @@ public sealed partial class IdentityVerificationFlowService(
             else if (!fromSavedScan)
             {
                 await DeleteStoredDocumentAsync(session, ct);
+                // Ticino keeps no archived document, but the operator who may have to decide needs it: it is kept encrypted only until the
+                // verification passes or the operator decides.
+                var forTicinoOperator = context.DocumentNotArchived && consented && !check.HolderIsMinor;
+                if (WorkbenchOn && session.BiometricOutcome != BiometricOutcome.Accept && (InOperatorPath(session, context) || forTicinoOperator))
+                    await KeepSideForOperatorAsync(session, side, bytes, ct);
             }
 
             await db.SaveChangesAsync(ct);
@@ -560,32 +565,32 @@ public sealed partial class IdentityVerificationFlowService(
 
         if (!context.Enabled)
         {
-            await DeleteStoredDocumentAsync(session, ct);
+            await HandDocumentToOperatorAsync(session, ct);
             return await OperatorAsync(session, VerificationAlertReasons.BiometricsDisabled, policy, ct);
         }
 
         if (context.IsMinor)
         {
-            await DeleteStoredDocumentAsync(session, ct);
+            await HandDocumentToOperatorAsync(session, ct);
             return await OperatorAsync(session, VerificationAlertReasons.MinorExcluded, policy, ct);
         }
 
         if (context.BoundGuestMissing)
         {
-            await DeleteStoredDocumentAsync(session, ct);
+            await HandDocumentToOperatorAsync(session, ct);
             return await OperatorAsync(session, VerificationAlertReasons.Review, policy, ct);
         }
 
         if (!context.ConsentTextServed)
         {
-            await DeleteStoredDocumentAsync(session, ct);
+            await HandDocumentToOperatorAsync(session, ct);
             return await OperatorAsync(session, VerificationAlertReasons.LegalTextNotApproved, policy, ct);
         }
 
         var stored = ReadCheck(session);
         if (stored?.Check.HolderIsMinor == true)
         {
-            await DeleteStoredDocumentAsync(session, ct);
+            await HandDocumentToOperatorAsync(session, ct);
             return await OperatorAsync(session, VerificationAlertReasons.MinorExcluded, policy, ct);
         }
         if (!HasCurrentConsent(session, context))
@@ -598,7 +603,7 @@ public sealed partial class IdentityVerificationFlowService(
 
         if (session.BiometricAttempts >= policy.MaxAttempts)
         {
-            await DeleteStoredDocumentAsync(session, ct);
+            await HandDocumentToOperatorAsync(session, ct);
             return await OperatorAsync(session, VerificationAlertReasons.AttemptsExhausted, policy, ct);
         }
 
@@ -653,7 +658,7 @@ public sealed partial class IdentityVerificationFlowService(
                 await db.SaveChangesAsync(ct);
                 if (activePose is null)
                 {
-                    await DeleteStoredDocumentAsync(session, ct);
+                    await HandDocumentToOperatorAsync(session, ct);
                     return await OperatorAsync(session, VerificationAlertReasons.TechnicalError, policy, ct);
                 }
                 neutralBytes = await ImageBytes.ReadAllAsync(selfie, CheckInDocumentLimits.MaxImageBytes, ct);
@@ -678,9 +683,13 @@ public sealed partial class IdentityVerificationFlowService(
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
                 logger.LogError("Identity verification of session {SessionId} failed ({ErrorType}); it goes to the operator", session.Id, ex.GetType().Name);
-                await DeleteStoredDocumentAsync(session, ct);
+                await KeepSelfieForOperatorAsync(session, neutralBytes, ct);
+                await HandDocumentToOperatorAsync(session, ct);
                 return await OperatorAsync(session, VerificationAlertReasons.TechnicalError, policy, ct);
             }
+
+            if (outcome.Result is not (IdentityVerificationResult.Ok or IdentityVerificationResult.Recapture))
+                await KeepSelfieForOperatorAsync(session, neutralBytes, ct);
         }
         finally
         {
@@ -712,7 +721,7 @@ public sealed partial class IdentityVerificationFlowService(
                 session.UpdatedAt = now;
             }
 
-            await DeleteStoredDocumentAsync(session, ct);
+            await HandDocumentToOperatorAsync(session, ct);
             await ToOperatorAsync(session, reason, ct);
         }
 
@@ -769,6 +778,7 @@ public sealed partial class IdentityVerificationFlowService(
             case IdentityVerificationResult.Ok:
                 await DeleteStoredDocumentAsync(session, ct);
                 await db.SaveChangesAsync(ct);
+                await ForgetOperatorEvidenceAsync(session);
 
                 // The verification is over: the "To do" of an earlier hand-off of the booking (the operator asked for a new photo, and it passed
                 // on its own) has nothing left to wait for.
@@ -776,7 +786,7 @@ public sealed partial class IdentityVerificationFlowService(
                 return Done(IdentityVerificationGuestResults.Ok, [], Remaining(session, policy), null, await CodeHoldReasonAsync(session, ct));
 
             case IdentityVerificationResult.Review:
-                await DeleteStoredDocumentAsync(session, ct);
+                await HandDocumentToOperatorAsync(session, ct);
                 await ToOperatorAsync(
                     session,
                     outcome.TechnicalFailure ? VerificationAlertReasons.TechnicalError : VerificationAlertReasons.Review,
@@ -786,7 +796,7 @@ public sealed partial class IdentityVerificationFlowService(
             default:
                 if (outcome.LastAttempt || attempt >= policy.MaxAttempts)
                 {
-                    await DeleteStoredDocumentAsync(session, ct);
+                    await HandDocumentToOperatorAsync(session, ct);
                     await ToOperatorAsync(session, VerificationAlertReasons.AttemptsExhausted, ct);
                     return Done(IdentityVerificationGuestResults.Operator, [], 0, null);
                 }
