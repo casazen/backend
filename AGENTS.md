@@ -120,6 +120,21 @@ Il codice funge da commento: nomi chiari, funzioni piccole. Un commento che non 
 - **Resta** solo il commento che spiega il **perché** di una logica applicativa non ovvia: regola di business, legale, fiscale o di conformità; invariante; vincolo di concorrenza o di ordine; stranezza di un sistema esterno; ragione di sicurezza. Breve, nel punto in cui serve.
 - **Restano sempre** i commenti funzionali (direttive per gli strumenti, `#pragma`, riferimenti) e i `TODO`/`FIXME`.
 
+## Design: il mockup è la fonte di verità
+
+Il mockup CasaZen è la **Bibbia del design**, obbligatoria per tutti gli agenti. Copre stile, navigazione e menu, pagine, testi, stati ed errori di ogni area, su desktop (1440 px) e telefono (390 px). È diviso in due canvas Claude privati, che si leggono dall'account del titolare con gli strumenti degli artefatti:
+
+| Canvas | Aree | Indirizzo |
+|---|---|---|
+| Mockup principale | affitti brevi, Amministrazione, affitti lunghi, portale fornitori, portale proprietari, portale ospiti, componenti | <https://claude.ai/artifact/EYahAEEgz7hC3pobX9h4vr> (slug `6daf9f85-52f4-4954-8d87-a280cdb5c19f`) |
+| Pannello staff | console della piattaforma | <https://claude.ai/artifact/Py4nZTWEX8NtnyQBx1N49K> (slug `b9fd08d7-d675-44f4-b8c5-8314545a91f6`) |
+
+1. **Prima il mockup, poi il codice.** Ogni domanda o modifica di design, UX o UI parte dal mockup, per esempio una pagina, un menu, un testo, un colore o uno stato. Leggi la tavola, aggiornala o aggiungine una (desktop e 390 px), e solo dopo cambia il codice.
+2. **Il codice si allinea al mockup, mai il contrario.** Una differenza tra app e mockup è un difetto dell'app. Fanno eccezione gli elementi segnati «Proposta» o «Serve backend», che sono approvati ma ancora da sviluppare.
+3. **Nessuna funzione persa.** Un cambiamento al mockup non nasconde né toglie funzioni che l'app ha oggi. Se l'app mostra qualcosa che il mockup non ha, prima aggiungilo al mockup.
+4. **Senza accesso al mockup non inventare il design.** Dichiaralo nella PR e chiedi all'utente.
+5. **Solo dati di prova nel mockup**: nomi `@example.com`, CIN con `TEST`, «DOCUMENTO DI TEST». Niente dati reali, credenziali o schermate di altri prodotti.
+
 ## Flusso di consegna
 
 - Branch `feature/<nome>`, `fix/<nome>` o `hotfix/<nome>` **da `develop`**; commit in Conventional Commits (`feat:`, `fix:`, `docs:`, `refactor:`, `test:`), **senza** riga `Co-Authored-By`.
