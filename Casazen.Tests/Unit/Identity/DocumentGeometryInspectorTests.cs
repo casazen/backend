@@ -451,6 +451,38 @@ public class DocumentGeometryInspectorTests
     private static IFaceDetector DetectorFor(DocumentSide side) => side == DocumentSide.Front ? new PortraitStandInDetector() : new ScriptedFaceDetector();
 
     [Theory]
+    [InlineData(DocumentSide.Front, 0.06)]
+    [InlineData(DocumentSide.Front, -0.06)]
+    [InlineData(DocumentSide.Back, 0.06)]
+    [InlineData(DocumentSide.Back, -0.06)]
+    public void Inspect_ACardPhotographedFromALittleAboveOrBelow_IsFoundWhole(DocumentSide side, double spread)
+    {
+        using var upright = DocumentImageFactory.Render(Cie, side, DocumentImageFactory.WholeCard);
+        using var keystoned = DocumentImageFactory.Keystoned(upright, spread);
+
+        using var report = Inspect(keystoned, DetectorFor(side), side);
+
+        Assert.True(report.CardFound);
+        Assert.True(report.EdgesVisible);
+        Assert.True(report.AspectOk);
+        Assert.Equal(0, report.RotationDegrees);
+        Assert.Empty(report.Codes);
+    }
+
+    [Fact]
+    public void Inspect_ABackWithAFinePatternPrintedBehindItsFields_IsNotTakenForUpsideDown()
+    {
+        using var plain = DocumentImageFactory.Render(Cie, DocumentSide.Back, DocumentImageFactory.WholeCard);
+        using var patterned = DocumentImageFactory.WithFinePattern(plain, DocumentImageFactory.WholeCard, 0.45);
+
+        using var report = Inspect(patterned, DetectorFor(DocumentSide.Back), DocumentSide.Back);
+
+        Assert.True(report.EdgesVisible);
+        Assert.Equal(0, report.RotationDegrees);
+        Assert.Empty(report.Codes);
+    }
+
+    [Theory]
     [InlineData(DocumentSide.Front, 0.2)]
     [InlineData(DocumentSide.Front, -0.2)]
     [InlineData(DocumentSide.Back, 0.2)]

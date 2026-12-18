@@ -10,7 +10,7 @@ namespace Casazen.Infrastructure.Identity;
 /// </summary>
 public static class DocumentGeometryRules
 {
-    public const string Version = "geometry-2026.11-2";
+    public const string Version = "geometry-2026.12-1";
 
     public const int EdgeFloor = 40;
 
@@ -28,6 +28,22 @@ public static class DocumentGeometryRules
     /// it: pieces of edge at different heights (a line of text and the top of the portrait) are not a straight edge together, and neither is an edge that is turned.
     /// </summary>
     public const double SideSupportMin = 0.75;
+
+    /// <summary>
+    /// How far one end of a side may stray from the other, as a share of its length, when the strict search found no card: a card photographed from a little above or
+    /// aside is a trapezoid, so its sides lean apart and no single row or column holds them. 0.06 is about 3.4 degrees: the keystone of a phone held by hand over a table.
+    /// </summary>
+    public const double MaxSideDriftShare = 0.06;
+
+    /// <summary>
+    /// How many pixels a leaning side may waver from its straight line: the edge of a JPEG steps from row to row where it leans.
+    /// </summary>
+    public const int SideLineTolerance = 1;
+
+    /// <summary>
+    /// Which gradients are ink when the side of the MRZ decides which way up a back is: those at least this share of the <see cref="PercentileShare"/> percentile of the card.
+    /// </summary>
+    public const double MrzInkShareOfPercentile = 0.5;
 
     public const int MaxLineCandidates = 8;
 
