@@ -86,6 +86,8 @@ public static partial class DemoShowcaseCatalog
         new("villa-lago", "arrivo", "Sostituzione lampadina TEST", 12m, true, Scenario.OwnerNetAdjustment),
         new("villa-lago", "arrivo", "Riparazione persiana TEST", 40m, false, Scenario.OwnerNetAdjustment),
     ];
+
+    public static DemoInboxCountsTemplate InboxCountsExample { get; } = new(GuestThreads: 3, Unread: 2, ToRespond: 1, Reviews: 1, Suppliers: 1, Scenario.InboxCounts);
 }
 
 public sealed record DemoAccessFieldTemplate(
@@ -124,6 +126,7 @@ public sealed record DemoFiscalLineTemplate(
 
 public sealed record DemoOwnerNetAdjustmentTemplate(string PropertyKey, string BookingKey, string Description, decimal Amount, bool Posted, string Scenario);
 
+public sealed record DemoInboxCountsTemplate(int GuestThreads, int Unread, int ToRespond, int Reviews, int Suppliers, string Scenario);
 public sealed record DemoStayTermsTemplate(string PropertyKey, string BookingKey, string CancellationPolicySlug, string GuestCountry, string Scenario);
 
 public sealed record DemoPaymentLinkTemplate(string PropertyKey, string BookingKey, decimal Amount, string Description, string Scenario);

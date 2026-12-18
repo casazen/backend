@@ -90,6 +90,8 @@ public static partial class DemoShowcaseCatalog
         public const string BookingMoneyFiscal = "booking-money-fiscal";
 
         public const string OwnerNetAdjustment = "owner-net-adjustment";
+
+        public const string InboxCounts = "inbox-counts";
         public const string StayJourneyBlocked = "stay-journey-blocked";
 
         public const string StayTasksPanel = "stay-tasks-panel";
@@ -557,6 +559,7 @@ public static partial class DemoShowcaseCatalog
         Scenario.BookingStayTerms,
         Scenario.BookingMoneyFiscal,
         Scenario.OwnerNetAdjustment,
+        Scenario.InboxCounts,
         Scenario.StayJourneyBlocked,
         Scenario.StayTasksPanel,
         Scenario.CheckinQueueCases,

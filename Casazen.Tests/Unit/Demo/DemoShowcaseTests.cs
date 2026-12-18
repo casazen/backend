@@ -170,6 +170,18 @@ public class DemoShowcaseTests
             Assert.Contains("TEST", example.Description, StringComparison.Ordinal);
         });
     }
+
+    [Fact]
+    public void InboxCounts_NeverCountMoreThanTheThreads()
+    {
+        var example = DemoShowcaseCatalog.InboxCountsExample;
+
+        Assert.Contains(example.Scenario, DemoShowcaseCatalog.Scenarios);
+        Assert.InRange(example.Unread, 1, example.GuestThreads);
+        Assert.InRange(example.ToRespond, 1, example.GuestThreads);
+        Assert.InRange(example.Suppliers, 1, example.Unread);
+        Assert.True(example.Reviews > 0);
+    }
     private static DemoBookingTemplate AssertBookingExists(string propertyKey, string bookingKey)
     {
         var property = Assert.Single(DemoShowcaseCatalog.Properties, p => p.Key == propertyKey);
@@ -692,6 +704,7 @@ public class DemoShowcaseTests
             .Concat(DemoShowcaseCatalog.StayTermsExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.FiscalLineExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.OwnerNetAdjustmentExamples.Select(example => example.Scenario))
+            .Append(DemoShowcaseCatalog.InboxCountsExample.Scenario)
             .Concat(DemoShowcaseCatalog.StayJourneyBookingExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.StayTaskExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.CheckinQueueExamples.Select(example => example.Scenario))
