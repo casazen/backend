@@ -148,8 +148,24 @@ public interface ISupplierService
     Task<PropertySupplierChoices> GetActiveForPropertyAsync(Guid hostOrgId, Guid propertyId,
         IReadOnlyCollection<Casazen.Core.Suppliers.ComuneTarget> targets, string? category, CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// <see cref="GetActiveForPropertyAsync"/> for a request made for no property: the host's own suppliers, whatever properties they were
+    /// assigned to, and the marketplace, in the currency of the org's requests.
+    /// </summary>
+    Task<PropertySupplierChoices> GetActiveForOrgAsync(Guid hostOrgId,
+        IReadOnlyCollection<Casazen.Core.Suppliers.ComuneTarget> targets, string? category, CancellationToken cancellationToken = default);
+
     Task<PropertySupplierChoices> GetActiveByComuniAsync(
         IReadOnlyCollection<Casazen.Core.Suppliers.ComuneTarget> targets,
+        string? category,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// The suppliers of <see cref="GetActiveByComuniAsync"/> for the comuni of every short-rent property of <paramref name="hostOrgId"/>: the
+    /// place of a request made for no property is the org's own area.
+    /// </summary>
+    Task<PropertySupplierChoices> GetActiveForOrgComuniAsync(
+        Guid hostOrgId,
         string? category,
         CancellationToken cancellationToken = default);
 

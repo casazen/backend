@@ -39,30 +39,23 @@ public class SupplierMatchService(
 
     public async Task<SupplierMatchResult> MatchAsync(
         Guid orgId,
-        Guid propertyId,
+        Guid? propertyId,
         string category,
         ServiceRequestUrgency urgency,
         CancellationToken cancellationToken = default)
     {
         category = ServiceCategories.Require(category);
 
-        var property = await db.Properties
-            .AsNoTracking()
-            .FirstOrDefaultAsync(p => p.Id == propertyId, cancellationToken)
-            ?? throw new NotFoundException($"Property {propertyId} not found for supplier match")
-            {
-                Code = "property_not_found",
-                MessageKey = "PropertyNotFound",
-            };
-
-        if (property.OrgId != orgId)
-            throw new UnauthorizedAccessException("Proprietà non appartiene all'organizzazione.");
+        var property = propertyId is { } id ? await PropertyOfOrgAsync(orgId, id, cancellationToken) : null;
 
         var aiEnabled = featureFlags.IsEnabled(FeatureFlags.AiSupplierDiscovery);
-        var choices = await supplierService.GetActiveByComuniAsync([ComuneTarget.ForProperty(property)], category, cancellationToken);
+        var choices = property is null
+            ? await supplierService.GetActiveForOrgComuniAsync(orgId, category, cancellationToken)
+            : await supplierService.GetActiveByComuniAsync([ComuneTarget.ForProperty(property)], category, cancellationToken);
         if (choices.Suppliers.Count == 0)
         {
-            if (!aiEnabled)
+            // The search on the web looks around one city: a request for no house has none.
+            if (!aiEnabled || property is null)
                 return new SupplierMatchResult(null, [], [], false);
 
             var external = await aiDiscovery.SearchNearbyAsync(orgId, property.City, category, cancellationToken);
@@ -87,6 +80,23 @@ public class SupplierMatchService(
             propertyId, recommended.OrgId, recommended.MatchScore);
 
         return new SupplierMatchResult(recommended, alternatives, [], false);
+    }
+
+    private async Task<Casazen.Core.Entities.Property> PropertyOfOrgAsync(Guid orgId, Guid propertyId, CancellationToken cancellationToken)
+    {
+        var property = await db.Properties
+            .AsNoTracking()
+            .FirstOrDefaultAsync(p => p.Id == propertyId, cancellationToken)
+            ?? throw new NotFoundException($"Property {propertyId} not found for supplier match")
+            {
+                Code = "property_not_found",
+                MessageKey = "PropertyNotFound",
+            };
+
+        if (property.OrgId != orgId)
+            throw new UnauthorizedAccessException("Proprietà non appartiene all'organizzazione.");
+
+        return property;
     }
 
     public async Task<IReadOnlyList<RankedSupplier>> RankActiveAsync(

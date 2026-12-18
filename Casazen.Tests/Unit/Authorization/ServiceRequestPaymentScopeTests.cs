@@ -1,3 +1,4 @@
+using Casazen.Core.Features;
 using Casazen.Core.Authorization;
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
@@ -113,7 +114,8 @@ public class ServiceRequestPaymentScopeTests
                     Mock.Of<ISupplierOrgContextResolver>(),
                     Payments.Object,
                     HostReader.Object,
-                    Disputes.Object)
+                    Disputes.Object,
+                    Mock.Of<IFeatureFlags>())
                 : new LongRentServiceRequestsController(
                     Requests.Object,
                     Mock.Of<ISupplierService>(),
@@ -328,8 +330,53 @@ public class ServiceRequestPaymentScopeTests
         Assert.True(harness.Executed(action, id));
     }
 
+    public static TheoryData<HostAction> ShortRentActions => new(Enum.GetValues<HostAction>());
+
+    public static TheoryData<Context, HostAction> LongRentActions
+    {
+        get
+        {
+            var data = new TheoryData<Context, HostAction>();
+            foreach (var action in Enum.GetValues<HostAction>())
+                data.Add(Context.LongRent, action);
+            return data;
+        }
+    }
+
     [Theory]
-    [MemberData(nameof(Actions))]
+    [MemberData(nameof(ShortRentActions))]
+    public async Task AnOrgLevelRequest_IsForWhoReachesTheWholeOrg(HostAction action)
+    {
+        var harness = new Harness(Context.ShortRent, Manager, Everything(Context.ShortRent));
+        var orgLevel = RequestOn(Granted, Context.ShortRent);
+        orgLevel.PropertyId = null;
+        orgLevel.Property = null;
+        var id = harness.Serves(orgLevel, Context.ShortRent);
+
+        var result = await harness.CallAsync(action, id);
+
+        Assert.IsType<OkObjectResult>(result);
+        Assert.True(harness.Executed(action, id));
+    }
+
+    [Theory]
+    [MemberData(nameof(ShortRentActions))]
+    public async Task AnOrgLevelRequest_IsForbiddenToAMemberLimitedToSomeProperties_EvenIfAServiceHandedTheRowOver(HostAction action)
+    {
+        var harness = new Harness(Context.ShortRent, SelectedCollaborator, Everything(Context.ShortRent));
+        var orgLevel = RequestOn(Granted, Context.ShortRent);
+        orgLevel.PropertyId = null;
+        orgLevel.Property = null;
+        var id = harness.Serves(orgLevel, Context.ShortRent);
+
+        var result = await harness.CallAsync(action, id);
+
+        Assert.IsType<ForbidResult>(result);
+        Assert.False(harness.Executed(action, id));
+    }
+
+    [Theory]
+    [MemberData(nameof(LongRentActions))]
     public async Task ARequestWithNoProperty_IsRefusedToEveryone_FailClosed(Context context, HostAction action)
     {
         var harness = new Harness(context, Manager, Everything(context));

@@ -11,6 +11,7 @@ using Casazen.Core.Services;
 using Casazen.Core.Suppliers;
 using Casazen.Core.Utilities;
 using Casazen.Infrastructure.Data;
+using Casazen.Infrastructure.ServiceRequests.Services;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.Logging;
@@ -83,22 +84,8 @@ public partial class ServiceRequestService(
         if (command.AgreedAmountCents is { } agreedAmount)
             ServiceRequestPricing.EnsureValidAmount(agreedAmount);
 
-        // IgnoreQueryFilters (tenant only): scoped by the explicit OrgId check below. command.OrgId comes from
-        // OrgContextResolver, which may provision the org after the tenant filter cached a null org. The soft-delete
-        // filter stays (PC-05): no new request on a deleted property.
-        var property = await db.Properties
-            .IgnoreQueryFilters([AppDbContext.TenantQueryFilter])
-            .Include(p => p.Org)
-            .FirstOrDefaultAsync(p => p.Id == command.PropertyId, cancellationToken);
-
-        if (property is null || property.OrgId != command.OrgId)
-        {
-            throw new NotFoundException($"Property {command.PropertyId} not found for the service request")
-            {
-                Code = ServiceRequestErrorCodes.PropertyNotFound,
-                MessageKey = ServiceRequestErrorCodes.PropertyNotFoundMessageKey,
-            };
-        }
+        var property = await PropertyOfRequestAsync(command, cancellationToken);
+        var location = LocationOfRequest(command, property, category);
 
         var stay = await StayForRequestAsync(command.OrgId, command.PropertyId, command.BookingId, command.RentalContext, cancellationToken);
         await EnsureLeaseRuleAsync(command, cancellationToken);
@@ -109,7 +96,10 @@ public partial class ServiceRequestService(
                 ServiceRequestErrorCodes.ChargeToGuestNotAllowed, ServiceRequestErrorCodes.ChargeToGuestNotAllowedMessageKey);
         }
 
-        var supplier = await SupplierServiceCatalogService.SuppliersForProperty(db, command.OrgId, command.PropertyId)
+        var admitted = property is null
+            ? SupplierServiceCatalogService.SuppliersForOrg(db, command.OrgId)
+            : SupplierServiceCatalogService.SuppliersForProperty(db, command.OrgId, property.Id);
+        var supplier = await admitted
             .Include(sp => sp.Org)
             .FirstOrDefaultAsync(sp => sp.OrgId == command.SupplierOrgId, cancellationToken)
             ?? throw new NotFoundException($"Supplier {command.SupplierOrgId} not found")
@@ -124,7 +114,9 @@ public partial class ServiceRequestService(
                 ServiceRequestErrorCodes.SupplierInactive, ServiceRequestErrorCodes.SupplierInactiveMessageKey);
         }
 
-        var currency = StayCurrency.ForProperty(property);
+        var currency = property is null
+            ? await OrgRequestCurrency.OfAsync(db, command.OrgId, cancellationToken)
+            : StayCurrency.ForProperty(property);
         if (!SupplierCurrency.Serves(supplier.Currency, currency))
         {
             throw new DomainRuleException(
@@ -134,8 +126,9 @@ public partial class ServiceRequestService(
                 currency);
         }
 
-        // By ISTAT code when the property has a chosen comune (SU-04), by the written city otherwise.
-        if (!await comuneMatcher.CoversAsync(supplier, ComuneTarget.ForProperty(property), cancellationToken))
+        // By ISTAT code when the property has a chosen comune (SU-04), by the written city otherwise. Without a property there is no
+        // comune to compare: the host chose the supplier knowing where the work is.
+        if (property is not null && !await comuneMatcher.CoversAsync(supplier, ComuneTarget.ForProperty(property), cancellationToken))
         {
             throw new DomainRuleException(
                 ServiceRequestErrorCodes.SupplierOutsideComune, ServiceRequestErrorCodes.SupplierOutsideComuneMessageKey);
@@ -157,6 +150,7 @@ public partial class ServiceRequestService(
             RentalContext = command.RentalContext,
             PropertyId = command.PropertyId,
             LeaseContractId = command.LeaseContractId,
+            Location = location,
             SupplierOrgId = command.SupplierOrgId,
             Category = category,
             Urgency = command.Urgency,
@@ -179,7 +173,7 @@ public partial class ServiceRequestService(
             && WorkChecklist.FixedFor(category, checklistExtras) is { } checklist)
             request.ChecklistJson = checklist;
 
-        var comune = property.City;
+        var comune = property?.City ?? location ?? string.Empty;
         var supplierEmail = notifier.RenderCreatedEmail(request, supplier.LegalName, comune);
 
         IReadOnlyList<(ServiceRequest Request, SupplierProfile Supplier)> backups = [];
@@ -240,6 +234,65 @@ public partial class ServiceRequestService(
         }
 
         return created;
+    }
+
+    // IgnoreQueryFilters (tenant only): scoped by the explicit OrgId check. command.OrgId comes from OrgContextResolver, which may provision
+    // the org after the tenant filter cached a null org. The soft-delete filter stays (PC-05): no new request on a deleted property.
+    private async Task<Property?> PropertyOfRequestAsync(CreateServiceRequestCommand command, CancellationToken cancellationToken)
+    {
+        if (command.PropertyId is not { } propertyId)
+        {
+            if (command.RentalContext != ServiceRequestRentalContext.ShortRent)
+            {
+                throw new DomainRuleException(
+                    ServiceRequestErrorCodes.PropertyRequired, ServiceRequestErrorCodes.PropertyRequiredMessageKey);
+            }
+
+            if (command.BookingId is not null)
+            {
+                throw new DomainRuleException(
+                    ServiceRequestErrorCodes.BookingRequiresProperty, ServiceRequestErrorCodes.BookingRequiresPropertyMessageKey);
+            }
+
+            return null;
+        }
+
+        var property = await db.Properties
+            .IgnoreQueryFilters([AppDbContext.TenantQueryFilter])
+            .Include(p => p.Org)
+            .FirstOrDefaultAsync(p => p.Id == propertyId, cancellationToken);
+
+        if (property is null || property.OrgId != command.OrgId)
+        {
+            throw new NotFoundException($"Property {propertyId} not found for the service request")
+            {
+                Code = ServiceRequestErrorCodes.PropertyNotFound,
+                MessageKey = ServiceRequestErrorCodes.PropertyNotFoundMessageKey,
+            };
+        }
+
+        return property;
+    }
+
+    private static string? LocationOfRequest(CreateServiceRequestCommand command, Property? property, string category)
+    {
+        if (property is not null)
+            return null;
+
+        var location = ServiceRequestLocation.Normalize(command.Location);
+        if (location is null && ServiceRequestLocation.IsRequiredWithoutProperty(category))
+        {
+            throw new DomainRuleException(
+                ServiceRequestErrorCodes.LocationRequired, ServiceRequestErrorCodes.LocationRequiredMessageKey);
+        }
+
+        if (location is { Length: > ServiceRequestLocation.MaxLength })
+        {
+            throw new DomainRuleException(
+                ServiceRequestErrorCodes.LocationInvalid, ServiceRequestErrorCodes.LocationInvalidMessageKey);
+        }
+
+        return location;
     }
 
     private async Task<StayWindow?> StayForRequestAsync(

@@ -1,10 +1,12 @@
 using System.Globalization;
 using Casazen.Core.Authorization;
+using Casazen.Core.Features;
 using Casazen.Core.Services;
 using Casazen.Core.Suppliers;
 using Casazen.Web.Authorization;
 using Casazen.Web.DTOs.ServiceRequests;
 using Casazen.Web.Infrastructure;
+using Casazen.Web.ServiceRequests.Support;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -17,12 +19,16 @@ public class ServiceRequestAssistController(
     IServiceRequestAssistService assist,
     IPropertyService properties,
     IAuthorizationService authorizationService,
+    IOrgContextResolver orgContextResolver,
+    IHostScopeResolver hostScopeResolver,
+    IFeatureFlags features,
     ILogger<ServiceRequestAssistController> logger) : ControllerBase
 {
     /// <summary>
     /// What the AI makes of the description: the category (a code of <c>GET api/service-categories</c>), the urgency, a sentence for the supplier,
     /// one for the host, and the channel: <c>casazen</c> whenever an active CasaZen supplier covers the comune of the property for that category,
-    /// <c>external</c> otherwise. Not an error when the AI cannot be used: the answer is <c>200</c> with <c>aiUsed</c> false and the <c>reason</c>
+    /// <c>external</c> otherwise. Without <c>propertyId</c> (only with <c>Features:ServiceRequestWithoutProperty</c>, and only for a caller who
+    /// reaches the whole org) the comuni are those of the org's short-rent properties. Not an error when the AI cannot be used: the answer is <c>200</c> with <c>aiUsed</c> false and the <c>reason</c>
     /// (no provider, budget used up, no answer, an answer that is not a service, a job it cannot tell), and the host chooses as before.
     /// </summary>
     /// <response code="200">The suggestion, or why there is none.</response>
@@ -50,17 +56,35 @@ public class ServiceRequestAssistController(
                 ServiceRequestAssistLimits.MinTextLength);
         }
 
-        var property = await properties.GetPropertyRecordAsync(request.PropertyId);
+        if (request.PropertyId is not { } propertyId)
+            return await AssistForOrgAsync(request.Text, cancellationToken);
+
+        var property = await properties.GetPropertyRecordAsync(propertyId);
         if (property is null)
             return this.ApiProblem(StatusCodes.Status404NotFound, "property_not_found", "PropertyNotFound");
 
         if (!await authorizationService.IsAuthorizedAsync(User, HostResource.ForProperty(property), ServiceRequestOperations.Write))
         {
-            logger.LogWarning("User {UserId} denied a request assist for property {PropertyId}", User.GetUserId(), request.PropertyId);
+            logger.LogWarning("User {UserId} denied a request assist for property {PropertyId}", User.GetUserId(), propertyId);
             return Forbid();
         }
 
         var suggestion = await assist.AssistAsync(property, request.Text, LanguageOfTheRequest(), cancellationToken);
+        return Ok(ServiceRequestAssistResponse.From(suggestion));
+    }
+
+    private async Task<ActionResult<ServiceRequestAssistResponse>> AssistForOrgAsync(string text, CancellationToken cancellationToken)
+    {
+        var orgId = await orgContextResolver.GetOrProvisionOrgIdAsync(cancellationToken);
+        if (orgId is null)
+            return Unauthorized();
+
+        var denied = await HostServiceRequestAccess.AuthorizeWithoutPropertyAsync(
+            this, features, hostScopeResolver, authorizationService, orgId.Value, ServiceRequestOperations.Write, cancellationToken);
+        if (denied is not null)
+            return denied;
+
+        var suggestion = await assist.AssistForOrgAsync(orgId.Value, text, LanguageOfTheRequest(), cancellationToken);
         return Ok(ServiceRequestAssistResponse.From(suggestion));
     }
 

@@ -292,7 +292,8 @@ public static class EncryptedColumns
             nameof(ServiceRequest.CustomerBillingJson),
             nameof(ServiceRequest.LocationAddress),
             nameof(ServiceRequest.LocationFloor),
-            nameof(ServiceRequest.LocationAccessNotes)),
+            nameof(ServiceRequest.LocationAccessNotes),
+            nameof(ServiceRequest.Location)),
         new EncryptedEntity<ServicePaymentDispute>(
             ServicePaymentDisputePurpose,
             nameof(ServicePaymentDispute.CustomerText),

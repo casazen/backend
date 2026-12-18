@@ -22,6 +22,7 @@ public class HostNotifyingPathsArchitectureTests
         "PushAudience.PropertyHosts(",
         "PushAudience.User(",
         "PushAudience.OrgAdmins(",
+        "PushAudience.OrgHosts(",
 
         "HostNotificationAudience.UsersToTell(",
         "HostNotificationAudience.AdministratorsToTell(",
@@ -86,9 +87,7 @@ public class HostNotifyingPathsArchitectureTests
         ["Casazen.Infrastructure/Regulatory/Services/TicinoDeclarationLiveRefresh.cs"] =
             ("the push «a person declared an arrival day of a Ticino property as uploaded to the police portal, or undid the declaration» (E30/F02/US02/T01, NF-128): the bell, the pop-up and the live update of the open pages of the hosts of the property, so the cockpit of the other hosts stops (or starts again) listing the day; and, in the same file, the same push for the declaration of an arrival day of a property of another canton as notified to the cantonal authority (E31/F02/US01/T01, NF-131), which makes the section swissNotifications of the cockpit of the other hosts read again; not one of the eight kinds of event of NF-65, it keeps the hosts of the property like the Ticino alerts of E30/F02/US01/T01", "none planned (outside the eight kinds of event of NF-65)"),
         ["Casazen.Infrastructure/ServiceRequests/Services/ServiceRequestNotifier.cs"] =
-            ("the push to the hosts about a request to a supplier (taken, started, completed, a time proposed, a quote): outside the eight kinds of event of NF-65", "none planned (outside the eight kinds of event of NF-65)"),
-        ["Casazen.Infrastructure/ServiceRequests/Services/ServiceRequestNotifier.Backups.cs"] =
-            ("the push to the hosts about the backup suppliers of a request: outside the eight kinds of event of NF-65", "none planned (outside the eight kinds of event of NF-65)"),
+            ("the push to the hosts about a request to a supplier (taken, started, completed, a time proposed, a quote, the backup suppliers through the same audience of its hosts): outside the eight kinds of event of NF-65", "none planned (outside the eight kinds of event of NF-65)"),
         ["Casazen.Infrastructure/SupplierPayments/Services/SupplierPaymentService.DisputesNotices.cs"] =
             ("the push to the hosts about the problem they reported on a job paid through CasaZen (the supplier replied, the AI decision, the decision): the same family as the request notices, outside the eight kinds of event of NF-65", "none planned (outside the eight kinds of event of NF-65)"),
         ["Casazen.Infrastructure/Notifications/Services/AlertRouter.cs"] =

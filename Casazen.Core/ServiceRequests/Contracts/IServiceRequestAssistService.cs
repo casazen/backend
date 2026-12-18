@@ -22,4 +22,14 @@ public interface IServiceRequestAssistService
         string text,
         string language,
         CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// <see cref="AssistAsync"/> for a request made for no property: CasaZen suppliers come first whenever one covers the comune of a short-rent
+    /// property of <paramref name="orgId"/> for the category.
+    /// </summary>
+    Task<ServiceRequestAssist> AssistForOrgAsync(
+        Guid orgId,
+        string text,
+        string language,
+        CancellationToken cancellationToken = default);
 }

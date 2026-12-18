@@ -158,12 +158,19 @@ public sealed partial class SupplierPaymentService
             .ToListAsync(cancellationToken);
 
         var requestIds = summaries.Select(s => s.ServiceRequestId).Distinct().ToList();
-        var properties = await db.ServiceRequests
+        var places = await db.ServiceRequests
             .IgnoreQueryFilters()
             .AsNoTracking()
             .Where(r => requestIds.Contains(r.Id))
-            .Join(db.Properties.IgnoreQueryFilters().AsNoTracking(), r => r.PropertyId, p => p.Id, (r, p) => new { RequestId = r.Id, p.Name })
+            .Select(r => new { RequestId = r.Id, r.PropertyId, r.Location })
             .ToListAsync(cancellationToken);
+        var propertyIds = places.Where(p => p.PropertyId != null).Select(p => p.PropertyId!.Value).Distinct().ToList();
+        var propertyNames = await db.Properties
+            .IgnoreQueryFilters()
+            .AsNoTracking()
+            .Where(p => propertyIds.Contains(p.Id))
+            .Select(p => new { p.Id, p.Name })
+            .ToDictionaryAsync(p => p.Id, p => p.Name, cancellationToken);
 
         var payerOrgIds = payers.Where(p => p.PayerOrgId != null).Select(p => p.PayerOrgId!.Value).Distinct().ToList();
         var payerNames = await db.Orgs
@@ -177,9 +184,12 @@ public sealed partial class SupplierPaymentService
             {
                 var payer = payers.FirstOrDefault(p => p.Id == s.Id);
                 var org = payer?.PayerOrgId is { } orgId ? payerNames.FirstOrDefault(n => n.Id == orgId) : null;
+                var place = places.FirstOrDefault(p => p.RequestId == s.ServiceRequestId);
                 return s with
                 {
-                    PropertyName = properties.FirstOrDefault(p => p.RequestId == s.ServiceRequestId)?.Name,
+                    PropertyId = place?.PropertyId,
+                    PropertyName = place?.PropertyId is { } propertyId ? propertyNames.GetValueOrDefault(propertyId) : null,
+                    Location = place is { PropertyId: null } ? place.Location : null,
                     PayerKind = payer?.PayerKind ?? ServicePayerKind.Host,
                     PayerName = org is null ? null : string.IsNullOrWhiteSpace(org.DisplayName) ? org.Name : org.DisplayName,
                     Currency = (payer?.Currency ?? "eur").ToUpperInvariant(),

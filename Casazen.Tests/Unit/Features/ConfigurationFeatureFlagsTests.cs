@@ -145,6 +145,7 @@ public class ConfigurationFeatureFlagsTests
                 "ServiceWorkProof",
                 "ServiceDisputeEvidence",
                 "ServiceDisputeAiTriage",
+                "ServiceRequestWithoutProperty",
                 "BookingTimelineOperations",
                 "BookingFlowAgreedTimes",
                 "OnSiteRequestInlineLookup",

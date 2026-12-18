@@ -8,6 +8,7 @@ using Casazen.Core.SupplierPayments.Enums;
 using Casazen.Core.Suppliers;
 using Casazen.Infrastructure.Email.Templates;
 using Casazen.Infrastructure.Services;
+using Microsoft.EntityFrameworkCore;
 using Xunit;
 
 namespace Casazen.Tests.Unit.Services;
@@ -233,6 +234,22 @@ public partial class ServiceDisputeTests
         await w.ReplyAsync();
 
         Assert.Equal(new AdminServiceDisputeCounts(1, 0, 1, 0), await w.Service.CountDisputesAsync());
+    }
+
+    [Fact]
+    public async Task AdminViews_ARequestWithoutAProperty_ShowsItsPlace_InsteadOfAPropertyName()
+    {
+        using var w = await WithEvidenceAsync();
+        await w.OpenAsync();
+        var request = await w.S.Db.ServiceRequests.SingleAsync(r => r.Id == w.RequestId);
+        request.PropertyId = null;
+        request.Location = "Piazza del Duomo, davanti alla fontana";
+        await w.S.Db.SaveChangesAsync();
+
+        var (waiting, _) = await w.Service.ListDisputesAsync(new AdminServiceDisputeQuery(null, null, false, 1, 20, AdminServiceDisputeView.AwaitingSupplier));
+
+        var row = Assert.Single(waiting);
+        Assert.Equal(((Guid?)null, (string?)null, "Piazza del Duomo, davanti alla fontana"), (row.PropertyId, row.PropertyName, row.Location));
     }
 
     [Fact]

@@ -58,6 +58,14 @@ public enum PushAudienceKind
     /// gets no push on a phone: the bell and its live update tell them. An explicit value, never renumbered.
     /// </summary>
     OrgAdmins = 13,
+
+    /// <summary>
+    /// The hosts to tell about something of a host org that belongs to no property, on the phone and in the bell: the active owner and
+    /// <c>Admin</c>s of <see cref="PushAudience.Id"/>, as <see cref="OrgAdmins"/>, but for an event the app has a screen for (a request to a
+    /// supplier for no house, <c>Features:ServiceRequestWithoutProperty</c>). Nobody limited to some properties is among them: the thing is
+    /// outside every «Solo alcuni» reach. An explicit value, never renumbered.
+    /// </summary>
+    OrgHosts = 14,
 }
 
 /// <summary>
@@ -92,6 +100,8 @@ public sealed record PushAudience(PushAudienceKind Kind, Guid Id, string? UserId
     public static PushAudience PlatformStaff(Guid subjectId) => new(PushAudienceKind.PlatformStaff, subjectId);
 
     public static PushAudience OrgAdmins(Guid orgId) => new(PushAudienceKind.OrgAdmins, orgId);
+
+    public static PushAudience OrgHosts(Guid orgId) => new(PushAudienceKind.OrgHosts, orgId);
 }
 
 /// <summary>

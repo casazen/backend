@@ -17,14 +17,19 @@ public class HostResourceArchitectureTests
     /// <summary>
     /// The files that may use the org-level resource: the rows are the guests of the org (GDPR rights, the guest card), which have no
     /// property. The resource only carries the permission check: the reach of the caller on a guest (its stays at the properties it
-    /// reaches, SR-04b, which closed AM-03-FU2) is applied where the guest is looked up. A property-bound row never belongs here.
+    /// reaches, SR-04b, which closed AM-03-FU2) is applied where the guest is looked up. A property-bound row never belongs here. The
+    /// one exception of another kind is a short-rent service request made for no property: it belongs to the org as a whole and
+    /// <c>HostServiceRequestAccess</c> gives its resource only to a scope that reaches the whole org.
     /// </summary>
     private static readonly string[] OrgLevelRows =
     [
         "Casazen.Web/Legal/Controllers/GdprController.cs",
         "Casazen.Web/Guests/Controllers/GuestsController.cs",
         "Casazen.Core/Authorization/HostResource.cs",
+        HostServiceRequestAccess,
     ];
+
+    private const string HostServiceRequestAccess = "Casazen.Web/ServiceRequests/Support/HostServiceRequestAccess.cs";
 
     [Fact]
     public void EveryHostResourceBuiltByHand_CarriesThePropertyId()
@@ -64,15 +69,20 @@ public class HostResourceArchitectureTests
     [Fact]
     public void ThePaymentActionsOfTheInterventions_BuildTheirResourceFromTheRequestAndItsProperty()
     {
-        foreach (var controller in new[] { "ServiceRequestsController", "LongRentServiceRequestsController" })
-        {
-            var hits = Scan("new HostResource(existing.OrgId")
-                .Where(hit => hit.Relative.EndsWith($"{controller}.cs", StringComparison.Ordinal))
-                .ToList();
+        var longRent = Scan("new HostResource(existing.OrgId")
+            .Where(hit => hit.Relative.EndsWith("LongRentServiceRequestsController.cs", StringComparison.Ordinal))
+            .ToList();
+        Assert.True(longRent.Count >= 3, $"LongRentServiceRequestsController: {longRent.Count} resources built from the request, 3 expected (confirm, payment session, mark paid).");
+        Assert.All(longRent, hit => Assert.Contains("existing.PropertyId", hit.Text, StringComparison.Ordinal));
 
-            Assert.True(hits.Count >= 3, $"{controller}: {hits.Count} resources built from the request, 3 expected (confirm, payment session, mark paid).");
-            Assert.All(hits, hit => Assert.Contains("existing.PropertyId", hit.Text, StringComparison.Ordinal));
-        }
+        var shortRent = Scan("HostServiceRequestAccess.ResourceOf(existing, scope)")
+            .Where(hit => hit.Relative.EndsWith("/ServiceRequestsController.cs", StringComparison.Ordinal))
+            .ToList();
+        Assert.True(shortRent.Count >= 3, $"ServiceRequestsController: {shortRent.Count} resources built from the request, 3 expected (confirm, payment session, mark paid).");
+        var bound = Assert.Single(Scan("new HostResource(request.OrgId"), hit => hit.Relative == HostServiceRequestAccess);
+        Assert.Contains("request.PropertyId", bound.Text, StringComparison.Ordinal);
+        var orgLevel = Assert.Single(Scan("HostResource.ForOrg(request.OrgId)"), hit => hit.Relative == HostServiceRequestAccess);
+        Assert.Contains("scope.IsOrgWide", orgLevel.Line, StringComparison.Ordinal);
     }
 
     private static List<(string Relative, int LineNumber, string Line, string Text)> Scan(string needle)
