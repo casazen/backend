@@ -299,6 +299,12 @@ public class GuestCheckInService(
         return session;
     }
 
+    public async Task<GuestCheckInSession?> GetCompletedSessionByTokenAsync(string token)
+    {
+        var session = await GetUsableSessionByTokenAsync(token);
+        return session is not null && IsCompleted(session.Status) ? session : null;
+    }
+
     public async Task<GuestCheckInPublicView?> GetPublicViewAsync(string token)
     {
         var session = await GetUsableSessionByTokenAsync(token);
