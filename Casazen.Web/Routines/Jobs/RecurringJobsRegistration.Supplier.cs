@@ -15,6 +15,10 @@ public static partial class RecurringJobsRegistration
             "guest-supplier-sandbox-transfers", job => job.ExecuteAsync(CancellationToken.None),
             "*/5 * * * *", new RecurringJobOptions { TimeZone = TimeZoneInfo.Utc });
 
+        recurringJobManager.AddOrUpdate<GuestHostExtraPaymentDeadlineJob>(
+            GuestHostExtraPaymentDeadlineJob.RecurringJobId, job => job.ExecuteAsync(CancellationToken.None),
+            GuestHostExtraPaymentDeadlineJob.Cron, new RecurringJobOptions { TimeZone = TimeZoneInfo.Utc });
+
         recurringJobManager.AddOrUpdate<GuestSupplierStripeExpiryJob>(
             "guest-supplier-stripe-expiry", job => job.ExecuteAsync(CancellationToken.None),
             "*/5 * * * *", new RecurringJobOptions { TimeZone = TimeZoneInfo.Utc });

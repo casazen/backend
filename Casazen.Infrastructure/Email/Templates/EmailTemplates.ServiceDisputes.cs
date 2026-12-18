@@ -21,6 +21,12 @@ public static partial class EmailTemplates
         public const string ServiceDisputeResolvedSupplier = "service-dispute-resolved-supplier";
         public const string ServiceDisputeWithdrawnSupplier = "service-dispute-withdrawn-supplier";
         public const string ServiceDisputeAdminAlert = "service-dispute-admin-alert";
+        public const string ServiceDisputeAiDecisionPayer = "service-dispute-ai-decision-payer";
+        public const string ServiceDisputeAiDecisionSupplier = "service-dispute-ai-decision-supplier";
+
+        public const string ServiceDisputeRedoAnsweredSupplier = "service-dispute-redo-answered-supplier";
+
+        public const string ServiceDisputeHumanReviewSupplier = "service-dispute-human-review-supplier";
     }
 
     public static string ServiceDisputeReasonLabel(CultureInfo culture, ServiceDisputeReason reason) =>
@@ -163,4 +169,61 @@ public static partial class EmailTemplates
             .Muted("ServiceDisputeAlert_Action")
             .Build("ServiceDisputeAlert_Subject", supplierName);
     }
+
+    // GDPR art. 22: the parties are told the AI decided and how to have a person decide instead, before the decision applies.
+    public static EmailContent ServiceDisputeAiDecisionToPayer(
+        CultureInfo culture,
+        string supplierName,
+        string serviceName,
+        bool forCustomer,
+        int refundCents,
+        DateTime appliesAtUtc,
+        string? manageUrl,
+        string? currency = null)
+    {
+        var builder = new EmailHtmlBuilder(culture);
+        if (forCustomer)
+            builder.Paragraph("ServiceDisputeAiDecisionPayer_ForCustomer", serviceName, supplierName, FormatMoney(refundCents, currency, culture));
+        else
+            builder.Paragraph("ServiceDisputeAiDecisionPayer_ForSupplier", serviceName, supplierName);
+
+        builder.Paragraph("ServiceDisputeAiDecision_Review", builder.FormatInstant(appliesAtUtc));
+        if (manageUrl is not null)
+            builder.Button("ServiceDisputeOpenedPayer_Cta", manageUrl);
+
+        return builder.Build("ServiceDisputeAiDecision_Subject", serviceName);
+    }
+
+    public static EmailContent ServiceDisputeAiDecisionToSupplier(
+        CultureInfo culture,
+        string serviceName,
+        bool forCustomer,
+        int refundCents,
+        DateTime appliesAtUtc,
+        string requestUrl,
+        string? currency = null)
+    {
+        var builder = new EmailHtmlBuilder(culture);
+        if (forCustomer)
+            builder.Paragraph("ServiceDisputeAiDecisionSupplier_ForCustomer", serviceName, FormatMoney(refundCents, currency, culture));
+        else
+            builder.Paragraph("ServiceDisputeAiDecisionSupplier_ForSupplier", serviceName);
+
+        return builder
+            .Paragraph("ServiceDisputeAiDecision_Review", builder.FormatInstant(appliesAtUtc))
+            .Button("ServiceDisputeAiDecisionSupplier_Cta", requestUrl)
+            .Build("ServiceDisputeAiDecision_Subject", serviceName);
+    }
+
+    public static EmailContent ServiceDisputeRedoAnsweredToSupplier(CultureInfo culture, string serviceName, bool accepted, string requestUrl) =>
+        new EmailHtmlBuilder(culture)
+            .Paragraph(accepted ? "ServiceDisputeRedoAnsweredSupplier_Accepted" : "ServiceDisputeRedoAnsweredSupplier_Declined", serviceName)
+            .Button("ServiceDisputeRedoAnsweredSupplier_Cta", requestUrl)
+            .Build("ServiceDisputeRedoAnsweredSupplier_Subject", serviceName);
+
+    public static EmailContent ServiceDisputeHumanReviewToSupplier(CultureInfo culture, string serviceName, string requestUrl) =>
+        new EmailHtmlBuilder(culture)
+            .Paragraph("ServiceDisputeHumanReview_Supplier", serviceName)
+            .Button("ServiceDisputeRedoAnsweredSupplier_Cta", requestUrl)
+            .Build("ServiceDisputeAiDecision_Subject", serviceName);
 }

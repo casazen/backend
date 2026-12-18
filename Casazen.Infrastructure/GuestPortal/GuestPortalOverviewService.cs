@@ -48,7 +48,7 @@ public sealed class GuestPortalOverviewService(
                 join p in db.Properties.IgnoreQueryFilters([AppDbContext.TenantQueryFilter]) on b.PropertyId equals p.Id
                 join o in db.Orgs on b.OrgId equals o.Id
                 where b.Id == context.BookingId && b.OrgId == context.OrgId && p.OrgId == context.OrgId
-                select new { b.BookingCode, b.NumberOfGuests, PropertyName = p.Name, p.City, p.CheckInFrom, p.CheckOutBy, Org = o })
+                select new { b.BookingCode, b.NumberOfGuests, GuestFirstName = b.Guest.FirstName, PropertyName = p.Name, p.City, p.CheckInFrom, p.CheckOutBy, p.PhotoUrls, Org = o })
             .AsNoTracking()
             .FirstOrDefaultAsync(cancellationToken);
         if (facts is null)
@@ -85,6 +85,7 @@ public sealed class GuestPortalOverviewService(
             featureFlags.IsEnabled(FeatureFlags.GuestPortalAutoReplies) && workspace.Modules.Contains(CommercialAddon.Ai),
             await HasSyncedChannelConversationAsync(context, cancellationToken));
 
+        var redesign = featureFlags.IsEnabled(FeatureFlags.GuestPortalRedesign);
         return new GuestPortalOverview(
             stay,
             GuestPortalBranding.From(facts.Org),
@@ -93,8 +94,34 @@ public sealed class GuestPortalOverviewService(
             nextStep,
             context.CanSeeReserved,
             context.CheckInCompleted,
-            features);
+            features,
+            redesign ? Photos(facts.PhotoUrls, facts.Org.HeroImageUrl) : null,
+            redesign ? new GuestPortalWelcome(FirstName(facts.GuestFirstName), Clock(facts.CheckInFrom), Clock(facts.CheckOutBy)) : null,
+            context.IdentityRequested);
     }
+
+    // Only the first word of the first name: the greeting must not echo a full name a host typed into the wrong field.
+    internal static string? FirstName(string? value)
+    {
+        var first = value?.Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault();
+        return string.IsNullOrEmpty(first) ? null : first;
+    }
+
+    private static string? Clock(TimeOnly? time) => time?.ToString("HH:mm", CultureInfo.InvariantCulture);
+
+    internal const int MaxPhotos = 8;
+
+    // Only https photos: the portal page is served over https and a mixed-content image would break or leak the visit.
+    internal static IReadOnlyList<string> Photos(IEnumerable<string>? propertyPhotos, string? orgHero)
+    {
+        var photos = (propertyPhotos ?? []).Select(url => url?.Trim()).Where(IsHttps).Distinct(StringComparer.Ordinal).Take(MaxPhotos).ToList();
+        if (photos.Count == 0 && IsHttps(orgHero?.Trim()))
+            photos.Add(orgHero!.Trim());
+        return photos!;
+    }
+
+    private static bool IsHttps(string? url) =>
+        !string.IsNullOrEmpty(url) && Uri.TryCreate(url, UriKind.Absolute, out var uri) && uri.Scheme == Uri.UriSchemeHttps;
 
     internal static string IsoDay(DateTime day) =>
         DateOnly.FromDateTime(day).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);

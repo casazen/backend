@@ -1,5 +1,7 @@
 using Casazen.Core.Entities;
 using Casazen.Core.Exceptions;
+using Casazen.Core.Features;
+using Casazen.Core.GuestPortal;
 using Casazen.Core.Multitenancy;
 using Casazen.Core.Services;
 using Casazen.Infrastructure.Data;
@@ -28,6 +30,8 @@ public class GuestAccountBookingServiceTests
     private const string AccountEmail = "  Anna.Guest@Example.COM ";
 
     private const string GuestEmail = "anna.guest@example.com";
+
+    private const string PortalBase = "https://app.example.test/s/";
 
     private readonly string _database = $"guest-account-service-{Guid.NewGuid():N}";
     private readonly FakeTimeProvider _clock = new(Now);
@@ -494,6 +498,68 @@ public class GuestAccountBookingServiceTests
         await Assert.ThrowsAnyAsync<ArgumentException>(() => OpenSessionAsync(email, Guid.NewGuid(), Tokens()));
     }
 
+    [Fact]
+    public async Task GetAsync_RedesignOff_HasNoPhotoAndNoPortalLink()
+    {
+        var org = await AddOrgAsync();
+        var house = await AddPropertyAsync(org, "Casa Foto", photos: ["https://img.example.test/1.jpg"]);
+        var stay = await AddBookingAsync(org, house, GuestEmail, checkInInDays: 5);
+        await AddPortalLinkAsync(org, stay, "a".PadRight(32, 'a'));
+
+        var detail = await GetAsync(GuestEmail, stay.Id);
+
+        Assert.Null(detail.PhotoUrl);
+        Assert.Null(detail.PortalUrl);
+    }
+
+    [Fact]
+    public async Task GetAsync_RedesignOn_ThePublicPhotoAndTheActiveLinkTheHostSent_ReadAcrossTheTenantFilter()
+    {
+        var org = await AddOrgAsync();
+        var house = await AddPropertyAsync(org, "Casa Foto", photos: ["http://img.example.test/insecure.jpg", "https://img.example.test/2.jpg"]);
+        var stay = await AddBookingAsync(org, house, GuestEmail, checkInInDays: 5);
+        var other = await AddBookingAsync(org, house, "other.person@example.com", checkInInDays: 5);
+        await AddPortalLinkAsync(org, stay, "b".PadRight(32, 'b'), revoked: true);
+        await AddPortalLinkAsync(org, stay, "c".PadRight(32, 'c'));
+        await AddPortalLinkAsync(org, other, "d".PadRight(32, 'd'));
+
+        var detail = await GetAsync(GuestEmail, stay.Id, tenantOrg: null, flags: new TestFeatureFlags(FeatureFlags.GuestPortalRedesign));
+
+        Assert.Equal("https://img.example.test/2.jpg", detail.PhotoUrl);
+        Assert.Equal($"{PortalBase}{"c".PadRight(32, 'c')}", detail.PortalUrl);
+    }
+
+    [Fact]
+    public async Task GetAsync_RedesignOn_NoLinkOrOnlyARevokedOne_NeverMakesOne()
+    {
+        var org = await AddOrgAsync();
+        var house = await AddPropertyAsync(org, "Casa Senza Link");
+        var stay = await AddBookingAsync(org, house, GuestEmail, checkInInDays: 5);
+        await AddPortalLinkAsync(org, stay, "e".PadRight(32, 'e'), revoked: true);
+
+        var detail = await GetAsync(GuestEmail, stay.Id, flags: new TestFeatureFlags(FeatureFlags.GuestPortalRedesign));
+
+        Assert.Null(detail.PhotoUrl);
+        Assert.Null(detail.PortalUrl);
+        await using var db = NewDb();
+        Assert.Equal(1, await db.GuestPortalLinks.IgnoreQueryFilters().CountAsync(l => l.BookingId == stay.Id));
+    }
+
+    private async Task AddPortalLinkAsync(OrgEntity org, Booking booking, string token, bool revoked = false)
+    {
+        await using var db = NewDb(org.Id);
+        db.GuestPortalLinks.Add(new GuestPortalLink
+        {
+            OrgId = org.Id,
+            BookingId = booking.Id,
+            Token = token,
+            CreatedAt = Today,
+            ExpiresAt = Today.AddDays(60),
+            RevokedAt = revoked ? Today : null,
+        });
+        await db.SaveChangesAsync();
+    }
+
     private AppDbContext NewDb(Guid? tenantOrg = null) =>
         new(
             new DbContextOptionsBuilder<AppDbContext>().UseInMemoryDatabase(_database).Options,
@@ -507,7 +573,8 @@ public class GuestAccountBookingServiceTests
     private (GuestAccountBookingService Service, AppDbContext Db) NewService(
         Guid? tenantOrg,
         GuestSessionTokens? tokens = null,
-        Dictionary<string, string?>? settings = null)
+        Dictionary<string, string?>? settings = null,
+        IFeatureFlags? flags = null)
     {
         var db = NewDb(tenantOrg);
         var configuration = Settings(settings);
@@ -519,7 +586,9 @@ public class GuestAccountBookingServiceTests
             configuration,
             NullLogger<GuestBookingLookupService>.Instance,
             _clock);
-        return (new GuestAccountBookingService(db, lookup, tokens ?? Tokens(), configuration, _clock), db);
+        var portalLinks = new Mock<IGuestPortalLinkService>();
+        portalLinks.Setup(l => l.BuildUrl(It.IsAny<GuestPortalLink>())).Returns((GuestPortalLink link) => $"{PortalBase}{link.Token}");
+        return (new GuestAccountBookingService(db, lookup, tokens ?? Tokens(), configuration, _clock, flags, portalLinks.Object), db);
     }
 
     private async Task<GuestAccountBookingPage> ListAsync(
@@ -534,9 +603,13 @@ public class GuestAccountBookingServiceTests
             return await service.ListAsync(email, scope, page, pageSize);
     }
 
-    private async Task<GuestAccountBookingDetail> GetAsync(string email, Guid bookingId, Guid? tenantOrg = null)
+    private async Task<GuestAccountBookingDetail> GetAsync(
+        string email,
+        Guid bookingId,
+        Guid? tenantOrg = null,
+        IFeatureFlags? flags = null)
     {
-        var (service, db) = NewService(tenantOrg);
+        var (service, db) = NewService(tenantOrg, flags: flags);
         await using (db)
             return await service.GetAsync(email, bookingId);
     }

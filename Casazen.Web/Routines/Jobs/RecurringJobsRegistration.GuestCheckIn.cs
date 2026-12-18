@@ -1,5 +1,6 @@
 using Casazen.Core.Features;
 using Casazen.Infrastructure.Jobs;
+using Casazen.Web.CheckIn.Jobs;
 using Hangfire;
 
 namespace Casazen.Web.BackgroundJobs;
@@ -34,6 +35,8 @@ public static partial class RecurringJobsRegistration
                 new RecurringJobOptions { TimeZone = TimeZoneInfo.Utc });
 
         ConfigureCheckInLinkDeliveryJob(recurringJobManager, CheckInLinkDeliveryRetryJob.IsEnabled(featureFlags));
+
+        ConfigureCheckinQueueAlertsJob(recurringJobManager, featureFlags.IsEnabled(FeatureFlags.CheckinQueue));
 
         // E05/F07/US01/T02, T03 (NF-71): the hourly plan of the messages of the routines (minute 20) and the sweep that sends what is overdue and tries again what is blocked (every 15 minutes), only while
         // Features:ScheduledMessages is on; otherwise the schedule of an earlier deploy is removed.
@@ -70,6 +73,21 @@ public static partial class RecurringJobsRegistration
     /// <c>PortalChatCheckInLink</c> and <c>GuestContactInfo</c> on); otherwise the schedule of an earlier deploy is removed, and the daily <c>guest-checkin-send</c> alone records
     /// where each link stands.
     /// </summary>
+    private static void ConfigureCheckinQueueAlertsJob(IRecurringJobManager recurringJobManager, bool enabled)
+    {
+        if (!enabled)
+        {
+            recurringJobManager.RemoveIfExists(CheckinQueueAlertsJob.RecurringJobId);
+            return;
+        }
+
+        recurringJobManager.AddOrUpdate<CheckinQueueAlertsJob>(
+            CheckinQueueAlertsJob.RecurringJobId,
+            job => job.ExecuteAsync(CancellationToken.None),
+            CheckinQueueAlertsJob.Cron,
+            new RecurringJobOptions { TimeZone = TimeZoneInfo.Utc });
+    }
+
     private static void ConfigureCheckInLinkDeliveryJob(IRecurringJobManager recurringJobManager, bool enabled)
     {
         if (!enabled)

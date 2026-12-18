@@ -267,6 +267,12 @@ public partial class SupplierService(
                 previous.RemovedAt = null;
                 previous.AssignedPropertyIds = invite.AssignedPropertyIds?.Distinct().ToList() ?? [];
                 previous.VisibleInMarketplace = false;
+                previous.DelegatedAccessEnabled = false;
+            }
+            if (invite.DelegatedAccessRequested && !previous.DelegatedAccessEnabled)
+            {
+                previous.DelegatedAccessEnabled = true;
+                previous.DelegatedAccessChangedAt = DateTime.UtcNow;
             }
             return;
         }
@@ -282,6 +288,8 @@ public partial class SupplierService(
             HostOrigin = hostOrigin,
             AssignedPropertyIds = invite.AssignedPropertyIds?.Distinct().ToList() ?? [],
             Priority = (lastPriority ?? -1) + 1,
+            DelegatedAccessEnabled = invite.DelegatedAccessRequested,
+            DelegatedAccessChangedAt = invite.DelegatedAccessRequested ? DateTime.UtcNow : null,
             CreatedAt = DateTime.UtcNow,
         });
     }
@@ -792,16 +800,21 @@ public partial class SupplierService(
     public async Task<PropertySupplierChoices> GetActiveForPropertyAsync(Guid hostOrgId, Guid propertyId,
         IReadOnlyCollection<ComuneTarget> targets, string? category, CancellationToken cancellationToken = default)
     {
-        // Nothing is converted: a property is offered only the suppliers that work in its currency.
-        var propertyCurrency = db.Properties.IgnoreQueryFilters([AppDbContext.TenantQueryFilter])
-            .Where(p => p.Id == propertyId && p.OrgId == hostOrgId)
-            .Select(p => p.Currency);
-        var visible = await ActiveCoveringAsync(
-            SupplierServiceCatalogService.SuppliersForProperty(db, hostOrgId, propertyId).Where(sp =>
+        // Nothing is converted: unless the host may use suppliers of another currency, a property is offered only the suppliers that work in its currency,
+        // or, for cleaning, those that accept both euro and Swiss franc properties.
+        var suppliers = SupplierServiceCatalogService.SuppliersForProperty(db, hostOrgId, propertyId);
+        if (featureFlags?.IsEnabled(FeatureFlags.CrossCurrencySuppliers) != true)
+        {
+            var propertyCurrency = db.Properties.IgnoreQueryFilters([AppDbContext.TenantQueryFilter])
+                .Where(p => p.Id == propertyId && p.OrgId == hostOrgId)
+                .Select(p => p.Currency);
+            suppliers = suppliers.Where(sp =>
                 propertyCurrency.Contains(sp.Currency) ||
                 (sp.AcceptsEurAndChfCleaning && (category == null || category == ServiceCategories.Cleaning)
-                 && propertyCurrency.Any(c => c == StayCurrency.Euro || c == StayCurrency.SwissFranc))),
-            targets, category, cancellationToken);
+                 && propertyCurrency.Any(c => c == StayCurrency.Euro || c == StayCurrency.SwissFranc)));
+        }
+
+        var visible = await ActiveCoveringAsync(suppliers, targets, category, cancellationToken);
         var ids = visible.Suppliers.Select(s => s.OrgId).ToArray();
         var hostOrigin = await SupplierServiceCatalogService.HostOriginSupplierIds(db, hostOrgId)
             .Where(id => ids.Contains(id)).ToHashSetAsync(cancellationToken);

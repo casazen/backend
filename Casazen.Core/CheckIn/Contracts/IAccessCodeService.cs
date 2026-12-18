@@ -95,8 +95,12 @@ public static class AccessCodeReleaseChannels
 
     public const string ArrivalPortal = "arrival-portal";
 
+    public const string WhatsApp = "whatsapp";
+
+    public const string OperatorShown = "operator-shown";
+
     public static IReadOnlyList<string> All { get; } =
-        [CheckInScreen, Email, Operator, Screen, PortalChat, GuestArea, ArrivalEmail, ArrivalChat, ArrivalPortal];
+        [CheckInScreen, Email, Operator, Screen, PortalChat, GuestArea, ArrivalEmail, ArrivalChat, ArrivalPortal, WhatsApp, OperatorShown];
 }
 
 public static class AccessCodeHoldReasons

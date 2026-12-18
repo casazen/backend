@@ -15,6 +15,7 @@ public sealed class AssistantDraftOutcomeDto
     public decimal? ConfidenceScore { get; init; }
     public Guid? ApprovalItemId { get; init; }
     public Guid? ActivityId { get; init; }
+    public bool SourcesConflict { get; init; }
 
     public static AssistantDraftOutcomeDto From(AssistantDraftOutcome outcome) => new()
     {
@@ -27,6 +28,7 @@ public sealed class AssistantDraftOutcomeDto
         ConfidenceScore = outcome.ConfidenceScore,
         ApprovalItemId = outcome.ApprovalItemId,
         ActivityId = outcome.ActivityId,
+        SourcesConflict = outcome.SourcesConflict,
     };
 }
 

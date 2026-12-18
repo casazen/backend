@@ -88,7 +88,8 @@ public sealed record ShowcaseBookingPaymentView(
     int RefundedCents,
     DateTime? ReleaseAtUtc,
     ShowcaseBookingDisputeView? Dispute = null,
-    int GuaranteeCents = 0, string? ServiceInvoiceNumber = null);
+    int GuaranteeCents = 0, string? ServiceInvoiceNumber = null,
+    ServiceDisputeWorkProof? WorkProof = null);
 
 /// <summary>
 /// The customer's complaint about the job, as the customer reads it (SP-15c-c): its own words, the state and the decision. The supplier's reply and
@@ -116,7 +117,8 @@ public sealed record ShowcaseBookingDisputeView(
     bool SupplierReplied,
     DateTime? ResolvedAt,
     int? RefundCents,
-    bool Settled);
+    bool Settled,
+    ServiceDisputePayerView? Details = null);
 
 public sealed record ShowcaseBookingQuote(
     DateTime SentAt,

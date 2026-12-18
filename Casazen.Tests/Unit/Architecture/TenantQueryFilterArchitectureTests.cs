@@ -45,6 +45,7 @@ public class TenantQueryFilterArchitectureTests
         [typeof(WorkspaceSdiConfiguration)] = "Global Openapi channel and prices. Only platform administrators can edit them, never a customer account.",
         [typeof(PlatformBillingConfiguration)] = "CasaZen's own invoice issuer and Openapi credential. Only the AdminOnly panel and platform fiscal services access this global configuration.",
         [typeof(PlatformAiSettings)] = "Platform-wide AI provider override saved from the admin panel, not per org.",
+        [typeof(Casazen.Core.SupplierPayments.Entities.ServiceDisputeAiSettings)] = "Platform-wide rules of the AI first pass on disputes, saved by the staff, not per org.",
         [typeof(PresetAgentTraining)] = "Platform-wide versions and synthetic examples for the built-in agent presets.",
         [typeof(DemoEnvironmentSetting)] = "Platform-wide demo showcase switch for the staff console, one row for the installation, not per org.",
         [typeof(PendingDomainRemoval)] = "Queue of custom domains that must leave the Vercel project (BK-17): keyed by the domain, names no org, written by the owner's domain change and read only by the platform's domain-recheck job; no endpoint lists it.",

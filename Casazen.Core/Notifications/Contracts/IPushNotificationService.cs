@@ -123,6 +123,20 @@ public static class PushDeliveryKeys
 
     public static string ServicePaymentReceived(Guid paymentId) => $"service-payment:{paymentId:N}:received";
 
+    public static string ServiceDisputeOpened(Guid disputeId) => $"service-dispute:{disputeId:N}:opened";
+
+    public static string ServiceDisputeAiDecision(Guid disputeId) => $"service-dispute:{disputeId:N}:ai-decision";
+
+    public static string ServiceDisputeAiDecisionToHost(Guid disputeId) => $"service-dispute:{disputeId:N}:ai-decision:host";
+
+    public static string ServiceDisputeReplied(Guid disputeId) => $"service-dispute:{disputeId:N}:replied";
+
+    public static string ServiceDisputeResolved(Guid disputeId, bool toHost) => $"service-dispute:{disputeId:N}:resolved:{(toHost ? "host" : "supplier")}";
+
+    public static string ServiceDisputeHumanReview(Guid disputeId) => $"service-dispute:{disputeId:N}:human-review";
+
+    public static string ServiceDisputeRedoAnswered(Guid disputeId) => $"service-dispute:{disputeId:N}:redo-answered";
+
     public static string ServiceRequestStatus(Guid serviceRequestId, ServiceRequestStatus status) =>
         $"service-request:{serviceRequestId:N}:{status}";
 
@@ -307,6 +321,26 @@ public static class PushDeliveryKeys
             : prefix + Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(userId)));
     }
 
+    // One per request, stage and person: the stage is the type of the notice, so the reminder and the outcome never collide with the request itself.
+    // One per booking, event and person: the check-in queue alerts a booking once for each event (the claim is kept in CheckinQueueAlerts).
+    public static string CheckinQueue(Guid bookingId, string type, string userId)
+    {
+        var prefix = $"checkin-queue:{bookingId:N}:{type}:";
+        var key = prefix + userId;
+        return key.Length <= 200
+            ? key
+            : prefix + Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(userId)));
+    }
+
+    public static string GuestExtraRequest(Guid orderId, string type, string userId)
+    {
+        var prefix = $"guest-extra:{orderId:N}:{type}:";
+        var key = prefix + userId;
+        return key.Length <= 200
+            ? key
+            : prefix + Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(userId)));
+    }
+
     public static string DomainVerified(Guid orgId, DateTime verifiedAtUtc) => $"domain-verified:{orgId:N}:{Stamp(verifiedAtUtc)}";
 
     public static string OwnerLoginReady(Guid orgId, DateTime changedAtUtc) => $"owner-login:{orgId:N}:ready:{Stamp(changedAtUtc)}";
@@ -385,7 +419,28 @@ public static class PushTypes
 
     public const string ServicePaymentReceived = "service-payment-received";
 
+    public const string ServiceDisputeOpened = "service-dispute-opened";
+
+    public const string ServiceDisputeAiDecision = "service-dispute-ai-decision";
+
+    public const string ServiceDisputeReplied = "service-dispute-replied";
+
+    public const string ServiceDisputeResolved = "service-dispute-resolved";
+
+    public const string ServiceDisputeHumanReview = "service-dispute-human-review";
+
+    public const string ServiceDisputeRedoAnswered = "service-dispute-redo-answered";
+
     public const string NewBooking = "new-booking";
+
+    public const string GuestExtraRequested = "guest-extra-requested";
+    public const string GuestExtraReminder = "guest-extra-reminder";
+    public const string GuestExtraPaid = "guest-extra-paid";
+    public const string GuestExtraLapsed = "guest-extra-lapsed";
+    public const string GuestExtraExpired = "guest-extra-expired";
+
+    public const string CheckinIdentityToVerify = "checkin.identity_to_verify";
+    public const string CheckinIncomplete48h = "checkin.incomplete_48h";
 
     public const string GuestMessage = "guest-message";
 

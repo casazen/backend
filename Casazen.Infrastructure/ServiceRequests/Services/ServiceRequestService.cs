@@ -6,6 +6,7 @@ using Casazen.Core.Exceptions;
 using Casazen.Core.Features;
 using Casazen.Core.Options;
 using Casazen.Core.Repositories;
+using Casazen.Core.ServiceRequests;
 using Casazen.Core.Services;
 using Casazen.Core.Suppliers;
 using Casazen.Core.Utilities;
@@ -125,7 +126,7 @@ public partial class ServiceRequestService(
 
         var currency = StayCurrency.ForProperty(property);
         var cleaningAgreement = category == ServiceCategories.Cleaning && command.ServiceListingId is null;
-        if (!(cleaningAgreement ? SupplierCurrency.ServesCleaning(supplier, currency) : SupplierCurrency.Serves(supplier.Currency, currency)))
+        if (!(cleaningAgreement ? SupplierCurrency.ServesCleaning(supplier, currency, featureFlags) : SupplierCurrency.Serves(supplier.Currency, currency, featureFlags)))
         {
             throw new DomainRuleException(
                 ServiceRequestErrorCodes.SupplierCurrencyMismatch,
@@ -148,6 +149,7 @@ public partial class ServiceRequestService(
 
         var backupSuppliers = await SelectBackupsAsync(command, property, category, schedule, cancellationToken);
 
+        var checklistExtras = WorkChecklist.NormalizeExtras(command.ChecklistExtras);
         var now = Now();
         var request = new ServiceRequest
         {
@@ -167,11 +169,18 @@ public partial class ServiceRequestService(
             ServiceListingId = service?.Id,
             ServiceNameSnapshot = service?.Name,
             Currency = currency,
-            EstimatedAmountCents = command.AgreedAmountCents ?? service?.EstimatedAmountCents,
+            // The catalog estimate is in the supplier's currency: it is a figure of the request only when that is the property's one.
+            EstimatedAmountCents = command.AgreedAmountCents
+                                   ?? (SupplierCurrency.Serves(supplier.Currency, currency) ? service?.EstimatedAmountCents : null),
             ScheduledStartUtc = schedule.Start,
             ScheduledEndUtc = schedule.End,
             ResponseDueAt = now.AddMinutes(options.Value.HostResponseMinutes),
         };
+
+        // With the flag on the list is fixed already at creation: the supplier reads what the host expects before accepting.
+        if (featureFlags?.IsEnabled(FeatureFlags.ServiceWorkProof) == true
+            && WorkChecklist.FixedFor(category, checklistExtras) is { } checklist)
+            request.ChecklistJson = checklist;
 
         var comune = property.City;
         var supplierEmail = notifier.RenderCreatedEmail(request, supplier.LegalName, comune);
@@ -794,6 +803,8 @@ public partial class ServiceRequestService(
 
         apply(request);
         request.Status = to;
+        if (to is ServiceRequestStatus.PresoInCarico or ServiceRequestStatus.InCorso)
+            FixWorkChecklist(request);
 
         ClearQuote(request);
         request.UpdatedAt = Now();

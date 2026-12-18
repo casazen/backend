@@ -1,5 +1,6 @@
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Services;
+using Casazen.Core.SupplierPayments.Enums;
 
 namespace Casazen.Core.Suppliers;
 
@@ -14,6 +15,10 @@ public static class ServiceDisputeLimits
     public const string NoteField = "note";
 
     public const string RefundField = "refundCents";
+
+    public const string AskField = "ask";
+
+    public const string OfferField = "offer";
 }
 
 public enum DisputeReportVerdict
@@ -132,6 +137,9 @@ public static class ServiceDisputeRules
     public static bool CanReply(ServiceDisputeStatus status, bool alreadyReplied) => IsOpen(status) && !alreadyReplied;
 
     public static bool CanWithdraw(ServiceDisputeStatus status) => IsOpen(status);
+
+    public static bool CanAnswerRedo(ServiceDisputeStatus status, ServiceDisputeSupplierOffer offer, ServiceDisputeRedoAnswer answer) =>
+        IsOpen(status) && offer == ServiceDisputeSupplierOffer.Redo && answer == ServiceDisputeRedoAnswer.None;
 
     public static bool CanResolve(ServiceDisputeStatus status) => status == ServiceDisputeStatus.AwaitingDecision;
 

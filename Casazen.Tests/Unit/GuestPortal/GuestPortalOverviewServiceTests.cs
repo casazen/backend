@@ -133,6 +133,75 @@ public class GuestPortalOverviewServiceTests
         Assert.Equal(BookingStatus.Confirmed, context.Status);
     }
 
+    [Theory]
+    [InlineData(GuestCheckInSessionStatus.Inviato, true)]
+    [InlineData(GuestCheckInSessionStatus.InCompilazione, true)]
+    [InlineData(GuestCheckInSessionStatus.Scaduto, false)]
+    public async Task Context_NewSessionAfterACompletedCheckIn_AsksTheIdentityAndKeepsTheReservedData(GuestCheckInSessionStatus newer, bool asked)
+    {
+        using var world = new GuestPortalTestWorld();
+        world.Db.GuestCheckInSessions.AddRange(
+            Session(world, GuestCheckInSessionStatus.Completo, "it", new DateTime(2026, 10, 5, 0, 0, 0, DateTimeKind.Utc)),
+            Session(world, newer, "it", new DateTime(2026, 10, 8, 0, 0, 0, DateTimeKind.Utc)));
+        await world.Db.SaveChangesAsync();
+
+        var context = await world.ContextAsync();
+
+        Assert.True(context.CheckInCompleted);
+        Assert.True(context.CanSeeReserved);
+        Assert.Equal(asked, context.IdentityRequested);
+        var flags = new TestFeatureFlags(FeatureFlags.GuestPortal, FeatureFlags.GuestPortalRedesign);
+        var overview = await world.OverviewService(
+                sections: [new StayPortalSection(), new CheckInPortalSection(flags, world.Clock)],
+                nextSteps: [new StayOverviewNextStep(), new CheckInNextStep(flags, world.Clock)],
+                flags: flags)
+            .GetAsync(context);
+        Assert.Equal(asked, overview!.IdentityRequested);
+        Assert.Contains(overview.Sections, s => s.Key == GuestPortalSectionKeys.CheckIn
+            && s.State == (asked ? GuestPortalSectionStates.Attention : GuestPortalSectionStates.Done));
+        if (asked)
+            Assert.Equal(new GuestPortalStep(CheckInNextStep.IdentityKey, GuestPortalSectionKeys.CheckIn), overview.NextStep);
+    }
+
+    [Theory]
+    [InlineData(VerificationMethod.Operator, BiometricOutcome.Accept, false)]
+    [InlineData(VerificationMethod.Operator, BiometricOutcome.Reject, false)]
+    [InlineData(VerificationMethod.Biometric, BiometricOutcome.Accept, false)]
+    [InlineData(VerificationMethod.Biometric, BiometricOutcome.Escalate, false)]
+    [InlineData(VerificationMethod.Operator, BiometricOutcome.Escalate, true)]
+    [InlineData(VerificationMethod.Biometric, BiometricOutcome.Reject, true)]
+    public async Task Context_NewPhotoAnsweredAfterTheRequest_NoLongerAsksTheIdentity(VerificationMethod method, BiometricOutcome outcome, bool asked)
+    {
+        using var world = new GuestPortalTestWorld();
+        var requested = new DateTime(2026, 10, 8, 0, 0, 0, DateTimeKind.Utc);
+        world.Db.GuestCheckInSessions.AddRange(
+            Session(world, GuestCheckInSessionStatus.Completo, "it", new DateTime(2026, 10, 5, 0, 0, 0, DateTimeKind.Utc)),
+            Session(world, GuestCheckInSessionStatus.Inviato, "it", requested));
+        world.Db.BiometricVerificationLogs.AddRange(
+            Log(world, VerificationMethod.Operator, BiometricOutcome.Accept, requested.AddDays(-1)),
+            Log(world, method, outcome, requested.AddHours(1)));
+        await world.Db.SaveChangesAsync();
+
+        var context = await world.ContextAsync();
+
+        Assert.Equal(asked, context.IdentityRequested);
+    }
+
+    [Fact]
+    public async Task Context_NewPhotoWhoseStepTheGuestClosed_NoLongerAsksTheIdentity()
+    {
+        using var world = new GuestPortalTestWorld();
+        var requested = new DateTime(2026, 10, 8, 0, 0, 0, DateTimeKind.Utc);
+        var redo = Session(world, GuestCheckInSessionStatus.InCompilazione, "it", requested);
+        redo.IdentityClosedAt = requested.AddMinutes(5);
+        world.Db.GuestCheckInSessions.AddRange(Session(world, GuestCheckInSessionStatus.Completo, "it", requested.AddDays(-3)), redo);
+        await world.Db.SaveChangesAsync();
+
+        var context = await world.ContextAsync();
+
+        Assert.False(context.IdentityRequested);
+    }
+
     [Fact]
     public async Task Context_NoSession_IsTheLanguageOfTheOrg_AndNothingReserved()
     {
@@ -244,6 +313,18 @@ public class GuestPortalOverviewServiceTests
         Assert.Equal("checkedIn", GuestPortalOverviewService.StatusWord(BookingStatus.CheckedIn));
         Assert.Equal("cancelled", GuestPortalOverviewService.StatusWord(BookingStatus.Cancelled));
     }
+
+    private static BiometricVerificationLog Log(GuestPortalTestWorld world, VerificationMethod method, BiometricOutcome outcome, DateTime createdAt) => new()
+    {
+        OrgId = world.Org.Id,
+        BookingId = world.Booking.Id,
+        GuestId = world.Booking.GuestId,
+        Method = method,
+        Outcome = outcome,
+        ModelName = "operator",
+        ModelVersion = "n/a",
+        CreatedAt = createdAt,
+    };
 
     private static GuestCheckInSession Session(GuestPortalTestWorld world, GuestCheckInSessionStatus status, string? language, DateTime createdAt) => new()
     {

@@ -52,6 +52,7 @@ public class RoutineEventHandlerTests
 
     [Theory]
     [InlineData(DomainEventType.ServiceRequestCreated)]
+    [InlineData(DomainEventType.CheckInStarted)]
     [InlineData(DomainEventType.OctorateWebhookReceived)]
     [InlineData(DomainEventType.OctorateBookingStateChanged)]
     public async Task HandleAsync_UnmappableEvent_RunsNothing(DomainEventType type)
@@ -62,6 +63,19 @@ public class RoutineEventHandlerTests
         await HandleAsync(Event(OrgA, type));
 
         Assert.Empty(await ExecutionsAsync());
+    }
+
+    [Fact]
+    public async Task HandleAsync_ArrivalRegistered_RunsTheCheckInOccurredRoutines_NotTheOnlineCheckInOnes()
+    {
+        var checkedIn = await SeedRoutineAsync(OrgA, RoutineEventType.CheckinOccurred);
+        await SeedRoutineAsync(OrgA, RoutineEventType.OnlineCheckinCompleted);
+
+        await HandleAsync(Event(OrgA, DomainEventType.CheckInCompleted));
+
+        var execution = Assert.Single(await ExecutionsAsync());
+        Assert.Equal(checkedIn.Id, execution.RoutineId);
+        Assert.Equal("Success", execution.Outcome);
     }
 
     [Fact]
@@ -116,8 +130,7 @@ public class RoutineEventHandlerTests
     [InlineData(DomainEventType.BookingConfirmed, RoutineEventType.BookingConfirmed)]
     [InlineData(DomainEventType.BookingModified, RoutineEventType.BookingModified)]
     [InlineData(DomainEventType.BookingCancelled, RoutineEventType.BookingCanceled)]
-    [InlineData(DomainEventType.CheckInStarted, RoutineEventType.CheckinOccurred)]
-    [InlineData(DomainEventType.CheckInCompleted, RoutineEventType.OnlineCheckinCompleted)]
+    [InlineData(DomainEventType.CheckInCompleted, RoutineEventType.CheckinOccurred)]
     [InlineData(DomainEventType.CheckOutCompleted, RoutineEventType.CheckoutOccurred)]
     [InlineData(DomainEventType.IdVerificationCompleted, RoutineEventType.IdVerificationCompleted)]
     [InlineData(DomainEventType.AlloggiatiReceiptArrived, RoutineEventType.AlloggiatiReceiptArrived)]

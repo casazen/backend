@@ -56,7 +56,8 @@ public sealed record AssistantRulesInput(
     TimeOnly? HoursTo,
     IReadOnlyList<string>? AllowedTopics,
     IReadOnlyList<string>? ForbiddenTopics,
-    decimal? ConfidenceThreshold);
+    decimal? ConfidenceThreshold,
+    bool? AutoSend = null);
 
 public sealed record PropertyAssistantSettingsInput(
     bool? Enabled,
@@ -65,7 +66,8 @@ public sealed record PropertyAssistantSettingsInput(
     TimeOnly? HoursFrom,
     TimeOnly? HoursTo,
     decimal? ConfidenceThreshold,
-    IReadOnlyList<string>? ForbiddenTopics);
+    IReadOnlyList<string>? ForbiddenTopics,
+    bool? AutoSend = null);
 
 public sealed record PropertyAssistantSettingsItem(
     Guid PropertyId,
@@ -76,4 +78,5 @@ public sealed record PropertyAssistantSettingsItem(
     TimeOnly? HoursTo,
     decimal? ConfidenceThreshold,
     IReadOnlyList<string>? ForbiddenTopics,
-    DateTime? UpdatedAt);
+    DateTime? UpdatedAt,
+    bool? AutoSend = null);

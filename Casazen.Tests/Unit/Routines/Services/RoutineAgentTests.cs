@@ -16,12 +16,16 @@ public class RoutineAgentTests
     [InlineData("[0]", true, RoutineActionOutcomes.Done, null)]
     [InlineData("<think>Compare the configured actions</think>\n```json\n[0]\n```", true, RoutineActionOutcomes.Done, null)]
     [InlineData("<think>[0]", true, null, RoutineCodes.AiPlanInvalid)]
-    [InlineData("Selected [0]", true, null, RoutineCodes.AiPlanInvalid)]
+    [InlineData("Selected [0]", true, RoutineActionOutcomes.Done, null)]
+    [InlineData("Seleziono l'operazione [0] perché il check-in è avvenuto.", true, RoutineActionOutcomes.Done, null)]
     [InlineData("[]", true, RoutineActionOutcomes.Skipped, null)]
-    [InlineData("[0,0]", true, null, RoutineCodes.AiPlanInvalid)]
+    [InlineData("NO", true, RoutineActionOutcomes.Skipped, null)]
+    [InlineData("[0,0]", true, RoutineActionOutcomes.Done, null)]
     [InlineData("[1]", true, null, RoutineCodes.AiPlanInvalid)]
     [InlineData("{}", true, null, RoutineCodes.AiPlanInvalid)]
+    [InlineData("I would contact the housekeeper", true, null, RoutineCodes.AiPlanInvalid)]
     [InlineData("UNKNOWN", true, null, RoutineCodes.AiFactsMissing)]
+    [InlineData("Unknown.", true, null, RoutineCodes.AiFactsMissing)]
     [InlineData("[0]", false, null, RoutineCodes.AiUnavailable)]
     public async Task CustomAgentDispatchesOnlyAnAuthorizedPlan(string response, bool configured, string? outcome, string? error)
     {

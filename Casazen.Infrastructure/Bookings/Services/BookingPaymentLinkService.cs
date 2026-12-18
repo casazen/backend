@@ -68,7 +68,9 @@ public sealed class BookingPaymentLinkService(
         }
     }
 
-    public async Task<BookingPaymentLink> CreateAsync(Guid bookingId, CancellationToken ct)
+    public Task<BookingPaymentLink> CreateAsync(Guid bookingId, CancellationToken ct) => CreateAsync(bookingId, null, ct);
+
+    public async Task<BookingPaymentLink> CreateAsync(Guid bookingId, BookingPaymentLinkOptions? options, CancellationToken ct)
     {
         if (!await db.Bookings.AsNoTracking().AnyAsync(b => b.Id == bookingId, ct))
             throw NotFound();
@@ -106,6 +108,14 @@ public sealed class BookingPaymentLinkService(
         var balance = HostPaymentLinks.BalanceOf(booking, booking.Payments);
         if (balance <= 0m)
             throw Unavailable();
+        // A part of the balance (a deposit, an extra) is asked for on its own; never more than what is still due.
+        if (options?.Amount is { } part)
+        {
+            if (part <= 0m || part > balance || decimal.Round(part, 2) != part)
+                throw new DomainRuleException(BookingPaymentLinkErrorCodes.AmountInvalid, BookingPaymentLinkErrorCodes.AmountInvalidMessageKey, balance);
+            balance = part;
+        }
+        var reason = string.IsNullOrWhiteSpace(options?.Description) ? null : options.Description.Trim();
 
         var currency = StayCurrency.ForProperty(booking.Property);
         var now = _clock.GetUtcNow().UtcDateTime;
@@ -121,7 +131,7 @@ public sealed class BookingPaymentLinkService(
             await transaction.CommitAsync(ct);
 
         var url = links.CheckoutOutcome(org.Slug!, booking.Id, token);
-        var queued = await QueueEmailAsync(booking, balance, currency, url);
+        var queued = await QueueEmailAsync(booking, balance, currency, url, reason);
         logger.LogInformation(
             "Payment link of booking {BookingId} made on payment {PaymentId} (e-mail queued: {Queued})", booking.Id, prepared.Payment.Id, queued);
         return new BookingPaymentLink(booking.Id, url, balance, currency, now, queued);
@@ -320,7 +330,7 @@ public sealed class BookingPaymentLinkService(
         return kept;
     }
 
-    private async Task<bool> QueueEmailAsync(Booking booking, decimal amount, string currency, string url)
+    private async Task<bool> QueueEmailAsync(Booking booking, decimal amount, string currency, string url, string? reason)
     {
         var to = booking.Guest?.Email?.Trim();
         if (string.IsNullOrEmpty(to))
@@ -340,7 +350,8 @@ public sealed class BookingPaymentLinkService(
             amount,
             currency,
             url,
-            branding);
+            branding,
+            reason);
         return emailQueue.Enqueue(to, content, EmailTemplates.Names.BookingPaymentLink);
     }
 

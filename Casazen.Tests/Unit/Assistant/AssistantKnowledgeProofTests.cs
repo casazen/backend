@@ -186,6 +186,7 @@ public class AssistantKnowledgeProofTests
             [$"{nameof(AssistantKnowledgeController)}.{nameof(AssistantKnowledgeController.CreateForProperty)}"] = [CasazenPolicies.PropertyWrite],
             [$"{nameof(AssistantKnowledgeController)}.{nameof(AssistantKnowledgeController.UpdateForProperty)}"] = [CasazenPolicies.PropertyWrite],
             [$"{nameof(AssistantKnowledgeController)}.{nameof(AssistantKnowledgeController.DeleteForProperty)}"] = [CasazenPolicies.PropertyWrite],
+            [$"{nameof(AssistantKnowledgeController)}.{nameof(AssistantKnowledgeController.ResolveConflict)}"] = [CasazenPolicies.PropertyWrite],
             [$"{nameof(AssistantKnowledgeController)}.{nameof(AssistantKnowledgeController.ListForOrganization)}"] = [CasazenPolicies.BookingRead],
             [$"{nameof(AssistantKnowledgeController)}.{nameof(AssistantKnowledgeController.CreateForOrganization)}"] = [CasazenPolicies.BookingRead, CasazenPolicies.OrgBillingAdmin],
             [$"{nameof(AssistantKnowledgeController)}.{nameof(AssistantKnowledgeController.UpdateForOrganization)}"] = [CasazenPolicies.BookingRead, CasazenPolicies.OrgBillingAdmin],

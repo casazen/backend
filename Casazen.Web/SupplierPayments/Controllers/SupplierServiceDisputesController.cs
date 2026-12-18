@@ -1,4 +1,8 @@
+using Casazen.Core.Features;
 using Casazen.Core.Services;
+using Casazen.Core.SupplierPayments;
+using Casazen.Core.SupplierPayments.Contracts;
+using Casazen.Core.SupplierPayments.Enums;
 using Casazen.Core.Suppliers;
 using Casazen.Web.Authorization;
 using Casazen.Web.DTOs.ServiceRequests;
@@ -25,7 +29,8 @@ namespace Casazen.Web.Controllers;
 [Authorize(Policy = CasazenPolicies.Supplier)]
 public sealed class SupplierServiceDisputesController(
     IServiceDisputeService disputes,
-    ISupplierOrgContextResolver supplierOrgContextResolver) : ControllerBase
+    ISupplierOrgContextResolver supplierOrgContextResolver,
+    IServiceDisputeEvidenceService evidence) : ControllerBase
 {
     [HttpGet]
     [ProducesResponseType(typeof(ServiceDisputeSupplierDto), StatusCodes.Status200OK)]
@@ -56,7 +61,65 @@ public sealed class SupplierServiceDisputesController(
         if (orgId is null)
             return this.ApiProblem(StatusCodes.Status404NotFound, ProblemCodes.NotFound, "SupplierProfileNotFound");
 
-        var dispute = await disputes.ReplyToDisputeAsync(id, orgId.Value, request.Text, cancellationToken);
+        if (!ServiceDisputeAiRules.TryParseOffer(request.Offer, out var offer))
+            throw ServiceDisputeErrors.InvalidFields(ServiceDisputeLimits.OfferField);
+
+        var dispute = await disputes.ReplyToDisputeAsync(id, orgId.Value, request.Text, offer, cancellationToken);
+        SetNoStore();
+        return Ok(ServiceDisputeSupplierDto.From(dispute));
+    }
+
+    [HttpPost("photos")]
+    [FeatureGate(FeatureFlags.ServiceDisputeEvidence)]
+    [Consumes("multipart/form-data")]
+    [RequestSizeLimit(ServiceDisputeEvidence.MaxPhotoBytes + 64 * 1024)]
+    [ProducesResponseType(typeof(ServiceDisputeSupplierDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status422UnprocessableEntity)]
+    public async Task<ActionResult<ServiceDisputeSupplierDto>> AddPhoto(Guid id, IFormFile? file, CancellationToken cancellationToken)
+    {
+        var orgId = await supplierOrgContextResolver.GetLinkedSupplierOrgIdAsync(cancellationToken);
+        if (orgId is null)
+            return this.ApiProblem(StatusCodes.Status404NotFound, ProblemCodes.NotFound, "SupplierProfileNotFound");
+
+        if (file is null || file.Length <= 0 || file.Length > ServiceDisputeEvidence.MaxPhotoBytes)
+            throw ServiceDisputeErrors.PhotoNotValid();
+
+        await using (var content = file.OpenReadStream())
+            await evidence.AddPhotoAsync(id, ServiceDisputeParty.Supplier, orgId.Value, content, cancellationToken);
+
+        var dispute = await disputes.FindDisputeForSupplierAsync(id, orgId.Value, cancellationToken) ?? throw ServiceDisputeErrors.DisputeNotFound();
+        SetNoStore();
+        return Ok(ServiceDisputeSupplierDto.From(dispute));
+    }
+
+    [HttpGet("photos/{photoId:guid}")]
+    [ProducesResponseType(typeof(FileStreamResult), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> GetPhoto(Guid id, Guid photoId, CancellationToken cancellationToken)
+    {
+        var orgId = await supplierOrgContextResolver.GetLinkedSupplierOrgIdAsync(cancellationToken);
+        if (orgId is null)
+            return this.ApiProblem(StatusCodes.Status404NotFound, ProblemCodes.NotFound, "SupplierProfileNotFound");
+
+        var photo = await evidence.OpenPhotoAsync(id, ServiceDisputeParty.Supplier, orgId.Value, photoId, cancellationToken)
+                    ?? throw ServiceDisputeErrors.DisputePhotoNotFound();
+        SetNoStore();
+        return File(photo.Content, photo.ContentType, photo.FileName);
+    }
+
+    [HttpPost("human-review")]
+    [ProducesResponseType(typeof(ServiceDisputeSupplierDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
+    public async Task<ActionResult<ServiceDisputeSupplierDto>> RequestHumanReview(Guid id, CancellationToken cancellationToken)
+    {
+        var orgId = await supplierOrgContextResolver.GetLinkedSupplierOrgIdAsync(cancellationToken);
+        if (orgId is null)
+            return this.ApiProblem(StatusCodes.Status404NotFound, ProblemCodes.NotFound, "SupplierProfileNotFound");
+
+        var dispute = await disputes.RequestHumanReviewAsSupplierAsync(id, orgId.Value, cancellationToken);
         SetNoStore();
         return Ok(ServiceDisputeSupplierDto.From(dispute));
     }

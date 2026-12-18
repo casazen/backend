@@ -2,6 +2,7 @@ using Casazen.Core.Authorization;
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Features;
+using Casazen.Core.ServiceRequests;
 using Casazen.Core.Services;
 using Casazen.Core.Suppliers;
 using Casazen.Core.Validation;
@@ -40,8 +41,22 @@ public class ServiceRequestsController(
     IHostScopeResolver hostScopeResolver,
     ISupplierOrgContextResolver supplierOrgContextResolver,
     ISupplierPaymentService supplierPayments,
-    IHostServiceRequestReader hostReader) : ControllerBase
+    IHostServiceRequestReader hostReader,
+    IServiceDisputeService disputes) : ControllerBase
 {
+    [HttpGet("work-proof")]
+    [FeatureGate(FeatureFlags.ServiceWorkProof)]
+    [Authorize(Policy = CasazenPolicies.ServiceRequestWrite)]
+    [ProducesResponseType(typeof(WorkProofTemplateDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public ActionResult<WorkProofTemplateDto> WorkProofTemplate([FromQuery] string? category)
+    {
+        if (WorkProofProfile.For(category) is not { } profile)
+            return NotFound();
+
+        return Ok(WorkProofTemplateDto.From(profile));
+    }
+
     /// <summary>
     /// AI-assisted supplier match (D11: behind <see cref="FeatureFlags.AiSupplierDiscovery"/>, off by default, 404 while
     /// off). Rate limited per user and org; the category must be one of <see cref="ServiceCategories.All"/>; the host's
@@ -107,7 +122,8 @@ public class ServiceRequestsController(
                 request.ServiceListingId,
                 request.ScheduledStartUtc,
                 request.DurationMinutes,
-                request.UseBackupSuppliers),
+                request.UseBackupSuppliers,
+                ChecklistExtras: request.ChecklistExtras),
             cancellationToken);
 
         var dto = await HostDtoAsync(created, orgId.Value, cancellationToken);
@@ -174,9 +190,13 @@ public class ServiceRequestsController(
             var (items, total) = await serviceRequestService.ListForSupplierAsync(
                 supplierOrgId.Value, openOnly, page, pageSize, cancellationToken);
 
+            var supplierItems = items.Select(MapDtoForSupplier).ToList();
+            await ServiceDisputeBadgeDto.AttachAsync(
+                supplierItems, ids => disputes.FindBadgesForSupplierAsync(ids, supplierOrgId.Value, cancellationToken));
+
             return Ok(new ServiceRequestListResponse
             {
-                Items = items.Select(MapDtoForSupplier),
+                Items = supplierItems,
                 Total = total,
                 Page = page,
                 PageSize = pageSize,
@@ -201,6 +221,8 @@ public class ServiceRequestsController(
 
         var listed = result.Items.Select(r => (Request: r, Dto: MapDto(r, result.Extras.GetValueOrDefault(r.Id)))).ToList();
         await AttachGroupsAsync(serviceRequestService, scope.OrgId, listed, cancellationToken);
+        await ServiceDisputeBadgeDto.AttachAsync(
+            listed.Select(item => item.Dto).ToList(), ids => disputes.FindBadgesForHostAsync(ids, scope.OrgId, cancellationToken));
 
         return Ok(new ServiceRequestListResponse
         {
@@ -322,6 +344,7 @@ public class ServiceRequestsController(
     /// </summary>
     [HttpPost("{id:guid}/take")]
     [Authorize(Policy = CasazenPolicies.Supplier)]
+    [SupplierDelegable]
     [ProducesResponseType(typeof(ServiceRequestDto), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
@@ -330,11 +353,18 @@ public class ServiceRequestsController(
     public async Task<ActionResult<ServiceRequestDto>> Take(
         Guid id,
         [FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] TakeServiceRequestRequest? request,
+        [FromServices] Casazen.Web.Suppliers.Support.ISupplierDelegationContext delegation,
+        [FromServices] Casazen.Core.Suppliers.Contracts.ISupplierDelegationService delegationService,
         CancellationToken cancellationToken)
     {
         var supplierOrgId = await supplierOrgContextResolver.GetLinkedSupplierOrgIdAsync(cancellationToken);
         var userId = User.GetUserId();
         if (supplierOrgId is null || userId is null) return NotFound();
+
+        // An agency admin takes a job for the supplier only when the agency asked for it.
+        if (delegation.Grant is { } grant && !(await delegationService.AgencyRequestIdsAsync(grant, [id], cancellationToken)).Contains(id))
+            return this.ApiProblem(StatusCodes.Status403Forbidden, Casazen.Core.Suppliers.SupplierDelegation.NotAgencyRequestCode,
+                "SupplierDelegationNotAgencyRequest");
 
         var command = request is null
             ? null
@@ -434,7 +464,8 @@ public class ServiceRequestsController(
     public async Task<ActionResult<ServiceRequestDto>> UploadPhotos(
         Guid id,
         [FromForm] List<IFormFile> photos,
-        CancellationToken cancellationToken)
+        [FromQuery] WorkPhotoPhase phase = WorkPhotoPhase.After,
+        CancellationToken cancellationToken = default)
     {
         var supplierOrgId = await supplierOrgContextResolver.GetLinkedSupplierOrgIdAsync(cancellationToken);
         if (supplierOrgId is null) return NotFound();
@@ -442,7 +473,35 @@ public class ServiceRequestsController(
         if (photos is not { Count: > 0 })
             return this.ApiProblem(StatusCodes.Status400BadRequest, ProblemCodes.ValidationError, "ServiceRequestPhotosRequired");
 
-        var updated = await serviceRequestService.AddWorkPhotosAsync(id, supplierOrgId.Value, photos, cancellationToken);
+        if (!Enum.IsDefined(phase))
+            return this.ApiProblem(StatusCodes.Status400BadRequest, ProblemCodes.ValidationError, "ServiceRequestPhotoPhaseInvalid");
+
+        var updated = await serviceRequestService.AddWorkPhotosAsync(id, supplierOrgId.Value, photos, phase, cancellationToken);
+        return Ok(MapDtoForSupplier(updated));
+    }
+
+    /// <summary>
+    /// The supplier ticks (<c>done: true</c>) or unticks an item of the job's to-do list while the job is taken or under way. Not behind
+    /// <c>Features:ServiceWorkProof</c>: a list a job already has is followed to the end. 422 <c>service_request_checklist_item_unknown</c>
+    /// for an id the job does not have, <c>service_request_invalid_transition</c> outside taken and under way; 409 when the job changed meanwhile.
+    /// </summary>
+    [HttpPost("{id:guid}/checklist")]
+    [Authorize(Policy = CasazenPolicies.Supplier)]
+    [ProducesResponseType(typeof(ServiceRequestDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status422UnprocessableEntity)]
+    public async Task<ActionResult<ServiceRequestDto>> MarkChecklistItem(
+        Guid id,
+        [FromBody] MarkChecklistItemRequest request,
+        CancellationToken cancellationToken)
+    {
+        var supplierOrgId = await supplierOrgContextResolver.GetLinkedSupplierOrgIdAsync(cancellationToken);
+        if (supplierOrgId is null) return NotFound();
+
+        var updated = await serviceRequestService.MarkChecklistItemAsync(id, supplierOrgId.Value, request.ItemId, request.Done, cancellationToken);
         return Ok(MapDtoForSupplier(updated));
     }
 
@@ -951,6 +1010,7 @@ public class ServiceRequestsController(
         var photosPath = forSupplier || r.RentalContext == ServiceRequestRentalContext.ShortRent
             ? ServiceRequestDtoParts.ShortRentBasePath
             : ServiceRequestDtoParts.LongRentBasePath;
+        var checklist = ServiceRequestJson.ReadChecklist(r.ChecklistJson);
 
         return new ServiceRequestDto
         {
@@ -1014,6 +1074,10 @@ public class ServiceRequestsController(
             CancellationReason = r.CancellationReason,
             CompletionNotes = r.CompletionNotes,
             WorkPhotos = ServiceRequestDtoParts.ToPhotoDtos(r.Id, ServiceRequestJson.ReadPhotos(r.WorkPhotosJson), photosPath),
+            Checklist = ServiceRequestDtoParts.ToChecklistDtos(checklist),
+            RequiredAfterPhotos = ServiceRequestCompletion.RequiredAfterPhotos(r.Category, checklist.Count > 0),
+            RequiredBeforePhotos = ServiceRequestCompletion.RequiredBeforePhotos(r.Category, checklist.Count > 0),
+            ProofKind = ServiceRequestCompletion.ProofKind(r.Category, checklist.Count > 0),
             Proposal = ServiceRequestDtoParts.ToProposalDto(r.ProposedStartUtc, r.ProposedEndUtc, r.ProposedAt, r.ProposalMessage),
             Quote = ServiceRequestDtoParts.ToQuoteDto(ServiceRequestQuoteRules.PendingOf(r)),
             LastRemindedAt = r.LastRemindedAt,

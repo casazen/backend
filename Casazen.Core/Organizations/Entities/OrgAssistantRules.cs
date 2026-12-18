@@ -60,6 +60,9 @@ public class OrgAssistantRules : ITenantOwned
     [Precision(4, 3)]
     public decimal ConfidenceThreshold { get; set; } = DefaultConfidenceThreshold;
 
+    /// <summary>The assistant may send a draft by itself when its confidence reaches <see cref="ConfidenceThreshold"/>. Off by default: every draft waits for approval.</summary>
+    public bool AutoSend { get; set; }
+
     /// <summary>Starts at 1 and grows by one with every change that affects drafting. The concurrency token of the row.</summary>
     public int InstructionVersion { get; set; } = 1;
 

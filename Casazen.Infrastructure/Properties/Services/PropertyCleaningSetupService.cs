@@ -2,6 +2,7 @@ using Casazen.Core.Authorization;
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Exceptions;
+using Casazen.Core.Features;
 using Casazen.Core.Services;
 using Casazen.Core.Suppliers;
 using Casazen.Infrastructure.Data;
@@ -25,7 +26,8 @@ public sealed class PropertyCleaningSetupService(
     AppDbContext db,
     ISupplierComuneMatcher comuneMatcher,
     ILogger<PropertyCleaningSetupService> logger,
-    TimeProvider? timeProvider = null) : IPropertyCleaningSetupService
+    TimeProvider? timeProvider = null,
+    IFeatureFlags? featureFlags = null) : IPropertyCleaningSetupService
 {
     private const string PropertyNotFoundCode = "property_not_found";
     private const string PropertyNotFoundMessageKey = "PropertyNotFound";
@@ -190,7 +192,7 @@ public sealed class PropertyCleaningSetupService(
         if (supplier.Status != SupplierStatus.Active)
             throw new DomainRuleException(PropertyCleaningSetupRules.SupplierInactive, "CleaningSetupSupplierInactive");
 
-        if (!SupplierCurrency.ServesCleaning(supplier, currency))
+        if (!SupplierCurrency.ServesCleaning(supplier, currency, featureFlags))
         {
             throw new DomainRuleException(
                 PropertyCleaningSetupRules.SupplierCurrencyMismatch, "CleaningSetupSupplierCurrencyMismatch", SupplierCurrency.Of(supplier), currency);

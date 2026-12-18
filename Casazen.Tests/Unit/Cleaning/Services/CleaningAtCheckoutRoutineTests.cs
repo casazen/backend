@@ -29,7 +29,7 @@ public class CleaningAtCheckoutRoutineTests
     };
 
     [Fact]
-    public async Task CheckInCompleted_RequestsCheckoutCleaningOnceWithoutRunningUnrelatedRoutines()
+    public async Task CheckInCompleted_RequestsCheckoutCleaningOnceWithoutRunningOtherEventRoutines()
     {
         var rig = new RoutineRig();
         var booking = await rig.SeedBookingAsync(OrgA);
@@ -38,7 +38,7 @@ public class CleaningAtCheckoutRoutineTests
             .ReturnsAsync(new CleaningAutomationResult(CleaningAutomationOutcome.Created, null));
         rig.Cleaning = cleaning.Object;
         await rig.SeedRoutineAsync(OrgA, RoutineEventType.CheckinOccurred, CleaningAction);
-        await rig.SeedRoutineAsync(OrgA, RoutineEventType.CheckinOccurred, RoutineRig.Actions(("NotifyOwner", "{}")));
+        await rig.SeedRoutineAsync(OrgA, RoutineEventType.CheckoutOccurred, RoutineRig.Actions(("NotifyOwner", "{}")));
         var trigger = RoutineEventMap.Of(DomainEventType.CheckInCompleted)!.Value;
         await rig.TriggerAsync(OrgA, trigger, RoutineRig.PayloadOf(booking), "arrival");
         await rig.TriggerAsync(OrgA, trigger, RoutineRig.PayloadOf(booking), "arrival");
@@ -48,6 +48,8 @@ public class CleaningAtCheckoutRoutineTests
 
     [Theory]
     [InlineData("YES", true, RoutineActionOutcomes.Done, null)]
+    [InlineData("Yes.", true, RoutineActionOutcomes.Done, null)]
+    [InlineData("no", true, RoutineActionOutcomes.Skipped, RoutineCodes.AiConditionFalse)]
     [InlineData("<think>YES was considered</think>\nNO", true, RoutineActionOutcomes.Skipped, RoutineCodes.AiConditionFalse)]
     [InlineData("NO", true, RoutineActionOutcomes.Skipped, RoutineCodes.AiConditionFalse)]
     [InlineData("UNKNOWN", true, RoutineActionOutcomes.Blocked, RoutineCodes.AiFactsMissing)]

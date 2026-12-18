@@ -6,6 +6,8 @@ namespace Casazen.Web.DTOs.Messages;
 public sealed class ReplyRequest
 {
     public string? Text { get; set; }
+
+    public Guid? TemplateId { get; set; }
 }
 
 /// <summary>

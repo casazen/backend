@@ -24,6 +24,12 @@ public interface IVerificationQueueService
         string? operatorUserId = null,
         CancellationToken cancellationToken = default);
 
+    Task<NewPhotoRequestOutcome> RequestNewPhotoWithLinkAsync(
+        Guid bookingId,
+        Authorization.HostScope scope,
+        string? operatorUserId = null,
+        CancellationToken cancellationToken = default);
+
     /// <summary>
     /// Record the operator's manual verification decision (AC-NF12-6): <paramref name="outcome"/> is true for
     /// acceptance, false for rejection. <paramref name="note"/> is the operator's reason (optional for acceptance,
@@ -141,7 +147,21 @@ public sealed record PendingVerification(
     string? PolicyVersion = null,
     string? FormatId = null,
     string? Channel = null,
-    PendingEvidenceSummary? Evidence = null);
+    PendingEvidenceSummary? Evidence = null,
+    string Stage = VerificationStages.ToReview,
+    DateTime? PhotoRequestedAt = null);
+
+public static class VerificationStages
+{
+    public const string ToReview = "to_review";
+
+    public const string AwaitingGuest = "awaiting_guest";
+}
+
+public sealed record NewPhotoRequestOutcome(bool Done, string? Link, IReadOnlyList<string> Channels)
+{
+    public static NewPhotoRequestOutcome Failed { get; } = new(false, null, []);
+}
 
 public sealed record PendingEvidenceSummary(int Count, DateTime ExpiresAt);
 

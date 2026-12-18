@@ -22,7 +22,11 @@ public static class OrgServiceCollectionExtensions
         services.AddScoped<IBackgroundTenantScope>(sp => sp.GetRequiredService<TenantContext>());
         services.AddScoped<IOrgContextResolver, OrgContextResolver>();
         services.AddScoped<ISupplierOrgContextResolver, SupplierOrgContextResolver>();
+        services.AddScoped<Casazen.Web.Suppliers.Support.ISupplierDelegationContext, Casazen.Web.Suppliers.Support.SupplierDelegationContext>();
+        services.AddScoped<Casazen.Core.Suppliers.Contracts.ISupplierDelegationService, Casazen.Infrastructure.Suppliers.Services.SupplierDelegationService>();
         services.AddScoped<IOrgService, OrgService>();
+        services.AddScoped<Casazen.Core.Organizations.Contracts.ILongRentInternalService, Casazen.Infrastructure.Organizations.Services.LongRentInternalService>();
+        services.AddScoped<Casazen.Core.Organizations.Contracts.ISettingsSectionService, Casazen.Infrastructure.Organizations.Services.SettingsSectionService>();
         services.AddScoped<IOrgBrandingService, OrgBrandingService>();
         services.AddScoped<IOrgSiteDocumentService, OrgSiteDocumentService>();
         services.AddSingleton<PublicHostMissCache>();

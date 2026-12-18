@@ -302,7 +302,8 @@ public sealed class AssistantDraftService(
         bool FromTemplate,
         AssistantConfidenceScore? Confidence,
         AiModelTier? LastTier,
-        string? Failure)
+        string? Failure,
+        bool SourcesConflict = false)
     {
         public static Composition Failed(string code, AiModelTier? tier = null) =>
             new(null, null, null, SensitiveCategory.None, null, [], null, false, null, tier, code);
@@ -338,6 +339,7 @@ public sealed class AssistantDraftService(
         IReadOnlyList<string> draftTopics = [];
         var fromTemplate = false;
         var lastTier = classified.Tier;
+        var sourcesConflict = false;
         if (resolved.Template is { } template && RenderTemplate(template, input.Values, culture) is { } rendered)
         {
             body = rendered;
@@ -346,7 +348,7 @@ public sealed class AssistantDraftService(
         else
         {
             var promptFacts = facts
-                .Select(fact => new AssistantPromptFact(fact.Topic, AssistantPromptBuilder.Minimize(fact.Text, input.Names, PiiScrubber.Scrub)))
+                .Select(fact => new AssistantPromptFact(fact.Topic, AssistantPromptBuilder.Minimize(fact.Text, input.Names, PiiScrubber.Scrub), AssistantPromptFact.SourceOf(fact)))
                 .ToList();
             var request = AssistantPromptBuilder.BuildDraft(
                 input.Transcript, promptFacts, input.Rules, info.Code, language, greetByName: input.Values.GuestName is not null);
@@ -369,6 +371,7 @@ public sealed class AssistantDraftService(
             draftLanguage = answer.Language ?? language;
             missingFacts = answer.MissingFacts;
             draftTopics = answer.Topics;
+            sourcesConflict = answer.ConflictingFacts || await KnownConflictAsync(input, topics, ct);
         }
 
         var finalText = AssistantPromptBuilder.WithSignature(body, input.Rules.Signature);
@@ -385,7 +388,16 @@ public sealed class AssistantDraftService(
             input.Rules,
             input.RefusalOf(finalText)));
 
-        return new Composition(classification, info, resolved, sensitive, null, facts, finalText, fromTemplate, confidence, lastTier, null);
+        return new Composition(classification, info, resolved, sensitive, null, facts, finalText, fromTemplate, confidence, lastTier, null, sourcesConflict);
+    }
+
+    private async Task<bool> KnownConflictAsync(Composing input, IReadOnlyCollection<KnowledgeTopic> topics, CancellationToken ct)
+    {
+        if (topics.Count == 0)
+            return false;
+
+        var conflicts = await knowledge.ConflictsAsync(input.OrgId, input.PropertyId, ct);
+        return conflicts.Any(conflict => topics.Contains(conflict.Topic));
     }
 
     /// <summary>
@@ -511,6 +523,9 @@ public sealed class AssistantDraftService(
 
         var text = composed.FinalText!;
         var failures = new List<string>();
+        if (run.Options.Requested && composed.SourcesConflict)
+            failures.Add(AutoSendRules.SourcesConflictCode);
+
         if (!run.Options.Requested)
         {
             var verdict = await gate.EvaluateAsync(ContextOf(run.OrgId, row.PropertyId!.Value, run.Key.ToString(), composed, effective, simulation: false), ct);
@@ -556,7 +571,8 @@ public sealed class AssistantDraftService(
             effective,
             composed.FromTemplate,
             simulation,
-            Now());
+            Now(),
+            composed.SourcesConflict);
     }
 
     private sealed record SendResult(Guid? MessageId, string? Failure);
@@ -786,7 +802,8 @@ public sealed class AssistantDraftService(
         row.ConfidenceScore,
         row.ApprovalItemId,
         row.ActivityId,
-        alreadyProcessed);
+        alreadyProcessed,
+        row.GateFailures.Contains(AutoSendRules.SourcesConflictCode, StringComparer.Ordinal));
 
     private static string SourceRefsOf(Composition composed)
     {

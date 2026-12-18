@@ -24,10 +24,16 @@ public sealed class SupplierOrgContextResolver(
     ISupplierService supplierService,
     AppDbContext db,
     IAuth0ManagementService auth0Management,
-    IUserAuthorizationCache authorizationCache) : ISupplierOrgContextResolver
+    IUserAuthorizationCache authorizationCache,
+    Casazen.Web.Suppliers.Support.ISupplierDelegationContext delegation) : ISupplierOrgContextResolver
 {
     public async Task<Guid?> GetOrProvisionSupplierOrgIdAsync(CancellationToken cancellationToken = default)
     {
+        // A delegated request works on the supplier of the grant, which only a delegable route has: never on the caller's own
+        // org, and never provisions one.
+        if (delegation.Requested)
+            return delegation.Grant?.SupplierOrgId;
+
         var sub = ResolveSub();
         if (string.IsNullOrWhiteSpace(sub))
             return null;
@@ -69,6 +75,9 @@ public sealed class SupplierOrgContextResolver(
 
     public async Task<Guid?> GetLinkedSupplierOrgIdAsync(CancellationToken cancellationToken = default)
     {
+        if (delegation.Requested)
+            return delegation.Grant?.SupplierOrgId;
+
         var sub = ResolveSub();
         if (string.IsNullOrWhiteSpace(sub))
             return null;

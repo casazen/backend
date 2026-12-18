@@ -5,6 +5,8 @@ using Casazen.Core.Utilities;
 using Casazen.Web.Authorization;
 using Casazen.Web.DTOs.Supplier;
 using Casazen.Web.Infrastructure;
+using Casazen.Web.Suppliers.Mapping;
+using Casazen.Web.Suppliers.Support;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -28,6 +30,7 @@ namespace Casazen.Web.Controllers;
 [ApiController]
 [Route("api/supplier")]
 [Authorize(Policy = CasazenPolicies.Supplier)]
+[SupplierDelegable]
 public class SupplierAgendaController(
     ISupplierAgendaService agenda,
     ISupplierOrgContextResolver supplierOrgContextResolver,
@@ -59,16 +62,17 @@ public class SupplierAgendaController(
     [HttpGet("availability/time-off")]
     [ProducesResponseType(typeof(SupplierTimeOffListResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
-    public async Task<ActionResult<SupplierTimeOffListResponse>> ListTimeOff(CancellationToken cancellationToken) =>
+    public async Task<ActionResult<SupplierTimeOffListResponse>> ListTimeOff(
+        [FromServices] ISupplierDelegationContext delegation,
+        CancellationToken cancellationToken) =>
         await RunAsync(
             async orgId =>
             {
                 var items = await agenda.ListTimeOffAsync(orgId, cancellationToken);
-                return Ok(new SupplierTimeOffListResponse
-                {
-                    Items = items.Select(entry => SupplierAgendaMapper.ToDto(entry)).ToList(),
-                    Total = items.Count,
-                });
+                var dtos = items.Select(entry => SupplierAgendaMapper.ToDto(entry)).ToList();
+                if (delegation.Grant is not null)
+                    SupplierDelegatedViews.HideLabels(dtos);
+                return Ok(new SupplierTimeOffListResponse { Items = dtos, Total = items.Count });
             },
             cancellationToken);
 
@@ -103,16 +107,17 @@ public class SupplierAgendaController(
     [HttpGet("availability/blocks")]
     [ProducesResponseType(typeof(SupplierBlockListResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
-    public async Task<ActionResult<SupplierBlockListResponse>> ListBlocks(CancellationToken cancellationToken) =>
+    public async Task<ActionResult<SupplierBlockListResponse>> ListBlocks(
+        [FromServices] ISupplierDelegationContext delegation,
+        CancellationToken cancellationToken) =>
         await RunAsync(
             async orgId =>
             {
                 var items = await agenda.ListBlocksAsync(orgId, cancellationToken);
-                return Ok(new SupplierBlockListResponse
-                {
-                    Items = items.Select(window => SupplierAgendaMapper.ToDto(window)).ToList(),
-                    Total = items.Count,
-                });
+                var dtos = items.Select(window => SupplierAgendaMapper.ToDto(window)).ToList();
+                if (delegation.Grant is not null)
+                    SupplierDelegatedViews.HideLabels(dtos);
+                return Ok(new SupplierBlockListResponse { Items = dtos, Total = items.Count });
             },
             cancellationToken);
 
@@ -207,6 +212,8 @@ public class SupplierAgendaController(
     public async Task<ActionResult<SupplierCalendarDto>> GetCalendar(
         [FromQuery] DateOnly? from,
         [FromQuery] DateOnly? to,
+        [FromServices] ISupplierDelegationContext delegation,
+        [FromServices] Casazen.Core.Suppliers.Contracts.ISupplierDelegationService delegationService,
         CancellationToken cancellationToken)
     {
         var (rangeFrom, rangeTo, problem) = ResolveRange(from, to);
@@ -214,7 +221,17 @@ public class SupplierAgendaController(
             return problem;
 
         return await RunAsync(
-            async orgId => Ok(SupplierAgendaMapper.ToDto(await agenda.GetCalendarAsync(orgId, rangeFrom, rangeTo, cancellationToken))),
+            async orgId =>
+            {
+                var calendar = SupplierAgendaMapper.ToDto(await agenda.GetCalendarAsync(orgId, rangeFrom, rangeTo, cancellationToken));
+                if (delegation.Grant is { } grant)
+                {
+                    var agencyRequests = await delegationService.AgencyRequestIdsAsync(
+                        grant, calendar.Requests.Select(request => request.Id).ToList(), cancellationToken);
+                    SupplierDelegatedViews.Redact(calendar, agencyRequests);
+                }
+                return Ok(calendar);
+            },
             cancellationToken);
     }
 

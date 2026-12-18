@@ -16,6 +16,7 @@ using Casazen.Core.Utilities;
 using Casazen.Infrastructure.Data;
 using Casazen.Infrastructure.Events;
 using Casazen.Infrastructure.GuestPortal;
+using Casazen.Infrastructure.Identity;
 using Casazen.Infrastructure.Marketing;
 using Casazen.Infrastructure.Octorate;
 using Microsoft.EntityFrameworkCore;
@@ -38,7 +39,7 @@ namespace Casazen.Infrastructure.Services;
 /// bookings the reset has just created, and only when the sync is open (<see cref="CrmProfileSyncGate"/>: <c>Features:CrmMarketing</c> on and the
 /// key of the index set).
 /// </remarks>
-public class DemoEnvironmentService(
+public partial class DemoEnvironmentService(
     AppDbContext db,
     IFileStorage storage,
     IPropertyComplianceStatusService compliance,
@@ -49,7 +50,8 @@ public class DemoEnvironmentService(
     IServiceScopeFactory scopeFactory,
     ICrmContactIndex contactIndex,
     IFeatureFlags featureFlags,
-    IHostEnvironment hostEnvironment) : IDemoEnvironmentService
+    IHostEnvironment hostEnvironment,
+    IdentityReviewEvidenceStore? evidenceStore = null) : IDemoEnvironmentService
 {
     private const string Tenant = AppDbContext.TenantQueryFilter;
 
@@ -174,6 +176,9 @@ public class DemoEnvironmentService(
 
         await SeedCrmProfilesAsync(orgId, cancellationToken);
 
+        for (var index = 0; index < DemoShowcaseCatalog.PendingVerifications.Count; index++)
+            await CreatePendingVerificationAsync(orgId, DemoShowcaseCatalog.PendingVerifications[index], index, cancellationToken);
+
         if (featureFlags.IsEnabled(FeatureFlags.WhatsAppHub))
             await SeedWhatsAppExampleAsync(orgId, cancellationToken);
 
@@ -280,6 +285,7 @@ public class DemoEnvironmentService(
         {
             // It also deletes the host's own campaigns and content on the showcase houses: in this transaction they stay if the houses cannot go.
             await RemoveShowcaseMarketingAsync(orgId, cancellationToken);
+            files.AddRange(await RemoveShowcaseVerificationsAsync(orgId, propertyIds, cancellationToken));
             await db.Bookings.IgnoreQueryFilters([Tenant]).Where(b => propertyIds.Contains(b.PropertyId)).ExecuteDeleteAsync(cancellationToken);
             if (guestIds.Count > 0)
                 await db.Guests.IgnoreQueryFilters([Tenant]).Where(g => guestIds.Contains(g.Id)).ExecuteDeleteAsync(cancellationToken);

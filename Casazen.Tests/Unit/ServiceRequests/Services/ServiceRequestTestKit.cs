@@ -117,7 +117,10 @@ internal sealed class ServiceRequestTestKit : IDisposable
             Customers,
             Penalties,
             Reliability,
-            recorder);
+            recorder,
+            DisputeAssessor,
+            DisputeAiSettings = new Casazen.Infrastructure.SupplierPayments.Services.ServiceDisputeAiSettingsService(
+                db, NullLogger<Casazen.Infrastructure.SupplierPayments.Services.ServiceDisputeAiSettingsService>.Instance, clock: Clock));
         Matcher = ComuneTestServices.Matcher(db);
 
         BackupSelector = new ServiceRequestBackupSelector(
@@ -175,7 +178,8 @@ internal sealed class ServiceRequestTestKit : IDisposable
             Clock,
             Payments,
             Payments,
-            alternatives);
+            alternatives,
+            DisputeEvidence);
         Reminders = new ShowcaseReplyReminderService(db, ShowcaseNotifier, NullLogger<ShowcaseReplyReminderService>.Instance, Clock);
     }
 
@@ -201,6 +205,13 @@ internal sealed class ServiceRequestTestKit : IDisposable
     public FakePlatformPaymentGateway PlatformGateway { get; }
 
     public RecordingSupplierDisputePenalties Penalties { get; } = new();
+
+    public ScriptedServiceDisputeAssessor DisputeAssessor { get; } = new();
+
+    public Casazen.Infrastructure.SupplierPayments.Services.ServiceDisputeAiSettingsService DisputeAiSettings { get; }
+
+    public Casazen.Infrastructure.SupplierPayments.Services.ServiceDisputeEvidenceService DisputeEvidence =>
+        new(Db, Storage, Flags, Service, NullLogger<Casazen.Infrastructure.SupplierPayments.Services.ServiceDisputeEvidenceService>.Instance, Clock);
 
     public RecordingSupplierPaymentJobScheduler JobScheduler { get; } = new();
 

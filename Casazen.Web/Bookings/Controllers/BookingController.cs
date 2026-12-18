@@ -15,6 +15,7 @@ using Casazen.Web.DTOs.Alloggiati;
 using Casazen.Web.Infrastructure;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 
 namespace Casazen.Web.Controllers;
@@ -410,6 +411,17 @@ public class BookingsController(
                 response.AgreedCheckInTime = times.Arrival.ToString("HH':'mm", System.Globalization.CultureInfo.InvariantCulture);
             if (times.LateCheckOut)
                 response.AgreedCheckOutTime = times.Departure.ToString("HH':'mm", System.Globalization.CultureInfo.InvariantCulture);
+        }
+
+        // The notes of the channel are the guest's words as the channel sent them: read-only, apart from the notes the team writes.
+        if (OtaChannelActionPolicy.IsChannelBooking(booking) && !string.IsNullOrWhiteSpace(booking.SpecialRequests))
+            response.ChannelNotes = booking.SpecialRequests;
+        if (db is not null && booking.Property?.PropertyGroupId is { } groupId)
+        {
+            response.PropertyGroup = await db.PropertyGroups.AsNoTracking()
+                .Where(g => g.Id == groupId && g.OrgId == booking.OrgId)
+                .Select(g => new BookingPropertyGroupDto(g.Id, g.Name, g.Color))
+                .FirstOrDefaultAsync(HttpContext.RequestAborted);
         }
 
         // The mirror of the booking on Octorate, read once (the booking and the org together). Its row is the state the screen shows, and its very

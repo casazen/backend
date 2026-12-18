@@ -141,6 +141,11 @@ public class ServiceRequest
     [Column(TypeName = "jsonb")]
     public string WorkPhotosJson { get; set; } = "[]";
 
+    // The to-do list of the job (WorkChecklistEntry), empty unless it was fixed when the supplier took or started it: a request with a list
+    // needs the list ticked (or the reason of an open item) and, for work with a visible result, photos of the end state to be completed.
+    [Column(TypeName = "jsonb")]
+    public string ChecklistJson { get; set; } = "[]";
+
     public DateTime? LastRemindedAt { get; set; }
 
     public Guid? GroupId { get; set; }

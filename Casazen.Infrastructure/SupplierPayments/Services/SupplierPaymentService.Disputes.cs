@@ -2,6 +2,10 @@ using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Events;
 using Casazen.Core.Services;
+using Casazen.Core.Features;
+using Casazen.Core.ServiceRequests;
+using Casazen.Core.SupplierPayments;
+using Casazen.Core.SupplierPayments.Enums;
 using Casazen.Core.Suppliers;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
@@ -34,7 +38,8 @@ public sealed partial class SupplierPaymentService
         string? Text,
         Guid? ActorOrgId,
         string? ActorUserId,
-        bool BySystem);
+        bool BySystem,
+        ServiceDisputeAsk? Ask = null);
 
     private sealed record DisputeRef(Guid Id, Guid ServiceRequestId);
 
@@ -50,10 +55,21 @@ public sealed partial class SupplierPaymentService
         var text = ServiceDisputeRules.NormalizeText(
             request.Text, required: request.Reason == ServiceDisputeReason.Other, ServiceDisputeLimits.TextField);
 
+        if (request.Ask is { } ask && !Enum.IsDefined(ask))
+            throw ServiceDisputeErrors.InvalidFields(ServiceDisputeLimits.AskField);
+
         var opened = await OpenCoreAsync(
-            new DisputeOpening(request.ServiceRequestId, request.OpenedBy, request.Reason, text, request.ActorOrgId, request.ActorUserId, BySystem: false),
+            new DisputeOpening(
+                request.ServiceRequestId,
+                request.OpenedBy,
+                request.Reason,
+                text,
+                request.ActorOrgId,
+                request.ActorUserId,
+                BySystem: false,
+                Ask: EvidenceOn ? request.Ask : null),
             cancellationToken);
-        return ToPayerView(opened!);
+        return await PayerViewAsync(opened!, cancellationToken);
     }
 
     /// <summary>
@@ -123,6 +139,7 @@ public sealed partial class SupplierPaymentService
                 OpenedByUserId = Truncate(opening.ActorUserId, 255),
                 NoShow = facts.RequestStatus is not (ServiceRequestStatus.Completato or ServiceRequestStatus.Pagato),
                 CustomerText = opening.Text,
+                CustomerAsk = opening.Ask,
                 OpenedAt = now,
                 SupplierReplyDueAt = ServiceDisputeRules.SupplierReplyDueAt(now, options.Value.DisputeSupplierReply),
                 UpdatedAt = now,
@@ -210,7 +227,7 @@ public sealed partial class SupplierPaymentService
 
             dispute = await LatestDisputeOfAsync(payment.Id, cancellationToken) ?? throw ServiceDisputeErrors.DisputeNotFound();
             if (dispute.Status == ServiceDisputeStatus.Withdrawn)
-                return ToPayerView(dispute);
+                return await PayerViewAsync(dispute, cancellationToken);
 
             if (!ServiceDisputeRules.CanWithdraw(dispute.Status))
                 throw ServiceDisputeErrors.DisputeNotOpen();
@@ -231,7 +248,7 @@ public sealed partial class SupplierPaymentService
         await CompleteAsync(
             [new ServicePaymentNotice(ServicePaymentNoticeKind.DisputeWithdrawn, dispute.ServiceRequestPaymentId, DisputeId: dispute.Id)],
             CancellationToken.None);
-        return ToPayerView(dispute);
+        return await PayerViewAsync(dispute, cancellationToken);
     }
 
     private async Task ResumeSupplierPaymentAsync(ServiceRequestPayment payment, ServicePaymentDispute dispute, DateTime now, CancellationToken cancellationToken)
@@ -288,13 +305,28 @@ public sealed partial class SupplierPaymentService
         ServiceRequestJson.Serialize(
             ServiceRequestJson.ReadPriceLines(paymentLinesJson).Where(line => line.Kind != ServiceRequestPriceLineKinds.PlatformFee));
 
+    public Task<ServiceDisputeSupplierView> ReplyToDisputeAsync(
+        Guid serviceRequestId,
+        Guid supplierOrgId,
+        string? text,
+        CancellationToken cancellationToken = default) =>
+        ReplyToDisputeAsync(serviceRequestId, supplierOrgId, text, ServiceDisputeSupplierOffer.None, cancellationToken);
+
     public async Task<ServiceDisputeSupplierView> ReplyToDisputeAsync(
         Guid serviceRequestId,
         Guid supplierOrgId,
         string? text,
+        ServiceDisputeSupplierOffer offer,
         CancellationToken cancellationToken = default)
     {
-        var reply = ServiceDisputeRules.NormalizeText(text, required: true, ServiceDisputeLimits.TextField)!;
+        if (!Enum.IsDefined(offer))
+            throw ServiceDisputeErrors.InvalidFields(ServiceDisputeLimits.OfferField);
+
+        if (!EvidenceOn)
+            offer = ServiceDisputeSupplierOffer.None;
+
+        // "I come back to fix it today" is a whole answer on its own; any other reply needs the supplier's words.
+        var reply = ServiceDisputeRules.NormalizeText(text, required: offer == ServiceDisputeSupplierOffer.None, ServiceDisputeLimits.TextField);
 
         var latest = await FindLatestHeldAsync(serviceRequestId, cancellationToken);
         if (latest is not { } known)
@@ -311,17 +343,22 @@ public sealed partial class SupplierPaymentService
 
             dispute = await LatestDisputeOfAsync(payment.Id, cancellationToken) ?? throw ServiceDisputeErrors.DisputeNotFound();
 
-            if (dispute.SupplierReply is not null && string.Equals(dispute.SupplierReply, reply, StringComparison.Ordinal))
-                return ToSupplierView(dispute);
+            if (dispute.SupplierRepliedAt is not null
+                && string.Equals(dispute.SupplierReply, reply, StringComparison.Ordinal)
+                && dispute.SupplierOffer == offer)
+            {
+                return await SupplierViewAsync(dispute, cancellationToken);
+            }
 
             if (!ServiceDisputeRules.IsOpen(dispute.Status))
                 throw ServiceDisputeErrors.DisputeNotOpen();
 
-            if (!ServiceDisputeRules.CanReply(dispute.Status, alreadyReplied: dispute.SupplierReply is not null))
+            if (!ServiceDisputeRules.CanReply(dispute.Status, alreadyReplied: dispute.SupplierRepliedAt is not null))
                 throw ServiceDisputeErrors.ReplyAlreadyGiven();
 
             var now = Now();
             dispute.SupplierReply = reply;
+            dispute.SupplierOffer = offer;
             dispute.SupplierRepliedAt = now;
             dispute.UpdatedAt = now;
             if (dispute.Status == ServiceDisputeStatus.AwaitingSupplier)
@@ -350,7 +387,7 @@ public sealed partial class SupplierPaymentService
         }
 
         await CompleteAsync(notices, CancellationToken.None);
-        return ToSupplierView(dispute);
+        return await SupplierViewAsync(dispute, cancellationToken);
     }
 
     /// <summary>
@@ -393,7 +430,7 @@ public sealed partial class SupplierPaymentService
             .Where(d => d.ServiceRequestId == serviceRequestId)
             .OrderByDescending(d => d.OpenedAt)
             .FirstOrDefaultAsync(cancellationToken);
-        return dispute is null ? null : ToPayerView(dispute);
+        return dispute is null ? null : await PayerViewAsync(dispute, cancellationToken);
     }
 
     public async Task<ServicePaymentHostView?> FindPaymentForHostAsync(Guid serviceRequestId, Guid hostOrgId, CancellationToken cancellationToken = default)
@@ -436,7 +473,8 @@ public sealed partial class SupplierPaymentService
             payment.RefundedCents,
             held && payment.Status is ServicePaymentStatus.Held or ServicePaymentStatus.TransferFailed ? payment.ReleaseAt : null,
             canConfirm,
-            canReport);
+            canReport,
+            payment.Currency.ToUpperInvariant());
     }
 
     public async Task<ServiceDisputeSupplierView?> FindDisputeForSupplierAsync(
@@ -449,10 +487,177 @@ public sealed partial class SupplierPaymentService
             .Where(d => d.ServiceRequestId == serviceRequestId && d.SupplierOrgId == supplierOrgId)
             .OrderByDescending(d => d.OpenedAt)
             .FirstOrDefaultAsync(cancellationToken);
-        return dispute is null ? null : ToSupplierView(dispute);
+        return dispute is null ? null : await SupplierViewAsync(dispute, cancellationToken);
     }
 
-    private static ServiceDisputePayerView ToPayerView(ServicePaymentDispute d) => new(
+    public async Task<ServiceDisputePayerView> AnswerRedoAsync(
+        Guid serviceRequestId,
+        ServiceDisputeOpener party,
+        Guid? hostOrgId,
+        bool accept,
+        CancellationToken cancellationToken = default)
+    {
+        if (party == ServiceDisputeOpener.System)
+            throw new ArgumentException("Only the payer answers the supplier's offer.", nameof(party));
+
+        var latest = await FindLatestHeldAsync(serviceRequestId, cancellationToken);
+        if (latest is not { } known)
+            throw ServiceDisputeErrors.DisputeNotFound();
+
+        db.ChangeTracker.Clear();
+        ServicePaymentDispute dispute;
+        var answer = accept ? ServiceDisputeRedoAnswer.Accepted : ServiceDisputeRedoAnswer.Declined;
+        await using (var transaction = await LockAsync(serviceRequestId, cancellationToken))
+        {
+            var payment = await LoadPaymentAsync(known.Id, cancellationToken);
+            if (payment is not { FundsModel: ServiceFundsModel.PlatformHeld })
+                throw ServiceDisputeErrors.DisputeNotFound();
+
+            EnsureOwnPayment(payment, party, hostOrgId);
+
+            dispute = await LatestDisputeOfAsync(payment.Id, cancellationToken) ?? throw ServiceDisputeErrors.DisputeNotFound();
+            if (dispute.RedoAnswer == answer)
+                return await PayerViewAsync(dispute, cancellationToken);
+
+            if (!ServiceDisputeRules.IsOpen(dispute.Status))
+                throw ServiceDisputeErrors.DisputeNotOpen();
+
+            if (!ServiceDisputeRules.CanAnswerRedo(dispute.Status, dispute.SupplierOffer, dispute.RedoAnswer))
+                throw ServiceDisputeErrors.RedoNotOfferedToAnswer();
+
+            var now = Now();
+            dispute.RedoAnswer = answer;
+            dispute.RedoAnsweredAt = now;
+            dispute.UpdatedAt = now;
+
+            await SaveAsync(cancellationToken);
+            await CommitAsync(transaction, cancellationToken);
+        }
+
+        logger.LogInformation("Dispute {DisputeId} of request {RequestId}: the payer answered the offer to come back ({Answer})", dispute.Id, dispute.ServiceRequestId, answer);
+
+        await CompleteAsync(
+            [new ServicePaymentNotice(ServicePaymentNoticeKind.DisputeRedoAnswered, dispute.ServiceRequestPaymentId, DisputeId: dispute.Id)],
+            CancellationToken.None);
+        return await PayerViewAsync(dispute, cancellationToken);
+    }
+
+    public async Task<ServiceDisputeWorkProof?> FindWorkProofAsync(Guid serviceRequestId, CancellationToken cancellationToken = default)
+    {
+        var request = await db.ServiceRequests
+            .IgnoreQueryFilters()
+            .AsNoTracking()
+            .Where(r => r.Id == serviceRequestId)
+            .Select(r => new { r.Category, r.ChecklistJson, r.WorkPhotosJson, r.CompletionNotes, r.StartedAt, r.CompletedAt })
+            .FirstOrDefaultAsync(cancellationToken);
+        return request is null
+            ? null
+            : WorkProofOf(request.Category, request.ChecklistJson, request.WorkPhotosJson, request.CompletionNotes, request.StartedAt, request.CompletedAt);
+    }
+
+    private static ServiceDisputeWorkProof WorkProofOf(
+        string? category,
+        string? checklistJson,
+        string? workPhotosJson,
+        string? completionNotes,
+        DateTime? startedAt,
+        DateTime? completedAt) =>
+        new(
+            WorkProofProfile.For(category)?.Kind,
+            ServiceRequestJson.ReadChecklist(checklistJson),
+            ServiceRequestJson.ReadPhotos(workPhotosJson),
+            completionNotes,
+            startedAt,
+            completedAt);
+
+    public async Task<IReadOnlyDictionary<Guid, ServiceDisputeBadge>> FindBadgesForHostAsync(
+        IReadOnlyCollection<Guid> serviceRequestIds,
+        Guid hostOrgId,
+        CancellationToken cancellationToken = default)
+    {
+        if (serviceRequestIds.Count == 0)
+            return new Dictionary<Guid, ServiceDisputeBadge>();
+
+        var requestIds = serviceRequestIds.Distinct().ToList();
+        var rows = await db.ServicePaymentDisputes.AsNoTracking().Where(d => d.ServiceRequestPayment.PayerOrgId == hostOrgId
+                        && d.ServiceRequestPayment.PayerKind == ServicePayerKind.Host
+                        && requestIds.Contains(d.ServiceRequestId))
+            .Select(d => new { d.ServiceRequestId, d.OpenedAt, Badge = new ServiceDisputeBadge(d.Status, d.SupplierReplyDueAt, d.RedoAnswer, d.AiAppliesAt) })
+            .ToListAsync(cancellationToken);
+        return rows.GroupBy(r => r.ServiceRequestId).ToDictionary(g => g.Key, g => g.OrderByDescending(r => r.OpenedAt).First().Badge);
+    }
+
+    public async Task<IReadOnlyDictionary<Guid, ServiceDisputeBadge>> FindBadgesForSupplierAsync(
+        IReadOnlyCollection<Guid> serviceRequestIds,
+        Guid supplierOrgId,
+        CancellationToken cancellationToken = default)
+    {
+        if (serviceRequestIds.Count == 0)
+            return new Dictionary<Guid, ServiceDisputeBadge>();
+
+        var requestIds = serviceRequestIds.Distinct().ToList();
+        var rows = await db.ServicePaymentDisputes.AsNoTracking().Where(d => d.SupplierOrgId == supplierOrgId
+                        && requestIds.Contains(d.ServiceRequestId))
+            .Select(d => new { d.ServiceRequestId, d.OpenedAt, Badge = new ServiceDisputeBadge(d.Status, d.SupplierReplyDueAt, d.RedoAnswer, d.AiAppliesAt) })
+            .ToListAsync(cancellationToken);
+        return rows.GroupBy(r => r.ServiceRequestId).ToDictionary(g => g.Key, g => g.OrderByDescending(r => r.OpenedAt).First().Badge);
+    }
+
+    private bool EvidenceOn => features.IsEnabled(FeatureFlags.ServiceDisputeEvidence);
+
+    private bool AiTriageOn => features.IsEnabled(FeatureFlags.ServiceDisputeAiTriage);
+
+    private bool CanAddPhotos(ServicePaymentDispute d, ServiceDisputeParty side) =>
+        EvidenceOn && ServiceDisputeRules.IsOpen(d.Status) && ServiceDisputeEvidence.HasRoom(ServiceDisputeEvidence.Read(d.EvidenceJson), side);
+
+    // The parties see the AI only when it decided, or will decide, alone: a proposal below the threshold is a note for the staff.
+    private static ServiceDisputeAiView? PartyAiView(ServicePaymentDispute d) =>
+        d.AiAppliesAt is not null || d.DecidedByAi || d.HumanReviewRequestedAt is not null ? AiViewOf(d) : null;
+
+    internal static ServiceDisputeAiView? AiViewOf(ServicePaymentDispute d) =>
+        d.AiAssessedAt is null && d.HumanReviewRequestedAt is null
+            ? null
+            : new ServiceDisputeAiView(
+                d.AiOutcome,
+                d.AiRefundCents,
+                d.AiConfidence,
+                ServiceDisputeAiReasons.Read(d.AiReasons).Italian,
+                ReadStrings(d.AiReadJson),
+                d.AiHold,
+                d.AiAssessedAt,
+                d.AiAppliesAt,
+                d.DecidedByAi,
+                d.HumanReviewRequestedAt,
+                d.HumanReviewRequestedBy,
+                d.HumanReviewRequestedAt is null ? null : d.DecisionDueAt,
+                ServiceDisputeAiReasons.Read(d.AiReasons).English);
+
+    private static IReadOnlyList<string> ReadStrings(string? json)
+    {
+        if (string.IsNullOrWhiteSpace(json))
+            return [];
+
+        try
+        {
+            return System.Text.Json.JsonSerializer.Deserialize<List<string>>(json) ?? [];
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            return [];
+        }
+    }
+
+    private async Task<string> CurrencyOfDisputeAsync(ServicePaymentDispute d, CancellationToken cancellationToken) =>
+        (await db.ServiceRequestPayments.AsNoTracking().Where(p => p.Id == d.ServiceRequestPaymentId).Select(p => p.Currency).FirstOrDefaultAsync(cancellationToken)
+         ?? "eur").ToUpperInvariant();
+
+    private async Task<ServiceDisputePayerView> PayerViewAsync(ServicePaymentDispute d, CancellationToken cancellationToken) =>
+        ToPayerView(d, await CurrencyOfDisputeAsync(d, cancellationToken));
+
+    private async Task<ServiceDisputeSupplierView> SupplierViewAsync(ServicePaymentDispute d, CancellationToken cancellationToken) =>
+        ToSupplierView(d, await CurrencyOfDisputeAsync(d, cancellationToken));
+
+    private ServiceDisputePayerView ToPayerView(ServicePaymentDispute d, string currency) => new(
         d.Id,
         d.Status,
         d.Reason,
@@ -464,9 +669,20 @@ public sealed partial class SupplierPaymentService
         SupplierReplied: d.SupplierRepliedAt is not null,
         d.ResolvedAt,
         RefundCents: d.Status == ServiceDisputeStatus.ResolvedForCustomer ? d.DecidedRefundCents : null,
-        Settled: d.Status == ServiceDisputeStatus.ResolvedForCustomer && d.SettledAt is not null);
+        Settled: d.Status == ServiceDisputeStatus.ResolvedForCustomer && d.SettledAt is not null,
+        d.CustomerAsk,
+        d.SupplierOffer,
+        d.SupplierReply,
+        ServiceDisputeEvidence.Read(d.EvidenceJson),
+        CanAddPhotos(d, ServiceDisputeParty.Payer),
+        PartyAiView(d),
+        ServiceDisputeAiRules.CanRequestHumanReview(d.Status, d.AiAppliesAt, d.HumanReviewRequestedAt),
+        d.RedoAnswer,
+        d.RedoAnsweredAt,
+        ServiceDisputeRules.CanAnswerRedo(d.Status, d.SupplierOffer, d.RedoAnswer),
+        currency);
 
-    private static ServiceDisputeSupplierView ToSupplierView(ServicePaymentDispute d) => new(
+    private ServiceDisputeSupplierView ToSupplierView(ServicePaymentDispute d, string currency) => new(
         d.Id,
         d.ServiceRequestId,
         d.Status,
@@ -478,9 +694,18 @@ public sealed partial class SupplierPaymentService
         d.SupplierReplyDueAt,
         d.SupplierReply,
         d.SupplierRepliedAt,
-        CanReply: ServiceDisputeRules.CanReply(d.Status, alreadyReplied: d.SupplierReply is not null),
+        CanReply: ServiceDisputeRules.CanReply(d.Status, alreadyReplied: d.SupplierRepliedAt is not null),
         d.ResolvedAt,
-        RefundCents: d.Status == ServiceDisputeStatus.ResolvedForCustomer ? d.DecidedRefundCents : null);
+        RefundCents: d.Status == ServiceDisputeStatus.ResolvedForCustomer ? d.DecidedRefundCents : null,
+        d.CustomerAsk,
+        d.SupplierOffer,
+        ServiceDisputeEvidence.Read(d.EvidenceJson),
+        CanAddPhotos(d, ServiceDisputeParty.Supplier),
+        PartyAiView(d),
+        ServiceDisputeAiRules.CanRequestHumanReview(d.Status, d.AiAppliesAt, d.HumanReviewRequestedAt),
+        d.RedoAnswer,
+        d.RedoAnsweredAt,
+        currency);
 }
 
 internal static class DisputeAlertCodes
@@ -492,4 +717,6 @@ internal static class DisputeAlertCodes
     public const string Overdue = "decision_overdue";
 
     public const string RefundIncomplete = "refund_incomplete";
+
+    public const string HumanReview = "human_review";
 }

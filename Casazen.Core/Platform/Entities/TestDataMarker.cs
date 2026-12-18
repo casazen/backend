@@ -40,6 +40,8 @@ public static class TestDataOrigins
     public const string Compliance = "compliance";
 
     public const string Showcase = "showcase";
+
+    public const string Verification = "verification";
 }
 
 public static class TestDataEntities
@@ -232,4 +234,9 @@ public static class TestDataEntities
     public const string MarketingTemplate = "MarketingTemplate";
 
     public const string MarketingMediaItem = "MarketingMediaItem";
+
+    // A check-in session the showcase handed to the operator, with the log of its automatic check: they go with their stay at the reset.
+    public const string GuestCheckInSession = "GuestCheckInSession";
+
+    public const string BiometricVerificationLog = "BiometricVerificationLog";
 }

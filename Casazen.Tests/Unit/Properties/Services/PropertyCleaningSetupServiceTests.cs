@@ -3,6 +3,7 @@ using Casazen.Core.Authorization;
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Exceptions;
+using Casazen.Core.Features;
 using Casazen.Core.Services;
 using Casazen.Infrastructure.Data;
 using Casazen.Infrastructure.Services;
@@ -23,7 +24,7 @@ public class PropertyCleaningSetupServiceTests
     private const string Actor = "auth0|actor";
 
     private static PropertyCleaningSetupService Service(ServiceRequestScenario scenario) =>
-        new(scenario.Db, scenario.Kit.Matcher, NullLogger<PropertyCleaningSetupService>.Instance, scenario.Clock);
+        new(scenario.Db, scenario.Kit.Matcher, NullLogger<PropertyCleaningSetupService>.Instance, scenario.Clock, scenario.Flags);
 
     private static PropertyCleaningSetupService Service(AppDbContext db) =>
         new(db, ComuneTestServices.Matcher(db), NullLogger<PropertyCleaningSetupService>.Instance, new FakeTimeProvider(HostScopeScenario.Now));
@@ -245,6 +246,22 @@ public class PropertyCleaningSetupServiceTests
         var saved = await service.SaveAsync(scenario.HostOrgId, scenario.PropertyId, Supplier(scenario.SupplierOrgId, currency: "CHF"), Actor);
         Assert.True(saved.Active);
         Assert.Equal("CHF", saved.Currency);
+    }
+
+    [Fact]
+    public async Task SaveAsync_CrossCurrencySuppliersOn_KeepsASupplierOfAnotherCurrency_WithThePriceInThePropertyCurrency()
+    {
+        using var scenario = await ServiceRequestScenario.CreateAsync();
+        scenario.Flags.Set(FeatureFlags.CrossCurrencySuppliers, true);
+        var service = Service(scenario);
+        await ChangeAsync<Property>(scenario.Db, scenario.PropertyId, p => p.Currency = "CHF");
+
+        var saved = await service.SaveAsync(scenario.HostOrgId, scenario.PropertyId, Supplier(scenario.SupplierOrgId, currency: "CHF"), Actor);
+        var wrongPrice = await Assert.ThrowsAsync<DomainRuleException>(
+            () => service.SaveAsync(scenario.HostOrgId, scenario.PropertyId, Supplier(scenario.SupplierOrgId, currency: "EUR"), Actor));
+
+        Assert.Equal((true, "CHF"), (saved.Active, saved.Currency));
+        Assert.Equal(PropertyCleaningSetupRules.CurrencyMismatch, wrongPrice.Code);
     }
 
     [Fact]

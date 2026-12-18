@@ -130,6 +130,13 @@ public class AppDbContext(
     public DbSet<PhotoUploadTask> PhotoUploadTasks { get; set; } = null!;
 
     public DbSet<PropertyRoom> PropertyRooms { get; set; } = null!;
+    public DbSet<Casazen.Core.Properties.Entities.PropertyGroup> PropertyGroups { get; set; } = null!;
+    public DbSet<Casazen.Core.Bookings.Entities.BookingNote> BookingNotes { get; set; } = null!;
+    public DbSet<Casazen.Core.Operations.Entities.StayJourneySettings> StayJourneySettings { get; set; } = null!;
+
+    public DbSet<Casazen.Core.CheckIn.Entities.CheckinQueueAlert> CheckinQueueAlerts { get; set; } = null!;
+
+    public DbSet<Casazen.Core.Properties.Entities.PropertyAccessField> PropertyAccessFields { get; set; } = null!;
     public DbSet<PropertyStayDiscount> PropertyStayDiscounts { get; set; } = null!;
     public DbSet<TestDataMarker> TestDataMarkers { get; set; } = null!;
     public DbSet<DemoEnvironmentSetting> DemoEnvironmentSettings { get; set; } = null!;
@@ -229,6 +236,8 @@ public class AppDbContext(
 
     public DbSet<ServicePaymentDispute> ServicePaymentDisputes { get; set; } = null!;
 
+    public DbSet<Casazen.Core.SupplierPayments.Entities.ServiceDisputeAiSettings> ServiceDisputeAiSettings { get; set; } = null!;
+
     /// <summary>
     /// The groups of backup suppliers (SP-BKP): a request and the backups it was sent to with it. Two parties and more (the host and
     /// the suppliers of the backups) and a system job, so <b>not</b> tenant-filtered (see the TN-2 allow-list); only the code listed in
@@ -257,6 +266,8 @@ public class AppDbContext(
 
     public DbSet<IdentitySegmentSetting> IdentitySegmentSettings { get; set; } = null!;
     public DbSet<IdentityReviewEvidence> IdentityReviewEvidences { get; set; } = null!;
+
+    public DbSet<Casazen.Core.Identity.Entities.IdentityVerificationRegisterEntry> IdentityVerificationRegisterEntries { get; set; } = null!;
 
     public DbSet<PropertyAccessCode> PropertyAccessCodes { get; set; } = null!;
     public DbSet<AccessCodeReleaseLog> AccessCodeReleaseLogs { get; set; } = null!;
@@ -547,6 +558,11 @@ public class AppDbContext(
         modelBuilder.ApplyConfiguration(new OctoratePreparationConfiguration());
         modelBuilder.ApplyConfiguration(new PropertyImportReviewConfiguration());
         modelBuilder.ApplyConfiguration(new PropertyConfiguration());
+        modelBuilder.ApplyConfiguration(new Casazen.Infrastructure.Properties.Configurations.PropertyGroupConfiguration());
+        modelBuilder.ApplyConfiguration(new Casazen.Infrastructure.Bookings.Configurations.BookingNoteConfiguration());
+        modelBuilder.ApplyConfiguration(new Casazen.Infrastructure.Operations.Configurations.StayJourneySettingsConfiguration());
+        modelBuilder.ApplyConfiguration(new Casazen.Infrastructure.CheckIn.Configurations.CheckinQueueAlertConfiguration());
+        modelBuilder.ApplyConfiguration(new Casazen.Infrastructure.Properties.Configurations.PropertyAccessFieldConfiguration());
         modelBuilder.ApplyConfiguration(new BookingConfiguration());
         modelBuilder.ApplyConfiguration(new GuestConfiguration());
         modelBuilder.ApplyConfiguration(new MarketingSocialPostConfiguration());
@@ -861,6 +877,7 @@ public class AppDbContext(
 
         modelBuilder.ApplyConfiguration(new IdentitySegmentSettingConfiguration());
         modelBuilder.ApplyConfiguration(new IdentityReviewEvidenceConfiguration());
+        modelBuilder.ApplyConfiguration(new Casazen.Infrastructure.Identity.Configurations.IdentityVerificationRegisterEntryConfiguration());
 
         modelBuilder.ApplyConfiguration(new TerritorialRentAgreementConfiguration());
         modelBuilder.ApplyConfiguration(new HighTensionAreaComuneConfiguration());

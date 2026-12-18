@@ -17,6 +17,9 @@ public enum AlertType
     ComplianceIssue,
 
     ChannelSyncError,
+
+    /// <summary>A guest asked from the portal an extra that waits for the host's decision; its entity is the request.</summary>
+    GuestExtraRequest,
 }
 
 /// <summary>

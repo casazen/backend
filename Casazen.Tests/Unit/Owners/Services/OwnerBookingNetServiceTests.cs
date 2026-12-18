@@ -1,0 +1,164 @@
+using Casazen.Core.Entities;
+using Casazen.Core.Entities.Enums;
+using Casazen.Core.Exceptions;
+using Casazen.Core.Multitenancy;
+using Casazen.Core.Owners.Contracts;
+using Casazen.Core.Owners.Services;
+using Casazen.Core.Services;
+using Casazen.Infrastructure.Owners.Services;
+using Casazen.Tests.Unit.Services;
+using Microsoft.Extensions.DependencyInjection;
+using Xunit;
+using static Casazen.Tests.Unit.Services.OwnerMonthEndWorld;
+
+namespace Casazen.Tests.Unit.Owners.Services;
+
+public class OwnerBookingNetServiceTests
+{
+    [Fact]
+    public async Task GetAsync_OpenMonth_IsAnEstimateFromThePlanner()
+    {
+        var world = await OwnerMonthEndWorld.CreateAsync();
+        var (owner, _, stay) = await OwnerWithAStayAsync(world);
+
+        var net = await world.Service.GetAsync(world.OrgId, stay);
+
+        Assert.NotNull(net);
+        Assert.True(net.HasOwners);
+        Assert.Equal(OwnerNetStatus.Estimate, net.Status);
+        Assert.Equal((2026, 10), (net.Year, net.Month));
+        var share = Assert.Single(net.Owners);
+        Assert.Equal(owner, share.OwnerId);
+        Assert.Equal(500m, Line(share, OwnerNetLineKind.Stay));
+        Assert.Equal(-75m, Line(share, OwnerNetLineKind.ChannelCommission));
+        Assert.Equal(425m, Line(share, OwnerNetLineKind.Base));
+        Assert.True(Line(share, OwnerNetLineKind.AgencyCommission) < 0m);
+        Assert.Equal(425m + Line(share, OwnerNetLineKind.AgencyCommission) + Line(share, OwnerNetLineKind.Costs), share.Net);
+        Assert.Equal(share.Net, net.Net);
+    }
+
+    [Fact]
+    public async Task GetAsync_PublishedMonth_ReadsThePostedLines()
+    {
+        var world = await OwnerMonthEndWorld.CreateAsync();
+        var (owner, _, stay) = await OwnerWithAStayAsync(world);
+        var estimate = (await world.Service.GetAsync(world.OrgId, stay))!;
+        foreach (var action in new[] { OwnerBulkAction.Post, OwnerBulkAction.Generate, OwnerBulkAction.Approve, OwnerBulkAction.Publish })
+            Assert.All(await world.BulkAsync(action, owner), r => Assert.True(r.Ok, $"{action}: {r.Code}"));
+
+        var final = (await world.Service.GetAsync(world.OrgId, stay))!;
+
+        Assert.Equal(OwnerNetStatus.Final, final.Status);
+        Assert.Equal(estimate.Owners.Single().Lines, final.Owners.Single().Lines);
+    }
+
+    [Fact]
+    public async Task GetAsync_PropertyWithoutOwners_HasNoOwners()
+    {
+        var world = await OwnerMonthEndWorld.CreateAsync();
+        var property = await world.PropertyAsync("EUR");
+        var stay = await world.StayAsync(property, BookingSource.Direct, 300m, Day(10, 1), Day(10, 3));
+
+        var net = await world.Service.GetAsync(world.OrgId, stay);
+
+        Assert.NotNull(net);
+        Assert.False(net.HasOwners);
+        Assert.Empty(net.Owners);
+    }
+
+    [Fact]
+    public async Task GetAsync_BookingOfAnotherOrg_IsNotFound()
+    {
+        var world = await OwnerMonthEndWorld.CreateAsync();
+        var other = await OwnerMonthEndWorld.CreateAsync(sameDatabaseAs: world);
+        var (_, _, stay) = await OwnerWithAStayAsync(world);
+
+        Assert.Null(await other.Service.GetAsync(other.OrgId, stay));
+    }
+
+    [Fact]
+    public async Task Portal_ListsOnlyTheCallersShare_WithoutGuestData()
+    {
+        var world = await OwnerMonthEndWorld.CreateAsync();
+        var (owner, property, stay) = await OwnerWithAStayAsync(world);
+        var (stranger, strangerProperty, _) = await OwnerWithAStayAsync(world);
+        var portal = PortalOver(world);
+        var access = Access(world, owner, property, OwnerPortalPermission.AccountingRead);
+
+        var page = await portal.ListAsync(access, new DateOnly(2026, 10, 1), new DateOnly(2026, 10, 31), OwnerPortalCountBy.Departure, null);
+
+        var group = Assert.Single(page.Currencies);
+        var row = Assert.Single(group.Rows);
+        var code = world.Db.Bookings.Single(b => b.Id == stay).BookingCode;
+        Assert.Equal(BookingCodes.Format(code), row.BookingRef);
+        Assert.Equal(property, row.PropertyId);
+        Assert.Equal(3, row.Nights);
+        Assert.Equal(OwnerPortalChannel.BookingCom, row.Channel);
+        Assert.Equal(row.Net, group.Totals.Net);
+        Assert.DoesNotContain(typeof(OwnerPortalBookingRow).GetProperties(), p => p.Name.Contains("Guest", StringComparison.Ordinal));
+
+        var share = await portal.GetNetAsync(access, row.BookingRef);
+        Assert.Equal(owner, share.OwnerId);
+        Assert.Equal(row.Net, share.Net);
+
+        var strangerCode = BookingCodes.Format(world.Db.Bookings.Single(b => b.PropertyId == strangerProperty).BookingCode);
+        await Assert.ThrowsAsync<NotFoundException>(() => portal.GetNetAsync(access, strangerCode));
+        await Assert.ThrowsAsync<NotFoundException>(() =>
+            portal.ListAsync(access, null, null, OwnerPortalCountBy.Departure, strangerProperty));
+        Assert.NotEqual(owner, stranger);
+    }
+
+    [Fact]
+    public async Task Portal_WithoutAccountingRead_IsForbidden()
+    {
+        var world = await OwnerMonthEndWorld.CreateAsync();
+        var (owner, property, _) = await OwnerWithAStayAsync(world);
+        var access = Access(world, owner, property, OwnerPortalPermission.CalendarRead);
+
+        await Assert.ThrowsAsync<DomainForbiddenException>(() =>
+            PortalOver(world).ListAsync(access, null, null, OwnerPortalCountBy.Departure, null));
+    }
+
+    [Theory]
+    [InlineData("2026-10-31", "2026-10-01")]
+    [InlineData("2026-01-01", "2027-01-02")]
+    public async Task Portal_InvalidPeriod_IsRefused(string from, string to)
+    {
+        var world = await OwnerMonthEndWorld.CreateAsync();
+        var (owner, property, _) = await OwnerWithAStayAsync(world);
+        var access = Access(world, owner, property, OwnerPortalPermission.AccountingRead);
+
+        var error = await Assert.ThrowsAsync<DomainRuleException>(() =>
+            PortalOver(world).ListAsync(access, DateOnly.Parse(from), DateOnly.Parse(to), OwnerPortalCountBy.Departure, null));
+        Assert.Equal(OwnerPortalBookingErrors.PeriodInvalid, error.Code);
+    }
+
+    private static decimal Line(OwnerNetShare share, OwnerNetLineKind kind) => share.Lines.Single(l => l.Kind == kind).Amount;
+
+    private static async Task<(Guid Owner, Guid Property, Guid Stay)> OwnerWithAStayAsync(OwnerMonthEndWorld world)
+    {
+        var owner = await world.OwnerAsync();
+        var property = await world.PropertyAsync("CHF", (owner, 100m));
+        await world.MandateAsync(owner, 20m);
+        var stay = await world.StayAsync(property, BookingSource.BookingCom, 500m, Day(10, 10), Day(10, 13), touristTax: 6m, otaCommission: 75m);
+        return (owner, property, stay);
+    }
+
+    private static OwnerPortalAccess Access(OwnerMonthEndWorld world, Guid owner, Guid property, OwnerPortalPermission permissions) =>
+        new(Guid.NewGuid(), [new OwnerPortalGrant(world.OrgId, owner, property, new DateTime(2026, 1, 1), null, permissions, null)]);
+
+    private static OwnerPortalBookingService PortalOver(OwnerMonthEndWorld world)
+    {
+        var services = new ServiceCollection();
+        services.AddScoped<IBackgroundTenantScope, RecordingTenantScope>();
+        services.AddSingleton<IOwnerBookingNetService>(world.Service);
+        return new OwnerPortalBookingService(services.BuildServiceProvider().GetRequiredService<IServiceScopeFactory>(), world.Clock);
+    }
+
+    private sealed class RecordingTenantScope : IBackgroundTenantScope
+    {
+        public void EnterOrg(Guid orgId)
+        {
+        }
+    }
+}
