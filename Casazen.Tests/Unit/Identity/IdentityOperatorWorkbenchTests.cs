@@ -221,6 +221,76 @@ public sealed class IdentityOperatorWorkbenchTests
     }
 
     [Fact]
+    public async Task ReopenAsync_ARejection_ReturnsToBeVerified_IsRegistered_AndCanThenBeApproved()
+    {
+        await using var world = World.Create();
+        world.AddHandedOffSession();
+        var workbench = world.Workbench();
+        Assert.Null((await workbench.DecideAsync(world.Scope, world.BookingId,
+            new WorkbenchDecision(false, IdentityVerificationMethods.OnlineReview, "Foto illeggibile", null), Operator, Ct)).Error);
+        Assert.Empty(await VerificationHandOff.PendingInScope(world.Db, world.Scope).ToListAsync());
+
+        world.Clock.Advance(TimeSpan.FromMinutes(5));
+        var reopened = await workbench.ReopenAsync(world.Scope, world.BookingId, "  L'ospite ha mandato su WhatsApp un documento leggibile ", Operator, Ct);
+
+        Assert.Null(reopened.Error);
+        var item = await workbench.GetCaseAsync(world.Scope, world.BookingId, Ct);
+        Assert.Null(item!.Outcome);
+        Assert.True(item.CanDecide);
+        Assert.Contains(await VerificationHandOff.PendingInScope(world.Db, world.Scope).ToListAsync(), s => s.BookingId == world.BookingId);
+        Assert.True(await VerificationHandOff.IsWithOperatorAsync(world.Db, world.BookingId, Ct));
+        var entry = (await world.Db.IdentityVerificationRegisterEntries.OrderBy(e => e.Sequence).ToListAsync()).Last();
+        Assert.Equal(IdentityRegisterActions.Reopened, entry.Action);
+        Assert.Contains("mandato su WhatsApp un documento leggibile", entry.PayloadJson, StringComparison.Ordinal);
+
+        world.Clock.Advance(TimeSpan.FromMinutes(5));
+        var approved = await workbench.DecideAsync(world.Scope, world.BookingId,
+            new WorkbenchDecision(true, IdentityVerificationMethods.WhatsApp, "Documento verificato su WhatsApp", SeenDocument, SendAccessCode: false), Operator, Ct);
+        Assert.Null(approved.Error);
+        Assert.Empty(await VerificationHandOff.PendingInScope(world.Db, world.Scope).ToListAsync());
+        Assert.Equal(BiometricOutcome.Accept, (await workbench.GetCaseAsync(world.Scope, world.BookingId, Ct))!.Outcome);
+    }
+
+    [Fact]
+    public async Task ReopenAsync_OnlyARejectionOfAnActiveStayWithAReason_IsReopened()
+    {
+        await using var world = World.Create();
+        var workbench = world.Workbench();
+
+        Assert.Equal(WorkbenchErrors.NotRejected, (await workbench.ReopenAsync(world.Scope, world.BookingId, "Riapro", Operator, Ct)).Error);
+        Assert.Null((await workbench.DecideAsync(world.Scope, world.BookingId,
+            new WorkbenchDecision(false, IdentityVerificationMethods.InPerson, "Non corrisponde", null), Operator, Ct)).Error);
+        Assert.Equal(WorkbenchErrors.NoteRequired, (await workbench.ReopenAsync(world.Scope, world.BookingId, " ", Operator, Ct)).Error);
+        Assert.Equal(WorkbenchErrors.NoteRequired, (await workbench.ReopenAsync(world.Scope, world.BookingId, new string('x', IdentityOperatorWorkbench.NoteMaxLength + 1), Operator, Ct)).Error);
+        Assert.Equal(WorkbenchErrors.NotFound, (await workbench.ReopenAsync(new HostScope(Guid.NewGuid()), world.BookingId, "Riapro", Operator, Ct)).Error);
+
+        world.Clock.Advance(TimeSpan.FromMinutes(1));
+        Assert.Null((await workbench.ReopenAsync(world.Scope, world.BookingId, "Riapro", Operator, Ct)).Error);
+        Assert.Equal(WorkbenchErrors.NotRejected, (await workbench.ReopenAsync(world.Scope, world.BookingId, "Riapro", Operator, Ct)).Error);
+
+        world.Clock.Advance(TimeSpan.FromMinutes(1));
+        Assert.Null((await workbench.DecideAsync(world.Scope, world.BookingId,
+            new WorkbenchDecision(true, IdentityVerificationMethods.InPerson, "Visto all'arrivo", SeenDocument, SendAccessCode: false), Operator, Ct)).Error);
+        Assert.Equal(WorkbenchErrors.AlreadyApproved, (await workbench.ReopenAsync(world.Scope, world.BookingId, "Riapro", Operator, Ct)).Error);
+        Assert.Equal(1, await world.Db.IdentityVerificationRegisterEntries.CountAsync(e => e.Action == IdentityRegisterActions.Reopened));
+    }
+
+    [Theory]
+    [InlineData(BookingStatus.Cancelled)]
+    [InlineData(BookingStatus.CheckedOut)]
+    public async Task ReopenAsync_AStayThatNoLongerNeedsIt_IsRefused(BookingStatus status)
+    {
+        await using var world = World.Create();
+        Assert.Null((await world.Workbench().DecideAsync(world.Scope, world.BookingId,
+            new WorkbenchDecision(false, IdentityVerificationMethods.InPerson, "Non corrisponde", null), Operator, Ct)).Error);
+        var booking = await world.Db.Bookings.SingleAsync(b => b.Id == world.BookingId);
+        booking.Status = status;
+        await world.Db.SaveChangesAsync();
+
+        Assert.Equal(WorkbenchErrors.StayNotActive, (await world.Workbench().ReopenAsync(world.Scope, world.BookingId, "Riapro", Operator, Ct)).Error);
+    }
+
+    [Fact]
     public async Task Workbench_AnotherOrganization_SeesNothingAndDecidesNothing()
     {
         await using var world = World.Create();
@@ -409,6 +479,23 @@ public sealed class IdentityOperatorWorkbenchTests
             world.Codes.Setup(c => c.GetReleasableCodeAsync(world.BookingId, It.IsAny<string>(), It.IsAny<CancellationToken>()))
                 .ReturnsAsync(() => world.Db.BiometricVerificationLogs.OrderByDescending(l => l.CreatedAt).Select(l => (BiometricOutcome?)l.Outcome).FirstOrDefault() == BiometricOutcome.Accept ? "4819" : null);
             return world;
+        }
+
+        public void AddHandedOffSession()
+        {
+            Db.GuestCheckInSessions.Add(new GuestCheckInSession
+            {
+                OrgId = OrgId,
+                BookingId = BookingId,
+                TokenHash = Guid.NewGuid().ToString("N"),
+                Status = GuestCheckInSessionStatus.Completo,
+                CreatedAt = Now.UtcDateTime.AddHours(-2),
+                ExpiresAt = Now.UtcDateTime.AddDays(3),
+                OperatorRequestedAt = Now.UtcDateTime.AddHours(-1),
+                BiometricOutcome = BiometricOutcome.Escalate,
+            });
+            Db.SaveChanges();
+            Db.ChangeTracker.Clear();
         }
 
         public IdentityReviewEvidenceStore Store() =>

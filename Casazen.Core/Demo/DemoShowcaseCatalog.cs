@@ -2122,13 +2122,16 @@ public static class DemoShowcaseCatalog
         new("registered", "casa-trastevere", "past-guest-roma", RegistrationStatus.Registered, true, true, Scenario.AlloggiatiRegistered),
     ];
 
-    // The operator desk: a guest approved by hand after showing the document at the door, and a guest still waiting for the new photo they were asked.
+    // The operator desk: a guest approved by hand after showing the document at the door, a guest still waiting for the new photo they were asked,
+    // and a rejection taken back when a readable document arrived on WhatsApp.
     public static IReadOnlyList<DemoIdentityRegisterTemplate> IdentityRegisterExamples { get; } =
     [
         new("approved-in-person", "villa-amalfi", "booking-com-ical", IdentityRegisterActions.Approved, IdentityVerificationMethods.InPerson,
             "TEST documento visto alla consegna delle chiavi", [Services.AccessCodeReleaseChannels.OperatorShown], Scenario.IdentityVerificationRegister),
         new("new-photo-requested", "villa-lago", "arrivo", IdentityRegisterActions.NewPhotoRequested, null,
             "TEST selfie sfocato, chiesta una nuova foto", ["email"], Scenario.IdentityVerificationRegister),
+        new("reopened-after-rejection", "villa-lago", "arrivo", IdentityRegisterActions.Reopened, null,
+            "TEST l'ospite ha mandato su WhatsApp un documento leggibile", [], Scenario.IdentityVerificationRegister),
     ];
 
     // Three verifications waiting for the operator, one for each way a check-in reaches a person: the face comparison was uncertain (selfie and

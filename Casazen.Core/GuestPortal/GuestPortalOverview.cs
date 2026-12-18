@@ -18,7 +18,8 @@ public sealed record GuestPortalOverview(
     bool CheckInCompleted,
     GuestPortalFeatures Features,
     IReadOnlyList<string>? Photos = null,
-    GuestPortalWelcome? Welcome = null);
+    GuestPortalWelcome? Welcome = null,
+    bool IdentityRequested = false);
 
 /// <summary>The greeting and the usual hours of the house on the first page of the renewed portal; times are <c>HH:mm</c> in the house's zone.</summary>
 public sealed record GuestPortalWelcome(string? GuestFirstName, string? CheckInFrom, string? CheckOutBy);

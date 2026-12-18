@@ -237,6 +237,26 @@ public class GuestPortalOverviewIntegrationTests(GuestPortalEnabledFactory facto
     }
 
     [PostgresFact]
+    public async Task PortalCheckIn_NewPhotoAfterACompletedCheckIn_OpensTheNewSessionAtTheIdentity()
+    {
+        var done = await SeedStayWithLinkAsync(completed: true);
+        var asked = await SeedStayWithLinkAsync(withCheckIn: true, completed: true);
+        using var client = factory.CreateClient();
+
+        using var receipt = JsonDocument.Parse(await client.GetStringAsync($"/api/public/checkin/stay_{done}"));
+        Assert.True(receipt.RootElement.GetProperty("completed").GetBoolean());
+        Assert.False(receipt.RootElement.TryGetProperty("identityRequested", out _));
+
+        using var context = JsonDocument.Parse(await client.GetStringAsync($"/api/public/checkin/stay_{asked}"));
+        Assert.False(context.RootElement.GetProperty("completed").GetBoolean());
+        Assert.True(context.RootElement.GetProperty("identityRequested").GetBoolean());
+
+        using var overview = JsonDocument.Parse(await client.GetStringAsync($"/api/public/guest-portal/{asked}"));
+        Assert.True(overview.RootElement.GetProperty("checkInCompleted").GetBoolean());
+        Assert.True(overview.RootElement.GetProperty("identityRequested").GetBoolean());
+    }
+
+    [PostgresFact]
     public async Task GuestAccount_OpensOnlyStaysOfItsVerifiedEmail()
     {
         var token = await SeedStayWithLinkAsync();
@@ -332,7 +352,7 @@ public class GuestPortalOverviewIntegrationTests(GuestPortalEnabledFactory facto
         Assert.Equal(1, await db.GuestMessages.CountAsync(m => m.OrgId == orgId && m.Sender == GuestMessageSender.Host));
     }
 
-    private async Task<string> SeedStayWithLinkAsync(bool withCheckIn = false, int departureOffset = 8, bool localDrafts = false)
+    private async Task<string> SeedStayWithLinkAsync(bool withCheckIn = false, int departureOffset = 8, bool localDrafts = false, bool completed = false)
     {
         var ownerId = $"auth0|portale-{Guid.NewGuid():N}";
         var org = await factory.SeedOrgForOwnerAsync(ownerId);
@@ -365,6 +385,18 @@ public class GuestPortalOverviewIntegrationTests(GuestPortalEnabledFactory facto
         db.Properties.Add(property);
         db.Guests.Add(guest);
         db.Bookings.Add(booking);
+        if (completed)
+        {
+            db.GuestCheckInSessions.Add(new GuestCheckInSession
+            {
+                BookingId = booking.Id,
+                OrgId = org.Id,
+                TokenHash = Guid.NewGuid().ToString("N"),
+                Status = GuestCheckInSessionStatus.Completo,
+                CreatedAt = DateTime.UtcNow.AddDays(-1),
+                ExpiresAt = DateTime.UtcNow.AddDays(7),
+            });
+        }
         if (withCheckIn)
         {
             property.HouseRules = "Rispetta il silenzio.";
