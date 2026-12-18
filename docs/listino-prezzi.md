@@ -1,6 +1,6 @@
 # Listino prezzi CasaZen
 
-**Versione 3.7 · Uso interno**
+**Versione 3.8 · Uso interno**
 
 Il listino separa **il canone pagato dal cliente** dai costi dei fornitori di CasaZen. Tutti gli importi sono IVA esclusa. Oggi il listino è il riferimento commerciale. Dal go-live si applica quando catalogo, checkout e moduli sono pronti. Il piano a 36 mesi usa gli stessi prezzi, senza aumenti automatici.
 
@@ -46,7 +46,7 @@ Prezzi mensili per organizzazione fornitrice, IVA esclusa. Le quote SDI comprend
 | Sito autonomo con SEO | — | Sì | Sì | Sì |
 | Booking Engine integrabile | — | Sì | Sì | Sì |
 
-**Da Smart in su.** Il sito autonomo riutilizza il catalogo e la galleria. Il fornitore può anche integrare la prenotazione di una fascia oraria nel sito esistente allo stesso prezzo. L’acquisto e il rinnovo del dominio personale restano a suo carico. La commissione CasaZen sui clienti acquisiti direttamente è zero in tutti i piani, incluso Free. I costi di pagamento spettano al beneficiario. Se il cliente paga in app, al prezzo si aggiunge la Garanzia CasaZen descritta in [Pagamenti con Stripe](#pagamenti-con-stripe): il fornitore incassa comunque l’intero prezzo. Gli ordini generati dal marketplace seguono le condizioni del circuito.
+**Da Smart in su.** Il sito autonomo riutilizza il catalogo e la galleria. Il fornitore può anche integrare la prenotazione di una fascia oraria nel sito esistente allo stesso prezzo. L’acquisto e il rinnovo del dominio personale restano a suo carico. La commissione CasaZen sui clienti acquisiti direttamente è zero in tutti i piani, incluso Free. I costi di pagamento spettano al beneficiario. Gli ordini generati dal marketplace seguono le condizioni del circuito.
 
 **AI operativa fornitori.** 9 € al mese per 2 milioni di token condivisi dall’organizzazione. Ricarica facoltativa da 3 € per milione aggiuntivo. Comprende bozze per sito e schede servizio, traduzioni, risposte ai clienti e preparazione di preventivi da dati forniti. Il fornitore verifica prezzi e condizioni prima dell’invio. Senza credito restano attivi sito, prenotazioni e gestione manuale.
 
@@ -121,7 +121,7 @@ Nel primo mese del piano con 260 appartamenti, il margine dopo i costi condivisi
 
 **Chi riceve il pagamento sostiene i costi Stripe e Connect del proprio conto.** La regola vale per host, agenzie, locatori e fornitori. CasaZen sostiene i costi del proprio conto e dei propri incassi, inclusi canoni, add-on e ricariche. CasaZen applica zero commissioni proprie sulle prenotazioni dirette. Eventuali corrispettivi autonomi per servizi ai fornitori richiedono condizioni e prezzi separati.
 
-**Garanzia CasaZen sugli interventi: 10%.** Quando un host, un’agenzia o un cliente privato della vetrina paga in app un fornitore CasaZen, al prezzo del fornitore si aggiunge il 10% come Garanzia CasaZen. La paga chi paga l’intervento e la vede nel riepilogo prima di confermare. Il fornitore riceve l’intero prezzo; CasaZen trattiene la garanzia. In cambio il pagamento resta trattenuto per la finestra di garanzia, con contestazione, prova del lavoro e decisione della piattaforma. Una contestazione accolta restituisce al massimo il prezzo del fornitore: la garanzia si restituisce solo se l’intervento non è avvenuto. Non si applica ai fornitori invitati dall’host e pagati fuori da CasaZen. Il trattamento IVA della garanzia resta da definire con il consulente fiscale.
+**Garanzia CasaZen sugli interventi: 10%.** Quando un host o un’agenzia sceglie un fornitore dal marketplace CasaZen, al prezzo del fornitore si aggiunge il 10% come Garanzia CasaZen. La paga l’host o l’agenzia, che la vede nel riepilogo prima di confermare; l’intervento si paga in app. Il fornitore riceve l’intero prezzo; CasaZen trattiene la garanzia. In cambio il pagamento resta trattenuto per la finestra di garanzia, con contestazione, prova del lavoro e decisione della piattaforma. Una contestazione accolta restituisce al massimo il prezzo del fornitore: la garanzia si restituisce solo se l’intervento non è avvenuto. La commissione non si applica ai fornitori che l’host porta in app e usa senza passare dal marketplace: quelli che invita lui o che aveva già nella propria lista prima che entrassero nel marketplace, anche se li paga in app. Non si applica nemmeno ai clienti che il fornitore acquisisce direttamente dalla propria vetrina. Il trattamento IVA della garanzia resta da definire con il consulente fiscale.
 
 | Operazione | Riferimento pubblico Stripe Italia | Esempio di incasso netto |
 |---|---:|---:|
