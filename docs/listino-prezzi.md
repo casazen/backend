@@ -1,6 +1,6 @@
 # Listino prezzi CasaZen
 
-**Versione 3.6 · Uso interno**
+**Versione 3.8 · Uso interno**
 
 Il listino separa **il canone pagato dal cliente** dai costi dei fornitori di CasaZen. Tutti gli importi sono IVA esclusa. Oggi il listino è il riferimento commerciale. Dal go-live si applica quando catalogo, checkout e moduli sono pronti. Il piano a 36 mesi usa gli stessi prezzi, senza aumenti automatici.
 
@@ -120,6 +120,8 @@ Nel primo mese del piano con 260 appartamenti, il margine dopo i costi condivisi
 ## Pagamenti con Stripe
 
 **Chi riceve il pagamento sostiene i costi Stripe e Connect del proprio conto.** La regola vale per host, agenzie, locatori e fornitori. CasaZen sostiene i costi del proprio conto e dei propri incassi, inclusi canoni, add-on e ricariche. CasaZen applica zero commissioni proprie sulle prenotazioni dirette. Eventuali corrispettivi autonomi per servizi ai fornitori richiedono condizioni e prezzi separati.
+
+**Garanzia CasaZen sugli interventi: 10%.** Quando un host o un’agenzia sceglie un fornitore dal marketplace CasaZen, al prezzo del fornitore si aggiunge il 10% come Garanzia CasaZen. La paga l’host o l’agenzia, che la vede nel riepilogo prima di confermare; l’intervento si paga in app. Il fornitore riceve l’intero prezzo; CasaZen trattiene la garanzia. In cambio il pagamento resta trattenuto per la finestra di garanzia, con contestazione, prova del lavoro e decisione della piattaforma. Una contestazione accolta restituisce al massimo il prezzo del fornitore: la garanzia si restituisce solo se l’intervento non è avvenuto. La commissione non si applica ai fornitori che l’host porta in app e usa senza passare dal marketplace: quelli che invita lui o che aveva già nella propria lista prima che entrassero nel marketplace, anche se li paga in app. Non si applica nemmeno ai clienti che il fornitore acquisisce direttamente dalla propria vetrina. Il trattamento IVA della garanzia resta da definire con il consulente fiscale.
 
 | Operazione | Riferimento pubblico Stripe Italia | Esempio di incasso netto |
 |---|---:|---:|

@@ -23,9 +23,10 @@ public sealed class PortalCheckInSessions(
     public IQueryable<GuestCheckInSession> Usable(IQueryable<GuestCheckInSession> sessions)
     {
         var now = clock.GetUtcNow().UtcDateTime;
+        // Every sender of a link refuses a completed check-in except the request for a new photo: a session newer than the completed one is the
+        // identity the host asked again, and the portal opens it instead of the receipt of the check-in already done.
         return sessions.Where(s => s.ExpiresAt >= now && s.Status != GuestCheckInSessionStatus.Scaduto)
-            .OrderByDescending(s => s.Status == GuestCheckInSessionStatus.Completo || s.Status == GuestCheckInSessionStatus.AlloggiatiInviato)
-            .ThenByDescending(s => s.CreatedAt);
+            .OrderByDescending(s => s.CreatedAt);
     }
 
     internal async Task<IQueryable<GuestCheckInSession>> ResolveAsync(string proof, CancellationToken ct = default)

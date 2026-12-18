@@ -163,7 +163,30 @@ public interface IShowcaseBookingManager
         string? text,
         CancellationToken cancellationToken = default);
 
+    Task<ShowcaseBookingView> ReportProblemAsync(
+        ShowcaseBookingCredentials credentials,
+        string? reason,
+        string? text,
+        string? ask,
+        CancellationToken cancellationToken = default);
+
     Task<ShowcaseBookingView> WithdrawProblemAsync(ShowcaseBookingCredentials credentials, CancellationToken cancellationToken = default);
+
+    Task<ShowcaseBookingView> AddProblemPhotoAsync(ShowcaseBookingCredentials credentials, Stream content, CancellationToken cancellationToken = default);
+
+    Task<ServiceRequestPhotoContent?> OpenProblemPhotoAsync(
+        ShowcaseBookingCredentials credentials,
+        Guid photoId,
+        CancellationToken cancellationToken = default);
+
+    Task<ServiceRequestPhotoContent?> OpenWorkPhotoAsync(
+        ShowcaseBookingCredentials credentials,
+        Guid photoId,
+        CancellationToken cancellationToken = default);
+
+    Task<ShowcaseBookingView> RequestHumanReviewAsync(ShowcaseBookingCredentials credentials, CancellationToken cancellationToken = default);
+
+    Task<ShowcaseBookingView> AnswerRedoAsync(ShowcaseBookingCredentials credentials, bool accept, CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Writes in the conversation of a request on measure (SP-10b): 1 to 1000 characters of plain text, at most 200 messages a request. The

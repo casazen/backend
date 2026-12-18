@@ -9,7 +9,8 @@ public sealed record ServiceDisputeAiAssessment(
     int? RefundCents,
     int Confidence,
     IReadOnlyList<string> Reasons,
-    bool ProviderConfigured = true)
+    bool ProviderConfigured = true,
+    IReadOnlyList<string>? ReasonsEn = null)
 {
     public static ServiceDisputeAiAssessment NotAvailable { get; } = new(null, null, 0, [], ProviderConfigured: false);
 }

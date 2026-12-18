@@ -323,8 +323,13 @@ public class GuestCheckInService(
             .Select(d => d.WithdrawnAt == null ? d.Org.Slug : null)
             .FirstOrDefaultAsync();
         var inTicino = await _ticino.IsPropertyInTicinoAsync(booking.PropertyId);
+        var identityRequested = await db.GuestCheckInSessions
+            .IgnoreQueryFilters([AppDbContext.TenantQueryFilter])
+            .AnyAsync(s => s.BookingId == session.BookingId && s.OrgId == session.OrgId && s.Id != session.Id
+                && CompletedStatuses.Contains(s.Status) && s.CreatedAt < session.CreatedAt);
         return new GuestCheckInPublicView
         {
+            IdentityRequested = identityRequested,
             InvoiceRequested = invoice?.InvoiceRequested ?? false,
             HasInvoiceData = invoice?.HasRecipientData ?? false,
             Status = session.Status,

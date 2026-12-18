@@ -113,9 +113,9 @@ public partial class ServiceDisputeTests
         var evidence = w.S.Kit.DisputeEvidence;
 
         for (var i = 0; i < ServiceDisputeEvidence.MaxPhotosPerSide; i++)
-            await evidence.AddPhotoAsync(w.RequestId, ServiceDisputeParty.Payer, w.S.HostOrgId, new MemoryStream(ShowcaseTestImages.PhoneJpeg(6)));
+            await evidence.AddPhotoAsync(w.RequestId, ServiceDisputeParty.Payer, w.S.HostOrgId, new MemoryStream(ShowcaseTestImages.PhoneJpeg(i + 2)));
         var full = await Assert.ThrowsAsync<DomainRuleException>(
-            () => evidence.AddPhotoAsync(w.RequestId, ServiceDisputeParty.Payer, w.S.HostOrgId, new MemoryStream(ShowcaseTestImages.PhoneJpeg(6))));
+            () => evidence.AddPhotoAsync(w.RequestId, ServiceDisputeParty.Payer, w.S.HostOrgId, new MemoryStream(ShowcaseTestImages.PhoneJpeg(7))));
         Assert.Equal(ServiceDisputeErrors.PhotosFull, full.Code);
 
         var photos = await evidence.AddPhotoAsync(w.RequestId, ServiceDisputeParty.Supplier, w.S.SupplierOrgId, new MemoryStream(ShowcaseTestImages.PhoneJpeg(6)));
@@ -128,6 +128,21 @@ public partial class ServiceDisputeTests
         await using var opened = (await evidence.OpenPhotoAsync(w.RequestId, ServiceDisputeParty.Supplier, w.S.SupplierOrgId, payerPhoto.Id))!.Content;
         Assert.True(opened.CanRead);
         Assert.False((await w.Service.FindDisputeForPayerAsync(w.RequestId))!.CanAddPhotos);
+    }
+
+    [Fact]
+    public async Task Photos_TheSamePictureSentTwice_IsKeptOnce()
+    {
+        using var w = await WithEvidenceAsync();
+        await w.OpenAsync();
+        var evidence = w.S.Kit.DisputeEvidence;
+
+        await evidence.AddPhotoAsync(w.RequestId, ServiceDisputeParty.Payer, w.S.HostOrgId, new MemoryStream(ShowcaseTestImages.PhoneJpeg(6)));
+        var photos = await evidence.AddPhotoAsync(w.RequestId, ServiceDisputeParty.Payer, w.S.HostOrgId, new MemoryStream(ShowcaseTestImages.PhoneJpeg(6)));
+        var supplierPhotos = await evidence.AddPhotoAsync(w.RequestId, ServiceDisputeParty.Supplier, w.S.SupplierOrgId, new MemoryStream(ShowcaseTestImages.PhoneJpeg(6)));
+
+        Assert.Single(photos, p => p.Side == ServiceDisputeParty.Payer);
+        Assert.Single(supplierPhotos, p => p.Side == ServiceDisputeParty.Supplier);
     }
 
     [Fact]

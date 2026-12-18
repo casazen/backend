@@ -41,13 +41,9 @@ public class ServiceRequestsController(
     IHostScopeResolver hostScopeResolver,
     ISupplierOrgContextResolver supplierOrgContextResolver,
     ISupplierPaymentService supplierPayments,
-    IHostServiceRequestReader hostReader) : ControllerBase
+    IHostServiceRequestReader hostReader,
+    IServiceDisputeService disputes) : ControllerBase
 {
-    /// <summary>
-    /// AI-assisted supplier match (D11: behind <see cref="FeatureFlags.AiSupplierDiscovery"/>, off by default, 404 while
-    /// off). Rate limited per user and org; the category must be one of <see cref="ServiceCategories.All"/>; the host's
-    /// notes are not accepted. The manual request (<c>POST api/service-requests</c>) does not depend on it.
-    /// </summary>
     [HttpGet("work-proof")]
     [FeatureGate(FeatureFlags.ServiceWorkProof)]
     [Authorize(Policy = CasazenPolicies.ServiceRequestWrite)]
@@ -58,17 +54,14 @@ public class ServiceRequestsController(
         if (WorkProofProfile.For(category) is not { } profile)
             return NotFound();
 
-        return Ok(new WorkProofTemplateDto
-        {
-            ProofKind = profile.Kind,
-            Items = profile.Items,
-            RequiredBeforePhotos = profile.BeforePhotos,
-            RequiredAfterPhotos = profile.AfterPhotos,
-            MaxExtras = WorkChecklist.MaxExtras,
-            MaxExtraLength = WorkChecklist.MaxExtraLength,
-        });
+        return Ok(WorkProofTemplateDto.From(profile));
     }
 
+    /// <summary>
+    /// AI-assisted supplier match (D11: behind <see cref="FeatureFlags.AiSupplierDiscovery"/>, off by default, 404 while
+    /// off). Rate limited per user and org; the category must be one of <see cref="ServiceCategories.All"/>; the host's
+    /// notes are not accepted. The manual request (<c>POST api/service-requests</c>) does not depend on it.
+    /// </summary>
     [HttpPost("match-supplier")]
     [FeatureGate(FeatureFlags.AiSupplierDiscovery)]
     [Authorize(Policy = CasazenPolicies.ServiceRequestWrite)]
@@ -197,9 +190,13 @@ public class ServiceRequestsController(
             var (items, total) = await serviceRequestService.ListForSupplierAsync(
                 supplierOrgId.Value, openOnly, page, pageSize, cancellationToken);
 
+            var supplierItems = items.Select(MapDtoForSupplier).ToList();
+            await ServiceDisputeBadgeDto.AttachAsync(
+                supplierItems, ids => disputes.FindBadgesForSupplierAsync(ids, supplierOrgId.Value, cancellationToken));
+
             return Ok(new ServiceRequestListResponse
             {
-                Items = items.Select(MapDtoForSupplier),
+                Items = supplierItems,
                 Total = total,
                 Page = page,
                 PageSize = pageSize,
@@ -224,6 +221,8 @@ public class ServiceRequestsController(
 
         var listed = result.Items.Select(r => (Request: r, Dto: MapDto(r, result.Extras.GetValueOrDefault(r.Id)))).ToList();
         await AttachGroupsAsync(serviceRequestService, scope.OrgId, listed, cancellationToken);
+        await ServiceDisputeBadgeDto.AttachAsync(
+            listed.Select(item => item.Dto).ToList(), ids => disputes.FindBadgesForHostAsync(ids, scope.OrgId, cancellationToken));
 
         return Ok(new ServiceRequestListResponse
         {

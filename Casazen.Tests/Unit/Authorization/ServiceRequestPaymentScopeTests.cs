@@ -73,6 +73,7 @@ public class ServiceRequestPaymentScopeTests
         public Mock<IServiceRequestService> Requests { get; } = new();
         public Mock<ISupplierPaymentService> Payments { get; } = new();
         public Mock<IHostServiceRequestReader> HostReader { get; } = new();
+        public Mock<IServiceDisputeService> Disputes { get; } = new();
         public ControllerBase Controller { get; }
         public string[] Held { get; }
 
@@ -92,6 +93,9 @@ public class ServiceRequestPaymentScopeTests
             HostReader
                 .Setup(r => r.DescribeAsync(It.IsAny<Guid>(), It.IsAny<IReadOnlyCollection<ServiceRequest>>(), It.IsAny<CancellationToken>()))
                 .ReturnsAsync(new Dictionary<Guid, HostServiceRequestExtras>());
+            Disputes
+                .Setup(d => d.FindBadgesForHostAsync(It.IsAny<IReadOnlyCollection<Guid>>(), It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync(new Dictionary<Guid, ServiceDisputeBadge>());
 
             var http = new DefaultHttpContext
             {
@@ -108,7 +112,8 @@ public class ServiceRequestPaymentScopeTests
                     scopes,
                     Mock.Of<ISupplierOrgContextResolver>(),
                     Payments.Object,
-                    HostReader.Object)
+                    HostReader.Object,
+                    Disputes.Object)
                 : new LongRentServiceRequestsController(
                     Requests.Object,
                     Mock.Of<ISupplierService>(),
@@ -117,7 +122,8 @@ public class ServiceRequestPaymentScopeTests
                     orgContext.Object,
                     scopes,
                     new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options),
-                    Payments.Object);
+                    Payments.Object,
+                    Disputes.Object);
             Controller.ControllerContext = new ControllerContext { HttpContext = http };
         }
 

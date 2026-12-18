@@ -106,7 +106,7 @@ public sealed class AdminServiceDisputesController(
     {
         var counts = await disputes.CountDisputesAsync(cancellationToken);
         SetNoStore();
-        return Ok(new AdminServiceDisputeCountsDto { ToDecide = counts.ToDecide, Ai = counts.Ai, All = counts.All });
+        return Ok(new AdminServiceDisputeCountsDto { ToDecide = counts.ToDecide, Ai = counts.Ai, All = counts.All, AwaitingSupplier = counts.AwaitingSupplier });
     }
 
     [HttpGet("{id:guid}/photos/{photoId:guid}")]
@@ -156,6 +156,7 @@ public sealed class AdminServiceDisputesController(
     {
         "to_decide" => AdminServiceDisputeView.ToDecide,
         "ai" => AdminServiceDisputeView.Ai,
+        "awaiting_supplier" => AdminServiceDisputeView.AwaitingSupplier,
         _ => AdminServiceDisputeView.All,
     };
 

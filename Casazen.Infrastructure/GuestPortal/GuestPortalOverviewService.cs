@@ -96,7 +96,8 @@ public sealed class GuestPortalOverviewService(
             context.CheckInCompleted,
             features,
             redesign ? Photos(facts.PhotoUrls, facts.Org.HeroImageUrl) : null,
-            redesign ? new GuestPortalWelcome(FirstName(facts.GuestFirstName), Clock(facts.CheckInFrom), Clock(facts.CheckOutBy)) : null);
+            redesign ? new GuestPortalWelcome(FirstName(facts.GuestFirstName), Clock(facts.CheckInFrom), Clock(facts.CheckOutBy)) : null,
+            context.IdentityRequested);
     }
 
     // Only the first word of the first name: the greeting must not echo a full name a host typed into the wrong field.

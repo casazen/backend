@@ -18,9 +18,10 @@ namespace Casazen.Infrastructure.GuestPortal;
 
 public sealed record GuestHostExtraPayment(string ClientSecret, string PublishableKey, string StripeAccountId);
 public sealed record GuestHostExtraOrderView(Guid Id, string Name, int Quantity, decimal Amount, string Currency,
-    GuestHostExtraStatus Status, GuestHostExtraCalendar? AgreedCalendar, string? AgreedTime, DateTime? PaymentDueAt = null);
+    GuestHostExtraStatus Status, GuestHostExtraCalendar? AgreedCalendar, string? AgreedTime, DateTime? PaymentDueAt = null,
+    Guid? ExtraId = null, bool InCart = false);
 
-public sealed class GuestHostExtraService(AppDbContext db, IStripeService stripe, IConfiguration configuration,
+public sealed partial class GuestHostExtraService(AppDbContext db, IStripeService stripe, IConfiguration configuration,
     IEnumerable<IGuestPortalPolicy> policies, TimeProvider clock, ILogger<GuestHostExtraService> logger,
     IFeatureFlags? flags = null, GuestHostExtraEmails? emails = null, GuestExtraHostAlerts? hostAlerts = null)
 {
@@ -38,7 +39,8 @@ public sealed class GuestHostExtraService(AppDbContext db, IStripeService stripe
         return new(order.Id, order.Name, order.Quantity, order.Amount, order.Currency, order.Status,
             AgreedTimesEnabled || confirmed ? order.AgreedCalendar : null,
             AgreedTimesEnabled || confirmed ? order.AgreedTime?.ToString("HH:mm", CultureInfo.InvariantCulture) : null,
-            order.Status is GuestHostExtraStatus.ReadyToPay or GuestHostExtraStatus.Paid or GuestHostExtraStatus.Fulfilled ? order.PaymentDueAt : null);
+            order.Status is GuestHostExtraStatus.ReadyToPay or GuestHostExtraStatus.Paid or GuestHostExtraStatus.Fulfilled ? order.PaymentDueAt : null,
+            order.ExtraId, CartEnabled && IsInCart(order));
     }
 
     public async Task<(Guid? Id, bool Forbidden)> SaveAsync(Guid orgId, Guid propertyId, Guid id,
@@ -94,8 +96,11 @@ public sealed class GuestHostExtraService(AppDbContext db, IStripeService stripe
                 .OrderBy(x => x.Name).ToListAsync(ct);
             foreach (var extra in extras)
             {
-                if (!orders.Any(x => x.ExtraId == extra.Id && IsActive(x.Status)) &&
-                    await IsAvailableAsync(extra, booking!, 1, null, ct))
+                var active = orders.Where(x => x.ExtraId == extra.Id && IsActive(x.Status)).ToList();
+                // With the cart an extra waiting there stays in the catalog, so the guest sees it added and can change its quantity.
+                var inCart = CartEnabled && active.Count == 1 && IsInCart(active[0]) ? active[0] : null;
+                if ((active.Count == 0 || inCart is not null) &&
+                    await IsAvailableAsync(extra, booking!, inCart?.Quantity ?? 1, inCart?.Id, ct))
                 {
                     offers.Add(Offer(extra, booking!, displayLanguage));
                 }
@@ -276,6 +281,8 @@ public sealed class GuestHostExtraService(AppDbContext db, IStripeService stripe
             throw Unavailable();
         var orderKey = await Orders(portal).Where(x => x.Id == orderId).Select(x => (Guid?)x.ExtraId).SingleOrDefaultAsync(ct);
         if (orderKey is null) throw Unavailable();
+        if (await CartOfAsync(portal, orderId, ct) is { Count: > 1 } cart)
+            return await PayCartAsync(portal, cart, ct);
 
         await using var tx = await LockAsync(orderKey.Value, ct);
         var order = await Orders(portal).SingleAsync(x => x.Id == orderId, ct);
@@ -417,6 +424,7 @@ public sealed class GuestHostExtraService(AppDbContext db, IStripeService stripe
         {
             var intent = await stripe.GetPaymentIntentAsync(intentId, order.StripeAccountId, ct);
             if (intent.Status is "processing" or "succeeded") throw Unavailable();
+            await DetachSiblingsAsync(order, ct);
             if (intent.Status != "canceled")
                 await stripe.CancelPaymentIntentAsync(intent.Id, order.StripeAccountId, $"guest-host-extra-cancel:{order.Id:N}", ct);
         }
@@ -516,6 +524,7 @@ public sealed class GuestHostExtraService(AppDbContext db, IStripeService stripe
                 await FlushEmailsAsync(ct);
                 return;
             }
+            await DetachSiblingsAsync(order, ct);
             if (intent.Status != "canceled")
                 await stripe.CancelPaymentIntentAsync(intent.Id, account, $"guest-host-extra-lapse:{order.Id:N}", ct);
         }
@@ -722,8 +731,14 @@ public sealed class GuestHostExtraService(AppDbContext db, IStripeService stripe
 
     public async Task ObserveAsync(PaymentIntent intent, string account, CancellationToken ct)
     {
-        if (intent.Metadata?.TryGetValue("order_id", out var id) != true || !Guid.TryParse(id, out var orderId) ||
-            intent.Metadata?.TryGetValue("org_id", out var tenant) != true || !Guid.TryParse(tenant, out var orgId))
+        if (intent.Metadata?.TryGetValue("org_id", out var tenant) != true || !Guid.TryParse(tenant, out var orgId))
+            return;
+        if (intent.Metadata.TryGetValue(CartOrdersKey, out var cart))
+        {
+            await ObserveCartAsync(intent, account, orgId, cart, ct);
+            return;
+        }
+        if (intent.Metadata.TryGetValue("order_id", out var id) != true || !Guid.TryParse(id, out var orderId))
             return;
 
         var orders = db.GuestHostExtraOrders.IgnoreQueryFilters([AppDbContext.TenantQueryFilter])
@@ -761,12 +776,13 @@ public sealed class GuestHostExtraService(AppDbContext db, IStripeService stripe
         if (order.StripeIntentId != intent.Id || order.StripeAccountId != account ||
             intent.Currency != StayCurrency.ForStripe(order.Currency))
             return;
+        var expected = Minor(await IntentTotalAsync(order, ct));
 
         var status = (order.Status, intent.Status) switch
         {
             (GuestHostExtraStatus.AwaitingAuthorization, "requires_capture") when IsCapturable(order, intent) => GuestHostExtraStatus.Requested,
             (GuestHostExtraStatus.Requested or GuestHostExtraStatus.CapturePending or GuestHostExtraStatus.ReadyToPay, "succeeded")
-                when intent.AmountReceived == Minor(order.Amount) => GuestHostExtraStatus.Paid,
+                when intent.AmountReceived == expected => GuestHostExtraStatus.Paid,
             (GuestHostExtraStatus.AwaitingAuthorization or GuestHostExtraStatus.Requested or GuestHostExtraStatus.CapturePending
                 or GuestHostExtraStatus.ReadyToPay, "canceled") => GuestHostExtraStatus.Cancelled,
             _ => order.Status

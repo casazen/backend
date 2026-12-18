@@ -612,6 +612,9 @@
   <data name="ServiceCategory_electrical" xml:space="preserve">
     <value>Electrician</value>
   </data>
+  <data name="ServiceCategory_breakfast" xml:space="preserve">
+    <value>Breakfast</value>
+  </data>
   <data name="Booking_LinkFallback" xml:space="preserve">
     <value>If the button does not work, copy this link into your browser:</value>
   </data>
@@ -2707,7 +2710,7 @@
     <value>The supplier replied to your report: {0}</value>
   </data>
   <data name="ServiceDisputeRepliedPayer_Body" xml:space="preserve">
-    <value>{0} replied to your report on the job “{1}”. The CasaZen team now reviews it: the payment stays held until the decision and we write to you when there is one.</value>
+    <value>{0} replied to your report on the job “{1}”. Now it gets decided: CasaZen’s AI may decide first, and then you can ask a person to review it, or the staff decides. The payment stays held until the decision and we write to you when there is one.</value>
   </data>
   <data name="ServiceDisputeResolvedPayer_Subject" xml:space="preserve">
     <value>Your report was reviewed: {0}</value>
@@ -3179,7 +3182,7 @@
     <value>CasaZen’s automatic first review of the report about “{0}” finds in your favour: you are paid when the decision becomes final.</value>
   </data>
   <data name="ServiceDisputeAiDecision_Review" xml:space="preserve">
-    <value>This decision was made by CasaZen’s AI and becomes final on {0}. If you disagree, open the job and choose “Ask a person to review it”: the decision stops and the CasaZen staff decides.</value>
+    <value>This decision was made by CasaZen’s AI and becomes final on {0}. If you disagree, open the job and choose “Ask a person to review it”: the decision stops and a person from the CasaZen staff reviews it. If nobody decides by the time shown in the job, this decision applies.</value>
   </data>
   <data name="ServiceDisputeAiDecisionSupplier_Cta" xml:space="preserve">
     <value>Open the job</value>
@@ -3285,5 +3288,62 @@
   </data>
   <data name="Push_CheckinQueueIncomplete_Title" xml:space="preserve">
     <value>Check-in not completed</value>
+  </data>
+  <data name="Push_ServiceDisputeReplied_Title" xml:space="preserve">
+    <value>Reply to your report</value>
+  </data>
+  <data name="Push_ServiceDisputeReplied_Body" xml:space="preserve">
+    <value>{0}: the supplier replied to your report.</value>
+  </data>
+  <data name="Push_ServiceDisputeAiDecisionHost_Title" xml:space="preserve">
+    <value>Decision on your report</value>
+  </data>
+  <data name="Push_ServiceDisputeAiDecisionHost_Body" xml:space="preserve">
+    <value>{0}: CasaZen’s AI decided on your report. If you disagree you can ask a person to review it.</value>
+  </data>
+  <data name="Push_ServiceDisputeResolvedHost_Title" xml:space="preserve">
+    <value>Report decided</value>
+  </data>
+  <data name="Push_ServiceDisputeResolvedHost_Body" xml:space="preserve">
+    <value>{0}: your report has been decided.</value>
+  </data>
+  <data name="Push_ServiceDisputeResolvedSupplier_Title" xml:space="preserve">
+    <value>Report decided</value>
+  </data>
+  <data name="Push_ServiceDisputeResolvedSupplier_Body" xml:space="preserve">
+    <value>{0}: the customer’s report has been decided.</value>
+  </data>
+  <data name="Push_ServiceDisputeHumanReview_Title" xml:space="preserve">
+    <value>Review requested</value>
+  </data>
+  <data name="Push_ServiceDisputeHumanReview_Body" xml:space="preserve">
+    <value>{0}: the customer asked a person from the CasaZen staff to decide.</value>
+  </data>
+  <data name="Push_ServiceDisputeRedoAccepted_Title" xml:space="preserve">
+    <value>You can come back to fix it</value>
+  </data>
+  <data name="Push_ServiceDisputeRedoAccepted_Body" xml:space="preserve">
+    <value>{0}: the customer agrees you come back. Agree the time in the messages.</value>
+  </data>
+  <data name="Push_ServiceDisputeRedoDeclined_Title" xml:space="preserve">
+    <value>Offer declined</value>
+  </data>
+  <data name="Push_ServiceDisputeRedoDeclined_Body" xml:space="preserve">
+    <value>{0}: the customer prefers CasaZen to decide.</value>
+  </data>
+  <data name="ServiceDisputeRedoAnsweredSupplier_Subject" xml:space="preserve">
+    <value>Answer to your offer: {0}</value>
+  </data>
+  <data name="ServiceDisputeRedoAnsweredSupplier_Accepted" xml:space="preserve">
+    <value>The customer agrees you come back to fix the job “{0}”. Agree the time in the job’s messages. The payment stays held until the customer withdraws the report or CasaZen decides.</value>
+  </data>
+  <data name="ServiceDisputeRedoAnsweredSupplier_Declined" xml:space="preserve">
+    <value>The customer prefers you do not come back for the job “{0}”: CasaZen decides the report.</value>
+  </data>
+  <data name="ServiceDisputeRedoAnsweredSupplier_Cta" xml:space="preserve">
+    <value>Open the job</value>
+  </data>
+  <data name="ServiceDisputeHumanReview_Supplier" xml:space="preserve">
+    <value>The customer asked a person from the CasaZen staff to review the AI’s decision on the job “{0}”. The payment stays held until the decision.</value>
   </data>
 </root>

@@ -1,6 +1,8 @@
 using Casazen.Core.Authorization;
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
+using Casazen.Core.Features;
+using Casazen.Core.ServiceRequests;
 using Casazen.Core.Services;
 using Casazen.Core.Suppliers;
 using Casazen.Core.Validation;
@@ -37,7 +39,8 @@ public class LongRentServiceRequestsController(
     IOrgContextResolver orgContextResolver,
     IHostScopeResolver hostScopeResolver,
     AppDbContext db,
-    ISupplierPaymentService supplierPayments) : ControllerBase
+    ISupplierPaymentService supplierPayments,
+    IServiceDisputeService disputes) : ControllerBase
 {
     /// <summary>
     /// The long-rent requests in the caller's scope, newest first; with <c>propertyId</c> only that property's (404 when
@@ -152,6 +155,14 @@ public class LongRentServiceRequestsController(
         });
     }
 
+    [HttpGet("work-proof")]
+    [FeatureGate(FeatureFlags.ServiceWorkProof)]
+    [Authorize(Policy = CasazenPolicies.LongRentPropertyWrite)]
+    [ProducesResponseType(typeof(WorkProofTemplateDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public ActionResult<WorkProofTemplateDto> WorkProofTemplate([FromQuery] string? category) =>
+        WorkProofProfile.For(category) is { } profile ? Ok(WorkProofTemplateDto.From(profile)) : NotFound();
+
     /// <summary>
     /// Sends a long-rent request for the property to the supplier. A <c>bookingId</c> is refused (422
     /// <c>service_request_booking_not_allowed</c>): in long-term rental the request is for the property. A <c>leaseId</c> (LR-03c, asked from
@@ -193,7 +204,8 @@ public class LongRentServiceRequestsController(
                 request.ScheduledStartUtc,
                 request.DurationMinutes,
                 request.UseBackupSuppliers,
-                request.LeaseId),
+                request.LeaseId,
+                ChecklistExtras: request.ChecklistExtras),
             cancellationToken);
 
         var dto = (await MapWithPaymentsAsync(orgId.Value, [created], cancellationToken))[0];
@@ -455,6 +467,7 @@ public class LongRentServiceRequestsController(
             item.ServiceInvoiceNumber = ServiceBilling.Read(payment.BillingJson)?.Sale.Number;
         }
 
+        await ServiceDisputeBadgeDto.AttachAsync(items, found => disputes.FindBadgesForHostAsync(found, hostOrgId, cancellationToken));
         return items;
     }
 }

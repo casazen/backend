@@ -92,6 +92,8 @@ public class HostNotifyingPathsArchitectureTests
             ("the push to the hosts about a request to a supplier (taken, started, completed, a time proposed, a quote): outside the eight kinds of event of NF-65", "none planned (outside the eight kinds of event of NF-65)"),
         ["Casazen.Infrastructure/ServiceRequests/Services/ServiceRequestNotifier.Backups.cs"] =
             ("the push to the hosts about the backup suppliers of a request: outside the eight kinds of event of NF-65", "none planned (outside the eight kinds of event of NF-65)"),
+        ["Casazen.Infrastructure/SupplierPayments/Services/SupplierPaymentService.DisputesNotices.cs"] =
+            ("the push to the hosts about the problem they reported on a job paid through CasaZen (the supplier replied, the AI decision, the decision): the same family as the request notices, outside the eight kinds of event of NF-65", "none planned (outside the eight kinds of event of NF-65)"),
         ["Casazen.Infrastructure/Notifications/Services/AlertRouter.cs"] =
             ("the popup alerts (ADR-025): the router decides who is alerted and when, and borrows only the quiet hours of the preferences; it does not read the channel settings yet", "E01 (the alert router reads the preferences, assumption of NF-65)"),
         ["Casazen.Infrastructure/Owners/Services/OwnerLoginHostSync.cs"] =

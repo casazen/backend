@@ -73,7 +73,8 @@ public sealed partial class SupplierPaymentService
                 or ServicePaymentNoticeKind.DisputeResolved
                 or ServicePaymentNoticeKind.DisputeWithdrawn
                 or ServicePaymentNoticeKind.DisputeAdminAlert
-                or ServicePaymentNoticeKind.DisputeAiDecision:
+                or ServicePaymentNoticeKind.DisputeAiDecision
+                or ServicePaymentNoticeKind.DisputeRedoAnswered:
                 await SendDisputeNoticeAsync(payment, notice, cancellationToken);
                 break;
         }
@@ -136,7 +137,7 @@ public sealed partial class SupplierPaymentService
         if (payment.PayerOrgId is not null)
         {
             var orgEmail = await ReadPayerEmailAsync(payment.PayerOrgId, cancellationToken);
-            return string.IsNullOrWhiteSpace(orgEmail) ? null : (orgEmail, EmailTemplates.DefaultCulture);
+            return string.IsNullOrWhiteSpace(orgEmail) ? null : (orgEmail, await ReadOrgCultureAsync(payment.PayerOrgId.Value, cancellationToken));
         }
 
         if (customerReader is null)
@@ -260,6 +261,12 @@ public sealed partial class SupplierPaymentService
                     links.SupplierInbox(), currency: payment.Currency),
                 EmailTemplates.Names.ServicePaymentRefundedSupplier);
         }
+    }
+
+    private async Task<System.Globalization.CultureInfo> ReadOrgCultureAsync(Guid orgId, CancellationToken cancellationToken)
+    {
+        var language = await db.Orgs.AsNoTracking().Where(o => o.Id == orgId).Select(o => o.DefaultLanguage).FirstOrDefaultAsync(cancellationToken);
+        return EmailTemplates.CultureOf(language);
     }
 
     private async Task<string?> ReadSupplierEmailAsync(Guid supplierOrgId, CancellationToken cancellationToken)

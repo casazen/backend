@@ -236,6 +236,25 @@ public class DemoShowcaseTests
     }
 
     [Fact]
+    public void GuestExtrasCart_PaysAnInstantAndAnApprovedExtraTogether()
+    {
+        var examples = DemoShowcaseCatalog.GuestExtraCartExamples;
+        Assert.Contains(DemoShowcaseCatalog.Scenario.GuestExtrasCart, DemoShowcaseCatalog.Scenarios);
+        Assert.Contains(examples, e => !e.Approved && e.Quantity > 1);
+        Assert.Contains(examples, e => e.Approved);
+        Assert.InRange(examples.Count, 2, Casazen.Infrastructure.GuestPortal.GuestHostExtraService.CartLimit);
+        Assert.Single(examples.Select(e => (e.PropertyKey, e.BookingKey)).Distinct());
+        Assert.All(examples, example =>
+        {
+            Assert.Equal(DemoShowcaseCatalog.Scenario.GuestExtrasCart, example.Scenario);
+            Assert.Contains("TEST", example.ExtraName, StringComparison.Ordinal);
+            Assert.True(example.UnitPrice > 0);
+            var property = Assert.Single(DemoShowcaseCatalog.Properties, p => p.Key == example.PropertyKey);
+            Assert.Equal(BookingStatus.Confirmed, Assert.Single(property.Bookings, b => b.Key == example.BookingKey).Status);
+        });
+    }
+
+    [Fact]
     public void StayOperations_ShowsAgreedHoursAndCleaningAfterLateCheckout()
     {
         var example = Assert.Single(DemoShowcaseCatalog.StayOperationsExamples);
@@ -606,6 +625,7 @@ public class DemoShowcaseTests
             .Concat(DemoShowcaseCatalog.StayTaskExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.CheckinQueueExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.AccessFieldExamples.Select(example => example.Scenario))
+            .Concat(DemoShowcaseCatalog.GuestExtraCartExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.HostInvites.Select(i => i.Scenario))
             .Concat(DemoShowcaseCatalog.PropertyOwners.Select(o => o.Scenario))
             .Concat(DemoShowcaseCatalog.PropertyOwnerships.Select(o => o.Scenario))
@@ -991,12 +1011,13 @@ public class DemoShowcaseTests
     }
 
     [Fact]
-    public void IdentityRegister_TheDemoShowsAManualApprovalAndAGuestWaitingForANewPhoto()
+    public void IdentityRegister_TheDemoShowsAManualApprovalAGuestWaitingForANewPhotoAndAReopenedRejection()
     {
         var entries = DemoShowcaseCatalog.IdentityRegisterExamples;
 
         Assert.Contains(entries, e => e.Action == IdentityRegisterActions.Approved && IdentityVerificationMethods.Manual.Contains(e.Method));
         Assert.Contains(entries, e => e.Action == IdentityRegisterActions.NewPhotoRequested && e.Method is null);
+        Assert.Contains(entries, e => e.Action == IdentityRegisterActions.Reopened && e.Method is null && e.Channels.Count == 0);
         Assert.All(entries, entry =>
         {
             var property = Assert.Single(DemoShowcaseCatalog.Properties, p => p.Key == entry.PropertyKey);
@@ -1004,7 +1025,8 @@ public class DemoShowcaseTests
             Assert.EndsWith("@example.com", booking.Email, StringComparison.Ordinal);
             Assert.Contains(entry.Action, IdentityRegisterActions.All);
             Assert.StartsWith("TEST", entry.Note, StringComparison.Ordinal);
-            Assert.NotEmpty(entry.Channels);
+            if (entry.Action != IdentityRegisterActions.Reopened)
+                Assert.NotEmpty(entry.Channels);
         });
     }
 
@@ -2524,6 +2546,11 @@ public class DemoShowcaseTests
             Assert.NotEmpty(example.AiReasons);
             Assert.All(example.AiReasons, reason => Assert.StartsWith("TEST", reason, StringComparison.Ordinal));
             Assert.Equal(example.AiReasons, Casazen.Core.SupplierPayments.ServiceDisputeAiRules.CleanReasons(example.AiReasons));
+            Assert.NotNull(example.AiReasonsEn);
+            Assert.Equal(example.AiReasons.Count, example.AiReasonsEn.Count);
+            Assert.All(example.AiReasonsEn, reason => Assert.StartsWith("TEST", reason, StringComparison.Ordinal));
+            if (example.RedoAnswer != Casazen.Core.SupplierPayments.Enums.ServiceDisputeRedoAnswer.None)
+                Assert.Equal(Casazen.Core.SupplierPayments.Enums.ServiceDisputeSupplierOffer.Redo, example.Offer);
 
             var assessment = new Casazen.Core.SupplierPayments.ServiceDisputeAiAssessment(example.AiOutcome, example.AiRefundCents, example.AiConfidence, example.AiReasons);
             var facts = new Casazen.Core.SupplierPayments.ServiceDisputeAiFacts(example.Reason, NoShow: false, SupplierReplied: true, RefundableCents: 6_000, opened);
@@ -2536,5 +2563,8 @@ public class DemoShowcaseTests
         Assert.Equal(
             Enum.GetValues<DemoServiceDisputeAiPath>().Order(),
             DemoShowcaseCatalog.ServiceDisputeExamples.Select(example => example.Path).Distinct().Order());
+        Assert.Contains(DemoShowcaseCatalog.ServiceDisputeExamples, example => example.PrivateCustomer);
+        Assert.Contains(DemoShowcaseCatalog.ServiceDisputeExamples, example => example.RedoAnswer == Casazen.Core.SupplierPayments.Enums.ServiceDisputeRedoAnswer.Accepted);
+        Assert.Contains(DemoShowcaseCatalog.ServiceDisputeExamples, example => example.RedoAnswer == Casazen.Core.SupplierPayments.Enums.ServiceDisputeRedoAnswer.Declined);
     }
 }

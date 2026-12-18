@@ -78,7 +78,13 @@ public sealed partial class SupplierPaymentService(
 
     private sealed record SupplierState(string? AccountId, bool CanReceivePayments, string Name);
 
-    private sealed record PaymentContext(string SupplierName, string ServiceName, string PropertyName, DateTime? CompletedAt);
+    private sealed record PaymentContext(
+        string SupplierName,
+        string ServiceName,
+        string PropertyName,
+        DateTime? CompletedAt,
+        Guid? PropertyId = null,
+        ServiceRequestRentalContext RentalContext = ServiceRequestRentalContext.ShortRent);
 
     public async Task<ServiceRequestPaymentMode> ResolveModeAsync(Guid supplierOrgId, CancellationToken cancellationToken = default)
     {
@@ -339,7 +345,7 @@ public sealed partial class SupplierPaymentService(
             .IgnoreQueryFilters()
             .AsNoTracking()
             .Where(r => r.Id == payment.ServiceRequestId)
-            .Select(r => new { r.ServiceNameSnapshot, r.Category, r.PropertyId, r.CompletedAt })
+            .Select(r => new { r.ServiceNameSnapshot, r.Category, r.PropertyId, r.CompletedAt, r.RentalContext })
             .FirstOrDefaultAsync(cancellationToken);
 
         // The property of the request is the payer's own; read by id, including a property deleted since (the payment outlives it).
@@ -356,7 +362,8 @@ public sealed partial class SupplierPaymentService(
         var serviceName = !string.IsNullOrWhiteSpace(request?.ServiceNameSnapshot)
             ? request.ServiceNameSnapshot
             : EmailTemplates.ServiceCategoryLabel(EmailTemplates.DefaultCulture, request?.Category ?? string.Empty);
-        return new PaymentContext(supplier.Name, serviceName, propertyName, request?.CompletedAt);
+        return new PaymentContext(
+            supplier.Name, serviceName, propertyName, request?.CompletedAt, request?.PropertyId, request?.RentalContext ?? ServiceRequestRentalContext.ShortRent);
     }
 
     private static string IssueToken(ServiceRequestPayment payment, DateTime now)

@@ -18,6 +18,8 @@ public sealed class CheckInPortalSection(IFeatureFlags flags, TimeProvider clock
     {
         if (!flags.IsEnabled(FeatureFlags.GuestPortalRedesign))
             return null;
+        if (context.IdentityRequested)
+            return new(GuestPortalSectionState.Attention, 1);
         if (context.CheckInCompleted)
             return new(GuestPortalSectionState.Done);
         var open = context.Status is BookingStatus.Confirmed or BookingStatus.CheckedIn &&
@@ -30,10 +32,12 @@ public sealed class CheckInNextStep(IFeatureFlags flags, TimeProvider clock) : I
 {
     public const string StartKey = "checkin.start";
 
+    public const string IdentityKey = "checkin.identity";
+
     public int Priority => 200;
 
     public Task<GuestPortalStep?> GetAsync(PortalContext context, CancellationToken cancellationToken = default) =>
         Task.FromResult(CheckInPortalSection.State(flags, clock, context)?.State == GuestPortalSectionState.Attention
-            ? new GuestPortalStep(StartKey, GuestPortalSectionKeys.CheckIn)
+            ? new GuestPortalStep(context.IdentityRequested ? IdentityKey : StartKey, GuestPortalSectionKeys.CheckIn)
             : null);
 }

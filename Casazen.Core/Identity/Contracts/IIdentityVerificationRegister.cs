@@ -17,6 +17,7 @@ public static class IdentityRegisterActions
     public const string Approved = "approved";
     public const string AutoApproved = "auto_approved";
     public const string Rejected = "rejected";
+    public const string Reopened = "reopened";
     public const string NewPhotoRequested = "new_photo_requested";
     public const string VideoCallProposed = "video_call_proposed";
     public const string GuestMessaged = "guest_messaged";
@@ -25,7 +26,7 @@ public static class IdentityRegisterActions
     public const string AccessCodeShown = "access_code_shown";
 
     public static IReadOnlyList<string> All { get; } =
-        [Approved, AutoApproved, Rejected, NewPhotoRequested, VideoCallProposed, GuestMessaged, EvidenceAdded, AccessCodeSent, AccessCodeShown];
+        [Approved, AutoApproved, Rejected, Reopened, NewPhotoRequested, VideoCallProposed, GuestMessaged, EvidenceAdded, AccessCodeSent, AccessCodeShown];
 }
 
 public static class IdentityVerificationMethods

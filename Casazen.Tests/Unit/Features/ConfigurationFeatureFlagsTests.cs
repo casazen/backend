@@ -164,6 +164,7 @@ public class ConfigurationFeatureFlagsTests
                 "BookingDeposits",
                 "BookingDueDates",
                 "PlannerDragMove",
+                "GuestExtrasCart",
             },
             FeatureFlags.All);
     }

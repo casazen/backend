@@ -75,7 +75,7 @@ internal sealed class GuestPortalTestWorld : IDisposable
 
     public GuestPortalLinkService LinkService() => new(Db, SiteLinks, Clock, Logs.CreateLogger<GuestPortalLinkService>());
 
-    public PortalContextFactory ContextFactory() => new(Db);
+    public PortalContextFactory ContextFactory() => new(Db, Clock);
 
     public GuestPortalOverviewService OverviewService(
         IEnumerable<IGuestPortalSection>? sections = null,

@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using Casazen.Core.Entities.Enums;
 using Casazen.Core.Services;
 using Casazen.Core.SupplierPayments;
 using Casazen.Core.SupplierPayments.Contracts;
@@ -57,6 +58,15 @@ public class AdminServiceDisputeDto
 
     public ServiceDisputeAiDto? Ai { get; set; }
 
+    public string? PropertyName { get; set; }
+
+    /// <summary><c>host</c> or <c>private</c> (the customer of a showcase).</summary>
+    public string PayerKind { get; set; } = "host";
+
+    public string? PayerName { get; set; }
+
+    public string Currency { get; set; } = "EUR";
+
     public static AdminServiceDisputeDto From(AdminServiceDisputeSummary summary) => Fill(new AdminServiceDisputeDto(), summary);
 
     protected static T Fill<T>(T dto, AdminServiceDisputeSummary summary)
@@ -86,6 +96,10 @@ public class AdminServiceDisputeDto
         dto.Guaranteed = summary.Guaranteed;
         dto.Ask = summary.Ask is { } ask ? ServiceDisputeAiRules.AskName(ask) : null;
         dto.Ai = ServiceDisputeAiDto.From(summary.Ai);
+        dto.PropertyName = summary.PropertyName;
+        dto.PayerKind = summary.PayerKind == ServicePayerKind.Private ? "private" : "host";
+        dto.PayerName = summary.PayerName;
+        dto.Currency = summary.Currency;
         return dto;
     }
 
@@ -120,6 +134,10 @@ public sealed class AdminServiceDisputeDetailDto : AdminServiceDisputeDto
 
     public AdminServiceDisputeWorkProofDto? WorkProof { get; set; }
 
+    public string RedoAnswer { get; set; } = "none";
+
+    public DateTime? RedoAnsweredAt { get; set; }
+
     public static AdminServiceDisputeDetailDto From(AdminServiceDisputeDetail detail)
     {
         var dto = Fill(new AdminServiceDisputeDetailDto(), detail.Summary);
@@ -136,6 +154,8 @@ public sealed class AdminServiceDisputeDetailDto : AdminServiceDisputeDto
         dto.SupplierOffer = ServiceDisputeAiRules.OfferName(detail.SupplierOffer);
         dto.Photos = ServiceDisputePhotoDto.From(detail.Photos, $"/api/admin/service-payment-disputes/{dto.Id}/photos");
         dto.WorkProof = AdminServiceDisputeWorkProofDto.From(dto.Id, detail.WorkProof);
+        dto.RedoAnswer = ServiceDisputePayerDto.RedoAnswerName(detail.RedoAnswer);
+        dto.RedoAnsweredAt = detail.RedoAnsweredAt is { } answeredAt ? AsUtc(answeredAt) : null;
         return dto;
     }
 }
@@ -154,7 +174,10 @@ public sealed class AdminServiceDisputeWorkProofDto
 
     public DateTime? CompletedAt { get; set; }
 
-    public static AdminServiceDisputeWorkProofDto? From(Guid disputeId, ServiceDisputeWorkProof? proof) => proof is null
+    public static AdminServiceDisputeWorkProofDto? From(Guid disputeId, ServiceDisputeWorkProof? proof) =>
+        From(proof, photoId => $"/api/admin/service-payment-disputes/{disputeId}/work-photos/{photoId}");
+
+    public static AdminServiceDisputeWorkProofDto? From(ServiceDisputeWorkProof? proof, Func<Guid, string> photoUrl) => proof is null
         ? null
         : new AdminServiceDisputeWorkProofDto
         {
@@ -169,7 +192,7 @@ public sealed class AdminServiceDisputeWorkProofDto
             Photos = proof.Photos.Select(photo => new ServiceRequestWorkPhotoDto
             {
                 Id = photo.Id,
-                Url = $"/api/admin/service-payment-disputes/{disputeId}/work-photos/{photo.Id}",
+                Url = photoUrl(photo.Id),
                 UploadedAt = DateTime.SpecifyKind(photo.UploadedAt, DateTimeKind.Utc),
                 Phase = photo.Phase.ToString(),
             }).ToList(),
@@ -186,6 +209,8 @@ public sealed class AdminServiceDisputeCountsDto
     public int Ai { get; set; }
 
     public int All { get; set; }
+
+    public int AwaitingSupplier { get; set; }
 }
 
 public sealed class ServiceDisputeAiSettingsDto

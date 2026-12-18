@@ -150,6 +150,17 @@ public sealed class PublicGuestHostExtrasController(GuestHostExtraService extras
     [EnableRateLimiting(RateLimitPolicies.GuestPortalWrite)]
     public async Task<IActionResult> Pay(Guid id, CancellationToken ct) => Ok(await extras.PayAsync(Portal, id, ct));
 
+    [HttpPost("host-extra-orders/payment")]
+    [FeatureGate(FeatureFlags.GuestExtrasCart)]
+    [EnableRateLimiting(RateLimitPolicies.GuestPortalWrite)]
+    public async Task<IActionResult> PayCart(CartInput input, CancellationToken ct) => Ok(await extras.PayCartAsync(Portal, input.OrderIds, ct));
+
+    [HttpPut("host-extra-orders/{id:guid}/quantity")]
+    [FeatureGate(FeatureFlags.GuestExtrasCart)]
+    [EnableRateLimiting(RateLimitPolicies.GuestPortalWrite)]
+    public async Task<IActionResult> ChangeQuantity(Guid id, QuantityInput input, CancellationToken ct) =>
+        Ok(await extras.ChangeQuantityAsync(Portal, id, input.Quantity, ct));
+
     [HttpPost("host-extra-orders/{id:guid}/authorization")]
     [EnableRateLimiting(RateLimitPolicies.GuestPortalWrite)]
     public async Task<IActionResult> ConfirmAuthorization(Guid id, CancellationToken ct) =>
@@ -162,4 +173,6 @@ public sealed class PublicGuestHostExtrasController(GuestHostExtraService extras
             ? NoContent() : NotFound();
 
     public sealed record OrderInput(int Quantity, Guid RequestId, [MaxLength(GuestHostExtraOrder.GuestNoteMaxLength)] string? Note = null);
+    public sealed record CartInput([Required, MinLength(1), MaxLength(GuestHostExtraService.CartLimit)] Guid[] OrderIds);
+    public sealed record QuantityInput([Range(1, 100)] int Quantity);
 }
