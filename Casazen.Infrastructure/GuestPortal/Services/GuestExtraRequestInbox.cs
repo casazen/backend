@@ -57,7 +57,8 @@ public sealed class GuestExtraRequestInbox(AppDbContext db, IFeatureFlags flags,
 
     private IQueryable<GuestHostExtraOrder> InScope(HostScope scope)
     {
-        var bookings = db.Bookings.Where(b => b.OrgId == scope.OrgId).InScope(scope).Select(b => b.Id);
+        // A request chosen at checkout waits for the booking: the host decides on it once the stay is confirmed.
+        var bookings = db.Bookings.Where(b => b.OrgId == scope.OrgId && b.Status != BookingStatus.Pending).InScope(scope).Select(b => b.Id);
         return db.GuestHostExtraOrders.Where(x => x.OrgId == scope.OrgId && x.NeedsApproval && bookings.Contains(x.BookingId));
     }
 
