@@ -61,7 +61,8 @@ public sealed partial class GuestHostExtraService(AppDbContext db, IStripeServic
             var updatesSharedCatalog = extra.Name != values.Name || extra.Description != values.Description ||
                 extra.Price != values.Price || extra.Pricing != values.Pricing || extra.Inventory != values.Inventory ||
                 extra.CutoffHours != values.CutoffHours || extra.DuringStay != values.DuringStay ||
-                extra.RequiresApproval != values.RequiresApproval || extra.Calendar != values.Calendar;
+                extra.RequiresApproval != values.RequiresApproval || extra.Calendar != values.Calendar ||
+                extra.DefaultTime != values.DefaultTime;
             if (updatesSharedCatalog)
                 foreach (var otherId in extra.PropertyIds.Where(x => x != propertyId))
                     if (!await canEdit(otherId)) return (null, true);
@@ -77,6 +78,7 @@ public sealed partial class GuestHostExtraService(AppDbContext db, IStripeServic
         extra.DuringStay = values.DuringStay;
         extra.RequiresApproval = values.RequiresApproval;
         extra.Calendar = values.Calendar;
+        extra.DefaultTime = values.Calendar == GuestHostExtraCalendar.None ? null : values.DefaultTime;
         extra.PropertyIds = published ? extra.PropertyIds.Append(propertyId).Distinct().ToArray()
             : extra.PropertyIds.Where(x => x != propertyId).ToArray();
         await db.SaveChangesAsync(ct);
@@ -197,6 +199,7 @@ public sealed partial class GuestHostExtraService(AppDbContext db, IStripeServic
                 ExtraId = extra.Id,
                 Name = extra.Name,
                 AgreedCalendar = extra.Calendar == GuestHostExtraCalendar.None ? null : extra.Calendar,
+                AgreedTime = DefaultTimeFor(extra, property),
                 Quantity = selection.Quantity,
                 Amount = amount,
                 Currency = StayCurrency.ForProperty(property),
@@ -256,6 +259,7 @@ public sealed partial class GuestHostExtraService(AppDbContext db, IStripeServic
             ExtraId = extraId,
             Name = extra.Name,
             AgreedCalendar = extra.Calendar == GuestHostExtraCalendar.None ? null : extra.Calendar,
+            AgreedTime = DefaultTimeFor(extra, booking!.Property),
             Quantity = quantity,
             Amount = amount,
             Currency = StayCurrency.ForProperty(booking!.Property),
@@ -387,7 +391,8 @@ public sealed partial class GuestHostExtraService(AppDbContext db, IStripeServic
             if (AgreedTimesEnabled && (order.AgreedCalendar is not null || agreedTime is not null))
             {
                 if (string.IsNullOrWhiteSpace(agreedTime))
-                    throw new DomainConflictException("guest_host_extra_time_required", "GuestHostExtraTimeRequired");
+                    agreedTime = order.AgreedTime?.ToString("HH:mm", CultureInfo.InvariantCulture)
+                        ?? throw new DomainConflictException("guest_host_extra_time_required", "GuestHostExtraTimeRequired");
                 order.AgreedTime = await ValidateTimeAsync(order, agreedTime, ct);
                 await RefreshServiceStartAsync(order, ct);
             }
@@ -463,7 +468,8 @@ public sealed partial class GuestHostExtraService(AppDbContext db, IStripeServic
         if (AgreedTimesEnabled && (order.AgreedCalendar is not null || agreedTime is not null))
         {
             if (string.IsNullOrWhiteSpace(agreedTime))
-                throw new DomainConflictException("guest_host_extra_time_required", "GuestHostExtraTimeRequired");
+                agreedTime = order.AgreedTime?.ToString("HH:mm", CultureInfo.InvariantCulture)
+                    ?? throw new DomainConflictException("guest_host_extra_time_required", "GuestHostExtraTimeRequired");
             order.AgreedTime = await ValidateTimeAsync(order, agreedTime, ct);
         }
         order.ServiceStartsAt = ServiceStartsAt(order, extra, booking);
@@ -689,6 +695,9 @@ public sealed partial class GuestHostExtraService(AppDbContext db, IStripeServic
         foreach (var (order, email) in pending)
             await emails.SendAsync(order, email, ct);
     }
+
+    private TimeOnly? DefaultTimeFor(GuestHostExtra extra, Property property) =>
+        AgreedTimesEnabled ? GuestExtraDefaultTime.For(extra, property.CheckInFrom, property.CheckOutBy) : null;
 
     private static string Truncate(string value, int max) => value.Length <= max ? value : value[..max];
 
