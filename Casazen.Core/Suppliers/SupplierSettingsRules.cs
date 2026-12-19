@@ -10,7 +10,10 @@ public sealed record SupplierSettingsInput(
     bool? NotifyNewRequests,
     bool? NotifyDayBeforeReminder,
     bool? NotifyPayments,
-    int? RespondWithinMinutes);
+    int? RespondWithinMinutes)
+{
+    public string? ActorUserId { get; init; }
+}
 
 public sealed record SupplierSettingsContent(
     bool AutoAcceptRegulars,

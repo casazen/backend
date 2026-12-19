@@ -25,6 +25,8 @@ namespace Casazen.Core.Entities;
 [Table("SupplierSettings")]
 public class SupplierSettings
 {
+    public const int UserIdMaxLength = 255;
+
     [Key]
     public Guid OrgId { get; set; }
 
@@ -73,6 +75,12 @@ public class SupplierSettings
     public int UrgentToMinute { get; set; } = SupplierAgendaDefaults.UrgentToMinute;
 
     public int UrgentSurchargeCents { get; set; } = SupplierAgendaDefaults.UrgentSurchargeCents;
+
+    // UpdatedAt moves with every write of the row (hours, rules, urgent, showcase); these two move only when the console saves the settings.
+    public DateTime? SettingsUpdatedAt { get; set; }
+
+    [MaxLength(UserIdMaxLength)]
+    public string? SettingsUpdatedByUserId { get; set; }
 
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 

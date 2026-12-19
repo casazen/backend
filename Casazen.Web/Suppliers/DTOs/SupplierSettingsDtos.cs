@@ -16,7 +16,11 @@ public class SupplierSettingsDto
     public bool NotifyPayments { get; set; }
 
     public int RespondWithinMinutes { get; set; }
+
+    public SupplierSettingsLastChangeDto? LastChange { get; set; }
 }
+
+public sealed record SupplierSettingsLastChangeDto(DateTime At, string? By);
 
 public class SaveSupplierSettingsRequest
 {
@@ -33,8 +37,9 @@ public class SaveSupplierSettingsRequest
 
 public static class SupplierSettingsMapper
 {
-    public static SupplierSettingsDto ToDto(SupplierSettingsView view) => new()
+    public static SupplierSettingsDto ToDto(SupplierSettingsView view, bool withLastChange = false) => new()
     {
+        LastChange = withLastChange && view.LastChange is { } change ? new SupplierSettingsLastChangeDto(change.At, change.By) : null,
         OnlineBookingEnabled = view.OnlineBookingEnabled,
         AutoAcceptRegulars = view.AutoAcceptRegulars,
         NotifyNewRequests = view.NotifyNewRequests,
@@ -43,10 +48,13 @@ public static class SupplierSettingsMapper
         RespondWithinMinutes = view.RespondWithinMinutes,
     };
 
-    public static SupplierSettingsInput ToInput(SaveSupplierSettingsRequest request) => new(
+    public static SupplierSettingsInput ToInput(SaveSupplierSettingsRequest request, string? actorUserId = null) => new(
         request.AutoAcceptRegulars,
         request.NotifyNewRequests,
         request.NotifyDayBeforeReminder,
         request.NotifyPayments,
-        request.RespondWithinMinutes);
+        request.RespondWithinMinutes)
+    {
+        ActorUserId = actorUserId,
+    };
 }

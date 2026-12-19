@@ -1,3 +1,4 @@
+using Casazen.Core.Features;
 using Casazen.Core.Services;
 using Casazen.Core.Suppliers;
 using Casazen.Web.Authorization;
@@ -23,14 +24,15 @@ namespace Casazen.Web.Controllers;
 [Authorize(Policy = CasazenPolicies.Supplier)]
 public class SupplierSettingsController(
     ISupplierAgendaService agenda,
-    ISupplierOrgContextResolver supplierOrgContextResolver) : ControllerBase
+    ISupplierOrgContextResolver supplierOrgContextResolver,
+    IFeatureFlags flags) : ControllerBase
 {
     [HttpGet]
     [ProducesResponseType(typeof(SupplierSettingsDto), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
     public async Task<ActionResult<SupplierSettingsDto>> Get(CancellationToken cancellationToken) =>
         await RunAsync(
-            async orgId => Ok(SupplierSettingsMapper.ToDto(await agenda.GetSettingsAsync(orgId, cancellationToken))),
+            async orgId => Ok(SupplierSettingsMapper.ToDto(await agenda.GetSettingsAsync(orgId, cancellationToken), WithLastChange)),
             cancellationToken);
 
     /// <summary>
@@ -49,8 +51,11 @@ public class SupplierSettingsController(
         CancellationToken cancellationToken) =>
         await RunAsync(
             async orgId => Ok(SupplierSettingsMapper.ToDto(
-                await agenda.ReplaceSettingsAsync(orgId, SupplierSettingsMapper.ToInput(request), cancellationToken))),
+                await agenda.ReplaceSettingsAsync(orgId, SupplierSettingsMapper.ToInput(request, User.GetUserId()), cancellationToken),
+                WithLastChange)),
             cancellationToken);
+
+    private bool WithLastChange => flags.IsEnabled(FeatureFlags.SupplierPortalLayout);
 
     private async Task<ActionResult<SupplierSettingsDto>> RunAsync(
         Func<Guid, Task<ActionResult<SupplierSettingsDto>>> action,
