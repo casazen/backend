@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Casazen.Core.Entities;
 using Casazen.Tests.Integration.Postgres;
 using Xunit;
 
@@ -35,6 +36,41 @@ public class StayJourneyPostgresTests(WorkspaceFeaturesFactory factory) : IClass
         Assert.Equal("checkin", item.GetProperty("arrivalBlockedReason").GetString());
         Assert.False(string.IsNullOrWhiteSpace(item.GetProperty("arrivalBlockedText").GetString()));
     }
+
+    [PostgresFact]
+    public async Task Journey_CompletedCheckIn_StaysDone_WhenANewPhotoLinkIsOpenedLater()
+    {
+        var hostId = $"auth0|journey-redo-{Guid.NewGuid():N}";
+        var property = await factory.SeedPropertyAsync(hostId);
+        var booking = await factory.SeedBookingAsync(property, DateTime.UtcNow.AddDays(1));
+        var now = DateTime.UtcNow;
+        await factory.WithDbAsync(async db =>
+        {
+            db.GuestCheckInSessions.AddRange(
+                CheckInSession(booking, GuestCheckInSessionStatus.Completo, now.AddDays(-1)),
+                CheckInSession(booking, GuestCheckInSessionStatus.Inviato, now.AddHours(-1)));
+            await db.SaveChangesAsync();
+        });
+        using var host = factory.CreateAuthenticatedClient(hostId, Manager);
+
+        var journey = await host.GetFromJsonAsync<JsonElement>($"/api/bookings/{booking.Id}/stay-journey");
+
+        var checkIn = journey.GetProperty("steps").EnumerateArray().Single(s => s.GetProperty("key").GetString() == "checkin");
+        Assert.Equal("Done", checkIn.GetProperty("state").GetString());
+        Assert.False(journey.GetProperty("arrivalBlocked").GetBoolean());
+    }
+
+    private static GuestCheckInSession CheckInSession(Booking booking, GuestCheckInSessionStatus status, DateTime createdAt) => new()
+    {
+        OrgId = booking.OrgId,
+        BookingId = booking.Id,
+        TokenHash = Guid.NewGuid().ToString("N"),
+        Status = status,
+        ExpiresAt = createdAt.AddDays(7),
+        CompletedAt = status == GuestCheckInSessionStatus.Completo ? createdAt.AddMinutes(30) : null,
+        CreatedAt = createdAt,
+        UpdatedAt = createdAt,
+    };
 
     [PostgresFact]
     public async Task Journey_OfAnotherOrg_IsNotFound()
