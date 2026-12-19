@@ -1,3 +1,4 @@
+using Casazen.Core.Billing.Services;
 using Casazen.Core.Entities;
 using Casazen.Core.Services;
 using Casazen.Infrastructure.Services;
@@ -9,9 +10,9 @@ namespace Casazen.Infrastructure.Billing.Services;
 // has, paid or included in its plan, so the move never takes a function away; everything else becomes part of Base.
 public static class CurrentOfferTransition
 {
-    public const string DesignPartnerCoupon = "casazen-design-partner-30";
-    public const decimal DesignPartnerPercentOff = 30m;
-    public const int DesignPartnerMonths = 36;
+    public const string DesignPartnerCoupon = DesignPartner.Coupon;
+    public const decimal DesignPartnerPercentOff = DesignPartner.PercentOff;
+    public const int DesignPartnerMonths = DesignPartner.DurationMonths;
 
     public static CommercialSignup Signup(Org org, int billedProperties, bool keepsAi, bool keepsSdi)
     {

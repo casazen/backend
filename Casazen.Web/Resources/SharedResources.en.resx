@@ -3523,6 +3523,12 @@
   <data name="SubscriptionPaymentsUnavailable" xml:space="preserve">
     <value>Payments are not available right now. Try again later.</value>
   </data>
+  <data name="DesignPartnerCodeInvalid" xml:space="preserve">
+    <value>The Design Partner code is not valid or no longer active.</value>
+  </data>
+  <data name="DesignPartnerChangeUnavailable" xml:space="preserve">
+    <value>Modules of the Design Partner program are changed with CasaZen staff, to keep the agreed prices.</value>
+  </data>
   <data name="DevicePlatformInvalid" xml:space="preserve">
     <value>The platform must be ios or android.</value>
   </data>

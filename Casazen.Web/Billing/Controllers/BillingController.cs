@@ -91,6 +91,7 @@ public class BillingController(
     /// </summary>
     [HttpPost("checkout-session")]
     [Authorize(Policy = CasazenPolicies.OrgBillingAdmin)]
+    [DesignPartnerCodeRateLimit]
     [ProducesResponseType(typeof(CheckoutSessionResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]

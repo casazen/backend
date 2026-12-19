@@ -210,6 +210,8 @@ public sealed partial class CommercialAddonPurchaseService(AppDbContext db, ICon
             throw Unavailable();
         var contract = Base31StripePricing.Read(config, org, subscription);
         if (contract is null || contract.Tier != org.PlanTier || subscription.CancelAtPeriodEnd) throw SubscriptionRequired();
+        // A partner module is sold together with its package at the agreed discount: staff changes it with both items.
+        if (contract.PartnerPackages) throw new DomainConflictException("design_partner_change_unavailable", "DesignPartnerChangeUnavailable");
 
         var ai = code == CommercialAddon.Ai;
         var item = ai ? contract.Ai : contract.Sdi;

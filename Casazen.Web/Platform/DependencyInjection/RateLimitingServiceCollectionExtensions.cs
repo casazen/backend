@@ -102,6 +102,7 @@ public static class RateLimitingServiceCollectionExtensions
 
         new(RateLimitPolicies.CampaignTestSend, 5, TimeSpan.FromHours(1), PartitionByUser: true),
 
+
         new(RateLimitPolicies.PublicMarketingVisit, 120, OneMinute),
         new(RateLimitPolicies.PublicMetaCallback, 30, OneMinute),
 
@@ -148,6 +149,7 @@ public static class RateLimitingServiceCollectionExtensions
         services.AddSingleton<GuestMessageSessionRateLimiter>();
 
         services.AddSingleton<GuestBookingCancelRateLimiter>();
+        services.AddSingleton<DesignPartnerCodeRateLimiter>();
 
         services.AddSingleton<SupplierBookingEmailRateLimiter>();
 

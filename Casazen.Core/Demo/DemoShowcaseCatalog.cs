@@ -342,6 +342,7 @@ public static partial class DemoShowcaseCatalog
         public const string PlatformFiscalAutomation = "platform-fiscal-automation";
         public const string PlatformChargeInvoices = "platform-charge-invoices";
         public const string SubscriptionInAppPayments = "subscription-in-app-payments";
+        public const string DesignPartnerProgram = "design-partner-program";
         public const string StaffIntegrations = "staff-integrations";
         public const string StaffConsole = "staff-console";
 
@@ -697,6 +698,7 @@ public static partial class DemoShowcaseCatalog
         Scenario.PlatformFiscalAutomation,
         Scenario.PlatformChargeInvoices,
         Scenario.SubscriptionInAppPayments,
+        Scenario.DesignPartnerProgram,
         Scenario.StaffConsole,
         Scenario.StaffIntegrations,
         Scenario.SupplierServiceGuarantee,
@@ -907,6 +909,12 @@ public static partial class DemoShowcaseCatalog
         new("TEST Agenzia Lago", "visa", "4242", "TESTCZ-0201", 4392, true, Scenario.SubscriptionInAppPayments),
         new("TEST Agenzia Lago", "visa", "4242", "TESTCZ-0202", 4392, false, Scenario.SubscriptionInAppPayments),
         new("TEST Fornitore Lago", null, null, "TESTCZ-0203", 599, false, Scenario.SubscriptionInAppPayments),
+    ];
+
+    // A code that exists only in Stripe test mode: the showcase shows the partner offer without granting it.
+    public static IReadOnlyList<DemoDesignPartnerTemplate> DesignPartnerExamples { get; } =
+    [
+        new("TEST Agenzia Lago", "TEST-PARTNER", Homes: 3, VatNumbers: 1, ListMonthly: 156.40m, PartnerMonthly: 109.48m, Scenario.DesignPartnerProgram),
     ];
 
     public static IReadOnlyList<DemoServiceGuaranteeTemplate> ServiceGuaranteeExamples { get; } =
@@ -3346,6 +3354,9 @@ public sealed record DemoStaffCheck(string Name, string Status, string? Descript
 public sealed record DemoStaffWorkspaceTemplate(string Name, PlanTier Plan, SubscriptionStatus Subscription, string Scenario, int ActiveMembers = 1);
 
 public sealed record DemoPlatformChargeInvoiceTemplate(string Origin, string Customer, string StripeNumber, string Scenario);
+
+public sealed record DemoDesignPartnerTemplate(
+    string Customer, string Code, int Homes, int VatNumbers, decimal ListMonthly, decimal PartnerMonthly, string Scenario);
 
 public sealed record DemoSubscriptionPaymentTemplate(
     string Customer, string? CardBrand, string? CardLast4, string StripeNumber, long AmountDue, bool Overdue, string Scenario);

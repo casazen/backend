@@ -54,7 +54,7 @@ public sealed class AddonUsageController(
         {
             var month = await SdiDocumentQuota.MonthAsync(db, configuration, org, SdiSendUsage.PeriodOf(DateTime.UtcNow), ct);
             var available = publicSiteLinks.IsConfigured && SdiCreditCheckout.Available(org, configuration);
-            quotas = month.Select(vat => new SdiQuotaDto(vat.VatNumber, vat.Period, vat.Sent, vat.Received, SdiDocumentQuota.Included,
+            quotas = month.Select(vat => new SdiQuotaDto(vat.VatNumber, vat.Period, vat.Sent, vat.Received, vat.IncludedDocuments,
                 vat.TopUpDocuments, vat.Remaining, available, SdiDocumentQuota.TopUpSize, (long)(Base31Offer.Monthly("sdi-topup") * 100))).ToArray();
         }
         else if (!CommercialPricing.SeparateSdi(configuration) && featureFlags.IsEnabled(FeatureFlags.SdiSendMetering) && modules.Contains(CommercialAddon.Sdi))

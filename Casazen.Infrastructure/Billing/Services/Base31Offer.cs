@@ -1,3 +1,4 @@
+using Casazen.Core.Billing.Services;
 using Casazen.Core.Services;
 using Casazen.Infrastructure.External.Sdi;
 using Microsoft.Extensions.Configuration;
@@ -21,6 +22,8 @@ public static class Base31Offer
         CommercialAddon.Sdi => 16.90m,
         "ai-topup" => 3m,
         "sdi-topup" => 12.90m,
+        DesignPartner.AiPackage => 24m,
+        DesignPartner.SdiPackage => 64.50m,
         _ => throw new ArgumentOutOfRangeException(nameof(code))
     };
 
@@ -43,6 +46,8 @@ public static class Base31Offer
 
     public static bool Enabled(IConfiguration config, string code) => code switch
     {
+        DesignPartner.AiPackage => config.GetValue<bool>("Features:DesignPartnerProgram") && Enabled(config, CommercialAddon.Ai),
+        DesignPartner.SdiPackage => config.GetValue<bool>("Features:DesignPartnerProgram") && Enabled(config, CommercialAddon.Sdi),
         CommercialAddon.Ai => config.GetValue<bool>("Features:AiTokenCredit") && CommercialPricing.IsEnabled(config, code),
         CommercialAddon.Sdi => config.GetValue<bool>("Features:SdiSubmission") && config.GetValue<bool>("Features:SdiQuota31") && CommercialPricing.IsEnabled(config, code)
             && config["Sdi:Quota:IndexKey"]?.Trim().Length >= 32
@@ -63,8 +68,13 @@ public static class Base31Offer
 
     public static bool CanSell(IConfiguration config, CommercialSignup selection) =>
         selection.Validate(CommercialCatalogs.Base31) is null &&
+        (selection.PartnerCode is null || config.GetValue<bool>("Features:DesignPartnerProgram")) &&
         Base31StripePricing.Lines(selection).All(line => Purchasable(config, line.Code));
 
     public static decimal Total(CommercialSignup selection) =>
         Base31StripePricing.Lines(selection).Sum(line => line.Quantity * Monthly(line.Code));
+
+    public static decimal DiscountedTotal(CommercialSignup selection) =>
+        selection.PartnerCode is null ? Total(selection) :
+            Base31StripePricing.Lines(selection).Sum(line => DesignPartner.Discounted(line.Quantity * Monthly(line.Code)));
 }

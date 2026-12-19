@@ -98,6 +98,7 @@ public class ConfigurationFeatureFlagsTests
                 "PlatformFiscalAutomation",
                 "PlatformChargeInvoices",
                 "SubscriptionInAppPayments",
+                "DesignPartnerProgram",
                 "SdiChannelChoice",
                 "TaxReportingExports",
                 // E20/F02/US01/T02: the deletion of the guests' documents once the stay is covered by an archived Alloggiati receipt, off until the test environment has shown it.
