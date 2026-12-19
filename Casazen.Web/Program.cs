@@ -103,6 +103,7 @@ builder.Services.AddScoped<IConnectOnboardingService, ConnectOnboardingService>(
 builder.Services.AddScoped<ISupplierPaymentsAccountService, SupplierPaymentsAccountService>();
 builder.Services.AddCasazenAuth0Management();
 builder.Services.AddScoped<IAdminService, AdminService>();
+builder.Services.AddScoped<Casazen.Core.Platform.Contracts.IStaffConsoleSummaryService, Casazen.Infrastructure.Platform.Services.StaffConsoleSummaryService>();
 builder.Services.AddScoped<ITouristTaxQuoteService, TouristTaxQuoteService>();
 builder.Services.AddScoped<IGdprService, GdprService>();
 builder.Services.AddScoped<IAlloggiatiWebService, AlloggiatiWebService>();
