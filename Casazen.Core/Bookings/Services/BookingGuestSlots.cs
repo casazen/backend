@@ -34,7 +34,14 @@ public sealed record BookingGuestSlot(
     StayGuestDataSource? DataSource,
     IReadOnlyList<string> MissingFields);
 
-public sealed record BookingGuestSlots(int Expected, int Saved, int Complete, IReadOnlyList<BookingGuestSlot> Slots);
+// The Alloggiati communication is one per stay: every saved guest is a line of it, so a slot reads the stay's status.
+public sealed record BookingGuestSlots(int Expected, int Saved, int Complete, IReadOnlyList<BookingGuestSlot> Slots)
+{
+    public AlloggiatiWebStatus? AlloggiatiStatus { get; init; }
+
+    public AlloggiatiWebStatus? AlloggiatiStatusOf(BookingGuestSlot slot) =>
+        slot.Status == GuestSlotStatus.Empty ? null : AlloggiatiStatus;
+}
 
 public static class BookingGuestSlotRules
 {

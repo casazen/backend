@@ -16,16 +16,34 @@ public sealed record BookingGuestSlotDto(
     string? DocumentNumberMasked,
     DateOnly? DocumentExpiresOn,
     StayGuestDataSource? DataSource,
-    IReadOnlyList<string> MissingFields)
+    IReadOnlyList<string> MissingFields,
+    AlloggiatiWebStatus? AlloggiatiStatus)
 {
-    public static BookingGuestSlotDto From(BookingGuestSlot slot) => new(
+    // Without guest.read the caller still tells the guests apart by name and status, never by birth, citizenship or document.
+    public static BookingGuestSlotDto From(BookingGuestSlot slot, AlloggiatiWebStatus? alloggiatiStatus, bool personalData) => new(
         slot.Position, slot.Status, slot.Age, slot.Type, slot.FirstName, slot.LastName,
-        slot.DateOfBirth is { } born ? DateOnly.FromDateTime(born) : null, slot.Citizenship, slot.DocumentType, slot.DocumentNumberMasked,
-        slot.DocumentExpiresOn, slot.DataSource, slot.MissingFields);
+        personalData && slot.DateOfBirth is { } born ? DateOnly.FromDateTime(born) : null,
+        personalData ? slot.Citizenship : null,
+        personalData ? slot.DocumentType : null,
+        personalData ? slot.DocumentNumberMasked : null,
+        personalData ? slot.DocumentExpiresOn : null,
+        slot.DataSource, slot.MissingFields, alloggiatiStatus);
 }
 
-public sealed record BookingGuestSlotsDto(int Expected, int Saved, int Complete, IReadOnlyList<BookingGuestSlotDto> Slots)
+public sealed record BookingGuestSlotsDto(
+    int Expected,
+    int Saved,
+    int Complete,
+    IReadOnlyList<BookingGuestSlotDto> Slots,
+    AlloggiatiWebStatus? AlloggiatiStatus,
+    bool PersonalDataHidden)
 {
-    public static BookingGuestSlotsDto From(BookingGuestSlots slots) =>
-        new(slots.Expected, slots.Saved, slots.Complete, slots.Slots.Select(BookingGuestSlotDto.From).ToList());
+    public static BookingGuestSlotsDto From(BookingGuestSlots slots, bool personalData) =>
+        new(
+            slots.Expected,
+            slots.Saved,
+            slots.Complete,
+            slots.Slots.Select(s => BookingGuestSlotDto.From(s, slots.AlloggiatiStatusOf(s), personalData)).ToList(),
+            slots.AlloggiatiStatus,
+            !personalData);
 }
