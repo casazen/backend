@@ -620,6 +620,9 @@ public static class FeatureFlags
     public const string Base31Checkout = "Base31Checkout";
     public const string AiTokenCredit = "AiTokenCredit";
 
+    // With AiTokenCredit, workspaces of the add-on offers (catalogs 2 and 3) that pay for the AI module get the monthly credit and buy top-ups at the listino price.
+    public const string PreviousOfferAiCredit = "PreviousOfferAiCredit";
+
     // Shared monthly allowance per VAT number. Receipts and provider notifications remain open at zero.
     public const string SdiSendMetering = "SdiSendMetering";
 
@@ -871,5 +874,6 @@ public static class FeatureFlags
         PaymentLedgerTotals,
         OrgOverviewDetails,
         MemberLastAccess,
+        PreviousOfferAiCredit,
     ];
 }

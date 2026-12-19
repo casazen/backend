@@ -175,6 +175,7 @@ public class ConfigurationFeatureFlagsTests
                 "PaymentLedgerTotals",
                 "OrgOverviewDetails",
                 "MemberLastAccess",
+                "PreviousOfferAiCredit",
             },
             FeatureFlags.All);
     }
