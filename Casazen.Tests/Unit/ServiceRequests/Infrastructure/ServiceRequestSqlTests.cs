@@ -27,7 +27,7 @@ public class ServiceRequestSqlTests
         var sql = Reader(db).Rows(SupplierOrg).ToQueryString();
 
         Assert.Matches("\"SupplierOrgId\" = @", sql);
-        Assert.DoesNotContain("Guests", sql, StringComparison.Ordinal);
+        Assert.DoesNotContain("\"Guests\"", sql, StringComparison.Ordinal);
         Assert.DoesNotContain("GuestId", sql, StringComparison.Ordinal);
         Assert.DoesNotContain("\"FirstName\"", sql, StringComparison.Ordinal);
         Assert.DoesNotContain("\"DeletedAt\" IS NULL", sql, StringComparison.Ordinal);

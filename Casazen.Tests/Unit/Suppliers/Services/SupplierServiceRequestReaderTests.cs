@@ -143,6 +143,26 @@ public class SupplierServiceRequestReaderTests
     }
 
     [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ListAsync_TheStayCarriesItsGuestsAndThePropertyBeds_OnlyWithServiceWorkProof(bool workProof)
+    {
+        using var s = await ServiceRequestScenario.CreateAsync();
+        var property = await s.Db.Properties.FindAsync(s.PropertyId);
+        property!.Beds = 3;
+        await s.Db.SaveChangesAsync();
+        var request = await s.SeedAsync(ServiceRequestStatus.Richiesto);
+        var flags = workProof ? new TestFeatureFlags(Casazen.Core.Features.FeatureFlags.ServiceWorkProof) : new TestFeatureFlags();
+        var reader = new Casazen.Infrastructure.Services.SupplierServiceRequestReader(s.Db, featureFlags: flags);
+
+        var (items, _) = await reader.ListAsync(s.SupplierOrgId, Everything);
+
+        var stay = items.Single(view => view.Id == request.Id).Stay!;
+        Assert.Equal(workProof ? 2 : null, stay.Guests);
+        Assert.Equal(workProof ? 3 : null, stay.Beds);
+    }
+
+    [Theory]
     [InlineData(null, null, null, null)]
     [InlineData(6000, null, null, 6000)]
     [InlineData(6000, 7500, null, 7500)]

@@ -1,6 +1,7 @@
 using System.Globalization;
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
+using Casazen.Core.Features;
 using Casazen.Core.Services;
 using Casazen.Core.Suppliers;
 using Casazen.Core.Utilities;
@@ -21,7 +22,8 @@ namespace Casazen.Infrastructure.Services;
 public partial class SupplierServiceRequestReader(
     AppDbContext db,
     TimeProvider? timeProvider = null,
-    ISupplierPaymentReadModels? payments = null) : ISupplierServiceRequestReader
+    ISupplierPaymentReadModels? payments = null,
+    IFeatureFlags? featureFlags = null) : ISupplierServiceRequestReader
 {
     private readonly TimeProvider _clock = timeProvider ?? TimeProvider.System;
 
@@ -504,6 +506,8 @@ public partial class SupplierServiceRequestReader(
                 BookingId = r.BookingId,
                 CheckInDate = r.Booking != null ? r.Booking.CheckInDate : (DateTime?)null,
                 CheckOutDate = r.Booking != null ? r.Booking.CheckOutDate : (DateTime?)null,
+                StayGuests = r.Booking != null ? r.Booking.NumberOfGuests : (int?)null,
+                PropertyBeds = r.Property != null ? r.Property.Beds : null,
                 HostDisplayName = r.Org.DisplayName,
                 HostName = r.Org.Name,
                 HostEmail = r.Org.ContactEmail,
@@ -574,7 +578,7 @@ public partial class SupplierServiceRequestReader(
         }
     }
 
-    private static SupplierServiceRequestView ToView(
+    private SupplierServiceRequestView ToView(
         SupplierRequestRow row,
         IReadOnlyDictionary<string, string> ownerPhones,
         SupplierJobPayment? payment,
@@ -582,6 +586,7 @@ public partial class SupplierServiceRequestReader(
         DateTime nowUtc)
     {
         var disclosed = SupplierJobDisclosure.IsDisclosed(row.Status);
+        var withStayCounts = featureFlags?.IsEnabled(FeatureFlags.ServiceWorkProof) == true;
 
         SupplierJobStay? stay = null;
         DateOnly? scheduledFor = null;
@@ -591,6 +596,8 @@ public partial class SupplierServiceRequestReader(
             && row.CheckOutDate is { } checkOut)
         {
             stay = new SupplierJobStay(bookingId, RomeCalendar.DateInRome(checkIn), RomeCalendar.DateInRome(checkOut));
+            if (withStayCounts)
+                stay = stay with { Guests = row.StayGuests, Beds = row.PropertyBeds };
             scheduledFor = stay.CheckOut;
         }
 
@@ -787,6 +794,10 @@ public partial class SupplierServiceRequestReader(
         public Guid? BookingId { get; init; }
         public DateTime? CheckInDate { get; init; }
         public DateTime? CheckOutDate { get; init; }
+
+        public int? StayGuests { get; init; }
+
+        public int? PropertyBeds { get; init; }
         public string? HostDisplayName { get; init; }
         public string? HostName { get; init; }
         public string? HostEmail { get; init; }

@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using System.Text.Json.Serialization;
 using Casazen.Core.Services;
 using Casazen.Core.Suppliers;
 using Casazen.Web.DTOs.ServiceRequests;
@@ -155,6 +156,12 @@ public class SupplierStayDto
     public DateOnly CheckIn { get; set; }
 
     public DateOnly CheckOut { get; set; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? Guests { get; set; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? Beds { get; set; }
 }
 
 public class SupplierHostContactDto
@@ -375,7 +382,14 @@ public static class SupplierServiceRequestMapper
         dto.ScheduledFor = view.ScheduledFor;
         dto.Stay = view.Stay is null
             ? null
-            : new SupplierStayDto { BookingId = view.Stay.BookingId, CheckIn = view.Stay.CheckIn, CheckOut = view.Stay.CheckOut };
+            : new SupplierStayDto
+            {
+                BookingId = view.Stay.BookingId,
+                CheckIn = view.Stay.CheckIn,
+                CheckOut = view.Stay.CheckOut,
+                Guests = view.Stay.Guests,
+                Beds = view.Stay.Beds,
+            };
         dto.ContactDisclosed = view.ContactDisclosed;
         dto.HostContact = view.HostContact is null
             ? null
