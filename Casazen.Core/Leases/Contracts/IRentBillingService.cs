@@ -151,7 +151,7 @@ public sealed record PublicRentPayment(
     bool LastPaymentFailed)
 {
     public IReadOnlyList<RentLedgerComponentView> Components { get; init; } = [];
-    public decimal TransactionFee { get; init; } = Casazen.Core.Leases.TenantSepaAuthorization.TransactionFee;
+    public decimal TransactionFee { get; init; }
     public decimal TotalAmount => Amount + TransactionFee;
 }
 
