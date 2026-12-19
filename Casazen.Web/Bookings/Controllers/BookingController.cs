@@ -162,7 +162,8 @@ public class BookingsController(
         [FromQuery(Name = "channel")] string[]? channel = null,
         [FromQuery(Name = "checkInStatus")] string[]? checkInStatus = null,
         [FromQuery] string? sort = null,
-        [FromQuery(Name = "origin")] string[]? origin = null)
+        [FromQuery(Name = "origin")] string[]? origin = null,
+        [FromServices] IFeatureFlags? featureFlags = null)
     {
         if (GetUserId() == null)
             return Unauthorized();
@@ -196,7 +197,7 @@ public class BookingsController(
             filters with { Page = page, PageSize = requestedPageSize, IncludePaidAmount = await CanReadPaymentsAsync(hostAuthorization) },
             cancellationToken);
 
-        return Ok(ToPage(result, channelPolicy));
+        return Ok(ToPage(result, channelPolicy, featureFlags?.IsEnabled(FeatureFlags.BookingWorkspace) == true));
     }
 
     [HttpGet("counts")]
@@ -300,12 +301,18 @@ public class BookingsController(
         return null;
     }
 
-    private static PagedResultDto<BookingListItemDto> ToPage(BookingSearchPage result, OtaChannelActionPolicy channelPolicy)
+    private static PagedResultDto<BookingListItemDto> ToPage(BookingSearchPage result, OtaChannelActionPolicy channelPolicy, bool withToCollect = false)
     {
         var nowUtc = DateTime.UtcNow;
         return new PagedResultDto<BookingListItemDto>
         {
-            Items = result.Items.Select(b => BookingMapper.ToListItem(b, result.Details.GetValueOrDefault(b.Id), nowUtc, channelPolicy)).ToList(),
+            Items = result.Items.Select(b =>
+            {
+                var details = result.Details.GetValueOrDefault(b.Id);
+                var item = BookingMapper.ToListItem(b, details, nowUtc, channelPolicy);
+                item.ToCollect = withToCollect ? details?.ToCollect : null;
+                return item;
+            }).ToList(),
             TotalCount = result.TotalCount,
             Page = result.Page,
             PageSize = result.PageSize,

@@ -101,6 +101,10 @@ public sealed record BookingSearchPage(IReadOnlyList<Booking> Items, int TotalCo
 /// Where the Alloggiati Web communication of a stay stands, as the host reads it (<see cref="Casazen.Core.Regulatory.AlloggiatiStatusRules.Effective"/>);
 /// null for a booking that has none (pending, cancelled or a no-show).
 /// </param>
-public sealed record BookingRowDetails(BookingPaymentState PaymentState, decimal? PaidAmount, AlloggiatiWebStatus? AlloggiatiStatus);
+public sealed record BookingRowDetails(BookingPaymentState PaymentState, decimal? PaidAmount, AlloggiatiWebStatus? AlloggiatiStatus)
+{
+    // Payment data like PaidAmount: null when the caller may not read payments.
+    public decimal? ToCollect { get; init; }
+}
 
 public sealed record BookingCounts(int All, int ToConfirm, int Upcoming, int InProgress, int Completed, int Cancelled);

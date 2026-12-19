@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using Casazen.Core.Bookings;
 using Casazen.Core.Bookings.Services;
 using Casazen.Core.Services;
@@ -195,6 +196,10 @@ public class BookingListItemDto : BookingResponseDto
     public string PaymentState { get; set; } = string.Empty;
 
     public decimal? PaidAmount { get; set; }
+
+    // Only with BookingWorkspace on and for a caller who may read payments: left out otherwise, so the answer stays the one of before.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public decimal? ToCollect { get; set; }
 
     /// <summary>
     /// Where the Alloggiati Web communication stands (<c>DaInviare</c>, <c>DaInviareManualmente</c>, <c>Inviato</c>,

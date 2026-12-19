@@ -83,6 +83,21 @@ public static class BookingMoney
                 .ToList());
     }
 
+    // What the host still has to collect from the guest, as the booking's money panel says it; a cancelled booking has nothing left to collect.
+    public static decimal ToCollectFromGuest(Booking booking, IEnumerable<BookingPaymentFact> payments)
+    {
+        ArgumentNullException.ThrowIfNull(booking);
+        ArgumentNullException.ThrowIfNull(payments);
+        if (booking.Status == BookingStatus.Cancelled)
+            return 0m;
+
+        var facts = FactsOf(booking) with
+        {
+            Payments = payments.Select(p => new BookingMoneyPayment(p.Status, p.Amount, p.RefundedAmount, null, false)).ToList(),
+        };
+        return Summarize(facts).ToCollectFromGuest;
+    }
+
     public static BookingMoneySummary Summarize(BookingMoneyFacts facts)
     {
         ArgumentNullException.ThrowIfNull(facts);

@@ -1,5 +1,6 @@
 using Casazen.Core.Bookings.Services;
 using Casazen.Core.Entities;
+using Casazen.Core.Services;
 using Xunit;
 
 namespace Casazen.Tests.Unit.Bookings.Services;
@@ -62,5 +63,41 @@ public class BookingMoneyTests
         Assert.Equal(400m, money.Collected);
         Assert.Equal(BookingPayoutSource.Host, money.ExpectedPayout!.Source);
         Assert.Null(money.ExpectedPayout.ExpectedOn);
+    }
+
+    private static Booking DirectBooking(BookingStatus status = BookingStatus.Confirmed) => new()
+    {
+        Status = status,
+        TotalPrice = 350m,
+        BasePrice = 300m,
+        CleaningFee = 50m,
+        CheckInDate = new DateTime(2026, 12, 22, 0, 0, 0, DateTimeKind.Utc),
+        Property = new Property { Timezone = "Europe/Rome" },
+    };
+
+    [Fact]
+    public void ToCollectFromGuest_DirectWithPartialPayment_IsTheRest()
+    {
+        var toCollect = BookingMoney.ToCollectFromGuest(DirectBooking(),
+            [new BookingPaymentFact(PaymentStatus.Completed, 100m, 0m), new BookingPaymentFact(PaymentStatus.Canceled, 200m, 0m)]);
+
+        Assert.Equal(250m, toCollect);
+    }
+
+    [Fact]
+    public void ToCollectFromGuest_CancelledBooking_IsZero()
+    {
+        Assert.Equal(0m, BookingMoney.ToCollectFromGuest(DirectBooking(BookingStatus.Cancelled), []));
+    }
+
+    [Fact]
+    public void ToCollectFromGuest_ChannelCollects_IsZero()
+    {
+        var booking = DirectBooking();
+        booking.Source = BookingSource.BookingCom;
+        booking.OctorateReservationId = "TEST-1";
+        booking.OtaCompanyCollect = true;
+
+        Assert.Equal(0m, BookingMoney.ToCollectFromGuest(booking, []));
     }
 }
