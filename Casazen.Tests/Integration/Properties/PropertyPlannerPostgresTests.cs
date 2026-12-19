@@ -97,6 +97,22 @@ public class PropertyPlannerPostgresTests(WorkspaceFeaturesFactory factory) : IC
     }
 
     [PostgresFact]
+    public async Task Update_CheckInTo_IsSavedAndReadBack()
+    {
+        var hostId = $"auth0|planner-cit-{Guid.NewGuid():N}";
+        var property = await factory.SeedPropertyAsync(hostId);
+        using var host = factory.CreateAuthenticatedClient(hostId, Manager);
+
+        var saved = await host.PutAsJsonAsync($"/api/properties/{property.Id}", new { checkInFrom = "15:00", checkInTo = "21:30" });
+        var renamed = await host.PutAsJsonAsync($"/api/properties/{property.Id}", new { name = "Casa TEST rinominata" });
+
+        Assert.True(saved.IsSuccessStatusCode, await saved.Content.ReadAsStringAsync());
+        Assert.True(renamed.IsSuccessStatusCode, await renamed.Content.ReadAsStringAsync());
+        var read = await host.GetFromJsonAsync<JsonElement>($"/api/properties/{property.Id}");
+        Assert.StartsWith("21:30", read.GetProperty("checkInTo").GetString());
+    }
+
+    [PostgresFact]
     public async Task Calendar_CarriesTheShortCodeAndTheGroups()
     {
         var hostId = $"auth0|planner-cal-{Guid.NewGuid():N}";

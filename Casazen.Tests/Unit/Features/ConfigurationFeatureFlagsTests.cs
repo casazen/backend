@@ -183,6 +183,7 @@ public class ConfigurationFeatureFlagsTests
                 "CurrentOfferOnly",
                 "PaymentDetailPanels",
                 "GuestListInsights",
+                "PublicSiteTokens",
             },
             FeatureFlags.All);
     }

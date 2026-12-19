@@ -797,6 +797,9 @@ public static class FeatureFlags
     // On, a caller with booking.read but without guest.read also reaches the list, without e-mail, phone and consent.
     public const string GuestListInsights = nameof(GuestListInsights);
 
+    // Only the web app reads it: the public booking site, checkout, widget and supplier showcase use the CasaZen tokens. The API is the same either way.
+    public const string PublicSiteTokens = nameof(PublicSiteTokens);
+
     public static IReadOnlyList<string> All { get; } =
     [
         OtaPartnerApi,
@@ -919,5 +922,6 @@ public static class FeatureFlags
         CurrentOfferOnly,
         PaymentDetailPanels,
         GuestListInsights,
+        PublicSiteTokens,
     ];
 }
