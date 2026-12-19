@@ -2,12 +2,12 @@ using System.Security.Cryptography;
 using System.Text;
 using Casazen.Core.Entities;
 using Casazen.Core.Exceptions;
+using Casazen.Core.Fiscal;
 using Casazen.Core.Services;
 using Microsoft.Extensions.Configuration;
 using Stripe.Checkout;
 using PlanTier = Casazen.Core.Entities.Enums.PlanTier;
 using StripeCustomerService = Stripe.CustomerService;
-
 
 namespace Casazen.Infrastructure.Services;
 
@@ -155,11 +155,18 @@ public class StripeBillingService(IConfiguration configuration) : IStripeBilling
             Metadata = metadata,
             PaymentIntentData = new SessionPaymentIntentDataOptions { Metadata = metadata },
             AutomaticTax = new SessionAutomaticTaxOptions { Enabled = true },
-            InvoiceCreation = new SessionInvoiceCreationOptions { Enabled = true },
+            InvoiceCreation = PlatformChargeInvoice(PlatformInvoiceOrigins.AiCredit, org.Id),
             CustomerUpdate = string.IsNullOrWhiteSpace(org.StripeCustomerId) ? null : new SessionCustomerUpdateOptions { Address = "auto", Name = "auto" },
         }, cancellationToken: ct);
         return session.Url ?? throw new InvalidOperationException("Stripe checkout session URL missing");
     }
+
+    // Checkout copies no session metadata to the invoice it creates: the origin and the org travel on the invoice itself.
+    internal static SessionInvoiceCreationOptions PlatformChargeInvoice(string origin, Guid orgId) => new()
+    {
+        Enabled = true,
+        InvoiceData = new SessionInvoiceCreationInvoiceDataOptions { Metadata = PlatformInvoiceOrigins.Tag(origin, orgId) },
+    };
 
     internal static bool ValidBaseAiTopUpPrice(Stripe.Price price) => Base31Offer.ValidTopUpPrice(price, "ai-topup");
 

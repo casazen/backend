@@ -11,6 +11,7 @@ using Casazen.Core.Options;
 using Casazen.Infrastructure.Data;
 using Casazen.Infrastructure.Events;
 using Casazen.Infrastructure.Services;
+using Casazen.Infrastructure.Fiscal.Services;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.Configuration;
@@ -754,8 +755,7 @@ public class StripeWebhookHandler(
         if (await dbContext.PlatformInvoices.AnyAsync(i => i.StripeInvoiceId == invoice.Id))
             return null;
 
-        if (invoice.Status != "paid" || invoice.Total <= 0 || invoice.AmountRemaining != 0 ||
-            invoice.AmountPaid < invoice.Total || await stripeBillingService.CollectedInvoiceAmountAsync(invoice.Id) < invoice.Total)
+        if (!await PaidStripeInvoices.FullyCollectedAsync(invoice, stripeBillingService))
         {
             logger.LogWarning("Invoice {InvoiceId} without full Stripe collection, reconcile before issuance (event {EventId})", invoice.Id, eventId);
             return null;
@@ -891,30 +891,7 @@ public class StripeWebhookHandler(
         return null;
     }
 
-    private async Task<Org?> ResolveOrgForInvoiceAsync(Invoice invoice)
-    {
-        if (invoice.Metadata?.TryGetValue("orgId", out var orgIdRaw) == true &&
-            Guid.TryParse(orgIdRaw, out var orgId))
-        {
-            var org = await dbContext.Orgs.FirstOrDefaultAsync(o => o.Id == orgId);
-            if (org is not null)
-                return org;
-        }
-
-        var customerId = invoice.CustomerId;
-        if (!string.IsNullOrWhiteSpace(customerId))
-        {
-            var org = await dbContext.Orgs.FirstOrDefaultAsync(o => o.StripeCustomerId == customerId);
-            if (org is not null)
-                return org;
-        }
-
-        var subscriptionId = invoice.Parent?.SubscriptionDetails?.SubscriptionId;
-        if (!string.IsNullOrWhiteSpace(subscriptionId))
-            return await dbContext.Orgs.FirstOrDefaultAsync(o => o.SubscriptionId == subscriptionId);
-
-        return null;
-    }
+    private Task<Org?> ResolveOrgForInvoiceAsync(Invoice invoice) => PaidStripeInvoices.ResolveOrgAsync(dbContext, invoice);
 
     private async Task<Guid?> HandleAccountUpdatedAsync(Account? account)
     {

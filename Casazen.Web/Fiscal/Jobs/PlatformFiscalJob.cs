@@ -3,6 +3,7 @@ using Casazen.Core.Features;
 using Casazen.Core.Services;
 using Casazen.Core.Utilities;
 using Casazen.Infrastructure.Data;
+using Casazen.Infrastructure.Fiscal.Services;
 using Casazen.Infrastructure.Services;
 using Hangfire;
 using Microsoft.EntityFrameworkCore;
@@ -11,6 +12,8 @@ namespace Casazen.Web.BackgroundJobs;
 
 public sealed class PlatformFiscalJob(IServiceScopeFactory scopes, IFeatureFlags flags, TimeProvider clock, ILogger<PlatformFiscalJob> logger)
 {
+    public const string ReconcileJobId = "platform-invoices-reconcile";
+
     [DisableConcurrentExecution(300)]
     public async Task RunAsync(CancellationToken ct)
     {
@@ -104,6 +107,13 @@ public sealed class PlatformFiscalJob(IServiceScopeFactory scopes, IFeatureFlags
                 logger.LogError("Platform invoice {InvoiceId} preservation failed ({Error})", id, ex.GetType().Name);
             }
         }
+    }
+
+    [DisableConcurrentExecution(600)]
+    public async Task ReconcileStripeInvoicesAsync(CancellationToken ct)
+    {
+        await using var scope = scopes.CreateAsyncScope();
+        await scope.ServiceProvider.GetRequiredService<PlatformInvoiceReconciliation>().RunAsync(ct);
     }
 
     public async Task ClosePreviousMonthAsync(CancellationToken ct)
