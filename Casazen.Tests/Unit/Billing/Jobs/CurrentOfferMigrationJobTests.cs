@@ -107,17 +107,24 @@ public sealed class CurrentOfferMigrationJobTests
         Assert.Equal((PlanTier.Starter, 3, "[]"), (moved.PlanTier, moved.CommercialRoomAllowance, moved.CommercialPaidAddonsJson));
     }
 
-    [Fact]
-    public async Task ExecuteAsync_PastDueSubscription_WaitsForTheNextRun()
+    [Theory]
+    [InlineData(SubscriptionStatus.PastDue, "past_due")]
+    [InlineData(SubscriptionStatus.Incomplete, "incomplete")]
+    [InlineData(SubscriptionStatus.Unpaid, "unpaid")]
+    public async Task ExecuteAsync_SubscriptionNotYetPaid_WaitsForTheNextRunWithoutDroppingIt(SubscriptionStatus status, string stripeStatus)
     {
         var org = await PayingOrgAsync(PlanTier.Agency, """["ai"]""", 2);
-        _stripe.Live.Status = "past_due";
+        org.SubscriptionStatus = status;
+        org.CommercialPaymentConfirmed = false;
+        await _db.SaveChangesAsync();
+        _stripe.Live.Status = stripeStatus;
 
         var result = await Job(Config()).ExecuteAsync(CancellationToken.None);
 
         Assert.Equal(new CurrentOfferMigrationResult(0, 1), result);
         Assert.Empty(_stripe.Updates);
-        Assert.Equal(CommercialCatalogs.Addons2026, (await _db.Orgs.AsNoTracking().SingleAsync(o => o.Id == org.Id)).CommercialCatalog);
+        var kept = await _db.Orgs.AsNoTracking().SingleAsync(o => o.Id == org.Id);
+        Assert.Equal((CommercialCatalogs.Addons2026, """["ai"]"""), (kept.CommercialCatalog, kept.CommercialPaidAddonsJson));
     }
 
     [Fact]

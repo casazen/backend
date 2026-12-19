@@ -67,8 +67,8 @@ public sealed class CurrentOfferMigrationJob(
         if (org is null || org.CommercialCatalog == CommercialCatalogs.Base31) return false;
         await db.Entry(org).ReloadAsync(ct);
 
-        var paying = !string.IsNullOrWhiteSpace(org.SubscriptionId) &&
-            org.SubscriptionStatus is SubscriptionStatus.Active or SubscriptionStatus.Trialing or SubscriptionStatus.PastDue;
+        // Incomplete and unpaid subscriptions can still be charged on Stripe: they wait like past_due ones and are never dropped.
+        var paying = BillingSubscriptionPolicy.BlocksNewCheckout(org);
         if (!paying && CommercialEntitlements.Resolve(org, configuration).Active)
         {
             // Base requires a Stripe subscription. A workspace activated without one would lose its access.
