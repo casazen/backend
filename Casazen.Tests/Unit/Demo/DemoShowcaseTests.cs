@@ -817,6 +817,7 @@ public class DemoShowcaseTests
             .Concat(DemoShowcaseCatalog.PaidInvoices.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.SupplierInvoicingExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.PlatformInvoices.Select(example => example.Scenario))
+            .Concat(DemoShowcaseCatalog.PlatformChargeInvoiceExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.StaffWorkspaces.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.StaffChecks.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.WorkspaceAddons.Select(_ => DemoShowcaseCatalog.Scenario.WorkspaceAddons))
@@ -1081,7 +1082,9 @@ public class DemoShowcaseTests
 
         var direct = Assert.Single(threads, t => t.Kind == DemoMessageThreadKind.Direct);
         var reservation = Assert.Single(threads, t => t.Kind == DemoMessageThreadKind.OtaReservation);
-        var request = Assert.Single(threads, t => t.Kind == DemoMessageThreadKind.OtaRequest);
+        var request = Assert.Single(threads, t => t.Kind == DemoMessageThreadKind.OtaRequest && t.Messages[^1].FromGuest);
+        var answeredByTheAssistant = Assert.Single(threads, t => t.Messages[^1].Origin == MessageOrigin.Assistant);
+        Assert.False(answeredByTheAssistant.Messages[^1].FromGuest);
         Assert.Null(request.BookingKey);
         Assert.NotNull(request.Channel);
         Assert.NotNull(reservation.Channel);
@@ -2248,6 +2251,25 @@ public class DemoShowcaseTests
             subscription => Assert.Equal(("subscription", "delivered"), (subscription.Kind, subscription.Status)),
             commission => Assert.Equal(("commission", "00311"), (commission.Kind, commission.ErrorCode)),
             draft => Assert.Equal(("manual", "review", ""), (draft.Kind, draft.Status, draft.Number)));
+    }
+
+    [Fact]
+    public void PlatformChargeInvoices_ShowEveryPaidStripeChargeWithItsOrigin()
+    {
+        Assert.Contains(DemoShowcaseCatalog.Scenario.PlatformChargeInvoices, DemoShowcaseCatalog.Scenarios);
+        var examples = DemoShowcaseCatalog.PlatformChargeInvoiceExamples;
+
+        Assert.Equal(
+            [Casazen.Core.Fiscal.PlatformInvoiceOrigins.Subscription, Casazen.Core.Fiscal.PlatformInvoiceOrigins.AiCredit,
+                Casazen.Core.Fiscal.PlatformInvoiceOrigins.SdiCredit, Casazen.Core.Fiscal.PlatformInvoiceOrigins.Concordato,
+                Casazen.Core.Fiscal.PlatformInvoiceOrigins.LeaseRegistration],
+            examples.Select(example => example.Origin).ToArray());
+        Assert.All(examples, example =>
+        {
+            Assert.StartsWith("TEST", example.Customer, StringComparison.Ordinal);
+            Assert.StartsWith("TEST", example.StripeNumber, StringComparison.Ordinal);
+            Assert.Contains(DemoShowcaseCatalog.StaffWorkspaces, workspace => workspace.Name == example.Customer);
+        });
     }
 
     [Fact]

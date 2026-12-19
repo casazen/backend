@@ -27,7 +27,7 @@ namespace Casazen.Infrastructure.Services;
 /// of the guest read once for this link (<see cref="IGuestContactInfoService"/>) and the e-mail; else the host. The state of the row is the chat's while the chat is on, and
 /// the contact's otherwise.</item>
 /// <item><b>One message, once.</b> The message goes through <see cref="IMessageReplyService.ReplyAsync"/> with the origin <see cref="MessageOrigin.Automation"/> and no
-/// user, so it is never shown as written by a person, never marks the conversation answered or the guest's messages read, and follows every rule of a reply (the
+/// user, so it is never shown as written by a person, never marks the guest's messages read, and follows every rule of a reply (the
 /// listing mapped, the connector on, the rules of the channel, the thread of the booking within the org). Its key is the booking and the token
 /// (<see cref="CheckInLinkDeliveryRules.IdempotencyKey"/>): a second attempt for the same link finds the message that exists and sends nothing. Only a message the
 /// channel manager <b>refused</b> (the state <see cref="OtaMessageDeliveryState.Error"/>, nothing left) lets the next attempt use the next key of the same link; a

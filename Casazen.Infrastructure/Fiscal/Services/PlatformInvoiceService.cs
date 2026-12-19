@@ -2,6 +2,7 @@ using System.Text.Json;
 using Casazen.Core.Entities;
 using Casazen.Core.Exceptions;
 using Casazen.Core.Features;
+using Casazen.Core.Fiscal;
 using Casazen.Core.Services;
 using Casazen.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
@@ -40,7 +41,7 @@ public interface IPlatformInvoiceService
 
     Task<PlatformInvoice> SubmitXmlAsync(Guid platformInvoiceId, string xml, CancellationToken cancellationToken = default);
 
-    Task<PlatformInvoicePage> ListAsync(string? sdiStatus, bool? taxReviewOnly, int page, int pageSize, Guid? orgId, string? search, CancellationToken cancellationToken = default);
+    Task<PlatformInvoicePage> ListAsync(string? sdiStatus, bool? taxReviewOnly, int page, int pageSize, Guid? orgId, string? search, CancellationToken cancellationToken = default, string? origin = null);
 
     /// <summary>
     /// A platform admin declares the e-invoice issued by hand, with its reference (e.g. the SDI file name or the number
@@ -83,6 +84,10 @@ public sealed class PlatformInvoiceService(
         var platformInvoice = new PlatformInvoice
         {
             OrgId = org.Id,
+            Origin = PlatformInvoiceOrigins.FromStripe(
+                invoice.Metadata?.GetValueOrDefault(PlatformInvoiceOrigins.MetadataKey),
+                invoice.Parent?.SubscriptionDetails?.Metadata?.GetValueOrDefault(PlatformInvoiceOrigins.MetadataKey),
+                !string.IsNullOrWhiteSpace(invoice.Parent?.SubscriptionDetails?.SubscriptionId)),
             StripeInvoiceId = invoice.Id,
             StripeInvoiceNumber = invoice.Number,
             Currency = invoice.Currency,
@@ -246,7 +251,8 @@ public sealed class PlatformInvoiceService(
         int pageSize,
         Guid? orgId,
         string? search,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        string? origin = null)
     {
         var query = dbContext.PlatformInvoices
             .IgnoreQueryFilters([AppDbContext.TenantQueryFilter])
@@ -257,6 +263,10 @@ public sealed class PlatformInvoiceService(
             query = query.Where(i => i.SdiStatus == sdiStatus);
         if (taxReviewOnly == true)
             query = query.Where(i => i.TaxReviewReason != null);
+        // Rows recorded before the origin column carry only their automation kind, which a null kind leaves a subscription.
+        if (!string.IsNullOrWhiteSpace(origin))
+            query = query.Where(i => i.Origin == origin
+                || (i.Origin == null && (i.AutomationKind ?? PlatformInvoiceOrigins.Subscription) == origin));
 
         if (orgId is { } id)
             query = query.Where(i => i.OrgId == id);

@@ -1257,7 +1257,7 @@ public partial class DemoEnvironmentService(
                     OrgId = orgId,
                     ThreadId = thread.Id,
                     Sender = sender,
-                    Origin = GuestMessageRules.OriginOf(sender),
+                    Origin = message.Origin ?? GuestMessageRules.OriginOf(sender),
                     Text = message.Text,
                     CreatedAt = at,
                     AuthorUserId = message.FromGuest ? null : ownerId,
@@ -1302,7 +1302,7 @@ public partial class DemoEnvironmentService(
                 SentAt = at,
                 ReadAt = message.FromGuest && message.Read ? at.AddMinutes(1) : null,
                 DeliveryState = OtaMessageDeliveryState.Sent,
-                Origin = message.FromGuest ? MessageOrigin.Guest : MessageOrigin.Person,
+                Origin = message.FromGuest ? MessageOrigin.Guest : message.Origin ?? MessageOrigin.Person,
                 CreatedAt = at,
             });
         }

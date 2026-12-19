@@ -329,7 +329,7 @@ public class MessageSyncProofTests
     }
 
     [Fact]
-    public async Task OtaMessageSync_AnAutomaticMessageNewerThanTheQuestion_LeavesTheThreadWaitingForItsAnswer_Test()
+    public async Task OtaMessageSync_AnAutomaticMessageNewerThanTheQuestion_IsTheLastWord_ButLeavesTheQuestionUnread_Test()
     {
         var h = new MessageSyncHarness();
         var question = MessageSyncHarness.Inbound("70001", ThreadId);
@@ -376,7 +376,7 @@ public class MessageSyncProofTests
             await db.OtaMessageThreads.SingleAsync(),
             await db.OtaMessages.SingleAsync(m => m.OctorateMessageId == "70002")));
         Assert.Equal(sentAt, afterLink.LastMessageAt);
-        Assert.Equal(OtaMessageDirection.Inbound, afterLink.LastMessageDirection);
+        Assert.Equal(OtaMessageDirection.Outbound, afterLink.LastMessageDirection);
         Assert.Equal(1, afterLink.UnreadCount);
         Assert.Equal(MessageOrigin.Automation, linkRow.Origin);
 

@@ -51,6 +51,7 @@ public enum StayCleaningFact
 {
     None,
     Unassigned,
+    Requested,
     Assigned,
     Done,
 }
@@ -109,7 +110,9 @@ public sealed record StayJourneyFacts(
     bool Departed,
     bool CleaningAvailable,
     StayCleaningFact Cleaning,
-    string? ExpectedArrivalTime);
+    string? ExpectedArrivalTime,
+    bool CleaningByRoutine = false,
+    bool CheckInLinkScheduled = false);
 
 public sealed record StayJourneyPolicy(int BlockedThresholdHours, IReadOnlySet<string> DisabledSteps)
 {
@@ -203,6 +206,10 @@ public static class StayJourneyRules
         if (f.CheckIn == StayCheckInFact.Completed || f.Arrived || f.Departed)
             return new(StayStepKeys.CheckIn, StayStepState.Done, null, null, Text("checkin_done", f.GuestsCompleted, f.GuestsExpected), null);
 
+        // The link the system sends on its own is not the host's job until its day has come and it has not gone.
+        if (f.CheckIn == StayCheckInFact.NotSent && f.CheckInLinkScheduled && !inBlockWindow)
+            return new(StayStepKeys.CheckIn, StayStepState.Scheduled, StayActor.System, blockFrom, Text("checkin_link_scheduled"), null);
+
         var (state, actor, text) = f.CheckIn switch
         {
             StayCheckInFact.NotSent => (StayStepState.YourTurn, StayActor.Host, Text("checkin_not_sent")),
@@ -271,8 +278,10 @@ public static class StayJourneyRules
         {
             StayCleaningFact.Done => new(StayStepKeys.Cleaning, StayStepState.Done, null, null, Text("cleaning_done"), null),
             StayCleaningFact.Assigned => new(StayStepKeys.Cleaning, StayStepState.InProgress, StayActor.Supplier, f.DepartureAtUtc, Text("cleaning_assigned"), null),
+            StayCleaningFact.Requested => new(StayStepKeys.Cleaning, StayStepState.InProgress, StayActor.Supplier, f.DepartureAtUtc, Text("cleaning_requested"), null),
             StayCleaningFact.Unassigned => new(StayStepKeys.Cleaning, StayStepState.YourTurn, StayActor.Host, f.DepartureAtUtc, Text("cleaning_unassigned"),
                 StayStepKeys.Cleaning),
+            _ when f.CleaningByRoutine => new(StayStepKeys.Cleaning, StayStepState.Scheduled, StayActor.System, f.DepartureAtUtc, Text("cleaning_routine"), null),
             _ => new(StayStepKeys.Cleaning, StayStepState.YourTurn, StayActor.Host, f.DepartureAtUtc, Text("cleaning_to_schedule"), StayStepKeys.Cleaning),
         };
     }

@@ -28,6 +28,7 @@ public class ServicePaymentDisputeTenancyTests
         ["Casazen.Infrastructure/SupplierPayments/Services/SupplierPaymentService.DisputesJobs.cs"] = "The system job of the disputes: it runs over the disputes in a state, across every supplier, and handles each one by id under the payment lock of its request; a job has no tenant.",
         ["Casazen.Infrastructure/SupplierPayments/Services/SupplierPaymentService.DisputesNotices.cs"] = "The e-mails after a commit: the dispute is read by its id.",
         ["Casazen.Infrastructure/SupplierPayments/Services/SupplierPaymentService.DisputesAi.cs"] = "The AI first pass and the request for a person: the job runs over the disputes awaiting a decision, across every supplier, and handles each one by id under the payment lock; a party's request is by request id with its own org.",
+        ["Casazen.Infrastructure/Platform/Services/StaffConsoleSummaryService.cs"] = "The staff console menu count (AdminOnly): only the number of disputes awaiting a decision, across every supplier, on purpose; no dispute data leaves the query.",
         ["Casazen.Infrastructure/SupplierPayments/Services/ServiceDisputeEvidenceService.cs"] = "The photos of a dispute: a party's by request id with its own org (supplier org or paying host org), the admin's (AdminOnly) by dispute id.",
     };
 

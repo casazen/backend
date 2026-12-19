@@ -239,6 +239,34 @@ public class CommercialAddons2026PostgresTests
     }
 
     [PostgresFact]
+    public async Task Guard_EarlierOfferWithPaidAi_UsesTheCreditOnlyWithPreviousOfferAiCredit()
+    {
+        await using var database = await PostgresTestDatabase.CreateMigratedAsync();
+        await using var db = database.CreateContext();
+        var org = await SeedOrgAsync(db, commercial: false);
+        var tracked = await db.Orgs.FirstAsync(o => o.Id == org.Id);
+        tracked.CommercialPaidAddonsJson = """["ai","sdi"]""";
+        await db.SaveChangesAsync();
+        var clock = new FakeTimeProvider(January);
+        var config = Config(("Features:AiTokenCredit", "true"), ("Billing:AiCredit:MonthlyTokens", "1000"));
+        var credit = new OrgAiCreditService(db, config, clock);
+        var guard = new OrgAiCreditBudgetGuard(new PlatformAiBudgetGuard(db, clock, NullLogger<PlatformAiBudgetGuard>.Instance), credit, db, new ConfigurationFeatureFlags(config));
+
+        AiCreditScope.Enter(org.Id);
+        try
+        {
+            Assert.Null((await guard.ReserveAsync(2000)).Credit);
+            config["Features:PreviousOfferAiCredit"] = "true";
+            Assert.NotNull((await guard.ReserveAsync(800)).Credit);
+            await Assert.ThrowsAsync<AiCreditExhaustedException>(() => guard.ReserveAsync(201));
+        }
+        finally
+        {
+            AiCreditScope.Clear();
+        }
+    }
+
+    [PostgresFact]
     public async Task LegacySdi_CountsOnceWithoutBillingAutomaticExcess()
     {
         await using var database = await PostgresTestDatabase.CreateMigratedAsync();

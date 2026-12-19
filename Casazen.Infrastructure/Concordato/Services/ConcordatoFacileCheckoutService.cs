@@ -1,6 +1,8 @@
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Exceptions;
+using Casazen.Core.Features;
+using Casazen.Core.Fiscal;
 using Casazen.Core.Options;
 using Casazen.Core.Services;
 using Casazen.Infrastructure.Data;
@@ -30,7 +32,8 @@ public sealed class ConcordatoFacileCheckoutService(
     IOptions<ConcordatoFacileOptions> options,
     ILogger<ConcordatoFacileCheckoutService> logger,
     Stripe.IStripeClient? stripeClient = null,
-    TimeProvider? timeProvider = null) : IConcordatoFacileCheckoutService
+    TimeProvider? timeProvider = null,
+    IFeatureFlags? flags = null) : IConcordatoFacileCheckoutService
 {
     public const string AlreadyPurchasedCode = "concordatofacile_already_purchased";
 
@@ -135,7 +138,10 @@ public sealed class ConcordatoFacileCheckoutService(
             PaymentIntentData = new SessionPaymentIntentDataOptions
             {
                 Metadata = PaymentMetadata(orgId, leaseId, userId)
-            }
+            },
+            InvoiceCreation = flags?.IsEnabled(FeatureFlags.PlatformChargeInvoices) == true
+                ? StripeBillingService.PlatformChargeInvoice(PlatformInvoiceOrigins.Concordato, orgId)
+                : null,
         };
 
         var newSession = await sessions.CreateAsync(createOptions, cancellationToken: cancellationToken);

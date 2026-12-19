@@ -58,7 +58,7 @@ public sealed class OrgAiCreditBudgetGuard(
         }
         else if (org.CommercialCatalog >= CommercialCatalogs.Base31 && !enabled)
             throw new AiCreditExhaustedException();
-        else if (!enabled || (org.CommercialSignupJson is null && org.CommercialCatalog < CommercialCatalogs.Base31))
+        else if (!enabled || !AiCreditOffer.Counts(org, featureFlags))
             return null;
         var period = credit.CurrentPeriod();
         if (!await credit.TryReserveAsync(orgId, period, tokens, cancellationToken))

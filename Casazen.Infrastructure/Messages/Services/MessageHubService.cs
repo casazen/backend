@@ -495,12 +495,13 @@ public sealed partial class MessageHubService(
             var messages = await db.GuestMessages
                 .AsNoTracking()
                 .Where(m => m.OrgId == orgId && ids.Contains(m.Id))
-                .Select(m => new { m.Thread.BookingId, m.Sender, m.Text })
+                .Select(m => new { m.Thread.BookingId, m.Sender, m.Origin, m.Text })
                 .ToListAsync(cancellationToken);
             foreach (var m in messages)
             {
                 result[MessageThreadKey.ForDirect(m.BookingId)] = new LastMessage(
-                    m.Sender == GuestMessageSender.Guest ? MessageOrigin.Guest : MessageOrigin.Person,
+                    m.Sender == GuestMessageSender.Guest ? MessageOrigin.Guest
+                        : m.Origin is MessageOrigin.Assistant or MessageOrigin.Automation ? m.Origin : MessageOrigin.Person,
                     GuestMessageRules.Preview(m.Text));
             }
         }
