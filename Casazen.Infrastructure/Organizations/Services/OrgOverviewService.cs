@@ -3,6 +3,7 @@ using Casazen.Core.Entities.Enums;
 using Casazen.Core.Services;
 using Casazen.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 
 namespace Casazen.Infrastructure.Services;
 
@@ -23,9 +24,13 @@ public sealed class OrgOverviewService(
     IEntitlementService entitlement,
     IOrgSeatService seats,
     IOrgActivityService activity,
-    TimeProvider? timeProvider = null) : IOrgOverviewService
+    TimeProvider? timeProvider = null,
+    IConfiguration? configuration = null,
+    IPropertyComplianceStatusService? compliance = null) : IOrgOverviewService
 {
     internal const int RecentActivityCount = 3;
+    internal const int DetailedActivityCount = 4;
+    internal const int DetailedPropertyCount = 5;
 
     private readonly TimeProvider _clock = timeProvider ?? TimeProvider.System;
 
@@ -75,6 +80,85 @@ public sealed class OrgOverviewService(
 
         return new OrgOverview(standing, openAccess, seatsSection, properties, invitations, accessRequests, suppliers, alloggiati, recent);
     }
+
+    public async Task<OrgOverviewDetails> GetDetailsAsync(
+        Guid orgId,
+        HostScope scope,
+        IReadOnlySet<string> accountPermissions,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(scope);
+        ArgumentNullException.ThrowIfNull(accountPermissions);
+
+        var renewal = accountPermissions.Contains(OrgOverviewSections.Billing) ? await RenewalAsync(orgId, cancellationToken) : null;
+
+        IReadOnlyList<OrgOverviewPropertyToComplete>? toComplete = null;
+        IReadOnlyList<OrgOverviewPropertyRef>? withoutAlloggiati = null;
+        if (accountPermissions.Contains(OrgOverviewSections.People))
+        {
+            toComplete = await PropertiesToCompleteAsync(orgId, scope, cancellationToken);
+            withoutAlloggiati = await PropertiesWithoutAlloggiatiAsync(orgId, scope, cancellationToken);
+        }
+
+        var recent = accountPermissions.Contains(OrgOverviewSections.Activity)
+            ? await activity.LatestAsync(orgId, new OrgActivityFilter(PeopleOnly: true), DetailedActivityCount, cancellationToken)
+            : null;
+
+        return new OrgOverviewDetails(renewal, toComplete, withoutAlloggiati, recent);
+    }
+
+    // The date to pay by is the end of the grace the entitlement gives a failed renewal (Billing:PastDueGraceDays): after it the plan falls back.
+    internal async Task<OrgOverviewRenewal?> RenewalAsync(Guid orgId, CancellationToken cancellationToken)
+    {
+        var org = await db.Orgs.AsNoTracking()
+            .Where(o => o.Id == orgId)
+            .Select(o => new { o.CurrentPeriodEnd, o.PastDueSince, o.SubscriptionStatus })
+            .FirstOrDefaultAsync(cancellationToken);
+        if (org is null)
+            return null;
+
+        var failed = org.SubscriptionStatus is SubscriptionStatus.PastDue or SubscriptionStatus.Unpaid ? org.PastDueSince : null;
+        var graceDays = configuration?.GetValue("Billing:PastDueGraceDays", 7) ?? 7;
+        return new OrgOverviewRenewal(org.CurrentPeriodEnd, failed, failed?.AddDays(graceDays));
+    }
+
+    internal async Task<IReadOnlyList<OrgOverviewPropertyToComplete>> PropertiesToCompleteAsync(Guid orgId, HostScope scope, CancellationToken cancellationToken)
+    {
+        var properties = await db.Properties.AsNoTracking()
+            .Where(p => p.OrgId == orgId && p.RentalMode == RentalMode.Short && p.IsActive && p.ComplianceStatus != PropertyComplianceStatus.Active)
+            .InScope(scope)
+            .OrderBy(p => p.ShortCode ?? p.Name)
+            .ThenBy(p => p.Id)
+            .Take(DetailedPropertyCount)
+            .ToListAsync(cancellationToken);
+        if (properties.Count == 0)
+            return [];
+
+        var steps = compliance is null
+            ? new Dictionary<Guid, IReadOnlyList<ComplianceActivationStep>>()
+            : await compliance.GetBlockingStepsManyAsync(properties, cancellationToken);
+        return
+        [
+            .. properties.Select(p => new OrgOverviewPropertyToComplete(
+                p.Id,
+                p.ShortCode,
+                p.Name,
+                steps.GetValueOrDefault(p.Id) is { } own
+                    ? [.. own.Where(step => step.Blocker && step.Status != "complete").SelectMany(step => step.Blockers.Select(b => b.Code)).Distinct(StringComparer.Ordinal)]
+                    : [])),
+        ];
+    }
+
+    internal async Task<IReadOnlyList<OrgOverviewPropertyRef>> PropertiesWithoutAlloggiatiAsync(Guid orgId, HostScope scope, CancellationToken cancellationToken) =>
+        await db.Properties.AsNoTracking()
+            .Where(p => p.OrgId == orgId && p.RentalMode == RentalMode.Short)
+            .InScope(scope)
+            .Where(p => !db.PropertyQuesturaCredentials.Any(c => c.PropertyId == p.Id))
+            .OrderBy(p => p.ShortCode ?? p.Name)
+            .ThenBy(p => p.Id)
+            .Take(DetailedPropertyCount)
+            .Select(p => new OrgOverviewPropertyRef(p.Id, p.ShortCode, p.Name))
+            .ToListAsync(cancellationToken);
 
     /// <summary>
     /// «Attention» while a payment of the plan failed (<c>PastDue</c>), the retries ran out (<c>Unpaid</c>) or the first payment has

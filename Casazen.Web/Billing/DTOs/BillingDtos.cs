@@ -17,6 +17,9 @@ public class PlanCatalogDto
     public string StripePriceId { get; set; } = string.Empty;
 
     public bool Purchasable { get; set; }
+
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public Casazen.Web.Billing.DTOs.BasePlanOfferDto? BaseOffer { get; set; }
 }
 
 public class CreateCheckoutSessionRequest

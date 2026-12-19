@@ -472,7 +472,7 @@
     <value>Stripe webhook not configured.</value>
   </data>
   <data name="PlanLimitReached" xml:space="preserve">
-    <value>You have reached your plan limit</value>
+    <value>You have reached the number of properties included in your subscription.</value>
   </data>
   <data name="ActivationConsentError" xml:space="preserve">
     <value>All mandatory consents must be accepted.</value>
@@ -10017,5 +10017,14 @@ Once active, the function works on the data the channel manager already holds.</
   </data>
   <data name="SettingsAdminOnly" xml:space="preserve">
     <value>Agency settings are reserved to the owner and the administrators.</value>
+  </data>
+  <data name="PlanDescription_HostBase" xml:space="preserve">
+    <value>For hosts who manage their own homes: the first property and each additional one. No maximum number of properties.</value>
+  </data>
+  <data name="PlanDescription_AgencyBase" xml:space="preserve">
+    <value>For agencies and property managers: team, owner portal and statements, per active apartment. No maximum number of properties.</value>
+  </data>
+  <data name="BillingPlanTierLegacy" xml:space="preserve">
+    <value>This plan is no longer sold: choose Host Base or Agency Base.</value>
   </data>
 </root>

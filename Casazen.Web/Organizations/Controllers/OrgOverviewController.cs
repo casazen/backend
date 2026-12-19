@@ -28,7 +28,9 @@ public class OrgOverviewController(
     [ProducesResponseType(typeof(OrgOverviewResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
-    public async Task<ActionResult<OrgOverviewResponse>> Get(CancellationToken cancellationToken)
+    public async Task<ActionResult<OrgOverviewResponse>> Get(
+        CancellationToken cancellationToken,
+        [FromServices] Casazen.Core.Features.IFeatureFlags? flags = null)
     {
         var caller = await this.ResolveOrgTeamCallerAsync(orgContextResolver, cancellationToken);
         if (caller.Problem is not null)
@@ -44,6 +46,9 @@ public class OrgOverviewController(
                 permissions.Add(permission);
         }
 
-        return Ok(OrgOverviewResponse.From(await overview.GetAsync(caller.OrgId, scope, permissions, cancellationToken)));
+        var response = OrgOverviewResponse.From(await overview.GetAsync(caller.OrgId, scope, permissions, cancellationToken));
+        if (flags?.IsEnabled(Casazen.Core.Features.FeatureFlags.OrgOverviewDetails) == true)
+            response.Details = OrgOverviewDetailsDto.From(await overview.GetDetailsAsync(caller.OrgId, scope, permissions, cancellationToken));
+        return Ok(response);
     }
 }

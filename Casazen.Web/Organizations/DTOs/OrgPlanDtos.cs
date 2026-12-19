@@ -48,6 +48,9 @@ public class PlanDto
     public string DisplayName { get; set; } = string.Empty;
     public int MaxProperties { get; set; }
     public string Description { get; set; } = string.Empty;
+
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public Casazen.Web.Billing.DTOs.BasePlanOfferDto? BaseOffer { get; set; }
 }
 
 public class UpdateOrgPlanDto

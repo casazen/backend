@@ -79,4 +79,33 @@ public sealed record PaymentLedgerBooking(
 public sealed record PaymentLedgerPage(IReadOnlyList<PaymentLedgerLine> Items, int TotalCount, int Page, int PageSize)
 {
     public const int MaxRowsPerSource = 5_000;
+
+    // The totals of every line of the period, not only of the page: one per currency, since EUR and CHF never add up.
+    public IReadOnlyList<PaymentLedgerCurrencyTotal> Totals { get; init; } = [];
+}
+
+public sealed record PaymentLedgerCurrencyTotal(
+    string Currency,
+    int Lines,
+    decimal Paid,
+    decimal ToCollect,
+    decimal Refunded,
+    decimal PartiallyRefunded)
+{
+    public static IReadOnlyList<PaymentLedgerCurrencyTotal> Of(IEnumerable<PaymentLedgerLine> lines) =>
+    [
+        .. lines
+            .GroupBy(line => line.Currency, StringComparer.Ordinal)
+            .OrderBy(group => group.Key, StringComparer.Ordinal)
+            .Select(group => new PaymentLedgerCurrencyTotal(
+                group.Key,
+                group.Count(),
+                SumOf(group, PaymentLedgerState.Paid),
+                SumOf(group, PaymentLedgerState.ToCollect),
+                SumOf(group, PaymentLedgerState.Refunded),
+                SumOf(group, PaymentLedgerState.PartiallyRefunded))),
+    ];
+
+    private static decimal SumOf(IEnumerable<PaymentLedgerLine> lines, PaymentLedgerState state) =>
+        lines.Where(line => line.State == state).Sum(line => line.Gross);
 }

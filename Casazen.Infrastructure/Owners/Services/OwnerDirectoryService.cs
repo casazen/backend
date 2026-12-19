@@ -107,6 +107,8 @@ public sealed class OwnerDirectoryService(AppDbContext db, TimeProvider time, IL
             })
             .ToListAsync(ct);
 
+        var shares = await SharesAsync(orgId, rows.Select(r => r.Id).ToList(), startOfToday, ct);
+
         logger.LogInformation("Owner list of org {OrgId} read: {Count} owners, {Reach}", orgId, rows.Count, scope.IsOrgWide ? "whole org" : "partial reach");
         return
         [
@@ -124,7 +126,41 @@ public sealed class OwnerDirectoryService(AppDbContext db, TimeProvider time, IL
                 r.SettlementCurrency,
                 r.MandateId is { } mandateId && r.MandateFrom is { } validFrom && r.MandatePercent is { } percent && r.MandateBase is { } commissionBase && r.MandateIncludesVat is { } includesVat
                     ? new OwnerDirectoryMandate(mandateId, validFrom, r.MandateTo, percent, commissionBase, includesVat)
-                    : null)),
+                    : null)
+            {
+                Shares = shares.GetValueOrDefault(r.Id) ?? [],
+            }),
         ];
+    }
+
+    // One statement for the whole list. An owner may hold the same property in more periods (a share that changes): the list shows the
+    // period in force today, else the next one, the same «not ended» periods PropertyCount counts.
+    private async Task<Dictionary<Guid, IReadOnlyList<OwnerDirectoryShare>>> SharesAsync(
+        Guid orgId, IReadOnlyCollection<Guid> ownerIds, DateTime startOfToday, CancellationToken ct)
+    {
+        if (ownerIds.Count == 0)
+            return [];
+
+        var periods = await db.PropertyOwnerships.AsNoTracking()
+            .Where(po => po.OrgId == orgId && ownerIds.Contains(po.PropertyOwnerId) && (po.OwnershipEnd == null || po.OwnershipEnd >= startOfToday))
+            .Join(db.Properties.Where(p => p.OrgId == orgId), po => po.PropertyId, p => p.Id,
+                (po, p) => new { po.PropertyOwnerId, po.PropertyId, p.ShortCode, p.Name, po.SharePercent, po.OwnershipStart })
+            .ToListAsync(ct);
+
+        return periods
+            .GroupBy(p => p.PropertyOwnerId)
+            .ToDictionary(
+                owner => owner.Key,
+                owner => (IReadOnlyList<OwnerDirectoryShare>)owner
+                    .GroupBy(p => p.PropertyId)
+                    .Select(property => property
+                        .OrderBy(p => p.OwnershipStart <= startOfToday ? 0 : 1)
+                        .ThenByDescending(p => p.OwnershipStart <= startOfToday ? p.OwnershipStart : DateTime.MinValue)
+                        .ThenBy(p => p.OwnershipStart)
+                        .First())
+                    .OrderBy(p => p.ShortCode ?? p.Name, StringComparer.OrdinalIgnoreCase)
+                    .ThenBy(p => p.PropertyId)
+                    .Select(p => new OwnerDirectoryShare(p.PropertyId, p.ShortCode, p.Name, p.SharePercent))
+                    .ToList());
     }
 }

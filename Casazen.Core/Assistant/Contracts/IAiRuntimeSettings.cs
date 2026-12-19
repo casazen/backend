@@ -24,7 +24,9 @@ public record AiAdminSettingsDto(
     string Model,
     string BaseUrl,
     string Source,
-    bool HasStoredKey);
+    bool HasStoredKey,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    DateTime? ApiKeySetAt = null);
 
 public record UpdateAiSettingsCommand(
     string Provider,

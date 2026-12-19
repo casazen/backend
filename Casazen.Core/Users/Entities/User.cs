@@ -48,6 +48,9 @@ public class User
 
     public DateTime? OnboardingCompletedAt { get; set; }
 
+    // Recorded at most once per UserAccessRecorder.Interval: precise enough for «Ultimo accesso», without a write on every request.
+    public DateTime? LastAccessAt { get; set; }
+
     public ICollection<UserContextMembership> ContextMemberships { get; set; } = new List<UserContextMembership>();
 }
 
