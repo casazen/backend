@@ -1,3 +1,4 @@
+using Casazen.Core.Billing.Services;
 using Casazen.Core.Entities;
 using Casazen.Core.Services;
 using Microsoft.Extensions.Configuration;
@@ -13,7 +14,7 @@ public static class Base31StripePricing
     public const string ExtraHome = "extra-home";
     internal const string CatalogKey = "commercialCatalog";
     internal const string Version = "4";
-    private static readonly string[] Codes = [Host, Agency, ExtraHome, CommercialAddon.Ai, CommercialAddon.Sdi];
+    private static readonly string[] Codes = [Host, Agency, ExtraHome, CommercialAddon.Ai, CommercialAddon.Sdi, DesignPartner.AiPackage, DesignPartner.SdiPackage];
 
     internal static IEnumerable<(string Code, int Quantity)> Lines(CommercialSignup signup)
     {
@@ -24,8 +25,17 @@ public static class Base31StripePricing
             yield return (Host, 1);
             if (signup.Rooms > 1) yield return (ExtraHome, signup.Rooms - 1);
         }
-        if (signup.Addons.Contains(CommercialAddon.Ai)) yield return (CommercialAddon.Ai, 1);
-        if (signup.Addons.Contains(CommercialAddon.Sdi)) yield return (CommercialAddon.Sdi, signup.VatCount);
+        var partner = signup.PartnerCode is not null;
+        if (signup.Addons.Contains(CommercialAddon.Ai))
+        {
+            yield return (CommercialAddon.Ai, 1);
+            if (partner) yield return (DesignPartner.AiPackage, 1);
+        }
+        if (signup.Addons.Contains(CommercialAddon.Sdi))
+        {
+            yield return (CommercialAddon.Sdi, signup.VatCount);
+            if (partner) yield return (DesignPartner.SdiPackage, signup.VatCount);
+        }
     }
 
     public static string? PriceId(IConfiguration config, string code)
@@ -69,7 +79,7 @@ public static class Base31StripePricing
         } &&
         price.UnitAmountDecimal == 100 * Base31Offer.Monthly(code);
 
-    internal sealed record Contract(PlanTier Tier, int Properties, SubscriptionItem? Ai, SubscriptionItem? Sdi);
+    internal sealed record Contract(PlanTier Tier, int Properties, SubscriptionItem? Ai, SubscriptionItem? Sdi, bool PartnerPackages = false);
 
     internal static Contract? Read(IConfiguration config, Org org, Subscription subscription)
     {
@@ -97,10 +107,23 @@ public static class Base31StripePricing
             return null;
 
         var properties = plan.Quantity + (lines.GetValueOrDefault(ExtraHome)?.Quantity ?? 0);
-        if (properties > 10000 || lines.GetValueOrDefault(CommercialAddon.Ai) is { Quantity: not 1 })
+        var ai = lines.GetValueOrDefault(CommercialAddon.Ai);
+        var sdi = lines.GetValueOrDefault(CommercialAddon.Sdi);
+        if (properties > 10000 || ai is { Quantity: not 1 })
             return null;
-        return new(agency ? PlanTier.Agency : PlanTier.Starter, (int)properties,
-            lines.GetValueOrDefault(CommercialAddon.Ai), lines.GetValueOrDefault(CommercialAddon.Sdi));
+
+        // The partner packages exist only with their module, at the same quantity, under the code recorded at checkout.
+        var partner = signup.PartnerCode is not null;
+        if (subscription.Metadata.GetValueOrDefault(DesignPartner.CodeKey) != signup.PartnerCode ||
+            !PackageMatches(DesignPartner.AiPackage, ai) || !PackageMatches(DesignPartner.SdiPackage, sdi))
+            return null;
+        return new(agency ? PlanTier.Agency : PlanTier.Starter, (int)properties, ai, sdi, partner);
+
+        bool PackageMatches(string package, SubscriptionItem? module)
+        {
+            var item = lines.GetValueOrDefault(package);
+            return partner && module is not null ? item?.Quantity == module.Quantity : item is null;
+        }
     }
 }
 

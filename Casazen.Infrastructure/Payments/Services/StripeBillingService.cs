@@ -1,9 +1,11 @@
 using System.Security.Cryptography;
 using System.Text;
+using Casazen.Core.Billing.Services;
 using Casazen.Core.Entities;
 using Casazen.Core.Exceptions;
 using Casazen.Core.Fiscal;
 using Casazen.Core.Services;
+using Casazen.Infrastructure.Billing.External;
 using Microsoft.Extensions.Configuration;
 using Stripe.Checkout;
 using PlanTier = Casazen.Core.Entities.Enums.PlanTier;
@@ -206,6 +208,12 @@ public class StripeBillingService(IConfiguration configuration) : IStripeBilling
         {
             foreach (var line in Base31StripePricing.Lines(selection!))
                 await Base31StripePricing.ValidateAsync(CreateClient(), configuration, line.Code, cancellationToken);
+            if (selection!.PartnerCode is { } code)
+            {
+                var partner = await StripeDesignPartnerCodes.FindAsync(CreateClient(), code, cancellationToken)
+                    ?? throw new DomainRuleException(DesignPartner.InvalidCode, "DesignPartnerCodeInvalid");
+                options.Discounts = [new SessionDiscountOptions { PromotionCode = partner.PromotionCodeId }];
+            }
         }
         else if (selection?.Profile == "agency")
         {
@@ -267,6 +275,7 @@ public class StripeBillingService(IConfiguration configuration) : IStripeBilling
         {
             if (selection is null) throw AgencyUsagePricing.Unavailable();
             metadata[Base31StripePricing.CatalogKey] = Base31StripePricing.Version;
+            if (selection.PartnerCode is { } partnerCode) metadata[DesignPartner.CodeKey] = partnerCode;
             options.LineItems = Base31StripePricing.Lines(selection).Select(line => new SessionLineItemOptions
             {
                 Price = line.Code is Base31StripePricing.Host or Base31StripePricing.Agency ? priceId :

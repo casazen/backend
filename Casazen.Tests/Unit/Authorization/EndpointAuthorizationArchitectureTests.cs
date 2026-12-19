@@ -29,6 +29,7 @@ public class EndpointAuthorizationArchitectureTests
     {
         ["AuthController.GetProfile"] = "Profile of the caller, read from the token.",
         ["AuthController.Logout"] = "Ends the caller's own session.",
+        ["DesignPartnerController.Check"] = "Checks a signup code before the workspace exists; it reads no organization data and is rate limited per person.",
         ["MeController.GetContexts"] = "Lists the contexts the caller may enter (how the client picks host, landlord or supplier UI).",
         ["SettingsSectionsController.List"] = "The sections of Settings, for the agency owner and administrators only (org.settings.manage or billing admin, else 403), in every context: each one is filtered by the caller's own context permissions and HostScope, and the to-complete codes never name a property.",
         ["MeNotificationsController.List"] = "UI-12a: the bell of the shell, in every context (host, landlord, supplier): the caller's own notifications, by the token's sub, in the orgs the caller belongs to.",

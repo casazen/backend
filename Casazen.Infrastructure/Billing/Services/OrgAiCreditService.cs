@@ -1,3 +1,4 @@
+using Casazen.Core.Billing.Services;
 using Casazen.Core.Services;
 using Casazen.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
@@ -22,11 +23,14 @@ public sealed class OrgAiCreditService(AppDbContext db, IConfiguration configura
     private async Task<long> IncludedAsync(Guid orgId, CancellationToken ct)
     {
         var configured = MonthlyTokens(configuration);
-        if (configured == DefaultMonthlyTokens) return configured;
-        var fixedCredit = await db.Orgs.IgnoreQueryFilters().AsNoTracking()
-            .AnyAsync(o => o.Id == orgId && o.CommercialCatalog >= CommercialCatalogs.Base31, ct);
-        return fixedCredit ? DefaultMonthlyTokens : configured;
+        var org = await db.Orgs.IgnoreQueryFilters().AsNoTracking().Where(o => o.Id == orgId)
+            .Select(o => new { o.CommercialCatalog, o.CommercialPaidAddonsJson }).SingleOrDefaultAsync(ct);
+        if (org is null || org.CommercialCatalog < CommercialCatalogs.Base31) return configured;
+        return DefaultMonthlyTokens + (PartnerPackage(org.CommercialPaidAddonsJson) ? DesignPartner.AiPackageTokens : 0);
     }
+
+    private static bool PartnerPackage(string? paid) =>
+        CommercialEntitlements.ReadPaidModules(paid).Contains(DesignPartner.AiPackage, StringComparer.Ordinal);
 
     public DateOnly CurrentPeriod()
     {
@@ -77,13 +81,15 @@ public sealed class OrgAiCreditService(AppDbContext db, IConfiguration configura
             """, cancellationToken) == 1;
     }
 
+    // A package bought during the month raises the credit at once. A lower credit waits for the next month: tokens may already be spent.
     private async Task EnsureAsync(Guid orgId, DateOnly period, CancellationToken cancellationToken)
     {
         var included = await IncludedAsync(orgId, cancellationToken);
         await db.Database.ExecuteSqlInterpolatedAsync($"""
             INSERT INTO "OrgAiCredits" ("OrgId", "Period", "IncludedTokens", "TopUpTokens", "UsedTokens", "UpdatedAt")
             VALUES ({orgId}, {period}, {included}, 0, 0, now())
-            ON CONFLICT ("OrgId", "Period") DO NOTHING
+            ON CONFLICT ("OrgId", "Period") DO UPDATE SET "IncludedTokens" = EXCLUDED."IncludedTokens", "UpdatedAt" = now()
+            WHERE "OrgAiCredits"."IncludedTokens" < EXCLUDED."IncludedTokens"
             """, cancellationToken);
     }
 }

@@ -19,6 +19,9 @@ public sealed record CommercialSignup
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public string? RentalArea { get; init; }
 
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? PartnerCode { get; init; }
+
     [System.Text.Json.Serialization.JsonIgnore]
     public string RentalType => RentalArea ?? (Profile == "long-rent" ? "LongTerm" : "ShortTerm");
     public static CommercialSignup? Read(string? json) => string.IsNullOrEmpty(json) ? null : JsonSerializer.Deserialize<CommercialSignup>(json);
@@ -41,9 +44,10 @@ public sealed record CommercialSignup
             if (Addons is null || Addons.Length > 2 || Addons.Distinct(StringComparer.Ordinal).Count() != Addons.Length ||
                 Addons.Any(code => code is not (CommercialAddon.Ai or CommercialAddon.Sdi))) return "Invalid Base extras";
             if (Addons.Contains(CommercialAddon.Sdi) ? VatCount is < 1 or > 10000 : VatCount != 0) return "Invalid VAT count";
+            if (PartnerCode is not null && Billing.Services.DesignPartner.Normalize(PartnerCode) != PartnerCode) return "Invalid partner code";
             return null;
         }
-        if (Catalog is not null || VatCount != 0) return "Invalid offer";
+        if (Catalog is not null || VatCount != 0 || PartnerCode is not null) return "Invalid offer";
         if (Rooms is < 1 or > 10000 || (Profile != "agency" && Rooms != 1)) return "Invalid room count";
         if (Addons is null || Addons.Length > 12 || Addons.Distinct(StringComparer.Ordinal).Count() != Addons.Length) return "Invalid add-ons";
         if (Addons.Any(code => !CommercialAddon.AvailableOnTier(tier, code, catalog))) return "Unavailable module on Starter";

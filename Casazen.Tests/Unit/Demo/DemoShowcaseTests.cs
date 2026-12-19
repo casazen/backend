@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Casazen.Core.Assistant;
+using Casazen.Core.Billing.Services;
 using Casazen.Core.Bookings;
 using Casazen.Core.Condominium;
 using Casazen.Core.Demo;
@@ -819,6 +820,7 @@ public class DemoShowcaseTests
             .Concat(DemoShowcaseCatalog.PlatformInvoices.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.PlatformChargeInvoiceExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.SubscriptionPaymentExamples.Select(example => example.Scenario))
+            .Concat(DemoShowcaseCatalog.DesignPartnerExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.StaffWorkspaces.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.StaffChecks.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.WorkspaceAddons.Select(_ => DemoShowcaseCatalog.Scenario.WorkspaceAddons))
@@ -2289,6 +2291,30 @@ public class DemoShowcaseTests
             Assert.True(example.CardLast4 is null or "4242");
             Assert.Contains(DemoShowcaseCatalog.StaffWorkspaces, workspace => workspace.Name == example.Customer);
         });
+    }
+
+    [Fact]
+    public void DesignPartnerProgram_ShowsTheAgreedThirtyPercentOnTheBaseOfferAndPackages()
+    {
+        Assert.Contains(DemoShowcaseCatalog.Scenario.DesignPartnerProgram, DemoShowcaseCatalog.Scenarios);
+        var example = Assert.Single(DemoShowcaseCatalog.DesignPartnerExamples);
+
+        Assert.StartsWith("TEST", example.Code, StringComparison.Ordinal);
+        Assert.Equal(example.Code, DesignPartner.Normalize(example.Code));
+        Assert.Contains(DemoShowcaseCatalog.StaffWorkspaces, workspace => workspace.Name == example.Customer);
+        var signup = new CommercialSignup
+        {
+            Catalog = CommercialCatalogs.Base31,
+            Profile = "agency",
+            AgencyName = example.Customer,
+            PlanTier = "Agency",
+            Rooms = example.Homes,
+            Addons = [CommercialAddon.Ai, CommercialAddon.Sdi],
+            VatCount = example.VatNumbers,
+            PartnerCode = example.Code,
+        };
+        Assert.Equal(example.ListMonthly, Base31Offer.Total(signup));
+        Assert.Equal(example.PartnerMonthly, Base31Offer.DiscountedTotal(signup));
     }
 
     [Fact]

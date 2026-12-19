@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
+using Casazen.Core.Billing.Services;
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Exceptions;
@@ -21,10 +22,14 @@ public static class SdiDocumentQuota
 
     public sealed record Send(Guid OrgId, string VatKey, DateOnly Period, Guid DocumentId);
 
-    public sealed record Usage(string VatNumber, DateOnly Period, int Sent, int Received, int TopUpDocuments)
+    public sealed record Usage(string VatNumber, DateOnly Period, int Sent, int Received, int TopUpDocuments, int IncludedDocuments = Included)
     {
-        public int Remaining => Math.Max(0, Included + TopUpDocuments - Sent - Received);
+        public int Remaining => Math.Max(0, IncludedDocuments + TopUpDocuments - Sent - Received);
     }
+
+    public static int IncludedFor(Org org) => Included +
+        (CommercialEntitlements.ReadPaidModules(org.CommercialPaidAddonsJson).Contains(DesignPartner.SdiPackage, StringComparer.Ordinal)
+            ? DesignPartner.SdiPackageDocuments : 0);
 
     private sealed class Balance
     {
@@ -76,7 +81,7 @@ public static class SdiDocumentQuota
             .OfType<string>().Distinct().ToDictionary(vat => Key(config, org.Id, vat));
         var balances = await BalancesAsync(db, org.Id, period, ct);
         return balances.Take(org.CommercialVatAllowance).Where(b => vats.ContainsKey(b.VatKey))
-            .Select(b => new Usage(vats[b.VatKey], period, b.Sent, b.Received, b.TopUpDocuments)).ToArray();
+            .Select(b => new Usage(vats[b.VatKey], period, b.Sent, b.Received, b.TopUpDocuments, IncludedFor(org))).ToArray();
     }
 
     // Join the document transaction through the provider call. Two different documents must not spend
@@ -105,7 +110,7 @@ public static class SdiDocumentQuota
         var index = balances.FindIndex(b => b.VatKey == key);
         if ((index < 0 ? balances.Count : index) >= org.CommercialVatAllowance)
             throw Unavailable();
-        if (index >= 0 && balances[index].Sent + balances[index].Received >= Included + balances[index].TopUpDocuments)
+        if (index >= 0 && balances[index].Sent + balances[index].Received >= IncludedFor(org) + balances[index].TopUpDocuments)
             throw new DomainConflictException(Exhausted, "SdiQuotaExhausted");
         return new Send(orgId, key, period, submission.DocumentId);
     }

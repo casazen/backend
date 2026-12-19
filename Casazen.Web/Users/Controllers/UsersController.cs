@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using Casazen.Core.Billing.Services;
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Models;
@@ -552,7 +553,7 @@ public class UsersController(
         detail.CommercialEnabledAddons = access.Modules;
         detail.PreviousOfferEligible = PreviousOffer.Allowed(User, configuration, org);
         detail.SeparateSdi = CommercialPricing.SeparateSdi(configuration);
-        detail.Base31Purchasable = new[] { "host", "extra-home", "agency", "ai", "sdi" }
+        detail.Base31Purchasable = new[] { "host", "extra-home", "agency", "ai", "sdi", DesignPartner.AiPackage, DesignPartner.SdiPackage }
             .Where(code => Base31Offer.Purchasable(configuration, code)).ToArray();
         detail.CommercialSignup = org?.CommercialCatalog == CommercialCatalogs.Base31 || detail.PreviousOfferEligible
             ? CommercialSignup.Read(org?.CommercialSignupJson) : null;

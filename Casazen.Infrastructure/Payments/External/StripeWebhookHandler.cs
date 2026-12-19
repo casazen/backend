@@ -1,5 +1,6 @@
 using Casazen.Infrastructure.GuestPortal;
 using Stripe;
+using Casazen.Core.Billing.Services;
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Events;
@@ -587,6 +588,8 @@ public class StripeWebhookHandler(
         var purchased = new HashSet<string>(StringComparer.Ordinal);
         if (contract.Ai is not null) purchased.Add(CommercialAddon.Ai);
         if (contract.Sdi is not null) purchased.Add(CommercialAddon.Sdi);
+        if (contract.PartnerPackages)
+            purchased.UnionWith(purchased.Select(DesignPartner.PackageOf).OfType<string>().ToArray());
         var properties = contract.Properties;
         var vats = (int)(contract.Sdi?.Quantity ?? 0);
         if (inGrace)

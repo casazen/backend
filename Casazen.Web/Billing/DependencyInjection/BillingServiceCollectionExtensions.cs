@@ -30,6 +30,7 @@ public static class BillingServiceCollectionExtensions
         services.AddScoped<IBillingCheckoutService, BillingCheckoutService>();
         services.AddScoped<IStripeCustomerBilling, StripeCustomerBilling>();
         services.AddScoped<ISubscriptionPaymentService, SubscriptionPaymentService>();
+        services.AddScoped<IDesignPartnerCodes, StripeDesignPartnerCodes>();
         services.AddScoped<IOrgAddonService, OrgAddonService>();
         AddOpenapiClient<OpenapiSdiClient>(services);
         AddOpenapiClient<OpenapiStorageClient>(services);

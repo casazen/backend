@@ -443,6 +443,16 @@ public static class FeatureFlags
     public const string SubscriptionInAppPayments = nameof(SubscriptionInAppPayments);
 
     /// <summary>
+    /// The Design Partner program of the agreement of the product owner (docs/partnership-design-partner.md, art. 4): a code typed at signup gives 30% off the Base
+    /// offer for 36 months, and with it two monthly packages sold only to partners, AI 10M tokens (module plus <c>ai-partner</c>) and SDI 300 documents per VAT number
+    /// (module plus <c>sdi-partner</c>). The code is a Stripe promotion code of a coupon with <c>casazenProgram=design-partner</c>, 30% and 36 months; checkout applies it
+    /// and records it in the subscription (<c>POST api/billing/design-partner/check</c> checks it first). <b>Off by default</b>: off, the check answers 404, a signup with a
+    /// code is refused and the packages are not sold. Needs <see cref="Base31Checkout"/> and <c>Billing:Base31:Prices:ai-partner</c> and <c>sdi-partner</c>.
+    /// The frontend reads the key <c>designPartnerProgram</c>.
+    /// </summary>
+    public const string DesignPartnerProgram = nameof(DesignPartnerProgram);
+
+    /// <summary>
     /// The channel of each organization's electronic invoices to the SDI (decision of the product owner, 2026-12-04): CasaZen pays the intermediary for every file it sends, so
     /// it sends only for the organizations that chose its channel (<c>Org.SdiChannel</c>, <c>PUT api/fiscal/sdi/channel</c>); every other organization uploads the XML to its
     /// own service and declares it sent. <b>Off by default</b>: off, the channel is the same for everybody, as before (<see cref="SdiSubmission"/> and the provider decide),
@@ -815,6 +825,7 @@ public static class FeatureFlags
         PlatformFiscalAutomation,
         PlatformChargeInvoices,
         SubscriptionInAppPayments,
+        DesignPartnerProgram,
         SdiChannelChoice,
         TaxReportingExports,
         PurgeDocumentsAfterReceipt,
