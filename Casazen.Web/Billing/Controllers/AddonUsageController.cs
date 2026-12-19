@@ -40,12 +40,12 @@ public sealed class AddonUsageController(
 
         var modules = CommercialEntitlements.Resolve(org, configuration).Modules;
         AiCreditDto? ai = null;
-        if (featureFlags.IsEnabled(FeatureFlags.AiTokenCredit) && (org.CommercialSignupJson is not null || org.CommercialCatalog >= CommercialCatalogs.Base31) && modules.Contains(CommercialAddon.Ai))
+        if (featureFlags.IsEnabled(FeatureFlags.AiTokenCredit) && AiCreditOffer.Counts(org, featureFlags) && modules.Contains(CommercialAddon.Ai))
         {
             var status = await aiCredit.GetAsync(org.Id, ct);
             ai = new AiCreditDto(status.Period, status.IncludedTokens, status.TopUpTokens, status.UsedTokens, status.RemainingTokens,
-                OrgAiCreditService.TopUpTokens(configuration, org.CommercialCatalog), TopUpPrice(org) is not null && publicSiteLinks.IsConfigured,
-                org.CommercialCatalog >= CommercialCatalogs.Base31 ? OrgAiCreditService.BaseTopUpCents : null);
+                TopUpTokens(org), TopUpPrice(org) is not null && publicSiteLinks.IsConfigured,
+                AiCreditOffer.ListPrice(org, featureFlags) ? OrgAiCreditService.BaseTopUpCents : null);
         }
 
         SdiSendsDto? sdi = null;
@@ -105,17 +105,21 @@ public sealed class AddonUsageController(
             !CommercialModuleAccess.Allows(org, CommercialAddon.Ai, configuration))
             return this.ApiProblem(StatusCodes.Status422UnprocessableEntity, TopUpUnavailableCode, "AiCreditTopUpUnavailable");
 
-        var url = await stripeBillingService.CreateAiCreditTopUpCheckoutAsync(org, price, OrgAiCreditService.TopUpTokens(configuration, org.CommercialCatalog),
+        var url = await stripeBillingService.CreateAiCreditTopUpCheckoutAsync(org, price, TopUpTokens(org),
             publicSiteLinks.BillingCheckoutSuccess(returnPath), publicSiteLinks.BillingCheckoutCancel(returnPath), ct);
         return Ok(new CheckoutSessionResponse { CheckoutUrl = url });
     }
 
     private string? TopUpPrice(Casazen.Core.Entities.Org org)
     {
-        if (org.CommercialCatalog < CommercialCatalogs.Base31)
+        if (!AiCreditOffer.ListPrice(org, featureFlags))
             return org.CommercialSignupJson is null ? null : CommercialPricing.Valid(configuration["Billing:AiCredit:TopUpPriceId"]);
         return string.IsNullOrWhiteSpace(org.StripeCustomerId) ? null : OrgAiCreditService.BaseTopUpPrice(configuration);
     }
+
+    private long TopUpTokens(Casazen.Core.Entities.Org org) => AiCreditOffer.ListPrice(org, featureFlags)
+        ? OrgAiCreditService.DefaultTopUpTokens
+        : OrgAiCreditService.TopUpTokens(configuration, org.CommercialCatalog);
 
     private async Task<Casazen.Core.Entities.Org?> OrgAsync(CancellationToken ct) =>
         await orgContextResolver.GetOrProvisionOrgIdAsync(ct) is Guid orgId

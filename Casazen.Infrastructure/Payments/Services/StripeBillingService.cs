@@ -122,7 +122,7 @@ public class StripeBillingService(IConfiguration configuration) : IStripeBilling
             if (!IsSupplierAiTopUp(price, tokens))
                 throw new InvalidOperationException("Invalid supplier AI credit price.");
         }
-        else if (org.CommercialCatalog >= CommercialCatalogs.Base31)
+        else if (org.CommercialCatalog >= CommercialCatalogs.Base31 || priceId == OrgAiCreditService.BaseTopUpPrice(configuration))
         {
             if (tokens != OrgAiCreditService.DefaultTopUpTokens || string.IsNullOrWhiteSpace(org.StripeCustomerId) ||
                 OrgAiCreditService.BaseTopUpPrice(configuration) != priceId)

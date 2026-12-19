@@ -23,6 +23,8 @@ public class AdminController(
     IEntitlementService entitlementService,
     ILogger<AdminController> logger) : ControllerBase
 {
+    public const string PlanTierLegacyCode = "billing_plan_tier_legacy";
+
     [FeatureGate(FeatureFlags.StaffConsole)]
     [HttpGet("overview")]
     public async Task<ActionResult<AdminOverview>> GetOverview(CancellationToken cancellationToken) =>
@@ -38,8 +40,11 @@ public class AdminController(
         [FromQuery] string? planTier = null,
         [FromQuery] int page = 1,
         [FromQuery] int pageSize = 20,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        [FromServices] IFeatureFlags? flags = null,
+        [FromQuery] bool? longRentInternal = null)
     {
+        var longRent = flags?.IsEnabled(FeatureFlags.LongRentInternal) == true;
         search = search?.Trim();
         if (search?.Length > 255)
             return this.ApiProblem(StatusCodes.Status400BadRequest, ProblemCodes.ValidationError, "ValidationError");
@@ -62,10 +67,11 @@ public class AdminController(
 
         page = Math.Max(1, page);
         pageSize = Math.Clamp(pageSize, 1, 100);
-        var (items, total) = await adminService.GetWorkspacesAsync(search, status, tier, page, pageSize, cancellationToken);
+        var (items, total) = await adminService.GetWorkspacesAsync(
+            search, status, tier, page, pageSize, cancellationToken, longRent ? longRentInternal : null);
         return Ok(new PagedResultDto<AdminWorkspaceDto>
         {
-            Items = items.Select(item => AdminWorkspaceDto.From(item, entitlementService)).ToList(),
+            Items = items.Select(item => AdminWorkspaceDto.From(item, entitlementService, flags)).ToList(),
             TotalCount = total,
             Page = page,
             PageSize = pageSize,
@@ -178,10 +184,15 @@ public class AdminController(
     public async Task<ActionResult<EntitlementDto>> UpdateOrgPlan(
         Guid orgId,
         [FromBody] UpdateOrgPlanDto dto,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        [FromServices] IFeatureFlags? flags = null)
     {
         if (!PlanCatalog.TryParseTier(dto.PlanTier, out var planTier))
             return this.ApiProblem(StatusCodes.Status400BadRequest, ProblemCodes.ValidationError, "BillingPlanTierUnknown");
+
+        // Price list 3.8 sells only Host Base and Agency Base: staff cannot move an org onto a plan that is no longer sold.
+        if (flags?.IsEnabled(FeatureFlags.PlanCatalogV38) == true && Casazen.Core.Billing.Services.PlanCatalogV38.IsLegacy(planTier))
+            return this.ApiProblem(StatusCodes.Status422UnprocessableEntity, PlanTierLegacyCode, "BillingPlanTierLegacy");
 
         logger.LogInformation("Admin plan change requested for org {OrgId} -> {PlanTier}", orgId, planTier);
 

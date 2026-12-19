@@ -88,7 +88,10 @@ public sealed class BookingPaymentLedgerService(
             .ThenBy(l => l.PaymentId)
             .ToList();
 
-        return new PaymentLedgerPage(lines.Skip((page - 1) * pageSize).Take(pageSize).ToList(), lines.Count, page, pageSize);
+        return new PaymentLedgerPage(lines.Skip((page - 1) * pageSize).Take(pageSize).ToList(), lines.Count, page, pageSize)
+        {
+            Totals = PaymentLedgerCurrencyTotal.Of(lines),
+        };
     }
 
     private IQueryable<Booking> Bookings(HostScope scope) =>

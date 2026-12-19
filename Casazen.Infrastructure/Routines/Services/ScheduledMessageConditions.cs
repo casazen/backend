@@ -13,13 +13,13 @@ internal static class ScheduledMessageConditions
         Guid routineId,
         string? conditionJson,
         RoutineConditionFacts facts,
-        ILogger logger,
+        ILogger? logger,
         CancellationToken ct)
     {
         var parsed = RoutineConditions.Parse(conditionJson);
         if (!parsed.Valid)
         {
-            logger.LogWarning("Routine {RoutineId} of org {OrgId} has a condition that is not valid: its scheduled messages are not planned", routineId, orgId);
+            logger?.LogWarning("Routine {RoutineId} of org {OrgId} has a condition that is not valid: its scheduled messages are not planned", routineId, orgId);
             return false;
         }
 
@@ -32,7 +32,7 @@ internal static class ScheduledMessageConditions
             .ToList();
         if (errors.Count > 0)
         {
-            logger.LogWarning("Routine {RoutineId} of org {OrgId} has an invalid condition ({Errors}): its scheduled messages are not planned", routineId, orgId, string.Join("; ", errors));
+            logger?.LogWarning("Routine {RoutineId} of org {OrgId} has an invalid condition ({Errors}): its scheduled messages are not planned", routineId, orgId, string.Join("; ", errors));
             return false;
         }
 

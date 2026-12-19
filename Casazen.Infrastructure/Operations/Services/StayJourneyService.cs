@@ -2,14 +2,17 @@ using Casazen.Core.Authorization;
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Exceptions;
+using Casazen.Core.Features;
 using Casazen.Core.Operations.Contracts;
 using Casazen.Core.Operations.Entities;
 using Casazen.Core.Operations.Services;
 using Casazen.Core.Options;
 using Casazen.Core.Regulatory;
+using Casazen.Core.Routines.Services;
 using Casazen.Core.Services;
 using Casazen.Core.Suppliers;
 using Casazen.Core.Utilities;
+using Casazen.Infrastructure.Cleaning.Services;
 using Casazen.Infrastructure.Data;
 using Casazen.Infrastructure.Services;
 using Microsoft.EntityFrameworkCore;
@@ -22,7 +25,10 @@ public sealed class StayJourneyService(
     AppDbContext db,
     TimeProvider clock,
     IConfiguration configuration,
-    IOptions<GuestCheckInOptions> checkInOptions) : IStayJourneyService
+    IOptions<GuestCheckInOptions> checkInOptions,
+    IFeatureFlags? featureFlags = null,
+    IConditionEvaluator? conditions = null,
+    IBookingFlowSettingsService? flowSettings = null) : IStayJourneyService
 {
     public const int ClosedLookbackDays = 30;
 
@@ -38,7 +44,7 @@ public sealed class StayJourneyService(
         Guid Id, string BookingCode, BookingStatus Status, DateTime? NoShowAt, DateTime CheckIn, DateTime CheckOut, DateTime? ArrivedAt, int Guests,
         decimal Total, bool? ChannelCollects, string? ExpectedArrivalTime, DateTime? ManualReminderAt, DateTime? FirstReminderAt, DateTime? CancelledAt,
         string GuestFirstName, string GuestLastName, Guid PropertyId, string PropertyName, string? ShortCode, string Timezone, TimeOnly? CheckInFrom,
-        TimeOnly? CheckOutBy, string? Country, string Currency, decimal Paid, int Registered);
+        TimeOnly? CheckOutBy, string? Country, string Currency, decimal Paid, int Registered, BookingSource Source, DateTime BookedAt);
 
     public async Task<StayJourneyEntry?> GetAsync(Guid orgId, Guid bookingId, CancellationToken ct = default)
     {
@@ -137,7 +143,8 @@ public sealed class StayJourneyService(
                 b.Id, b.BookingCode, b.Status, b.NoShowAt, b.CheckInDate, b.CheckOutDate, b.ArrivedAt, b.NumberOfGuests, b.TotalPrice, b.OtaCompanyCollect,
                 b.ExpectedArrivalTime, b.CheckInManualReminderAt, b.FirstCheckInReminderSentAt, b.CancelledAt, b.Guest.FirstName, b.Guest.LastName,
                 b.PropertyId, b.Property.Name, b.Property.ShortCode, b.Property.Timezone, b.Property.CheckInFrom, b.Property.CheckOutBy, b.Property.Country,
-                b.Property.Currency, b.Payments.Where(p => Collected.Contains(p.Status)).Sum(p => p.Amount - p.RefundedAmount), b.StayGuests.Count()))
+                b.Property.Currency, b.Payments.Where(p => Collected.Contains(p.Status)).Sum(p => p.Amount - p.RefundedAmount), b.StayGuests.Count(), b.Source,
+                b.CreatedAt))
             .ToListAsync(ct);
 
     private async Task<IReadOnlyList<StayJourneyEntry>> EntriesAsync(Guid orgId, IReadOnlyList<Row> rows, CancellationToken ct)
@@ -200,6 +207,16 @@ public sealed class StayJourneyService(
                 .Select(r => new { BookingId = r.BookingId!.Value, r.Status })
                 .ToListAsync(ct))
             .ToLookup(r => r.BookingId, r => r.Status);
+        var staffCleanings = (await db.InternalActivities.AsNoTracking()
+                .Where(a => a.OrgId == orgId && a.BookingId != null && ids.Contains(a.BookingId.Value) && a.ActivityType == InternalActivity.CleaningActivityType
+                    && a.Status != InternalActivity.StatusCancelled)
+                .Select(a => new { BookingId = a.BookingId!.Value, a.Status, a.StaffUserId })
+                .ToListAsync(ct))
+            .ToLookup(a => a.BookingId, a => a.Status == InternalActivity.StatusCompleted ? StayCleaningFact.Done
+                : a.StaffUserId != null ? StayCleaningFact.Assigned : StayCleaningFact.Unassigned);
+        var cleaningFacts = rows.ToDictionary(r => r.Id, r => CleaningOf(cleanings[r.Id], staffCleanings[r.Id]));
+        var byRoutine = await CleaningByRoutineAsync(orgId, rows, cleaningFacts, operations, now, ct);
+        var linkScheduledUntil = await CheckInLinkScheduledUntilAsync(orgId, identification, ct);
 
         var reminderDays = Math.Max(0, checkInOptions.Value.ReminderDaysBefore);
         return rows.Select(row =>
@@ -226,7 +243,6 @@ public sealed class StayJourneyService(
             var italian = string.IsNullOrWhiteSpace(row.Country) || string.Equals(row.Country.Trim(), "IT", StringComparison.OrdinalIgnoreCase);
             var cancelled = row.Status == BookingStatus.Cancelled;
             var arrived = row.Status == BookingStatus.CheckedIn || row.ArrivedAt is not null || row.Status == BookingStatus.CheckedOut;
-            var cleaning = cleanings[row.Id].ToList();
             var registered = row.Guests > 0 ? Math.Min(row.Registered, row.Guests) : row.Registered;
 
             var facts = new StayJourneyFacts(
@@ -238,11 +254,10 @@ public sealed class StayJourneyService(
                     : swiss ? (swissDays.Contains((row.PropertyId, arrival)) ? StayAlloggiatiFact.Sent : today >= arrival ? StayAlloggiatiFact.ToSend : StayAlloggiatiFact.Scheduled)
                     : StayAlloggiatiFact.NotDue,
                 codes.Contains(row.PropertyId), released.Contains(row.Id), arrived, row.Status == BookingStatus.CheckedOut, operations,
-                cleaning.Count == 0 ? StayCleaningFact.None
-                    : cleaning.Any(CleaningDone.Contains) ? StayCleaningFact.Done
-                    : cleaning.Any(CleaningTaken.Contains) ? StayCleaningFact.Assigned
-                    : StayCleaningFact.Unassigned,
-                row.ExpectedArrivalTime);
+                cleaningFacts[row.Id],
+                row.ExpectedArrivalTime,
+                byRoutine.Contains(row.Id),
+                row.Status == BookingStatus.Confirmed && linkScheduledUntil is { } until && arrival > until);
             var journey = StayJourneyRules.Compute(facts, policy, now);
             if (cancelled)
                 journey = journey with { ArrivalBlocked = false, BlockedReason = null, NextAction = null, PendingDecisions = 0 };
@@ -262,6 +277,46 @@ public sealed class StayJourneyService(
                     row.ExpectedArrivalTime),
                 journey);
         }).ToList();
+    }
+
+    private static StayCleaningFact CleaningOf(IEnumerable<ServiceRequestStatus> requests, IEnumerable<StayCleaningFact> staff)
+    {
+        // Every request names its supplier: until it is taken it waits for the supplier's answer, not for the host.
+        var facts = requests.Select(status => CleaningDone.Contains(status) ? StayCleaningFact.Done
+            : CleaningTaken.Contains(status) ? StayCleaningFact.Assigned
+            : StayCleaningFact.Requested).Concat(staff).ToList();
+        return facts.Count == 0 ? StayCleaningFact.None
+            : facts.Contains(StayCleaningFact.Done) ? StayCleaningFact.Done
+            : facts.Contains(StayCleaningFact.Assigned) ? StayCleaningFact.Assigned
+            : facts.Contains(StayCleaningFact.Requested) ? StayCleaningFact.Requested
+            : StayCleaningFact.Unassigned;
+    }
+
+    // A routine creates the cleaning only with the routines on and the AI module, which every run of a routine needs.
+    private async Task<IReadOnlySet<Guid>> CleaningByRoutineAsync(
+        Guid orgId, IReadOnlyList<Row> rows, IReadOnlyDictionary<Guid, StayCleaningFact> cleaningFacts, bool operations, DateTime now, CancellationToken ct)
+    {
+        var open = rows.Where(r => cleaningFacts[r.Id] == StayCleaningFact.None && r.Status != BookingStatus.Cancelled).ToList();
+        if (open.Count == 0 || !operations || conditions is null || featureFlags?.IsEnabled(FeatureFlags.Routines) != true
+            || !await CommercialModuleAccess.HasAsync(db, orgId, CommercialAddon.Ai, configuration, ct))
+            return new HashSet<Guid>();
+
+        var stays = open.Select(r => new RoutineCleaningStay(
+            r.Id, r.PropertyId, r.Source, r.CheckIn, r.CheckOut, r.Guests, r.BookedAt,
+            new StayTriggerClock(DateOnly.FromDateTime(r.CheckIn), DateOnly.FromDateTime(r.CheckOut), r.CheckInFrom, r.CheckOutBy, RomeCalendar.ZoneOf(r.Timezone),
+                r.Status == BookingStatus.CheckedIn || r.ArrivedAt is not null || r.Status == BookingStatus.CheckedOut, r.Status == BookingStatus.CheckedOut))).ToList();
+        return await RoutineCleaningCoverage.CoveredAsync(db, conditions, orgId, stays, now, ct);
+    }
+
+    // GuestCheckInSendJob sends the link of a confirmed stay on its own from this many days before the arrival: until then nothing is missing.
+    private async Task<DateOnly?> CheckInLinkScheduledUntilAsync(Guid orgId, bool identification, CancellationToken ct)
+    {
+        if (!identification)
+            return null;
+        var flow = flowSettings is null ? null : await flowSettings.GetAsync(orgId, ct);
+        if (flow is { SendsCheckInLink: false })
+            return null;
+        return clock.TodayInRomeAsDateOnly().AddDays(flow?.CheckInLinkDaysBefore ?? checkInOptions.Value.SendWindowDays);
     }
 
     private static StayAlloggiatiFact AlloggiatiOf(IReadOnlyList<AlloggiatiWebStatus> statuses, DateOnly arrival, DateOnly today)

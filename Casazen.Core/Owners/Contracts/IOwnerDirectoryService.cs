@@ -41,7 +41,13 @@ public sealed record OwnerDirectoryRow(
     int PropertyCount,
     OwnerEntityKind? EntityKind,
     string? SettlementCurrency,
-    OwnerDirectoryMandate? MandateInForce);
+    OwnerDirectoryMandate? MandateInForce)
+{
+    public IReadOnlyList<OwnerDirectoryShare> Shares { get; init; } = [];
+}
+
+/// <param name="SharePercent">The share of the period in force today, else of the next one: a co-owner's part, not the whole property.</param>
+public sealed record OwnerDirectoryShare(Guid PropertyId, string? ShortCode, string PropertyName, decimal SharePercent);
 
 /// <summary>The terms of the mandate in force that the list shows: the commission, what it is a percentage of, whether the VAT is in it, and its days.</summary>
 public sealed record OwnerDirectoryMandate(

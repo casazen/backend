@@ -51,9 +51,15 @@ public sealed class AiRuntimeSettings(IOptions<AiOptions> environment, IServiceS
 
         row.Provider = provider;
         if (command.ClearApiKey)
+        {
             row.ApiKey = null;
+            row.ApiKeySetAt = null;
+        }
         else if (!string.IsNullOrWhiteSpace(command.ApiKey))
+        {
             row.ApiKey = command.ApiKey.Trim();
+            row.ApiKeySetAt = DateTime.UtcNow;
+        }
 
         if (command.Model is not null)
             row.Model = string.IsNullOrWhiteSpace(command.Model) ? null : command.Model.Trim();

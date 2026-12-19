@@ -2,6 +2,7 @@ using Casazen.Core.Bookings;
 using Casazen.Core.Entities;
 using Casazen.Core.GuestPortal;
 using Casazen.Core.Identity.Contracts;
+using Casazen.Core.Platform.Contracts;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Fiscal;
 using Casazen.Core.Services;
@@ -471,6 +472,16 @@ public static partial class DemoShowcaseCatalog
         /// </summary>
         public const string PayoutFacts = "payout-facts";
 
+        public const string PlanCatalogV38 = "plan-catalog-v38";
+        public const string OwnerListShares = "owner-list-shares";
+        public const string PaymentLedgerTotals = "payment-ledger-totals";
+        public const string OrgOverviewDetails = "org-overview-details";
+        public const string MemberLastAccess = "member-last-access";
+        public const string StaffLongRentInternal = "staff-long-rent-internal";
+        public const string StaffSecretDates = "staff-secret-dates";
+        public const string StaffNavCounts = "staff-nav-counts";
+        public const string StaffDashboard = "staff-dashboard";
+
         /// <summary>
         /// The settlement of the owners as the agencies configured it in their previous software (flag <c>OwnerSettlementRules</c>): a TEST house with a «Percentuale
         /// Property Manager» row of 30,5% on the stay net of the Booking.com commission with its VAT and the withholding on the owner's share after the commission
@@ -713,6 +724,15 @@ public static partial class DemoShowcaseCatalog
         Scenario.SwissGuestRegistration,
         Scenario.AskGuideDraft,
         Scenario.PublicExactPosition,
+        Scenario.PlanCatalogV38,
+        Scenario.OwnerListShares,
+        Scenario.PaymentLedgerTotals,
+        Scenario.OrgOverviewDetails,
+        Scenario.MemberLastAccess,
+        Scenario.StaffLongRentInternal,
+        Scenario.StaffSecretDates,
+        Scenario.StaffNavCounts,
+        Scenario.StaffDashboard,
     ];
 
     public static IReadOnlyList<DemoHostInviteTemplate> HostInvites { get; } =
@@ -2727,6 +2747,62 @@ public static partial class DemoShowcaseCatalog
         new("TEST-ACC-3", "TEST-TICKET-01", OctoratePreparationStatus.WaitingForLicense, "octorate_preparation_license_inactive", Scenario.OctoratePreparation),
         new("TEST-ACC-4", "TEST-TICKET-01", OctoratePreparationStatus.Ready, null, Scenario.OctoratePreparation),
     ];
+
+    // Names of price list 3.8. Pro and Scale stay readable for the workspaces that still hold them, marked as no longer sold.
+    public static IReadOnlyList<DemoPlanNameTemplate> PlanCatalogV38Examples { get; } =
+    [
+        new(PlanTier.Starter, "Host Base", Legacy: false, Scenario.PlanCatalogV38),
+        new(PlanTier.Agency, "Agency Base", Legacy: false, Scenario.PlanCatalogV38),
+        new(PlanTier.Pro, "Pro", Legacy: true, Scenario.PlanCatalogV38),
+    ];
+
+    public static IReadOnlyList<DemoPropertyOwnershipTemplate> OwnerListShareExamples { get; } =
+    [
+        .. PropertyOwnerships.Where(o => o.Scenario == Scenario.OwnerShares).Select(o => o with { Scenario = Scenario.OwnerListShares }),
+    ];
+
+    public static IReadOnlyList<DemoPaymentLedgerTotalTemplate> PaymentLedgerTotalExamples { get; } =
+    [
+        new("EUR", 3, Paid: 950.00m, ToCollect: 0m, Refunded: 0m, PartiallyRefunded: 0m, Scenario.PaymentLedgerTotals),
+    ];
+
+    public static IReadOnlyList<DemoOverviewPropertyTemplate> OrgOverviewDetailExamples { get; } =
+    [
+        new("TEST Casa Monte", ["activation_cin_missing"], Scenario.OrgOverviewDetails),
+        new("TEST Casa Lago", ["activation_cin_missing", "activation_documents_missing"], Scenario.OrgOverviewDetails),
+    ];
+
+    public static IReadOnlyList<DemoMemberLastAccessTemplate> MemberLastAccessExamples { get; } =
+    [
+        new("sofia-conte", DaysAgo: 2, Scenario.MemberLastAccess),
+        new("marco-galli", DaysAgo: null, Scenario.MemberLastAccess),
+    ];
+
+    public static IReadOnlyList<DemoLongRentInternalTemplate> StaffLongRentInternalExamples { get; } =
+    [
+        new("TEST Agenzia Lago", LongRentInternal: true, Scenario.StaffLongRentInternal),
+        new("TEST Fornitore Lago", LongRentInternal: false, Scenario.StaffLongRentInternal),
+    ];
+
+    public static IReadOnlyList<DemoSecretDateTemplate> StaffSecretDateExamples { get; } =
+    [
+        new("openapi-token", DaysAgo: 40, Scenario.StaffSecretDates),
+        new("ai-api-key", DaysAgo: 3, Scenario.StaffSecretDates),
+    ];
+
+    public static DemoStaffNavCountsTemplate StaffNavCountsExample { get; } = new(
+        InvoicesToCheck: PlatformInvoices.Count(i => i.Status is "review" or "rejected"),
+        SupplierDisputes: 1, AssistRequests: 2, FailedJobs: 0,
+        WorkspacesAttention: StaffWorkspaces.Count(w => w.Subscription is SubscriptionStatus.PastDue or SubscriptionStatus.Unpaid or SubscriptionStatus.Incomplete),
+        Scenario.StaffNavCounts);
+
+    public static IReadOnlyList<DemoStaffNewWorkspaceTemplate> StaffDashboardExamples { get; } =
+    [
+        new("TEST Host Nuovo", Properties: 0, WorkspaceActivationStates.NoProperty, Scenario.StaffDashboard),
+        new("TEST Host Canali", Properties: 1, WorkspaceActivationStates.ChannelsToConnect, Scenario.StaffDashboard),
+        new("TEST Agenzia Lago", Properties: 3, WorkspaceActivationStates.ToComplete, Scenario.StaffDashboard),
+        new("TEST Host Attivo", Properties: 2, WorkspaceActivationStates.Active, Scenario.StaffDashboard),
+    ];
 }
 
 public sealed record DemoOctoratePreparationTemplate(
@@ -3864,3 +3940,21 @@ public sealed record DemoImportedContactTemplate(
     string Email,
     GuestContactLegalBasis Basis,
     string Scenario);
+
+public sealed record DemoPlanNameTemplate(PlanTier Tier, string DisplayName, bool Legacy, string Scenario);
+
+public sealed record DemoPaymentLedgerTotalTemplate(
+    string Currency, int Lines, decimal Paid, decimal ToCollect, decimal Refunded, decimal PartiallyRefunded, string Scenario);
+
+public sealed record DemoOverviewPropertyTemplate(string PropertyName, IReadOnlyList<string> Missing, string Scenario);
+
+public sealed record DemoMemberLastAccessTemplate(string StaffKey, int? DaysAgo, string Scenario);
+
+public sealed record DemoLongRentInternalTemplate(string Workspace, bool LongRentInternal, string Scenario);
+
+public sealed record DemoSecretDateTemplate(string Secret, int DaysAgo, string Scenario);
+
+public sealed record DemoStaffNavCountsTemplate(
+    int InvoicesToCheck, int SupplierDisputes, int AssistRequests, int FailedJobs, int WorkspacesAttention, string Scenario);
+
+public sealed record DemoStaffNewWorkspaceTemplate(string Name, int Properties, string ActivationState, string Scenario);

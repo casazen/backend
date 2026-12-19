@@ -172,6 +172,11 @@ public class ConfigurationFeatureFlagsTests
                 "BookingGuestSlots",
                 "GuestExtrasCart",
                 "CrossCurrencySuppliers",
+                "PlanCatalogV38",
+                "PaymentLedgerTotals",
+                "OrgOverviewDetails",
+                "MemberLastAccess",
+                "PreviousOfferAiCredit",
             },
             FeatureFlags.All);
     }

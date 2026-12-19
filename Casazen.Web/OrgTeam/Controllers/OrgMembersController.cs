@@ -93,13 +93,17 @@ public class OrgMembersController(
 
     [HttpGet]
     [ProducesResponseType(typeof(OrgMembersResponse), StatusCodes.Status200OK)]
-    public async Task<ActionResult<OrgMembersResponse>> List(CancellationToken cancellationToken)
+    public async Task<ActionResult<OrgMembersResponse>> List(
+        CancellationToken cancellationToken,
+        [FromServices] Casazen.Core.Features.IFeatureFlags? flags = null)
     {
         var caller = await this.ResolveOrgTeamCallerAsync(orgContextResolver, cancellationToken);
         if (caller.Problem is not null)
             return caller.Problem;
 
-        return Ok(OrgMembersResponse.From(await team.ListAsync(caller.OrgId, cancellationToken)));
+        return Ok(OrgMembersResponse.From(
+            await team.ListAsync(caller.OrgId, cancellationToken),
+            flags?.IsEnabled(Casazen.Core.Features.FeatureFlags.MemberLastAccess) == true));
     }
 
     [HttpPut("{id:guid}")]

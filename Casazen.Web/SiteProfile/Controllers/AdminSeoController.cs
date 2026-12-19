@@ -1,5 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 using Casazen.Core.Entities.Enums;
+using Casazen.Core.Features;
 using Casazen.Core.Regulatory;
 using Casazen.Core.Services;
 using Casazen.Web.Authorization;
@@ -157,10 +158,14 @@ public class AdminSeoController(
 
     [HttpGet("ai")]
     [ProducesResponseType(typeof(AiAdminSettingsDto), StatusCodes.Status200OK)]
-    public async Task<ActionResult<AiAdminSettingsDto>> GetAiSettings(CancellationToken cancellationToken)
+    public async Task<ActionResult<AiAdminSettingsDto>> GetAiSettings(
+        CancellationToken cancellationToken, [FromServices] IFeatureFlags? flags = null)
     {
-        return Ok(await aiSettings.GetAdminViewAsync(cancellationToken));
+        return Ok(WithKeyDate(await aiSettings.GetAdminViewAsync(cancellationToken), flags));
     }
+
+    private static AiAdminSettingsDto WithKeyDate(AiAdminSettingsDto view, IFeatureFlags? flags) =>
+        flags?.IsEnabled(FeatureFlags.StaffConsole) == true ? view : view with { ApiKeySetAt = null };
 
     [HttpPut("ai")]
     [ProducesResponseType(typeof(AiAdminSettingsDto), StatusCodes.Status200OK)]
@@ -168,7 +173,8 @@ public class AdminSeoController(
     [ProducesResponseType(StatusCodes.Status422UnprocessableEntity)]
     public async Task<ActionResult<AiAdminSettingsDto>> UpdateAiSettings(
         [FromBody] UpdateAiSettingsRequest body,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        [FromServices] IFeatureFlags? flags = null)
     {
         var updated = await aiSettings.UpdateAsync(
             new UpdateAiSettingsCommand(body.Provider, body.ApiKey, body.ClearApiKey, body.Model, body.BaseUrl, ActorUserId()),
@@ -176,7 +182,7 @@ public class AdminSeoController(
         logger.LogInformation(
             "AI provider set to {Provider} by {Actor}; external active: {ExternalActive}",
             updated.Provider, ActorUserId(), updated.ExternalActive);
-        return Ok(updated);
+        return Ok(WithKeyDate(updated, flags));
     }
 
     [HttpPost("pages/{id:guid}/draft")]

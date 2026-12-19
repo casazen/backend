@@ -93,6 +93,23 @@ public class OwnerDirectoryServiceTests
         Assert.Equal((0, (OwnerEntityKind?)null, (string?)null, false), FactsOf(rows["Zanetti"]));
     }
 
+    [Fact]
+    public async Task OwnersList_ListsEachPropertyHeldWithItsShare_OnceAndOnlyTheCountedOnes()
+    {
+        var world = await DirectoryWorld.CreateAsync();
+        var mountainId = await world.Db.Properties.Where(p => p.Name == "TEST Casa Monte").Select(p => p.Id).SingleAsync();
+        var share = await world.Db.PropertyOwnerships.FirstAsync(po => po.PropertyId == mountainId);
+        share.SharePercent = 50m;
+        await world.Db.SaveChangesAsync();
+        world.Db.ChangeTracker.Clear();
+        var rows = (await world.ListAsync(new HostScope(world.OrgId))).ToDictionary(o => o.LastName);
+
+        Assert.All(rows.Values, row => Assert.Equal(row.PropertyCount, row.Shares.Count));
+        Assert.Equal(["TEST Casa Lago", "TEST Casa Monte"], rows["Neri"].Shares.Select(s => s.PropertyName));
+        Assert.Empty(rows["Zanetti"].Shares);
+        Assert.Contains(50m, rows.Values.SelectMany(r => r.Shares).Where(s => s.PropertyName == "TEST Casa Monte").Select(s => s.SharePercent));
+    }
+
     /// <summary>
     /// The mandate the list shows is the one <see cref="OwnerMandateRules.InForce"/> chooses for the owner on the same day, whichever the day: before the first version,
     /// on the first and the last day of each, between two versions, when two cover the day (the latest start wins), after the last, and with the mandate of one ownership
