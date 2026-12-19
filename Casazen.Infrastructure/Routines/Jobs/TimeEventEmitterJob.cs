@@ -3,6 +3,7 @@ using Casazen.Core.Entities.Enums;
 using Casazen.Core.Features;
 using Casazen.Core.Options;
 using Casazen.Core.Regulatory;
+using Casazen.Core.Routines.Services;
 using Casazen.Core.Services;
 using Casazen.Core.Utilities;
 using Casazen.Infrastructure.Data;
@@ -154,8 +155,8 @@ public class TimeEventEmitterJob(
             {
                 var isCheckIn = TimeTrigger.IsCheckIn(point.Kind);
                 var date = DateOnly.FromDateTime(isCheckIn ? booking.CheckInDate : booking.CheckOutDate);
-                var time = (isCheckIn ? clock?.CheckInFrom : clock?.CheckOutBy) ?? TimeOnly.MinValue;
-                var dueAt = RomeCalendar.ToUtc(date, time, zone).AddHours(TimeTrigger.IsBefore(point.Kind) ? -point.Offset : point.Offset);
+                var dueAt = RoutineStayTiming.DueAtUtc(isCheckIn, TimeTrigger.IsBefore(point.Kind), point.Offset, date,
+                    isCheckIn ? clock?.CheckInFrom : clock?.CheckOutBy, zone);
                 if (dueAt > windowStart && dueAt <= now)
                     due.Add(new DueTrigger(booking.Id, booking.PropertyId, point.Kind, point.Offset, dueAt));
             }

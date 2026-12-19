@@ -9832,6 +9832,9 @@ Una volta attiva, la funzione lavora sui dati che il channel manager ha già.</v
   <data name="StayJourney_checkin_progress" xml:space="preserve">
     <value>{0} di {1} ospiti completati</value>
   </data>
+  <data name="StayJourney_checkin_link_scheduled" xml:space="preserve">
+    <value>Inviato in automatico prima dell'arrivo</value>
+  </data>
   <data name="StayJourney_identity_approved" xml:space="preserve">
     <value>Identità approvata</value>
   </data>
@@ -9901,11 +9904,17 @@ Una volta attiva, la funzione lavora sui dati che il channel manager ha già.</v
   <data name="StayJourney_cleaning_assigned" xml:space="preserve">
     <value>Pulizia assegnata</value>
   </data>
+  <data name="StayJourney_cleaning_requested" xml:space="preserve">
+    <value>In attesa del fornitore</value>
+  </data>
   <data name="StayJourney_cleaning_unassigned" xml:space="preserve">
     <value>Pulizia da assegnare</value>
   </data>
   <data name="StayJourney_cleaning_to_schedule" xml:space="preserve">
     <value>Pulizia da programmare</value>
+  </data>
+  <data name="StayJourney_cleaning_routine" xml:space="preserve">
+    <value>La crea la routine all'uscita</value>
   </data>
   <data name="StayJourney_departure_done" xml:space="preserve">
     <value>Ospite partito</value>

@@ -20,9 +20,11 @@ public class StayJourneyRulesTests
         bool released = false,
         bool arrived = false,
         bool cleaning = true,
-        StayCleaningFact cleaningFact = StayCleaningFact.None) =>
+        StayCleaningFact cleaningFact = StayCleaningFact.None,
+        bool cleaningByRoutine = false,
+        bool linkScheduled = false) =>
         new(Guid.NewGuid(), Arrival, Arrival.AddDays(3).AddHours(-4), swiss, due, paid, channelCollects, "EUR", checkIn, 3, 1, identityRequired, identity,
-            alloggiati, accessCode, released, arrived, false, cleaning, cleaningFact, "18:30");
+            alloggiati, accessCode, released, arrived, false, cleaning, cleaningFact, "18:30", cleaningByRoutine, linkScheduled);
 
     [Fact]
     public void Compute_KeepsTheOrderOfTheSteps()
@@ -151,5 +153,67 @@ public class StayJourneyRulesTests
 
         Assert.False(journey.ArrivalBlocked);
         Assert.Equal(StayStepState.Done, journey.Step(StayStepKeys.Arrival)!.State);
+    }
+
+    [Fact]
+    public void Compute_CleaningARoutineWillCreate_IsScheduledBySystem_AndNoTask()
+    {
+        var journey = StayJourneyRules.Compute(Facts(cleaningByRoutine: true), StayJourneyPolicy.Default, Arrival.AddDays(-2));
+
+        var cleaning = journey.Step(StayStepKeys.Cleaning)!;
+        Assert.Equal(StayStepState.Scheduled, cleaning.State);
+        Assert.Equal(StayActor.System, cleaning.Actor);
+        Assert.Equal("cleaning_routine", cleaning.Text.Code);
+        Assert.Null(cleaning.Task);
+    }
+
+    [Theory]
+    [InlineData(StayCleaningFact.None, false, "cleaning_to_schedule")]
+    [InlineData(StayCleaningFact.Unassigned, true, "cleaning_unassigned")]
+    public void Compute_CleaningTheHostMustHandle_StaysTheHostsTurn(StayCleaningFact fact, bool byRoutine, string code)
+    {
+        var journey = StayJourneyRules.Compute(Facts(cleaningFact: fact, cleaningByRoutine: byRoutine), StayJourneyPolicy.Default, Arrival.AddDays(-2));
+
+        var cleaning = journey.Step(StayStepKeys.Cleaning)!;
+        Assert.Equal(StayStepState.YourTurn, cleaning.State);
+        Assert.Equal(StayActor.Host, cleaning.Actor);
+        Assert.Equal(code, cleaning.Text.Code);
+        Assert.Equal(StayStepKeys.Cleaning, cleaning.Task);
+    }
+
+    [Fact]
+    public void Compute_CheckInLinkTheSystemWillSend_IsScheduled_AndNotTheHostsTurn()
+    {
+        var journey = StayJourneyRules.Compute(Facts(checkIn: StayCheckInFact.NotSent, linkScheduled: true), StayJourneyPolicy.Default, Arrival.AddDays(-10));
+
+        var checkIn = journey.Step(StayStepKeys.CheckIn)!;
+        Assert.Equal(StayStepState.Scheduled, checkIn.State);
+        Assert.Equal(StayActor.System, checkIn.Actor);
+        Assert.Equal("checkin_link_scheduled", checkIn.Text.Code);
+        Assert.Null(checkIn.Task);
+    }
+
+    [Theory]
+    [InlineData(StayCheckInFact.NotSent, true, 30)]
+    [InlineData(StayCheckInFact.NotSent, false, 240)]
+    [InlineData(StayCheckInFact.Expired, true, 240)]
+    public void Compute_CheckInToSendOrToChase_StaysWithTheHost(StayCheckInFact fact, bool linkScheduled, int hoursBefore)
+    {
+        var journey = StayJourneyRules.Compute(Facts(checkIn: fact, linkScheduled: linkScheduled), StayJourneyPolicy.Default, Arrival.AddHours(-hoursBefore));
+
+        var checkIn = journey.Step(StayStepKeys.CheckIn)!;
+        Assert.Equal(StayActor.Host, checkIn.Actor);
+        Assert.Equal(StayStepKeys.CheckIn, checkIn.Task);
+        Assert.Equal(hoursBefore <= 48, journey.ArrivalBlocked);
+    }
+
+    [Fact]
+    public void Compute_CleaningSentToTheSupplier_WaitsForTheSupplier_AndNoTask()
+    {
+        var journey = StayJourneyRules.Compute(Facts(cleaningFact: StayCleaningFact.Requested), StayJourneyPolicy.Default, Arrival.AddDays(-2));
+
+        var cleaning = journey.Step(StayStepKeys.Cleaning)!;
+        Assert.Equal((StayStepState.InProgress, StayActor.Supplier, "cleaning_requested"), (cleaning.State, cleaning.Actor, cleaning.Text.Code));
+        Assert.Null(cleaning.Task);
     }
 }
