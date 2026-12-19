@@ -159,7 +159,13 @@ public sealed class StayJourneyService(
                 .Select(s => new { s.BookingId, s.Status, s.ExpiresAt, s.CreatedAt, s.ReminderSentAt })
                 .ToListAsync(ct))
             .GroupBy(s => s.BookingId)
-            .ToDictionary(g => g.Key, g => g.OrderByDescending(s => s.CreatedAt).First());
+            .ToList();
+        var latestSessions = sessions.ToDictionary(g => g.Key, g => g.OrderByDescending(s => s.CreatedAt).First());
+        // A link issued after a completed check-in asks only for the identity again (IdentityRedoSessions): the identity step tracks it, the check-in stays done.
+        var completedCheckIns = sessions
+            .Where(g => g.Any(s => s.Status is GuestCheckInSessionStatus.Completo or GuestCheckInSessionStatus.AlloggiatiInviato))
+            .Select(g => g.Key)
+            .ToHashSet();
 
         var biometricOn = identification && await db.BiometricSettings.AsNoTracking().AnyAsync(s => s.OrgId == orgId && s.Enabled, ct);
         var logs = (await db.BiometricVerificationLogs.AsNoTracking()
@@ -204,9 +210,9 @@ public sealed class StayJourneyService(
             var arrivalAt = TimezoneHelper.ConvertLocalToUtc(arrival.ToDateTime(row.CheckInFrom ?? BookingFlowRules.FallbackCheckInTime), timezone);
             var departureAt = TimezoneHelper.ConvertLocalToUtc(departure.ToDateTime(row.CheckOutBy ?? BookingFlowRules.FallbackCheckOutTime), timezone);
             var today = DateOnly.FromDateTime(TimezoneHelper.ConvertUtcToLocal(now, timezone));
-            var session = sessions.GetValueOrDefault(row.Id);
+            var session = latestSessions.GetValueOrDefault(row.Id);
             var checkIn = session is null ? StayCheckInFact.NotSent
-                : session.Status is GuestCheckInSessionStatus.Completo or GuestCheckInSessionStatus.AlloggiatiInviato ? StayCheckInFact.Completed
+                : completedCheckIns.Contains(row.Id) ? StayCheckInFact.Completed
                 : session.Status == GuestCheckInSessionStatus.Scaduto || session.ExpiresAt < now ? StayCheckInFact.Expired
                 : session.Status == GuestCheckInSessionStatus.InCompilazione ? StayCheckInFact.InProgress
                 : StayCheckInFact.Sent;

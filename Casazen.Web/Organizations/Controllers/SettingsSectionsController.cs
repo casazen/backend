@@ -23,6 +23,8 @@ public sealed class SettingsSectionsController(
     IAuthorizationService authorization,
     ISettingsSectionService sections) : ControllerBase
 {
+    public const string SettingsAdminOnly = "settings_admin_only";
+
     [HttpGet]
     [ProducesResponseType(typeof(SettingsSectionsDto), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
@@ -35,9 +37,12 @@ public sealed class SettingsSectionsController(
             .SelectMany(c => c.Permissions.Select(p => SettingsCaller.Grant(c.ContextKey, p)))
             .ToHashSet(StringComparer.Ordinal);
         var billingAdmin = (await authorization.AuthorizeAsync(User, CasazenPolicies.OrgBillingAdmin)).Succeeded;
-        var scope = await scopes.ResolveHostScopeAsync(User, orgId, ct);
+        var caller = new SettingsCaller(grants, billingAdmin);
+        if (!caller.IsAgencyAdmin)
+            return this.ApiProblem(StatusCodes.Status403Forbidden, SettingsAdminOnly, "SettingsAdminOnly");
 
-        var view = await sections.ListAsync(scope, orgId, new SettingsCaller(grants, billingAdmin), ct);
+        var scope = await scopes.ResolveHostScopeAsync(User, orgId, ct);
+        var view = await sections.ListAsync(scope, orgId, caller, ct);
         return Ok(SettingsSectionsDto.From(view));
     }
 }

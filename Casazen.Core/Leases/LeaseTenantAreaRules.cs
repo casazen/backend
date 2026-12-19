@@ -22,4 +22,12 @@ public static class LeaseTenantAreaRules
     /// they are shown, as before.
     /// </summary>
     public static Expression<Func<LeaseContract, bool>> VisibleToTenant { get; } = lease => lease.Status != LeaseStatus.Draft;
+
+    // The account reaches a lease only as one of its tenants still on file, by the e-mail the landlord typed: the area and the profile both ask this.
+    public static bool IsTenantParty(Party party, string verifiedEmail)
+    {
+        ArgumentNullException.ThrowIfNull(party);
+        return party.Role == PartyRole.Tenant && party.AnonymizedAt == null
+            && string.Equals(party.ContactEmail.Trim(), verifiedEmail.Trim(), StringComparison.OrdinalIgnoreCase);
+    }
 }

@@ -35,9 +35,12 @@ public interface IBookingPaymentLinkService
     Task<GuestStayBalanceIntent> PrepareGuestBalanceAsync(Guid orgId, Guid bookingId, CancellationToken ct);
 }
 
-public sealed record BookingPaymentLinkOptions(decimal? Amount, string? Description)
+public sealed record BookingPaymentLinkOptions(decimal? Amount, string? Description, bool Reminder = false)
 {
     public const int DescriptionMaxLength = 120;
+
+    // A reminder is a new e-mail to the guest: at most one every 12 hours, whoever sent the last link.
+    public const int ReminderMinimumHoursBetween = 12;
 }
 
 public sealed record GuestStayBalance(decimal Amount, decimal Total, string Currency, bool CanPay, bool Deferred, bool Processing, bool External = false);
@@ -61,6 +64,10 @@ public static class BookingPaymentLinkErrorCodes
     public const string AmountInvalid = "payment_link_amount_invalid";
 
     public const string AmountInvalidMessageKey = "PaymentLinkAmountInvalid";
+
+    public const string ReminderTooSoon = "payment_reminder_too_soon";
+
+    public const string ReminderTooSoonMessageKey = "PaymentReminderTooSoon";
 }
 
 public static class HostPaymentLinks

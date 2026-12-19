@@ -28,6 +28,9 @@ public interface IMessageHubService
         int pageSize,
         CancellationToken cancellationToken = default);
 
+    // The counters share only the list's common filters (channel, property, booking, text): the selected view is ignored, or each pill would count only itself.
+    Task<MessageHubCounts> CountAsync(HostScope scope, MessageHubFilter filter, CancellationToken cancellationToken = default);
+
     Task<MessageThreadView> GetThreadAsync(
         HostScope scope,
         MessageThreadKey key,
@@ -176,6 +179,8 @@ public sealed record MessageHubThreadSummary(
     string? SupplierName = null,
     string? PreviewAttachment = null,
     BookingOrigin? BookingOrigin = null);
+
+public sealed record MessageHubCounts(int Unread, int ToRespond, int Reviews, int Suppliers);
 
 public sealed record MessageHubPage(IReadOnlyList<MessageHubThreadSummary> Items, int TotalCount, int Page, int PageSize);
 

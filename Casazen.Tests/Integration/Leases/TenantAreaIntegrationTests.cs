@@ -55,6 +55,62 @@ public sealed class TenantAreaIntegrationTests(CasazenWebApplicationFactory fact
         Assert.Empty(await ListedLeasesAsync(tenant));
     }
 
+    [Fact]
+    public async Task Profile_SaysTheTenantAreaIsOpen_OnlyWhereTheAreaAnswers()
+    {
+        var owner = $"auth0|tenant-area-owner-{Guid.NewGuid():N}";
+        var withLease = $"tenant-{Guid.NewGuid():N}@example.test";
+        var onlyDraft = $"tenant-{Guid.NewGuid():N}@example.test";
+        await SeedLeaseAsync(await factory.SeedPropertyAsync(owner), LeaseStatus.Registered, withLease);
+        await SeedLeaseAsync(await factory.SeedPropertyAsync(owner), LeaseStatus.Draft, onlyDraft);
+        using var tenant = factory.CreateAuthenticatedClient($"auth0|tenant-area-{Guid.NewGuid():N}", null, withLease.ToUpperInvariant(), true);
+        using var unverified = factory.CreateAuthenticatedClient($"auth0|tenant-area-{Guid.NewGuid():N}", null, withLease, false);
+        using var draftOnly = factory.CreateAuthenticatedClient($"auth0|tenant-area-{Guid.NewGuid():N}", null, onlyDraft, true);
+        using var stranger = factory.CreateAuthenticatedClient($"auth0|tenant-area-{Guid.NewGuid():N}", null, $"nobody-{Guid.NewGuid():N}@example.test", true);
+
+        Assert.True(await HasTenantAccessAsync(tenant));
+        Assert.NotEmpty(await ListedLeasesAsync(tenant));
+        Assert.False(await HasTenantAccessAsync(unverified));
+        Assert.False(await HasTenantAccessAsync(draftOnly));
+        Assert.False(await HasTenantAccessAsync(stranger));
+    }
+
+    [Theory]
+    [InlineData("Lock", "High")]
+    [InlineData("Building", "Emergency")]
+    public async Task Maintenance_TakesTheCategoriesTheSheetOffers_WithEveryUrgency(string category, string urgency)
+    {
+        var email = $"tenant-{Guid.NewGuid():N}@example.test";
+        var lease = await SeedLeaseAsync(await factory.SeedPropertyAsync($"auth0|tenant-area-owner-{Guid.NewGuid():N}"), LeaseStatus.Registered, email);
+        using var tenant = factory.CreateAuthenticatedClient($"auth0|tenant-area-{Guid.NewGuid():N}", null, email, true);
+
+        var sheet = await (await tenant.GetAsync($"/api/tenant-area/contracts/{lease.LeaseId}")).Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Contains(sheet.GetProperty("maintenanceCategories").EnumerateArray(), c => c.GetString() == category);
+
+        using var form = new MultipartFormDataContent
+        {
+            { new StringContent(category), "category" },
+            { new StringContent(urgency), "urgency" },
+            { new StringContent("La serratura della porta di ingresso non si apre."), "description" },
+        };
+        var response = await tenant.PostAsync($"/api/tenant-area/contracts/{lease.LeaseId}/maintenance", form);
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        var body = await response.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(category, body.GetProperty("category").GetString());
+        Assert.Equal(urgency, body.GetProperty("urgency").GetString());
+        var listed = await tenant.GetStringAsync($"/api/tenant-area/contracts/{lease.LeaseId}/maintenance");
+        Assert.Contains(body.GetProperty("id").GetString()!, listed);
+    }
+
+    private static async Task<bool> HasTenantAccessAsync(HttpClient client)
+    {
+        var response = await client.GetAsync("/api/users/me");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var body = await response.Content.ReadFromJsonAsync<JsonElement>();
+        return body.GetProperty("hasTenantAccess").GetBoolean();
+    }
+
     private static async Task<List<Guid>> ListedLeasesAsync(HttpClient tenant)
     {
         var response = await tenant.GetAsync("/api/tenant-area");

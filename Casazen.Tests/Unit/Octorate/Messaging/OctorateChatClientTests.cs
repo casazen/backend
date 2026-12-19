@@ -57,14 +57,14 @@ public class OctorateChatClientTests
 
             h.Handler.Respond = _ => (HttpStatusCode.Forbidden, """{"type":"ApiSecurityException","message":"No chat for you","suggestion":"errRefreshTokenInvalid"}""");
             var typed = await Assert.ThrowsAsync<OctorateAuthException>(() => h.Client.GetChatThreadsAsync("585492", 0, CancellationToken.None));
-            Assert.Equal("octorate_auth_failed", typed.Code);
+            Assert.Equal("cm_auth_failed", typed.Code);
 
             h.Handler.Respond = _ => (HttpStatusCode.Forbidden, """{"type":"WrongEnviroment"}""");
             await Assert.ThrowsAsync<OctorateWrongEnvironmentException>(() => h.Client.GetChatThreadsAsync("585492", 0, CancellationToken.None));
 
             h.Handler.Respond = _ => (HttpStatusCode.Forbidden, ServerPage);
             var other = await Assert.ThrowsAsync<OctorateAuthException>(() => h.Client.GetPropertyAsync("585492", CancellationToken.None));
-            Assert.Equal("octorate_auth_failed", other.Code);
+            Assert.Equal("cm_auth_failed", other.Code);
 
             h.Handler.Respond = _ => (HttpStatusCode.InternalServerError, ServerErrorPage);
             await Assert.ThrowsAsync<OctorateServerException>(() => h.Client.GetChatThreadsAsync("585492", 0, CancellationToken.None));

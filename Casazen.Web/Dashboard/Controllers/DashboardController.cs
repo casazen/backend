@@ -1,5 +1,6 @@
 using System.Globalization;
 using Casazen.Core.Authorization;
+using Casazen.Core.Features;
 using Casazen.Core.Services;
 using Casazen.Core.Validation;
 using Casazen.Web.Authorization;
@@ -25,7 +26,8 @@ public class DashboardController(
     IHostTodayService todayService,
     IOrgContextResolver orgContextResolver,
     IHostScopeResolver hostScopeResolver,
-    IAuthorizationService authorizationService) : ControllerBase
+    IAuthorizationService authorizationService,
+    IFeatureFlags? features = null) : ControllerBase
 {
     public const string InvalidPeriodCode = "dashboard_invalid_period";
 
@@ -105,11 +107,13 @@ public class DashboardController(
         if (scope is null)
             return this.ApiProblem(StatusCodes.Status403Forbidden, ProblemCodes.Forbidden, "Forbidden");
 
-        var overview = await dashboardService.GetOverviewAsync(
-            scope,
-            new HostOverviewQuery(kind, monthStart, fromDay, toDay, propertyId, await CanReadPaymentsAsync(), asked),
-            cancellationToken);
-        return Ok(HostOverviewDto.From(overview));
+        var readsPayments = await CanReadPaymentsAsync();
+        var query = new HostOverviewQuery(kind, monthStart, fromDay, toDay, propertyId, readsPayments, asked);
+        var overview = await dashboardService.GetOverviewAsync(scope, query, cancellationToken);
+        var money = readsPayments && features?.IsEnabled(FeatureFlags.DashboardQueues) == true
+            ? await dashboardService.GetMoneyAsync(scope, query, cancellationToken)
+            : null;
+        return Ok(HostOverviewDto.From(overview, money));
     }
 
     /// <summary>
@@ -127,7 +131,10 @@ public class DashboardController(
         if (scope is null)
             return this.ApiProblem(StatusCodes.Status403Forbidden, ProblemCodes.Forbidden, "Forbidden");
 
-        var today = await todayService.GetTodayAsync(scope, new HostTodayOptions(await CanReadPaymentsAsync()), cancellationToken);
+        var today = await todayService.GetTodayAsync(
+            scope,
+            new HostTodayOptions(await CanReadPaymentsAsync(), features?.IsEnabled(FeatureFlags.DashboardQueues) == true),
+            cancellationToken);
         return Ok(HostTodayDto.From(today));
     }
 

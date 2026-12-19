@@ -3,6 +3,7 @@ using Casazen.Core.Authorization;
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Exceptions;
+using Casazen.Core.Octorate.Services;
 using Casazen.Core.Options;
 using Casazen.Core.Services;
 using Casazen.Infrastructure.Data;
@@ -181,7 +182,7 @@ public sealed partial class OctoratePreparationService(
 
     public static string? HostReason(OctoratePreparationStatus status, string? errorCode,
         OctoratePreparationOperation? operation = null) =>
-        status == OctoratePreparationStatus.Ready ? null : errorCode switch
+        status == OctoratePreparationStatus.Ready ? null : ChannelManagerAuthCodes.Normalize(errorCode) switch
         {
             OctorateAuthException.RefusedCode => "AccessRefused",
             NetworkAccessDisabled or NetworkMismatch => "AccessUnconfirmed",

@@ -1,4 +1,5 @@
 using Casazen.Core.Authorization;
+using Casazen.Core.Features;
 using Casazen.Core.Services;
 using Casazen.Infrastructure.Services;
 using Casazen.Web.Authorization;
@@ -26,7 +27,8 @@ public class HostMessagesController(
     IGuestMessageService messages,
     IOrgContextResolver orgContextResolver,
     IHostScopeResolver hostScopeResolver,
-    IMessageHubService? hub = null) : ControllerBase
+    IMessageHubService? hub = null,
+    IFeatureFlags? featureFlags = null) : ControllerBase
 {
     /// <summary>
     /// The threads of the properties the caller reaches, the latest message first, a page at a time; <c>needsReply</c> true keeps the open
@@ -39,7 +41,7 @@ public class HostMessagesController(
     /// </summary>
     [HttpGet]
     [ProducesResponseType(typeof(PagedResultDto<HostThreadSummaryDto>), StatusCodes.Status200OK)]
-    [ProducesResponseType(typeof(PagedResultDto<MessageHubThreadDto>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(MessageHubPageDto), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
     public async Task<ActionResult<PagedResultDto<HostThreadSummaryDto>>> List(
         [FromQuery] bool? needsReply,
@@ -70,12 +72,16 @@ public class HostMessagesController(
                 IncludeStorefront = modules.Contains("direct-booking"),
             };
             var hubPage = await Hub().ListAsync(scope, filter, page, pageSize, cancellationToken);
-            return Ok(new PagedResultDto<MessageHubThreadDto>
+            var counts = featureFlags?.IsEnabled(FeatureFlags.InboxTwoColumns) == true
+                ? MessageHubCountsDto.From(await Hub().CountAsync(scope, filter, cancellationToken))
+                : null;
+            return Ok(new MessageHubPageDto
             {
                 Items = hubPage.Items.Select(MessageHubThreadDto.From).ToList(),
                 TotalCount = hubPage.TotalCount,
                 Page = hubPage.Page,
                 PageSize = hubPage.PageSize,
+                Counts = counts,
             });
         }
 

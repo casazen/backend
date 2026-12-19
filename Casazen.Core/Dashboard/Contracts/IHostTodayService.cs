@@ -1,3 +1,4 @@
+using Casazen.Core.Bookings.Services;
 using Casazen.Core.Authorization;
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
@@ -23,7 +24,7 @@ public interface IHostTodayService
     Task<HostToday> GetTodayAsync(HostScope scope, HostTodayOptions options, CancellationToken cancellationToken = default);
 }
 
-public sealed record HostTodayOptions(bool IncludePayments = false);
+public sealed record HostTodayOptions(bool IncludePayments = false, bool IncludeStayPayments = false);
 
 public sealed record HostTodayList<T>(int Count, IReadOnlyList<T> Items);
 
@@ -56,7 +57,19 @@ public sealed record HostTodayStay(
     HostDashboardStay Stay,
     HostTodayCheckIn? CheckIn,
     HostTodayAlloggiati? Alloggiati = null,
-    HostTodayCleaning? Cleaning = null);
+    HostTodayCleaning? Cleaning = null,
+    HostTodayPayment? Payment = null);
+
+// Overdue: the guest has arrived and still owes part of the stay.
+public sealed record HostTodayPayment(decimal ToCollect, string Currency, bool Overdue)
+{
+    public static HostTodayPayment Of(BookingMoneySummary money, DateOnly checkIn, DateOnly today)
+    {
+        ArgumentNullException.ThrowIfNull(money);
+        return new HostTodayPayment(money.ToCollectFromGuest, money.Currency, money.ToCollectFromGuest > 0m && checkIn < today);
+    }
+}
+
 
 /// <summary>
 /// Where the Alloggiati Web communication of a stay stands for the host (SR-03b): the stored status, or, when nothing was sent yet,

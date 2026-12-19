@@ -1,13 +1,17 @@
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Exceptions;
+using Casazen.Core.Features;
 using Casazen.Core.Multitenancy;
 using Casazen.Core.Owners.Contracts;
 using Casazen.Core.Owners.Services;
 using Casazen.Core.Services;
 using Casazen.Infrastructure.Owners.Services;
+using Casazen.Infrastructure.Services;
 using Casazen.Tests.Unit.Services;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
+using Moq;
 using Xunit;
 using static Casazen.Tests.Unit.Services.OwnerMonthEndWorld;
 
@@ -131,6 +135,72 @@ public class OwnerBookingNetServiceTests
         var error = await Assert.ThrowsAsync<DomainRuleException>(() =>
             PortalOver(world).ListAsync(access, DateOnly.Parse(from), DateOnly.Parse(to), OwnerPortalCountBy.Departure, null));
         Assert.Equal(OwnerPortalBookingErrors.PeriodInvalid, error.Code);
+    }
+
+    [Fact]
+    public async Task GetAsync_AHandCostOfTheStay_IsListedWaiting_ThenCountedOnceApproved()
+    {
+        var world = await OwnerMonthEndWorld.CreateAsync();
+        var (_, property, stay) = await OwnerWithAStayAsync(world);
+        var service = WithOwnerBookingNet(world);
+        var before = Line((await service.GetAsync(world.OrgId, stay))!.Owners.Single(), OwnerNetLineKind.Costs);
+
+        var cost = await service.CreateChargeAsync(world.OrgId, HandCost(property, stay), OwnerMonthEndWorld.UserId);
+
+        Assert.Equal(stay, cost.BookingId);
+        Assert.Equal(DateOnly.FromDateTime(world.Db.Bookings.Single(b => b.Id == stay).CheckOutDate), cost.EffectiveFrom);
+        var waiting = Assert.Single((await service.GetAsync(world.OrgId, stay))!.Owners.Single().Adjustments!);
+        Assert.False(waiting.Counted);
+        Assert.Equal(-40m, waiting.Amount);
+        Assert.Equal("Riparazione persiana TEST", waiting.Description);
+
+        await service.ApproveChargeAsync(world.OrgId, cost.Id, OwnerMonthEndWorld.UserId);
+
+        var share = (await service.GetAsync(world.OrgId, stay))!.Owners.Single();
+        var counted = Assert.Single(share.Adjustments!);
+        Assert.True(counted.Counted);
+        Assert.Equal(OwnerChargeStatus.Approved, counted.Status);
+        Assert.True(Line(share, OwnerNetLineKind.Costs) < before);
+    }
+
+    [Fact]
+    public async Task CreateChargeAsync_ACostOfAStay_NeedsTheFlagAndTheStaysOwnProperty()
+    {
+        var world = await OwnerMonthEndWorld.CreateAsync();
+        var (_, property, stay) = await OwnerWithAStayAsync(world);
+        var otherProperty = await world.PropertyAsync("CHF");
+
+        var flagOff = await Assert.ThrowsAsync<DomainRuleException>(() =>
+            world.Service.CreateChargeAsync(world.OrgId, HandCost(property, stay), OwnerMonthEndWorld.UserId));
+        var wrongProperty = await Assert.ThrowsAsync<DomainRuleException>(() =>
+            WithOwnerBookingNet(world).CreateChargeAsync(world.OrgId, HandCost(otherProperty, stay), OwnerMonthEndWorld.UserId));
+        var otherOrg = await OwnerMonthEndWorld.CreateAsync(sameDatabaseAs: world);
+
+        Assert.Equal(OwnerAccountingErrors.ChargeInvalid, flagOff.Code);
+        Assert.Equal(OwnerAccountingErrors.ChargeInvalid, wrongProperty.Code);
+        await Assert.ThrowsAnyAsync<Exception>(() =>
+            WithOwnerBookingNet(otherOrg).CreateChargeAsync(otherOrg.OrgId, HandCost(property, stay), OwnerMonthEndWorld.UserId));
+        Assert.DoesNotContain(world.Db.OwnerCharges, c => c.BookingId == stay);
+    }
+
+    private static OwnerChargeCommand HandCost(Guid property, Guid stay) => new()
+    {
+        PropertyId = property,
+        Kind = OwnerChargeKind.Expense,
+        Recurrence = OwnerChargeRecurrence.OneTime,
+        Description = "Riparazione persiana TEST",
+        Amount = 40m,
+        Currency = "CHF",
+        BookingId = stay,
+    };
+
+    private static OwnerAccountingService WithOwnerBookingNet(OwnerMonthEndWorld world)
+    {
+        var flags = new Mock<IFeatureFlags>();
+        flags.Setup(f => f.IsEnabled(FeatureFlags.OwnerBookingNet)).Returns(true);
+        return new OwnerAccountingService(
+            world.Db, world.Fiscal, world.Clock, NullLogger<OwnerAccountingService>.Instance,
+            featureFlags: flags.Object);
     }
 
     private static decimal Line(OwnerNetShare share, OwnerNetLineKind kind) => share.Lines.Single(l => l.Kind == kind).Amount;
