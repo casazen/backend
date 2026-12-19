@@ -472,7 +472,7 @@
     <value>Webhook Stripe non configurato.</value>
   </data>
   <data name="PlanLimitReached" xml:space="preserve">
-    <value>Hai raggiunto il limite del tuo piano</value>
+    <value>Hai raggiunto il numero di immobili compresi nel tuo abbonamento.</value>
   </data>
   <data name="ActivationConsentError" xml:space="preserve">
     <value>Tutti i consensi obbligatori devono essere accettati.</value>
@@ -10026,5 +10026,14 @@ Una volta attiva, la funzione lavora sui dati che il channel manager ha già.</v
   </data>
   <data name="SettingsAdminOnly" xml:space="preserve">
     <value>Le impostazioni dell'agenzia sono riservate al titolare e agli amministratori.</value>
+  </data>
+  <data name="PlanDescription_HostBase" xml:space="preserve">
+    <value>Per chi gestisce i propri immobili: il primo immobile e ogni immobile in più. Nessun numero massimo di immobili.</value>
+  </data>
+  <data name="PlanDescription_AgencyBase" xml:space="preserve">
+    <value>Per agenzie e property manager: team, portale proprietari e rendicontazione, per appartamento attivo. Nessun numero massimo di immobili.</value>
+  </data>
+  <data name="BillingPlanTierLegacy" xml:space="preserve">
+    <value>Questo piano non è più in vendita: scegli Host Base o Agency Base.</value>
   </data>
 </root>

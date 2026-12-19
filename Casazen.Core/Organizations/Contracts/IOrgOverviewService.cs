@@ -33,6 +33,19 @@ public sealed record OrgOverview(
     OrgOverviewAlloggiati? Alloggiati,
     IReadOnlyList<OrgActivityItem>? RecentActivity);
 
+public sealed record OrgOverviewRenewal(DateTime? CurrentPeriodEnd, DateTime? PaymentFailedAt, DateTime? PayBy);
+
+/// <param name="Missing">The codes of the blockers of the activation still open (<c>activation_cin_missing</c>, <c>activation_documents_missing</c>…).</param>
+public sealed record OrgOverviewPropertyToComplete(Guid PropertyId, string? ShortCode, string Name, IReadOnlyList<string> Missing);
+
+public sealed record OrgOverviewPropertyRef(Guid PropertyId, string? ShortCode, string Name);
+
+public sealed record OrgOverviewDetails(
+    OrgOverviewRenewal? Renewal,
+    IReadOnlyList<OrgOverviewPropertyToComplete>? PropertiesToComplete,
+    IReadOnlyList<OrgOverviewPropertyRef>? PropertiesWithoutAlloggiati,
+    IReadOnlyList<OrgActivityItem>? RecentActivity);
+
 public static class OrgOverviewSections
 {
     public const string Billing = AccountContext.Permissions.BillingRead;
@@ -59,6 +72,13 @@ public interface IOrgOverviewService
     /// <param name="scope">What the caller reaches of the host data: the properties are counted inside it.</param>
     /// <param name="accountPermissions">The permissions the caller holds in the account context, among <see cref="OrgOverviewSections.All"/>: a section whose permission is missing is left out.</param>
     Task<OrgOverview> GetAsync(
+        Guid orgId,
+        HostScope scope,
+        IReadOnlySet<string> accountPermissions,
+        CancellationToken cancellationToken = default);
+
+    // What the home shows behind its counts: a bounded list each, so the cost stays fixed whatever the size of the org.
+    Task<OrgOverviewDetails> GetDetailsAsync(
         Guid orgId,
         HostScope scope,
         IReadOnlySet<string> accountPermissions,

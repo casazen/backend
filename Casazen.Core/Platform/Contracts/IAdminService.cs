@@ -73,7 +73,7 @@ public interface IAdminService
 
     Task<(IReadOnlyList<AdminWorkspace> Items, int TotalCount)> GetWorkspacesAsync(
         string? search, SubscriptionStatus? subscriptionStatus, PlanTier? planTier,
-        int page, int pageSize, CancellationToken cancellationToken);
+        int page, int pageSize, CancellationToken cancellationToken, bool? longRentInternal = null);
 
     Task<AdminStats> GetStatsAsync();
 

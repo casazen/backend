@@ -13,7 +13,8 @@ public sealed record OrgMemberView(
     PropertyScope PropertyScope,
     IReadOnlyList<string> Areas,
     DateTime CreatedAt,
-    DateTime? DeactivatedAt);
+    DateTime? DeactivatedAt,
+    DateTime? LastAccessAt = null);
 
 public sealed record OrgTeamView(IReadOnlyList<OrgMemberView> Members, OrgSeatUsage Seats);
 

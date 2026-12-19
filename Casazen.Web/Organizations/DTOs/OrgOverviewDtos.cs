@@ -33,6 +33,9 @@ public class OrgOverviewResponse
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<OrgActivityEntryDto>? RecentActivity { get; set; }
 
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public OrgOverviewDetailsDto? Details { get; set; }
+
     public static OrgOverviewResponse From(OrgOverview overview) => new()
     {
         Standing = overview.Standing,
@@ -93,4 +96,27 @@ public class OrgOverviewSuppliersDto
 public class OrgOverviewAlloggiatiDto
 {
     public int PropertiesWithoutCredentials { get; set; }
+}
+
+public class OrgOverviewDetailsDto
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public OrgOverviewRenewal? Renewal { get; set; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<OrgOverviewPropertyToComplete>? PropertiesToComplete { get; set; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<OrgOverviewPropertyRef>? PropertiesWithoutAlloggiati { get; set; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<OrgActivityEntryDto>? RecentActivity { get; set; }
+
+    public static OrgOverviewDetailsDto From(OrgOverviewDetails details) => new()
+    {
+        Renewal = details.Renewal,
+        PropertiesToComplete = details.PropertiesToComplete,
+        PropertiesWithoutAlloggiati = details.PropertiesWithoutAlloggiati,
+        RecentActivity = details.RecentActivity?.Select(OrgActivityEntryDto.From).ToList(),
+    };
 }

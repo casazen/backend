@@ -97,7 +97,8 @@ public static class AiOptionsMerger
             effective.Model,
             effective.ChatBaseUrl(),
             row is null ? EnvironmentSource : AdminSource,
-            storedKey is not null);
+            storedKey is not null,
+            storedKey is null ? null : row!.ApiKeySetAt);
     }
 
     private static AiSubprocessorOptions ForeignProviderDetails(string provider) => new()

@@ -169,13 +169,20 @@ public class OrgsController(
     [HttpGet("plans")]
     [AllowAnonymous]
     [ProducesResponseType(typeof(IEnumerable<PlanDto>), StatusCodes.Status200OK)]
-    public ActionResult<IEnumerable<PlanDto>> GetPlans() =>
-        Ok(PlanCatalog.All.Select(p => new PlanDto
+    public ActionResult<IEnumerable<PlanDto>> GetPlans(
+        [FromServices] Casazen.Core.Features.IFeatureFlags? flags = null,
+        [FromServices] Microsoft.Extensions.Localization.IStringLocalizer<Casazen.Web.Resources.SharedResources>? localizer = null) =>
+        Ok(PlanCatalog.All.Select(p =>
         {
-            Tier = p.Tier.ToString(),
-            DisplayName = p.DisplayName,
-            MaxProperties = p.MaxProperties == int.MaxValue ? -1 : p.MaxProperties,
-            Description = p.Description,
+            var v38 = Casazen.Web.Billing.Mapping.PlanCatalogV38Mapping.Present(p.Tier, flags, localizer);
+            return new PlanDto
+            {
+                Tier = p.Tier.ToString(),
+                DisplayName = v38?.DisplayName ?? p.DisplayName,
+                MaxProperties = v38?.MaxProperties ?? (p.MaxProperties == int.MaxValue ? -1 : p.MaxProperties),
+                Description = v38?.Description ?? p.Description,
+                BaseOffer = v38?.Offer,
+            };
         }));
 
     [HttpGet("me/entitlement")]

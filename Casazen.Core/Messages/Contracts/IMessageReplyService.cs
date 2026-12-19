@@ -42,8 +42,8 @@ public interface IMessageReplyService
     /// </summary>
     /// <param name="origin">
     /// The person who wrote it, the assistant, or an automatic message of CasaZen (<see cref="MessageOrigin.Automation"/>: the check-in link, a scheduled message; it has no
-    /// user and no rule code, is never shown as written by a person, and answers nobody: it marks no message of the guest as read and does not make the conversation
-    /// «answered»); never the guest.
+    /// user and no rule code, is never shown as written by a person, and marks no message of the guest as read; as the last message it takes the conversation out of
+    /// «Da rispondere», where the list shows it as automatic); never the guest.
     /// </param>
     /// <param name="ruleCode">The rule of the assistant that produced the message; only with <see cref="MessageOrigin.Assistant"/>.</param>
     Task<MessageReplyResult> ReplyAsync(
@@ -97,7 +97,7 @@ public interface IMessageReplyService
 
     /// <summary>
     /// <see cref="StartConversationAsync(HostScope, Guid, string?, string?, string?, CancellationToken)"/> for a message that is not written by a person (E05/F07/US01/T03): a message of a
-    /// routine planned by the host is <see cref="MessageOrigin.Automation"/> (no user, never shown as written by a person, it answers nobody). A conversation of a channel gets the origin on its
+    /// routine planned by the host is <see cref="MessageOrigin.Automation"/> (no user, never shown as written by a person, it marks no message of the guest as read). A conversation of a channel gets the origin on its
     /// message; the guest area of a direct booking and an e-mail have no origin of their own and carry it as the host's words. Never <see cref="MessageOrigin.Guest"/>.
     /// </summary>
     Task<MessageReplyResult> StartConversationAsync(

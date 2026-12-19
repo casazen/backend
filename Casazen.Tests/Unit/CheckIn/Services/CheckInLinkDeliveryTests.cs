@@ -23,7 +23,7 @@ namespace Casazen.Tests.Unit.Services;
 /// E23/F01/US01/T01, T02 (NF-122, NF-63): the delivery of the check-in link of a stay that has no e-mail address, on the real service over a database. The proofs the briefs
 /// ask for: the link goes in the chat once (one message for one key, whatever the number of attempts), a chat that is not licensed makes the link wait and the host hears of it
 /// (a «To do», closed when the link is sent), the link reaches only a caller who can copy it and never across orgs, the contact of the guest is asked once and a refusal is not
-/// asked again within the day; and the rules that cost trust if they are wrong: an automatic message is never a person's and answers nobody, an outcome nobody knows is never
+/// asked again within the day; and the rules that cost trust if they are wrong: an automatic message is never a person's and leaves the guest's messages unread, an outcome nobody knows is never
 /// sent again, and with both flags off nothing is added to what the host sees.
 /// </summary>
 public class CheckInLinkDeliveryTests : IAsyncLifetime
@@ -251,7 +251,7 @@ public class CheckInLinkDeliveryTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task LinkDelivery_AutomaticMessage_IsNeverAPersonsAndAnswersNobody_Test()
+    public async Task LinkDelivery_AutomaticMessage_IsNeverAPersons_LeavesTheQuestionUnread_AndIsNoLongerToAnswer_Test()
     {
         var stay = await AddStayAsync(unansweredQuestion: true);
         var rig = new Rig(_db, _world, _clock, FeatureFlags.PortalChatCheckInLink);
@@ -263,11 +263,11 @@ public class CheckInLinkDeliveryTests : IAsyncLifetime
         await rig.Service.DeliverAsync(stay.Booking.Id, stay.Link);
 
         var after = await _db.OtaMessageThreads.AsNoTracking().SingleAsync(t => t.Id == stay.Thread!.Id);
-        Assert.Equal(OtaMessageDirection.Inbound, after.LastMessageDirection);
+        Assert.Equal(OtaMessageDirection.Outbound, after.LastMessageDirection);
         Assert.Equal(1, after.UnreadCount);
         Assert.Null((await _db.OtaMessages.AsNoTracking().SingleAsync(m => m.ThreadId == stay.Thread!.Id && m.Direction == OtaMessageDirection.Inbound)).ReadAt);
         var view = await MessageHubTestKit.Service(_db).GetThreadAsync(_world.Scope.OrgWide, MessageThreadKey.ForOta(stay.Thread!.Id), includeAmounts: false);
-        Assert.True(view.NeedsReply);
+        Assert.False(view.NeedsReply);
         Assert.Equal(MessageOrigin.Automation, view.Messages[^1].Origin);
         Assert.Null(view.Messages[^1].RuleCode);
         Assert.Equal(OtaMessageDirection.Outbound, view.Messages[^1].Direction);

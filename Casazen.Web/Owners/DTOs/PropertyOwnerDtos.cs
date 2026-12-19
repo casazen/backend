@@ -24,7 +24,11 @@ public sealed class PropertyOwnerSummaryDto
     public string? SettlementCurrency { get; init; }
 
     public OwnerMandateInForceDto? MandateInForce { get; init; }
+
+    public IReadOnlyList<OwnerPropertyShareDto> Properties { get; init; } = [];
 }
+
+public sealed record OwnerPropertyShareDto(Guid PropertyId, string? ShortCode, string PropertyName, decimal SharePercent);
 
 /// <summary>The mandate in force of an owner as the list shows it: the commission and what it is a percentage of, whether the VAT is in it, and its days.</summary>
 public sealed record OwnerMandateInForceDto(
@@ -74,6 +78,7 @@ public static class PropertyOwnerDtoMapper
             MandateInForce = row.MandateInForce is { } mandate
                 ? new OwnerMandateInForceDto(mandate.Id, mandate.ValidFrom, mandate.ValidTo, mandate.CommissionPercent, mandate.CommissionBase, mandate.CommissionIncludesVat)
                 : null,
+            Properties = row.Shares.Select(share => new OwnerPropertyShareDto(share.PropertyId, share.ShortCode, share.PropertyName, share.SharePercent)).ToList(),
         };
     }
 

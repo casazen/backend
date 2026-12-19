@@ -48,24 +48,29 @@ public class BillingController(
 
     [HttpGet("plans")]
     [Authorize]
-    public ActionResult<IEnumerable<PlanCatalogDto>> GetPlans() =>
+    public ActionResult<IEnumerable<PlanCatalogDto>> GetPlans(
+        [FromServices] Casazen.Core.Features.IFeatureFlags? flags = null,
+        [FromServices] Microsoft.Extensions.Localization.IStringLocalizer<Casazen.Web.Resources.SharedResources>? localizer = null) =>
         Ok(PlanCatalog.All.Select(e =>
         {
+            var v38 = Casazen.Web.Billing.Mapping.PlanCatalogV38Mapping.Present(e.Tier, flags, localizer);
             var agency = e.Tier == PlanTier.Agency;
             var priceId = BillingPrices.Resolve(configuration, e.Tier);
             return new PlanCatalogDto
             {
                 Tier = e.Tier.ToString(),
-                DisplayName = configuration[$"Billing:Display:{e.Tier}:Name"] ?? e.DisplayName,
+                DisplayName = v38?.DisplayName ?? configuration[$"Billing:Display:{e.Tier}:Name"] ?? e.DisplayName,
                 AgencyTariff = agency ? new AgencyTariffDto(AgencyUsagePricing.PriceId(configuration, AgencyUsagePricing.Base) is not null, AgencyUsagePricing.Minimum, AgencyUsagePricing.QuoteFrom, AgencyUsagePricing.Bands.Select(b => new AgencyBandDto(b.UpTo, b.UnitPrice)).ToArray(), CommercialCatalogs.AgencyMinimumProperties) : null,
                 PriceMonthly = configuration.GetValue<decimal>($"Billing:Display:{e.Tier}:PriceMonthly", 0m),
                 PricesIncludeVat = configuration.GetValue<bool>("Billing:PricesIncludeVat"),
                 Currency = "EUR",
                 BillingUnit = e.Tier == PlanTier.Agency ? "room" : "plan",
-                UnitAllowance = e.MaxProperties == int.MaxValue ? -1 : e.MaxProperties,
-                Features = configuration.GetSection($"Billing:Display:{e.Tier}:Features").Get<string[]>() ?? [e.Description],
+                UnitAllowance = v38?.MaxProperties ?? (e.MaxProperties == int.MaxValue ? -1 : e.MaxProperties),
+                Features = v38?.Description is { } description ? [description]
+                    : configuration.GetSection($"Billing:Display:{e.Tier}:Features").Get<string[]>() ?? [e.Description],
                 StripePriceId = priceId ?? string.Empty,
                 Purchasable = priceId is not null,
+                BaseOffer = v38?.Offer,
             };
         }));
 

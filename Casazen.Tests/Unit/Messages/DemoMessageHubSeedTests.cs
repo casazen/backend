@@ -122,23 +122,30 @@ public class DemoMessageHubSeedTests : IAsyncLifetime
         Assert.All(reservationMessages, m => Assert.Equal(OtaMessageDeliveryState.Sent, m.DeliveryState));
         Assert.Equal(reservationMessages.Select(m => m.OctorateMessageId).Distinct().Count(), reservationMessages.Count);
 
-        var request = await _db.OtaMessageThreads.AsNoTracking().SingleAsync(t => t.BookingId == null);
+        var request = await _db.OtaMessageThreads.AsNoTracking().SingleAsync(t => t.BookingId == null && t.ChannelSource == OtaChannel.Booking);
         Assert.Equal(_world.Granted.Id, request.PropertyId);
         Assert.Equal(OtaChannel.Booking, request.ChannelSource);
         Assert.Equal(OtaThreadKind.Request, request.Kind);
         Assert.Equal(1, request.UnreadCount);
         Assert.Equal(OtaMessageDirection.Inbound, request.LastMessageDirection);
 
+        var answered = await _db.OtaMessageThreads.AsNoTracking().SingleAsync(t => t.ChannelSource == OtaChannel.Vrbo);
+        Assert.Equal(OtaThreadKind.Request, answered.Kind);
+        Assert.Equal(0, answered.UnreadCount);
+        Assert.Equal(OtaMessageDirection.Outbound, answered.LastMessageDirection);
+        var answer = await _db.OtaMessages.AsNoTracking().Where(m => m.ThreadId == answered.Id).OrderByDescending(m => m.SentAt).FirstAsync();
+        Assert.Equal(MessageOrigin.Assistant, answer.Origin);
+
         Assert.All(await _db.OtaMessages.AsNoTracking().ToListAsync(), m =>
         {
             Assert.Contains("TEST", m.Text, StringComparison.Ordinal);
             Assert.StartsWith("TEST-", m.OctorateMessageId, StringComparison.Ordinal);
         });
-        Assert.All(new[] { reservation, request }, t => Assert.StartsWith("TEST-", t.OctorateThreadId, StringComparison.Ordinal));
+        Assert.All(new[] { reservation, request, answered }, t => Assert.StartsWith("TEST-", t.OctorateThreadId, StringComparison.Ordinal));
 
         var markers = await _db.TestDataMarkers.AsNoTracking().Where(m => m.Origin == TestDataOrigins.Showcase).ToListAsync();
         Assert.Equal(
-            new[] { reservation.Id, request.Id }.Order(),
+            new[] { reservation.Id, request.Id, answered.Id }.Order(),
             markers.Where(m => m.EntityType == TestDataEntities.OtaMessageThread).Select(m => m.EntityId).Order());
         Assert.Equal([direct.Id], markers.Where(m => m.EntityType == TestDataEntities.GuestThread).Select(m => m.EntityId));
     }
@@ -165,6 +172,12 @@ public class DemoMessageHubSeedTests : IAsyncLifetime
             var thread = await hub.GetThreadAsync(_world.OrgWide, item.Key, includeAmounts: true);
             Assert.NotEmpty(thread.Messages);
         }
+
+        Assert.DoesNotContain(page.Items, i => i.Channel == MessageHubChannel.Vrbo);
+        var all = await hub.ListAsync(_world.OrgWide, new MessageHubFilter(), 1, 20);
+        var answered = Assert.Single(all.Items, i => i.Channel == MessageHubChannel.Vrbo);
+        Assert.False(answered.NeedsReply);
+        Assert.Equal(MessageOrigin.Assistant, answered.LastMessageOrigin);
     }
 
     [Fact]

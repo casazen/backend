@@ -24,6 +24,7 @@ public static class OrgTeamServiceCollectionExtensions
         services.AddScoped<IOrgActivityRetentionService, OrgActivityRetentionService>();
         services.AddScoped<IOrgRoleMatrixService, OrgRoleMatrixService>();
         services.AddScoped<IOrgOverviewService, OrgOverviewService>();
+        services.AddScoped<Casazen.Core.Users.Contracts.IUserAccessRecorder, Casazen.Infrastructure.Users.Services.UserAccessRecorder>();
         services.AddScoped<IAccountEmailResolver, AccountEmailResolver>();
         services.AddScoped<ISignupAttributionService, SignupAttributionService>();
         services.AddScoped<ISeoEventService, SeoEventService>();

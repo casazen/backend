@@ -79,6 +79,28 @@ public class PaymentLedgerProofTests
     }
 
     [Fact]
+    public async Task ListAsync_TotalsCoverEveryLineOfThePeriod_OnePerCurrency_WhateverThePage()
+    {
+        await using var db = NewDb();
+        var (euro, _) = await SeedBookingAsync(db, "EUR");
+        var (franc, _) = await SeedBookingAsync(db, "CHF");
+        var pending = Payment(euro, 40m, PaymentMethod.BankTransfer, null);
+        pending.Status = PaymentStatus.Pending;
+        var refunded = Payment(franc, 70m, PaymentMethod.CreditCard, "pi_TEST_refunded");
+        refunded.Status = PaymentStatus.Refunded;
+        db.Payments.AddRange(Payment(euro, 100m, PaymentMethod.CreditCard, "pi_TEST_eur"), Payment(euro, 25.50m, PaymentMethod.CashOnArrival, null), pending,
+            Payment(franc, 300m, PaymentMethod.CreditCard, "pi_TEST_chf"), refunded);
+        await db.SaveChangesAsync();
+
+        var page = await Service(db).ListAsync(new HostScope(OrgId), new PaymentListCriteria(), 1, 1);
+
+        Assert.Single(page.Items);
+        Assert.Equal(
+            [new PaymentLedgerCurrencyTotal("CHF", 2, 300m, 0m, 70m, 0m), new PaymentLedgerCurrencyTotal("EUR", 3, 125.50m, 40m, 0m, 0m)],
+            page.Totals);
+    }
+
+    [Fact]
     public async Task PaymentLedger_OctorateFailure_DegradesToTheStoredAmounts_AndAMissingAmountIsNoLine()
     {
         await using var db = NewDb();

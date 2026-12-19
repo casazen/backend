@@ -193,6 +193,14 @@ public sealed class GuestMessageService(
         CancellationToken cancellationToken = default) =>
         ReplyOfAsync(bookingId, text, idempotencyKey, null, MessageOrigin.Automation, cancellationToken);
 
+    public Task<SentGuestMessage> ReplyAsAssistantAsync(
+        Guid bookingId,
+        string? text,
+        string? idempotencyKey,
+        string? userId,
+        CancellationToken cancellationToken = default) =>
+        ReplyOfAsync(bookingId, text, idempotencyKey, userId, MessageOrigin.Assistant, cancellationToken);
+
     private async Task<SentGuestMessage> ReplyOfAsync(
         Guid bookingId,
         string? text,
@@ -229,11 +237,10 @@ public sealed class GuestMessageService(
                 set =>
                 {
                     set.SetProperty(t => t.LastMessageAt, t => t.LastMessageAt > now ? t.LastMessageAt : now);
-                    if (!answers)
-                        return;
-
+                    // Any message of CasaZen takes the conversation out of «Da rispondere»; an automatic one leaves the guest's messages unread.
                     set.SetProperty(t => t.LastHostMessageAt, t => t.LastHostMessageAt > now ? t.LastHostMessageAt : now);
-                    set.SetProperty(t => t.HostReadAt, t => t.LastGuestMessageAt);
+                    if (answers)
+                        set.SetProperty(t => t.HostReadAt, t => t.LastGuestMessageAt);
                 },
                 cancellationToken);
 

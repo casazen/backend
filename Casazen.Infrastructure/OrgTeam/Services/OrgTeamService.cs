@@ -314,6 +314,7 @@ public sealed class OrgTeamService(
                     m.PropertyScope,
                     m.CreatedAt,
                     m.DeactivatedAt,
+                    u.LastAccessAt,
                 })
             .ToListAsync(cancellationToken);
 
@@ -343,7 +344,8 @@ public sealed class OrgTeamService(
                 r.PropertyScope,
                 areasByUser.TryGetValue(r.UserId, out var memberAreas) ? memberAreas : [],
                 r.CreatedAt,
-                r.DeactivatedAt))
+                r.DeactivatedAt,
+                r.LastAccessAt))
             .ToList();
     }
 }

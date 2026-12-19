@@ -243,14 +243,17 @@ public sealed class MessageReplyService(
         if (!reachable)
             throw ThreadNotFound();
 
-        var automatic = origin == MessageOrigin.Automation;
-        var sent = automatic
-            ? await guestMessages.ReplyAsAutomationAsync(key.Id, text, idempotencyKey, ct)
-            : await guestMessages.ReplyAsHostAsync(key.Id, text, idempotencyKey, userId, ct);
+        var stored = origin is MessageOrigin.Automation or MessageOrigin.Assistant ? origin : MessageOrigin.Person;
+        var sent = stored switch
+        {
+            MessageOrigin.Automation => await guestMessages.ReplyAsAutomationAsync(key.Id, text, idempotencyKey, ct),
+            MessageOrigin.Assistant => await guestMessages.ReplyAsAssistantAsync(key.Id, text, idempotencyKey, userId, ct),
+            _ => await guestMessages.ReplyAsHostAsync(key.Id, text, idempotencyKey, userId, ct),
+        };
         var message = new MessageHubMessage(
             sent.Message.Id,
             OtaMessageDirection.Outbound,
-            automatic ? MessageOrigin.Automation : MessageOrigin.Person,
+            stored,
             null,
             null,
             sent.Message.Text,
@@ -482,11 +485,11 @@ public sealed class MessageReplyService(
                 if (answers)
                     conversation.UnreadCount = 0;
 
+                // An automatic message leaves the guest's messages unread but, as the last word of the conversation, takes it out of «Da rispondere».
                 if (row.SentAt >= conversation.LastMessageAt)
                 {
                     conversation.LastMessageAt = row.SentAt;
-                    if (answers)
-                        conversation.LastMessageDirection = OtaMessageDirection.Outbound;
+                    conversation.LastMessageDirection = OtaMessageDirection.Outbound;
                 }
 
                 conversation.UpdatedAt = now;

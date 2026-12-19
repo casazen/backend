@@ -12679,6 +12679,9 @@ namespace Casazen.Infrastructure.Migrations
                         .HasMaxLength(4000)
                         .HasColumnType("character varying(4000)");
 
+                    b.Property<DateTime?>("ApiKeySetAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<string>("BaseUrl")
                         .HasMaxLength(300)
                         .HasColumnType("character varying(300)");
@@ -12733,6 +12736,9 @@ namespace Casazen.Infrastructure.Migrations
 
                     b.Property<DateOnly?>("StoragePaidUntil")
                         .HasColumnType("date");
+
+                    b.Property<DateTime?>("TokenSetAt")
+                        .HasColumnType("timestamp with time zone");
 
                     b.Property<DateTime>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");
@@ -21352,6 +21358,9 @@ namespace Casazen.Infrastructure.Migrations
 
                     b.Property<bool>("IsActive")
                         .HasColumnType("boolean");
+
+                    b.Property<DateTime?>("LastAccessAt")
+                        .HasColumnType("timestamp with time zone");
 
                     b.Property<string>("LastName")
                         .IsRequired()

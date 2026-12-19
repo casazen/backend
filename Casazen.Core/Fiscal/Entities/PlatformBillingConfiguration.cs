@@ -9,6 +9,8 @@ public sealed class PlatformBillingConfiguration
     [ConcurrencyCheck] public Guid Version { get; set; }
     public string Data { get; set; } = string.Empty;
     public string? OpenapiToken { get; set; }
+    // When the token in force was entered: the staff replaces it before the provider expires it. Null for a token saved before this column.
+    public DateTime? TokenSetAt { get; set; }
     public bool Sandbox { get; set; }
     public DateTime UpdatedAt { get; set; }
     [MaxLength(255)] public string UpdatedBy { get; set; } = string.Empty;
