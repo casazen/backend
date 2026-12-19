@@ -13,7 +13,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace Casazen.Infrastructure.Migrations
 {
     [DbContext(typeof(AppDbContext))]
-    [Migration("20261219091331_BackfillAutomaticMessageAnswersGuestThread")]
+    [Migration("20261219092954_BackfillAutomaticMessageAnswersGuestThread")]
     partial class BackfillAutomaticMessageAnswersGuestThread
     {
         /// <inheritdoc />
@@ -12848,6 +12848,10 @@ namespace Casazen.Infrastructure.Migrations
 
                     b.Property<Guid>("OrgId")
                         .HasColumnType("uuid");
+
+                    b.Property<string>("Origin")
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)");
 
                     b.Property<bool>("OssApplied")
                         .HasColumnType("boolean");
