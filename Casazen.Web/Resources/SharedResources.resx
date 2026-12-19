@@ -3511,6 +3511,18 @@
   <data name="BillingNoStripeCustomer" xml:space="preserve">
     <value>Nessun cliente di fatturazione associato a questa organizzazione.</value>
   </data>
+  <data name="SubscriptionCardSetupInvalid" xml:space="preserve">
+    <value>Stripe non ha confermato la carta. Riprova a salvarla.</value>
+  </data>
+  <data name="SubscriptionInvoiceNotPayable" xml:space="preserve">
+    <value>Questa fattura non è più da pagare. Aggiorna la pagina.</value>
+  </data>
+  <data name="SubscriptionPaymentMethodMissing" xml:space="preserve">
+    <value>Aggiungi una carta prima di pagare.</value>
+  </data>
+  <data name="SubscriptionPaymentsUnavailable" xml:space="preserve">
+    <value>I pagamenti non sono disponibili in questo momento. Riprova più tardi.</value>
+  </data>
   <data name="DevicePlatformInvalid" xml:space="preserve">
     <value>La piattaforma deve essere ios o android.</value>
   </data>

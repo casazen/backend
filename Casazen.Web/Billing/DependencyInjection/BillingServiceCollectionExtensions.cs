@@ -1,4 +1,7 @@
+using Casazen.Core.Billing.Contracts;
 using Casazen.Core.Services;
+using Casazen.Infrastructure.Billing.External;
+using Casazen.Infrastructure.Billing.Services;
 using Casazen.Infrastructure.External;
 using Casazen.Infrastructure.Services;
 using Casazen.Infrastructure.External.Sdi;
@@ -25,6 +28,8 @@ public static class BillingServiceCollectionExtensions
         services.AddScoped<SupplierPlanService>();
         services.AddScoped<IFiscalAddonService>(sp => sp.GetRequiredService<FiscalAddonService>());
         services.AddScoped<IBillingCheckoutService, BillingCheckoutService>();
+        services.AddScoped<IStripeCustomerBilling, StripeCustomerBilling>();
+        services.AddScoped<ISubscriptionPaymentService, SubscriptionPaymentService>();
         services.AddScoped<IOrgAddonService, OrgAddonService>();
         AddOpenapiClient<OpenapiSdiClient>(services);
         AddOpenapiClient<OpenapiStorageClient>(services);
