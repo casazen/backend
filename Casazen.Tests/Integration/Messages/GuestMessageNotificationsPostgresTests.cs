@@ -275,7 +275,7 @@ public class GuestMessageNotificationsPostgresTests : IAsyncLifetime
         {
             var thread = await check.GuestThreads.AsNoTracking().SingleAsync(t => t.BookingId == world.BookingId);
             Assert.Null(thread.HostReadAt);
-            Assert.Null(thread.LastHostMessageAt);
+            Assert.Equal(Now.AddMinutes(5), thread.LastHostMessageAt);
             Assert.Equal(Now.AddMinutes(5), thread.LastMessageAt);
             var automatic = await check.GuestMessages.AsNoTracking().SingleAsync(m => m.ThreadId == thread.Id && m.Sender == GuestMessageSender.Host);
             Assert.Equal(MessageOrigin.Automation, automatic.Origin);

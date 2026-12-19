@@ -292,6 +292,7 @@ public class MessageHubServiceTests : IAsyncLifetime
             CreatedAt = sentAt,
         });
         thread.LastMessageAt = sentAt;
+        thread.LastHostMessageAt = sentAt;
         await _db.SaveChangesAsync();
 
         var all = await Service().ListAsync(OrgWide, new MessageHubFilter(), 1, 20);

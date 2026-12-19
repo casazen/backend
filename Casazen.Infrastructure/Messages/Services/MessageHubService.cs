@@ -306,7 +306,6 @@ public sealed partial class MessageHubService(
                     && m.Sender == GuestMessageSender.Guest
                     && (t.HostReadAt == null || m.CreatedAt > t.HostReadAt)),
                 NeedsReply = t.LastGuestMessageAt != null
-                    && t.LastMessageAt <= t.LastGuestMessageAt
                     && (t.LastHostMessageAt == null || t.LastHostMessageAt < t.LastGuestMessageAt)
                     && t.Booking.CheckOutDate >= openFrom,
                 BusinessNumber = null,
