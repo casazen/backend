@@ -62,6 +62,8 @@ public sealed class PropertyResponse
 
     public TimeOnly? CheckInFrom { get; init; }
 
+    public TimeOnly? CheckInTo { get; init; }
+
     public TimeOnly? CheckOutBy { get; init; }
 
     public SmokingPolicy? SmokingPolicy { get; init; }
@@ -216,6 +218,7 @@ public sealed class PropertyResponse
             ListingTitle = property.ListingTitle,
             PublishedOnSite = property.PublishedOnSite,
             CheckInFrom = property.CheckInFrom,
+            CheckInTo = property.CheckInTo,
             CheckOutBy = property.CheckOutBy,
             SmokingPolicy = property.SmokingPolicy,
             PetsPolicy = property.PetsPolicy,

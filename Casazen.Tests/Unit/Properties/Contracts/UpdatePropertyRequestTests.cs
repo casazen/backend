@@ -474,4 +474,67 @@ public class UpdatePropertyRequestTests
         Assert.Null(created.QuietHoursTo);
         Assert.Null(created.ExtraGuestFeePerNight);
     }
+
+    [Fact]
+    public void ApplyTo_CheckInToSent_SetsItAndTheResponseReturnsIt()
+    {
+        var property = StoredProperty();
+        property.CheckInFrom = new TimeOnly(15, 0);
+
+        Read("""{ "checkInTo": "20:30:00" }""").ApplyTo(property);
+
+        Assert.Equal(new TimeOnly(20, 30), property.CheckInTo);
+        Assert.Equal(new TimeOnly(20, 30), PropertyResponse.From(property).CheckInTo);
+    }
+
+    [Fact]
+    public void ApplyTo_CheckInToOmitted_LeavesTheStoredValue_AndNullClearsIt()
+    {
+        var property = StoredProperty();
+        property.CheckInTo = new TimeOnly(21, 0);
+
+        Read("""{ "name": "Casa" }""").ApplyTo(property);
+        Assert.Equal(new TimeOnly(21, 0), property.CheckInTo);
+
+        Read("""{ "checkInTo": null }""").ApplyTo(property);
+        Assert.Null(property.CheckInTo);
+    }
+
+    [Theory]
+    [InlineData("""{ "checkInTo": "14:00" }""")]
+    [InlineData("""{ "checkInFrom": "21:00" }""")]
+    [InlineData("""{ "checkInFrom": "16:00", "checkInTo": "16:00" }""")]
+    public void ApplyTo_CheckInToNotAfterCheckInFrom_IsRefused(string json)
+    {
+        var property = StoredProperty();
+        property.CheckInFrom = new TimeOnly(15, 0);
+        property.CheckInTo = new TimeOnly(20, 0);
+
+        var error = Assert.Throws<Casazen.Core.Exceptions.DomainRuleException>(() => Read(json).ApplyTo(property));
+
+        Assert.Equal(PropertyHouseRules.CheckInWindowInvalidCode, error.Code);
+    }
+
+    [Fact]
+    public void ApplyTo_StoredWindowInvalid_DoesNotBlockAnUnrelatedChange()
+    {
+        var property = StoredProperty();
+        property.CheckInFrom = new TimeOnly(18, 0);
+        property.CheckInTo = new TimeOnly(17, 0);
+
+        Read("""{ "name": "Casa nuova" }""").ApplyTo(property);
+
+        Assert.Equal("Casa nuova", property.Name);
+    }
+
+    [Fact]
+    public void Normalize_CheckInTo_DropsSecondsLikeCheckInFrom()
+    {
+        var property = StoredProperty();
+        property.CheckInTo = new TimeOnly(20, 30, 45);
+
+        PropertyHouseRules.Normalize(property);
+
+        Assert.Equal(new TimeOnly(20, 30), property.CheckInTo);
+    }
 }
