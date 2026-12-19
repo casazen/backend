@@ -780,6 +780,9 @@ public static class FeatureFlags
     // Off, the global search of a supplier finds only its requests, and its settings carry no last change.
     public const string SupplierPortalLayout = nameof(SupplierPortalLayout);
 
+    // Only the web app reads it: the payment detail and «Registra incasso» open as side panels over Incassi. The API is the same either way.
+    public const string PaymentDetailPanels = nameof(PaymentDetailPanels);
+
     public static IReadOnlyList<string> All { get; } =
     [
         OtaPartnerApi,
@@ -899,5 +902,6 @@ public static class FeatureFlags
         SupplierPortalLayout,
         PreviousOfferAiCredit,
         CurrentOfferOnly,
+        PaymentDetailPanels,
     ];
 }
