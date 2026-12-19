@@ -832,6 +832,15 @@ public class DemoShowcaseTests
             .Concat(DemoShowcaseCatalog.OnSiteGuaranteeExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.OnSiteRequestExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.PaymentLedgerExamples.Select(example => example.Scenario))
+            .Concat(DemoShowcaseCatalog.PlanCatalogV38Examples.Select(example => example.Scenario))
+            .Concat(DemoShowcaseCatalog.OwnerListShareExamples.Select(example => example.Scenario))
+            .Concat(DemoShowcaseCatalog.PaymentLedgerTotalExamples.Select(example => example.Scenario))
+            .Concat(DemoShowcaseCatalog.OrgOverviewDetailExamples.Select(example => example.Scenario))
+            .Concat(DemoShowcaseCatalog.MemberLastAccessExamples.Select(example => example.Scenario))
+            .Concat(DemoShowcaseCatalog.StaffLongRentInternalExamples.Select(example => example.Scenario))
+            .Concat(DemoShowcaseCatalog.StaffSecretDateExamples.Select(example => example.Scenario))
+            .Append(DemoShowcaseCatalog.StaffNavCountsExample.Scenario)
+            .Concat(DemoShowcaseCatalog.StaffDashboardExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.ChannelCommissionRules.Select(rule => rule.Scenario))
             .Concat(DemoShowcaseCatalog.CleaningSetups.Select(setup => setup.Scenario))
             .Concat(DemoShowcaseCatalog.OwnerUnitsExamples.Select(example => example.Scenario))
@@ -2157,6 +2166,47 @@ public class DemoShowcaseTests
             Assert.StartsWith("TEST", w.Name, StringComparison.Ordinal);
             Assert.Contains(DemoShowcaseCatalog.PlatformInvoices, i => i.Customer == w.Name);
         });
+    }
+
+    [Fact]
+    public void PlanCatalogV38_ShowsTheNamesOfThePriceListAndMarksTheOldPlans()
+    {
+        Assert.All(DemoShowcaseCatalog.PlanCatalogV38Examples, example =>
+            Assert.Equal((example.DisplayName, example.Legacy),
+                (Casazen.Core.Billing.Services.PlanCatalogV38.DisplayName(example.Tier), Casazen.Core.Billing.Services.PlanCatalogV38.IsLegacy(example.Tier))));
+        Assert.Contains(DemoShowcaseCatalog.PlanCatalogV38Examples, e => e.DisplayName == "Host Base");
+        Assert.Contains(DemoShowcaseCatalog.PlanCatalogV38Examples, e => e.DisplayName == "Agency Base");
+    }
+
+    [Fact]
+    public void AdministrationRedesign_TemplatesMatchTheRestOfTheShowcase()
+    {
+        Assert.Equal(
+            DemoShowcaseCatalog.PropertyOwnerships.Count(o => o.Scenario == DemoShowcaseCatalog.Scenario.OwnerShares),
+            DemoShowcaseCatalog.OwnerListShareExamples.Count);
+        var totals = Assert.Single(DemoShowcaseCatalog.PaymentLedgerTotalExamples);
+        Assert.Equal(DemoShowcaseCatalog.PaymentLedgerExamples.Count, totals.Lines);
+        Assert.Equal(DemoShowcaseCatalog.PaymentLedgerExamples.Sum(l => l.Gross), totals.Paid + totals.ToCollect);
+        Assert.All(DemoShowcaseCatalog.OrgOverviewDetailExamples, e =>
+        {
+            Assert.StartsWith("TEST", e.PropertyName, StringComparison.Ordinal);
+            Assert.NotEmpty(e.Missing);
+        });
+        Assert.All(DemoShowcaseCatalog.MemberLastAccessExamples, e => Assert.Contains(DemoShowcaseCatalog.StaffMembers, m => m.Key == e.StaffKey));
+    }
+
+    [Fact]
+    public void StaffConsoleRedesign_TemplatesUseTheShowcaseWorkspacesAndEveryActivationState()
+    {
+        Assert.All(DemoShowcaseCatalog.StaffLongRentInternalExamples, e => Assert.Contains(DemoShowcaseCatalog.StaffWorkspaces, w => w.Name == e.Workspace));
+        Assert.Contains(DemoShowcaseCatalog.StaffLongRentInternalExamples, e => e.LongRentInternal);
+        Assert.Equal(["ai-api-key", "openapi-token"], DemoShowcaseCatalog.StaffSecretDateExamples.Select(e => e.Secret).Order(StringComparer.Ordinal));
+        Assert.Equal(2, DemoShowcaseCatalog.StaffNavCountsExample.InvoicesToCheck);
+        Assert.Equal(
+            [Casazen.Core.Platform.Contracts.WorkspaceActivationStates.NoProperty, Casazen.Core.Platform.Contracts.WorkspaceActivationStates.ChannelsToConnect,
+                Casazen.Core.Platform.Contracts.WorkspaceActivationStates.ToComplete, Casazen.Core.Platform.Contracts.WorkspaceActivationStates.Active],
+            DemoShowcaseCatalog.StaffDashboardExamples.Select(e => e.ActivationState));
+        Assert.All(DemoShowcaseCatalog.StaffDashboardExamples, e => Assert.StartsWith("TEST", e.Name, StringComparison.Ordinal));
     }
 
     [Fact]
