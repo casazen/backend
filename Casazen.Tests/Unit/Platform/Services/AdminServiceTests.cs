@@ -307,4 +307,26 @@ public class AdminServiceTests
 
         Assert.Equal(2, total);
     }
+
+    [Fact]
+    public async Task GetWorkspacesAsync_LongRentInternalFilter_ReturnsOnlyMatchingOrgsWithTheirValue()
+    {
+        var internalOrg = Guid.NewGuid();
+        var customerOrg = Guid.NewGuid();
+        using var ctx = CreateTenantScopedContext(nameof(GetWorkspacesAsync_LongRentInternalFilter_ReturnsOnlyMatchingOrgsWithTheirValue), customerOrg);
+        ctx.Orgs.AddRange(
+            new OrgEntity { Id = internalOrg, Name = "TEST Interna", Slug = "test-interna", DisplayName = "TEST Interna", ContactEmail = "interna@example.com", LongRentInternal = true },
+            new OrgEntity { Id = customerOrg, Name = "TEST Cliente", Slug = "test-cliente", DisplayName = "TEST Cliente", ContactEmail = "cliente@example.com" });
+        await ctx.SaveChangesAsync();
+        var service = CreateService(ctx);
+
+        var (internalOnly, internalTotal) = await service.GetWorkspacesAsync(null, null, null, 1, 20, default, longRentInternal: true);
+        var (customers, customerTotal) = await service.GetWorkspacesAsync(null, null, null, 1, 20, default, longRentInternal: false);
+        var (all, allTotal) = await service.GetWorkspacesAsync(null, null, null, 1, 20, default);
+
+        Assert.Equal((1, internalOrg, true), (internalTotal, internalOnly.Single().Org.Id, internalOnly.Single().Org.LongRentInternal));
+        Assert.Equal((1, customerOrg, false), (customerTotal, customers.Single().Org.Id, customers.Single().Org.LongRentInternal));
+        Assert.Equal(2, allTotal);
+        Assert.Equal(2, all.Count);
+    }
 }

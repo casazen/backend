@@ -75,7 +75,7 @@ public partial class AdminService
 
     public async Task<(IReadOnlyList<AdminWorkspace> Items, int TotalCount)> GetWorkspacesAsync(
         string? search, SubscriptionStatus? subscriptionStatus, PlanTier? planTier,
-        int page, int pageSize, CancellationToken cancellationToken)
+        int page, int pageSize, CancellationToken cancellationToken, bool? longRentInternal = null)
     {
         LogPrivilegedCrossOrgRead(nameof(GetWorkspacesAsync));
         var query = dbContext.Orgs.AsNoTracking();
@@ -83,6 +83,8 @@ public partial class AdminService
             query = query.Where(o => o.SubscriptionStatus == subscriptionStatus.Value);
         if (planTier.HasValue)
             query = query.Where(o => o.PlanTier == planTier.Value);
+        if (longRentInternal.HasValue)
+            query = query.Where(o => o.LongRentInternal == longRentInternal.Value);
         if (!string.IsNullOrWhiteSpace(search))
         {
             if (Guid.TryParse(search, out var orgId))
@@ -122,6 +124,7 @@ public partial class AdminService
                     CurrentPeriodEnd = o.CurrentPeriodEnd,
                     PastDueSince = o.PastDueSince,
                     BillingCountry = o.BillingCountry,
+                    LongRentInternal = o.LongRentInternal,
                 },
                 dbContext.OrgMembers.Count(m => m.OrgId == o.Id && m.Status == OrgMemberStatus.Active),
                 dbContext.PlatformInvoices.Count(i => i.OrgId == o.Id)))
