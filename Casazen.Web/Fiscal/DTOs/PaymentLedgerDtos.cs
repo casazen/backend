@@ -48,4 +48,8 @@ public sealed record PaymentLedgerBookingDto(
     IReadOnlyList<PaymentLedgerLineDto> Lines,
     bool Degraded);
 
-public sealed record PaymentLedgerPageDto(IReadOnlyList<PaymentLedgerLineDto> Items, int TotalCount, int Page, int PageSize);
+public sealed record PaymentLedgerPageDto(IReadOnlyList<PaymentLedgerLineDto> Items, int TotalCount, int Page, int PageSize)
+{
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<PaymentLedgerCurrencyTotal>? Totals { get; init; }
+}

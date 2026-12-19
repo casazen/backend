@@ -59,7 +59,8 @@ public class PaymentLedgerController(
         [FromQuery(Name = "from")] DateOnly? fromDay = null,
         [FromQuery(Name = "to")] DateOnly? toDay = null,
         [FromQuery] int page = 1,
-        [FromQuery] int pageSize = PaymentListPage.DefaultPageSize)
+        [FromQuery] int pageSize = PaymentListPage.DefaultPageSize,
+        [FromServices] Casazen.Core.Features.IFeatureFlags? flags = null)
     {
         var ct = HttpContext.RequestAborted;
         if (fromDay is { } first && toDay is { } last && first > last)
@@ -83,7 +84,10 @@ public class PaymentLedgerController(
             return Unauthorized();
 
         var result = await ledger.ListAsync(scope, new PaymentListCriteria(propertyId, bookingId, fromDay, toDay), page, pageSize, ct);
-        return Ok(new PaymentLedgerPageDto(result.Items.Select(PaymentLedgerLineDto.From).ToList(), result.TotalCount, result.Page, result.PageSize));
+        return Ok(new PaymentLedgerPageDto(result.Items.Select(PaymentLedgerLineDto.From).ToList(), result.TotalCount, result.Page, result.PageSize)
+        {
+            Totals = flags?.IsEnabled(Casazen.Core.Features.FeatureFlags.PaymentLedgerTotals) == true ? result.Totals : null,
+        });
     }
 
     private async Task<HostScope?> ScopeAsync(CancellationToken ct)
