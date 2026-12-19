@@ -66,7 +66,24 @@ public sealed record OwnerPortalBookingTotals(decimal Stay, decimal ChannelCommi
 
 public sealed record OwnerPortalCurrencyGroup(string Currency, IReadOnlyList<OwnerPortalBookingRow> Rows, OwnerPortalBookingTotals Totals);
 
-public sealed record OwnerPortalBookingPage(DateOnly From, DateOnly To, OwnerPortalCountBy CountBy, IReadOnlyList<OwnerPortalCurrencyGroup> Currencies);
+// An approved stay of the owner in its own property: dates only, never an amount.
+public sealed record OwnerPortalOwnStay(
+    Guid StayId,
+    Guid PropertyId,
+    string PropertyName,
+    string? PropertyShortCode,
+    DateOnly Arrival,
+    DateOnly Departure,
+    int Nights,
+    int NightsInPeriod);
+
+public sealed record OwnerPortalBookingPage(DateOnly From, DateOnly To, OwnerPortalCountBy CountBy, IReadOnlyList<OwnerPortalCurrencyGroup> Currencies)
+{
+    public IReadOnlyList<OwnerPortalOwnStay> OwnStays { get; init; } = [];
+}
+
+// What the monthly statement withholds from the transfer; the net of the stay is before it. WithheldByPortal: the portal withheld already, the agency does not again.
+public sealed record OwnerNetWithholding(bool Applies, decimal? RatePercent, bool WithheldByPortal);
 
 public interface IOwnerBookingNetService
 {
@@ -76,6 +93,10 @@ public interface IOwnerBookingNetService
         Guid orgId, Guid ownerId, IReadOnlyCollection<Guid> propertyIds, DateOnly from, DateOnly to, OwnerPortalCountBy countBy, CancellationToken ct = default);
 
     Task<OwnerNetShare?> GetForOwnerAsync(Guid orgId, Guid ownerId, IReadOnlyCollection<Guid> propertyIds, string bookingRef, CancellationToken ct = default);
+
+    // Null when the fiscal profile or the rule of the owner cannot be resolved for the month of the stay.
+    Task<OwnerNetWithholding?> GetWithholdingForOwnerAsync(
+        Guid orgId, Guid ownerId, IReadOnlyCollection<Guid> propertyIds, string bookingRef, CancellationToken ct = default);
 }
 
 public static class OwnerPortalBookingErrors
@@ -90,7 +111,15 @@ public static class OwnerPortalBookingErrors
 public interface IOwnerPortalBookingService
 {
     Task<OwnerPortalBookingPage> ListAsync(
-        OwnerPortalAccess access, DateOnly? from, DateOnly? to, OwnerPortalCountBy countBy, Guid? propertyId, CancellationToken ct = default);
+        OwnerPortalAccess access,
+        DateOnly? from,
+        DateOnly? to,
+        OwnerPortalCountBy countBy,
+        Guid? propertyId,
+        bool withOwnStays = false,
+        CancellationToken ct = default);
 
     Task<OwnerNetShare> GetNetAsync(OwnerPortalAccess access, string bookingRef, CancellationToken ct = default);
+
+    Task<OwnerNetWithholding?> GetWithholdingAsync(OwnerPortalAccess access, string bookingRef, CancellationToken ct = default);
 }

@@ -818,6 +818,7 @@ public class DemoShowcaseTests
             .Concat(DemoShowcaseCatalog.SupplierInvoicingExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.PlatformInvoices.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.PlatformChargeInvoiceExamples.Select(example => example.Scenario))
+            .Concat(DemoShowcaseCatalog.SubscriptionPaymentExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.StaffWorkspaces.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.StaffChecks.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.WorkspaceAddons.Select(_ => DemoShowcaseCatalog.Scenario.WorkspaceAddons))
@@ -838,6 +839,11 @@ public class DemoShowcaseTests
             .Concat(DemoShowcaseCatalog.PaymentLedgerTotalExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.OrgOverviewDetailExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.MemberLastAccessExamples.Select(example => example.Scenario))
+            .Concat(DemoShowcaseCatalog.OwnerPortalSummaryExamples.Select(example => example.Scenario))
+            .Concat(DemoShowcaseCatalog.OwnerOwnStayExamples.Select(example => example.Scenario))
+            .Concat(DemoShowcaseCatalog.OwnerDocumentReadExamples.Select(example => example.Scenario))
+            .Concat(DemoShowcaseCatalog.SupplierSearchExamples.Select(example => example.Scenario))
+            .Concat(DemoShowcaseCatalog.SupplierSettingsChangeExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.StaffLongRentInternalExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.StaffSecretDateExamples.Select(example => example.Scenario))
             .Append(DemoShowcaseCatalog.StaffNavCountsExample.Scenario)
@@ -2199,6 +2205,32 @@ public class DemoShowcaseTests
     }
 
     [Fact]
+    public void PortalLayouts_TemplatesMatchTheRestOfTheShowcase()
+    {
+        var net = Assert.Single(DemoShowcaseCatalog.OwnerBookingNetExamples);
+        var summary = Assert.Single(DemoShowcaseCatalog.OwnerPortalSummaryExamples);
+        Assert.Equal(net.PropertyKey, summary.PropertyKey);
+        Assert.Equal(net.OwnerName, summary.OwnerName);
+        Assert.Equal(net.Stay + net.ChannelCommission + net.AgencyCommission + net.Costs, summary.StatementNet);
+        Assert.True(summary.PaidAmount < summary.StatementNet, "the transfer is after the withholding, so below the net");
+        Assert.All(DemoShowcaseCatalog.OwnerOwnStayExamples, stay =>
+        {
+            Assert.Equal(summary.OwnerName, stay.OwnerName);
+            Assert.InRange(stay.Nights, 1, 30);
+        });
+        Assert.Equal(
+            ["downloaded", "new", "read"],
+            DemoShowcaseCatalog.OwnerDocumentReadExamples.Select(d => d.ReaderState).Order(StringComparer.Ordinal));
+        Assert.All(DemoShowcaseCatalog.OwnerDocumentReadExamples, d => Assert.Equal("DOCUMENTO DI TEST", d.FileText));
+        Assert.All(
+            DemoShowcaseCatalog.SupplierSearchExamples.Select(e => e.SupplierKey).Concat(DemoShowcaseCatalog.SupplierSettingsChangeExamples.Select(e => e.SupplierKey)),
+            key => Assert.Contains(DemoShowcaseCatalog.Suppliers, s => s.Key == key));
+        Assert.Equal(
+            [Casazen.Core.Search.SearchTypes.SupplierClient, Casazen.Core.Search.SearchTypes.SupplierService],
+            DemoShowcaseCatalog.SupplierSearchExamples.Select(e => e.ResultType).Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
     public void StaffConsoleRedesign_TemplatesUseTheShowcaseWorkspacesAndEveryActivationState()
     {
         Assert.All(DemoShowcaseCatalog.StaffLongRentInternalExamples, e => Assert.Contains(DemoShowcaseCatalog.StaffWorkspaces, w => w.Name == e.Workspace));
@@ -2237,6 +2269,24 @@ public class DemoShowcaseTests
         {
             Assert.StartsWith("TEST", example.Customer, StringComparison.Ordinal);
             Assert.StartsWith("TEST", example.StripeNumber, StringComparison.Ordinal);
+            Assert.Contains(DemoShowcaseCatalog.StaffWorkspaces, workspace => workspace.Name == example.Customer);
+        });
+    }
+
+    [Fact]
+    public void SubscriptionInAppPayments_ShowOpenInvoicesWithAndWithoutASavedTestCard()
+    {
+        Assert.Contains(DemoShowcaseCatalog.Scenario.SubscriptionInAppPayments, DemoShowcaseCatalog.Scenarios);
+        var examples = DemoShowcaseCatalog.SubscriptionPaymentExamples;
+
+        Assert.Contains(examples, example => example.CardLast4 is null);
+        Assert.Contains(examples, example => example.Overdue);
+        Assert.All(examples, example =>
+        {
+            Assert.StartsWith("TEST", example.Customer, StringComparison.Ordinal);
+            Assert.StartsWith("TEST", example.StripeNumber, StringComparison.Ordinal);
+            Assert.True(example.AmountDue > 0);
+            Assert.True(example.CardLast4 is null or "4242");
             Assert.Contains(DemoShowcaseCatalog.StaffWorkspaces, workspace => workspace.Name == example.Customer);
         });
     }

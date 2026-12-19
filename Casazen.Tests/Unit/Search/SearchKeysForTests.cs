@@ -27,6 +27,10 @@ internal static class SearchKeysForTests
 
     public static string FiscalDocumentText(FiscalDocument d) => d.Number ?? string.Empty;
 
+    public static string OrgText(Casazen.Core.Entities.Org o) => $"{o.DisplayName} {o.Name}";
+
+    public static string SupplierServiceListingText(SupplierServiceListing s) => s.Name;
+
     public static async Task ComputeAsync(AppDbContext db)
     {
         db.ChangeTracker.Clear();
@@ -43,6 +47,10 @@ internal static class SearchKeysForTests
             Set(db, row, SupplierProfileText(row));
         foreach (var row in await db.FiscalDocuments.IgnoreQueryFilters().ToListAsync())
             Set(db, row, FiscalDocumentText(row));
+        foreach (var row in await db.Orgs.IgnoreQueryFilters().ToListAsync())
+            Set(db, row, OrgText(row));
+        foreach (var row in await db.SupplierServiceListings.IgnoreQueryFilters().ToListAsync())
+            Set(db, row, SupplierServiceListingText(row));
 
         await db.SaveChangesAsync();
         db.ChangeTracker.Clear();

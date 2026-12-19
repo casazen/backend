@@ -433,6 +433,16 @@ public static class FeatureFlags
     public const string PlatformChargeInvoices = nameof(PlatformChargeInvoices);
 
     /// <summary>
+    /// The subscription to CasaZen paid from inside CasaZen (decision of the product owner, 2026-12-19): the billing pages of the workspace and of the supplier list the open
+    /// invoices of the Stripe customer, pay one with the saved card after a confirmation, and save or change the card in the Stripe Payment Element embedded in the page
+    /// (<c>api/billing/payment</c>, <c>api/supplier/billing/payment</c>). Saving a card makes it the default of the customer and of its live subscriptions and turns a
+    /// subscription sold by invoice into one charged automatically. The Stripe portal stays for cancelling and changing plan. <b>Off by default</b>: off, those
+    /// endpoints answer 404 and the pages open the Stripe portal as before. Needs <c>Stripe:SecretKey</c> and <c>Stripe:PublishableKey</c> of the same mode. The frontend
+    /// reads the key <c>subscriptionInAppPayments</c>.
+    /// </summary>
+    public const string SubscriptionInAppPayments = nameof(SubscriptionInAppPayments);
+
+    /// <summary>
     /// The channel of each organization's electronic invoices to the SDI (decision of the product owner, 2026-12-04): CasaZen pays the intermediary for every file it sends, so
     /// it sends only for the organizations that chose its channel (<c>Org.SdiChannel</c>, <c>PUT api/fiscal/sdi/channel</c>); every other organization uploads the XML to its
     /// own service and declares it sent. <b>Off by default</b>: off, the channel is the same for everybody, as before (<see cref="SdiSubmission"/> and the provider decide),
@@ -764,6 +774,12 @@ public static class FeatureFlags
     // Off, nobody's access is recorded and the team list carries no last access.
     public const string MemberLastAccess = nameof(MemberLastAccess);
 
+    // Off, the owner portal serves no summary, no read state of the shared documents and no own stays in the list of the bookings.
+    public const string OwnerPortalLayout = nameof(OwnerPortalLayout);
+
+    // Off, the global search of a supplier finds only its requests, and its settings carry no last change.
+    public const string SupplierPortalLayout = nameof(SupplierPortalLayout);
+
     public static IReadOnlyList<string> All { get; } =
     [
         OtaPartnerApi,
@@ -802,6 +818,7 @@ public static class FeatureFlags
         SdiSubmission,
         PlatformFiscalAutomation,
         PlatformChargeInvoices,
+        SubscriptionInAppPayments,
         SdiChannelChoice,
         TaxReportingExports,
         PurgeDocumentsAfterReceipt,
@@ -878,6 +895,8 @@ public static class FeatureFlags
         PaymentLedgerTotals,
         OrgOverviewDetails,
         MemberLastAccess,
+        OwnerPortalLayout,
+        SupplierPortalLayout,
         PreviousOfferAiCredit,
         CurrentOfferOnly,
     ];

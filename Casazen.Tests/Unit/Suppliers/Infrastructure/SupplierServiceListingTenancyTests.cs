@@ -24,6 +24,7 @@ public class SupplierServiceListingTenancyTests
         ["Casazen.Infrastructure/Data/AppDbContext.cs"] = "Declares the DbSet and the model.",
         ["Casazen.Infrastructure/Suppliers/Services/SupplierServiceCatalogService.cs"] = "The catalog: every statement carries the OrgId predicate.",
         ["Casazen.Infrastructure/Suppliers/Services/SupplierService.Maintenance.cs"] = "The repair that merges duplicate supplier profiles moves the services of the duplicate org.",
+        ["Casazen.Infrastructure/Search/GlobalSearchService.cs"] = "The global search of the supplier reads its own catalog by name through the search key, with the OrgId predicate.",
     };
 
     private static readonly string[] AllowedContinuations =
@@ -185,6 +186,7 @@ public class SupplierServiceListingTenancyTests
     [Theory]
     [InlineData("Casazen.Infrastructure/Suppliers/Services/SupplierServiceCatalogService.cs")]
     [InlineData("Casazen.Infrastructure/Suppliers/Services/SupplierService.Maintenance.cs")]
+    [InlineData("Casazen.Infrastructure/Search/GlobalSearchService.cs")]
     public void EveryStatementOnTheTable_CarriesTheOrgPredicateOrIsAnInsert(string relative)
     {
         var text = File.ReadAllText(Path.Combine(FindRepositoryRoot(), relative.Replace('/', Path.DirectorySeparatorChar)));

@@ -3511,6 +3511,18 @@
   <data name="BillingNoStripeCustomer" xml:space="preserve">
     <value>Nessun cliente di fatturazione associato a questa organizzazione.</value>
   </data>
+  <data name="SubscriptionCardSetupInvalid" xml:space="preserve">
+    <value>Stripe non ha confermato la carta. Riprova a salvarla.</value>
+  </data>
+  <data name="SubscriptionInvoiceNotPayable" xml:space="preserve">
+    <value>Questa fattura non è più da pagare. Aggiorna la pagina.</value>
+  </data>
+  <data name="SubscriptionPaymentMethodMissing" xml:space="preserve">
+    <value>Aggiungi una carta prima di pagare.</value>
+  </data>
+  <data name="SubscriptionPaymentsUnavailable" xml:space="preserve">
+    <value>I pagamenti non sono disponibili in questo momento. Riprova più tardi.</value>
+  </data>
   <data name="DevicePlatformInvalid" xml:space="preserve">
     <value>La piattaforma deve essere ios o android.</value>
   </data>
@@ -9777,6 +9789,9 @@ Una volta attiva, la funzione lavora sui dati che il channel manager ha già.</v
   </data>
   <data name="OwnerNetLineNet" xml:space="preserve">
     <value>Netto proprietario</value>
+  </data>
+  <data name="OwnerPortalMonthInvalid" xml:space="preserve">
+    <value>Il mese non è valido: indica anno e mese insieme, con un mese da 1 a 12.</value>
   </data>
   <data name="OwnerPortalPeriodInvalid" xml:space="preserve">
     <value>Il periodo non è valido: la data finale non può precedere quella iniziale e il periodo non può superare {0} giorni.</value>
