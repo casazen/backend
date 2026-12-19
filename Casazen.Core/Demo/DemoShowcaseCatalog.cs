@@ -2466,7 +2466,8 @@ public static partial class DemoShowcaseCatalog
     /// The conversations of the hub of messages (E05/F02/US01/T01, NF-61, NF-64), written for the org at reset next to the stays they are about:
     /// the guest of a direct stay of the villa who asks to arrive early and has had no answer (a conversation to answer, one message unread); a guest
     /// of Airbnb about the stay at Casa Borgo di Prova, who got an answer and wrote again (a conversation of a channel, linked to its booking); and a
-    /// request of Booking.com for the villa, with no booking yet. Everything in them is invented and says TEST; the conversations of the channels are
+    /// request of Booking.com for the villa, with no booking yet; and a request of Vrbo that the assistant answered (its row says «Inviato con AI», not «Da rispondere»).
+    /// Everything in them is invented and says TEST; the conversations of the channels are
     /// rows of the copy that the sync would write (<c>OtaMessageThread</c>, <c>OtaMessage</c>), with no connection to a channel manager behind them.
     /// Marked as showcase data (<c>TestDataEntities.OtaMessageThread</c>, <c>GuestThread</c>), deleted by the next reset.
     /// </summary>
@@ -2505,6 +2506,18 @@ public static partial class DemoShowcaseCatalog
             "Marta R. (TEST)",
             [
                 new(true, 1500, "Buonasera (TEST): la villa è libera dal 3 al 10 agosto? Siamo in quattro."),
+            ],
+            Scenario.MessageHub),
+        new(
+            "vrbo-richiesta-assistente",
+            DemoMessageThreadKind.OtaRequest,
+            "villa-lago",
+            null,
+            OtaChannel.Vrbo,
+            "Lena K. (TEST)",
+            [
+                new(true, 600, "Hello (TEST)! Is there a cot for a baby?", Read: true),
+                new(false, 590, "Hello Lena (TEST), yes: a cot is available on request at no extra cost.", Origin: MessageOrigin.Assistant),
             ],
             Scenario.MessageHub),
     ];
@@ -3707,7 +3720,7 @@ public sealed record DemoReviewTemplate(
     string DraftReply,
     string Scenario);
 
-public sealed record DemoMessageTemplate(bool FromGuest, int MinutesAgo, string Text, bool Read = false);
+public sealed record DemoMessageTemplate(bool FromGuest, int MinutesAgo, string Text, bool Read = false, MessageOrigin? Origin = null);
 
 /// <summary>
 /// A message template of the demo host (E05/F02/US02/T02, NF-63): invented like the rest of the demo, written for the org at reset and marked as

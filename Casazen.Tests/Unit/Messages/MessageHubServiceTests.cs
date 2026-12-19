@@ -275,6 +275,37 @@ public class MessageHubServiceTests : IAsyncLifetime
         Assert.Equal(0, answered.UnreadCount);
     }
 
+    [Theory]
+    [InlineData(MessageOrigin.Automation)]
+    [InlineData(MessageOrigin.Assistant)]
+    public async Task List_DirectConversationWhoseLastMessageIsOfCasaZen_IsNotToAnswer_AndSaysWhoSentIt(MessageOrigin origin)
+    {
+        var thread = await _db.GuestThreads.FirstAsync(t => t.BookingId == _world.GrantedDirectBooking.Id);
+        var sentAt = MessageHubTestKit.Ago(5);
+        _db.GuestMessages.Add(new GuestMessage
+        {
+            OrgId = thread.OrgId,
+            ThreadId = thread.Id,
+            Sender = GuestMessageSender.Host,
+            Origin = origin,
+            Text = "Il codice di ingresso (TEST)",
+            CreatedAt = sentAt,
+        });
+        thread.LastMessageAt = sentAt;
+        thread.LastHostMessageAt = sentAt;
+        await _db.SaveChangesAsync();
+
+        var all = await Service().ListAsync(OrgWide, new MessageHubFilter(), 1, 20);
+        var toAnswer = await Service().ListAsync(OrgWide, new MessageHubFilter(NeedsReply: true), 1, 20);
+
+        var row = Assert.Single(all.Items, i => i.Key == MessageThreadKey.ForDirect(_world.GrantedDirectBooking.Id));
+        Assert.False(row.NeedsReply);
+        Assert.Equal(origin, row.LastMessageOrigin);
+        Assert.Equal("Il codice di ingresso (TEST)", row.Preview);
+        Assert.Equal(1, row.UnreadCount);
+        Assert.DoesNotContain(toAnswer.Items, i => i.Key == MessageThreadKey.ForDirect(_world.GrantedDirectBooking.Id));
+    }
+
     [Fact]
     public async Task List_AMessageThatIsOnlyAFile_HasNoPreview()
     {

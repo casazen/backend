@@ -617,23 +617,14 @@ public sealed class MessageSyncService(
             .Where(m => m.OrgId == orgId && m.ThreadId == thread.Id)
             .OrderByDescending(m => m.SentAt)
             .ThenByDescending(m => m.CreatedAt)
-            .Select(m => new { m.SentAt, m.Direction, m.Origin })
+            .Select(m => new { m.SentAt, m.Direction })
             .FirstOrDefaultAsync(ct);
         thread.UnreadCount = unread;
         if (newest is not null)
         {
             thread.LastMessageAt = newest.SentAt;
 
-            thread.LastMessageDirection = newest.Origin != MessageOrigin.Automation
-                ? newest.Direction
-                : await db.OtaMessages
-                    .IgnoreQueryFilters([AppDbContext.TenantQueryFilter])
-                    .AsNoTracking()
-                    .Where(m => m.OrgId == orgId && m.ThreadId == thread.Id && m.Origin != MessageOrigin.Automation)
-                    .OrderByDescending(m => m.SentAt)
-                    .ThenByDescending(m => m.CreatedAt)
-                    .Select(m => (OtaMessageDirection?)m.Direction)
-                    .FirstOrDefaultAsync(ct);
+            thread.LastMessageDirection = newest.Direction;
         }
 
         foreach (var message in newInbound)

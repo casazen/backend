@@ -1068,7 +1068,9 @@ public class DemoShowcaseTests
 
         var direct = Assert.Single(threads, t => t.Kind == DemoMessageThreadKind.Direct);
         var reservation = Assert.Single(threads, t => t.Kind == DemoMessageThreadKind.OtaReservation);
-        var request = Assert.Single(threads, t => t.Kind == DemoMessageThreadKind.OtaRequest);
+        var request = Assert.Single(threads, t => t.Kind == DemoMessageThreadKind.OtaRequest && t.Messages[^1].FromGuest);
+        var answeredByTheAssistant = Assert.Single(threads, t => t.Messages[^1].Origin == MessageOrigin.Assistant);
+        Assert.False(answeredByTheAssistant.Messages[^1].FromGuest);
         Assert.Null(request.BookingKey);
         Assert.NotNull(request.Channel);
         Assert.NotNull(reservation.Channel);

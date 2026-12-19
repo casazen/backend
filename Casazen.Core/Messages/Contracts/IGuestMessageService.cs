@@ -44,6 +44,8 @@ public interface IGuestMessageService
 
     Task<SentGuestMessage> ReplyAsAutomationAsync(Guid bookingId, string? text, string? idempotencyKey, CancellationToken cancellationToken = default);
 
+    Task<SentGuestMessage> ReplyAsAssistantAsync(Guid bookingId, string? text, string? idempotencyKey, string? userId, CancellationToken cancellationToken = default);
+
     Task<HostThreadView> MarkReadAsync(Guid bookingId, string? userId, CancellationToken cancellationToken = default);
 
     Task<HostThreadPage> ListForHostAsync(

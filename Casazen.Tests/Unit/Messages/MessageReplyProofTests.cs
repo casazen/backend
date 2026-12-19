@@ -580,6 +580,25 @@ public class MessageReplyProofTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task DirectReply_OfTheAssistant_KeepsItsOrigin_SoTheListSaysItWasSentWithAi()
+    {
+        var rig = new MessageReplyRig(_db);
+        var written = new SentGuestMessage(
+            new GuestThreadMessage(Guid.NewGuid(), GuestMessageSender.Host, "Benvenuti", MessageHubTestKit.Now.UtcDateTime), false, false);
+        rig.Direct
+            .Setup(g => g.ReplyAsAssistantAsync(_world.GrantedDirectBooking.Id, "Benvenuti", Key, UserId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(written);
+
+        var result = await rig.Service.ReplyAsync(
+            _world.Scope.OrgWide, MessageThreadKey.ForDirect(_world.GrantedDirectBooking.Id), "Benvenuti", Key, UserId, MessageOrigin.Assistant, null);
+
+        Assert.Equal(MessageOrigin.Assistant, result.Message!.Origin);
+        rig.Direct.Verify(
+            g => g.ReplyAsHostAsync(It.IsAny<Guid>(), It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()),
+            Times.Never);
+    }
+
+    [Fact]
     public async Task ChooseChannel_ABookingOfAChannel_ChoosesItsConversation_UnlessItsListingIsUndecided()
     {
         var rig = new MessageReplyRig(_db);
