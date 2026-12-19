@@ -39,7 +39,7 @@ public class SearchControllerTests
             .Callback<GlobalSearchRequest, CancellationToken>((request, _) => _request = request)
             .ReturnsAsync(result ?? GlobalSearchResult.Empty);
 
-        return new SearchController(_access.Object, _search.Object)
+        return new SearchController(_access.Object, _search.Object, new Casazen.Tests.Unit.Services.TestFeatureFlags())
         {
             ControllerContext = new ControllerContext
             {

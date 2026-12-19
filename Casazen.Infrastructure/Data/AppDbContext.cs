@@ -3,7 +3,9 @@ using Casazen.Infrastructure.Data.Configurations;
 using System.Reflection;
 using Casazen.Core.Entities;
 using Casazen.Core.Multitenancy;
+using Casazen.Core.Owners.Entities;
 using Casazen.Infrastructure.Data.Encryption;
+using Casazen.Infrastructure.Owners.Configurations;
 using Casazen.Infrastructure.Search;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.DataProtection.EntityFrameworkCore;
@@ -427,6 +429,8 @@ public class AppDbContext(
     public DbSet<OwnerDocument> OwnerDocuments { get; set; } = null!;
     public DbSet<OwnerDocumentVersion> OwnerDocumentVersions { get; set; } = null!;
     public DbSet<OwnerDocumentDownload> OwnerDocumentDownloads { get; set; } = null!;
+
+    public DbSet<OwnerDocumentRead> OwnerDocumentReads { get; set; } = null!;
     public DbSet<OwnerPortalContact> OwnerPortalContacts { get; set; } = null!;
     public DbSet<OwnerConversation> OwnerConversations { get; set; } = null!;
     public DbSet<OwnerMessage> OwnerMessages { get; set; } = null!;
@@ -991,6 +995,7 @@ public class AppDbContext(
         modelBuilder.ApplyConfiguration(new OwnerDocumentConfiguration());
         modelBuilder.ApplyConfiguration(new OwnerDocumentVersionConfiguration());
         modelBuilder.ApplyConfiguration(new OwnerDocumentDownloadConfiguration());
+        modelBuilder.ApplyConfiguration(new OwnerDocumentReadConfiguration());
         modelBuilder.ApplyConfiguration(new OwnerPortalContactConfiguration());
         modelBuilder.ApplyConfiguration(new OwnerConversationConfiguration());
         modelBuilder.ApplyConfiguration(new OwnerMessageConfiguration());

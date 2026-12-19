@@ -32,9 +32,12 @@ namespace Casazen.Web.Controllers;
 public sealed class OwnerPortalCollaborationController(
     IOwnerPortalAccessResolver accessResolver,
     IOwnerCollaborationService collaboration,
+    IFeatureFlags flags,
     IOptions<Auth0Options> auth0Options) : ControllerBase
 {
     private readonly string? _customClaimNamespace = auth0Options.Value.CustomClaimNamespace;
+
+    private bool ReaderStatesOn => flags.IsEnabled(FeatureFlags.OwnerBookingNet) && flags.IsEnabled(FeatureFlags.OwnerPortalLayout);
 
     [HttpGet("documents")]
     [ProducesResponseType(typeof(OwnerPortalDocuments), StatusCodes.Status200OK)]
@@ -45,7 +48,27 @@ public sealed class OwnerPortalCollaborationController(
         if (await AccessAsync(cancellationToken) is not { } access)
             return Unauthorized();
 
-        return Ok(await collaboration.ListDocumentsForOwnerAsync(access, cancellationToken));
+        var documents = await collaboration.ListDocumentsForOwnerAsync(access, cancellationToken);
+        if (!ReaderStatesOn)
+            return Ok(documents);
+        return Ok(documents with { Documents = await collaboration.WithReaderStatesAsync(access, documents.Documents, cancellationToken) });
+    }
+
+    [HttpPost("documents/{documentId:guid}/read")]
+    [FeatureGate(FeatureFlags.OwnerBookingNet)]
+    [FeatureGate(FeatureFlags.OwnerPortalLayout)]
+    [EnableRateLimiting(RateLimitPolicies.OwnerPortalWrite)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> MarkDocumentRead(Guid documentId, CancellationToken cancellationToken)
+    {
+        if (await AccessAsync(cancellationToken) is not { } access)
+            return Unauthorized();
+
+        await collaboration.MarkDocumentReadAsync(access, documentId, cancellationToken);
+        return NoContent();
     }
 
     [HttpGet("documents/{documentId:guid}/file")]

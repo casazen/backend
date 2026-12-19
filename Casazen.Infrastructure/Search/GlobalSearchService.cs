@@ -71,7 +71,14 @@ public sealed class GlobalSearchService(AppDbContext db, ILogger<GlobalSearchSer
         }
 
         if (request.SupplierOrgId is { } supplierOrgId)
+        {
             Add(groups, await SupplierRequestsAsync(request.Query, limit, request.Culture, supplierOrgId, cancellationToken));
+            if (request.SupplierCatalog)
+            {
+                Add(groups, await SupplierClientsAsync(request.Query, limit, supplierOrgId, cancellationToken));
+                Add(groups, await SupplierServicesAsync(request.Query, limit, request.Culture, supplierOrgId, cancellationToken));
+            }
+        }
 
         logger.LogDebug("Global search: {Groups} group(s) with results", groups.Count);
         return new GlobalSearchResult(groups);
@@ -434,6 +441,62 @@ public sealed class GlobalSearchService(AppDbContext db, ILogger<GlobalSearchSer
                 ServiceTitle(r.ServiceNameSnapshot, r.Category, culture),
                 NullIfBlank(r.City),
                 SearchDestinations.SupplierRequest)).ToList(),
+            hasMore);
+    }
+
+    // The host clients only: a private customer of the showcase has its name encrypted, so no key can match it in SQL.
+    private async Task<SearchGroup?> SupplierClientsAsync(SearchQuery query, int limit, Guid supplierOrgId, CancellationToken ct)
+    {
+        var hosts = db.ServiceRequests
+            .IgnoreQueryFilters()
+            .WithoutWaitingBackups()
+            .Where(r => r.SupplierOrgId == supplierOrgId
+                        && r.CustomerId == null
+                        && r.Status != ServiceRequestStatus.Rifiutato
+                        && r.Status != ServiceRequestStatus.Annullato)
+            .Select(r => r.OrgId);
+
+        var (rows, hasMore) = await TakeAsync(
+            db.Orgs.AsNoTracking()
+                .Where(o => hosts.Contains(o.Id))
+                .WhereKeyMatches(query, _fullText)
+                .OrderByKey()
+                .ThenBy(o => o.Id)
+                .Select(o => new { o.Id, o.DisplayName, o.Name }),
+            limit,
+            ct);
+
+        return new SearchGroup(
+            SearchTypes.SupplierClient,
+            rows.Select(o => new SearchHit(
+                SearchTypes.SupplierClient,
+                o.Id,
+                NullIfBlank(o.DisplayName) ?? o.Name,
+                null,
+                SearchDestinations.SupplierClient)).ToList(),
+            hasMore);
+    }
+
+    private async Task<SearchGroup?> SupplierServicesAsync(SearchQuery query, int limit, CultureInfo culture, Guid supplierOrgId, CancellationToken ct)
+    {
+        var (rows, hasMore) = await TakeAsync(
+            db.SupplierServiceListings.AsNoTracking()
+                .Where(l => l.OrgId == supplierOrgId && l.DeletedAt == null)
+                .WhereKeyMatches(query, _fullText)
+                .OrderByKey()
+                .ThenBy(l => l.Id)
+                .Select(l => new { l.Id, l.Name, l.Category }),
+            limit,
+            ct);
+
+        return new SearchGroup(
+            SearchTypes.SupplierService,
+            rows.Select(s => new SearchHit(
+                SearchTypes.SupplierService,
+                s.Id,
+                s.Name,
+                EmailTemplates.ServiceCategoryLabel(culture, s.Category),
+                SearchDestinations.SupplierService)).ToList(),
             hasMore);
     }
 

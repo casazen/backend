@@ -176,6 +176,8 @@ public class ConfigurationFeatureFlagsTests
                 "PaymentLedgerTotals",
                 "OrgOverviewDetails",
                 "MemberLastAccess",
+                "OwnerPortalLayout",
+                "SupplierPortalLayout",
                 "PreviousOfferAiCredit",
             },
             FeatureFlags.All);

@@ -113,6 +113,48 @@ public class OwnerBookingNetServiceTests
     }
 
     [Fact]
+    public async Task Portal_WithOwnStays_ListsTheCallersApprovedStaysWithoutAmounts()
+    {
+        var world = await OwnerMonthEndWorld.CreateAsync();
+        var (owner, property, _) = await OwnerWithAStayAsync(world);
+        var (stranger, strangerProperty, _) = await OwnerWithAStayAsync(world);
+        var mine = await OwnStayAsync(world, owner, property, new DateOnly(2026, 10, 20), new DateOnly(2026, 10, 23), OwnerStayStatus.Approved);
+        await OwnStayAsync(world, owner, property, new DateOnly(2026, 10, 25), new DateOnly(2026, 10, 27), OwnerStayStatus.Requested);
+        await OwnStayAsync(world, stranger, strangerProperty, new DateOnly(2026, 10, 20), new DateOnly(2026, 10, 23), OwnerStayStatus.Approved);
+        var access = Access(world, owner, property, OwnerPortalPermission.AccountingRead | OwnerPortalPermission.CalendarRead);
+        var (from, to) = (new DateOnly(2026, 10, 1), new DateOnly(2026, 10, 31));
+
+        var page = await PortalOver(world).ListAsync(access, from, to, OwnerPortalCountBy.Departure, null, withOwnStays: true);
+        var without = await PortalOver(world).ListAsync(access, from, to, OwnerPortalCountBy.Departure, null);
+        var accountingOnly = await PortalOver(world).ListAsync(
+            Access(world, owner, property, OwnerPortalPermission.AccountingRead), from, to, OwnerPortalCountBy.Departure, null, withOwnStays: true);
+
+        var stay = Assert.Single(page.OwnStays);
+        Assert.Equal(mine, stay.StayId);
+        Assert.Equal(property, stay.PropertyId);
+        Assert.Equal((3, 3), (stay.Nights, stay.NightsInPeriod));
+        Assert.DoesNotContain(typeof(OwnerPortalOwnStay).GetProperties(), p => p.PropertyType == typeof(decimal) || p.Name.Contains("Guest", StringComparison.Ordinal));
+        Assert.Empty(without.OwnStays);
+        Assert.Empty(accountingOnly.OwnStays);
+    }
+
+    [Fact]
+    public async Task Portal_Withholding_FollowsTheOwnersRegime_AndOnlyForItsStays()
+    {
+        var world = await OwnerMonthEndWorld.CreateAsync();
+        var (owner, property, stay) = await OwnerWithAStayAsync(world);
+        var (_, strangerProperty, _) = await OwnerWithAStayAsync(world);
+        var access = Access(world, owner, property, OwnerPortalPermission.AccountingRead);
+        var code = BookingCodes.Format(world.Db.Bookings.Single(b => b.Id == stay).BookingCode);
+        var strangerCode = BookingCodes.Format(world.Db.Bookings.Single(b => b.PropertyId == strangerProperty).BookingCode);
+
+        var withholding = await PortalOver(world).GetWithholdingAsync(access, code);
+
+        Assert.Equal(new OwnerNetWithholding(false, null, false), withholding);
+        await Assert.ThrowsAsync<NotFoundException>(() => PortalOver(world).GetWithholdingAsync(access, strangerCode));
+    }
+
+    [Fact]
     public async Task Portal_WithoutAccountingRead_IsForbidden()
     {
         var world = await OwnerMonthEndWorld.CreateAsync();
@@ -214,6 +256,26 @@ public class OwnerBookingNetServiceTests
         return (owner, property, stay);
     }
 
+    private static async Task<Guid> OwnStayAsync(OwnerMonthEndWorld world, Guid owner, Guid property, DateOnly start, DateOnly end, OwnerStayStatus status)
+    {
+        var stay = new OwnerStayRequest
+        {
+            OrgId = world.OrgId,
+            PropertyId = property,
+            PropertyOwnerId = owner,
+            RequestedByOwnerUserId = Guid.NewGuid(),
+            StartDate = start,
+            EndDate = end,
+            Nights = end.DayNumber - start.DayNumber,
+            Status = status,
+            CreatedAt = Day(10, 1),
+            UpdatedAt = Day(10, 1),
+        };
+        world.Db.OwnerStayRequests.Add(stay);
+        await world.Db.SaveChangesAsync();
+        return stay.Id;
+    }
+
     private static OwnerPortalAccess Access(OwnerMonthEndWorld world, Guid owner, Guid property, OwnerPortalPermission permissions) =>
         new(Guid.NewGuid(), [new OwnerPortalGrant(world.OrgId, owner, property, new DateTime(2026, 1, 1), null, permissions, null)]);
 
@@ -222,6 +284,7 @@ public class OwnerBookingNetServiceTests
         var services = new ServiceCollection();
         services.AddScoped<IBackgroundTenantScope, RecordingTenantScope>();
         services.AddSingleton<IOwnerBookingNetService>(world.Service);
+        services.AddSingleton<Casazen.Infrastructure.Data.AppDbContext>(world.Db);
         return new OwnerPortalBookingService(services.BuildServiceProvider().GetRequiredService<IServiceScopeFactory>(), world.Clock);
     }
 
