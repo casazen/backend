@@ -64,7 +64,9 @@ public sealed class DesignPartnerTests
         Status = "active",
         Metadata = new()
         {
-            ["orgId"] = org.Id.ToString(), ["commercialCatalog"] = "4", ["commercialConfiguration"] = signup.Fingerprint,
+            ["orgId"] = org.Id.ToString(),
+            ["commercialCatalog"] = "4",
+            ["commercialConfiguration"] = signup.Fingerprint,
             [DesignPartner.CodeKey] = signup.PartnerCode!,
         },
         Items = new()
