@@ -101,6 +101,18 @@ public static partial class DemoShowcaseCatalog
 
         public const string BookingGuestSlots = "booking-guest-slots";
 
+        public const string GuestSlotsAlloggiati = "guest-slots-alloggiati";
+
+        public const string BookingRowToCollect = "booking-row-to-collect";
+
+        public const string PaymentVoid = "payment-void";
+
+        public const string NotificationCenterToDo = "notification-center-todo";
+
+        public const string CompliancePlaces = "compliance-places";
+
+        public const string SupplierStayCounts = "supplier-stay-counts";
+
         public const string BookingMove = "booking-move";
 
         public const string StayJourneyBlocked = "stay-journey-blocked";
@@ -596,6 +608,12 @@ public static partial class DemoShowcaseCatalog
         Scenario.DashboardMoney,
         Scenario.PaymentReminder,
         Scenario.BookingGuestSlots,
+        Scenario.GuestSlotsAlloggiati,
+        Scenario.BookingRowToCollect,
+        Scenario.PaymentVoid,
+        Scenario.NotificationCenterToDo,
+        Scenario.CompliancePlaces,
+        Scenario.SupplierStayCounts,
         Scenario.BookingMove,
         Scenario.StayJourneyBlocked,
         Scenario.StayTasksPanel,
