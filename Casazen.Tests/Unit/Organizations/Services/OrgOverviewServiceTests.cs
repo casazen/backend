@@ -4,6 +4,8 @@ using Casazen.Core.Entities.Enums;
 using Casazen.Core.OrgTeam;
 using Casazen.Core.Services;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Moq;
 using Xunit;
 
 namespace Casazen.Tests.Unit.Services;
@@ -261,6 +263,52 @@ public class OrgOverviewServiceTests
         Assert.All(recent, r => Assert.NotNull(r.ActorUserId));
         Assert.Equal("auth0|admin", recent[0].ActorUserId);
         Assert.Equal("auth0|bruno", recent[0].SubjectId);
+    }
+
+    [Fact]
+    public async Task GetDetailsAsync_ListsWhatIsBehindTheCounts_WithTheMissingBlockersAndFourActivities()
+    {
+        var orgId = await SeedOrgAsync(status: SubscriptionStatus.PastDue);
+        var (pending, _, suspended, _, _, _) = await SeedPropertiesAsync(orgId);
+        var failedAt = new DateTime(2026, 12, 15, 8, 0, 0, DateTimeKind.Utc);
+        var periodEnd = new DateTime(2027, 1, 15, 8, 0, 0, DateTimeKind.Utc);
+        await using (var seed = _kit.NewDb())
+        {
+            var org = await seed.Orgs.SingleAsync(o => o.Id == orgId);
+            org.PastDueSince = failedAt;
+            org.CurrentPeriodEnd = periodEnd;
+            await seed.SaveChangesAsync();
+        }
+
+        for (var i = 0; i < 5; i++)
+            await RecordAsync(orgId, OrgActivityType.MemberInvited, OwnerId, $"invito-{i}", (OrgActivityDetailKeys.Role, "Collaborator"));
+
+        var compliance = new Mock<IPropertyComplianceStatusService>();
+        compliance.Setup(c => c.GetBlockingStepsManyAsync(It.IsAny<IReadOnlyCollection<Property>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((IReadOnlyCollection<Property> properties, CancellationToken _) => properties.ToDictionary(
+                p => p.Id,
+                p => (IReadOnlyList<ComplianceActivationStep>)
+                [
+                    new ComplianceActivationStep("cin", "CIN", "pending", true) { Blockers = [new ActivationBlocker("activation_cin_missing", "ActivationCinMissing")] },
+                    new ComplianceActivationStep("documents", "Documenti", "complete", true) { Blockers = [new ActivationBlocker("activation_documents_missing", "ActivationDocumentsMissing")] },
+                    new ComplianceActivationStep("safety", "Sicurezza", "pending", false) { Blockers = [new ActivationBlocker("safety_reminder", "Reminder")] },
+                ]));
+        var config = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?> { ["Billing:PastDueGraceDays"] = "14" }).Build();
+
+        await using var db = _kit.NewDb();
+        var service = new Casazen.Infrastructure.Services.OrgOverviewService(
+            db, _kit.Entitlement(db), _kit.Seats(db), _kit.ActivityReader(db), _kit.Clock, config, compliance.Object);
+        var details = await service.GetDetailsAsync(orgId, new HostScope(orgId), Everything);
+
+        Assert.Equal(new OrgOverviewRenewal(periodEnd, failedAt, failedAt.AddDays(14)), details.Renewal);
+        Assert.Equal(new[] { pending, suspended }.Order(), details.PropertiesToComplete!.Select(p => p.PropertyId).Order());
+        Assert.All(details.PropertiesToComplete!, p => Assert.Equal(["activation_cin_missing"], p.Missing));
+        Assert.Equal(4, details.PropertiesWithoutAlloggiati!.Count);
+        Assert.Equal(4, details.RecentActivity!.Count);
+
+        var none = await service.GetDetailsAsync(orgId, new HostScope(orgId), new HashSet<string>());
+        Assert.Equal(new OrgOverviewDetails(null, null, null, null), none);
     }
 
     [Fact]
