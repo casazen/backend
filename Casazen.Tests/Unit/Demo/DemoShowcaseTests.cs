@@ -837,6 +837,11 @@ public class DemoShowcaseTests
             .Concat(DemoShowcaseCatalog.PaymentLedgerTotalExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.OrgOverviewDetailExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.MemberLastAccessExamples.Select(example => example.Scenario))
+            .Concat(DemoShowcaseCatalog.OwnerPortalSummaryExamples.Select(example => example.Scenario))
+            .Concat(DemoShowcaseCatalog.OwnerOwnStayExamples.Select(example => example.Scenario))
+            .Concat(DemoShowcaseCatalog.OwnerDocumentReadExamples.Select(example => example.Scenario))
+            .Concat(DemoShowcaseCatalog.SupplierSearchExamples.Select(example => example.Scenario))
+            .Concat(DemoShowcaseCatalog.SupplierSettingsChangeExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.StaffLongRentInternalExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.StaffSecretDateExamples.Select(example => example.Scenario))
             .Append(DemoShowcaseCatalog.StaffNavCountsExample.Scenario)
@@ -2193,6 +2198,32 @@ public class DemoShowcaseTests
             Assert.NotEmpty(e.Missing);
         });
         Assert.All(DemoShowcaseCatalog.MemberLastAccessExamples, e => Assert.Contains(DemoShowcaseCatalog.StaffMembers, m => m.Key == e.StaffKey));
+    }
+
+    [Fact]
+    public void PortalLayouts_TemplatesMatchTheRestOfTheShowcase()
+    {
+        var net = Assert.Single(DemoShowcaseCatalog.OwnerBookingNetExamples);
+        var summary = Assert.Single(DemoShowcaseCatalog.OwnerPortalSummaryExamples);
+        Assert.Equal(net.PropertyKey, summary.PropertyKey);
+        Assert.Equal(net.OwnerName, summary.OwnerName);
+        Assert.Equal(net.Stay + net.ChannelCommission + net.AgencyCommission + net.Costs, summary.StatementNet);
+        Assert.True(summary.PaidAmount < summary.StatementNet, "the transfer is after the withholding, so below the net");
+        Assert.All(DemoShowcaseCatalog.OwnerOwnStayExamples, stay =>
+        {
+            Assert.Equal(summary.OwnerName, stay.OwnerName);
+            Assert.InRange(stay.Nights, 1, 30);
+        });
+        Assert.Equal(
+            ["downloaded", "new", "read"],
+            DemoShowcaseCatalog.OwnerDocumentReadExamples.Select(d => d.ReaderState).Order(StringComparer.Ordinal));
+        Assert.All(DemoShowcaseCatalog.OwnerDocumentReadExamples, d => Assert.Equal("DOCUMENTO DI TEST", d.FileText));
+        Assert.All(
+            DemoShowcaseCatalog.SupplierSearchExamples.Select(e => e.SupplierKey).Concat(DemoShowcaseCatalog.SupplierSettingsChangeExamples.Select(e => e.SupplierKey)),
+            key => Assert.Contains(DemoShowcaseCatalog.Suppliers, s => s.Key == key));
+        Assert.Equal(
+            [Casazen.Core.Search.SearchTypes.SupplierClient, Casazen.Core.Search.SearchTypes.SupplierService],
+            DemoShowcaseCatalog.SupplierSearchExamples.Select(e => e.ResultType).Order(StringComparer.Ordinal));
     }
 
     [Fact]
