@@ -58,7 +58,7 @@ public class GuestListsWithoutScopeTests
             Org(hasOrg),
             NoScope(),
             Mock.Of<IFileStorage>(MockBehavior.Strict),
-            Mock.Of<IAuthorizationService>(MockBehavior.Strict),
+            MayReadGuests(),
             NullLogger<GuestsController>.Instance)
         {
             ControllerContext = Caller(),
@@ -70,6 +70,15 @@ public class GuestListsWithoutScopeTests
         Assert.IsType<ForbidResult>(byGet.Result);
         Assert.IsType<ForbidResult>(byPost.Result);
         guests.VerifyNoOtherCalls();
+    }
+
+    private static IAuthorizationService MayReadGuests()
+    {
+        var authorization = new Mock<IAuthorizationService>();
+        authorization
+            .Setup(a => a.AuthorizeAsync(It.IsAny<ClaimsPrincipal>(), It.IsAny<object?>(), It.IsAny<string>()))
+            .ReturnsAsync(AuthorizationResult.Success());
+        return authorization.Object;
     }
 
     private static IOrgContextResolver Org(bool hasOrg)

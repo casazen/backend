@@ -3415,6 +3415,9 @@
   <data name="PostalCodeTooLong" xml:space="preserve">
     <value>Il CAP non può superare 10 caratteri.</value>
   </data>
+  <data name="GuestListLanguageTooLong" xml:space="preserve">
+    <value>La lingua può avere al massimo 10 caratteri.</value>
+  </data>
   <data name="CountryTooLong" xml:space="preserve">
     <value>Il paese non può superare 100 caratteri.</value>
   </data>

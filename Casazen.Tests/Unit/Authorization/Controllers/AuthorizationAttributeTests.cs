@@ -35,7 +35,6 @@ public class AuthorizationAttributeTests
     [InlineData(typeof(BookingsController), CasazenPolicies.BookingRead)]
     [InlineData(typeof(BookingCancellationController), CasazenPolicies.BookingRead)]
     [InlineData(typeof(BookingLifecycleController), CasazenPolicies.BookingRead)]
-    [InlineData(typeof(GuestsController), CasazenPolicies.GuestRead)]
     [InlineData(typeof(PaymentsController), CasazenPolicies.PaymentRead)]
     [InlineData(typeof(OtaController), CasazenPolicies.OtaRead)]
     [InlineData(typeof(OtaIntegrationsController), CasazenPolicies.OtaRead)]

@@ -793,6 +793,10 @@ public static class FeatureFlags
     // Only the web app reads it: the payment detail and «Registra incasso» open as side panels over Incassi. The API is the same either way.
     public const string PaymentDetailPanels = nameof(PaymentDetailPanels);
 
+    // Off, the guest list answers as before: only the text search, no status pills, filters, sort or counts, and no stays, spend, language or consent per guest.
+    // On, a caller with booking.read but without guest.read also reaches the list, without e-mail, phone and consent.
+    public const string GuestListInsights = nameof(GuestListInsights);
+
     public static IReadOnlyList<string> All { get; } =
     [
         OtaPartnerApi,
@@ -914,5 +918,6 @@ public static class FeatureFlags
         PreviousOfferAiCredit,
         CurrentOfferOnly,
         PaymentDetailPanels,
+        GuestListInsights,
     ];
 }

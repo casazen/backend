@@ -2920,4 +2920,20 @@ public class DemoShowcaseTests
         Assert.Contains(DemoShowcaseCatalog.ServiceDisputeExamples, example => example.RedoAnswer == Casazen.Core.SupplierPayments.Enums.ServiceDisputeRedoAnswer.Accepted);
         Assert.Contains(DemoShowcaseCatalog.ServiceDisputeExamples, example => example.RedoAnswer == Casazen.Core.SupplierPayments.Enums.ServiceDisputeRedoAnswer.Declined);
     }
+
+    [Fact]
+    public void GuestListInsights_AReturningGuestArrivingWithinTheWeek()
+    {
+        var stays = DemoShowcaseCatalog.Properties
+            .SelectMany(p => p.Bookings)
+            .Where(b => b.Scenario == DemoShowcaseCatalog.Scenario.GuestListInsights)
+            .ToList();
+
+        Assert.Equal(2, stays.Count);
+        Assert.Single(stays.Select(b => b.Email).Distinct(StringComparer.OrdinalIgnoreCase));
+        Assert.All(stays, b => Assert.EndsWith("@example.com", b.Email, StringComparison.Ordinal));
+        Assert.All(stays, b => Assert.NotEqual(BookingStatus.Cancelled, b.Status));
+        Assert.Contains(stays, b => b.CheckInOffsetDays + b.Nights <= 0);
+        Assert.Contains(stays, b => b.CheckInOffsetDays > 0 && b.CheckInOffsetDays < Casazen.Core.Guests.Contracts.GuestListRules.ArrivingSoonDays);
+    }
 }

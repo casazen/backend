@@ -182,6 +182,7 @@ public class ConfigurationFeatureFlagsTests
                 "PreviousOfferAiCredit",
                 "CurrentOfferOnly",
                 "PaymentDetailPanels",
+                "GuestListInsights",
             },
             FeatureFlags.All);
     }
