@@ -3,6 +3,7 @@ using Casazen.Core.Entities;
 using Casazen.Core.GuestPortal;
 using Casazen.Core.Identity.Contracts;
 using Casazen.Core.Entities.Enums;
+using Casazen.Core.Fiscal;
 using Casazen.Core.Services;
 using Casazen.Core.SiteProfile;
 using Casazen.Core.Suppliers;
@@ -338,6 +339,7 @@ public static partial class DemoShowcaseCatalog
         public const string SupplierPaidInvoice = "supplier-paid-invoice";
 
         public const string PlatformFiscalAutomation = "platform-fiscal-automation";
+        public const string PlatformChargeInvoices = "platform-charge-invoices";
         public const string StaffIntegrations = "staff-integrations";
         public const string StaffConsole = "staff-console";
 
@@ -676,6 +678,7 @@ public static partial class DemoShowcaseCatalog
         Scenario.SupplierCalendarRead,
         Scenario.SupplierPaidInvoice,
         Scenario.PlatformFiscalAutomation,
+        Scenario.PlatformChargeInvoices,
         Scenario.StaffConsole,
         Scenario.StaffIntegrations,
         Scenario.SupplierServiceGuarantee,
@@ -855,6 +858,15 @@ public static partial class DemoShowcaseCatalog
         new("subscription", "TEST Agenzia Lago", "CZ/2026/000001", "delivered", 1, null, Scenario.PlatformFiscalAutomation),
         new("commission", "TEST Fornitore Lago", "CZ/2026/000002", "rejected", 1, "00311", Scenario.PlatformFiscalAutomation),
         new("manual", "TEST Agenzia Lago", "", "review", 0, "buyer_incomplete", Scenario.PlatformFiscalAutomation),
+    ];
+
+    public static IReadOnlyList<DemoPlatformChargeInvoiceTemplate> PlatformChargeInvoiceExamples { get; } =
+    [
+        new(PlatformInvoiceOrigins.Subscription, "TEST Agenzia Lago", "TESTCZ-0101", Scenario.PlatformChargeInvoices),
+        new(PlatformInvoiceOrigins.AiCredit, "TEST Agenzia Lago", "TESTCZ-0102", Scenario.PlatformChargeInvoices),
+        new(PlatformInvoiceOrigins.SdiCredit, "TEST Fornitore Lago", "TESTCZ-0103", Scenario.PlatformChargeInvoices),
+        new(PlatformInvoiceOrigins.Concordato, "TEST Agenzia Lago", "TESTCZ-0104", Scenario.PlatformChargeInvoices),
+        new(PlatformInvoiceOrigins.LeaseRegistration, "TEST Agenzia Lago", "TESTCZ-0105", Scenario.PlatformChargeInvoices),
     ];
 
     public static IReadOnlyList<DemoServiceGuaranteeTemplate> ServiceGuaranteeExamples { get; } =
@@ -3236,6 +3248,8 @@ public sealed record DemoDeclaredTouristTaxRate(
 public sealed record DemoStaffCheck(string Name, string Status, string? Description, string Scenario);
 
 public sealed record DemoStaffWorkspaceTemplate(string Name, PlanTier Plan, SubscriptionStatus Subscription, string Scenario, int ActiveMembers = 1);
+
+public sealed record DemoPlatformChargeInvoiceTemplate(string Origin, string Customer, string StripeNumber, string Scenario);
 
 public sealed record DemoPlatformInvoiceTemplate(string Kind, string Customer, string Number, string Status, int Revision, string? ErrorCode, string Scenario);
 

@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
+using Casazen.Core.Fiscal;
 using Casazen.Core.Services;
 using Casazen.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
@@ -120,7 +121,7 @@ public sealed partial class PlatformInvoiceDraftService
             var month = bill.CommissionKey is { Length: >= 7 } key ? key[..7] : "";
             return new($"Commissioni CasaZen {month}".TrimEnd(), 1m, net, rate, "");
         }
-        return new($"Abbonamento CasaZen {source.Origin}".TrimEnd(), 1m, bill.AmountExVat, bill.VatRatePercent ?? 0m, "");
+        return new($"{PlatformInvoiceOrigins.InvoiceLine(bill.Origin)} {source.Origin}".TrimEnd(), 1m, bill.AmountExVat, bill.VatRatePercent ?? 0m, "");
     }
 
     private async Task<PlatformRecipient> BuyerAsync(Source source, CancellationToken ct)

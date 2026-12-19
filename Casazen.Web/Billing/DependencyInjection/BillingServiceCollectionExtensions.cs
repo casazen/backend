@@ -2,6 +2,8 @@ using Casazen.Core.Services;
 using Casazen.Infrastructure.External;
 using Casazen.Infrastructure.Services;
 using Casazen.Infrastructure.External.Sdi;
+using Casazen.Infrastructure.Fiscal.External;
+using Casazen.Infrastructure.Fiscal.Services;
 
 namespace Casazen.Web.Extensions;
 
@@ -37,6 +39,8 @@ public static class BillingServiceCollectionExtensions
         services.AddScoped<PlatformFiscalAutomation>();
         services.AddScoped<PlatformFiscalRegister>();
         services.AddScoped<PlatformCommissionClosing>();
+        services.AddScoped<IStripePaidInvoiceReader, StripePaidInvoiceReader>();
+        services.AddScoped<PlatformInvoiceReconciliation>();
         services.AddScoped<IBillingEntryGate, BillingEntryGate>();
         services.AddScoped<IRentBillingService, RentBillingService>();
         services.AddScoped<ITenantRentSepaService, TenantRentSepaService>();

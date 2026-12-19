@@ -817,6 +817,7 @@ public class DemoShowcaseTests
             .Concat(DemoShowcaseCatalog.PaidInvoices.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.SupplierInvoicingExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.PlatformInvoices.Select(example => example.Scenario))
+            .Concat(DemoShowcaseCatalog.PlatformChargeInvoiceExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.StaffWorkspaces.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.StaffChecks.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.WorkspaceAddons.Select(_ => DemoShowcaseCatalog.Scenario.WorkspaceAddons))
@@ -2169,6 +2170,25 @@ public class DemoShowcaseTests
             subscription => Assert.Equal(("subscription", "delivered"), (subscription.Kind, subscription.Status)),
             commission => Assert.Equal(("commission", "00311"), (commission.Kind, commission.ErrorCode)),
             draft => Assert.Equal(("manual", "review", ""), (draft.Kind, draft.Status, draft.Number)));
+    }
+
+    [Fact]
+    public void PlatformChargeInvoices_ShowEveryPaidStripeChargeWithItsOrigin()
+    {
+        Assert.Contains(DemoShowcaseCatalog.Scenario.PlatformChargeInvoices, DemoShowcaseCatalog.Scenarios);
+        var examples = DemoShowcaseCatalog.PlatformChargeInvoiceExamples;
+
+        Assert.Equal(
+            [Casazen.Core.Fiscal.PlatformInvoiceOrigins.Subscription, Casazen.Core.Fiscal.PlatformInvoiceOrigins.AiCredit,
+                Casazen.Core.Fiscal.PlatformInvoiceOrigins.SdiCredit, Casazen.Core.Fiscal.PlatformInvoiceOrigins.Concordato,
+                Casazen.Core.Fiscal.PlatformInvoiceOrigins.LeaseRegistration],
+            examples.Select(example => example.Origin).ToArray());
+        Assert.All(examples, example =>
+        {
+            Assert.StartsWith("TEST", example.Customer, StringComparison.Ordinal);
+            Assert.StartsWith("TEST", example.StripeNumber, StringComparison.Ordinal);
+            Assert.Contains(DemoShowcaseCatalog.StaffWorkspaces, workspace => workspace.Name == example.Customer);
+        });
     }
 
     [Fact]

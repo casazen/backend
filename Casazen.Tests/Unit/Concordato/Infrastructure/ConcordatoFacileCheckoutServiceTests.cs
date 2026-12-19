@@ -231,7 +231,29 @@ public class ConcordatoFacileCheckoutServiceTests
         Assert.Empty(await Db().ConcordatoFacilePurchases.ToListAsync());
     }
 
-    private ConcordatoFacileCheckoutService Service() => new(
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task CreateCheckout_InvoiceCreationFollowsThePlatformChargeInvoicesFlag(bool enabled)
+    {
+        await SeedLeaseAsync(OrgId, LeaseId);
+        var flags = new Mock<Casazen.Core.Features.IFeatureFlags>();
+        flags.Setup(f => f.IsEnabled(Casazen.Core.Features.FeatureFlags.PlatformChargeInvoices)).Returns(enabled);
+
+        await Service(flags.Object).CreateCheckoutSessionAsync(LeaseId, OrgId, UserId);
+
+        var options = Assert.IsType<SessionCreateOptions>(Assert.Single(_requests, r => r.Method == HttpMethod.Post).Options);
+        if (!enabled)
+        {
+            Assert.Null(options.InvoiceCreation);
+            return;
+        }
+        Assert.True(options.InvoiceCreation.Enabled);
+        Assert.Equal(Casazen.Core.Fiscal.PlatformInvoiceOrigins.Concordato, options.InvoiceCreation.InvoiceData.Metadata["casazenCharge"]);
+        Assert.Equal(OrgId.ToString(), options.InvoiceCreation.InvoiceData.Metadata["orgId"]);
+    }
+
+    private ConcordatoFacileCheckoutService Service(Casazen.Core.Features.IFeatureFlags? flags = null) => new(
         Db(),
         Options.Create(new ConcordatoFacileOptions
         {
@@ -240,7 +262,8 @@ public class ConcordatoFacileCheckoutServiceTests
             StripeApiKey = "sk_test_fake_key_for_unit_test",
         }),
         NullLogger<ConcordatoFacileCheckoutService>.Instance,
-        _client.Object);
+        _client.Object,
+        flags: flags);
 
     private AppDbContext Db() =>
         new(new DbContextOptionsBuilder<AppDbContext>().UseInMemoryDatabase(_databaseName).Options);

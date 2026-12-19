@@ -15,6 +15,7 @@ public class PlatformInvoice : ITenantOwned
     public Guid Id { get; set; } = Guid.NewGuid();
 
     [MaxLength(24)] public string? AutomationKind { get; set; }
+    [MaxLength(24)] public string? Origin { get; set; }
     [MaxLength(160)] public string? CommissionKey { get; set; }
     public string? SourceSnapshot { get; set; }
     public string? RecipientSnapshot { get; set; }
