@@ -25,6 +25,12 @@ public interface IOwnerCollaborationService
 
     Task<OwnerFileContent> OpenDocumentForOwnerAsync(OwnerPortalAccess access, Guid documentId, Guid? versionId, CancellationToken cancellationToken = default);
 
+    // Idempotent: the first read of the current version by the caller is kept.
+    Task MarkDocumentReadAsync(OwnerPortalAccess access, Guid documentId, CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyList<OwnerDocumentView>> WithReaderStatesAsync(
+        OwnerPortalAccess access, IReadOnlyList<OwnerDocumentView> documents, CancellationToken cancellationToken = default);
+
     Task<IReadOnlyList<OwnerDocumentAdminView>> ListDocumentsForAgencyAsync(Guid orgId, Guid? propertyOwnerId, CancellationToken cancellationToken = default);
 
     Task<OwnerDocumentAdminView> ShareDocumentAsync(
@@ -238,7 +244,21 @@ public sealed record OwnerDocumentView(
     string ExpiryState,
     DateOnly? ExpiresOn,
     IReadOnlyList<OwnerDocumentVersionView> Versions,
-    DateTime UpdatedAt);
+    DateTime UpdatedAt)
+{
+    // Set only for the caller of the owner portal (one of OwnerDocumentReaderStates), for its current version.
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? ReaderState { get; init; }
+}
+
+public static class OwnerDocumentReaderStates
+{
+    public const string New = "new";
+
+    public const string Read = "read";
+
+    public const string Downloaded = "downloaded";
+}
 
 public sealed record OwnerDocumentAdminView(OwnerDocumentView Document, string OwnerName, bool Visible, DateTime? RevokedAt, int Downloads, DateTime? LastDownloadAt);
 
