@@ -4,6 +4,7 @@ using Casazen.Core.Owners.Contracts;
 using Casazen.Core.Owners.Services;
 using Casazen.Core.Regulatory;
 using Casazen.Core.Services;
+using Casazen.Infrastructure.Users.Services;
 using Microsoft.EntityFrameworkCore;
 
 namespace Casazen.Infrastructure.Services;
@@ -112,6 +113,12 @@ public sealed partial class OwnerAccountingService : IOwnerBookingNetService
         }
         foreach (var cleaning in cleanings)
             sourceToBooking[(OwnerLedgerSourceType.CleaningRequest, cleaning.Id)] = cleaning.BookingId;
+        var handCosts = await db.OwnerCharges.AsNoTracking()
+            .Where(c => c.OrgId == orgId && c.BookingId != null && bookingIds.Contains(c.BookingId.Value) && c.Status != OwnerChargeStatus.Cancelled)
+            .ToListAsync(ct);
+        foreach (var cost in handCosts)
+            sourceToBooking[(OwnerLedgerSourceType.OwnerCharge, cost.Id)] = cost.BookingId!.Value;
+        var authors = await UserShortNames.OfAsync(db, handCosts.Select(c => c.CreatedByUserId), ct);
 
         var final = (await db.OwnerStatementVersions.AsNoTracking()
                 .Where(v => v.OrgId == orgId && v.PeriodYear == period.Year && v.PeriodMonth == period.Month && v.PublishedAt != null)
@@ -148,11 +155,30 @@ public sealed partial class OwnerAccountingService : IOwnerBookingNetService
                 var lines = OwnerBookingNetRules.Cascade(g.Select(e => (e.Entry.EntryType, e.Entry.Amount)));
                 return (g.Key.Booking, Share: new OwnerNetShare(
                     g.Key.Owner, names.GetValueOrDefault(g.Key.Owner) ?? string.Empty, g.Max(e => e.Entry.SharePercent), g.Key.StatementCurrency,
-                    g.Key.Status, lines, OwnerBookingNetRules.NetOf(lines)));
+                    g.Key.Status, lines, OwnerBookingNetRules.NetOf(lines),
+                    HandCostsOf(handCosts.Where(c => c.BookingId == g.Key.Booking && (c.PropertyOwnerId == null || c.PropertyOwnerId == g.Key.Owner)),
+                        g.Select(e => e.Entry), authors)));
             })
             .GroupBy(s => s.Booking)
             .ToDictionary(g => g.Key, g => g.Select(s => s.Share).OrderBy(s => s.OwnerName, StringComparer.Ordinal).ToList());
         return (shares, plan.Issues);
+    }
+
+    private static List<OwnerNetAdjustment> HandCostsOf(
+        IEnumerable<OwnerCharge> costs, IEnumerable<OwnerLedgerEntry> entries, IReadOnlyDictionary<string, string> authors)
+    {
+        var posted = entries
+            .Where(e => e.SourceType == OwnerLedgerSourceType.OwnerCharge && e.SourceId is not null)
+            .GroupBy(e => e.SourceId!.Value)
+            .ToDictionary(g => g.Key, g => g.Sum(e => e.Amount));
+        return costs
+            .OrderBy(c => c.CreatedAt)
+            .Select(c => posted.TryGetValue(c.Id, out var amount)
+                ? new OwnerNetAdjustment(c.Id, c.Description, amount, c.Status, true, AuthorOf(c), c.CreatedAt)
+                : new OwnerNetAdjustment(c.Id, c.Description, -c.Amount, c.Status, false, AuthorOf(c), c.CreatedAt))
+            .ToList();
+
+        string? AuthorOf(OwnerCharge cost) => cost.CreatedByUserId is { } id ? authors.GetValueOrDefault(id) : null;
     }
 
     private static OwnerPortalChannel ChannelOf(BookingSource source) => source switch

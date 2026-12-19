@@ -19,7 +19,8 @@ namespace Casazen.Infrastructure.Octorate;
 /// </remarks>
 internal static class OctorateClosedNights
 {
-    internal const string BlockSummary = "Octorate";
+    // Shown to the host as the title of the block; a row saved with the old title is rewritten on the next sync.
+    internal const string BlockSummary = "Channel manager";
 
     internal const string UidPrefix = "octorate:";
 

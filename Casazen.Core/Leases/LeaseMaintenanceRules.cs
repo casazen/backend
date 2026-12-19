@@ -11,6 +11,9 @@ public static class LeaseMaintenanceRules
 
     public const int MaxPhotoBytes = 5 * 1024 * 1024;
 
+    // The tenant picks one of these in the app, which translates them; the request keeps the key as its title.
+    public static IReadOnlyList<string> TenantCategories { get; } = ["Plumbing", "Electrical", "Heating", "Lock", "Appliances", "Building", "Other"];
+
     public static string CleanTitle(string? title) => Required(title, LeaseMaintenanceRequest.TitleMaxLength, "maintenance_title_invalid", "MaintenanceTitleInvalid");
 
     public static string CleanDescription(string? description) =>

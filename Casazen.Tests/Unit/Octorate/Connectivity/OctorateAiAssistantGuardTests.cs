@@ -191,7 +191,7 @@ public class OctorateAiAssistantGuardTests
     [InlineData("notconnected", "octorate_not_connected")]
     [InlineData("notfound", "octorate_not_found")]
     [InlineData("rejected", "octorate_request_rejected")]
-    [InlineData("auth", "octorate_auth_failed")]
+    [InlineData("auth", "cm_auth_failed")]
     public async Task AFailedCall_IsLoggedWithIdsAndTheCodeOnly_NeverFailsTheEvent_AndLeavesTheFlag_Test(string failure, string code)
     {
         var h = new MessageSyncHarness();

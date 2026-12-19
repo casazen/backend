@@ -73,7 +73,7 @@ public class OtaReviewClientTests
 
             var typed = await Assert.ThrowsAsync<OctorateAuthException>(() => h.Client.GetReviewAsync("585001", "HMGRANTED1", CancellationToken.None));
             Assert.False(typed.IsReviewNotAvailable);
-            Assert.Equal("octorate_auth_failed", typed.Code);
+            Assert.Equal("cm_auth_failed", typed.Code);
 
             await Assert.ThrowsAsync<OctorateWrongEnvironmentException>(() => h.Client.GetReviewAsync("585001", "HMGRANTED1", CancellationToken.None));
         }

@@ -10,6 +10,7 @@ using Casazen.Core.Services;
 using Casazen.Core.Utilities;
 using Casazen.Infrastructure.Data;
 using Casazen.Infrastructure.Services;
+using Casazen.Infrastructure.Users.Services;
 using Microsoft.EntityFrameworkCore;
 
 namespace Casazen.Infrastructure.Properties.Services;
@@ -22,7 +23,7 @@ public sealed class PropertyAccessFieldService(AppDbContext db, IAccessCodeServi
     {
         await RequirePropertyAsync(orgId, propertyId, ct);
         var fields = await FieldsAsync(orgId, propertyId, ct);
-        var names = await AuthorNamesAsync(fields.Select(f => f.SecretSetByUserId), ct);
+        var names = await UserShortNames.OfAsync(db, fields.Select(f => f.SecretSetByUserId), ct);
         var views = fields.Select(f => ViewOf(f, names)).ToList();
         if (await LegacyAsync(orgId, propertyId, fields, ct) is { } legacy)
             views.Insert(0, LegacyView(legacy));
@@ -54,7 +55,7 @@ public sealed class PropertyAccessFieldService(AppDbContext db, IAccessCodeServi
         Apply(field, command, userId, now);
         db.Set<PropertyAccessField>().Add(field);
         await SaveAsync(ct);
-        return ViewOf(field, await AuthorNamesAsync([field.SecretSetByUserId], ct));
+        return ViewOf(field, await UserShortNames.OfAsync(db, [field.SecretSetByUserId], ct));
     }
 
     public async Task<PropertyAccessFieldView> UpdateAsync(
@@ -88,7 +89,7 @@ public sealed class PropertyAccessFieldService(AppDbContext db, IAccessCodeServi
 
         Apply(field, command, userId, clock.GetUtcNow().UtcDateTime);
         await SaveAsync(ct);
-        return ViewOf(field, await AuthorNamesAsync([field.SecretSetByUserId], ct));
+        return ViewOf(field, await UserShortNames.OfAsync(db, [field.SecretSetByUserId], ct));
     }
 
     public async Task DeleteAsync(Guid orgId, Guid propertyId, Guid fieldId, CancellationToken ct = default)
@@ -265,15 +266,6 @@ public sealed class PropertyAccessFieldService(AppDbContext db, IAccessCodeServi
     {
         if (!await db.Properties.AsNoTracking().AnyAsync(p => p.Id == propertyId && p.OrgId == orgId, ct))
             throw NotFound();
-    }
-
-    private async Task<Dictionary<string, string>> AuthorNamesAsync(IEnumerable<string?> userIds, CancellationToken ct)
-    {
-        var ids = userIds.OfType<string>().Distinct().ToList();
-        if (ids.Count == 0)
-            return [];
-        return (await db.Users.AsNoTracking().Where(u => ids.Contains(u.Id)).Select(u => new { u.Id, u.FirstName, u.LastName }).ToListAsync(ct))
-            .ToDictionary(u => u.Id, u => string.IsNullOrWhiteSpace(u.LastName) ? u.FirstName.Trim() : $"{u.FirstName.Trim()} {u.LastName.Trim()[0]}.");
     }
 
     private static PropertyAccessFieldView ViewOf(PropertyAccessField field, IReadOnlyDictionary<string, string> names)

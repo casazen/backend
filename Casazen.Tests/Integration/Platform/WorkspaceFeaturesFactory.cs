@@ -21,6 +21,10 @@ public class WorkspaceFeaturesFactory : CasazenWebApplicationFactory
             ["Features:LongRentInternal"] = "true",
             ["Features:AgencyTier"] = "true",
             ["Features:CheckInIdentityVerification"] = "true",
+            ["Features:DashboardQueues"] = "true",
+            ["Features:InboxTwoColumns"] = "true",
+            ["Features:BookingGuestSlots"] = "true",
+            ["Features:PlannerDragMove"] = "true",
         }));
     }
 }

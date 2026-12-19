@@ -100,7 +100,7 @@ public sealed class LeaseMaintenanceService(
         if (!caller.CanReadLease && !await IsTenantAsync(lease, caller, cancellationToken))
             throw new DomainForbiddenException("maintenance_forbidden", "MaintenanceForbidden");
 
-        var rows = await db.LeaseMaintenanceRequests.AsNoTracking()
+        var rows = await db.LeaseMaintenanceRequests.IgnoreQueryFilters([AppDbContext.TenantQueryFilter]).AsNoTracking()
             .Where(r => r.LeaseContractId == lease.Id && r.OrgId == lease.OrgId)
             .OrderByDescending(r => r.CreatedAt)
             .ToListAsync(cancellationToken);
@@ -402,13 +402,16 @@ public sealed class LeaseMaintenanceService(
             .OrderByDescending(p => p.CreatedAt)
             .FirstOrDefaultAsync(cancellationToken);
 
+    // The tenant is not a member of the org that manages the lease, so the request's tenant filter would hide it: every read here
+    // names the org of the lease itself, which the caller reached through its own checks (the tenant through its verified email).
     private async Task<LeaseContract> RequireLeaseAsync(Guid orgId, Guid leaseId, CancellationToken cancellationToken) =>
-        await db.LeaseContracts.SingleOrDefaultAsync(l => l.Id == leaseId && l.OrgId == orgId, cancellationToken)
+        await db.LeaseContracts.IgnoreQueryFilters([AppDbContext.TenantQueryFilter])
+            .SingleOrDefaultAsync(l => l.Id == leaseId && l.OrgId == orgId, cancellationToken)
         ?? throw new NotFoundException("Lease not found") { Code = "lease_not_found", MessageKey = "LeaseNotFound" };
 
     private async Task<LeaseMaintenanceRequest> RequireRequestAsync(
         LeaseContract lease, Guid requestId, CancellationToken cancellationToken) =>
-        await db.LeaseMaintenanceRequests.SingleOrDefaultAsync(
+        await db.LeaseMaintenanceRequests.IgnoreQueryFilters([AppDbContext.TenantQueryFilter]).SingleOrDefaultAsync(
             r => r.Id == requestId && r.LeaseContractId == lease.Id && r.OrgId == lease.OrgId, cancellationToken)
         ?? throw new NotFoundException("Maintenance request not found")
         {

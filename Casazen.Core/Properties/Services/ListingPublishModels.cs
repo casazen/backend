@@ -1,4 +1,5 @@
 using Casazen.Core.Entities.Enums;
+using Casazen.Core.Octorate.Services;
 
 namespace Casazen.Core.Services;
 
@@ -38,7 +39,7 @@ public static class ListingChannelErrors
         [RoomRequired] = ("ListingChannelErrorRoomRequired", "Scegli la camera dell'annuncio nel channel manager prima di pubblicare."),
         ["octorate_unavailable"] = ("OctorateUnavailable", "Il channel manager non risponde in questo momento: riprova tra poco."),
         ["octorate_rate_limited"] = ("OctorateRateLimited", "Troppe richieste al channel manager: riprova tra qualche minuto."),
-        ["octorate_auth_failed"] = ("OctorateAuthFailed", "Il channel manager ha rifiutato l'accesso: collega di nuovo l'account dalle impostazioni dei canali."),
+        [ChannelManagerAuthCodes.Refused] = ("OctorateAuthFailed", "Il channel manager ha rifiutato l'accesso: collega di nuovo l'account dalle impostazioni dei canali."),
         ["octorate_not_connected"] = ("OctorateNotConnected", "Il collegamento con il channel manager non è attivo: collegalo di nuovo dalle impostazioni dei canali."),
         ["octorate_wrong_environment"] = ("OctorateWrongEnvironment", "Le credenziali del channel manager sono di un altro ambiente: collega di nuovo l'account."),
         ["octorate_not_found"] = ("OctorateNotFound", "Il channel manager non trova l'annuncio: controlla il collegamento dell'immobile."),
@@ -50,12 +51,17 @@ public static class ListingChannelErrors
         ["octorate_existing_inventory_must_import"] = ("OctorateExistingInventoryMustImport", "Gli annunci di questo immobile esistono già sul channel manager o sulle OTA: si importano e si abbinano, non si creano di nuovo."),
     };
 
-    public static string? MessageKey(string? code) => code is not null && Catalog.TryGetValue(code, out var entry) ? entry.Key : null;
+    public static string? MessageKey(string? code) =>
+        ChannelManagerAuthCodes.Normalize(code) is { } known && Catalog.TryGetValue(known, out var entry) ? entry.Key : null;
 
-    public static string? ItalianMessage(string? code) => code is not null && Catalog.TryGetValue(code, out var entry) ? entry.Italian : null;
+    public static string? ItalianMessage(string? code) =>
+        ChannelManagerAuthCodes.Normalize(code) is { } known && Catalog.TryGetValue(known, out var entry) ? entry.Italian : null;
 
-    public static string CodeOfOctorateError(string? octorateCode) =>
-        octorateCode == "octorate_request_rejected" ? ContentRejected
-        : octorateCode is not null && Catalog.ContainsKey(octorateCode) ? octorateCode
-        : ChannelPushFailed;
+    public static string CodeOfOctorateError(string? octorateCode)
+    {
+        var code = ChannelManagerAuthCodes.Normalize(octorateCode);
+        return code == "octorate_request_rejected" ? ContentRejected
+            : code is not null && Catalog.ContainsKey(code) ? code
+            : ChannelPushFailed;
+    }
 }

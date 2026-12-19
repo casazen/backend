@@ -80,6 +80,10 @@ public sealed class HostTodayStayDto
 
     public HostTodayCleaningDto? Cleaning { get; init; }
 
+    // Payment data: only for a caller who may read payments.
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public HostTodayPayment? Payment { get; init; }
+
     public static HostTodayStayDto From(HostTodayStay item) => new()
     {
         BookingId = item.Stay.BookingId,
@@ -96,6 +100,7 @@ public sealed class HostTodayStayDto
         CheckIn = item.CheckIn is null ? null : HostTodayCheckInDto.From(item.CheckIn),
         Alloggiati = item.Alloggiati is null ? null : HostTodayAlloggiatiDto.From(item.Alloggiati),
         Cleaning = item.Cleaning is null ? null : HostTodayCleaningDto.From(item.Cleaning),
+        Payment = item.Payment,
     };
 }
 

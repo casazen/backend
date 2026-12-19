@@ -1,3 +1,4 @@
+using Casazen.Core.Octorate.Services;
 using Casazen.Core.Services;
 using Microsoft.AspNetCore.Http;
 
@@ -48,7 +49,7 @@ public sealed class OctorateAuthException : OctorateException
 {
     public const string NotConnectedCode = "octorate_not_connected";
 
-    public const string RefusedCode = "octorate_auth_failed";
+    public const string RefusedCode = ChannelManagerAuthCodes.Refused;
 
     /// <summary>Code of a chat call refused because the <c>chat</c> module is not in the license of the accommodation (E05/F01/US01/T02).</summary>
     public const string ChatNotLicensedCode = OtaMessageSyncErrorCodes.ChatNotLicensed;

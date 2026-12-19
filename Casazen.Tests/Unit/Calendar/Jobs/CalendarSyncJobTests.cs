@@ -41,7 +41,7 @@ public class CalendarSyncJobTests
             Assert.Equal(OrgA, b.OrgId);
             Assert.Null(b.FeedId);
             Assert.Null(b.Currency);
-            Assert.Equal("Octorate", b.Summary);
+            Assert.Equal("Channel manager", b.Summary);
             Assert.Equal(Now.UtcDateTime, b.LastSyncedAt);
         });
 
@@ -73,6 +73,35 @@ public class CalendarSyncJobTests
         Assert.Equal(2, second.Count);
         Assert.Equal(first.Select(b => b.Id), second.Select(b => b.Id));
         Assert.Equal(first.Select(b => b.LastSyncedAt), second.Select(b => b.LastSyncedAt));
+    }
+
+    [Fact]
+    public async Task ABlockSavedWithTheTitleThatNamedTheProvider_IsRetitledInPlace_KeepingItsId()
+    {
+        var h = new Octorate.BookingImportHarness();
+        Serve(h, Closed(9), Closed(10), Open(11));
+        await using (var seed = h.NewDb())
+        {
+            seed.CalendarBlocks.Add(new CalendarBlock
+            {
+                PropertyId = h.PropertyId,
+                OrgId = OrgA,
+                Source = CalendarBlockSource.Octorate,
+                ExternalUid = "octorate:2026-11-09",
+                StartUtc = Utc(9),
+                EndUtc = Utc(11),
+                Summary = "Octorate",
+            });
+            await seed.SaveChangesAsync();
+        }
+        var before = Assert.Single(await OctorateBlocksAsync(h));
+        await using var db = h.NewDb();
+
+        await Job(h, db).ExecuteAsync(CancellationToken.None);
+
+        var after = Assert.Single(await OctorateBlocksAsync(h));
+        Assert.Equal(before.Id, after.Id);
+        Assert.Equal("Channel manager", after.Summary);
     }
 
     [Fact]
