@@ -117,6 +117,9 @@ public class GuestListInsightsPostgresTests(GuestListInsightsFactory factory) : 
         Assert.Empty(Ids(await PostAsync(accountant, new { search = w.InHouseEmail })));
         Assert.Contains(w.InHouse, Ids(await PostAsync(accountant, new { search = "Inhouse" })));
         Assert.Equal(HttpStatusCode.Forbidden, (await accountant.GetAsync($"/api/guests/{w.InHouse}")).StatusCode);
+        Assert.Equal(JsonValueKind.Null, page.RootElement.GetProperty("counts").GetProperty("marketingConsent").ValueKind);
+        using var consentOnly = await accountant.PostAsJsonAsync("/api/guests/search", new { status = "MarketingConsent" });
+        Assert.Equal(HttpStatusCode.Forbidden, consentOnly.StatusCode);
     }
 
     private async Task<World> SeedWorldAsync()

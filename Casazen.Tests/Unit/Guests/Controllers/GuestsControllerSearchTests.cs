@@ -104,6 +104,20 @@ public class GuestsControllerSearchTests
         Assert.Null(item.MarketingConsentChannels);
         Assert.Equal("Rossi", item.LastName);
         Assert.Equal(2, item.StaysCount);
+        Assert.Null(page.Counts!.MarketingConsent);
+        Assert.Equal(2, page.Counts.Returning);
+    }
+
+    [Fact]
+    public async Task Search_FlagOnWithoutGuestRead_MarketingConsentFilter_IsForbidden()
+    {
+        var guests = new Mock<IGuestService>(MockBehavior.Strict);
+
+        var result = await Controller(guests, mayReadGuests: false, insights: true)
+            .Search(new GuestSearchRequest { Status = GuestListStatus.MarketingConsent });
+
+        Assert.IsType<ForbidResult>(result.Result);
+        guests.VerifyNoOtherCalls();
     }
 
     [Fact]

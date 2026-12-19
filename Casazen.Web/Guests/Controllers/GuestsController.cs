@@ -73,6 +73,10 @@ public class GuestsController(
         if (!insights)
             return (await ListAsync(request.Search, request.Page, request.PageSize)).Result!;
 
+        // Marketing consent is guest personal data: without guest.read it is neither shown, filtered nor counted.
+        if (!mayReadGuests && request.Status == GuestListStatus.MarketingConsent)
+            return Forbid();
+
         var scope = await ResolveScopeAsync();
         if (scope is null)
             return Forbid();
@@ -96,7 +100,8 @@ public class GuestsController(
             Page = query.Page,
             PageSize = query.PageSize,
             Counts = new GuestListCountsDto(
-                result.Counts.All, result.Counts.InHouse, result.Counts.ArrivingSoon, result.Counts.Returning, result.Counts.MarketingConsent),
+                result.Counts.All, result.Counts.InHouse, result.Counts.ArrivingSoon, result.Counts.Returning,
+                mayReadGuests ? result.Counts.MarketingConsent : null),
             PersonalDataHidden = !mayReadGuests,
         };
     }

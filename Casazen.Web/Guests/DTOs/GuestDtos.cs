@@ -30,7 +30,7 @@ public sealed class GuestSummaryDto
 public sealed record GuestStayReferenceDto(
     Guid BookingId, Guid PropertyId, string PropertyName, string? PropertyCode, DateTime CheckInDate, DateTime CheckOutDate);
 
-public sealed record GuestListCountsDto(int All, int InHouse, int ArrivingSoon, int Returning, int MarketingConsent);
+public sealed record GuestListCountsDto(int All, int InHouse, int ArrivingSoon, int Returning, int? MarketingConsent);
 
 public sealed class GuestListPageDto : PagedResultDto<GuestSummaryDto>
 {
