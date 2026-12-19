@@ -1,5 +1,6 @@
 using Casazen.Core.Authorization;
 using Casazen.Core.Entities;
+using Casazen.Core.Guests.Contracts;
 
 namespace Casazen.Core.Services;
 
@@ -19,6 +20,8 @@ public interface IGuestService
         int page,
         int pageSize,
         CancellationToken cancellationToken = default);
+
+    Task<GuestListPage> GetGuestListAsync(HostScope scope, GuestListQuery query, CancellationToken cancellationToken = default);
 
     Task<Guest> CreateGuestAsync(Guid orgId, Guest guest, CancellationToken cancellationToken = default);
 

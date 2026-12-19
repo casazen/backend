@@ -24,7 +24,7 @@ namespace Casazen.Core.Demo;
 /// </remarks>
 public static partial class DemoShowcaseCatalog
 {
-    public const string Version = "2026-12-18.3";
+    public const string Version = "2026-12-19.1";
 
     public const string ResetConfirmation = "RESET";
 
@@ -230,6 +230,10 @@ public static partial class DemoShowcaseCatalog
         public const string FiscalIssuerProfile = "fiscal-issuer-profile";
 
         public const string CrmProfiles = "crm-profiles";
+
+        // The guest list with its pills (Features:GuestListInsights): a guest who stayed months ago and arrives again within the week. The two stays
+        // share the e-mail, so the CRM sync puts them in one profile and the guest counts as returning; without CrmMarketing it is two plain stays.
+        public const string GuestListInsights = "guest-list-insights";
 
         public const string CrmWelcomeLink = "crm-welcome-link";
 
@@ -669,6 +673,7 @@ public static partial class DemoShowcaseCatalog
         Scenario.CheckInWizardNoShow,
         Scenario.CheckInWizardIncomplete,
         Scenario.CrmProfiles,
+        Scenario.GuestListInsights,
         Scenario.InvoiceData,
         Scenario.FiscalIssuerProfile,
         Scenario.CrmWelcomeLink,
@@ -2095,6 +2100,28 @@ public static partial class DemoShowcaseCatalog
             [
                 new("booking-com-ical", "Marie", "Dubois", "marie.demo@example.com", 21, 5, BookingStatus.Confirmed, Scenario.BookingOtaIcal, BookingSource.BookingCom),
                 new("anno-prima-amalfi", "Lucia", "Esposito", "ospite.demo.anno-prima-6@example.com", -344, 5, BookingStatus.CheckedOut, Scenario.ReportYearOverYear, BookingSource.BookingCom),
+                new(
+                    "lista-ospiti-primo-soggiorno",
+                    "Giulia",
+                    "Bassi",
+                    "giulia.bassi.demo@example.com",
+                    -120,
+                    3,
+                    BookingStatus.CheckedOut,
+                    Scenario.GuestListInsights,
+                    BookingSource.Direct,
+                    PaymentOption: PaymentOption.OnSite),
+                new(
+                    "lista-ospiti-ritorno",
+                    "Giulia",
+                    "Bassi",
+                    "giulia.bassi.demo@example.com",
+                    5,
+                    3,
+                    BookingStatus.Confirmed,
+                    Scenario.GuestListInsights,
+                    BookingSource.Direct,
+                    PaymentOption: PaymentOption.OnSite),
                 new(
                     "crm-consenso-checkin",
                     "Marco",

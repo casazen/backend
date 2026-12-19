@@ -292,6 +292,16 @@ public class UpdatePropertyRequest
         }
     }
 
+    public TimeOnly? CheckInTo
+    {
+        get;
+        set
+        {
+            field = value;
+            CheckInToSent = true;
+        }
+    }
+
     public TimeOnly? CheckOutBy
     {
         get;
@@ -415,6 +425,9 @@ public class UpdatePropertyRequest
     public bool CheckInFromSent { get; private set; }
 
     [JsonIgnore]
+    public bool CheckInToSent { get; private set; }
+
+    [JsonIgnore]
     public bool CheckOutBySent { get; private set; }
 
     [JsonIgnore]
@@ -533,6 +546,10 @@ public class UpdatePropertyRequest
             property.PublishedOnSite = publishedOnSite;
         if (CheckInFromSent)
             property.CheckInFrom = CheckInFrom;
+        if (CheckInToSent)
+            property.CheckInTo = CheckInTo;
+        if (CheckInFromSent || CheckInToSent)
+            PropertyHouseRules.EnsureCheckInWindow(property.CheckInFrom, property.CheckInTo);
         if (CheckOutBySent)
             property.CheckOutBy = CheckOutBy;
         if (SmokingPolicySent)

@@ -1,5 +1,6 @@
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
+using Casazen.Core.Services;
 using Casazen.Core.Utilities;
 
 namespace Casazen.Core.Leases;
@@ -7,6 +8,16 @@ namespace Casazen.Core.Leases;
 public static class TenantSepaAuthorization
 {
     public const decimal TransactionFee = 1m;
+
+    // What the tenant's page shows: the fee recorded on a payment made or in progress (0 for one without it), the current fee while the
+    // installment can be paid online, 0 when it cannot. The page never falls back to an amount of its own.
+    public static decimal PublicFee(PublicRentPaymentState state, decimal recordedFee) => state switch
+    {
+        PublicRentPaymentState.Paid or PublicRentPaymentState.Processing => recordedFee,
+        PublicRentPaymentState.Payable => TransactionFee,
+        _ => 0m,
+    };
+
     public static DateOnly BlockedFrom(LeaseContract lease)
     {
         var end = RomeCalendar.DateInRome(lease.CurrentTermEndDate);

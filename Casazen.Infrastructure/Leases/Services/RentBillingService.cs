@@ -329,6 +329,8 @@ public sealed partial class RentBillingService(
         Guid installmentId, string token, CancellationToken cancellationToken = default)
     {
         var entry = await LoadByTokenAsync(installmentId, token, cancellationToken);
+        var state = entry.Status is RentLedgerStatus.Paid or RentLedgerStatus.Processing || TenantSepaAuthorization.CanDebit(entry.LeaseContract, Today)
+            ? PublicStateOf(entry) : PublicRentPaymentState.Unavailable;
         return new PublicRentPayment(
             entry.Id,
             entry.LeaseContract.Property?.Name ?? string.Empty,
@@ -338,10 +340,9 @@ public sealed partial class RentBillingService(
             entry.DueDate,
             entry.AmountDue,
             RentCharges.Currency.ToUpperInvariant(),
-            entry.Status is RentLedgerStatus.Paid or RentLedgerStatus.Processing || TenantSepaAuthorization.CanDebit(entry.LeaseContract, Today)
-                ? PublicStateOf(entry) : PublicRentPaymentState.Unavailable,
+            state,
             entry.Status == RentLedgerStatus.Failed)
-        { Components = ToView(entry, Today).Components, TransactionFee = entry.Status is RentLedgerStatus.Paid or RentLedgerStatus.Processing ? entry.TransactionFee : TenantSepaAuthorization.TransactionFee };
+        { Components = ToView(entry, Today).Components, TransactionFee = TenantSepaAuthorization.PublicFee(state, entry.TransactionFee) };
     }
 
     public async Task<RentPaymentNotice?> ApplyPaymentIntentEventAsync(

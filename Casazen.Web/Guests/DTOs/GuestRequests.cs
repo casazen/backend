@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using Casazen.Core.Guests.Contracts;
 using Casazen.Web.Controllers;
 
 namespace Casazen.Web.DTOs;
@@ -49,6 +50,18 @@ public class GuestSearchRequest
     public int Page { get; set; } = 1;
 
     public int PageSize { get; set; } = GuestsController.DefaultPageSize;
+
+    public GuestListStatus? Status { get; set; }
+
+    [MaxLength(100, ErrorMessage = "CountryTooLong")]
+    public string? Country { get; set; }
+
+    [MaxLength(10, ErrorMessage = "GuestListLanguageTooLong")]
+    public string? Language { get; set; }
+
+    public Guid? PropertyId { get; set; }
+
+    public GuestListSort? Sort { get; set; }
 }
 
 public class UpdateGuestRequest

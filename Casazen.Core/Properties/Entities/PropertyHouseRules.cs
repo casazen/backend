@@ -32,12 +32,21 @@ public static class PropertyHouseRules
 
     public const string QuietHoursIncompleteCode = "property_quiet_hours_incomplete";
 
+    public const string CheckInWindowInvalidCode = "property_check_in_window_invalid";
+
     public static string? NormalizeListingTitle(string? title) => string.IsNullOrWhiteSpace(title) ? null : title.Trim();
 
     public static TimeOnly? ToWholeMinutes(TimeOnly? time) => time is { } value ? new TimeOnly(value.Hour, value.Minute) : null;
 
     public static decimal? NormalizeExtraGuestFee(decimal? fee) =>
         fee is { } value ? Math.Round(value, ExtraGuestFeeScale, MidpointRounding.AwayFromZero) : null;
+
+    // Checked only when one of the two times is sent: a window saved before the rule must not block an unrelated change of the property.
+    public static void EnsureCheckInWindow(TimeOnly? from, TimeOnly? to)
+    {
+        if (ToWholeMinutes(to) is { } latest && ToWholeMinutes(from) is { } earliest && latest <= earliest)
+            throw new DomainRuleException(CheckInWindowInvalidCode, "PropertySiteProfileCheckInWindowInvalid");
+    }
 
     public static bool AreQuietHoursComplete(TimeOnly? from, TimeOnly? to) => (from is null) == (to is null);
 
@@ -50,6 +59,7 @@ public static class PropertyHouseRules
 
         property.ListingTitle = NormalizeListingTitle(property.ListingTitle);
         property.CheckInFrom = ToWholeMinutes(property.CheckInFrom);
+        property.CheckInTo = ToWholeMinutes(property.CheckInTo);
         property.CheckOutBy = ToWholeMinutes(property.CheckOutBy);
         property.QuietHoursFrom = ToWholeMinutes(property.QuietHoursFrom);
         property.QuietHoursTo = ToWholeMinutes(property.QuietHoursTo);

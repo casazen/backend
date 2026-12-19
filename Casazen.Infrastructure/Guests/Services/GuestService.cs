@@ -1,6 +1,7 @@
 using Casazen.Core.Authorization;
 using Casazen.Core.Entities;
 using Casazen.Core.Exceptions;
+using Casazen.Core.Guests.Contracts;
 using Casazen.Core.Repositories;
 using Casazen.Core.Services;
 using Casazen.Core.Utilities;
@@ -33,6 +34,16 @@ public class GuestService(
             "Listing guests of org {OrgId}: page {Page}, size {PageSize}, search {HasSearch}",
             scope.OrgId, page, pageSize, !string.IsNullOrWhiteSpace(searchTerm));
         return await repository.GetPageAsync(scope, searchTerm, page, pageSize, cancellationToken);
+    }
+
+    public async Task<GuestListPage> GetGuestListAsync(HostScope scope, GuestListQuery query, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(scope);
+        logger.LogInformation(
+            "Listing guests of org {OrgId} with insights: status {Status}, sort {Sort}, page {Page}, size {PageSize}, search {HasSearch}",
+            scope.OrgId, query.Status, query.Sort, query.Page, query.PageSize, !string.IsNullOrWhiteSpace(query.Search));
+        // Booking dates are calendar days of the stay, counted on the clock of Rome like the rest of the host workspace.
+        return await repository.GetListPageAsync(scope, query, timeProvider.TodayInRome(), cancellationToken);
     }
 
     public async Task<Guest> CreateGuestAsync(Guid orgId, Guest guest, CancellationToken cancellationToken = default)

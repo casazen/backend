@@ -111,6 +111,8 @@ public class OrgRoleActionMatrixTests
         { typeof(ServiceRequestsController), nameof(ServiceRequestsController.MatchSupplier), WithoutAccountant },
         { typeof(ServiceRequestsController), nameof(ServiceRequestsController.MarkPaid), WithoutAccountant },
         { typeof(GuestsController), nameof(GuestsController.GetAll), WithoutAccountant },
+        // GuestListInsights: the accountant reaches the guest list too, without the contacts and the consents (checked in the action).
+        { typeof(GuestsController), nameof(GuestsController.Search), Everyone },
         { typeof(GuestsController), nameof(GuestsController.Create), WithoutAccountant },
         { typeof(GuestsController), nameof(GuestsController.Update), WithoutAccountant },
         { typeof(GdprController), nameof(GdprController.ExportGuestData), WithoutAccountant },

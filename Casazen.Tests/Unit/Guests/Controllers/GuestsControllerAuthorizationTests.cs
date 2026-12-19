@@ -6,18 +6,41 @@ namespace Casazen.Tests.Unit.Controllers;
 
 public class GuestsControllerAuthorizationTests
 {
-    [Fact]
-    public void GuestsController_ReadEndpointsRequireGuestReadContext()
+    [Theory]
+    [InlineData(nameof(GuestsController.GetAll))]
+    [InlineData(nameof(GuestsController.GetById))]
+    [InlineData(nameof(GuestsController.GetDocumentNumber))]
+    [InlineData(nameof(GuestsController.DownloadDocumentScan))]
+    [InlineData(nameof(GuestsController.Create))]
+    [InlineData(nameof(GuestsController.Update))]
+    [InlineData(nameof(GuestsController.Delete))]
+    public void GuestsController_EveryActionButTheSearch_RequiresGuestRead(string actionName)
     {
-        var classPolicies = typeof(GuestsController)
-            .GetCustomAttributes(typeof(AuthorizeAttribute), false)
+        Assert.Contains("RequireContext:short-rent:guest.read", PoliciesOf(actionName));
+        Assert.DoesNotContain("PropertyOwner", PoliciesOf(actionName));
+    }
+
+    [Fact]
+    public void GuestsController_Search_RequiresBookingReadAndChecksGuestReadInside()
+    {
+        var policies = PoliciesOf(nameof(GuestsController.Search));
+
+        Assert.Contains("RequireContext:short-rent:booking.read", policies);
+        Assert.DoesNotContain("RequireContext:short-rent:guest.read", policies);
+    }
+
+    [Fact]
+    public void GuestsController_Class_RequiresAnAuthenticatedCaller()
+    {
+        Assert.NotEmpty(typeof(GuestsController).GetCustomAttributes(typeof(AuthorizeAttribute), false));
+    }
+
+    private static string?[] PoliciesOf(string actionName) =>
+        typeof(GuestsController).GetCustomAttributes(typeof(AuthorizeAttribute), false)
+            .Concat(typeof(GuestsController).GetMethods().Single(m => m.Name == actionName).GetCustomAttributes(typeof(AuthorizeAttribute), false))
             .Cast<AuthorizeAttribute>()
             .Select(a => a.Policy)
             .ToArray();
-
-        Assert.DoesNotContain("PropertyOwner", classPolicies);
-        Assert.Contains("RequireContext:short-rent:guest.read", classPolicies);
-    }
 
     [Theory]
     [InlineData(nameof(GuestsController.Create), "RequireContext:short-rent:guest.write")]

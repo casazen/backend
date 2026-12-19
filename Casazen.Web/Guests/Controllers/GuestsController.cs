@@ -1,5 +1,7 @@
 using Casazen.Core.Authorization;
 using Casazen.Core.Entities;
+using Casazen.Core.Features;
+using Casazen.Core.Guests.Contracts;
 using Casazen.Core.Services;
 using Casazen.Web.Authorization;
 using Casazen.Web.DTOs;
@@ -16,16 +18,18 @@ namespace Casazen.Web.Controllers;
 /// scan, and any other guest answers 404 too; a guest with no stay at all is reached only by who reaches the whole org.
 /// Responses are DTOs, never the entity.
 /// </summary>
+// Every action but Search asks guest.read: Search is also open, with GuestListInsights on, to booking.read alone, and then hides the contacts.
 [ApiController]
 [Route("api/[controller]")]
-[Authorize(Policy = CasazenPolicies.GuestRead)]
+[Authorize]
 public class GuestsController(
     IGuestService guestService,
     IOrgContextResolver orgContextResolver,
     IHostScopeResolver hostScopeResolver,
     IFileStorage fileStorage,
     IAuthorizationService authorizationService,
-    ILogger<GuestsController> logger) : ControllerBase
+    ILogger<GuestsController> logger,
+    IFeatureFlags? featureFlags = null) : ControllerBase
 {
     public const int DefaultPageSize = 20;
     public const int MaxPageSize = 100;
@@ -42,6 +46,7 @@ public class GuestsController(
     /// Kept only for the web app deployed before <see cref="Search"/>: the search is matched against the e-mail and the phone too, and a URL
     /// must not carry them.
     /// </summary>
+    [Authorize(Policy = CasazenPolicies.GuestRead)]
     [HttpGet]
     public Task<ActionResult<PagedResultDto<GuestSummaryDto>>> GetAll(
         [FromQuery] string? search,
@@ -54,12 +59,54 @@ public class GuestsController(
     /// proxy and access logs.
     /// </summary>
     [HttpPost("search")]
+    [Authorize(Policy = CasazenPolicies.BookingRead)]
     [RequestSizeLimit(SearchMaxBodyBytes)]
-    [ProducesResponseType(typeof(PagedResultDto<GuestSummaryDto>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(GuestListPageDto), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
-    public Task<ActionResult<PagedResultDto<GuestSummaryDto>>> Search([FromBody] GuestSearchRequest request) =>
-        ListAsync(request.Search, request.Page, request.PageSize);
+    public async Task<ActionResult<GuestListPageDto>> Search([FromBody] GuestSearchRequest request)
+    {
+        var mayReadGuests = (await authorizationService.AuthorizeAsync(User, CasazenPolicies.GuestRead)).Succeeded;
+        var insights = featureFlags?.IsEnabled(FeatureFlags.GuestListInsights) == true;
+        if (!mayReadGuests && !insights)
+            return Forbid();
 
+        if (!insights)
+            return (await ListAsync(request.Search, request.Page, request.PageSize)).Result!;
+
+        // Marketing consent is guest personal data: without guest.read it is neither shown, filtered nor counted.
+        if (!mayReadGuests && request.Status == GuestListStatus.MarketingConsent)
+            return Forbid();
+
+        var scope = await ResolveScopeAsync();
+        if (scope is null)
+            return Forbid();
+
+        var query = new GuestListQuery(
+            request.Search,
+            request.Status ?? GuestListStatus.All,
+            request.Country,
+            request.Language,
+            request.PropertyId,
+            request.Sort ?? GuestListSort.Recent,
+            Math.Max(request.Page, 1),
+            Math.Clamp(request.PageSize, 1, MaxPageSize),
+            SearchContacts: mayReadGuests);
+        var result = await guestService.GetGuestListAsync(scope, query, HttpContext.RequestAborted);
+
+        return new GuestListPageDto
+        {
+            Items = result.Items.Select(row => GuestDtoMapper.ToSummary(row, mayReadGuests)).ToList(),
+            TotalCount = result.TotalCount,
+            Page = query.Page,
+            PageSize = query.PageSize,
+            Counts = new GuestListCountsDto(
+                result.Counts.All, result.Counts.InHouse, result.Counts.ArrivingSoon, result.Counts.Returning,
+                mayReadGuests ? result.Counts.MarketingConsent : null),
+            PersonalDataHidden = !mayReadGuests,
+        };
+    }
+
+    [Authorize(Policy = CasazenPolicies.GuestRead)]
     [HttpGet("{id}")]
     public async Task<ActionResult<GuestDto>> GetById(Guid id)
     {
@@ -79,6 +126,7 @@ public class GuestsController(
     /// 403), never cached; every request is logged with the user and the guest (audit), never with the number. 404
     /// <c>guest_document_number_missing</c> when there is none.
     /// </summary>
+    [Authorize(Policy = CasazenPolicies.GuestRead)]
     [HttpGet("{id:guid}/document-number")]
     [ProducesResponseType(typeof(GuestDocumentNumberDto), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
@@ -109,6 +157,7 @@ public class GuestsController(
     /// at a property the caller reaches, answers 404), <c>guest.read</c> on it (TN-3, otherwise 403), never cached; every download
     /// is logged with the user and the guest (audit).
     /// </summary>
+    [Authorize(Policy = CasazenPolicies.GuestRead)]
     [HttpGet("{id:guid}/document-scan")]
     [ProducesResponseType(typeof(FileStreamResult), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
@@ -141,6 +190,7 @@ public class GuestsController(
         return File(content, StorageKeys.ContentTypeFor(key), $"documento-ospite{extension}");
     }
 
+    [Authorize(Policy = CasazenPolicies.GuestRead)]
     [HttpPost]
     [Authorize(Policy = "RequireContext:short-rent:guest.write")]
     public async Task<ActionResult<GuestDto>> Create([FromBody] CreateGuestRequest request)
@@ -174,6 +224,7 @@ public class GuestsController(
         return CreatedAtAction(nameof(GetById), new { id = created.Id }, GuestDtoMapper.ToDto(created));
     }
 
+    [Authorize(Policy = CasazenPolicies.GuestRead)]
     [HttpPut("{id}")]
     [Authorize(Policy = "RequireContext:short-rent:guest.write")]
     public async Task<ActionResult<GuestDto>> Update(Guid id, [FromBody] UpdateGuestRequest request)
@@ -212,6 +263,7 @@ public class GuestsController(
     /// <c>guest.write</c>: a collaborator registers and corrects guests but does not delete them. A guest outside the caller's
     /// reach (SR-04b) answers 404.
     /// </summary>
+    [Authorize(Policy = CasazenPolicies.GuestRead)]
     [HttpDelete("{id}")]
     [Authorize(Policy = CasazenPolicies.GuestManage)]
     public async Task<IActionResult> Delete(Guid id)

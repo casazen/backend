@@ -1,18 +1,42 @@
 using Casazen.Core.Entities;
+using Casazen.Core.Guests.Contracts;
 using Casazen.Infrastructure.Services;
 
 namespace Casazen.Web.DTOs;
 
+// The fields after CreatedAt are filled only with GuestListInsights on. Email, PhoneNumber, MarketingConsent and MarketingConsentChannels
+// are null for a caller without guest.read: it sees who stays and when, not how to reach them.
 public sealed class GuestSummaryDto
 {
     public Guid Id { get; init; }
     public string FirstName { get; init; } = string.Empty;
     public string LastName { get; init; } = string.Empty;
-    public string Email { get; init; } = string.Empty;
-    public string PhoneNumber { get; init; } = string.Empty;
+    public string? Email { get; init; } = string.Empty;
+    public string? PhoneNumber { get; init; } = string.Empty;
     public string City { get; init; } = string.Empty;
     public string Country { get; init; } = string.Empty;
     public DateTime CreatedAt { get; init; }
+    public string? Language { get; init; }
+    public int? StaysCount { get; init; }
+    public bool? IsInHouse { get; init; }
+    public GuestStayReferenceDto? NextStay { get; init; }
+    public GuestStayReferenceDto? LastStay { get; init; }
+    public decimal? TotalSpent { get; init; }
+    public string? TotalSpentCurrency { get; init; }
+    public GuestMarketingConsentState? MarketingConsent { get; init; }
+    public IReadOnlyList<string>? MarketingConsentChannels { get; init; }
+}
+
+public sealed record GuestStayReferenceDto(
+    Guid BookingId, Guid PropertyId, string PropertyName, string? PropertyCode, DateTime CheckInDate, DateTime CheckOutDate);
+
+public sealed record GuestListCountsDto(int All, int InHouse, int ArrivingSoon, int Returning, int? MarketingConsent);
+
+public sealed class GuestListPageDto : PagedResultDto<GuestSummaryDto>
+{
+    public GuestListCountsDto? Counts { get; init; }
+
+    public bool? PersonalDataHidden { get; init; }
 }
 
 /// <summary>
@@ -77,6 +101,32 @@ public static class GuestDtoMapper
         Country = guest.Country,
         CreatedAt = guest.CreatedAt,
     };
+
+    public static GuestSummaryDto ToSummary(GuestListRow row, bool withPersonalData) => new()
+    {
+        Id = row.Guest.Id,
+        FirstName = row.Guest.FirstName,
+        LastName = row.Guest.LastName,
+        Email = withPersonalData ? row.Guest.Email : null,
+        PhoneNumber = withPersonalData ? row.Guest.PhoneNumber : null,
+        City = row.Guest.City,
+        Country = row.Guest.Country,
+        CreatedAt = row.Guest.CreatedAt,
+        Language = row.Language,
+        StaysCount = row.StaysCount,
+        IsInHouse = row.IsInHouse,
+        NextStay = ToDto(row.NextStay),
+        LastStay = ToDto(row.LastStay),
+        TotalSpent = row.TotalSpent,
+        TotalSpentCurrency = row.TotalSpentCurrency,
+        MarketingConsent = withPersonalData ? row.MarketingConsent : null,
+        MarketingConsentChannels = withPersonalData ? row.MarketingConsentChannels : null,
+    };
+
+    private static GuestStayReferenceDto? ToDto(GuestStayReference? stay) =>
+        stay is null
+            ? null
+            : new GuestStayReferenceDto(stay.BookingId, stay.PropertyId, stay.PropertyName, stay.PropertyCode, stay.CheckInDate, stay.CheckOutDate);
 
     public static GuestDto ToDto(Guest guest) => new()
     {

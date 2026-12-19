@@ -1,6 +1,7 @@
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Leases;
+using Casazen.Core.Services;
 using Xunit;
 
 namespace Casazen.Tests.Unit.Services;
@@ -53,5 +54,28 @@ public class TenantSepaAuthorizationTests
         Assert.False(TenantSepaAuthorization.CanAutomate(lease, s, due, new(2026, 11, 10)));
         due.Status = RentLedgerStatus.Paid;
         Assert.False(TenantSepaAuthorization.CanAutomate(lease, s, due, new(2026, 11, 10)));
+    }
+
+    [Theory]
+    [InlineData(PublicRentPaymentState.Payable, 0, 1)]
+    [InlineData(PublicRentPaymentState.Paid, 1, 1)]
+    [InlineData(PublicRentPaymentState.Paid, 0, 0)]
+    [InlineData(PublicRentPaymentState.Processing, 1, 1)]
+    [InlineData(PublicRentPaymentState.Unavailable, 1, 0)]
+    public void PublicFee_FollowsTheStateOfTheInstallment(PublicRentPaymentState state, int recorded, int expected) =>
+        Assert.Equal(expected, TenantSepaAuthorization.PublicFee(state, recorded));
+
+    [Fact]
+    public void PublicRentPayment_WithoutFee_StillSerializesTransactionFeeAsZero()
+    {
+        var payment = new PublicRentPayment(
+            Guid.NewGuid(), "Casa TEST", "Locatore TEST", new(2026, 12, 1), new(2026, 12, 31), new(2026, 12, 5), 800m, "EUR",
+            PublicRentPaymentState.Unavailable, false);
+
+        using var json = System.Text.Json.JsonDocument.Parse(
+            System.Text.Json.JsonSerializer.Serialize(payment, new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web)));
+
+        Assert.Equal(0m, json.RootElement.GetProperty("transactionFee").GetDecimal());
+        Assert.Equal(800m, json.RootElement.GetProperty("totalAmount").GetDecimal());
     }
 }
