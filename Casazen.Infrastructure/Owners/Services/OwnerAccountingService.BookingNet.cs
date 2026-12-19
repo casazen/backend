@@ -83,6 +83,33 @@ public sealed partial class OwnerAccountingService : IOwnerBookingNetService
         return shares.GetValueOrDefault(booking.Id)?.SingleOrDefault(s => s.OwnerId == ownerId);
     }
 
+    public async Task<OwnerNetWithholding?> GetWithholdingForOwnerAsync(
+        Guid orgId, Guid ownerId, IReadOnlyCollection<Guid> propertyIds, string bookingRef, CancellationToken ct = default)
+    {
+        if (!BookingCodes.TryNormalize(bookingRef, out var code))
+            return null;
+        var ids = propertyIds.ToList();
+        var booking = (await NetBookingsAsync(orgId, b => b.BookingCode == code && ids.Contains(b.PropertyId), ct)).SingleOrDefault();
+        if (booking is null)
+            return null;
+
+        OwnerFiscalResolution resolution;
+        try
+        {
+            resolution = await fiscal.ResolveAsync(orgId, ownerId, DateOnly.FromDateTime(booking.CheckOut), ct);
+        }
+        catch (Casazen.Core.Exceptions.DomainRuleException)
+        {
+            return null;
+        }
+
+        var rule = resolution.Parameters;
+        if (!rule.WithholdingApplies)
+            return new OwnerNetWithholding(false, null, false);
+        var portals = PayoutFactRules.PortalsOf(rule.PortalsWithholding ?? accountingOptions?.Value.ItalianShortLetRule.PortalsWithholding);
+        return new OwnerNetWithholding(true, rule.WithholdingRatePercent, portals.Contains(booking.Source));
+    }
+
     private async Task<List<NetBooking>> NetBookingsAsync(
         Guid orgId, System.Linq.Expressions.Expression<Func<Booking, bool>> filter, CancellationToken ct) =>
         await db.Bookings.AsNoTracking()

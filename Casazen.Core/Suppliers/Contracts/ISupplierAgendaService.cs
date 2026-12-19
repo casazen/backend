@@ -95,7 +95,12 @@ public sealed record SupplierSettingsView(
     int RespondWithinMinutes)
 {
     public static SupplierSettingsView Default { get; } = new(false, false, true, true, true, SupplierAgendaDefaults.RespondWithinMinutes);
+
+    public SupplierSettingsLastChange? LastChange { get; init; }
 }
+
+// The last save of these settings from the console; By is null when the person is not known (an account since removed).
+public sealed record SupplierSettingsLastChange(DateTime At, string? By);
 
 public sealed record SupplierCalendar(
     DateOnly From,

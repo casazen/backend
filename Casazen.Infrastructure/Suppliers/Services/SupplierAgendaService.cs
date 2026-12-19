@@ -4,6 +4,7 @@ using Casazen.Core.Services;
 using Casazen.Core.Suppliers;
 using Casazen.Core.Utilities;
 using Casazen.Infrastructure.Data;
+using Casazen.Infrastructure.Users.Services;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.Logging;
@@ -260,7 +261,16 @@ public class SupplierAgendaService(
     public async Task<SupplierSettingsView> GetSettingsAsync(Guid supplierOrgId, CancellationToken cancellationToken = default)
     {
         var settings = await SettingsOf(supplierOrgId).AsNoTracking().FirstOrDefaultAsync(cancellationToken);
-        return settings is null ? SupplierSettingsView.Default : ToView(settings);
+        return settings is null ? SupplierSettingsView.Default : await WithLastChangeAsync(settings, cancellationToken);
+    }
+
+    private async Task<SupplierSettingsView> WithLastChangeAsync(SupplierSettings settings, CancellationToken cancellationToken)
+    {
+        if (settings.SettingsUpdatedAt is not { } at)
+            return ToView(settings);
+        var names = await UserShortNames.OfAsync(db, [settings.SettingsUpdatedByUserId], cancellationToken);
+        var by = settings.SettingsUpdatedByUserId is { } id ? names.GetValueOrDefault(id) : null;
+        return ToView(settings) with { LastChange = new SupplierSettingsLastChange(at, by) };
     }
 
     public async Task<SupplierSettingsView> ReplaceSettingsAsync(
@@ -281,12 +291,14 @@ public class SupplierAgendaService(
         settings.NotifyPaymentMarked = content.NotifyPayments;
         settings.RespondWithinMinutes = content.RespondWithinMinutes;
         settings.UpdatedAt = now;
+        settings.SettingsUpdatedAt = now;
+        settings.SettingsUpdatedByUserId = input.ActorUserId;
 
         await db.SaveChangesAsync(cancellationToken);
         await CommitAsync(transaction, cancellationToken);
 
         logger.LogInformation("Supplier {OrgId}: settings replaced", supplierOrgId);
-        return ToView(settings);
+        return await WithLastChangeAsync(settings, cancellationToken);
     }
 
     public async Task SetOnlineBookingEnabledAsync(Guid supplierOrgId, bool enabled, CancellationToken cancellationToken = default)

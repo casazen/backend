@@ -22,9 +22,11 @@ public class AddGlobalSearchKeysMigrationPostgresTests : IAsyncLifetime
         "IX_ServiceRequests_SearchKey_Fts",
         "IX_SupplierProfiles_SearchKey_Fts",
         "IX_FiscalDocuments_SearchKey_Fts",
+        "IX_Orgs_SearchKey_Fts",
+        "IX_SupplierServiceListings_SearchKey_Fts",
     ];
 
-    private static readonly string[] SearchableTables = ["Properties", "Guests", "Parties", "ServiceRequests", "SupplierProfiles", "FiscalDocuments"];
+    private static readonly string[] SearchableTables = ["Properties", "Guests", "Parties", "ServiceRequests", "SupplierProfiles", "FiscalDocuments", "Orgs", "SupplierServiceListings"];
 
     private const string BookingPrefixIndex = "IX_Bookings_BookingCode_Prefix";
 

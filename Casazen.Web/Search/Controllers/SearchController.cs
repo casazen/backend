@@ -1,4 +1,5 @@
 using System.Globalization;
+using Casazen.Core.Features;
 using Casazen.Core.Search;
 using Casazen.Web.Authorization;
 using Casazen.Web.DTOs.Search;
@@ -28,7 +29,8 @@ namespace Casazen.Web.Controllers;
 [EnableRateLimiting(RateLimitPolicies.GlobalSearch)]
 public class SearchController(
     ISearchAccessResolver accessResolver,
-    IGlobalSearchService searchService) : ControllerBase
+    IGlobalSearchService searchService,
+    IFeatureFlags flags) : ControllerBase
 {
     [HttpGet]
     [ProducesResponseType(typeof(GlobalSearchResponse), StatusCodes.Status200OK)]
@@ -81,7 +83,10 @@ public class SearchController(
 
         var perGroup = Math.Clamp(limit ?? SearchLimits.DefaultLimit, 1, SearchLimits.MaxLimit);
         var result = await searchService.SearchAsync(
-            new GlobalSearchRequest(query, perGroup, access.Host, access.SupplierOrgId, CultureInfo.CurrentUICulture),
+            new GlobalSearchRequest(query, perGroup, access.Host, access.SupplierOrgId, CultureInfo.CurrentUICulture)
+            {
+                SupplierCatalog = flags.IsEnabled(FeatureFlags.SupplierPortalLayout),
+            },
             cancellationToken);
 
         return Ok(GlobalSearchResponse.From(result));

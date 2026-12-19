@@ -480,6 +480,11 @@ public static partial class DemoShowcaseCatalog
         public const string StaffSecretDates = "staff-secret-dates";
         public const string StaffNavCounts = "staff-nav-counts";
         public const string StaffDashboard = "staff-dashboard";
+        public const string OwnerPortalSummary = "owner-portal-summary";
+        public const string OwnerPortalOwnStays = "owner-portal-own-stays";
+        public const string OwnerDocumentReads = "owner-document-reads";
+        public const string SupplierSearchCatalog = "supplier-search-catalog";
+        public const string SupplierSettingsLastChange = "supplier-settings-last-change";
 
         /// <summary>
         /// The settlement of the owners as the agencies configured it in their previous software (flag <c>OwnerSettlementRules</c>): a TEST house with a «Percentuale
@@ -731,6 +736,11 @@ public static partial class DemoShowcaseCatalog
         Scenario.StaffSecretDates,
         Scenario.StaffNavCounts,
         Scenario.StaffDashboard,
+        Scenario.OwnerPortalSummary,
+        Scenario.OwnerPortalOwnStays,
+        Scenario.OwnerDocumentReads,
+        Scenario.SupplierSearchCatalog,
+        Scenario.SupplierSettingsLastChange,
     ];
 
     public static IReadOnlyList<DemoHostInviteTemplate> HostInvites { get; } =

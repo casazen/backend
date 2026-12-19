@@ -9778,6 +9778,9 @@ Once active, the function works on the data the channel manager already holds.</
   <data name="OwnerNetLineNet" xml:space="preserve">
     <value>Owner net</value>
   </data>
+  <data name="OwnerPortalMonthInvalid" xml:space="preserve">
+    <value>The month is not valid: give the year and the month together, with a month from 1 to 12.</value>
+  </data>
   <data name="OwnerPortalPeriodInvalid" xml:space="preserve">
     <value>The period is not valid: the end date cannot precede the start date and the period cannot exceed {0} days.</value>
   </data>

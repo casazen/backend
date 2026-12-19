@@ -760,6 +760,12 @@ public static class FeatureFlags
     // Off, nobody's access is recorded and the team list carries no last access.
     public const string MemberLastAccess = nameof(MemberLastAccess);
 
+    // Off, the owner portal serves no summary, no read state of the shared documents and no own stays in the list of the bookings.
+    public const string OwnerPortalLayout = nameof(OwnerPortalLayout);
+
+    // Off, the global search of a supplier finds only its requests, and its settings carry no last change.
+    public const string SupplierPortalLayout = nameof(SupplierPortalLayout);
+
     public static IReadOnlyList<string> All { get; } =
     [
         OtaPartnerApi,
@@ -874,6 +880,8 @@ public static class FeatureFlags
         PaymentLedgerTotals,
         OrgOverviewDetails,
         MemberLastAccess,
+        OwnerPortalLayout,
+        SupplierPortalLayout,
         PreviousOfferAiCredit,
     ];
 }
