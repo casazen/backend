@@ -1,5 +1,6 @@
 using System.Text.Json.Serialization;
 using Casazen.Core.Services;
+using Casazen.Web.Dashboard.DTOs;
 
 namespace Casazen.Web.DTOs;
 
@@ -34,7 +35,13 @@ public sealed class HostOverviewDto
 
     public IReadOnlyList<string> Currencies { get; init; } = [];
 
-    public static HostOverviewDto From(HostOverview overview) => new()
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public HostOverviewToCollectDto? ToCollect { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<HostCurrencyRevenueDto>? RevenueByCurrency { get; init; }
+
+    public static HostOverviewDto From(HostOverview overview, Casazen.Core.Dashboard.Services.HostDashboardMoney? money = null) => new()
     {
         Period = HostDashboardPeriodDto.Of(overview.Period),
         Today = DateOnly.FromDateTime(overview.TodayInRome),
@@ -49,6 +56,8 @@ public sealed class HostOverviewDto
         Series = overview.Series is null ? null : HostOverviewSeriesDto.From(overview.Series),
         Currency = overview.Currency,
         Currencies = overview.Currencies,
+        ToCollect = money is null ? null : HostOverviewToCollectDto.Of(money, overview.Currency),
+        RevenueByCurrency = money is null ? null : HostCurrencyRevenueDto.Of(money),
     };
 }
 

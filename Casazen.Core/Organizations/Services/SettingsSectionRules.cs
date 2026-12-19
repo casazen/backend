@@ -21,6 +21,9 @@ public sealed record SettingsCaller(IReadOnlySet<string> Grants, bool IsBillingA
     public static string Grant(string context, string permission) => context + ":" + permission;
 
     public bool Holds(string context, string permission) => Grants.Contains(Grant(context, permission));
+
+    // Settings configure the whole agency: only its owner and administrators reach them, as the client's guard of the hub.
+    public bool IsAgencyAdmin => IsBillingAdmin || Holds(AccountContext.Key, AccountContext.Permissions.SettingsManage);
 }
 
 public static class SettingsSectionRules
@@ -68,6 +71,8 @@ public static class SettingsSectionRules
         ArgumentNullException.ThrowIfNull(section);
         ArgumentNullException.ThrowIfNull(caller);
         ArgumentNullException.ThrowIfNull(modules);
+        if (!caller.IsAgencyAdmin)
+            return SettingsSectionState.Hidden;
         if (!caller.Holds(section.Context, section.ReadPermission) && !caller.Holds(section.Context, section.EditPermission))
             return SettingsSectionState.Hidden;
         if (section.Module is null || modules.Contains(section.Module))

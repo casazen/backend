@@ -367,3 +367,15 @@ public sealed class ReviewThreadDto
         LastSyncError = review.LastSyncError,
     };
 }
+
+public sealed record MessageHubCountsDto(int Unread, int ToRespond, int Reviews, int Suppliers)
+{
+    public static MessageHubCountsDto From(MessageHubCounts counts) =>
+        new(counts.Unread, counts.ToRespond, counts.Reviews, counts.Suppliers);
+}
+
+public sealed class MessageHubPageDto : PagedResultDto<MessageHubThreadDto>
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public MessageHubCountsDto? Counts { get; set; }
+}

@@ -91,6 +91,15 @@ public sealed class BookingPaymentLinkService(
         if (!linkable || booking.Status == BookingStatus.Cancelled)
             throw Unavailable();
 
+        // A reminder is refused before anything else is checked: the guest got a link a short while ago, whatever else changed since.
+        if (options?.Reminder == true && booking.PaymentLinkSentAt is { } last
+            && _clock.GetUtcNow().UtcDateTime - last < TimeSpan.FromHours(BookingPaymentLinkOptions.ReminderMinimumHoursBetween))
+        {
+            throw new DomainTooManyRequestsException(
+                BookingPaymentLinkErrorCodes.ReminderTooSoon, BookingPaymentLinkErrorCodes.ReminderTooSoonMessageKey,
+                BookingPaymentLinkOptions.ReminderMinimumHoursBetween);
+        }
+
         if (booking.Source == BookingSource.Direct && booking.PaymentOption == PaymentOption.OnCancellationDeadline)
         {
             var deferred = DeferredCharges.FindPayment(booking, booking.Payments);

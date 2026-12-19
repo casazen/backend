@@ -1,10 +1,12 @@
 using System.Reflection;
 using System.Security.Claims;
 using Casazen.Core.Authorization;
+using Casazen.Core.Features;
 using Casazen.Core.Services;
 using Casazen.Web.Authorization;
 using Casazen.Web.Controllers;
 using Casazen.Web.DTOs.GuestMessages;
+using Casazen.Web.DTOs.Messages;
 using Casazen.Web.Infrastructure;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
@@ -25,7 +27,7 @@ public class HostMessagesControllerTests
     private readonly Mock<IOrgContextResolver> _orgs = new();
     private readonly Mock<IHostScopeResolver> _scopes = new();
 
-    private HostMessagesController Controller()
+    private HostMessagesController Controller(IMessageHubService? hub = null, IFeatureFlags? flags = null)
     {
         var http = new DefaultHttpContext
         {
@@ -34,7 +36,7 @@ public class HostMessagesControllerTests
                 .AddSingleton<IStringLocalizer<SharedResources>>(new KeyLocalizer())
                 .BuildServiceProvider(),
         };
-        return new HostMessagesController(_messages.Object, _orgs.Object, _scopes.Object)
+        return new HostMessagesController(_messages.Object, _orgs.Object, _scopes.Object, hub, flags)
         {
             ControllerContext = new ControllerContext { HttpContext = http },
         };
@@ -94,6 +96,42 @@ public class HostMessagesControllerTests
         var result = await Controller().Unread(CancellationToken.None);
 
         Assert.Equal(StatusCodes.Status403Forbidden, Assert.IsType<ObjectResult>(result.Result).StatusCode);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task HubList_CarriesTheCounts_OnlyWithInboxTwoColumns(bool twoColumns)
+    {
+        var scope = new HostScope(OrgId, GrantedToUserId: "auth0|anna");
+        var property = Guid.NewGuid();
+        _orgs.Setup(o => o.GetOrProvisionOrgIdAsync(It.IsAny<CancellationToken>())).ReturnsAsync(OrgId);
+        _scopes.Setup(s => s.ResolveAsync("auth0|anna", It.IsAny<IReadOnlySet<string>>(), OrgId, It.IsAny<CancellationToken>())).ReturnsAsync(scope);
+        var hub = new Mock<IMessageHubService>();
+        hub.Setup(h => h.ListAsync(scope, It.IsAny<MessageHubFilter>(), 1, 20, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new MessageHubPage([], 0, 1, 20));
+        hub.Setup(h => h.CountAsync(scope, It.IsAny<MessageHubFilter>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new MessageHubCounts(Unread: 3, ToRespond: 2, Reviews: 1, Suppliers: 4));
+        var flags = new Mock<IFeatureFlags>();
+        flags.Setup(f => f.IsEnabled(FeatureFlags.InboxTwoColumns)).Returns(twoColumns);
+
+        var result = await Controller(hub.Object, flags.Object)
+            .List(needsReply: true, propertyId: property, page: 1, pageSize: 20, includeOta: true, suppliers: false);
+
+        var json = System.Text.Json.JsonSerializer.Serialize(
+            Assert.IsType<OkObjectResult>(result.Result).Value,
+            new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web));
+        hub.Verify(h => h.ListAsync(scope, It.Is<MessageHubFilter>(f => f.Suppliers == false && f.NeedsReply == true && f.PropertyId == property), 1, 20, It.IsAny<CancellationToken>()));
+        if (twoColumns)
+        {
+            Assert.Contains("\"counts\":{\"unread\":3,\"toRespond\":2,\"reviews\":1,\"suppliers\":4}", json);
+            hub.Verify(h => h.CountAsync(scope, It.Is<MessageHubFilter>(f => f.PropertyId == property), It.IsAny<CancellationToken>()));
+        }
+        else
+        {
+            Assert.DoesNotContain("counts", json);
+            hub.Verify(h => h.CountAsync(It.IsAny<HostScope>(), It.IsAny<MessageHubFilter>(), It.IsAny<CancellationToken>()), Times.Never);
+        }
     }
 
     private sealed class KeyLocalizer : IStringLocalizer<SharedResources>

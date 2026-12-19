@@ -2,6 +2,7 @@ using System.Text.RegularExpressions;
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Exceptions;
+using Casazen.Core.Features;
 using Casazen.Core.Services;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
@@ -22,19 +23,32 @@ public sealed partial class OwnerAccountingService
         RequireCharge(description is not null && description.Length <= OwnerCharge.DescriptionMaxLength, "description");
         RequireCharge(IsMoney(command.Amount) && command.Amount > 0m, "amount");
         RequireCharge(CurrencyPattern().IsMatch(currency), "currency");
-        RequireCharge(command.EffectiveFrom != default, "effectiveFrom");
+        RequireCharge(command.EffectiveFrom != default || command.BookingId is not null, "effectiveFrom");
         RequireCharge(command.EffectiveTo is null || command.EffectiveTo >= command.EffectiveFrom, "effectiveTo");
         RequireCharge(command.AttachmentReference is null || command.AttachmentReference.Length <= OwnerCharge.AttachmentMaxLength, "attachmentReference");
         RequireCharge(command.VatPercent is null || (command.VatPercent is >= 0m and <= 100m && decimal.Round(command.VatPercent.Value, 2) == command.VatPercent && command.Kind == OwnerChargeKind.Charge), "vatPercent");
         await EnsurePropertyAsync(orgId, command.PropertyId, ct);
         if (command.OwnerId is { } owner)
             await EnsureOwnerAsync(orgId, owner, ct);
+        var effectiveFrom = command.EffectiveFrom;
+        if (command.BookingId is { } bookingId)
+        {
+            RequireCharge(featureFlags?.IsEnabled(FeatureFlags.OwnerBookingNet) == true && command.Recurrence == OwnerChargeRecurrence.OneTime, "bookingId");
+            var stay = await db.Bookings.AsNoTracking()
+                .Where(b => b.Id == bookingId && b.OrgId == orgId)
+                .Select(b => new { b.PropertyId, b.CheckOutDate })
+                .FirstOrDefaultAsync(ct)
+                ?? throw new NotFoundException($"Booking {bookingId} was not found") { Code = "booking_not_found", MessageKey = "BookingNotFound" };
+            RequireCharge(stay.PropertyId == command.PropertyId, "bookingId");
+            // The owner net of a stay is read in the month of its departure: the cost falls there whatever date was typed.
+            effectiveFrom = DateOnly.FromDateTime(stay.CheckOutDate);
+        }
 
         var effectiveTo = command.Recurrence == OwnerChargeRecurrence.OneTime ? null : command.EffectiveTo;
         var duplicate = await db.OwnerCharges.AsNoTracking().AnyAsync(
             c => c.OrgId == orgId && c.PropertyId == command.PropertyId && c.PropertyOwnerId == command.OwnerId && c.Kind == command.Kind
-                && c.Recurrence == command.Recurrence && c.Amount == command.Amount && c.Currency == currency && c.EffectiveFrom == command.EffectiveFrom
-                && c.Description == description && c.Status != OwnerChargeStatus.Cancelled,
+                && c.Recurrence == command.Recurrence && c.Amount == command.Amount && c.Currency == currency && c.EffectiveFrom == effectiveFrom
+                && c.Description == description && c.BookingId == command.BookingId && c.Status != OwnerChargeStatus.Cancelled,
             ct);
         if (duplicate)
             throw new DomainConflictException(OwnerAccountingErrors.ChargeDuplicate, "OwnerChargeDuplicate");
@@ -44,12 +58,13 @@ public sealed partial class OwnerAccountingService
             OrgId = orgId,
             PropertyId = command.PropertyId,
             PropertyOwnerId = command.OwnerId,
+            BookingId = command.BookingId,
             Kind = command.Kind,
             Recurrence = command.Recurrence,
             Description = description!,
             Amount = command.Amount,
             Currency = currency,
-            EffectiveFrom = command.EffectiveFrom,
+            EffectiveFrom = effectiveFrom,
             EffectiveTo = effectiveTo,
             AttachmentReference = Truncate(command.AttachmentReference, OwnerCharge.AttachmentMaxLength),
             VatPercent = command.VatPercent,

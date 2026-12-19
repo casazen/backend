@@ -1,4 +1,5 @@
 using Casazen.Core.Bookings.Enums;
+using Casazen.Core.Bookings.Services;
 using Casazen.Core.CheckIn.Services;
 using Casazen.Core.Properties.Enums;
 
@@ -68,6 +69,45 @@ public static partial class DemoShowcaseCatalog
     [
         new("villa-lago", "arrivo", "TEST Proprietario Lago", 100m, 1050m, -186m, -172.80m, -60m, Scenario.OwnerBookingNet),
     ];
+
+    public static IReadOnlyList<DemoStayTermsTemplate> StayTermsExamples { get; } =
+    [
+        new("villa-lago", "arrivo", "intermedia", "DE", Scenario.BookingStayTerms),
+    ];
+
+    public static IReadOnlyList<DemoFiscalLineTemplate> FiscalLineExamples { get; } =
+    [
+        new("villa-lago", "arrivo", BookingMoneyLineKind.Stay, BookingLineFiscalState.Issued, "TEST-RIC-2026-001", Scenario.BookingMoneyFiscal),
+        new("villa-lago", "arrivo", BookingMoneyLineKind.Cleaning, BookingLineFiscalState.ToIssue, null, Scenario.BookingMoneyFiscal),
+    ];
+
+    public static IReadOnlyList<DemoOwnerNetAdjustmentTemplate> OwnerNetAdjustmentExamples { get; } =
+    [
+        new("villa-lago", "arrivo", "Sostituzione lampadina TEST", 12m, true, Scenario.OwnerNetAdjustment),
+        new("villa-lago", "arrivo", "Riparazione persiana TEST", 40m, false, Scenario.OwnerNetAdjustment),
+    ];
+
+    public static DemoInboxCountsTemplate InboxCountsExample { get; } = new(GuestThreads: 3, Unread: 2, ToRespond: 1, Reviews: 1, Suppliers: 1, Scenario.InboxCounts);
+
+    public static IReadOnlyList<DemoDashboardMoneyTemplate> DashboardMoneyExamples { get; } =
+    [
+        new("villa-lago", "arrivo", "EUR", 350m, 350m, Scenario.DashboardMoney),
+    ];
+
+    public static IReadOnlyList<DemoPaymentReminderTemplate> PaymentReminderExamples { get; } =
+    [
+        new("villa-lago", "arrivo", HoursSinceLastLink: 13, Scenario.PaymentReminder),
+    ];
+
+    public static IReadOnlyList<DemoGuestSlotTemplate> GuestSlotExamples { get; } =
+    [
+        new("villa-lago", "arrivo", ExpectedGuests: 3, "Giulia", "Bianchi", "IDENT", "TESTAB1234", Scenario.BookingGuestSlots),
+    ];
+
+    public static IReadOnlyList<DemoBookingMoveTemplate> BookingMoveExamples { get; } =
+    [
+        new("villa-lago", "arrivo", "appartamento-brera", Scenario.BookingMove),
+    ];
 }
 
 public sealed record DemoAccessFieldTemplate(
@@ -100,6 +140,24 @@ public sealed record DemoOwnerBookingNetTemplate(
     decimal AgencyCommission,
     decimal Costs,
     string Scenario);
+
+public sealed record DemoFiscalLineTemplate(
+    string PropertyKey, string BookingKey, BookingMoneyLineKind Line, BookingLineFiscalState State, string? DocumentNumber, string Scenario);
+
+public sealed record DemoOwnerNetAdjustmentTemplate(string PropertyKey, string BookingKey, string Description, decimal Amount, bool Posted, string Scenario);
+
+public sealed record DemoInboxCountsTemplate(int GuestThreads, int Unread, int ToRespond, int Reviews, int Suppliers, string Scenario);
+
+public sealed record DemoDashboardMoneyTemplate(string PropertyKey, string BookingKey, string Currency, decimal Revenue, decimal ToCollect, string Scenario);
+
+public sealed record DemoPaymentReminderTemplate(string PropertyKey, string BookingKey, int HoursSinceLastLink, string Scenario);
+
+public sealed record DemoGuestSlotTemplate(
+    string PropertyKey, string BookingKey, int ExpectedGuests, string FirstName, string LastName, string DocumentType, string DocumentNumber, string Scenario);
+
+public sealed record DemoBookingMoveTemplate(string PropertyKey, string BookingKey, string TargetPropertyKey, string Scenario);
+
+public sealed record DemoStayTermsTemplate(string PropertyKey, string BookingKey, string CancellationPolicySlug, string GuestCountry, string Scenario);
 
 public sealed record DemoPaymentLinkTemplate(string PropertyKey, string BookingKey, decimal Amount, string Description, string Scenario);
 

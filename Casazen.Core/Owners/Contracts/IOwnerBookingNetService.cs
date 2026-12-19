@@ -1,10 +1,22 @@
+using Casazen.Core.Entities.Enums;
 using Casazen.Core.Owners.Services;
 using Casazen.Core.Services;
 
 namespace Casazen.Core.Owners.Contracts;
 
 public sealed record OwnerNetShare(
-    Guid OwnerId, string OwnerName, decimal SharePercent, string Currency, OwnerNetStatus Status, IReadOnlyList<OwnerNetLine> Lines, decimal Net);
+    Guid OwnerId,
+    string OwnerName,
+    decimal SharePercent,
+    string Currency,
+    OwnerNetStatus Status,
+    IReadOnlyList<OwnerNetLine> Lines,
+    decimal Net,
+    IReadOnlyList<OwnerNetAdjustment>? Adjustments = null);
+
+// A pending cost is listed with its full amount but stays out of the net until it is approved.
+public sealed record OwnerNetAdjustment(
+    Guid ChargeId, string Description, decimal Amount, OwnerChargeStatus Status, bool Counted, string? AuthorName, DateTime EditedAt);
 
 public sealed record OwnerBookingNet(
     Guid BookingId,

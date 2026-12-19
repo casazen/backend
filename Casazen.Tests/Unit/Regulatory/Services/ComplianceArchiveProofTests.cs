@@ -375,11 +375,13 @@ public sealed class ComplianceArchiveProofTests
         Assert.True(hiddenReport.Complete);
         Assert.Equal(new ComplianceCoverageCounts(2, 0, 0, 1), hiddenReport.Counts);
 
-        // The CSV and the PDF: the row held only by Octorate says to check it there, with source Octorate, and never says it was sent or accepted.
+        // The CSV and the PDF: the row held only by the channel manager says to check it there, with the channel manager as its source (never the
+        // provider's name), and never says it was sent or accepted.
         var csv = await service.ExportReportAsync(world.OrgWide, query, ComplianceReportFormat.Csv, CancellationToken.None);
         var csvText = Encoding.UTF8.GetString(csv.Content);
         var externalLine = csvText.Split("\r\n").Single(line => line.Contains("Da verificare nel Cassetto Compliance", StringComparison.Ordinal));
-        Assert.Contains(";Octorate;", externalLine, StringComparison.Ordinal);
+        Assert.Contains(";Il tuo channel manager;", externalLine, StringComparison.Ordinal);
+        Assert.DoesNotContain("Octorate", csvText, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("Prova archiviata", externalLine, StringComparison.Ordinal);
         Assert.DoesNotContain("Verdi", csvText, StringComparison.Ordinal);
         Assert.Equal("text/csv", csv.ContentType);
@@ -389,7 +391,7 @@ public sealed class ComplianceArchiveProofTests
             using var zip = new ZipArchive(pack.Content, ZipArchiveMode.Read);
             var coverage = ReadEntry(zip, ComplianceArchiveDocuments.CoverageFileName);
             var packLine = coverage.Split("\r\n").Single(line => line.Contains("Da verificare nel Cassetto Compliance", StringComparison.Ordinal));
-            Assert.Contains(";Octorate;", packLine, StringComparison.Ordinal);
+            Assert.Contains(";Il tuo channel manager;", packLine, StringComparison.Ordinal);
             Assert.DoesNotContain("Verdi", coverage, StringComparison.Ordinal);
             Assert.Equal(2, pack.FileCount);
         }
@@ -398,7 +400,7 @@ public sealed class ComplianceArchiveProofTests
         Assert.Equal("%PDF-", Encoding.ASCII.GetString(pdf.Content, 0, 5));
         var model = ComplianceArchiveDocuments.Pdf(report, "tutti");
         var table = Assert.Single(model.Blocks.OfType<Casazen.Core.Documents.PdfTable>());
-        Assert.Single(table.Rows, row => row.Contains("Da verificare nel Cassetto Compliance") && row.Contains("Octorate"));
+        Assert.Single(table.Rows, row => row.Contains("Da verificare nel Cassetto Compliance") && row.Contains("Il tuo channel manager"));
         Assert.Contains(
             model.Blocks.OfType<Casazen.Core.Documents.PdfParagraph>(),
             p => p.Text == ComplianceArchiveDocuments.NotIssuedByAnAuthority && p.Text.Contains("Non è emesso, certificato né verificato da alcuna autorità", StringComparison.Ordinal));

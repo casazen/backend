@@ -612,11 +612,12 @@ public sealed record OwnerChargeDto(
     string? ApprovedByUserId,
     DateTime? CancelledAt,
     DateTime CreatedAt,
-    decimal? VatPercent = null)
+    decimal? VatPercent = null,
+    Guid? BookingId = null)
 {
     public static OwnerChargeDto From(OwnerCharge c) => new(
         c.Id, c.PropertyId, c.PropertyOwnerId, c.Kind, c.Recurrence, c.Description, c.Amount, c.Currency, c.EffectiveFrom, c.EffectiveTo,
-        c.AttachmentReference, c.Status, c.ApprovedAt, c.ApprovedByUserId, c.CancelledAt, c.CreatedAt, c.VatPercent);
+        c.AttachmentReference, c.Status, c.ApprovedAt, c.ApprovedByUserId, c.CancelledAt, c.CreatedAt, c.VatPercent, c.BookingId);
 }
 
 public sealed record OwnerFxRateDto(Guid Id, string BaseCurrency, string QuoteCurrency, DateOnly RateDate, decimal Rate, string Source, DateTime CreatedAt)

@@ -5086,7 +5086,7 @@
     <value>First complete the channel access in the channel manager panel.</value>
   </data>
   <data name="ExistingInventoryMappingRequired" xml:space="preserve">
-    <value>Link the selected properties to their Octorate accommodations first.</value>
+    <value>Link the selected properties to their accommodations in your channel manager first.</value>
   </data>
   <data name="ExistingInventoryMappingPending" xml:space="preserve">
     <value>First confirm, import or postpone every listing found: {0} are left to decide.</value>
@@ -5176,25 +5176,25 @@
     <value>The passage to the Cassetto Compliance is not available right now. Try again in a few minutes.</value>
   </data>
   <data name="OctorateHandoffGuideAlloggiatiDailyMenu" xml:space="preserve">
-    <value>Sign in to Octorate if asked, then open the PMS menu and go to the Alloggiati section.</value>
+    <value>Sign in to your channel manager if asked, then open the PMS menu and go to the Alloggiati section.</value>
   </data>
   <data name="OctorateHandoffGuideAlloggiatiDailyCheck" xml:space="preserve">
-    <value>Check that the guests of the stay show as sent and not as «invio sospeso» (sending suspended): if they do, use the button to send them again. If the connection does not show «Attivata» (active), complete the Alloggiati portal details in the panel. Octorate sends once a day.</value>
+    <value>Check that the guests of the stay show as sent and not as «invio sospeso» (sending suspended): if they do, use the button to send them again. If the connection does not show «Attivata» (active), complete the Alloggiati portal details in the panel. Your channel manager sends once a day.</value>
   </data>
   <data name="OctorateHandoffGuideAlloggiatiShortStayMenu" xml:space="preserve">
-    <value>Sign in to Octorate if asked, then open the PMS menu and go to the Alloggiati section, where you find the immediate manual send.</value>
+    <value>Sign in to your channel manager if asked, then open the PMS menu and go to the Alloggiati section, where you find the immediate manual send.</value>
   </data>
   <data name="OctorateHandoffGuideAlloggiatiShortStayCheck" xml:space="preserve">
-    <value>The stay lasts 24 hours at most: the communication is due within 6 hours of arrival and Octorate's daily send may come later. Send it manually right away and check that the outcome shows as sent.</value>
+    <value>The stay lasts 24 hours at most: the communication is due within 6 hours of arrival and your channel manager's daily send may come later. Send it manually right away and check that the outcome shows as sent.</value>
   </data>
   <data name="OctorateHandoffGuideAlloggiatiLongStayMenu" xml:space="preserve">
-    <value>Sign in to Octorate if asked, then open the PMS menu and go to the Alloggiati section for the manual send file; the file is then sent from the Alloggiati Web portal.</value>
+    <value>Sign in to your channel manager if asked, then open the PMS menu and go to the Alloggiati section for the manual send file; the file is then sent from the Alloggiati Web portal.</value>
   </data>
   <data name="OctorateHandoffGuideAlloggiatiLongStayCheck" xml:space="preserve">
-    <value>The stay is longer than 30 nights: Octorate's daily send does not cover it and it has to be done by hand. Check that it was sent from the Alloggiati Web portal and that the outcome shows as sent.</value>
+    <value>The stay is longer than 30 nights: your channel manager's daily send does not cover it and it has to be done by hand. Check that it was sent from the Alloggiati Web portal and that the outcome shows as sent.</value>
   </data>
   <data name="OctorateHandoffGuideIstatPeriodMenu" xml:space="preserve">
-    <value>Sign in to Octorate if asked, then open the PMS menu and go to the ISTAT section.</value>
+    <value>Sign in to your channel manager if asked, then open the PMS menu and go to the ISTAT section.</value>
   </data>
   <data name="OctorateHandoffGuideIstatPeriodCheck" xml:space="preserve">
     <value>Check that the period shows as sent for the region of the structure. A red warning means the region does not allow direct sending: in that case the file has to be uploaded by hand on the regional portal.</value>
@@ -5669,7 +5669,7 @@ Once active, the function works on the data the channel manager already holds.</
     <value>You can choose at most {0} properties at a time.</value>
   </data>
   <data name="OnboardingTestBookingNotFound" xml:space="preserve">
-    <value>This property has no booking imported from Octorate to run the final test on.</value>
+    <value>This property has no booking imported from your channel manager to run the final test on.</value>
   </data>
   <data name="OnboardingSelectionInvalid" xml:space="preserve">
     <value>The selection of properties is not valid: choose all the properties, a list of properties or at least one criterion of the filter.</value>
@@ -6674,7 +6674,7 @@ Once active, the function works on the data the channel manager already holds.</
     <value>Fiscal document not found.</value>
   </data>
   <data name="OctoratePdfUnavailable" xml:space="preserve">
-    <value>The PDF of this document is not available from the channel manager: open it in Octorate.</value>
+    <value>The PDF of this document is not available from the channel manager: open it in your channel manager.</value>
   </data>
   <data name="FiscalDocumentConfirmationRequired" xml:space="preserve">
     <value>Confirm the issue: an issued document can no longer be changed.</value>
@@ -6683,7 +6683,7 @@ Once active, the function works on the data the channel manager already holds.</
     <value>The document is not a draft: an issued or discarded document cannot be changed.</value>
   </data>
   <data name="FiscalDocumentReadOnly" xml:space="preserve">
-    <value>The document was issued in Octorate: in CasaZen it can only be viewed.</value>
+    <value>The document was issued in your channel manager: in CasaZen it can only be viewed.</value>
   </data>
   <data name="FiscalDocumentAlreadyIssued" xml:space="preserve">
     <value>This booking already has an issued document: issuing another one needs a full credit note first.</value>
@@ -9397,8 +9397,8 @@ Once active, the function works on the data the channel manager already holds.</
   <data name="CheckInPresenceProcessingFailed" xml:space="preserve"><value>The presence check could not be processed. Try again shortly: you can always ask a person for help.</value></data>
   <!-- E73/F01/US02/T02 (NF-195): the evidence of the reviewer of an identity verification. One title for every case, so it never says whether an evidence exists. -->
   <data name="IdentityEvidenceNotFound" xml:space="preserve"><value>Verification evidence not found or no longer available.</value></data>
-  <data name="OctorateManagedConsentUnavailable" xml:space="preserve"><value>Octorate consent is unavailable for this agency. Refresh preparation and check which properties need authorization.</value></data>
-  <data name="OctorateManagedConsentRefused" xml:space="preserve"><value>Octorate refused verification with the new authorization. Check which properties the user who granted consent can access.</value></data>
+  <data name="OctorateManagedConsentUnavailable" xml:space="preserve"><value>Your channel manager's consent is unavailable for this agency. Refresh preparation and check which properties need authorization.</value></data>
+  <data name="OctorateManagedConsentRefused" xml:space="preserve"><value>Your channel manager refused verification with the new authorization. Check which properties the user who granted consent can access.</value></data>
   <data name="WhatsAppSetupFailed" xml:space="preserve"><value>Check the WhatsApp Business configuration.</value></data>
   <data name="MessageCampaignNeedsEmail" xml:space="preserve"><value>A promotional message goes out only by e-mail, with who sends it and the link to unsubscribe, and only to the guest’s own address: this guest has no usable address, or the booking comes from a portal, which gives only a forwarding address of its own. The message was not sent.</value></data>
   <data name="MessageCampaignNeedsConsent" xml:space="preserve"><value>This guest does not receive promotional messages: they did not give consent or they unsubscribed.</value></data>
@@ -9987,5 +9987,32 @@ Once active, the function works on the data the channel manager already holds.</
   </data>
   <data name="ServiceDisputeRedoNotOffered" xml:space="preserve">
     <value>The supplier did not offer to come back, or you already answered the offer.</value>
+  </data>
+  <data name="PaymentReminderTooSoon" xml:space="preserve">
+    <value>You already sent the guest a payment link: you can remind them again after {0} hours.</value>
+  </data>
+  <data name="BookingMoveSameProperty" xml:space="preserve">
+    <value>The stay is already in this unit.</value>
+  </data>
+  <data name="BookingMoveNotMovable" xml:space="preserve">
+    <value>Only confirmed stays that have not started yet can be moved.</value>
+  </data>
+  <data name="BookingMoveOnChannel" xml:space="preserve">
+    <value>This stay comes from a channel or an external calendar: move it on the channel, then update the calendar.</value>
+  </data>
+  <data name="BookingMoveAlreadyReported" xml:space="preserve">
+    <value>The police registration of this stay has already been sent or is being sent: the unit cannot change.</value>
+  </data>
+  <data name="BookingMoveTargetInactive" xml:space="preserve">
+    <value>The chosen unit is not active for short stays.</value>
+  </data>
+  <data name="BookingMoveCurrencyMismatch" xml:space="preserve">
+    <value>The chosen unit uses another currency: the price of the stay cannot be moved.</value>
+  </data>
+  <data name="BookingMoveCapacityExceeded" xml:space="preserve">
+    <value>The chosen unit does not fit all the guests of the stay.</value>
+  </data>
+  <data name="SettingsAdminOnly" xml:space="preserve">
+    <value>Agency settings are reserved to the owner and the administrators.</value>
   </data>
 </root>

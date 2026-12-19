@@ -23,7 +23,8 @@ public sealed record BookingNoteDto(
         caller.IsAdmin || string.Equals(note.AuthorUserId, caller.UserId, StringComparison.Ordinal));
 }
 
-public sealed record BookingMoneyLineDto(BookingMoneyLineKind Kind, string Label, decimal Amount, BookingMoneyPayer Payer);
+public sealed record BookingMoneyLineDto(
+    BookingMoneyLineKind Kind, string Label, decimal Amount, BookingMoneyPayer Payer, BookingLineFiscalState? FiscalDocument, string? FiscalDocumentNumber);
 
 public sealed record BookingPayoutDto(decimal Amount, DateOnly? ExpectedOn, BookingPayoutSource Source);
 
@@ -49,5 +50,5 @@ public sealed record BookingMoneyDto(
         money.Collector,
         money.ChannelCommission,
         money.ExpectedPayout is { } payout ? new BookingPayoutDto(payout.Amount, payout.ExpectedOn, payout.Source) : null,
-        money.Lines.Select(l => new BookingMoneyLineDto(l.Kind, label(l.Kind), l.Amount, l.Payer)).ToList());
+        money.Lines.Select(l => new BookingMoneyLineDto(l.Kind, label(l.Kind), l.Amount, l.Payer, l.Fiscal?.State, l.Fiscal?.DocumentNumber)).ToList());
 }

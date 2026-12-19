@@ -85,6 +85,22 @@ public static partial class DemoShowcaseCatalog
 
         public const string OwnerBookingNet = "owner-booking-net";
 
+        public const string BookingStayTerms = "booking-stay-terms";
+
+        public const string BookingMoneyFiscal = "booking-money-fiscal";
+
+        public const string OwnerNetAdjustment = "owner-net-adjustment";
+
+        public const string InboxCounts = "inbox-counts";
+
+        public const string DashboardMoney = "dashboard-money";
+
+        public const string PaymentReminder = "payment-reminder";
+
+        public const string BookingGuestSlots = "booking-guest-slots";
+
+        public const string BookingMove = "booking-move";
+
         public const string StayJourneyBlocked = "stay-journey-blocked";
 
         public const string StayTasksPanel = "stay-tasks-panel";
@@ -549,6 +565,14 @@ public static partial class DemoShowcaseCatalog
         Scenario.PlannerCompactGroups,
         Scenario.BookingWorkspaceNotes,
         Scenario.OwnerBookingNet,
+        Scenario.BookingStayTerms,
+        Scenario.BookingMoneyFiscal,
+        Scenario.OwnerNetAdjustment,
+        Scenario.InboxCounts,
+        Scenario.DashboardMoney,
+        Scenario.PaymentReminder,
+        Scenario.BookingGuestSlots,
+        Scenario.BookingMove,
         Scenario.StayJourneyBlocked,
         Scenario.StayTasksPanel,
         Scenario.CheckinQueueCases,
@@ -2114,7 +2138,7 @@ public static partial class DemoShowcaseCatalog
             Key: "attivazione-attiva",
             Name: "Casa Attiva (demo)",
             Place: new DemoPlace("Como", "013075", "LOM", "22100", "Via Volta 10"),
-            Description: "Casa di dimostrazione dell'attivazione con Octorate: il flusso delle prenotazioni è attivo. Tutto è segnato come test.",
+            Description: "Casa di dimostrazione dell'attivazione con il tuo channel manager: il flusso delle prenotazioni è attivo. Tutto è segnato come test.",
             Mode: RentalMode.Short,
             Publish: false,
             Bedrooms: 1,
@@ -2129,7 +2153,7 @@ public static partial class DemoShowcaseCatalog
             Key: "attivazione-da-attivare",
             Name: "Casa da attivare (demo)",
             Place: new DemoPlace("Milano", "015146", "LOM", "20121", "Via Solferino 7"),
-            Description: "Casa di dimostrazione dell'attivazione con Octorate: tutto pronto, il flusso delle prenotazioni è da attivare. Tutto è segnato come test.",
+            Description: "Casa di dimostrazione dell'attivazione con il tuo channel manager: tutto pronto, il flusso delle prenotazioni è da attivare. Tutto è segnato come test.",
             Mode: RentalMode.Short,
             Publish: false,
             Bedrooms: 1,
@@ -2144,7 +2168,7 @@ public static partial class DemoShowcaseCatalog
             Key: "attivazione-da-collegare",
             Name: "Casa da collegare (demo)",
             Place: new DemoPlace("Roma", "058091", "LAZ", "00186", "Via del Governo Vecchio 3"),
-            Description: "Casa di dimostrazione dell'attivazione con Octorate: l'annuncio non è ancora confermato sul channel manager. Tutto è segnato come test.",
+            Description: "Casa di dimostrazione dell'attivazione con il tuo channel manager: l'annuncio non è ancora confermato sul channel manager. Tutto è segnato come test.",
             Mode: RentalMode.Short,
             Publish: false,
             Bedrooms: 1,
@@ -2663,7 +2687,7 @@ public static partial class DemoShowcaseCatalog
     public static IReadOnlyList<DemoOctoratePreparationTemplate> OctoratePreparationExamples { get; } =
     [
         new("TEST-ACC-1", null, OctoratePreparationStatus.WaitingForLicense, null, Scenario.OctoratePreparation),
-        new("TEST-ACC-2", "TEST-TICKET-01", OctoratePreparationStatus.WaitingForLicense, "octorate_auth_failed", Scenario.OctorateAgencyConsent,
+        new("TEST-ACC-2", "TEST-TICKET-01", OctoratePreparationStatus.WaitingForLicense, "cm_auth_failed", Scenario.OctorateAgencyConsent,
             OctoratePreparationOperation.ReadAccommodation, 403),
         new("TEST-ACC-3", "TEST-TICKET-01", OctoratePreparationStatus.WaitingForLicense, "octorate_preparation_license_inactive", Scenario.OctoratePreparation),
         new("TEST-ACC-4", "TEST-TICKET-01", OctoratePreparationStatus.Ready, null, Scenario.OctoratePreparation),

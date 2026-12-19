@@ -58,6 +58,8 @@ internal sealed class OwnerChargeConfiguration : IEntityTypeConfiguration<OwnerC
         entity.HasOne<Property>().WithMany().HasForeignKey(c => c.PropertyId).OnDelete(DeleteBehavior.Restrict);
         entity.HasOne<PropertyOwner>().WithMany().HasForeignKey(c => c.PropertyOwnerId).OnDelete(DeleteBehavior.Restrict);
         entity.HasIndex(c => new { c.OrgId, c.PropertyId, c.Status });
+        entity.HasOne<Booking>().WithMany().HasForeignKey(c => c.BookingId).OnDelete(DeleteBehavior.SetNull);
+        entity.HasIndex(c => new { c.OrgId, c.BookingId }).HasFilter("\"BookingId\" IS NOT NULL");
         entity.ToTable(table =>
         {
             table.HasCheckConstraint("CK_OwnerCharges_Amount", "\"Amount\" > 0");

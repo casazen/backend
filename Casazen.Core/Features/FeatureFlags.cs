@@ -725,6 +725,12 @@ public static class FeatureFlags
 
     public const string PlannerDragMove = nameof(PlannerDragMove);
 
+    public const string DashboardQueues = nameof(DashboardQueues);
+
+    public const string InboxTwoColumns = nameof(InboxTwoColumns);
+
+    public const string BookingGuestSlots = nameof(BookingGuestSlots);
+
     /// <summary>
     /// A host's work (a cleaning, a service request, its backups) may go to a supplier that works in another currency than the property's. The request, its
     /// agreed price and its payment stay in the property's currency; the catalog estimate of the supplier, in its own currency, is not copied. Off: a supplier
@@ -836,6 +842,9 @@ public static class FeatureFlags
         BookingDeposits,
         BookingDueDates,
         PlannerDragMove,
+        DashboardQueues,
+        InboxTwoColumns,
+        BookingGuestSlots,
         GuestExtrasCart,
         CrossCurrencySuppliers,
     ];
