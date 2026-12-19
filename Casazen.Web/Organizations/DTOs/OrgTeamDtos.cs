@@ -130,7 +130,10 @@ public class OrgMemberDto
 
     public DateTime? DeactivatedAt { get; set; }
 
-    public static OrgMemberDto From(OrgMemberView view) => new()
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public DateTime? LastAccessAt { get; set; }
+
+    public static OrgMemberDto From(OrgMemberView view, bool withLastAccess = false) => new()
     {
         Id = view.Id,
         UserId = view.UserId,
@@ -143,6 +146,7 @@ public class OrgMemberDto
         Areas = view.Areas,
         CreatedAt = view.CreatedAt,
         DeactivatedAt = view.DeactivatedAt,
+        LastAccessAt = withLastAccess ? view.LastAccessAt : null,
     };
 }
 
@@ -173,9 +177,9 @@ public class OrgMembersResponse
     public IReadOnlyList<OrgMemberDto> Items { get; set; } = [];
     public OrgSeatsDto Seats { get; set; } = new();
 
-    public static OrgMembersResponse From(OrgTeamView team) => new()
+    public static OrgMembersResponse From(OrgTeamView team, bool withLastAccess = false) => new()
     {
-        Items = team.Members.Select(OrgMemberDto.From).ToList(),
+        Items = team.Members.Select(member => OrgMemberDto.From(member, withLastAccess)).ToList(),
         Seats = OrgSeatsDto.From(team.Seats),
     };
 }

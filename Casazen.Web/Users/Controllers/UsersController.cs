@@ -81,7 +81,8 @@ public class UsersController(
     [HttpGet("me")]
     public async Task<ActionResult<UserDetailDto>> GetMe(
         [FromServices] IAccountEmailResolver accountEmails,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        [FromServices] Casazen.Core.Users.Contracts.IUserAccessRecorder? access = null)
     {
         var sub = GetSub();
         if (sub == null)
@@ -90,6 +91,8 @@ public class UsersController(
         var (email, firstName, lastName) = AccountEmailResolver.ReadProfile(User);
 
         var user = await userService.GetCurrentUserAsync(sub, email, firstName, lastName);
+        if (access is not null)
+            await access.RecordAsync(sub, cancellationToken);
         return Ok(await ToOwnDetailAsync(user, accountEmails, cancellationToken));
     }
 
