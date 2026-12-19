@@ -5,7 +5,6 @@ using Casazen.Web.Billing.DTOs;
 using Casazen.Web.Infrastructure;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.AspNetCore.RateLimiting;
 
 namespace Casazen.Web.Billing.Controllers;
 
@@ -18,7 +17,7 @@ namespace Casazen.Web.Billing.Controllers;
 public sealed class DesignPartnerController(IDesignPartnerCodes codes, ILogger<DesignPartnerController> logger) : ControllerBase
 {
     [HttpPost("check")]
-    [EnableRateLimiting(RateLimitPolicies.DesignPartnerCodeCheck)]
+    [DesignPartnerCodeRateLimit]
     public async Task<IActionResult> Check(DesignPartnerCheckRequest request, CancellationToken ct)
     {
         try

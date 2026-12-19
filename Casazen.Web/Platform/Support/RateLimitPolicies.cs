@@ -183,12 +183,6 @@ public static class RateLimitPolicies
     public const string AccountantPackageSend = "AccountantPackageSend";
 
     /// <summary>
-    /// The check of a Design Partner code at signup (<c>POST api/billing/design-partner/check</c>): each call asks Stripe for a promotion code, so it is partitioned by
-    /// <b>person</b> and kept low, ten in ten minutes, so that the codes cannot be guessed by trying them.
-    /// </summary>
-    public const string DesignPartnerCodeCheck = "DesignPartnerCodeCheck";
-
-    /// <summary>
     /// The guest portal (<c>api/public/guest-portal/{token}/…</c>, E50/F01/US01/T02, NF-152): the default of every endpoint of the portal
     /// (<c>GuestPortalControllerBase</c>), the overview and the reads of the sections. Partitioned by client IP <b>and</b> a hash of the <c>{token}</c>
     /// of the route, like <see cref="GuestCheckIn"/> (the partition never holds the token): 120 a minute, room for a page that reads several sections. A client
