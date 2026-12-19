@@ -1,4 +1,5 @@
 using Casazen.Core.Features;
+using Casazen.Infrastructure.Billing.Jobs;
 using Casazen.Infrastructure.Jobs;
 using Casazen.Infrastructure.Services;
 using Hangfire;
@@ -24,6 +25,12 @@ public static partial class RecurringJobsRegistration
         recurringJobManager.AddOrUpdate<AgencyUsageJob>(
             "agency-monthly-unit-usage", job => job.ExecuteAsync(CancellationToken.None),
             "*/5 * * * *", new RecurringJobOptions { TimeZone = TimeZoneInfo.Utc });
+
+        if (featureFlags.IsEnabled(FeatureFlags.CurrentOfferOnly))
+            recurringJobManager.AddOrUpdate<CurrentOfferMigrationJob>("current-offer-migration", job => job.ExecuteAsync(CancellationToken.None),
+                "*/15 * * * *", new RecurringJobOptions { TimeZone = TimeZoneInfo.Utc });
+        else
+            recurringJobManager.RemoveIfExists("current-offer-migration");
 
         recurringJobManager.AddOrUpdate<CommercialUsageJob>(
             "commercial-addon-usage", job => job.ExecuteAsync(CancellationToken.None),

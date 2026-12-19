@@ -633,6 +633,10 @@ public static class FeatureFlags
     // With AiTokenCredit, workspaces of the add-on offers (catalogs 2 and 3) that pay for the AI module get the monthly credit and buy top-ups at the listino price.
     public const string PreviousOfferAiCredit = "PreviousOfferAiCredit";
 
+    // Moves every host and agency workspace to the current price list (catalog 4) and stops selling the earlier offers.
+    // Paid subscriptions change prices on Stripe without proration, so the new amounts start at the next renewal.
+    public const string CurrentOfferOnly = "CurrentOfferOnly";
+
     // Shared monthly allowance per VAT number. Receipts and provider notifications remain open at zero.
     public const string SdiSendMetering = "SdiSendMetering";
 
@@ -894,5 +898,6 @@ public static class FeatureFlags
         OwnerPortalLayout,
         SupplierPortalLayout,
         PreviousOfferAiCredit,
+        CurrentOfferOnly,
     ];
 }
