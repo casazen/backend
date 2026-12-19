@@ -282,6 +282,11 @@ public sealed record ComplianceSummaryItem
 
     public OctorateHandoffTopic? HandoffTopic { get; init; }
 
+    // The property of the item, also for an item about a stay, so a short list can say where without opening the stay.
+    public string? PropertyName { get; init; }
+
+    public string? PropertyShortCode { get; init; }
+
     /// <summary>
     /// True when the target of <paramref name="action"/> is a property, false when it is a booking. The property actions are
     /// <see cref="ComplianceCockpitAction.ActivateProperty"/> and, since CHK-12, the ones that fix a connection, a credential, a period
@@ -377,4 +382,37 @@ public record ComplianceSummaryResult(
     /// never here: it has its own section above. Empty while <c>Features:GuestRegistrationRegimes</c> is off. Filled whatever the traffic light, like the Ticino section.
     /// </summary>
     public ComplianceSummarySection SwissNotifications { get; init; } = ComplianceSummarySection.Empty;
+
+    public IEnumerable<ComplianceSummaryItem> AllItems =>
+        Sections.SelectMany(section => section.Items);
+
+    public ComplianceSummaryResult MapItems(Func<ComplianceSummaryItem, ComplianceSummaryItem> map)
+    {
+        ArgumentNullException.ThrowIfNull(map);
+        ComplianceSummarySection Map(ComplianceSummarySection section) =>
+            section with { Items = section.Items.Select(map).ToList() };
+
+        return new ComplianceSummaryResult(
+            Map(PropertiesPending),
+            Map(GuestCheckInsIncomplete),
+            Map(CheckoutsDue),
+            Map(AlloggiatiFailures),
+            Map(AlloggiatiManualRequired),
+            Map(TurnoversPending))
+        {
+            IdentityPending = Map(IdentityPending),
+            ReceiptsToUpload = Map(ReceiptsToUpload),
+            ManualSendsRequired = Map(ManualSendsRequired),
+            ConnectionsToFix = Map(ConnectionsToFix),
+            PeriodItems = Map(PeriodItems),
+            TicinoNotifications = Map(TicinoNotifications),
+            SwissNotifications = Map(SwissNotifications),
+        };
+    }
+
+    private IEnumerable<ComplianceSummarySection> Sections =>
+    [
+        PropertiesPending, GuestCheckInsIncomplete, CheckoutsDue, AlloggiatiFailures, AlloggiatiManualRequired, TurnoversPending,
+        IdentityPending, ReceiptsToUpload, ManualSendsRequired, ConnectionsToFix, PeriodItems, TicinoNotifications, SwissNotifications,
+    ];
 }

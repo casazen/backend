@@ -161,6 +161,11 @@ public class ComplianceSummaryItemDto
     /// nothing here. <c>null</c> when none applies.
     /// </summary>
     public OctorateHandoffTopic? HandoffTopic { get; set; }
+
+    // The property of the item, also for a stay: its name and the short code the host gave it (null when none).
+    public string? PropertyName { get; set; }
+
+    public string? PropertyShortCode { get; set; }
 }
 
 public class ComplianceMissingDto

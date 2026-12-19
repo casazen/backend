@@ -210,6 +210,8 @@ public class ComplianceWizardService(
                     .ToList()),
         };
 
+        summary = await WithPlacesAsync(scope.OrgId, summary, cancellationToken);
+
         if (activityFeeder is not null && status is not null)
         {
             try
@@ -223,6 +225,40 @@ public class ComplianceWizardService(
         }
 
         return summary;
+    }
+
+    // Two reads for the whole summary: the properties of the stays, then the properties named by the items. Both already in the caller's scope.
+    private async Task<ComplianceSummaryResult> WithPlacesAsync(Guid orgId, ComplianceSummaryResult summary, CancellationToken cancellationToken)
+    {
+        var items = summary.AllItems.ToList();
+        var bookingIds = items.Where(i => i.BookingId is not null).Select(i => i.BookingId!.Value).Distinct().ToList();
+        var propertyOfBooking = bookingIds.Count == 0
+            ? new Dictionary<Guid, Guid>()
+            : await db.Bookings.AsNoTracking()
+                .Where(b => b.OrgId == orgId && bookingIds.Contains(b.Id))
+                .Select(b => new { b.Id, b.PropertyId })
+                .ToDictionaryAsync(b => b.Id, b => b.PropertyId, cancellationToken);
+
+        var propertyIds = items.Where(i => i.PropertyId is not null).Select(i => i.PropertyId!.Value)
+            .Concat(propertyOfBooking.Values)
+            .Distinct()
+            .ToList();
+        if (propertyIds.Count == 0)
+            return summary;
+
+        var places = await db.Properties.AsNoTracking()
+            .Where(p => p.OrgId == orgId && propertyIds.Contains(p.Id))
+            .Select(p => new { p.Id, p.Name, p.ShortCode })
+            .ToDictionaryAsync(p => p.Id, cancellationToken);
+
+        return summary.MapItems(item =>
+        {
+            var propertyId = item.PropertyId
+                ?? (item.BookingId is { } bookingId && propertyOfBooking.TryGetValue(bookingId, out var ofStay) ? ofStay : (Guid?)null);
+            return propertyId is { } id && places.TryGetValue(id, out var place)
+                ? item with { PropertyName = place.Name, PropertyShortCode = place.ShortCode }
+                : item;
+        });
     }
 
     private async Task<List<ComplianceSummaryItem>> GetTicinoNotificationsAsync(HostScope scope, CancellationToken cancellationToken)

@@ -69,6 +69,8 @@ public class ComplianceController(
             EvidenceSource = i.EvidenceSource,
             LastVerifiedAt = i.LastVerifiedAt,
             HandoffTopic = i.HandoffTopic,
+            PropertyName = i.PropertyName,
+            PropertyShortCode = i.PropertyShortCode,
         }),
     };
 }
