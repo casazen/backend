@@ -27,6 +27,11 @@ public static partial class RecurringJobsRegistration
             recurringJobManager.RemoveIfExists("platform-invoices-process");
             recurringJobManager.RemoveIfExists("platform-commission-close");
         }
+        if (featureFlags.IsEnabled(FeatureFlags.PlatformChargeInvoices))
+            recurringJobManager.AddOrUpdate<PlatformFiscalJob>(PlatformFiscalJob.ReconcileJobId, j => j.ReconcileStripeInvoicesAsync(CancellationToken.None),
+                "40 4 * * *", new RecurringJobOptions { TimeZone = RomeCalendar.TimeZone });
+        else
+            recurringJobManager.RemoveIfExists(PlatformFiscalJob.ReconcileJobId);
         ConfigureFiscalDocumentJobs(recurringJobManager, featureFlags.IsEnabled(FeatureFlags.FiscalDocumentIssuance));
 
         // E17/F01/US02/T01: the status of the electronic invoices submitted to the SDI, the fallback of the provider's webhook, only while the issuance and the SDI submission are both on.

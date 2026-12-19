@@ -1,5 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 using Casazen.Core.Features;
+using Casazen.Core.Fiscal;
 using Casazen.Core.Services;
 using Casazen.Infrastructure.Services;
 using Casazen.Web.Authorization;
@@ -34,17 +35,20 @@ public class AdminPlatformInvoicesController(
         [FromQuery] bool? taxReview = null,
         [FromQuery] Guid? orgId = null,
         [FromQuery, MaxLength(200)] string? search = null,
+        [FromQuery] string? origin = null,
         [FromQuery] int page = 1,
         [FromQuery] int pageSize = 50,
         CancellationToken cancellationToken = default)
     {
         if (!string.IsNullOrWhiteSpace(sdiStatus) && !PlatformInvoiceSdiStatuses.All.Contains(sdiStatus))
             return this.ApiProblem(StatusCodes.Status400BadRequest, ProblemCodes.ValidationError, "PlatformInvoiceSdiStatusUnknown");
+        if (!string.IsNullOrWhiteSpace(origin) && !PlatformInvoiceOrigins.All.Contains(origin))
+            return this.ApiProblem(StatusCodes.Status400BadRequest, ProblemCodes.ValidationError, "PlatformInvoiceOriginUnknown");
 
         pageSize = Math.Clamp(pageSize, 1, MaxPageSize);
         page = Math.Max(page, 1);
 
-        var result = await platformInvoices.ListAsync(sdiStatus, taxReview, page, pageSize, orgId, search, cancellationToken);
+        var result = await platformInvoices.ListAsync(sdiStatus, taxReview, page, pageSize, orgId, search, cancellationToken, origin);
         return Ok(new PagedResultDto<PlatformInvoiceAdminDto>
         {
             Items = result.Items.Select(PlatformInvoiceAdminDto.From).ToList(),

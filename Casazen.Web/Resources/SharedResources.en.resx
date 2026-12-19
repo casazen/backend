@@ -2581,6 +2581,9 @@
   <data name="PlatformInvoiceSdiStatusUnknown" xml:space="preserve">
     <value>Unknown e-invoice status.</value>
   </data>
+  <data name="PlatformInvoiceOriginUnknown" xml:space="preserve">
+    <value>Unknown invoice origin.</value>
+  </data>
   <data name="PlatformInvoiceSdiReferenceInvalid" xml:space="preserve">
     <value>Enter the reference of the issued e-invoice (at most 255 characters).</value>
   </data>
