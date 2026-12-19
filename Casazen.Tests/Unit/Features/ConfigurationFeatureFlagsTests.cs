@@ -180,6 +180,7 @@ public class ConfigurationFeatureFlagsTests
                 "SupplierPortalLayout",
                 "PreviousOfferAiCredit",
                 "CurrentOfferOnly",
+                "PaymentDetailPanels",
             },
             FeatureFlags.All);
     }
