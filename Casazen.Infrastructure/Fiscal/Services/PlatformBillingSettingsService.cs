@@ -51,7 +51,8 @@ public sealed class PlatformBillingSettingsService(
         var paidUntil = showStorage ? row?.StoragePaidUntil : null;
         var storageCheck = showStorage ? row?.StorageCheck : null;
         if (storageCheck == "ok" && !StorageCurrent(paidUntil)) storageCheck = "storage_credit";
-        var setup = new PlatformSetup(settings, sandbox, hasToken, issuerReady, channelReady, [], paidUntil, storageCheck);
+        var setup = new PlatformSetup(settings, sandbox, hasToken, issuerReady, channelReady, [], paidUntil, storageCheck,
+            hasToken ? row?.TokenSetAt : null);
         if (moved || !sandbox && !setup.PreservationReady)
             setup = setup with { Settings = settings with { Enabled = false } };
         var problems = new List<string>();
@@ -89,6 +90,8 @@ public sealed class PlatformBillingSettingsService(
         {
             Sandbox = Sandbox,
             OpenapiToken = !string.IsNullOrEmpty(token) ? token : previous.HasToken && !input.ClearToken ? row?.OpenapiToken : null,
+            TokenSetAt = !string.IsNullOrEmpty(token) ? clock.GetUtcNow().UtcDateTime
+                : previous.HasToken && !input.ClearToken ? row?.TokenSetAt : null,
             LastCheck = retainCheck ? row?.LastCheck : null,
             CheckedAt = retainCheck ? row?.CheckedAt : null,
             StorageCheck = retainStorage ? row?.StorageCheck : null,

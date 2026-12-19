@@ -57,6 +57,22 @@ public class AiOptionsMergerTests
     }
 
     [Fact]
+    public void ToAdmin_KeyDate_OnlyForAStoredKey()
+    {
+        var setAt = new DateTime(2026, 12, 1, 9, 0, 0, DateTimeKind.Utc);
+
+        var stored = AiOptionsMerger.ToAdmin(
+            new AiOptions { Provider = "Stub" },
+            new PlatformAiSettings { Provider = AiOptions.DeepSeekProvider, ApiKey = "sk-admin-key", ApiKeySetAt = setAt });
+        var fromServer = AiOptionsMerger.ToAdmin(
+            new AiOptions { Provider = AiOptions.DeepSeekProvider, ApiKey = "sk-server-key" },
+            new PlatformAiSettings { Provider = AiOptions.DeepSeekProvider, ApiKeySetAt = setAt });
+
+        Assert.Equal(setAt, stored.ApiKeySetAt);
+        Assert.Null(fromServer.ApiKeySetAt);
+    }
+
+    [Fact]
     public void Merge_OpenAiChoice_UsesOpenAiAndDropsTheDeepSeekHost()
     {
         var effective = AiOptionsMerger.Merge(

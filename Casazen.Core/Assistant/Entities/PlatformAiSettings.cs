@@ -15,6 +15,9 @@ public class PlatformAiSettings
     [MaxLength(4000)]
     public string? ApiKey { get; set; }
 
+    // When the stored key was entered, so the staff knows how old it is. Null for a key saved before this column.
+    public DateTime? ApiKeySetAt { get; set; }
+
     [MaxLength(100)]
     public string? Model { get; set; }
 
