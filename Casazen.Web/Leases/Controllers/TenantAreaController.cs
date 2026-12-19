@@ -131,7 +131,7 @@ public sealed partial class TenantAreaController(
                 accepted = true,
             }),
             emergency = (object?)null,
-            maintenanceCategories = new[] { "Plumbing", "Electrical", "Heating", "Appliances", "Building", "Other" },
+            maintenanceCategories = LeaseMaintenanceRules.TenantCategories,
         });
     }
 
@@ -275,8 +275,7 @@ public sealed partial class TenantAreaController(
             .OrderByDescending(x => x.StartDate)
             .ToListAsync(cancellationToken);
         return rows.SelectMany(lease => lease.Parties
-                .Where(p => p.Role == PartyRole.Tenant && p.AnonymizedAt == null
-                    && string.Equals(p.ContactEmail.Trim(), email, StringComparison.OrdinalIgnoreCase))
+                .Where(p => LeaseTenantAreaRules.IsTenantParty(p, email))
                 .Select(p => new AccessibleLease(lease, p)))
             .ToList();
     }

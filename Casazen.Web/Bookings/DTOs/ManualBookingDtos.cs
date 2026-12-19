@@ -123,3 +123,5 @@ public sealed record BookingPaymentLinkResponse(
         return new BookingPaymentLinkResponse(link.BookingId, link.Url, link.Amount, link.Currency, link.SentAt, link.EmailQueued);
     }
 }
+
+public sealed record BookingPaymentReminderResponse(DateTime RemindedAt, DateTime NextAllowedAt, BookingPaymentLinkResponse Link);

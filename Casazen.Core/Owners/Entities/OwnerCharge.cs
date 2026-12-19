@@ -28,6 +28,9 @@ public class OwnerCharge : ITenantOwned
 
     public Guid? PropertyOwnerId { get; set; }
 
+    // A one-time cost entered by hand on a stay: it shows on that stay's owner net with who entered it.
+    public Guid? BookingId { get; set; }
+
     public OwnerChargeKind Kind { get; set; }
 
     public OwnerChargeRecurrence Recurrence { get; set; }

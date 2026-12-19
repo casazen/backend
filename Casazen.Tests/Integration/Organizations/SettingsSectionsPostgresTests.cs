@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Casazen.Core.Entities.Enums;
 using Casazen.Infrastructure.Organizations.Services;
 using Casazen.Tests.Integration.Postgres;
 using Microsoft.EntityFrameworkCore;
@@ -40,6 +41,25 @@ public class SettingsSectionsPostgresTests(WorkspaceFeaturesFactory factory) : I
         var compliance = sections.SingleOrDefault(s => s.GetProperty("key").GetString() == "compliance");
         if (compliance.ValueKind == JsonValueKind.Object && compliance.GetProperty("state").GetString() == "Active")
             Assert.Contains(compliance.GetProperty("toComplete").EnumerateArray(), c => c.GetString() == SettingsSectionService.Cin);
+    }
+
+    [PostgresFact]
+    public async Task Sections_ACollaboratorOfTheAgency_IsRefused_AndTheOwnerReachesThem()
+    {
+        var (ownerId, orgId) = await OrgTeamHttp.SeedOwnerWithTeamRowsAsync(factory);
+        var collaboratorId = await OrgTeamHttp.AddMemberAsync(factory, orgId, OrgRole.Collaborator, ["short-rent"]);
+        using var owner = factory.CreateAuthenticatedClient(ownerId);
+        using var collaborator = factory.CreateAuthenticatedClient(collaboratorId);
+
+        var refused = await collaborator.GetAsync("/api/settings/sections");
+        var allowed = await owner.GetAsync("/api/settings/sections");
+
+        Assert.Equal(HttpStatusCode.Forbidden, refused.StatusCode);
+        var problem = await refused.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("settings_admin_only", problem.GetProperty("code").GetString());
+        Assert.Equal(HttpStatusCode.OK, allowed.StatusCode);
+        var body = await allowed.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.NotEmpty(body.GetProperty("sections").EnumerateArray());
     }
 
     [PostgresFact]

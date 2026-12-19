@@ -95,6 +95,24 @@ public sealed partial class MessageHubService(
         return new MessageHubPage(items, total, page, pageSize);
     }
 
+    public async Task<MessageHubCounts> CountAsync(HostScope scope, MessageHubFilter filter, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(scope);
+        ArgumentNullException.ThrowIfNull(filter);
+        var shared = filter with { NeedsReply = null, Unread = null, Kind = null, Suppliers = null, SupplierId = null };
+        var openFrom = RomeCalendar.TodayAt(new DateTimeOffset(Now())).AddDays(-GuestMessageRules.ClosedAfterCheckOutDays);
+
+        Task<int> Count(MessageHubFilter view) => Filtered(Rows(scope, openFrom, view), view, scope).CountAsync(cancellationToken);
+
+        // One DbContext: the counts run one after the other.
+        var unread = await Count(shared with { Unread = true });
+        var toRespond = await Count(shared with { NeedsReply = true });
+        var suppliers = await Count(shared with { Suppliers = true, Unread = true });
+        var unansweredReviews = shared with { NeedsReply = true };
+        var reviews = await Filtered(ReviewRows(scope, unansweredReviews), unansweredReviews, scope).CountAsync(cancellationToken);
+        return new MessageHubCounts(unread, toRespond, reviews, suppliers);
+    }
+
     public async Task<MessageThreadView> GetThreadAsync(
         HostScope scope,
         MessageThreadKey key,

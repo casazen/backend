@@ -3,7 +3,7 @@ namespace Casazen.Core.Entities;
 /// <summary>
 /// The stable error codes of an import of existing OTA inventory (E02/F01/US03), stored in <c>ErrorCode</c> of a channel or of one of its items
 /// and spoken by the API. Never rename one: the web wizard translates them. An error of Octorate keeps the code of its own exception
-/// (<c>octorate_not_connected</c>, <c>octorate_auth_failed</c>, <c>octorate_wrong_environment</c>, <c>octorate_rate_limited</c>,
+/// (<c>octorate_not_connected</c>, <c>cm_auth_failed</c>, <c>octorate_wrong_environment</c>, <c>octorate_rate_limited</c>,
 /// <c>octorate_request_rejected</c>, <c>octorate_not_found</c>, <c>octorate_conflict</c>).
 /// </summary>
 public static class OctorateInventoryErrorCodes

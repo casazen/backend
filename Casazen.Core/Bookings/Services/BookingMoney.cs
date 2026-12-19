@@ -46,7 +46,7 @@ public sealed record BookingMoneyFacts(
     string Timezone,
     IReadOnlyList<BookingMoneyPayment> Payments);
 
-public sealed record BookingMoneyLine(BookingMoneyLineKind Kind, decimal Amount, BookingMoneyPayer Payer);
+public sealed record BookingMoneyLine(BookingMoneyLineKind Kind, decimal Amount, BookingMoneyPayer Payer, BookingLineFiscal? Fiscal = null);
 
 public sealed record BookingPayout(decimal Amount, DateOnly? ExpectedOn, BookingPayoutSource Source);
 
@@ -64,6 +64,25 @@ public sealed record BookingMoneySummary(
 
 public static class BookingMoney
 {
+    public static BookingMoneyFacts FactsOf(Booking booking)
+    {
+        ArgumentNullException.ThrowIfNull(booking);
+        return new BookingMoneyFacts(
+            booking.TotalPrice,
+            booking.BasePrice,
+            booking.CleaningFee,
+            booking.TouristTax,
+            StayCurrency.ForProperty(booking.Property),
+            OtaChannelActionPolicy.IsChannelBooking(booking),
+            booking.OtaCompanyCollect,
+            booking.OtaCommission,
+            DateOnly.FromDateTime(booking.CheckInDate),
+            booking.Property.Timezone,
+            booking.Payments
+                .Select(p => new BookingMoneyPayment(p.Status, p.Amount, p.RefundedAmount, p.ProcessedAt, p.StripePaymentIntentId != null))
+                .ToList());
+    }
+
     public static BookingMoneySummary Summarize(BookingMoneyFacts facts)
     {
         ArgumentNullException.ThrowIfNull(facts);

@@ -1,6 +1,8 @@
 using System.Security.Claims;
 using Casazen.Core.Authorization;
 using Casazen.Core.Bookings;
+using Casazen.Core.Bookings.Services;
+using Casazen.Core.Features;
 using Casazen.Infrastructure.Bookings.Services;
 using Casazen.Infrastructure.Data;
 using Casazen.Core.Entities;
@@ -388,7 +390,8 @@ public class BookingsController(
     [HttpGet("{id}")]
     [ProducesResponseType(typeof(BookingDetailDto), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
-    public async Task<ActionResult<BookingDetailDto>> GetById(Guid id, [FromServices] IAuthorizationService hostAuthorization)
+    public async Task<ActionResult<BookingDetailDto>> GetById(
+        Guid id, [FromServices] IAuthorizationService hostAuthorization, [FromServices] IFeatureFlags? features = null)
     {
         var booking = await bookingService.GetBookingAsync(id);
         if (booking == null)
@@ -464,7 +467,34 @@ public class BookingsController(
             response.ChannelBlock = block is null ? null : OtaChannelBlockDto.From(block);
         }
 
+        if (db is not null && features?.IsEnabled(FeatureFlags.BookingWorkspace) == true)
+            await AddStayTermsAsync(db, response, booking, HttpContext.RequestAborted);
+
         return Ok(response);
+    }
+
+    private static async Task AddStayTermsAsync(AppDbContext db, BookingDetailDto response, Booking booking, CancellationToken ct)
+    {
+        var catalog = booking.Property?.CancellationPolicyId is { } policyId
+            ? await db.CancellationPolicies.AsNoTracking().FirstOrDefaultAsync(p => p.Id == policyId, ct)
+            : null;
+        if (catalog is not null)
+        {
+            var nights = (booking.CheckOutDate.Date - booking.CheckInDate.Date).Days;
+            var effective = CancellationRefundPolicy.EffectivePolicy(catalog, HostCancellationOverrides.Of(booking.Property!), nights);
+            var today = DateOnly.FromDateTime(RomeCalendar.TodayAt(DateTimeOffset.UtcNow));
+            var terms = BookingCancellationTerms.Of(catalog, effective, booking.CheckInDate, today, OtaChannelActionPolicy.IsChannelBooking(booking));
+            response.CancellationPolicy = terms is null ? null : BookingCancellationPolicyDto.From(terms);
+        }
+
+        var checkInLanguage = await db.GuestCheckInSessions.AsNoTracking()
+            .Where(s => s.OrgId == booking.OrgId && s.BookingId == booking.Id && s.Language != null)
+            .OrderByDescending(s => s.UpdatedAt)
+            .Select(s => s.Language)
+            .FirstOrDefaultAsync(ct);
+        response.GuestLanguage = BookingGuestLanguage.Of(checkInLanguage, booking.Guest?.Country) is { } language
+            ? new BookingGuestLanguageDto(language.Language, language.Source)
+            : null;
     }
 
     /// <summary>

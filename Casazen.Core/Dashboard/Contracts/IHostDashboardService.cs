@@ -72,6 +72,9 @@ public interface IHostDashboardService
     /// <exception cref="ArgumentException">A <see cref="HostDashboardPeriodKind.Custom"/> query whose days are missing or not accepted by <see cref="HostDashboardPeriod.TryCustom"/>.</exception>
     Task<HostOverview> GetOverviewAsync(HostScope scope, HostOverviewQuery query, CancellationToken cancellationToken = default);
 
+    Task<Casazen.Core.Dashboard.Services.HostDashboardMoney> GetMoneyAsync(
+        HostScope scope, HostOverviewQuery query, CancellationToken cancellationToken = default);
+
     Task<HostRevenueByProperty> GetRevenueByPropertyAsync(HostScope scope, HostReportQuery query, CancellationToken cancellationToken = default);
 
     Task<HostOccupancyByProperty> GetOccupancyByPropertyAsync(HostScope scope, HostReportQuery query, CancellationToken cancellationToken = default);

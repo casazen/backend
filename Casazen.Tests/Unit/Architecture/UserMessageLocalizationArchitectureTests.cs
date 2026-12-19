@@ -83,6 +83,23 @@ public class UserMessageLocalizationArchitectureTests
             "Plain text response: answer with this.ApiProblem(status, code, resourceKey).\n" + string.Join("\n", offending));
     }
 
+    // The provider behind the channel manager is never named to users (decision of 2026-12-18): keys and code may keep it, the texts never.
+    [Fact]
+    public void ResourceValues_NeverNameTheChannelManagerProvider()
+    {
+        var root = FindRepositoryRoot();
+        var offending = Directory.EnumerateFiles(root, "*.resx", SearchOption.AllDirectories)
+            .Where(path => !path.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}", StringComparison.Ordinal)
+                && !path.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.Ordinal))
+            .SelectMany(path => XDocument.Load(path).Root!
+                .Elements("data")
+                .Where(data => ((string?)data.Element("value"))?.Contains("octorate", StringComparison.OrdinalIgnoreCase) == true)
+                .Select(data => $"{Path.GetRelativePath(root, path)}: {(string)data.Attribute("name")!}"))
+            .ToList();
+
+        Assert.True(offending.Count == 0, "Resource texts naming the channel manager's provider: " + string.Join(", ", offending));
+    }
+
     private static HashSet<string> ReadResourceKeys(string root)
     {
         var path = Path.Combine(root, "Casazen.Web", "Resources", "SharedResources.resx");

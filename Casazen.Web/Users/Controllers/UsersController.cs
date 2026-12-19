@@ -5,6 +5,7 @@ using Casazen.Core.Models;
 using Casazen.Core.Services;
 using Casazen.Core.Validation;
 using Casazen.Infrastructure.Email;
+using Casazen.Infrastructure.Leases.Services;
 using Casazen.Infrastructure.Services;
 using Casazen.Web.Authorization;
 using Casazen.Web.DTOs;
@@ -556,7 +557,10 @@ public class UsersController(
             (org.CommercialSignupJson is not null || !detail.PreviousOfferEligible) && !access.Active &&
             string.IsNullOrWhiteSpace(org?.SubscriptionId) &&
             (await authorization.AuthorizeAsync(User, CasazenPolicies.OrgBillingAdmin)).Succeeded;
-        detail.EmailVerified = (await accountEmails.ResolveAsync(User, user.Id, cancellationToken)).EmailVerified;
+        var (accountEmail, emailVerified) = await accountEmails.ResolveAsync(User, user.Id, cancellationToken);
+        detail.EmailVerified = emailVerified;
+        detail.HasTenantAccess = emailVerified && commercialDb is not null
+            && await TenantAreaAccess.HasAccessAsync(commercialDb, accountEmail, cancellationToken);
         return detail;
     }
 

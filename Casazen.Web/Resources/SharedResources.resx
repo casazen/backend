@@ -5089,7 +5089,7 @@
     <value>Prima completa l'accesso ai canali nel pannello del channel manager.</value>
   </data>
   <data name="ExistingInventoryMappingRequired" xml:space="preserve">
-    <value>Collega prima gli immobili selezionati alle rispettive strutture Octorate.</value>
+    <value>Collega prima gli immobili selezionati alle rispettive strutture del tuo channel manager.</value>
   </data>
   <data name="ExistingInventoryMappingPending" xml:space="preserve">
     <value>Prima conferma, importa o rimanda ogni annuncio trovato: ne restano {0} da decidere.</value>
@@ -5179,25 +5179,25 @@
     <value>Il passaggio al Cassetto Compliance non è disponibile in questo momento. Riprova tra qualche minuto.</value>
   </data>
   <data name="OctorateHandoffGuideAlloggiatiDailyMenu" xml:space="preserve">
-    <value>Accedi a Octorate se richiesto, poi apri il menu PMS e vai alla sezione Alloggiati.</value>
+    <value>Accedi al tuo channel manager se richiesto, poi apri il menu PMS e vai alla sezione Alloggiati.</value>
   </data>
   <data name="OctorateHandoffGuideAlloggiatiDailyCheck" xml:space="preserve">
-    <value>Controlla che gli ospiti del soggiorno risultino inviati e non in «invio sospeso»: se lo sono, usa il pulsante per rimandarli. Se il collegamento non risulta «Attivata», completa i dati del portale Alloggiati nel pannello. Octorate invia una volta al giorno.</value>
+    <value>Controlla che gli ospiti del soggiorno risultino inviati e non in «invio sospeso»: se lo sono, usa il pulsante per rimandarli. Se il collegamento non risulta «Attivata», completa i dati del portale Alloggiati nel pannello. Il tuo channel manager invia una volta al giorno.</value>
   </data>
   <data name="OctorateHandoffGuideAlloggiatiShortStayMenu" xml:space="preserve">
-    <value>Accedi a Octorate se richiesto, poi apri il menu PMS e vai alla sezione Alloggiati, dove trovi l'invio manuale immediato.</value>
+    <value>Accedi al tuo channel manager se richiesto, poi apri il menu PMS e vai alla sezione Alloggiati, dove trovi l'invio manuale immediato.</value>
   </data>
   <data name="OctorateHandoffGuideAlloggiatiShortStayCheck" xml:space="preserve">
-    <value>Il soggiorno dura al massimo 24 ore: la comunicazione va fatta entro 6 ore dall'arrivo e l'invio giornaliero di Octorate può arrivare dopo. Fai subito l'invio manuale e controlla che l'esito risulti inviato.</value>
+    <value>Il soggiorno dura al massimo 24 ore: la comunicazione va fatta entro 6 ore dall'arrivo e l'invio giornaliero del tuo channel manager può arrivare dopo. Fai subito l'invio manuale e controlla che l'esito risulti inviato.</value>
   </data>
   <data name="OctorateHandoffGuideAlloggiatiLongStayMenu" xml:space="preserve">
-    <value>Accedi a Octorate se richiesto, poi apri il menu PMS e vai alla sezione Alloggiati per il file dell'invio manuale; il file si invia poi dal portale Alloggiati Web.</value>
+    <value>Accedi al tuo channel manager se richiesto, poi apri il menu PMS e vai alla sezione Alloggiati per il file dell'invio manuale; il file si invia poi dal portale Alloggiati Web.</value>
   </data>
   <data name="OctorateHandoffGuideAlloggiatiLongStayCheck" xml:space="preserve">
-    <value>Il soggiorno supera le 30 notti: l'invio giornaliero di Octorate non lo copre e va fatto a mano. Controlla che sia stato inviato dal portale Alloggiati Web e che l'esito risulti inviato.</value>
+    <value>Il soggiorno supera le 30 notti: l'invio giornaliero del tuo channel manager non lo copre e va fatto a mano. Controlla che sia stato inviato dal portale Alloggiati Web e che l'esito risulti inviato.</value>
   </data>
   <data name="OctorateHandoffGuideIstatPeriodMenu" xml:space="preserve">
-    <value>Accedi a Octorate se richiesto, poi apri il menu PMS e vai alla sezione ISTAT.</value>
+    <value>Accedi al tuo channel manager se richiesto, poi apri il menu PMS e vai alla sezione ISTAT.</value>
   </data>
   <data name="OctorateHandoffGuideIstatPeriodCheck" xml:space="preserve">
     <value>Controlla che il periodo risulti inviato per la regione della struttura. Un avviso rosso significa che la regione non consente l'invio diretto: in quel caso il file va caricato a mano sul portale regionale.</value>
@@ -5672,7 +5672,7 @@ Una volta attiva, la funzione lavora sui dati che il channel manager ha già.</v
     <value>Puoi scegliere al massimo {0} immobili alla volta.</value>
   </data>
   <data name="OnboardingTestBookingNotFound" xml:space="preserve">
-    <value>Per questo immobile non c'è una prenotazione importata da Octorate su cui fare la prova finale.</value>
+    <value>Per questo immobile non c'è una prenotazione importata dal tuo channel manager su cui fare la prova finale.</value>
   </data>
   <data name="OnboardingSelectionInvalid" xml:space="preserve">
     <value>La selezione degli immobili non è valida: scegli tutti gli immobili, un elenco di immobili o almeno un criterio del filtro.</value>
@@ -6677,7 +6677,7 @@ Una volta attiva, la funzione lavora sui dati che il channel manager ha già.</v
     <value>Documento fiscale non trovato.</value>
   </data>
   <data name="OctoratePdfUnavailable" xml:space="preserve">
-    <value>Il PDF di questo documento non è disponibile dal gestionale: aprilo in Octorate.</value>
+    <value>Il PDF di questo documento non è disponibile dal gestionale: aprilo nel tuo channel manager.</value>
   </data>
   <data name="FiscalDocumentConfirmationRequired" xml:space="preserve">
     <value>Conferma l'emissione: un documento emesso non si può più modificare.</value>
@@ -6686,7 +6686,7 @@ Una volta attiva, la funzione lavora sui dati che il channel manager ha già.</v
     <value>Il documento non è una bozza: un documento emesso o scartato non si modifica.</value>
   </data>
   <data name="FiscalDocumentReadOnly" xml:space="preserve">
-    <value>Il documento è stato emesso in Octorate: in CasaZen si può solo consultare.</value>
+    <value>Il documento è stato emesso nel tuo channel manager: in CasaZen si può solo consultare.</value>
   </data>
   <data name="FiscalDocumentAlreadyIssued" xml:space="preserve">
     <value>Per questa prenotazione esiste già un documento emesso: per emetterne un altro serve prima una nota di credito totale.</value>
@@ -9400,8 +9400,8 @@ Una volta attiva, la funzione lavora sui dati che il channel manager ha già.</v
   <data name="CheckInPresenceProcessingFailed" xml:space="preserve"><value>Non è stato possibile elaborare la prova di presenza. Riprova tra poco: puoi sempre chiedere l’aiuto di una persona.</value></data>
   <!-- E73/F01/US02/T02 (NF-195): the evidence of the reviewer of an identity verification. One title for every case, so it never says whether an evidence exists. -->
   <data name="IdentityEvidenceNotFound" xml:space="preserve"><value>Evidenza della verifica non trovata o non più disponibile.</value></data>
-  <data name="OctorateManagedConsentUnavailable" xml:space="preserve"><value>Il consenso Octorate non è disponibile per questa agenzia. Aggiorna la preparazione e verifica gli immobili da autorizzare.</value></data>
-  <data name="OctorateManagedConsentRefused" xml:space="preserve"><value>Octorate ha rifiutato la verifica con la nuova autorizzazione. Controlla quali strutture vede l’utente che ha dato il consenso.</value></data>
+  <data name="OctorateManagedConsentUnavailable" xml:space="preserve"><value>Il consenso del tuo channel manager non è disponibile per questa agenzia. Aggiorna la preparazione e verifica gli immobili da autorizzare.</value></data>
+  <data name="OctorateManagedConsentRefused" xml:space="preserve"><value>Il tuo channel manager ha rifiutato la verifica con la nuova autorizzazione. Controlla quali strutture vede l’utente che ha dato il consenso.</value></data>
   <data name="WhatsAppSetupFailed" xml:space="preserve"><value>Verifica la configurazione WhatsApp Business.</value></data>
   <data name="MessageCampaignNeedsEmail" xml:space="preserve"><value>Un messaggio promozionale parte solo per e-mail, con chi lo invia e il link per annullare l’iscrizione, e solo verso l’indirizzo dell’ospite: questo ospite non ha un indirizzo utilizzabile, o la prenotazione viene da un portale, che dà solo un suo indirizzo di inoltro. Il messaggio non è stato inviato.</value></data>
   <data name="MessageCampaignNeedsConsent" xml:space="preserve"><value>Questo ospite non riceve messaggi promozionali: non ha dato il consenso o ha annullato l’iscrizione.</value></data>
@@ -9990,5 +9990,32 @@ Una volta attiva, la funzione lavora sui dati che il channel manager ha già.</v
   </data>
   <data name="ServiceDisputeRedoNotOffered" xml:space="preserve">
     <value>Il fornitore non ha proposto di tornare, oppure hai già risposto alla sua proposta.</value>
+  </data>
+  <data name="PaymentReminderTooSoon" xml:space="preserve">
+    <value>Hai già inviato un link di pagamento all'ospite: puoi sollecitarlo di nuovo dopo {0} ore.</value>
+  </data>
+  <data name="BookingMoveSameProperty" xml:space="preserve">
+    <value>Il soggiorno è già in questa unità.</value>
+  </data>
+  <data name="BookingMoveNotMovable" xml:space="preserve">
+    <value>Si possono spostare solo soggiorni confermati che non sono ancora iniziati.</value>
+  </data>
+  <data name="BookingMoveOnChannel" xml:space="preserve">
+    <value>Questo soggiorno arriva da un canale o da un calendario esterno: spostalo dal canale, poi aggiorna il calendario.</value>
+  </data>
+  <data name="BookingMoveAlreadyReported" xml:space="preserve">
+    <value>La schedina alloggiati di questo soggiorno è già stata inviata o è in invio: non si può cambiare unità.</value>
+  </data>
+  <data name="BookingMoveTargetInactive" xml:space="preserve">
+    <value>L'unità scelta non è attiva per gli affitti brevi.</value>
+  </data>
+  <data name="BookingMoveCurrencyMismatch" xml:space="preserve">
+    <value>L'unità scelta usa un'altra valuta: il prezzo del soggiorno non può essere spostato.</value>
+  </data>
+  <data name="BookingMoveCapacityExceeded" xml:space="preserve">
+    <value>L'unità scelta non accoglie tutti gli ospiti del soggiorno.</value>
+  </data>
+  <data name="SettingsAdminOnly" xml:space="preserve">
+    <value>Le impostazioni dell'agenzia sono riservate al titolare e agli amministratori.</value>
   </data>
 </root>

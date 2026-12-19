@@ -58,6 +58,9 @@ public class UserDetailDto : UserSummaryDto
     /// token (refresh) before the value changes.
     /// </summary>
     public bool? EmailVerified { get; set; }
+
+    // Own profile only, null elsewhere: the app opens the tenant area only for an account that api/tenant-area would answer.
+    public bool? HasTenantAccess { get; set; }
 }
 
 public class UserSummaryDto
