@@ -128,13 +128,15 @@ public sealed class CurrentOfferMigrationJob(
         foreach (var line in lines)
             await Base31StripePricing.ValidateAsync(client, configuration, line.Code, ct);
 
+        // Stripe refuses clear_usage on flexible billing mode, where a metered item is removed without it.
+        var flexible = subscription.BillingMode?.Type == "flexible";
         var options = new SubscriptionUpdateOptions
         {
             Items =
             [
                 .. subscription.Items.Data.Select(item => new SubscriptionItemOptions
                 {
-                    Id = item.Id, Deleted = true, ClearUsage = item.Price.Recurring.UsageType == "metered" ? true : null,
+                    Id = item.Id, Deleted = true, ClearUsage = item.Price.Recurring.UsageType == "metered" && !flexible ? true : null,
                 }),
                 .. lines.Select(line => new SubscriptionItemOptions
                 {

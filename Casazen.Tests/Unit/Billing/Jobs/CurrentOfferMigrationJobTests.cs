@@ -93,6 +93,19 @@ public sealed class CurrentOfferMigrationJobTests
     }
 
     [Fact]
+    public async Task ExecuteAsync_MeteredItemOnFlexibleBillingMode_IsRemovedWithoutClearingUsage()
+    {
+        var org = await PayingOrgAsync(PlanTier.Agency, """["ai"]""", 2, usage: "metered");
+        _stripe.Live.BillingMode = new SubscriptionBillingMode { Type = "flexible" };
+
+        var result = await Job(Config()).ExecuteAsync(CancellationToken.None);
+
+        Assert.Equal(new CurrentOfferMigrationResult(1, 0), result);
+        Assert.All(Assert.Single(_stripe.Updates).Items.Where(i => i.Deleted == true), item => Assert.Null(item.ClearUsage));
+        Assert.Equal(CommercialCatalogs.Base31, (await _db.Orgs.AsNoTracking().SingleAsync(o => o.Id == org.Id)).CommercialCatalog);
+    }
+
+    [Fact]
     public async Task ExecuteAsync_HostOnPro_PaysTheFirstHomeAndTheExtraHomesWithoutDiscount()
     {
         var org = await PayingOrgAsync(PlanTier.Pro, """["revenue"]""", 3, price: "price_old_pro");
