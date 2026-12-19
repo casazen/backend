@@ -17,7 +17,17 @@ public interface IManualPaymentService
     /// (more than the booking still has to collect); 409 <c>payment_idempotency_key_reused</c> (the key belongs to a different record).
     /// </summary>
     Task<ManualPaymentResult> RecordAsync(ManualPaymentCommand command, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Voids a receipt the host recorded by mistake, under the booking's lock: it becomes <c>Canceled</c> with who, when and why, and the
+    /// balance is to collect again. Idempotent. 404 <c>payment_not_found</c>; 422 <c>payment_void_not_manual</c> (only a receipt recorded by
+    /// hand), <c>payment_void_not_completed</c> (refunded or not collected), <c>payment_void_fiscal_document</c> (a receipt or invoice of the
+    /// booking is issued: it is corrected with a credit note), <c>payment_void_channel_manager</c> (already recorded on the channel manager).
+    /// </summary>
+    Task<Payment> VoidAsync(ManualPaymentVoidCommand command, CancellationToken cancellationToken = default);
 }
+
+public sealed record ManualPaymentVoidCommand(Guid OrgId, Guid PaymentId, string UserId, string? Reason);
 
 /// <summary>What the host records. The booking is already known to be one the caller may write payments of.</summary>
 /// <param name="BookingId">The booking the money is for.</param>

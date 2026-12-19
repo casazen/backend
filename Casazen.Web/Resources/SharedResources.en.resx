@@ -10063,4 +10063,19 @@ Once active, the function works on the data the channel manager already holds.</
   <data name="NotificationListInvalidDays" xml:space="preserve">
     <value>Invalid window: give a number of days from 1 to 90.</value>
   </data>
+  <data name="PaymentVoidNotManual" xml:space="preserve">
+    <value>Only a payment recorded by hand (cash or bank transfer) can be voided.</value>
+  </data>
+  <data name="PaymentVoidNotCompleted" xml:space="preserve">
+    <value>This payment is not collected or has been refunded: it cannot be voided.</value>
+  </data>
+  <data name="PaymentVoidChannelManager" xml:space="preserve">
+    <value>The payment is already recorded on the channel manager: correct it there before voiding it.</value>
+  </data>
+  <data name="PaymentVoidFiscalDocument" xml:space="preserve">
+    <value>A receipt or invoice is issued for this booking: correct it with a credit note.</value>
+  </data>
+  <data name="PaymentVoidReasonTooLong" xml:space="preserve">
+    <value>The reason for voiding can have at most 500 characters.</value>
+  </data>
 </root>

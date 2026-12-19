@@ -114,6 +114,19 @@ public class Payment : ITenantOwned
 
     public DateTime? LastReminderQueuedAt { get; set; }
 
+    public const int VoidedByMaxLength = 255;
+
+    public const int VoidReasonMaxLength = 500;
+
+    // A receipt recorded by mistake is voided, never deleted: the row keeps who voided it, when and why.
+    public DateTime? VoidedAt { get; set; }
+
+    [MaxLength(VoidedByMaxLength)]
+    public string? VoidedByUserId { get; set; }
+
+    [MaxLength(VoidReasonMaxLength)]
+    public string? VoidReason { get; set; }
+
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
 }

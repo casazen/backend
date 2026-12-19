@@ -10063,4 +10063,19 @@ Una volta attiva, la funzione lavora sui dati che il channel manager ha già.</v
   <data name="NotificationListInvalidDays" xml:space="preserve">
     <value>Intervallo non valido: indica un numero di giorni da 1 a 90.</value>
   </data>
+  <data name="PaymentVoidNotManual" xml:space="preserve">
+    <value>Si può annullare solo un incasso registrato a mano (contanti o bonifico).</value>
+  </data>
+  <data name="PaymentVoidNotCompleted" xml:space="preserve">
+    <value>Questo incasso non è riscosso o è già stato rimborsato: non si può annullare.</value>
+  </data>
+  <data name="PaymentVoidChannelManager" xml:space="preserve">
+    <value>L'incasso è già registrato sul channel manager: correggilo lì prima di annullarlo.</value>
+  </data>
+  <data name="PaymentVoidFiscalDocument" xml:space="preserve">
+    <value>Per questa prenotazione è emessa una ricevuta o una fattura: correggila con una nota di credito.</value>
+  </data>
+  <data name="PaymentVoidReasonTooLong" xml:space="preserve">
+    <value>Il motivo dell'annullamento può avere al massimo 500 caratteri.</value>
+  </data>
 </root>
