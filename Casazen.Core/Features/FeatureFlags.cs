@@ -738,6 +738,18 @@ public static class FeatureFlags
     /// </summary>
     public const string CrossCurrencySuppliers = nameof(CrossCurrencySuppliers);
 
+    // Price list 3.8: Host Base and Agency Base without a maximum number of properties. Off, the plan lists keep the names and limits of the earlier catalog.
+    public const string PlanCatalogV38 = nameof(PlanCatalogV38);
+
+    // Off, the payment ledger answers without the totals of the period.
+    public const string PaymentLedgerTotals = nameof(PaymentLedgerTotals);
+
+    // Off, the overview of the account answers only its counts, without the renewal dates and the properties behind them.
+    public const string OrgOverviewDetails = nameof(OrgOverviewDetails);
+
+    // Off, nobody's access is recorded and the team list carries no last access.
+    public const string MemberLastAccess = nameof(MemberLastAccess);
+
     public static IReadOnlyList<string> All { get; } =
     [
         OtaPartnerApi,
@@ -847,5 +859,9 @@ public static class FeatureFlags
         BookingGuestSlots,
         GuestExtrasCart,
         CrossCurrencySuppliers,
+        PlanCatalogV38,
+        PaymentLedgerTotals,
+        OrgOverviewDetails,
+        MemberLastAccess,
     ];
 }
