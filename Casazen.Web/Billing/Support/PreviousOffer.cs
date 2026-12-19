@@ -8,6 +8,7 @@ internal static class PreviousOffer
 {
     public static bool Allowed(ClaimsPrincipal user, IConfiguration config, Org? org)
     {
+        if (config.GetValue<bool>($"Features:{Core.Features.FeatureFlags.CurrentOfferOnly}")) return false;
         if (org is { OrgType: Core.Entities.Enums.OrgType.Host })
         {
             if (org.CommercialCatalog == CommercialCatalogs.Base31) return false;

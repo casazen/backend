@@ -180,6 +180,7 @@ public class ConfigurationFeatureFlagsTests
                 "OwnerPortalLayout",
                 "SupplierPortalLayout",
                 "PreviousOfferAiCredit",
+                "CurrentOfferOnly",
             },
             FeatureFlags.All);
     }

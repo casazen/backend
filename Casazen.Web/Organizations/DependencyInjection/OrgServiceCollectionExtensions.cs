@@ -47,6 +47,7 @@ public static class OrgServiceCollectionExtensions
         services.TryAddSingleton(TimeProvider.System);
         services.AddScoped<Casazen.Infrastructure.Jobs.AgencyUsageJob>();
         services.AddScoped<Casazen.Infrastructure.Jobs.CommercialUsageJob>();
+        services.AddScoped<Casazen.Infrastructure.Billing.Jobs.CurrentOfferMigrationJob>();
         services.AddScoped<IOrgDomainService, OrgDomainService>();
         services.AddScoped<ISiteConnectionService, SiteConnectionService>();
         services.AddScoped<ISiteAccountBuilder, SiteAccountBuilder>();

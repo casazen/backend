@@ -7,8 +7,8 @@ namespace Casazen.Core.Billing.Services;
 // partner packages at 30% off, fixed for 36 months. The packages bring the AI module to 10M tokens and SDI to 300 documents per VAT.
 public static partial class DesignPartner
 {
-    public const string ProgramKey = "casazenProgram";
-    public const string Program = "design-partner";
+    // Fixed id: the move to the current price list and the signup codes share the same Stripe coupon.
+    public const string Coupon = "casazen-design-partner-30";
     public const string CodeKey = "designPartnerCode";
     public const decimal PercentOff = 30m;
     public const int DurationMonths = 36;

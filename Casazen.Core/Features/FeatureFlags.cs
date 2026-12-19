@@ -445,7 +445,7 @@ public static class FeatureFlags
     /// <summary>
     /// The Design Partner program of the agreement of the product owner (docs/partnership-design-partner.md, art. 4): a code typed at signup gives 30% off the Base
     /// offer for 36 months, and with it two monthly packages sold only to partners, AI 10M tokens (module plus <c>ai-partner</c>) and SDI 300 documents per VAT number
-    /// (module plus <c>sdi-partner</c>). The code is a Stripe promotion code of a coupon with <c>casazenProgram=design-partner</c>, 30% and 36 months; checkout applies it
+    /// (module plus <c>sdi-partner</c>). The code is a Stripe promotion code of the coupon <c>casazen-design-partner-30</c> (30%, 36 months), the same one the move to the current price list applies; checkout applies it
     /// and records it in the subscription (<c>POST api/billing/design-partner/check</c> checks it first). <b>Off by default</b>: off, the check answers 404, a signup with a
     /// code is refused and the packages are not sold. Needs <see cref="Base31Checkout"/> and <c>Billing:Base31:Prices:ai-partner</c> and <c>sdi-partner</c>.
     /// The frontend reads the key <c>designPartnerProgram</c>.
@@ -642,6 +642,10 @@ public static class FeatureFlags
 
     // With AiTokenCredit, workspaces of the add-on offers (catalogs 2 and 3) that pay for the AI module get the monthly credit and buy top-ups at the listino price.
     public const string PreviousOfferAiCredit = "PreviousOfferAiCredit";
+
+    // Moves every host and agency workspace to the current price list (catalog 4) and stops selling the earlier offers.
+    // Paid subscriptions change prices on Stripe without proration, so the new amounts start at the next renewal.
+    public const string CurrentOfferOnly = "CurrentOfferOnly";
 
     // Shared monthly allowance per VAT number. Receipts and provider notifications remain open at zero.
     public const string SdiSendMetering = "SdiSendMetering";
@@ -905,5 +909,6 @@ public static class FeatureFlags
         OwnerPortalLayout,
         SupplierPortalLayout,
         PreviousOfferAiCredit,
+        CurrentOfferOnly,
     ];
 }
