@@ -2102,9 +2102,9 @@ public static partial class DemoShowcaseCatalog
                 new("anno-prima-amalfi", "Lucia", "Esposito", "ospite.demo.anno-prima-6@example.com", -344, 5, BookingStatus.CheckedOut, Scenario.ReportYearOverYear, BookingSource.BookingCom),
                 new(
                     "lista-ospiti-primo-soggiorno",
-                    "Chiara",
+                    "Giulia",
                     "Bassi",
-                    "chiara.bassi.demo@example.com",
+                    "giulia.bassi.demo@example.com",
                     -120,
                     3,
                     BookingStatus.CheckedOut,
@@ -2113,9 +2113,9 @@ public static partial class DemoShowcaseCatalog
                     PaymentOption: PaymentOption.OnSite),
                 new(
                     "lista-ospiti-ritorno",
-                    "Chiara",
+                    "Giulia",
                     "Bassi",
-                    "chiara.bassi.demo@example.com",
+                    "giulia.bassi.demo@example.com",
                     5,
                     3,
                     BookingStatus.Confirmed,
