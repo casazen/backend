@@ -176,6 +176,7 @@ public class ConfigurationFeatureFlagsTests
                 "OrgOverviewDetails",
                 "MemberLastAccess",
                 "PreviousOfferAiCredit",
+                "CurrentOfferOnly",
             },
             FeatureFlags.All);
     }
