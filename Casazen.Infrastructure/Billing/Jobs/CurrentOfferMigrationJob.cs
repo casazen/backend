@@ -157,7 +157,7 @@ public sealed class CurrentOfferMigrationJob(
             options.Discounts = [new SubscriptionDiscountOptions { Coupon = await DesignPartnerCouponAsync(client, ct) }];
 
         var updated = await new SubscriptionService(client).UpdateAsync(subscription.Id, options,
-            new RequestOptions { IdempotencyKey = $"current-offer-{subscription.Id}-{signup.Fingerprint}" }, ct);
+            new RequestOptions { IdempotencyKey = IdempotencyKey(subscription.Id, options) }, ct);
         var contract = Base31StripePricing.Read(configuration, WithSignup(org, signup), updated)
             ?? throw new InvalidOperationException($"Subscription {updated.Id} does not match the current offer after the change");
 
@@ -175,6 +175,19 @@ public sealed class CurrentOfferMigrationJob(
             new[] { (contract.Ai, CommercialAddon.Ai), (contract.Sdi, CommercialAddon.Sdi) }.Where(m => m.Item1 is not null).Select(m => m.Item2));
         org.CommercialPaymentConfirmed = true;
         return true;
+    }
+
+    // Stripe keeps a key with the parameters of its first use, also when that request failed:
+    // the key changes with the request so a corrected retry is not refused.
+    internal static string IdempotencyKey(string subscriptionId, SubscriptionUpdateOptions options)
+    {
+        var request = string.Join('|',
+            options.Items.Select(i => $"{i.Id}:{i.Deleted}:{i.ClearUsage}:{i.Price}:{i.Quantity}")
+                .Concat(options.Metadata.OrderBy(m => m.Key, StringComparer.Ordinal).Select(m => $"{m.Key}={m.Value}"))
+                .Concat((options.Discounts ?? []).Select(d => d.Coupon))
+                .Append(options.ProrationBehavior));
+        var hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(request)));
+        return $"current-offer-{subscriptionId}-{hash}";
     }
 
     private static Org WithSignup(Org org, CommercialSignup signup) => new()

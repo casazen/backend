@@ -106,6 +106,26 @@ public sealed class CurrentOfferMigrationJobTests
     }
 
     [Fact]
+    public void IdempotencyKey_RequestWithoutClearUsage_DiffersFromTheRefusedRequest()
+    {
+        SubscriptionUpdateOptions Request(bool? clearUsage) => new()
+        {
+            Items =
+            [
+                new SubscriptionItemOptions { Id = "si_old", Deleted = true, ClearUsage = clearUsage },
+                new SubscriptionItemOptions { Price = "price_base_agency", Quantity = 1 },
+            ],
+            ProrationBehavior = "none",
+            Metadata = new Dictionary<string, string> { ["orgId"] = "org" },
+        };
+
+        Assert.NotEqual(CurrentOfferMigrationJob.IdempotencyKey("sub_1", Request(true)),
+            CurrentOfferMigrationJob.IdempotencyKey("sub_1", Request(null)));
+        Assert.Equal(CurrentOfferMigrationJob.IdempotencyKey("sub_1", Request(null)),
+            CurrentOfferMigrationJob.IdempotencyKey("sub_1", Request(null)));
+    }
+
+    [Fact]
     public async Task ExecuteAsync_HostOnPro_PaysTheFirstHomeAndTheExtraHomesWithoutDiscount()
     {
         var org = await PayingOrgAsync(PlanTier.Pro, """["revenue"]""", 3, price: "price_old_pro");
