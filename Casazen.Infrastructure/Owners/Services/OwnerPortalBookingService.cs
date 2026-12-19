@@ -3,6 +3,7 @@ using Casazen.Core.Exceptions;
 using Casazen.Core.Multitenancy;
 using Casazen.Core.Owners.Contracts;
 using Casazen.Core.Services;
+using Casazen.Infrastructure.Data;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Casazen.Infrastructure.Owners.Services;
@@ -12,7 +13,13 @@ namespace Casazen.Infrastructure.Owners.Services;
 public sealed class OwnerPortalBookingService(IServiceScopeFactory scopes, TimeProvider clock) : IOwnerPortalBookingService
 {
     public async Task<OwnerPortalBookingPage> ListAsync(
-        OwnerPortalAccess access, DateOnly? from, DateOnly? to, OwnerPortalCountBy countBy, Guid? propertyId, CancellationToken ct = default)
+        OwnerPortalAccess access,
+        DateOnly? from,
+        DateOnly? to,
+        OwnerPortalCountBy countBy,
+        Guid? propertyId,
+        bool withOwnStays = false,
+        CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(access);
         access.Require(OwnerPortalPermission.AccountingRead);
@@ -21,12 +28,23 @@ public sealed class OwnerPortalBookingService(IServiceScopeFactory scopes, TimeP
         var (start, end) = PeriodOf(from, to);
 
         var rows = new List<OwnerPortalBookingRow>();
-        foreach (var reach in Reach(access, propertyId))
+        var ownStays = new List<OwnerPortalOwnStay>();
+        foreach (var reach in OwnerPortalReach.Of(access, propertyId))
         {
             await using var scope = scopes.CreateAsyncScope();
             scope.ServiceProvider.GetRequiredService<IBackgroundTenantScope>().EnterOrg(reach.OrgId);
             var net = scope.ServiceProvider.GetRequiredService<IOwnerBookingNetService>();
             rows.AddRange(await net.ListForOwnerAsync(reach.OrgId, reach.OwnerId, reach.PropertyIds, start, end, countBy, ct));
+            if (withOwnStays)
+            {
+                var stays = await reach.OwnStaysAsync(scope.ServiceProvider.GetRequiredService<AppDbContext>(), start, end, ct);
+                ownStays.AddRange(stays.Where(stay => countBy switch
+                {
+                    OwnerPortalCountBy.Arrival => stay.Arrival >= start && stay.Arrival <= end,
+                    OwnerPortalCountBy.Nights => stay.NightsInPeriod > 0,
+                    _ => stay.Departure >= start && stay.Departure <= end,
+                }));
+            }
         }
 
         var currencies = rows
@@ -40,14 +58,17 @@ public sealed class OwnerPortalBookingService(IServiceScopeFactory scopes, TimeP
                     list.Sum(r => r.Net), list.Sum(r => countBy == OwnerPortalCountBy.Nights ? r.NightsInPeriod : r.Nights)));
             })
             .ToList();
-        return new OwnerPortalBookingPage(start, end, countBy, currencies);
+        return new OwnerPortalBookingPage(start, end, countBy, currencies)
+        {
+            OwnStays = ownStays.OrderBy(stay => stay.Departure).ThenBy(stay => stay.StayId).ToList(),
+        };
     }
 
     public async Task<OwnerNetShare> GetNetAsync(OwnerPortalAccess access, string bookingRef, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(access);
         access.Require(OwnerPortalPermission.AccountingRead);
-        foreach (var reach in Reach(access, null))
+        foreach (var reach in OwnerPortalReach.Of(access, null))
         {
             await using var scope = scopes.CreateAsyncScope();
             scope.ServiceProvider.GetRequiredService<IBackgroundTenantScope>().EnterOrg(reach.OrgId);
@@ -56,12 +77,30 @@ public sealed class OwnerPortalBookingService(IServiceScopeFactory scopes, TimeP
                 return share;
         }
 
-        throw new NotFoundException("Booking not found")
-        {
-            Code = OwnerPortalBookingErrors.BookingNotFound,
-            MessageKey = OwnerPortalBookingErrors.BookingNotFoundMessageKey,
-        };
+        throw BookingNotFound();
     }
+
+    public async Task<OwnerNetWithholding?> GetWithholdingAsync(OwnerPortalAccess access, string bookingRef, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(access);
+        access.Require(OwnerPortalPermission.AccountingRead);
+        foreach (var reach in OwnerPortalReach.Of(access, null))
+        {
+            await using var scope = scopes.CreateAsyncScope();
+            scope.ServiceProvider.GetRequiredService<IBackgroundTenantScope>().EnterOrg(reach.OrgId);
+            var net = scope.ServiceProvider.GetRequiredService<IOwnerBookingNetService>();
+            if (await net.GetForOwnerAsync(reach.OrgId, reach.OwnerId, reach.PropertyIds, bookingRef, ct) is not null)
+                return await net.GetWithholdingForOwnerAsync(reach.OrgId, reach.OwnerId, reach.PropertyIds, bookingRef, ct);
+        }
+
+        throw BookingNotFound();
+    }
+
+    private static NotFoundException BookingNotFound() => new("Booking not found")
+    {
+        Code = OwnerPortalBookingErrors.BookingNotFound,
+        MessageKey = OwnerPortalBookingErrors.BookingNotFoundMessageKey,
+    };
 
     private (DateOnly From, DateOnly To) PeriodOf(DateOnly? from, DateOnly? to)
     {
@@ -72,12 +111,4 @@ public sealed class OwnerPortalBookingService(IServiceScopeFactory scopes, TimeP
             throw new DomainRuleException(OwnerPortalBookingErrors.PeriodInvalid, OwnerPortalBookingErrors.PeriodInvalidMessageKey, OwnerPortalBookingErrors.MaxDays);
         return (start, end);
     }
-
-    private sealed record OwnerReach(Guid OrgId, Guid OwnerId, IReadOnlyCollection<Guid> PropertyIds);
-
-    private static IEnumerable<OwnerReach> Reach(OwnerPortalAccess access, Guid? propertyId) =>
-        access.With(OwnerPortalPermission.AccountingRead)
-            .Where(g => propertyId is null || g.PropertyId == propertyId)
-            .GroupBy(g => (g.OrgId, g.PropertyOwnerId))
-            .Select(g => new OwnerReach(g.Key.OrgId, g.Key.PropertyOwnerId, g.Select(x => x.PropertyId).Distinct().ToList()));
 }

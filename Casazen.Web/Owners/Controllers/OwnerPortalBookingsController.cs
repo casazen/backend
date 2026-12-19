@@ -25,6 +25,7 @@ public sealed class OwnerPortalBookingsController(
     IOwnerPortalAccessResolver accessResolver,
     IOwnerPortalBookingService bookings,
     IStringLocalizer<SharedResources> t,
+    IFeatureFlags flags,
     IOptions<Auth0Options> auth0Options) : ControllerBase
 {
     private readonly string? _customClaimNamespace = auth0Options.Value.CustomClaimNamespace;
@@ -44,7 +45,8 @@ public sealed class OwnerPortalBookingsController(
     {
         if (await AccessAsync(ct) is not { } access)
             return Unauthorized();
-        return Ok(await bookings.ListAsync(access, from, to, countBy ?? OwnerPortalCountBy.Departure, propertyId, ct));
+        return Ok(await bookings.ListAsync(
+            access, from, to, countBy ?? OwnerPortalCountBy.Departure, propertyId, flags.IsEnabled(FeatureFlags.OwnerPortalLayout), ct));
     }
 
     [HttpGet("{bookingRef}/net")]
@@ -57,7 +59,8 @@ public sealed class OwnerPortalBookingsController(
         if (await AccessAsync(ct) is not { } access)
             return Unauthorized();
         var share = await bookings.GetNetAsync(access, bookingRef, ct);
-        return Ok(OwnerPortalBookingNetDto.From(share, kind => t[$"OwnerNetLine{kind}"].Value));
+        var withholding = flags.IsEnabled(FeatureFlags.OwnerPortalLayout) ? await bookings.GetWithholdingAsync(access, bookingRef, ct) : null;
+        return Ok(OwnerPortalBookingNetDto.From(share, kind => t[$"OwnerNetLine{kind}"].Value, withholding));
     }
 
     private async Task<OwnerPortalAccess?> AccessAsync(CancellationToken ct) =>

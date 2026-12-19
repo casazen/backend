@@ -9775,6 +9775,9 @@ Una volta attiva, la funzione lavora sui dati che il channel manager ha già.</v
   <data name="OwnerNetLineNet" xml:space="preserve">
     <value>Netto proprietario</value>
   </data>
+  <data name="OwnerPortalMonthInvalid" xml:space="preserve">
+    <value>Il mese non è valido: indica anno e mese insieme, con un mese da 1 a 12.</value>
+  </data>
   <data name="OwnerPortalPeriodInvalid" xml:space="preserve">
     <value>Il periodo non è valido: la data finale non può precedere quella iniziale e il periodo non può superare {0} giorni.</value>
   </data>

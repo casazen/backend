@@ -43,8 +43,9 @@ public sealed record OwnerBookingNetDto(
         net.Status, net.Currency, new OwnerNetPeriodDto(net.Year, net.Month), net.Owners.Select(o => OwnerNetShareDto.From(o, label)).ToList(), net.Net, net.Issues);
 }
 
-public sealed record OwnerPortalBookingNetDto(OwnerNetStatus Status, string Currency, IReadOnlyList<OwnerNetLineDto> Lines, decimal Net)
+public sealed record OwnerPortalBookingNetDto(
+    OwnerNetStatus Status, string Currency, IReadOnlyList<OwnerNetLineDto> Lines, decimal Net, OwnerNetWithholding? Withholding = null)
 {
-    public static OwnerPortalBookingNetDto From(OwnerNetShare share, Func<OwnerNetLineKind, string> label) => new(
-        share.Status, share.Currency, share.Lines.Select(l => new OwnerNetLineDto(l.Kind, label(l.Kind), l.Amount, l.Subtotal)).ToList(), share.Net);
+    public static OwnerPortalBookingNetDto From(OwnerNetShare share, Func<OwnerNetLineKind, string> label, OwnerNetWithholding? withholding = null) => new(
+        share.Status, share.Currency, share.Lines.Select(l => new OwnerNetLineDto(l.Kind, label(l.Kind), l.Amount, l.Subtotal)).ToList(), share.Net, withholding);
 }
