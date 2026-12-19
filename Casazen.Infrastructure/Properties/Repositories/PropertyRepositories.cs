@@ -139,6 +139,7 @@ public class PropertyRepository(AppDbContext context, IConfiguration? configurat
     public async Task<Property> UpdateAsync(Property property)
     {
         var entry = context.Entry(property);
+        var checkInToChanged = entry.Property(p => p.CheckInTo).OriginalValue != property.CheckInTo;
         var pauseChanged = entry.Property(p => p.IsPaused).OriginalValue != property.IsPaused;
         if (pauseChanged)
         {
@@ -185,7 +186,8 @@ public class PropertyRepository(AppDbContext context, IConfiguration? configurat
         context.Entry(property).Property(p => p.EnergyIndex).IsModified = false;
         context.Entry(property).Property(p => p.AreaKind).IsModified = false;
         context.Entry(property).Property(p => p.ChildrenWelcome).IsModified = false;
-        context.Entry(property).Property(p => p.CheckInTo).IsModified = false;
+        // The property sheet now edits the check-in-until time: only a value this save changed is written, never a stale copy.
+        context.Entry(property).Property(p => p.CheckInTo).IsModified = checkInToChanged;
         context.Entry(property).Property(p => p.VideoUrl).IsModified = false;
         context.Entry(property).Property(p => p.TourUrl).IsModified = false;
         context.Entry(property).Property(p => p.SiteProfileJson).IsModified = false;
