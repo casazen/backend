@@ -818,6 +818,7 @@ public class DemoShowcaseTests
             .Concat(DemoShowcaseCatalog.SupplierInvoicingExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.PlatformInvoices.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.PlatformChargeInvoiceExamples.Select(example => example.Scenario))
+            .Concat(DemoShowcaseCatalog.SubscriptionPaymentExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.StaffWorkspaces.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.StaffChecks.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.WorkspaceAddons.Select(_ => DemoShowcaseCatalog.Scenario.WorkspaceAddons))
@@ -2187,6 +2188,24 @@ public class DemoShowcaseTests
         {
             Assert.StartsWith("TEST", example.Customer, StringComparison.Ordinal);
             Assert.StartsWith("TEST", example.StripeNumber, StringComparison.Ordinal);
+            Assert.Contains(DemoShowcaseCatalog.StaffWorkspaces, workspace => workspace.Name == example.Customer);
+        });
+    }
+
+    [Fact]
+    public void SubscriptionInAppPayments_ShowOpenInvoicesWithAndWithoutASavedTestCard()
+    {
+        Assert.Contains(DemoShowcaseCatalog.Scenario.SubscriptionInAppPayments, DemoShowcaseCatalog.Scenarios);
+        var examples = DemoShowcaseCatalog.SubscriptionPaymentExamples;
+
+        Assert.Contains(examples, example => example.CardLast4 is null);
+        Assert.Contains(examples, example => example.Overdue);
+        Assert.All(examples, example =>
+        {
+            Assert.StartsWith("TEST", example.Customer, StringComparison.Ordinal);
+            Assert.StartsWith("TEST", example.StripeNumber, StringComparison.Ordinal);
+            Assert.True(example.AmountDue > 0);
+            Assert.True(example.CardLast4 is null or "4242");
             Assert.Contains(DemoShowcaseCatalog.StaffWorkspaces, workspace => workspace.Name == example.Customer);
         });
     }

@@ -3511,6 +3511,18 @@
   <data name="BillingNoStripeCustomer" xml:space="preserve">
     <value>No billing customer is linked to this organization.</value>
   </data>
+  <data name="SubscriptionCardSetupInvalid" xml:space="preserve">
+    <value>Stripe did not confirm the card. Try saving it again.</value>
+  </data>
+  <data name="SubscriptionInvoiceNotPayable" xml:space="preserve">
+    <value>This invoice no longer needs paying. Refresh the page.</value>
+  </data>
+  <data name="SubscriptionPaymentMethodMissing" xml:space="preserve">
+    <value>Add a card before paying.</value>
+  </data>
+  <data name="SubscriptionPaymentsUnavailable" xml:space="preserve">
+    <value>Payments are not available right now. Try again later.</value>
+  </data>
   <data name="DevicePlatformInvalid" xml:space="preserve">
     <value>The platform must be ios or android.</value>
   </data>

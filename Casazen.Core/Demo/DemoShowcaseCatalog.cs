@@ -340,6 +340,7 @@ public static partial class DemoShowcaseCatalog
 
         public const string PlatformFiscalAutomation = "platform-fiscal-automation";
         public const string PlatformChargeInvoices = "platform-charge-invoices";
+        public const string SubscriptionInAppPayments = "subscription-in-app-payments";
         public const string StaffIntegrations = "staff-integrations";
         public const string StaffConsole = "staff-console";
 
@@ -679,6 +680,7 @@ public static partial class DemoShowcaseCatalog
         Scenario.SupplierPaidInvoice,
         Scenario.PlatformFiscalAutomation,
         Scenario.PlatformChargeInvoices,
+        Scenario.SubscriptionInAppPayments,
         Scenario.StaffConsole,
         Scenario.StaffIntegrations,
         Scenario.SupplierServiceGuarantee,
@@ -867,6 +869,14 @@ public static partial class DemoShowcaseCatalog
         new(PlatformInvoiceOrigins.SdiCredit, "TEST Fornitore Lago", "TESTCZ-0103", Scenario.PlatformChargeInvoices),
         new(PlatformInvoiceOrigins.Concordato, "TEST Agenzia Lago", "TESTCZ-0104", Scenario.PlatformChargeInvoices),
         new(PlatformInvoiceOrigins.LeaseRegistration, "TEST Agenzia Lago", "TESTCZ-0105", Scenario.PlatformChargeInvoices),
+    ];
+
+    // Stripe's own test card: a payment of the showcase never charges a real card.
+    public static IReadOnlyList<DemoSubscriptionPaymentTemplate> SubscriptionPaymentExamples { get; } =
+    [
+        new("TEST Agenzia Lago", "visa", "4242", "TESTCZ-0201", 4392, true, Scenario.SubscriptionInAppPayments),
+        new("TEST Agenzia Lago", "visa", "4242", "TESTCZ-0202", 4392, false, Scenario.SubscriptionInAppPayments),
+        new("TEST Fornitore Lago", null, null, "TESTCZ-0203", 599, false, Scenario.SubscriptionInAppPayments),
     ];
 
     public static IReadOnlyList<DemoServiceGuaranteeTemplate> ServiceGuaranteeExamples { get; } =
@@ -3250,6 +3260,9 @@ public sealed record DemoStaffCheck(string Name, string Status, string? Descript
 public sealed record DemoStaffWorkspaceTemplate(string Name, PlanTier Plan, SubscriptionStatus Subscription, string Scenario, int ActiveMembers = 1);
 
 public sealed record DemoPlatformChargeInvoiceTemplate(string Origin, string Customer, string StripeNumber, string Scenario);
+
+public sealed record DemoSubscriptionPaymentTemplate(
+    string Customer, string? CardBrand, string? CardLast4, string StripeNumber, long AmountDue, bool Overdue, string Scenario);
 
 public sealed record DemoPlatformInvoiceTemplate(string Kind, string Customer, string Number, string Status, int Revision, string? ErrorCode, string Scenario);
 
