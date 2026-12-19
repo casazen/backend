@@ -105,6 +105,7 @@ public class GlobalSearchPostgresTests : IAsyncLifetime
             db.Properties.Add(property);
         }
 
+        db.SupplierServiceListings.Add(new SupplierServiceListing { OrgId = world.CleanersOrgId, Slug = "pulizia-test", Name = "Pulizia è Profonda", Category = "cleaning" });
         await db.SaveChangesAsync();
         db.ChangeTracker.Clear();
 
@@ -134,6 +135,14 @@ public class GlobalSearchPostgresTests : IAsyncLifetime
         foreach (var row in await db.FiscalDocuments.AsNoTracking().IgnoreQueryFilters()
                      .Select(d => new { Row = d, Key = EF.Property<string>(d, SearchKeyModel.KeyProperty) }).ToListAsync())
             Compare(failures, rows, "FiscalDocuments", row.Row.Id, SearchKeysForTests.FiscalDocumentText(row.Row), row.Key);
+
+        foreach (var row in await db.Orgs.AsNoTracking().IgnoreQueryFilters()
+                     .Select(o => new { Row = o, Key = EF.Property<string>(o, SearchKeyModel.KeyProperty) }).ToListAsync())
+            Compare(failures, rows, "Orgs", row.Row.Id, SearchKeysForTests.OrgText(row.Row), row.Key);
+
+        foreach (var row in await db.SupplierServiceListings.AsNoTracking().IgnoreQueryFilters()
+                     .Select(s => new { Row = s, Key = EF.Property<string>(s, SearchKeyModel.KeyProperty) }).ToListAsync())
+            Compare(failures, rows, "SupplierServiceListings", row.Row.Id, SearchKeysForTests.SupplierServiceListingText(row.Row), row.Key);
 
         var guestKeys = await db.Guests.AsNoTracking().IgnoreQueryFilters()
             .Where(g => g.OrgId == world.OrgId)

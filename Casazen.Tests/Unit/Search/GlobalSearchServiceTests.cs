@@ -574,4 +574,50 @@ public class GlobalSearchServiceTests : IAsyncLifetime
         Assert.Equal(order.Order(), order);
         Assert.All(result.Groups, group => Assert.NotEmpty(group.Items));
     }
+
+    private Task<GlobalSearchResult> SupplierCatalogAsync(string term, Guid supplierOrgId, bool catalog = true) =>
+        new GlobalSearchService(_db, NullLogger<GlobalSearchService>.Instance)
+            .SearchAsync(new GlobalSearchRequest(SearchText.Parse(term), 5, null, supplierOrgId, Italian) { SupplierCatalog = catalog });
+
+    [Fact]
+    public async Task SupplierClients_OnlyTheHostsThatAskedThisSupplier()
+    {
+        var cleaners = await SupplierCatalogAsync("host", _world.CleanersOrgId);
+        var plumbers = await SupplierCatalogAsync("host", _world.PlumbersOrgId);
+
+        Assert.Equal(new[] { _world.OtherOrgId, _world.OrgId }.Order(), Ids(cleaners, SearchTypes.SupplierClient).Order());
+        var host = Assert.Single(Hits(plumbers, SearchTypes.SupplierClient));
+        Assert.Equal((_world.OrgId, "Host", (string?)null, SearchDestinations.SupplierClient), (host.Id, host.Title, host.Subtitle, host.Destination));
+        Assert.Empty(Hits(await SupplierCatalogAsync("altro", _world.PlumbersOrgId), SearchTypes.SupplierClient));
+        Assert.Empty(Hits(await SupplierCatalogAsync("host", _world.IdleOrgId), SearchTypes.SupplierClient));
+    }
+
+    [Fact]
+    public async Task SupplierServices_OnlyTheListingsOfThisSupplierThatAreNotDeleted()
+    {
+        var clean = new Casazen.Core.Entities.SupplierServiceListing { OrgId = _world.CleanersOrgId, Slug = "pulizia-test", Name = "Pulizia profonda", Category = "cleaning" };
+        var gone = new Casazen.Core.Entities.SupplierServiceListing { OrgId = _world.CleanersOrgId, Slug = "pulizia-vecchia", Name = "Pulizia vetri", Category = "cleaning", DeletedAt = DateTime.UtcNow };
+        var foreign = new Casazen.Core.Entities.SupplierServiceListing { OrgId = _world.PlumbersOrgId, Slug = "pulizia-scarichi", Name = "Pulizia scarichi", Category = "plumbing" };
+        _db.SupplierServiceListings.AddRange(clean, gone, foreign);
+        await _db.SaveChangesAsync();
+        await SearchKeysForTests.ComputeAsync(_db);
+
+        var hit = Assert.Single(Hits(await SupplierCatalogAsync("pulizia", _world.CleanersOrgId), SearchTypes.SupplierService));
+
+        Assert.Equal((clean.Id, "Pulizia profonda", SearchDestinations.SupplierService), (hit.Id, hit.Title, hit.Destination));
+        Assert.Equal(EmailTemplates.ServiceCategoryLabel(Italian, "cleaning"), hit.Subtitle);
+        Assert.Equal([foreign.Id], Ids(await SupplierCatalogAsync("pulizia", _world.PlumbersOrgId), SearchTypes.SupplierService));
+    }
+
+    [Fact]
+    public async Task SupplierCatalog_Off_KeepsTheInboxOnly()
+    {
+        var result = await SupplierCatalogAsync("host", _world.CleanersOrgId, catalog: false);
+
+        Assert.DoesNotContain(SearchTypes.SupplierClient, Types(result));
+        Assert.DoesNotContain(SearchTypes.SupplierService, Types(result));
+        Assert.DoesNotContain(
+            Types(await SearchAsync("host", _world.Everything(), supplierOrgId: _world.CleanersOrgId)),
+            type => type is SearchTypes.SupplierClient or SearchTypes.SupplierService);
+    }
 }
