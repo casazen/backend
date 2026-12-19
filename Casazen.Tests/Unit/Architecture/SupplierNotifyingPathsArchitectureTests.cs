@@ -47,6 +47,12 @@ public class SupplierNotifyingPathsArchitectureTests
         ],
     };
 
+    // These files only read the type of a notice already stored (the bell's «Da fare» filter): they never queue one.
+    private static readonly string[] OnlyClassify =
+    [
+        "Casazen.Core/Notifications/Services/InAppNotificationToDo.cs",
+    ];
+
     private static readonly Regex MemberStart = new(@"^    (?:public|private|internal|protected)\b[^\n]*$", RegexOptions.Compiled | RegexOptions.Multiline);
 
     [Theory]
@@ -59,7 +65,7 @@ public class SupplierNotifyingPathsArchitectureTests
         var uses = 0;
         var offenders = new List<string>();
 
-        foreach (var (relative, text) in ReadSources(root))
+        foreach (var (relative, text) in ReadSources(root).Where(source => !OnlyClassify.Contains(source.Relative)))
         {
             var code = CodeWithoutComments(text);
             var inThisFile = NoticesOfEachKind[kind].SelectMany(notice => IndexesOf(code, notice)).Order().ToList();
@@ -98,7 +104,7 @@ public class SupplierNotifyingPathsArchitectureTests
     public void TheListOfFiles_IsFullOfFilesThatExist()
     {
         var root = FindRepositoryRoot();
-        foreach (var file in MayQueue.Values.SelectMany(files => files).Distinct())
+        foreach (var file in MayQueue.Values.SelectMany(files => files).Concat(OnlyClassify).Distinct())
             Assert.True(File.Exists(Path.Combine(root, file.Replace('/', Path.DirectorySeparatorChar))), $"{file} is in the list but does not exist.");
     }
 

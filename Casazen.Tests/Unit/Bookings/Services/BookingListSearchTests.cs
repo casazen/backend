@@ -500,7 +500,7 @@ public class BookingListSearchTests
 
         var page = await Search(world.Db).SearchAsync(world.OrgWide, new BookingSearchCriteria(PageSize: 100, IncludePaidAmount: true));
 
-        BookingRowDetails Row(string name) => page.Details[Id(world, name)];
+        BookingRowDetails Row(string name) => page.Details[Id(world, name)] with { ToCollect = null };
         Assert.Equal(8, page.Details.Count);
         Assert.Equal(new BookingRowDetails(BookingPaymentState.Paid, 300m, AlloggiatiWebStatus.DaInviare), Row("b1"));
         Assert.Equal(new BookingRowDetails(BookingPaymentState.Partial, 150m, AlloggiatiWebStatus.DaInviareManualmente), Row("b2"));
@@ -510,6 +510,19 @@ public class BookingListSearchTests
         Assert.Equal(new BookingRowDetails(BookingPaymentState.None, 0m, null), Row("b6"));
         Assert.Equal(new BookingRowDetails(BookingPaymentState.None, 0m, null), Row("b7"));
         Assert.Equal(new BookingRowDetails(BookingPaymentState.None, 0m, AlloggiatiWebStatus.DaInviare), Row("b8"));
+        Assert.Equal(0m, page.Details[Id(world, "b1")].ToCollect);
+        Assert.True(page.Details[Id(world, "b2")].ToCollect > 0m);
+        Assert.All(page.Details.Values, details => Assert.NotNull(details.ToCollect));
+    }
+
+    [Fact]
+    public async Task Rows_WithoutThePaymentRead_SayNothingAboutWhatIsLeftToCollect()
+    {
+        var world = await SeedAsync();
+
+        var page = await Search(world.Db).SearchAsync(world.OrgWide, new BookingSearchCriteria(PageSize: 100));
+
+        Assert.All(page.Details.Values, details => Assert.Null(details.ToCollect));
     }
 
     [Fact]

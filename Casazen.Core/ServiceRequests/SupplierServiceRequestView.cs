@@ -202,7 +202,8 @@ public sealed record SupplierJobLocation(
     public string? Place { get; init; }
 }
 
-public sealed record SupplierJobStay(Guid BookingId, DateOnly CheckIn, DateOnly CheckOut);
+// The counts of the stay, never who the guests are: how many leave and how many beds the property has to remake.
+public sealed record SupplierJobStay(Guid BookingId, DateOnly CheckIn, DateOnly CheckOut, int? Guests = null, int? Beds = null);
 
 public sealed record SupplierJobHostContact(string Name, string? Email, string? Phone);
 

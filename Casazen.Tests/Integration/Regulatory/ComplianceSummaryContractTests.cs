@@ -32,6 +32,7 @@ public class ComplianceSummaryContractTests : IClassFixture<CasazenWebApplicatio
         await SeedManualDepartureAsync(property.OrgId);
         var departing = await SeedStayAsync(property, Today.AddDays(-2), Today, alloggiati: null);
         var rejected = await SeedStayAsync(property, Today.AddDays(-1), Today.AddDays(2), AlloggiatiWebStatus.Rifiutato);
+        await SetShortCodeAsync(property.Id, "MC1");
         await using var app = _factory.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
         {
             services.RemoveAll<TimeProvider>();
@@ -46,6 +47,8 @@ public class ComplianceSummaryContractTests : IClassFixture<CasazenWebApplicatio
         AssertItem(summary, "checkoutsDue", departing, "CheckOut", "bookingId");
         AssertItem(summary, "alloggiatiManualRequired", departing, "SendAlloggiati", "bookingId");
         AssertItem(summary, "alloggiatiFailures", rejected, "ResolveAlloggiatiFailure", "bookingId");
+        AssertPlace(summary, "alloggiatiFailures", rejected, property.Name, "MC1");
+        AssertPlace(summary, "propertiesPending", property.Id, property.Name, "MC1");
 
         Assert.Equal(0, summary.GetProperty("swissNotifications").GetProperty("count").GetInt32());
         Assert.Empty(summary.GetProperty("swissNotifications").GetProperty("items").EnumerateArray());
@@ -73,6 +76,23 @@ public class ComplianceSummaryContractTests : IClassFixture<CasazenWebApplicatio
         Assert.Equal(targetId, item.GetProperty(targetProperty).GetGuid());
         var otherTarget = targetProperty == "propertyId" ? "bookingId" : "propertyId";
         Assert.Equal(JsonValueKind.Null, item.GetProperty(otherTarget).ValueKind);
+    }
+
+    private static void AssertPlace(JsonElement summary, string section, Guid targetId, string name, string shortCode)
+    {
+        var item = summary.GetProperty(section).GetProperty("items").EnumerateArray()
+            .Single(i => i.GetProperty("id").GetGuid() == targetId);
+        Assert.Equal(name, item.GetProperty("propertyName").GetString());
+        Assert.Equal(shortCode, item.GetProperty("propertyShortCode").GetString());
+    }
+
+    private async Task SetShortCodeAsync(Guid propertyId, string shortCode)
+    {
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var property = await db.Properties.FindAsync(propertyId);
+        property!.ShortCode = shortCode;
+        await db.SaveChangesAsync();
     }
 
     private async Task SeedManualDepartureAsync(Guid orgId)

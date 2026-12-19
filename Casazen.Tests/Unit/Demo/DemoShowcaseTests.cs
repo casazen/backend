@@ -220,6 +220,79 @@ public class DemoShowcaseTests
     }
 
     [Fact]
+    public void GuestSlotsAlloggiati_TheStayStatusAndARoleThatSeesNoPersonalData()
+    {
+        Assert.Contains(DemoShowcaseCatalog.Scenario.GuestSlotsAlloggiati, DemoShowcaseCatalog.Scenarios);
+        Assert.All(DemoShowcaseCatalog.GuestSlotAlloggiatiExamples, example =>
+        {
+            AssertBookingExists(example.PropertyKey, example.BookingKey);
+            var role = Assert.Single(Casazen.Core.Authorization.OrgRoleCatalog.SeededRoles, r => r.RoleKey == example.HiddenForRole && r.ContextKey == "short-rent");
+            Assert.DoesNotContain("guest.read", role.Permissions);
+        });
+    }
+
+    [Fact]
+    public void BookingRowToCollect_APartPaymentLeavesSomethingToCollect()
+    {
+        Assert.Contains(DemoShowcaseCatalog.Scenario.BookingRowToCollect, DemoShowcaseCatalog.Scenarios);
+        Assert.All(DemoShowcaseCatalog.BookingRowToCollectExamples, example =>
+        {
+            var booking = AssertBookingExists(example.PropertyKey, example.BookingKey);
+            Assert.Equal(BookingStatus.Confirmed, booking.Status);
+            Assert.True(example.Paid > 0m);
+        });
+    }
+
+    [Fact]
+    public void PaymentVoid_AManualPaymentWithATestReason()
+    {
+        Assert.Contains(DemoShowcaseCatalog.Scenario.PaymentVoid, DemoShowcaseCatalog.Scenarios);
+        Assert.All(DemoShowcaseCatalog.PaymentVoidExamples, example =>
+        {
+            AssertBookingExists(example.PropertyKey, example.BookingKey);
+            Assert.NotEqual(PaymentMethod.CreditCard, example.Method);
+            Assert.Contains("TEST", example.Reason, StringComparison.Ordinal);
+            Assert.True(example.Reason.Length <= Payment.VoidReasonMaxLength);
+        });
+    }
+
+    [Fact]
+    public void NotificationCenter_TheToDoFlagFollowsTheType_AndAnInformativeRowIsThere()
+    {
+        Assert.Contains(DemoShowcaseCatalog.Scenario.NotificationCenterToDo, DemoShowcaseCatalog.Scenarios);
+        Assert.All(DemoShowcaseCatalog.NotificationCenterExamples, example =>
+        {
+            Assert.Equal(example.ToDo, Casazen.Core.Notifications.Services.InAppNotificationToDo.IsToDo(example.Type));
+            Assert.True(Casazen.Core.Notifications.Services.InAppNotificationToDo.IsValidDays(example.DaysAgo));
+        });
+        Assert.Contains(DemoShowcaseCatalog.NotificationCenterExamples, example => !example.ToDo);
+    }
+
+    [Fact]
+    public void CompliancePlaces_TheItemNamesThePlannerCodeOfItsProperty()
+    {
+        Assert.Contains(DemoShowcaseCatalog.Scenario.CompliancePlaces, DemoShowcaseCatalog.Scenarios);
+        Assert.All(DemoShowcaseCatalog.CompliancePlaceExamples, example =>
+        {
+            AssertBookingExists(example.PropertyKey, example.BookingKey);
+            Assert.Contains(DemoShowcaseCatalog.PlannerIdentityExamples, identity =>
+                identity.PropertyKey == example.PropertyKey && identity.ShortCode == example.ShortCode);
+        });
+    }
+
+    [Fact]
+    public void SupplierStayCounts_PointAtAJobWithAProperty()
+    {
+        Assert.Contains(DemoShowcaseCatalog.Scenario.SupplierStayCounts, DemoShowcaseCatalog.Scenarios);
+        Assert.All(DemoShowcaseCatalog.SupplierStayCountExamples, example =>
+        {
+            Assert.Single(DemoShowcaseCatalog.ServiceWorkProofExamples, job => job.Key == example.ServiceRequestKey);
+            Assert.True(example.Guests > 0);
+            Assert.True(example.Beds > 0);
+        });
+    }
+
+    [Fact]
     public void BookingMove_AConfirmedStayOfTheHostMovesToAnotherUnit()
     {
         Assert.Contains(DemoShowcaseCatalog.Scenario.BookingMove, DemoShowcaseCatalog.Scenarios);
@@ -760,6 +833,12 @@ public class DemoShowcaseTests
             .Concat(DemoShowcaseCatalog.DashboardMoneyExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.PaymentReminderExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.GuestSlotExamples.Select(example => example.Scenario))
+            .Concat(DemoShowcaseCatalog.GuestSlotAlloggiatiExamples.Select(example => example.Scenario))
+            .Concat(DemoShowcaseCatalog.BookingRowToCollectExamples.Select(example => example.Scenario))
+            .Concat(DemoShowcaseCatalog.PaymentVoidExamples.Select(example => example.Scenario))
+            .Concat(DemoShowcaseCatalog.NotificationCenterExamples.Select(example => example.Scenario))
+            .Concat(DemoShowcaseCatalog.CompliancePlaceExamples.Select(example => example.Scenario))
+            .Concat(DemoShowcaseCatalog.SupplierStayCountExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.BookingMoveExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.StayJourneyBookingExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.StayTaskExamples.Select(example => example.Scenario))

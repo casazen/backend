@@ -1,5 +1,6 @@
 using System.Globalization;
 using Casazen.Core.Entities;
+using Casazen.Core.Entities.Enums;
 using Casazen.Core.Exceptions;
 using Casazen.Core.Services;
 using Casazen.Core.Utilities;
@@ -168,6 +169,93 @@ public sealed class ManualPaymentService(
             "Payment {PaymentId} recorded by the host on booking {BookingId} ({Method})", payment.Id, booking.Id, payment.Method);
         return new ManualPaymentResult(payment, true);
     }
+
+    public async Task<Payment> VoidAsync(ManualPaymentVoidCommand command, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+        ArgumentException.ThrowIfNullOrWhiteSpace(command.UserId);
+
+        var bookingId = await db.Payments.AsNoTracking()
+            .Where(p => p.Id == command.PaymentId && p.OrgId == command.OrgId)
+            .Select(p => (Guid?)p.BookingId)
+            .FirstOrDefaultAsync(cancellationToken)
+            ?? throw PaymentNotFound();
+
+        await using var transaction = await PostgresAdvisoryLocks.BeginLockedTransactionAsync(
+            db,
+            cancellationToken,
+            (PostgresAdvisoryLocks.Scope.BookingPayment, bookingId.ToString("N")));
+
+        var payment = await db.Payments.FirstOrDefaultAsync(p => p.Id == command.PaymentId && p.OrgId == command.OrgId, cancellationToken)
+            ?? throw PaymentNotFound();
+        if (payment.VoidedAt is not null)
+            return payment;
+
+        if (!payment.TransactionId.StartsWith(KeyPrefix, StringComparison.Ordinal) || payment.StripePaymentIntentId is not null)
+            throw new DomainRuleException("payment_void_not_manual", "PaymentVoidNotManual");
+
+        if (payment.Status != PaymentStatus.Completed || payment.RefundedAmount != 0m)
+            throw new DomainRuleException("payment_void_not_completed", "PaymentVoidNotCompleted");
+
+        // The channel manager keeps the income it was sent: voiding here would leave the two books apart.
+        if (payment.OctorateTransactionId is not null)
+            throw new DomainRuleException("payment_void_channel_manager", "PaymentVoidChannelManager");
+
+        // An issued receipt or invoice is corrected with a credit note, never by taking the money away under it.
+        var issued = await db.FiscalDocuments.AsNoTracking().AnyAsync(
+            d => d.OrgId == payment.OrgId && d.BookingId == payment.BookingId
+                 && d.Status == FiscalDocumentStatus.Issued && !d.CreditedInFull,
+            cancellationToken);
+        if (issued)
+            throw new DomainRuleException("payment_void_fiscal_document", "PaymentVoidFiscalDocument");
+
+        var booking = await db.Bookings.FirstAsync(b => b.Id == payment.BookingId, cancellationToken);
+        var now = _clock.GetUtcNow().UtcDateTime;
+        var reason = (command.Reason ?? string.Empty).Trim();
+        payment.Status = PaymentStatus.Canceled;
+        payment.VoidedAt = now;
+        payment.VoidedByUserId = command.UserId.Length > Payment.VoidedByMaxLength ? command.UserId[..Payment.VoidedByMaxLength] : command.UserId;
+        payment.VoidReason = reason.Length == 0 ? null : reason.Length > Payment.VoidReasonMaxLength ? reason[..Payment.VoidReasonMaxLength] : reason;
+        payment.UpdatedAt = now;
+
+        // A booking guaranteed by a card keeps one row of the balance to collect at the property, which the receipt had taken.
+        if (OnSiteCardGuarantee.IsGuaranteed(booking))
+        {
+            var open = await db.Payments.FirstOrDefaultAsync(
+                p => p.BookingId == booking.Id && p.Status == PaymentStatus.Pending && p.Description == OnSiteCardGuarantee.Description,
+                cancellationToken);
+            if (open is null)
+            {
+                db.Payments.Add(new Payment
+                {
+                    BookingId = booking.Id,
+                    OrgId = booking.OrgId,
+                    Amount = payment.Amount,
+                    Method = PaymentMethod.CashOnArrival,
+                    Status = PaymentStatus.Pending,
+                    Description = OnSiteCardGuarantee.Description,
+                    CreatedAt = now,
+                    UpdatedAt = now,
+                });
+            }
+            else
+            {
+                open.Amount += payment.Amount;
+                open.UpdatedAt = now;
+            }
+        }
+
+        await db.SaveChangesAsync(cancellationToken);
+        if (transaction is not null)
+            await transaction.CommitAsync(cancellationToken);
+
+        logger.LogInformation(
+            "Payment {PaymentId} of booking {BookingId} voided by user {UserId}", payment.Id, payment.BookingId, command.UserId);
+        return payment;
+    }
+
+    private static NotFoundException PaymentNotFound() =>
+        new("Payment not found") { Code = "payment_not_found", MessageKey = "PaymentNotFound" };
 
     /// <summary>
     /// Cancels the open balance PaymentIntents from the host's payment link or the guest portal

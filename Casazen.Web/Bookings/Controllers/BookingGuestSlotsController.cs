@@ -30,8 +30,10 @@ public sealed class BookingGuestSlotsController(
         if (check.Denied is not null) return check.Denied;
 
         var result = await slots.GetAsync(check.Resource!.OrgId, id, ct);
-        return result is null
-            ? this.ApiProblem(StatusCodes.Status404NotFound, "booking_not_found", "BookingNotFound")
-            : Ok(BookingGuestSlotsDto.From(result));
+        if (result is null)
+            return this.ApiProblem(StatusCodes.Status404NotFound, "booking_not_found", "BookingNotFound");
+
+        var personalData = (await authorization.AuthorizeAsync(User, CasazenPolicies.GuestRead)).Succeeded;
+        return Ok(BookingGuestSlotsDto.From(result, personalData));
     }
 }

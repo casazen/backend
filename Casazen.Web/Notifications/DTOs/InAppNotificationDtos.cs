@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+using Casazen.Core.Notifications.Services;
 using Casazen.Core.Services;
 
 namespace Casazen.Web.DTOs;
@@ -14,10 +16,20 @@ namespace Casazen.Web.DTOs;
 /// <param name="EntityId">The service request, the property (the Ticino types) or the booking the event is about; <c>null</c> when it names none.</param>
 /// <param name="CreatedAt">When the event happened.</param>
 /// <param name="ReadAt"><c>null</c> while unread.</param>
-public sealed record InAppNotificationDto(Guid Id, string Type, Guid? EntityId, DateTime CreatedAt, DateTime? ReadAt)
+/// <param name="ToDo">Whether the event waits for the reader to act («Da fare»); only with <c>MobileNotificationCenter</c> on, left out otherwise.</param>
+public sealed record InAppNotificationDto(
+    Guid Id,
+    string Type,
+    Guid? EntityId,
+    DateTime CreatedAt,
+    DateTime? ReadAt,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? ToDo = null)
 {
     public static InAppNotificationDto From(InAppNotificationItem item) =>
         new(item.Id, item.Type, item.EntityId, item.CreatedAt, item.ReadAt);
+
+    public static InAppNotificationDto WithToDo(InAppNotificationItem item) =>
+        From(item) with { ToDo = InAppNotificationToDo.IsToDo(item.Type) };
 }
 
 public sealed record UnreadNotificationCountDto(int Count);

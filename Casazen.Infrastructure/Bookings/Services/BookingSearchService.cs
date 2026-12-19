@@ -1,6 +1,7 @@
 using System.Linq.Expressions;
 using Casazen.Core.Authorization;
 using Casazen.Core.Bookings;
+using Casazen.Core.Bookings.Services;
 using Casazen.Core.Entities;
 using Casazen.Core.Regulatory;
 using Casazen.Core.Services;
@@ -309,7 +310,10 @@ public sealed class BookingSearchService(
                 return new BookingRowDetails(
                     BookingListRules.PaymentStateOf(booking.TotalPrice, facts),
                     includePaidAmount ? BookingListRules.PaidAmount(facts) : null,
-                    alloggiati);
+                    alloggiati)
+                {
+                    ToCollect = includePaidAmount ? BookingMoney.ToCollectFromGuest(booking, facts) : null,
+                };
             });
     }
 

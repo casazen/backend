@@ -2,14 +2,18 @@ using System.Reflection;
 using System.Security.Claims;
 using Casazen.Core.Entities;
 using Casazen.Core.Exceptions;
+using Casazen.Core.Features;
+using Casazen.Core.Notifications.Services;
 using Casazen.Core.Services;
 using Casazen.Web.Authorization;
 using Casazen.Web.Controllers;
 using Casazen.Web.DTOs;
+using Casazen.Tests.Unit.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Routing;
+using Microsoft.Extensions.DependencyInjection;
 using Moq;
 using Xunit;
 
@@ -22,13 +26,16 @@ public class MeNotificationsControllerTests
     private readonly Mock<IInAppNotificationService> _service = new(MockBehavior.Strict);
     private readonly Mock<IInAppNotificationPublisher> _publisher = new(MockBehavior.Strict);
 
-    private MeNotificationsController Controller(string? sub = UserId)
+    private MeNotificationsController Controller(string? sub = UserId, IFeatureFlags? flags = null)
     {
-        var http = new DefaultHttpContext();
+        var http = new DefaultHttpContext
+        {
+            RequestServices = new ServiceCollection().AddLogging().AddLocalization().BuildServiceProvider(),
+        };
         if (sub is not null)
             http.User = new ClaimsPrincipal(new ClaimsIdentity([new Claim("sub", sub)], "test"));
 
-        return new MeNotificationsController(_service.Object, _publisher.Object)
+        return new MeNotificationsController(_service.Object, _publisher.Object, flags)
         {
             ControllerContext = new ControllerContext { HttpContext = http },
         };
@@ -122,6 +129,61 @@ public class MeNotificationsControllerTests
 
         Assert.IsType<UnauthorizedResult>(result.Result);
         _service.VerifyNoOtherCalls();
+    }
+
+    [Fact]
+    public async Task List_NotificationCenterOn_FiltersToDoAndDays_AndMarksTheRowsToDo()
+    {
+        var at = new DateTime(2026, 12, 1, 9, 0, 0, DateTimeKind.Utc);
+        var action = new InAppNotificationItem(Guid.NewGuid(), PushTypes.GuestMessage, null, at, null);
+        var info = new InAppNotificationItem(Guid.NewGuid(), PushTypes.NewBooking, null, at, null);
+        _service
+            .Setup(s => s.ListAsync(UserId, new InAppNotificationFilter(false, true, 7), 1, 20, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new InAppNotificationPage([action, info], 2, 1, 20));
+
+        var result = await Controller(flags: new TestFeatureFlags(FeatureFlags.MobileNotificationCenter)).List(todo: true, days: 7);
+
+        var body = Assert.IsType<PagedResultDto<InAppNotificationDto>>(Assert.IsType<OkObjectResult>(result.Result).Value);
+        Assert.Equal([true, false], body.Items.Select(i => i.ToDo == true));
+        Assert.All(body.Items, i => Assert.NotNull(i.ToDo));
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-1)]
+    [InlineData(InAppNotificationToDo.MaxDays + 1)]
+    public async Task List_NotificationCenterOn_DaysOutOfRange_IsBadRequest_AndReadsNothing(int days)
+    {
+        var result = await Controller(flags: new TestFeatureFlags(FeatureFlags.MobileNotificationCenter)).List(days: days);
+
+        var problem = Assert.IsType<ObjectResult>(result.Result);
+        Assert.Equal(StatusCodes.Status400BadRequest, problem.StatusCode);
+        _service.VerifyNoOtherCalls();
+    }
+
+    [Fact]
+    public async Task List_NotificationCenterOff_IgnoresTheNewParameters_AndAnswersAsBefore()
+    {
+        var item = new InAppNotificationItem(Guid.NewGuid(), PushTypes.GuestMessage, null, DateTime.UtcNow, null);
+        _service
+            .Setup(s => s.ListAsync(UserId, false, 1, 20, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new InAppNotificationPage([item], 1, 1, 20));
+
+        var result = await Controller(flags: new TestFeatureFlags()).List(todo: true, days: 500);
+
+        var body = Assert.IsType<PagedResultDto<InAppNotificationDto>>(Assert.IsType<OkObjectResult>(result.Result).Value);
+        Assert.Null(Assert.Single(body.Items).ToDo);
+    }
+
+    [Fact]
+    public void ToDo_TheActionTypesAreToDo_TheInformativeOnesAreNot()
+    {
+        Assert.True(InAppNotificationToDo.IsToDo(PushTypes.GuestMessage));
+        Assert.False(InAppNotificationToDo.IsToDo(PushTypes.NewBooking));
+        Assert.False(InAppNotificationToDo.IsToDo("unknown-type"));
+        Assert.True(InAppNotificationToDo.IsValidDays(null));
+        Assert.True(InAppNotificationToDo.IsValidDays(1));
+        Assert.True(InAppNotificationToDo.IsValidDays(InAppNotificationToDo.MaxDays));
     }
 
     [Fact]

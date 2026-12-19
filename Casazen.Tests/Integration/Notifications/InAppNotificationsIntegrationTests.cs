@@ -273,6 +273,27 @@ public class InAppNotificationsIntegrationTests : IClassFixture<CasazenWebApplic
         Assert.DoesNotContain("Pulizie", list.GetRawText());
     }
 
+    [Fact]
+    public async Task ListWithFilter_ToDoOnlyAndDays_KeepsTheRecentActionRowsOfTheCaller()
+    {
+        var (me, myOrg) = await SeedHostAsync("bell-todo");
+        var (other, otherOrg) = await SeedHostAsync("bell-todo-other");
+        var now = DateTime.UtcNow;
+        var recentAction = await AddAsync(me, myOrg, now.AddDays(-1), PushTypes.GuestMessage);
+        await AddAsync(me, myOrg, now.AddDays(-2), PushTypes.NewBooking);
+        await AddAsync(me, myOrg, now.AddDays(-20), PushTypes.AlloggiatiOverdue);
+        await AddAsync(other, otherOrg, now.AddHours(-1), PushTypes.GuestMessage);
+        using var scope = _factory.Services.CreateScope();
+        var service = scope.ServiceProvider.GetRequiredService<IInAppNotificationService>();
+
+        var page = await service.ListAsync(me, new InAppNotificationFilter(ToDoOnly: true, Days: 7), 1, 20, CancellationToken.None);
+        var all = await service.ListAsync(me, new InAppNotificationFilter(), 1, 20, CancellationToken.None);
+
+        Assert.Equal(recentAction.Id, Assert.Single(page.Items).Id);
+        Assert.Equal(1, page.TotalCount);
+        Assert.Equal(3, all.TotalCount);
+    }
+
     private static void AssertPrivateAndNeverCached(HttpResponseMessage response)
     {
         Assert.NotNull(response.Headers.CacheControl);

@@ -184,6 +184,8 @@ public class ConfigurationFeatureFlagsTests
                 "PaymentDetailPanels",
                 "GuestListInsights",
                 "PublicSiteTokens",
+                "MobileGuestMessages",
+                "MobileNotificationCenter",
             },
             FeatureFlags.All);
     }
