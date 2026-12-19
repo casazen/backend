@@ -1,5 +1,6 @@
 using Casazen.Core.Entities;
 using Casazen.Core.Exceptions;
+using Casazen.Core.Notifications.Services;
 using Casazen.Core.Services;
 using Casazen.Core.Utilities;
 using Casazen.Infrastructure.Data;
@@ -23,20 +24,40 @@ public sealed class InAppNotificationService(
     TimeProvider timeProvider,
     ILogger<InAppNotificationService> logger) : IInAppNotificationService
 {
-    public async Task<InAppNotificationPage> ListAsync(
+    public Task<InAppNotificationPage> ListAsync(
         string userId,
         bool unreadOnly,
+        int page,
+        int pageSize,
+        CancellationToken cancellationToken = default) =>
+        ListAsync(userId, new InAppNotificationFilter(UnreadOnly: unreadOnly), page, pageSize, cancellationToken);
+
+    public async Task<InAppNotificationPage> ListAsync(
+        string userId,
+        InAppNotificationFilter filter,
         int page,
         int pageSize,
         CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(userId);
+        ArgumentNullException.ThrowIfNull(filter);
         page = Math.Max(page, 1);
         pageSize = Math.Clamp(pageSize, 1, InAppNotificationLimits.MaxPageSize);
 
         var query = OwnNotifications(userId).Where(n => n.ArchivedAt == null);
-        if (unreadOnly)
+        if (filter.UnreadOnly)
             query = query.Where(n => n.ReadAt == null);
+        if (filter.ToDoOnly)
+        {
+            var types = InAppNotificationToDo.Types.ToArray();
+            query = query.Where(n => types.Contains(n.Type));
+        }
+
+        if (filter.Days is { } days)
+        {
+            var since = Now().AddDays(-Math.Clamp(days, 1, InAppNotificationToDo.MaxDays));
+            query = query.Where(n => n.CreatedAt >= since);
+        }
 
         var total = await query.CountAsync(cancellationToken);
         var items = await query

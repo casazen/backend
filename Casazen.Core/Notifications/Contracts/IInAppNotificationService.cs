@@ -22,6 +22,13 @@ public interface IInAppNotificationService
         int pageSize,
         CancellationToken cancellationToken = default);
 
+    Task<InAppNotificationPage> ListAsync(
+        string userId,
+        InAppNotificationFilter filter,
+        int page,
+        int pageSize,
+        CancellationToken cancellationToken = default);
+
     Task<int> CountUnreadAsync(string userId, CancellationToken cancellationToken = default);
 
     /// <summary>
@@ -40,5 +47,7 @@ public interface IInAppNotificationService
 }
 
 public sealed record InAppNotificationItem(Guid Id, string Type, Guid? EntityId, DateTime CreatedAt, DateTime? ReadAt);
+
+public sealed record InAppNotificationFilter(bool UnreadOnly = false, bool ToDoOnly = false, int? Days = null);
 
 public sealed record InAppNotificationPage(IReadOnlyList<InAppNotificationItem> Items, int TotalCount, int Page, int PageSize);

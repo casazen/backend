@@ -800,6 +800,12 @@ public static class FeatureFlags
     // Only the web app reads it: the public booking site, checkout, widget and supplier showcase use the CasaZen tokens. The API is the same either way.
     public const string PublicSiteTokens = nameof(PublicSiteTokens);
 
+    // Only the mobile app reads it: the conversation of a booking, the portal and the inbox in the app. The API is the same either way.
+    public const string MobileGuestMessages = nameof(MobileGuestMessages);
+
+    // Off, the bell list answers as before. On, it takes the «Da fare» filter and a window of days, and every row says whether it asks for an action.
+    public const string MobileNotificationCenter = nameof(MobileNotificationCenter);
+
     public static IReadOnlyList<string> All { get; } =
     [
         OtaPartnerApi,
@@ -923,5 +929,7 @@ public static class FeatureFlags
         PaymentDetailPanels,
         GuestListInsights,
         PublicSiteTokens,
+        MobileGuestMessages,
+        MobileNotificationCenter,
     ];
 }

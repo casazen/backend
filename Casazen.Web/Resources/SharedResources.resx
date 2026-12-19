@@ -10060,4 +10060,7 @@ Una volta attiva, la funzione lavora sui dati che il channel manager ha già.</v
   <data name="BillingPlanTierLegacy" xml:space="preserve">
     <value>Questo piano non è più in vendita: scegli Host Base o Agency Base.</value>
   </data>
+  <data name="NotificationListInvalidDays" xml:space="preserve">
+    <value>Intervallo non valido: indica un numero di giorni da 1 a 90.</value>
+  </data>
 </root>

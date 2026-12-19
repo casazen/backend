@@ -1,7 +1,10 @@
 using Casazen.Core.Entities;
+using Casazen.Core.Features;
+using Casazen.Core.Notifications.Services;
 using Casazen.Core.Services;
 using Casazen.Web.Authorization;
 using Casazen.Web.DTOs;
+using Casazen.Web.Infrastructure;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -26,25 +29,37 @@ namespace Casazen.Web.Controllers;
 [Authorize(Policy = CasazenPolicies.Authenticated)]
 public class MeNotificationsController(
     IInAppNotificationService notifications,
-    IInAppNotificationPublisher publisher) : ControllerBase
+    IInAppNotificationPublisher publisher,
+    IFeatureFlags? featureFlags = null) : ControllerBase
 {
+    public const string InvalidDaysCode = "notification_list_invalid_days";
+
     [HttpGet]
     [ProducesResponseType(typeof(PagedResultDto<InAppNotificationDto>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     public async Task<ActionResult<PagedResultDto<InAppNotificationDto>>> List(
         [FromQuery] bool unread = false,
         [FromQuery] int page = 1,
         [FromQuery] int pageSize = InAppNotificationLimits.DefaultPageSize,
+        [FromQuery] bool todo = false,
+        [FromQuery] int? days = null,
         CancellationToken cancellationToken = default)
     {
         if (User.GetUserId() is not { Length: > 0 } userId)
             return Unauthorized();
 
-        var result = await notifications.ListAsync(userId, unread, page, pageSize, cancellationToken);
+        var center = featureFlags?.IsEnabled(FeatureFlags.MobileNotificationCenter) == true;
+        if (center && !InAppNotificationToDo.IsValidDays(days))
+            return this.ApiProblem(StatusCodes.Status400BadRequest, InvalidDaysCode, "NotificationListInvalidDays");
+
+        var result = center
+            ? await notifications.ListAsync(userId, new InAppNotificationFilter(unread, todo, days), page, pageSize, cancellationToken)
+            : await notifications.ListAsync(userId, unread, page, pageSize, cancellationToken);
         Response.Headers.CacheControl = "private, no-store";
         return Ok(new PagedResultDto<InAppNotificationDto>
         {
-            Items = result.Items.Select(InAppNotificationDto.From).ToList(),
+            Items = result.Items.Select<InAppNotificationItem, InAppNotificationDto>(center ? InAppNotificationDto.WithToDo : InAppNotificationDto.From).ToList(),
             TotalCount = result.TotalCount,
             Page = result.Page,
             PageSize = result.PageSize,
