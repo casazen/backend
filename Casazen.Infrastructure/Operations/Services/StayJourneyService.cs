@@ -15,6 +15,7 @@ using Casazen.Core.Utilities;
 using Casazen.Infrastructure.Cleaning.Services;
 using Casazen.Infrastructure.Data;
 using Casazen.Infrastructure.Services;
+using Casazen.Infrastructure.Users.Services;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Options;
@@ -129,7 +130,8 @@ public sealed class StayJourneyService(
             StayJourneyPolicy.AllowedThresholds,
             steps,
             new StayJourneyGuestReminders(settings?.RemindSevenDaysBefore ?? true, settings?.RemindTwoDaysBefore ?? true, settings?.RemindArrivalDayAt10 ?? true),
-            settings?.UpdatedAt);
+            settings?.UpdatedAt,
+            await UserShortNames.ReferenceOfAsync(db, settings?.UpdatedByUserId, ct));
     }
 
     private static HashSet<string> DisabledOf(StayJourneySettings? settings) =>

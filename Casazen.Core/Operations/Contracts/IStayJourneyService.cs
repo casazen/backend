@@ -1,5 +1,6 @@
 using Casazen.Core.Authorization;
 using Casazen.Core.Operations.Services;
+using Casazen.Core.Users.Contracts;
 
 namespace Casazen.Core.Operations.Contracts;
 
@@ -28,7 +29,8 @@ public sealed record StayJourneyGuestReminders(bool SevenDaysBefore, bool TwoDay
 public sealed record StayJourneyStepSetting(string Key, bool Enabled, bool Optional, string? Module, bool Available);
 
 public sealed record StayJourneySettingsView(
-    int BlockedThresholdHours, IReadOnlyList<int> AllowedThresholds, IReadOnlyList<StayJourneyStepSetting> Steps, StayJourneyGuestReminders GuestReminders, DateTime? UpdatedAt);
+    int BlockedThresholdHours, IReadOnlyList<int> AllowedThresholds, IReadOnlyList<StayJourneyStepSetting> Steps, StayJourneyGuestReminders GuestReminders, DateTime? UpdatedAt,
+    UserReference? UpdatedBy = null);
 
 public sealed record StayJourneySettingsCommand(int BlockedThresholdHours, IReadOnlyCollection<string> DisabledSteps, StayJourneyGuestReminders GuestReminders);
 
