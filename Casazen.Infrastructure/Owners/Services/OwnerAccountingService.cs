@@ -71,6 +71,10 @@ public sealed partial class OwnerAccountingService(
         OwnerLedgerSourceType.MandateFlatFee, OwnerLedgerSourceType.CleaningRequest, OwnerLedgerSourceType.PercentCharge,
     ];
 
+    // With the flag off the interventions are not planned, so the lines already posted from them are left as they are instead of being reversed.
+    private static bool IsPlanned(Plan plan, OwnerLedgerSourceType source) =>
+        PostedSources.Contains(source) || (source == OwnerLedgerSourceType.InterventionRequest && plan.InterventionsPlanned);
+
     private static readonly PaymentStatus[] CollectedStatuses = [PaymentStatus.Completed, PaymentStatus.PartiallyRefunded, PaymentStatus.Refunded];
 
     public async Task<OwnerPostingResult> PostPeriodAsync(Guid orgId, int year, int month, string? userId, CancellationToken ct = default)
@@ -89,7 +93,7 @@ public sealed partial class OwnerAccountingService(
 
         bool Wanted(Guid owner) => onlyOwners is null || onlyOwners.Contains(owner);
         var live = await LiveEntriesAsync(orgId, period, ct);
-        var automated = live.Where(e => PostedSources.Contains(e.SourceType) && !plan.ClosedOwners.Contains(e.PropertyOwnerId) && Wanted(e.PropertyOwnerId)).ToList();
+        var automated = live.Where(e => IsPlanned(plan, e.SourceType) && !plan.ClosedOwners.Contains(e.PropertyOwnerId) && Wanted(e.PropertyOwnerId)).ToList();
         var liveKeys = automated.Select(e => BaseKey(e.IdempotencyKey)).ToHashSet(StringComparer.Ordinal);
         var plannedKeys = plan.Entries.Select(e => e.IdempotencyKey).ToHashSet(StringComparer.Ordinal);
 
@@ -246,7 +250,7 @@ public sealed partial class OwnerAccountingService(
 
         foreach (var planned in plan.Entries.Where(e => e.PropertyOwnerId == owner && !liveKeys.Contains(e.IdempotencyKey)))
             issues.Add(new OwnerReadinessIssue(OwnerReadinessCodes.UnpostedSource, owner, planned.PropertyId, planned.SourceId));
-        foreach (var stale in ownLive.Where(e => PostedSources.Contains(e.SourceType) && !plannedKeys.Contains(BaseKey(e.IdempotencyKey))))
+        foreach (var stale in ownLive.Where(e => IsPlanned(plan, e.SourceType) && !plannedKeys.Contains(BaseKey(e.IdempotencyKey))))
             issues.Add(new OwnerReadinessIssue(OwnerReadinessCodes.UnpostedSource, owner, stale.PropertyId, stale.SourceId));
         foreach (var duplicate in ownLive.Where(e => e.SourceType != OwnerLedgerSourceType.Manual)
                      .GroupBy(e => (e.EntryType, e.SourceType, e.SourceId, e.SourceReference))

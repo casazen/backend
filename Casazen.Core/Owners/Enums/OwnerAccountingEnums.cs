@@ -84,6 +84,13 @@ public enum OwnerLedgerSourceType
     /// <see cref="OwnerLedgerEntry.SourceReference"/> the charge; the line an <see cref="OwnerLedgerEntryType.OwnerCharge"/> with its VAT inside.
     /// </summary>
     PercentCharge = 10,
+
+    /// <summary>
+    /// An intervention other than a cleaning that the agency marked as paid by the owner (<c>ServiceRequest.Payer</c> = Owner), completed with a price the supplier
+    /// committed to: the <see cref="OwnerLedgerEntry.SourceId"/> is the request, the line an <see cref="OwnerLedgerEntryType.OwnerExpense"/> in the month of the work.
+    /// Cleanings never come through here: they follow the cleaning rule of the mandate, so a cleaning is never charged twice.
+    /// </summary>
+    InterventionRequest = 11,
 }
 
 public enum PortalAccountHolder
