@@ -47,6 +47,8 @@ public sealed class InAppNotificationService(
         var query = OwnNotifications(userId).Where(n => n.ArchivedAt == null);
         if (filter.UnreadOnly)
             query = query.Where(n => n.ReadAt == null);
+        if (filter.ReadOnly)
+            query = query.Where(n => n.ReadAt != null);
         if (filter.ToDoOnly)
         {
             var types = InAppNotificationToDo.Types.ToArray();

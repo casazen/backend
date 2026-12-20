@@ -33,6 +33,7 @@ public class MeNotificationsController(
     IFeatureFlags? featureFlags = null) : ControllerBase
 {
     public const string InvalidDaysCode = "notification_list_invalid_days";
+    public const string ReadAndUnreadCode = "notification_list_read_and_unread";
 
     [HttpGet]
     [ProducesResponseType(typeof(PagedResultDto<InAppNotificationDto>), StatusCodes.Status200OK)]
@@ -44,6 +45,7 @@ public class MeNotificationsController(
         [FromQuery] int pageSize = InAppNotificationLimits.DefaultPageSize,
         [FromQuery] bool todo = false,
         [FromQuery] int? days = null,
+        [FromQuery] bool read = false,
         CancellationToken cancellationToken = default)
     {
         if (User.GetUserId() is not { Length: > 0 } userId)
@@ -52,9 +54,11 @@ public class MeNotificationsController(
         var center = featureFlags?.IsEnabled(FeatureFlags.MobileNotificationCenter) == true;
         if (center && !InAppNotificationToDo.IsValidDays(days))
             return this.ApiProblem(StatusCodes.Status400BadRequest, InvalidDaysCode, "NotificationListInvalidDays");
+        if (center && read && unread)
+            return this.ApiProblem(StatusCodes.Status400BadRequest, ReadAndUnreadCode, "NotificationListReadAndUnread");
 
         var result = center
-            ? await notifications.ListAsync(userId, new InAppNotificationFilter(unread, todo, days), page, pageSize, cancellationToken)
+            ? await notifications.ListAsync(userId, new InAppNotificationFilter(unread, todo, days, read), page, pageSize, cancellationToken)
             : await notifications.ListAsync(userId, unread, page, pageSize, cancellationToken);
         Response.Headers.CacheControl = "private, no-store";
         return Ok(new PagedResultDto<InAppNotificationDto>

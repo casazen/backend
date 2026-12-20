@@ -162,6 +162,32 @@ public class MeNotificationsControllerTests
     }
 
     [Fact]
+    public async Task List_NotificationCenterOn_ReadTrue_AsksForTheReadRowsOnly()
+    {
+        var at = new DateTime(2026, 12, 1, 9, 0, 0, DateTimeKind.Utc);
+        var read = new InAppNotificationItem(Guid.NewGuid(), PushTypes.NewBooking, null, at, at.AddHours(1));
+        _service
+            .Setup(s => s.ListAsync(UserId, new InAppNotificationFilter(false, false, null, true), 1, 20, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new InAppNotificationPage([read], 1, 1, 20));
+
+        var result = await Controller(flags: new TestFeatureFlags(FeatureFlags.MobileNotificationCenter)).List(read: true);
+
+        var body = Assert.IsType<PagedResultDto<InAppNotificationDto>>(Assert.IsType<OkObjectResult>(result.Result).Value);
+        Assert.Equal(read.Id, Assert.Single(body.Items).Id);
+    }
+
+    [Fact]
+    public async Task List_NotificationCenterOn_ReadAndUnreadTogether_IsBadRequest_AndReadsNothing()
+    {
+        var result = await Controller(flags: new TestFeatureFlags(FeatureFlags.MobileNotificationCenter)).List(unread: true, read: true);
+
+        var problem = Assert.IsType<ObjectResult>(result.Result);
+        Assert.Equal(StatusCodes.Status400BadRequest, problem.StatusCode);
+        Assert.Equal(MeNotificationsController.ReadAndUnreadCode, Assert.IsType<ProblemDetails>(problem.Value, exactMatch: false).Extensions["code"]);
+        _service.VerifyNoOtherCalls();
+    }
+
+    [Fact]
     public async Task List_NotificationCenterOff_IgnoresTheNewParameters_AndAnswersAsBefore()
     {
         var item = new InAppNotificationItem(Guid.NewGuid(), PushTypes.GuestMessage, null, DateTime.UtcNow, null);
@@ -169,7 +195,7 @@ public class MeNotificationsControllerTests
             .Setup(s => s.ListAsync(UserId, false, 1, 20, It.IsAny<CancellationToken>()))
             .ReturnsAsync(new InAppNotificationPage([item], 1, 1, 20));
 
-        var result = await Controller(flags: new TestFeatureFlags()).List(todo: true, days: 500);
+        var result = await Controller(flags: new TestFeatureFlags()).List(todo: true, days: 500, read: true);
 
         var body = Assert.IsType<PagedResultDto<InAppNotificationDto>>(Assert.IsType<OkObjectResult>(result.Result).Value);
         Assert.Null(Assert.Single(body.Items).ToDo);
