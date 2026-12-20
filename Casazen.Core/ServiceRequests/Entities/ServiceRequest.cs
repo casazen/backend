@@ -1,6 +1,7 @@
 using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
 using Casazen.Core.Entities.Enums;
+using Casazen.Core.ServiceRequests.Enums;
 using Casazen.Core.Suppliers;
 
 namespace Casazen.Core.Entities;
@@ -70,6 +71,17 @@ public class ServiceRequest
     public decimal? HostSurchargePercent { get; set; }
 
     public bool ChargeToGuest { get; set; }
+
+    // Owner: an expense of the owner's settlement; Guest: a charge on the linked booking. Agency for every request made before the field.
+    public ServiceRequestPayer Payer { get; set; } = ServiceRequestPayer.Agency;
+
+    // Set when the host moved a request nobody had answered yet to another supplier; the previous one no longer sees it.
+    public DateTime? ReassignedAt { get; set; }
+
+    [MaxLength(255)]
+    public string? ReassignedByUserId { get; set; }
+
+    public Guid? PreviousSupplierOrgId { get; set; }
 
     [MaxLength(500)]
     public string? RejectionReason { get; set; }

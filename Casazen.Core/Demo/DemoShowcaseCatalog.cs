@@ -5,6 +5,7 @@ using Casazen.Core.Identity.Contracts;
 using Casazen.Core.Platform.Contracts;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Fiscal;
+using Casazen.Core.ServiceRequests.Enums;
 using Casazen.Core.Services;
 using Casazen.Core.SiteProfile;
 using Casazen.Core.Suppliers;
@@ -573,6 +574,9 @@ public static partial class DemoShowcaseCatalog
 
         // Template only (Features:MarketplaceQuoteRequest): a price asked of a marketplace supplier without choosing a service, answered with a quote.
         public const string MarketplaceQuoteRequest = "marketplace-quote-request";
+
+        // Template only (Features:InterventionPayer): who pays an intervention (agency, owner, guest) and a request moved to another supplier.
+        public const string InterventionPayer = "intervention-payer";
     }
 
     public static IReadOnlyList<CommercialSignup> WorkspacePlans { get; } =
@@ -762,6 +766,7 @@ public static partial class DemoShowcaseCatalog
         Scenario.PublicExactPosition,
         Scenario.PropertyGeneralDetails,
         Scenario.MarketplaceQuoteRequest,
+        Scenario.InterventionPayer,
         Scenario.PlanCatalogV38,
         Scenario.OwnerListShares,
         Scenario.PaymentLedgerTotals,
@@ -995,6 +1000,16 @@ public static partial class DemoShowcaseCatalog
             Scenario.MarketplaceQuoteRequest),
         new("preventivo-giardino-in-attesa", "villa-lago", "TEST Giardini", ServiceCategories.Gardening, "TEST - potatura delle siepi prima dell'estate", QuoteCents: null,
             Scenario.MarketplaceQuoteRequest),
+    ];
+
+    public static IReadOnlyList<DemoInterventionPayerTemplate> InterventionPayerExamples { get; } =
+    [
+        new("intervento-a-carico-proprietario", "villa-lago", "TEST Idraulica", ServiceCategories.Plumbing, "TEST - sostituzione del miscelatore della doccia",
+            ServiceRequestPayer.Owner, LinkedToStay: false, PreviousSupplierName: null, Scenario.InterventionPayer),
+        new("intervento-a-carico-ospite", "villa-lago", "TEST Pulizie", ServiceCategories.Cleaning, "TEST - pulizia straordinaria dopo il soggiorno",
+            ServiceRequestPayer.Guest, LinkedToStay: true, PreviousSupplierName: null, Scenario.InterventionPayer),
+        new("intervento-fornitore-cambiato", "villa-lago", "TEST Giardini", ServiceCategories.Gardening, "TEST - taglio dell'erba del giardino",
+            ServiceRequestPayer.Agency, LinkedToStay: false, PreviousSupplierName: "TEST Verde", Scenario.InterventionPayer),
     ];
 
     public static IReadOnlyList<DemoPrepaidServiceBookingTemplate> PrepaidServiceBookingExamples { get; } =
@@ -3288,6 +3303,17 @@ public sealed record DemoPropertyGeneralDetailsTemplate(
     string? LateArrivalSupplement,
     decimal? LateArrivalFee,
     DemoPropertySheetAction Action,
+    string Scenario);
+
+public sealed record DemoInterventionPayerTemplate(
+    string Key,
+    string PropertyKey,
+    string SupplierName,
+    string Category,
+    string Notes,
+    ServiceRequestPayer Payer,
+    bool LinkedToStay,
+    string? PreviousSupplierName,
     string Scenario);
 
 public sealed record DemoMarketplaceQuoteRequestTemplate(

@@ -3,6 +3,7 @@ using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Features;
 using Casazen.Core.ServiceRequests;
+using Casazen.Core.ServiceRequests.Contracts;
 using Casazen.Core.Services;
 using Casazen.Core.Suppliers;
 using Casazen.Core.Validation;
@@ -10,6 +11,7 @@ using Casazen.Web.Authorization;
 using Casazen.Web.DTOs.ServiceRequests;
 using Casazen.Web.DTOs.Supplier;
 using Casazen.Web.Infrastructure;
+using Casazen.Web.ServiceRequests.DTOs;
 using Casazen.Web.ServiceRequests.Support;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -134,7 +136,8 @@ public class ServiceRequestsController(
                 request.UseBackupSuppliers,
                 ChecklistExtras: request.ChecklistExtras,
                 Location: request.Location,
-                Kind: kind),
+                Kind: kind,
+                Payer: features.IsEnabled(FeatureFlags.InterventionPayer) ? request.Payer : null),
             cancellationToken);
 
         var dto = await HostDtoAsync(created, orgId.Value, cancellationToken);
@@ -767,8 +770,75 @@ public class ServiceRequestsController(
     public Task<ActionResult<ServiceRequestDto>> Remind(Guid id, CancellationToken cancellationToken) =>
         HostActionAsync(id, hostOrgId => serviceRequestService.RemindAsync(id, hostOrgId, cancellationToken), cancellationToken);
 
+    /// <summary>
+    /// Who pays the intervention (<c>Features:InterventionPayer</c>, 404 while off): <c>{ "payer": "Agency" | "Owner" | "Guest" }</c>, while the
+    /// request is new, taken or in progress. <c>servicerequest.write</c> on the request's property. 422 <c>service_request_payer_locked</c> once the
+    /// work is completed, <c>service_request_payer_guest_needs_booking</c> for a request without a stay, <c>service_request_payer_owner_missing</c>
+    /// when the property has no owner today; 404 <c>service_request_not_found</c> outside the caller's scope; 409 <c>service_request_state_changed</c>.
+    /// </summary>
+    [HttpPatch("{id:guid}/payer")]
+    [FeatureGate(FeatureFlags.InterventionPayer)]
+    [Authorize(Policy = CasazenPolicies.ServiceRequestWrite)]
+    [ProducesResponseType(typeof(ServiceRequestDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status422UnprocessableEntity)]
+    public Task<ActionResult<ServiceRequestDto>> SetPayer(
+        Guid id,
+        [FromBody] SetServiceRequestPayerRequest request,
+        [FromServices] IServiceRequestInterventionActions interventions,
+        CancellationToken cancellationToken) =>
+        HostActionAsync(
+            id,
+            ServiceRequestOperations.Write,
+            hostOrgId => interventions.SetPayerAsync(id, hostOrgId, request.Payer!.Value, cancellationToken),
+            cancellationToken);
+
+    /// <summary>
+    /// Sends a request nobody answered yet to another supplier of the org (<c>Features:InterventionPayer</c>, 404 while off):
+    /// <c>{ "supplierOrgId": "…" }</c>, a supplier the host could send a new request to for the same property. The new supplier is told as for a
+    /// new request; the previous one no longer sees it. The service and the estimate of the previous supplier are dropped, a quote or a proposed
+    /// time it sent is withdrawn. <c>servicerequest.write</c> on the request's property. 404 <c>supplier_not_found</c>; 422
+    /// <c>service_request_reassign_not_allowed</c> (taken, closed or with backups), <c>service_request_reassign_same_supplier</c>,
+    /// <c>service_request_supplier_inactive</c>, <c>service_request_supplier_outside_comune</c>, <c>service_request_supplier_currency_mismatch</c>;
+    /// 409 <c>supplier_commitment_conflict</c>, <c>service_request_state_changed</c>.
+    /// </summary>
+    [HttpPost("{id:guid}/reassign")]
+    [FeatureGate(FeatureFlags.InterventionPayer)]
+    [Authorize(Policy = CasazenPolicies.ServiceRequestWrite)]
+    [ProducesResponseType(typeof(ServiceRequestDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status422UnprocessableEntity)]
+    public Task<ActionResult<ServiceRequestDto>> Reassign(
+        Guid id,
+        [FromBody] ReassignServiceRequestRequest request,
+        [FromServices] IServiceRequestInterventionActions interventions,
+        CancellationToken cancellationToken)
+    {
+        if (User.GetUserId() is not { Length: > 0 } userId)
+            return Task.FromResult<ActionResult<ServiceRequestDto>>(Unauthorized());
+
+        return HostActionAsync(
+            id,
+            ServiceRequestOperations.Write,
+            hostOrgId => interventions.ReassignAsync(id, hostOrgId, request.SupplierOrgId, userId, cancellationToken),
+            cancellationToken);
+    }
+
+    private Task<ActionResult<ServiceRequestDto>> HostActionAsync(
+        Guid id,
+        Func<Guid, Task<ServiceRequest>> action,
+        CancellationToken cancellationToken) =>
+        HostActionAsync(id, PropertyOperations.Write, action, cancellationToken);
+
     private async Task<ActionResult<ServiceRequestDto>> HostActionAsync(
         Guid id,
+        HostOperationRequirement operation,
         Func<Guid, Task<ServiceRequest>> action,
         CancellationToken cancellationToken)
     {
@@ -780,7 +850,7 @@ public class ServiceRequestsController(
         if (existing is null) return ServiceRequestNotFound();
 
         if (HostServiceRequestAccess.ResourceOf(existing, scope) is not { } resource ||
-            !await authorizationService.IsAuthorizedAsync(User, resource, PropertyOperations.Write))
+            !await authorizationService.IsAuthorizedAsync(User, resource, operation))
             return Forbid();
 
         return Ok(await HostDtoAsync(await action(scope.OrgId), scope.OrgId, cancellationToken));
@@ -1051,6 +1121,8 @@ public class ServiceRequestsController(
             CompletedAt = r.CompletedAt,
             PaidAt = r.PaidAt,
             ChargeToGuest = r.ChargeToGuest,
+            Payer = forSupplier ? null : r.Payer.ToString(),
+            ReassignedAt = forSupplier ? null : r.ReassignedAt,
             RejectionReason = r.RejectionReason,
             CreatedAt = r.CreatedAt,
             UpdatedAt = r.UpdatedAt,

@@ -17399,8 +17399,14 @@ namespace Casazen.Infrastructure.Migrations
                     b.Property<int?>("PaidBy")
                         .HasColumnType("integer");
 
+                    b.Property<int>("Payer")
+                        .HasColumnType("integer");
+
                     b.Property<int>("PaymentMode")
                         .HasColumnType("integer");
+
+                    b.Property<Guid?>("PreviousSupplierOrgId")
+                        .HasColumnType("uuid");
 
                     b.Property<string>("PriceLinesJson")
                         .IsRequired()
@@ -17466,6 +17472,13 @@ namespace Casazen.Infrastructure.Migrations
 
                     b.Property<int?>("QuotedAmountCents")
                         .HasColumnType("integer");
+
+                    b.Property<DateTime?>("ReassignedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("ReassignedByUserId")
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)");
 
                     b.Property<string>("RejectionReason")
                         .HasMaxLength(500)
