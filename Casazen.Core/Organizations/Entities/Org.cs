@@ -236,6 +236,12 @@ public class Org
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
 
+    // UpdatedAt also moves on plan and billing changes: the settings page shows when its own fields were last saved, and by whom.
+    public DateTime? SettingsUpdatedAt { get; set; }
+
+    [MaxLength(255)]
+    public string? SettingsUpdatedByUserId { get; set; }
+
     public bool HasPartitaIva { get; set; }
 
     [MaxLength(11)]

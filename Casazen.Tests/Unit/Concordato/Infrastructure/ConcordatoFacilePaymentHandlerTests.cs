@@ -37,6 +37,23 @@ public class ConcordatoFacilePaymentHandlerTests
         Assert.Equal("pi_cf_ok", saved.StripePaymentIntentId);
     }
 
+    [Fact]
+    public async Task PaymentIntentSucceeded_PurchaseWithoutAmount_RecordsTheAmountAndCurrencyCharged()
+    {
+        await using var db = NewDb();
+        var purchase = await SeedPurchaseAsync(db);
+        purchase.AmountCents = 0;
+        purchase.Currency = string.Empty;
+        await db.SaveChangesAsync();
+        var handler = new ConcordatoFacilePaymentHandler(db, NullLogger<ConcordatoFacilePaymentHandler>.Instance);
+
+        await handler.HandlePaymentIntentSucceededAsync(PaymentIntentFor(purchase, "pi_cf_amount", 11900, "EUR"), EventTime);
+
+        var saved = await db.ConcordatoFacilePurchases.AsNoTracking().SingleAsync();
+        Assert.Equal(ConcordatoFacilePurchaseStatus.Completed, saved.Status);
+        Assert.Equal((11900, "eur"), (saved.AmountCents, saved.Currency));
+    }
+
     [Theory]
     [InlineData(5000L, "eur")]
     [InlineData(11900L, "usd")]

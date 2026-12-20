@@ -79,6 +79,42 @@ public class OrgSettingsIntegrationTests : IClassFixture<CasazenWebApplicationFa
     }
 
     [Fact]
+    public async Task UpdateMySettings_RecordsTheAuthorAndTheDate_ReadBackByTheOrgOnly()
+    {
+        var ownerId = $"auth0|settings-author-{Guid.NewGuid():N}";
+        var otherId = $"auth0|settings-author-other-{Guid.NewGuid():N}";
+        var org = await _factory.SeedOrgForOwnerAsync(ownerId);
+        await _factory.SeedOrgForOwnerAsync(otherId);
+        var before = DateTime.UtcNow.AddSeconds(-1);
+        using var client = _factory.CreateAuthenticatedClient(ownerId, "PropertyOwner");
+        using var other = _factory.CreateAuthenticatedClient(otherId, "PropertyOwner");
+
+        var saved = await client.PutAsJsonAsync("/api/orgs/me/settings", new
+        {
+            name = "Villa Autore",
+            slug = org.Slug,
+            contactEmail = "host@example.com",
+            contactEmailPublic = false,
+        });
+        var read = await client.GetFromJsonAsync<System.Text.Json.JsonElement>("/api/orgs/me/settings");
+        var otherRead = await other.GetFromJsonAsync<System.Text.Json.JsonElement>("/api/orgs/me/settings");
+
+        Assert.Equal(HttpStatusCode.OK, saved.StatusCode);
+        var updatedBy = read.GetProperty("updatedBy");
+        Assert.Equal(ownerId, updatedBy.GetProperty("userId").GetString());
+        Assert.Equal("Test O.", updatedBy.GetProperty("displayName").GetString());
+        Assert.True(read.GetProperty("updatedAt").GetDateTime().ToUniversalTime() >= before);
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var email = await scope.ServiceProvider.GetRequiredService<AppDbContext>().Users.Where(u => u.Id == ownerId).Select(u => u.Email).SingleAsync();
+            Assert.DoesNotContain(email, read.GetRawText());
+        }
+
+        Assert.Equal(System.Text.Json.JsonValueKind.Null, otherRead.GetProperty("updatedBy").ValueKind);
+        Assert.Equal(System.Text.Json.JsonValueKind.Null, otherRead.GetProperty("updatedAt").ValueKind);
+    }
+
+    [Fact]
     public async Task UpdateMySettings_SlugAlreadyUsedByAnotherOrg_Returns409AndDoesNotChangeSlug()
     {
         var ownerId = $"auth0|settings-conflict-owner-{Guid.NewGuid():N}";

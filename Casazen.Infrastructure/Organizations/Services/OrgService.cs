@@ -321,6 +321,8 @@ public partial class OrgService(AppDbContext dbContext, IActivityLog? activityLo
         if (defaultLanguage.IsSent)
             org.DefaultLanguage = normalizedDefaultLanguage!;
         org.UpdatedAt = DateTime.UtcNow;
+        org.SettingsUpdatedAt = org.UpdatedAt;
+        org.SettingsUpdatedByUserId = actorUserId;
 
         try
         {

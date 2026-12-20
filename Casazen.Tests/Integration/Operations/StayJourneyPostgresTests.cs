@@ -115,4 +115,35 @@ public class StayJourneyPostgresTests(WorkspaceFeaturesFactory factory) : IClass
         Assert.False(read.GetProperty("steps").EnumerateArray().Single(s => s.GetProperty("key").GetString() == "cleaning").GetProperty("enabled").GetBoolean());
         Assert.False(read.GetProperty("guestReminders").GetProperty("sevenDaysBefore").GetBoolean());
     }
+
+    [PostgresFact]
+    public async Task Settings_Save_RecordsTheAuthorAndTheDate_ReadBackByTheOrgOnly()
+    {
+        var hostId = $"auth0|journey-author-{Guid.NewGuid():N}";
+        var otherId = $"auth0|journey-author-other-{Guid.NewGuid():N}";
+        await factory.SeedPropertyAsync(hostId);
+        await factory.SeedPropertyAsync(otherId);
+        var before = DateTime.UtcNow.AddSeconds(-1);
+        using var host = factory.CreateAuthenticatedClient(hostId, "PropertyOwner");
+        using var other = factory.CreateAuthenticatedClient(otherId, "PropertyOwner");
+
+        var saved = await host.PutAsJsonAsync("/api/settings/stay-journey", new
+        {
+            blockedThresholdHours = 24,
+            disabledSteps = Array.Empty<string>(),
+            guestReminders = new { sevenDaysBefore = true, twoDaysBefore = true, arrivalDayAt10 = true },
+        });
+        var read = await host.GetFromJsonAsync<JsonElement>("/api/settings/stay-journey");
+        var otherRead = await other.GetFromJsonAsync<JsonElement>("/api/settings/stay-journey");
+
+        Assert.Equal(HttpStatusCode.OK, saved.StatusCode);
+        var savedBody = await saved.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(hostId, savedBody.GetProperty("updatedBy").GetProperty("userId").GetString());
+        Assert.Equal(hostId, read.GetProperty("updatedBy").GetProperty("userId").GetString());
+        Assert.Equal("Test O.", read.GetProperty("updatedBy").GetProperty("displayName").GetString());
+        Assert.True(read.GetProperty("updatedAt").GetDateTime().ToUniversalTime() >= before);
+        Assert.DoesNotContain("@example.com", read.GetRawText());
+        Assert.Equal(JsonValueKind.Null, otherRead.GetProperty("updatedBy").ValueKind);
+        Assert.Equal(JsonValueKind.Null, otherRead.GetProperty("updatedAt").ValueKind);
+    }
 }

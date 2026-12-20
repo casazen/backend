@@ -3,6 +3,7 @@ using System.Text.Json.Serialization;
 using Casazen.Core.Branding;
 using Casazen.Core.Entities;
 using Casazen.Core.OrgTeam;
+using Casazen.Core.Users.Contracts;
 using Casazen.Web.DTOs.Users;
 
 namespace Casazen.Web.DTOs.Orgs;
@@ -25,7 +26,11 @@ public class OrgSettingsDto
 
     public string DefaultLanguage { get; set; } = OrgInvitationRules.DefaultLanguage;
 
-    public static OrgSettingsDto FromOrg(Org org) => new()
+    public DateTime? UpdatedAt { get; set; }
+
+    public UserReference? UpdatedBy { get; set; }
+
+    public static OrgSettingsDto FromOrg(Org org, UserReference? updatedBy = null) => new()
     {
         Id = org.Id,
         Name = org.Name,
@@ -36,6 +41,8 @@ public class OrgSettingsDto
         RegisteredOffice = org.RegisteredOffice,
         ContactPhone = org.ContactPhone,
         DefaultLanguage = org.DefaultLanguage,
+        UpdatedAt = org.SettingsUpdatedAt,
+        UpdatedBy = updatedBy,
     };
 }
 

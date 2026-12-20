@@ -34,7 +34,8 @@ public class OrgsControllerEntitlementSeatsTests
             seatService.Object,
             Mock.Of<IOrgService>(),
             Mock.Of<IPublicHostResolver>(),
-            Options.Create(new PublicHostOptions()));
+            Options.Create(new PublicHostOptions()),
+            Mock.Of<Casazen.Core.Users.Contracts.IUserReferenceLookup>());
         controller.ControllerContext = new ControllerContext
         {
             HttpContext = new DefaultHttpContext

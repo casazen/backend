@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Casazen.Core.Entities;
@@ -6,6 +7,7 @@ using Casazen.Core.Services;
 using Casazen.Infrastructure.Data;
 using Casazen.Infrastructure.Push;
 using Casazen.Tests.Integration.Postgres;
+using Casazen.Web.Controllers;
 using Hangfire.Common;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -292,6 +294,47 @@ public class InAppNotificationsIntegrationTests : IClassFixture<CasazenWebApplic
         Assert.Equal(recentAction.Id, Assert.Single(page.Items).Id);
         Assert.Equal(1, page.TotalCount);
         Assert.Equal(3, all.TotalCount);
+    }
+
+    [Fact]
+    public async Task ListWithFilter_ReadOnly_KeepsOnlyTheReadRowsOfTheCaller()
+    {
+        var (me, myOrg) = await SeedHostAsync("bell-read");
+        var (other, otherOrg) = await SeedHostAsync("bell-read-other");
+        var now = DateTime.UtcNow;
+        var read = await AddAsync(me, myOrg, now.AddDays(-1), PushTypes.GuestMessage, readAt: now.AddHours(-2));
+        await AddAsync(me, myOrg, now.AddHours(-3), PushTypes.NewBooking);
+        await AddAsync(other, otherOrg, now.AddHours(-1), PushTypes.GuestMessage, readAt: now);
+        using var scope = _factory.Services.CreateScope();
+        var service = scope.ServiceProvider.GetRequiredService<IInAppNotificationService>();
+
+        var page = await service.ListAsync(me, new InAppNotificationFilter(ReadOnly: true), 1, 20, CancellationToken.None);
+
+        Assert.Equal(read.Id, Assert.Single(page.Items).Id);
+        Assert.Equal(1, page.TotalCount);
+    }
+
+    [Fact]
+    public async Task List_NotificationCenterOn_ReadTrue_ListsTheReadRows_AndReadWithUnreadIsBadRequest()
+    {
+        var (me, myOrg) = await SeedHostAsync("bell-read-http");
+        var now = DateTime.UtcNow;
+        var read = await AddAsync(me, myOrg, now.AddDays(-1), PushTypes.GuestMessage, readAt: now.AddHours(-2));
+        await AddAsync(me, myOrg, now.AddHours(-3), PushTypes.NewBooking);
+        await using var enabled = _factory.WithWebHostBuilder(builder => builder.ConfigureAppConfiguration((_, config) =>
+            config.AddInMemoryCollection(new Dictionary<string, string?> { ["Features:MobileNotificationCenter"] = "true" })));
+        using var client = enabled.CreateClient();
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue(TestAuthHandler.SchemeName, "test");
+        client.DefaultRequestHeaders.Add("X-Test-User", me);
+
+        var list = await client.GetFromJsonAsync<JsonElement>("/api/me/notifications?read=true");
+        var both = await client.GetAsync("/api/me/notifications?read=true&unread=true");
+
+        var item = Assert.Single(list.GetProperty("items").EnumerateArray());
+        Assert.Equal(read.Id, item.GetProperty("id").GetGuid());
+        Assert.Equal(HttpStatusCode.BadRequest, both.StatusCode);
+        var problem = await both.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Contains(MeNotificationsController.ReadAndUnreadCode, problem.GetRawText());
     }
 
     private static void AssertPrivateAndNeverCached(HttpResponseMessage response)

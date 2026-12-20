@@ -2,6 +2,7 @@ using System.ComponentModel.DataAnnotations;
 using Casazen.Core.Options;
 using Casazen.Core.OrgTeam;
 using Casazen.Core.Services;
+using Casazen.Core.Users.Contracts;
 using Casazen.Web.Authorization;
 using Casazen.Web.DTOs.Orgs;
 using Casazen.Web.Infrastructure;
@@ -23,7 +24,8 @@ public class OrgsController(
     IOrgSeatService seatService,
     IOrgService orgService,
     IPublicHostResolver publicHostResolver,
-    IOptions<PublicHostOptions> publicHostOptions) : ControllerBase
+    IOptions<PublicHostOptions> publicHostOptions,
+    IUserReferenceLookup users) : ControllerBase
 {
     [HttpGet("me/settings")]
     [Authorize(Policy = CasazenPolicies.OrgBillingAdmin)]
@@ -41,7 +43,7 @@ public class OrgsController(
         if (org is null)
             return this.ApiProblem(StatusCodes.Status404NotFound, ProblemCodes.NotFound, "OrganizationNotFound");
 
-        return Ok(OrgSettingsDto.FromOrg(org));
+        return Ok(await SettingsDtoAsync(org, cancellationToken));
     }
 
     /// <summary>
@@ -123,7 +125,7 @@ public class OrgsController(
         if (previousSlug is not null && !string.Equals(previousSlug, updated.Slug, StringComparison.Ordinal))
             publicHostResolver.InvalidateOrgHosts(updated, publicHostOptions.Value.NormalizedBaseDomain, previousSlug);
 
-        return Ok(OrgSettingsDto.FromOrg(updated));
+        return Ok(await SettingsDtoAsync(updated, cancellationToken));
     }
 
     [HttpGet("me/service-request-settings")]
@@ -267,4 +269,7 @@ public class OrgsController(
             IsAgency = org?.PlanTier == Core.Entities.Enums.PlanTier.Agency,
         };
     }
+
+    private async Task<OrgSettingsDto> SettingsDtoAsync(Core.Entities.Org org, CancellationToken cancellationToken) =>
+        OrgSettingsDto.FromOrg(org, await users.FindAsync(org.SettingsUpdatedByUserId, cancellationToken));
 }
