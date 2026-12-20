@@ -89,10 +89,14 @@ public sealed partial class OwnerAccountingService
         if (propertyId is not null)
             cleanings = cleanings.Where(c => c.PropertyId == propertyId).ToList();
 
+        plan.InterventionsPlanned = featureFlags?.IsEnabled(FeatureFlags.InterventionPayer) == true;
+        var interventions = plan.InterventionsPlanned ? await ReadOwnerPaidInterventionsAsync(orgId, period, propertyId, ct) : [];
+
         var propertyIds = payments.Select(p => p.PropertyId)
             .Concat(charges.Select(c => c.PropertyId))
             .Concat(stays.Select(s => s.PropertyId))
             .Concat(cleanings.Select(c => c.PropertyId))
+            .Concat(interventions.Select(i => i.PropertyId))
             .Distinct()
             .ToList();
         var ownerships = await db.PropertyOwnerships.AsNoTracking()
@@ -139,6 +143,8 @@ public sealed partial class OwnerAccountingService
         await PlanPercentChargesAsync(inputs, ct);
 
         await PlanCleaningsAsync(inputs, cleanings, ct);
+
+        await PlanInterventionsAsync(inputs, interventions, ct);
 
         foreach (var charge in charges)
         {
@@ -609,6 +615,8 @@ public sealed partial class OwnerAccountingService
         /// posting raises and closes the «Da fare» from.
         /// </summary>
         public List<CleaningFact> Cleanings { get; } = [];
+
+        public bool InterventionsPlanned { get; set; }
 
         private HashSet<(Guid Owner, Guid Stay)> MissingMandates { get; } = [];
 

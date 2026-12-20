@@ -15,6 +15,7 @@ public static partial class EmailTemplates
         public const string ServiceRequestStatusChanged = "service-request-status-changed";
         public const string ServiceRequestPaid = "service-request-paid";
         public const string ServiceRequestCancelledToSupplier = "service-request-cancelled-to-supplier";
+        public const string ServiceRequestReassignedAway = "service-request-reassigned-away";
         public const string ServiceRequestReminder = "service-request-reminder";
         public const string ServiceRequestTimeProposed = "service-request-time-proposed";
         public const string ServiceRequestProposalAnswered = "service-request-proposal-answered";
@@ -185,6 +186,19 @@ public static partial class EmailTemplates
             .Button("ServiceRequestCreated_Cta", inboxUrl)
             .Build($"{prefix}_Subject", comune);
     }
+
+    public static EmailContent ServiceRequestReassignedAway(
+        CultureInfo culture,
+        string supplierName,
+        string category,
+        string comune,
+        string inboxUrl) =>
+        new EmailHtmlBuilder(culture)
+            .Paragraph("ServiceRequestCreated_Greeting", supplierName)
+            .Paragraph("ServiceRequestReassignedAway_Body", ServiceCategoryLabel(culture, category), comune)
+            .Muted("ServiceRequestReassignedAway_Hint")
+            .Button("ServiceRequestCreated_Cta", inboxUrl)
+            .Build("ServiceRequestReassignedAway_Subject", comune);
 
     public static EmailContent ServiceRequestReminder(
         CultureInfo culture,

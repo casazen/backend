@@ -178,6 +178,10 @@ public static class PushDeliveryKeys
     public static string ServiceRequestRescheduled(Guid serviceRequestId, DateTime rescheduledAtUtc) =>
         $"service-request:{serviceRequestId:N}:rescheduled:{rescheduledAtUtc:yyyyMMddHHmmss}";
 
+    // A request can be moved more than once, so the instant of the move and the supplier that lost it are part of the key.
+    public static string ServiceRequestReassignedAway(Guid serviceRequestId, Guid previousSupplierOrgId, DateTime reassignedAtUtc) =>
+        $"service-request:{serviceRequestId:N}:reassigned-away:{previousSupplierOrgId:N}:{reassignedAtUtc:yyyyMMddHHmmss}";
+
     public static string ServiceRequestBackup(Guid serviceRequestId, string kind) => $"service-request:{serviceRequestId:N}:backup-{kind}";
 
     public static string ServiceRequestReplyReminder(Guid serviceRequestId, string kind) => $"service-request:{serviceRequestId:N}:reply-reminder-{kind}";
@@ -396,6 +400,8 @@ public static class PushTypes
     public const string ServiceRequestStarted = "service-request-started";
 
     public const string ServiceRequestCancelled = "service-request-cancelled";
+
+    public const string ServiceRequestReassignedAway = "service-request-reassigned-away";
 
     public const string ServiceRequestReminder = "service-request-reminder";
 

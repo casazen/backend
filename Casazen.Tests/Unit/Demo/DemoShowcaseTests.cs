@@ -3005,6 +3005,10 @@ public class DemoShowcaseTests
         foreach (var payer in Enum.GetValues<Casazen.Core.ServiceRequests.Enums.ServiceRequestPayer>())
             Assert.Contains(DemoShowcaseCatalog.InterventionPayerExamples, example => example.Payer == payer);
         Assert.Contains(DemoShowcaseCatalog.InterventionPayerExamples, example => example.PreviousSupplierName is not null);
+        Assert.Contains(DemoShowcaseCatalog.InterventionPayerExamples, example =>
+            example.Payer == Casazen.Core.ServiceRequests.Enums.ServiceRequestPayer.Owner && example.FinalAmountCents is > 0
+            && example.Category != ServiceCategories.Cleaning);
+        Assert.All(DemoShowcaseCatalog.InterventionPayerExamples.Where(e => e.FinalAmountCents is not null), e => Assert.True(e.FinalAmountCents > 0, e.Key));
     }
 
     [Fact]

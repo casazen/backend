@@ -114,6 +114,7 @@ public partial class ServiceRequestService : IServiceRequestInterventionActions
         var comune = reassigned.Property?.City ?? reassigned.Location ?? string.Empty;
         var email = notifier.RenderCreatedEmail(reassigned, supplier.LegalName, comune);
         await notifier.QueueCreatedAsync(reassigned, supplier.Email, email, comune, cancellationToken);
+        await notifier.NotifySupplierReassignedAwayAsync(reassigned, previousSupplierOrgId, cancellationToken);
         return reassigned;
     }
 

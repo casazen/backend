@@ -927,6 +927,9 @@
   <data name="TodoReason_CleaningVatToStateAgain" xml:space="preserve">
     <value>Il mese è chiuso e l'IVA di questa pulizia non è ancora indicata: la ditta di pulizie ha applicato l'IVA su questa fattura?</value>
   </data>
+  <data name="OwnerLedger_InterventionExpense" xml:space="preserve">
+    <value>Intervento · {0} · {1}</value>
+  </data>
   <data name="OwnerLedger_CleaningRecharge" xml:space="preserve">
     <value>Pulizia del {0}</value>
   </data>
@@ -1328,6 +1331,21 @@
   </data>
   <data name="ServiceRequestCancelledNoResponse_Hint" xml:space="preserve">
     <value>Puoi inviare la richiesta a un altro fornitore.</value>
+  </data>
+  <data name="ServiceRequestReassignedAway_Subject" xml:space="preserve">
+    <value>Richiesta affidata a un altro fornitore — {0}</value>
+  </data>
+  <data name="ServiceRequestReassignedAway_Body" xml:space="preserve">
+    <value>L'host ha &lt;strong&gt;affidato a un altro fornitore&lt;/strong&gt; la richiesta di &lt;strong&gt;{0}&lt;/strong&gt; a &lt;strong&gt;{1}&lt;/strong&gt;.</value>
+  </data>
+  <data name="ServiceRequestReassignedAway_Hint" xml:space="preserve">
+    <value>Non devi fare nulla: la richiesta non compare più tra le tue.</value>
+  </data>
+  <data name="Push_ServiceRequestReassignedAway_Title" xml:space="preserve">
+    <value>Richiesta affidata a un altro fornitore</value>
+  </data>
+  <data name="Push_ServiceRequestReassignedAway_Body" xml:space="preserve">
+    <value>{0} a {1}: l'host ha scelto un altro fornitore.</value>
   </data>
   <data name="ServiceRequestCancelledByHost_Subject" xml:space="preserve">
     <value>Richiesta annullata dall'host — {0}</value>

@@ -927,6 +927,9 @@
   <data name="TodoReason_CleaningVatToStateAgain" xml:space="preserve">
     <value>The month is closed and the VAT of this cleaning is still not stated: did the cleaning company apply VAT on this invoice?</value>
   </data>
+  <data name="OwnerLedger_InterventionExpense" xml:space="preserve">
+    <value>Intervention · {0} · {1}</value>
+  </data>
   <data name="OwnerLedger_CleaningRecharge" xml:space="preserve">
     <value>Cleaning of {0}</value>
   </data>
@@ -1328,6 +1331,21 @@
   </data>
   <data name="ServiceRequestCancelledNoResponse_Hint" xml:space="preserve">
     <value>You can send the request to another supplier.</value>
+  </data>
+  <data name="ServiceRequestReassignedAway_Subject" xml:space="preserve">
+    <value>Request assigned to another supplier — {0}</value>
+  </data>
+  <data name="ServiceRequestReassignedAway_Body" xml:space="preserve">
+    <value>The host has &lt;strong&gt;assigned to another supplier&lt;/strong&gt; the &lt;strong&gt;{0}&lt;/strong&gt; request in &lt;strong&gt;{1}&lt;/strong&gt;.</value>
+  </data>
+  <data name="ServiceRequestReassignedAway_Hint" xml:space="preserve">
+    <value>There is nothing for you to do: the request no longer appears among yours.</value>
+  </data>
+  <data name="Push_ServiceRequestReassignedAway_Title" xml:space="preserve">
+    <value>Request assigned to another supplier</value>
+  </data>
+  <data name="Push_ServiceRequestReassignedAway_Body" xml:space="preserve">
+    <value>{0} in {1}: the host chose another supplier.</value>
   </data>
   <data name="ServiceRequestCancelledByHost_Subject" xml:space="preserve">
     <value>Request cancelled by the host — {0}</value>

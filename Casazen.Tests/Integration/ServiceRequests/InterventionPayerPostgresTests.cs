@@ -8,20 +8,72 @@ using Casazen.Core.ServiceRequests.Enums;
 using Casazen.Core.Services;
 using Casazen.Infrastructure.Data;
 using Casazen.Tests.Integration.Postgres;
+using Casazen.Infrastructure.Email;
+using Casazen.Infrastructure.Email.Templates;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Xunit;
 
 namespace Casazen.Tests.Integration.ServiceRequests;
 
 public sealed class InterventionPayerFactory : CasazenWebApplicationFactory
 {
+    internal InterventionNotificationRecorder Notifications { get; } = new();
+
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         base.ConfigureWebHost(builder);
         builder.ConfigureAppConfiguration((_, config) =>
             config.AddInMemoryCollection(new Dictionary<string, string?> { ["Features:InterventionPayer"] = "true" }));
+        builder.ConfigureTestServices(services =>
+        {
+            services.RemoveAll<IEmailQueue>();
+            services.AddSingleton<IEmailQueue>(Notifications);
+            services.RemoveAll<IPushNotificationService>();
+            services.AddSingleton<IPushNotificationService>(Notifications);
+        });
+    }
+}
+
+internal sealed class InterventionNotificationRecorder : IEmailQueue, IPushNotificationService
+{
+    private readonly object _gate = new();
+    private readonly List<(string? To, string Template)> _emails = [];
+    private readonly List<(string Key, PushAudience Audience, PushNotificationPayload Payload)> _pushes = [];
+
+    public IReadOnlyList<(string? To, string Template)> Emails
+    {
+        get
+        {
+            lock (_gate)
+                return [.. _emails];
+        }
+    }
+
+    public IReadOnlyList<(string Key, PushAudience Audience, PushNotificationPayload Payload)> Pushes
+    {
+        get
+        {
+            lock (_gate)
+                return [.. _pushes];
+        }
+    }
+
+    public bool Enqueue(string? to, EmailContent content, string template)
+    {
+        lock (_gate)
+            _emails.Add((to, template));
+        return true;
+    }
+
+    public bool Enqueue(string deliveryKey, PushAudience audience, PushNotificationPayload payload)
+    {
+        lock (_gate)
+            _pushes.Add((deliveryKey, audience, payload));
+        return true;
     }
 }
 
@@ -137,6 +189,53 @@ public class InterventionPayerPostgresTests(InterventionPayerFactory factory, Ca
     }
 
     [PostgresFact]
+    public async Task Reassign_TellsThePreviousSupplier_ByEmailAndPush()
+    {
+        var world = await ServiceRequestWorlds.SeedAsync(factory);
+        var id = await factory.CreateRequestAsync(world, ServiceRequestWorlds.Slot());
+        var other = await SeedSupplierAsync(world, trusted: true);
+        var previousEmail = await SupplierEmailAsync(world.SupplierOrgId);
+        using var host = factory.Host(world);
+
+        var response = await host.PostAsJsonAsync($"/api/service-requests/{id}/reassign", new { supplierOrgId = other.OrgId });
+        Assert.True(response.StatusCode == HttpStatusCode.OK, await response.Content.ReadAsStringAsync());
+
+        Assert.Contains(factory.Notifications.Emails, e => e.To == previousEmail && e.Template == EmailTemplates.Names.ServiceRequestReassignedAway);
+        var push = Assert.Single(factory.Notifications.Pushes, p => p.Payload.Type == PushTypes.ServiceRequestReassignedAway && p.Payload.ServiceRequestId == id);
+        Assert.Equal(PushAudience.SupplierOrg(world.SupplierOrgId), push.Audience);
+        Assert.DoesNotContain(factory.Notifications.Emails, e => e.To != previousEmail && e.Template == EmailTemplates.Names.ServiceRequestReassignedAway);
+        Assert.Contains(factory.Notifications.Pushes, p => p.Payload.Type == PushTypes.ServiceRequestCreated && p.Audience == PushAudience.SupplierOrg(other.OrgId));
+    }
+
+    [PostgresFact]
+    public async Task Reassign_PreviousSupplierWithNewRequestsOff_IsNotTold()
+    {
+        var world = await ServiceRequestWorlds.SeedAsync(factory);
+        var id = await factory.CreateRequestAsync(world, ServiceRequestWorlds.Slot());
+        var other = await SeedSupplierAsync(world, trusted: true);
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var settings = db.SupplierSettings.SingleOrDefault(s => s.OrgId == world.SupplierOrgId);
+            if (settings is null)
+            {
+                settings = new SupplierSettings { OrgId = world.SupplierOrgId };
+                db.SupplierSettings.Add(settings);
+            }
+
+            settings.NotifyNewRequests = false;
+            await db.SaveChangesAsync();
+        }
+
+        using var host = factory.Host(world);
+
+        var response = await host.PostAsJsonAsync($"/api/service-requests/{id}/reassign", new { supplierOrgId = other.OrgId });
+        Assert.True(response.StatusCode == HttpStatusCode.OK, await response.Content.ReadAsStringAsync());
+
+        Assert.DoesNotContain(factory.Notifications.Pushes, p => p.Payload.Type == PushTypes.ServiceRequestReassignedAway && p.Payload.ServiceRequestId == id);
+    }
+
+    [PostgresFact]
     public async Task Reassign_ToASupplierTheHostCannotReach_IsSupplierNotFound()
     {
         var world = await ServiceRequestWorlds.SeedAsync(factory);
@@ -220,6 +319,13 @@ public class InterventionPayerPostgresTests(InterventionPayerFactory factory, Ca
             OwnershipStart = DateTime.UtcNow.AddMonths(-1),
         });
         await db.SaveChangesAsync();
+    }
+
+    private async Task<string> SupplierEmailAsync(Guid supplierOrgId)
+    {
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        return db.SupplierProfiles.Single(p => p.OrgId == supplierOrgId).Email;
     }
 
     private async Task<(string UserId, Guid OrgId)> SeedSupplierAsync(ServiceRequestWorld world, bool trusted)

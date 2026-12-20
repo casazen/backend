@@ -381,6 +381,42 @@ public sealed partial class ServiceRequestNotifier(
         }
     }
 
+    // It closes the notice of a new request the supplier had, so it follows the same switch («Nuove richieste») and names the comune only (decision D9).
+    public async Task NotifySupplierReassignedAwayAsync(ServiceRequest request, Guid previousSupplierOrgId, CancellationToken cancellationToken)
+    {
+        if (request.ReassignedAt is not { } reassignedAt)
+            return;
+
+        try
+        {
+            if (!await SupplierNotificationPreferences.AllowsAsync(db, previousSupplierOrgId, SupplierNotificationKind.NewRequest, cancellationToken))
+                return;
+
+            var italian = EmailTemplates.DefaultCulture;
+            var comune = ComuneOf(request);
+            var supplier = await db.SupplierProfiles
+                .AsNoTracking()
+                .Where(sp => sp.OrgId == previousSupplierOrgId)
+                .Select(sp => new SupplierContact(sp.Email, sp.LegalName))
+                .FirstOrDefaultAsync(cancellationToken);
+            if (supplier is not null)
+            {
+                var email = EmailTemplates.ServiceRequestReassignedAway(italian, supplier.LegalName, request.Category, comune, publicSiteLinks.SupplierInbox());
+                emailQueue.Enqueue(supplier.Email, email, EmailTemplates.Names.ServiceRequestReassignedAway);
+            }
+
+            var push = EmailTemplates.ServiceRequestReassignedAwayPush(italian, request.Category, comune);
+            pushNotifications.Enqueue(
+                PushDeliveryKeys.ServiceRequestReassignedAway(request.Id, previousSupplierOrgId, reassignedAt),
+                PushAudience.SupplierOrg(previousSupplierOrgId),
+                new PushNotificationPayload(push.Title, push.Body, PushTypes.ServiceRequestReassignedAway, BookingId: null, PushRoutes.SupplierRequest(request.Id), request.Id));
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogError(ex, "Notification to the previous supplier {SupplierOrgId} of reassigned service request {Id} could not be queued", previousSupplierOrgId, request.Id);
+        }
+    }
+
     public Task NotifyShowcaseThreadMessageAsync(
         ServiceRequest request,
         ServiceRequestMessageAuthor author,
