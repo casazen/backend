@@ -21,6 +21,7 @@ public static class PropertyServiceCollectionExtensions
         services.AddScoped<IPropertyRoomService, PropertyRoomService>();
         services.AddScoped<Casazen.Core.Properties.Contracts.IPropertyGroupService, Casazen.Infrastructure.Properties.Services.PropertyGroupService>();
         services.AddScoped<Casazen.Core.Properties.Contracts.IPropertyCompletenessService, Casazen.Infrastructure.Properties.Services.PropertyCompletenessService>();
+        services.AddScoped<Casazen.Core.Properties.Contracts.IPropertySheetActionsService, Casazen.Infrastructure.Properties.Services.PropertySheetActionsService>();
         services.AddScoped<Casazen.Core.Properties.Contracts.IPropertyAccessFieldService, Casazen.Infrastructure.Properties.Services.PropertyAccessFieldService>();
         services.AddScoped<Casazen.Infrastructure.Properties.Services.AccessFieldTemplateFields>();
         services.AddScoped<Casazen.Core.Bookings.Contracts.IBookingNoteService, Casazen.Infrastructure.Bookings.Services.BookingNoteService>();

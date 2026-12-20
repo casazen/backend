@@ -66,6 +66,9 @@ public class CreateServiceRequestRequest
 
     // Points the host adds to the default list of the category; validated by the domain so the message is localized.
     public List<string>? ChecklistExtras { get; set; }
+
+    // Standard (the default) or Quote, with Features:MarketplaceQuoteRequest on: a price asked of the supplier, with no service chosen.
+    public ServiceRequestKind? Kind { get; set; }
 }
 
 public class RejectServiceRequestRequest
@@ -215,6 +218,8 @@ public class ServiceRequestDto
     public Guid? BookingId { get; set; }
 
     public string RentalContext { get; set; } = string.Empty;
+
+    public string Kind { get; set; } = nameof(ServiceRequestKind.Standard);
 
     public Guid? PropertyId { get; set; }
     public string? PropertyName { get; set; }

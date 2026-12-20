@@ -10,6 +10,9 @@ public enum ServiceRequestKind
     Standard = 0,
 
     Custom = 1,
+
+    // A host asks a supplier for a price without choosing a service (Features:MarketplaceQuoteRequest): the expected answer is a quote.
+    Quote = 2,
 }
 
 public enum ServiceRequestMessageAuthor

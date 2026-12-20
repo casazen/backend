@@ -10084,4 +10084,37 @@ Once active, the function works on the data the channel manager already holds.</
   <data name="PaymentVoidReasonTooLong" xml:space="preserve">
     <value>The reason for voiding can have at most 500 characters.</value>
   </data>
+  <data name="PropertyRegionalCodeInvalid" xml:space="preserve">
+    <value>The regional code may contain only letters, digits and the characters . / : _ - and at most 40 characters.</value>
+  </data>
+  <data name="PropertyStandardOccupancyInvalid" xml:space="preserve">
+    <value>The standard occupancy must be between 1 and the maximum number of guests ({0}).</value>
+  </data>
+  <data name="PropertyMinimumOccupancyInvalid" xml:space="preserve">
+    <value>The minimum occupancy must be between 1 and the standard occupancy, and not above the maximum number of guests ({0}).</value>
+  </data>
+  <data name="PropertyStandardOccupancyRange" xml:space="preserve">
+    <value>The standard occupancy must be between 1 and 100 guests.</value>
+  </data>
+  <data name="PropertyMinimumOccupancyRange" xml:space="preserve">
+    <value>The minimum occupancy must be between 1 and 100 guests.</value>
+  </data>
+  <data name="PropertyLateArrivalInvalid" xml:space="preserve">
+    <value>The late arrival time must be after the latest check-in time.</value>
+  </data>
+  <data name="PropertyLateArrivalSupplementInvalid" xml:space="preserve">
+    <value>Choose an agency supplement that is offered on this property.</value>
+  </data>
+  <data name="PropertyCopyNameSuffix" xml:space="preserve">
+    <value>copy</value>
+  </data>
+  <data name="PropertyArchiveHasUpcomingBookings" xml:space="preserve">
+    <value>This property cannot be archived: it has a booking (pending, confirmed or with guests in the house) whose check-out has not passed yet.</value>
+  </data>
+  <data name="PropertyArchiveHasActiveLeases" xml:space="preserve">
+    <value>This property cannot be archived: it has a lease in force or in preparation that has not ended yet.</value>
+  </data>
+  <data name="ServiceRequestQuoteHasService" xml:space="preserve">
+    <value>A quote request has no chosen service: remove the service or send a normal request.</value>
+  </data>
 </root>

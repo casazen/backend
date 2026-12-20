@@ -10084,4 +10084,37 @@ Una volta attiva, la funzione lavora sui dati che il channel manager ha già.</v
   <data name="PaymentVoidReasonTooLong" xml:space="preserve">
     <value>Il motivo dell'annullamento può avere al massimo 500 caratteri.</value>
   </data>
+  <data name="PropertyRegionalCodeInvalid" xml:space="preserve">
+    <value>Il codice regionale può contenere solo lettere, cifre e i segni . / : _ - e al massimo 40 caratteri.</value>
+  </data>
+  <data name="PropertyStandardOccupancyInvalid" xml:space="preserve">
+    <value>L'occupazione standard deve essere tra 1 e il numero massimo di ospiti ({0}).</value>
+  </data>
+  <data name="PropertyMinimumOccupancyInvalid" xml:space="preserve">
+    <value>L'occupazione minima deve essere tra 1 e l'occupazione standard, e non oltre il numero massimo di ospiti ({0}).</value>
+  </data>
+  <data name="PropertyStandardOccupancyRange" xml:space="preserve">
+    <value>L'occupazione standard deve essere tra 1 e 100 ospiti.</value>
+  </data>
+  <data name="PropertyMinimumOccupancyRange" xml:space="preserve">
+    <value>L'occupazione minima deve essere tra 1 e 100 ospiti.</value>
+  </data>
+  <data name="PropertyLateArrivalInvalid" xml:space="preserve">
+    <value>L'orario dell'arrivo tardi deve essere successivo a «Check-in fino alle».</value>
+  </data>
+  <data name="PropertyLateArrivalSupplementInvalid" xml:space="preserve">
+    <value>Scegli un supplemento dell'agenzia attivo per questo immobile.</value>
+  </data>
+  <data name="PropertyCopyNameSuffix" xml:space="preserve">
+    <value>copia</value>
+  </data>
+  <data name="PropertyArchiveHasUpcomingBookings" xml:space="preserve">
+    <value>Questo immobile non può essere archiviato: ha una prenotazione (in attesa, confermata o con ospiti già in casa) il cui check-out non è ancora passato.</value>
+  </data>
+  <data name="PropertyArchiveHasActiveLeases" xml:space="preserve">
+    <value>Questo immobile non può essere archiviato: ha un contratto di locazione in corso o in preparazione non ancora scaduto.</value>
+  </data>
+  <data name="ServiceRequestQuoteHasService" xml:space="preserve">
+    <value>Una richiesta di preventivo non ha un servizio scelto: togli il servizio oppure invia una richiesta normale.</value>
+  </data>
 </root>

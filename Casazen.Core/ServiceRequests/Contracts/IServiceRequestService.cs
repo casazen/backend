@@ -68,7 +68,8 @@ public record CreateServiceRequestCommand(
     Guid? LeaseContractId = null,
     int? AgreedAmountCents = null,
     IReadOnlyList<string>? ChecklistExtras = null,
-    string? Location = null);
+    string? Location = null,
+    ServiceRequestKind Kind = ServiceRequestKind.Standard);
 
 public record TakeServiceRequestCommand(
     DateTime? ScheduledStartUtc = null,
@@ -174,6 +175,8 @@ public static class ServiceRequestErrorCodes
     public const string NoProposal = "service_request_no_proposal";
 
     public const string QuoteInvalid = "service_request_quote_invalid";
+
+    public const string QuoteHasService = "service_request_quote_has_service";
 
     public const string NoQuote = "service_request_no_quote";
 

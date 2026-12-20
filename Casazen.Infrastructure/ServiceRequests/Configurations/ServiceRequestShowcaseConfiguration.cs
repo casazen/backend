@@ -24,7 +24,9 @@ internal sealed class ServiceRequestShowcaseConfiguration : IEntityTypeConfigura
         entity.ToTable(t => t.HasCheckConstraint(
             "CK_ServiceRequests_Kind",
             $"\"Kind\" = {(int)ServiceRequestKind.Standard} "
-            + $"OR (\"Kind\" = {(int)ServiceRequestKind.Custom} AND \"RentalContext\" = {(int)ServiceRequestRentalContext.Showcase})"));
+            + $"OR (\"Kind\" = {(int)ServiceRequestKind.Custom} AND \"RentalContext\" = {(int)ServiceRequestRentalContext.Showcase}) "
+            + $"OR (\"Kind\" = {(int)ServiceRequestKind.Quote} AND \"RentalContext\" = {(int)ServiceRequestRentalContext.ShortRent} "
+            + "AND \"ServiceListingId\" IS NULL)"));
 
         // A host's request names a property, except a short-rent one for no house (Features:ServiceRequestWithoutProperty): that one has
         // no stay, no lease, and the free-text Location the supplier reads instead of the property's address.
