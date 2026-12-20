@@ -21,6 +21,21 @@ public class AccessResponse
     public DateTime? PrivacyAcceptedAt { get; set; }
 
     public DateTime? LinkOpenedAt { get; set; }
+
+    /// <summary>
+    /// The price of the guided contract read from its configured Stripe price; <c>null</c> when it is not configured or cannot be read,
+    /// and the client shows it as still to be confirmed.
+    /// </summary>
+    public OfferPriceResponse? OfferPrice { get; set; }
+}
+
+public class OfferPriceResponse
+{
+    public long AmountCents { get; set; }
+
+    public string Currency { get; set; } = string.Empty;
+
+    public string? TaxBehavior { get; set; }
 }
 
 public class CheckoutResponse

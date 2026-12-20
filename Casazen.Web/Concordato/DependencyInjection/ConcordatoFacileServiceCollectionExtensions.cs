@@ -1,5 +1,7 @@
+using Casazen.Core.Concordato.Contracts;
 using Casazen.Core.Options;
 using Casazen.Core.Services;
+using Casazen.Infrastructure.Concordato.Services;
 using Casazen.Infrastructure.External;
 using Casazen.Infrastructure.Services;
 using Casazen.Infrastructure.Services.CfSimulator;
@@ -22,6 +24,7 @@ public static class ConcordatoFacileServiceCollectionExtensions
             .ValidateOnStart();
         services.AddSingleton<IValidateOptions<Casazen.Core.Options.ConcordatoFacileOptions>, Casazen.Core.Options.ConcordatoFacileOptionsValidator>();
         services.AddScoped<IConcordatoFacileCheckoutService, ConcordatoFacileCheckoutService>();
+        services.AddScoped<IConcordatoFacileOfferPrice, ConcordatoFacileOfferPriceReader>();
         services.AddScoped<IConcordatoFacileAccessService, ConcordatoFacileAccessService>();
         services.AddScoped<IConcordatoFacileGiftService, ConcordatoFacileGiftService>();
         services.AddScoped<IConcordatoFacileLinkService, ConcordatoFacileLinkService>();
