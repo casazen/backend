@@ -71,6 +71,8 @@ public class PublicOrgDto
 
     public string? PublicFontId { get; set; }
 
+    public string PublicColorScheme { get; set; } = PublicSiteColorSchemes.Default;
+
     public bool ShowPoweredBy { get; set; }
 
     /// <summary>
@@ -106,6 +108,7 @@ public class PublicOrgDto
         AcceptsBookings = org.CanTakeDirectPayments,
         PublicThemeId = PublicSiteThemes.Resolve(org.PublicThemeId),
         PublicFontId = PublicSiteFonts.Resolve(org.PublicFontId),
+        PublicColorScheme = PublicSiteColorSchemes.Resolve(org.PublicColorScheme),
         ShowPoweredBy = effectiveTier == PlanTier.Starter,
     };
 

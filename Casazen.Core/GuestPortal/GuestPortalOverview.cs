@@ -45,7 +45,8 @@ public sealed record GuestPortalBranding(
     string ThemeId,
     string? FontId,
     string? Tagline,
-    string? Phone)
+    string? Phone,
+    string ColorScheme = PublicSiteColorSchemes.Default)
 {
     public static GuestPortalBranding From(Org org)
     {
@@ -57,7 +58,8 @@ public sealed record GuestPortalBranding(
             PublicSiteThemes.Resolve(org.PublicThemeId),
             PublicSiteFonts.Resolve(org.PublicFontId),
             org.Tagline,
-            org.PublicPhone);
+            org.PublicPhone,
+            PublicSiteColorSchemes.Resolve(org.PublicColorScheme));
     }
 }
 

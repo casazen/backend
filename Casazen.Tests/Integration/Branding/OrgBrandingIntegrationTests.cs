@@ -366,6 +366,134 @@ public class OrgBrandingIntegrationTests : IClassFixture<CasazenWebApplicationFa
         Assert.Equal(JsonValueKind.Null, json.GetProperty("publicPhone").ValueKind);
     }
 
+    [Fact]
+    public async Task GetBranding_NewOrg_HasTheLightColorScheme()
+    {
+        var ownerId = $"auth0|branding-scheme-default-{Guid.NewGuid():N}";
+        var org = await _factory.SeedOrgForOwnerAsync(ownerId);
+        var slug = await SetSlugAsync(org.Id, $"villa-light-{Guid.NewGuid():N}"[..27]);
+
+        using var client = _factory.CreateAuthenticatedClient(ownerId, "PropertyOwner");
+        var json = await client.GetFromJsonAsync<JsonElement>("/api/orgs/me/branding");
+
+        Assert.Equal("light", json.GetProperty("publicColorScheme").GetString());
+        using var anonymous = _factory.CreateClient();
+        var publicOrg = await anonymous.GetFromJsonAsync<JsonElement>($"/api/public/orgs/{slug}");
+        Assert.Equal("light", publicOrg.GetProperty("publicColorScheme").GetString());
+        Assert.Null(await StoredColorSchemeAsync(org.Id));
+    }
+
+    [Fact]
+    public async Task UpdateBranding_DarkColorScheme_IsStoredAndPublishedWithTheTheme()
+    {
+        var ownerId = $"auth0|branding-scheme-dark-{Guid.NewGuid():N}";
+        var org = await _factory.SeedOrgForOwnerAsync(ownerId);
+        var slug = await SetSlugAsync(org.Id, $"villa-dark-{Guid.NewGuid():N}"[..26]);
+
+        using var client = _factory.CreateAuthenticatedClient(ownerId, "PropertyOwner");
+        var response = await client.PutAsJsonAsync("/api/orgs/me/branding", new { publicThemeId = "mare", publicColorScheme = " Dark " });
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var saved = await response.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("dark", saved.GetProperty("publicColorScheme").GetString());
+        Assert.Equal("mare", saved.GetProperty("publicThemeId").GetString());
+        Assert.Equal("dark", await StoredColorSchemeAsync(org.Id));
+
+        var get = await client.GetFromJsonAsync<JsonElement>("/api/orgs/me/branding");
+        Assert.Equal("dark", get.GetProperty("publicColorScheme").GetString());
+
+        using var anonymous = _factory.CreateClient();
+        var publicOrg = await anonymous.GetFromJsonAsync<JsonElement>($"/api/public/orgs/{slug}");
+        Assert.Equal("dark", publicOrg.GetProperty("publicColorScheme").GetString());
+        Assert.Equal("mare", publicOrg.GetProperty("publicThemeId").GetString());
+        var resolved = await anonymous.GetFromJsonAsync<JsonElement>($"/api/public/resolve-host?host={slug}.casazen.it");
+        Assert.Equal("dark", resolved.GetProperty("branding").GetProperty("publicColorScheme").GetString());
+    }
+
+    [Fact]
+    public async Task UpdateBranding_BodyWithoutTheColorScheme_KeepsIt_AndNullClearsIt()
+    {
+        var ownerId = $"auth0|branding-scheme-keep-{Guid.NewGuid():N}";
+        var org = await _factory.SeedOrgForOwnerAsync(ownerId);
+        using var client = _factory.CreateAuthenticatedClient(ownerId, "PropertyOwner");
+        Assert.Equal(
+            HttpStatusCode.OK,
+            (await client.PutAsJsonAsync("/api/orgs/me/branding", new { publicColorScheme = "dark" })).StatusCode);
+
+        var kept = await client.PutAsJsonAsync("/api/orgs/me/branding", new { publicThemeId = "citta", tagline = "Nuovo slogan" });
+
+        Assert.Equal(HttpStatusCode.OK, kept.StatusCode);
+        Assert.Equal("dark", (await kept.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("publicColorScheme").GetString());
+        Assert.Equal("dark", await StoredColorSchemeAsync(org.Id));
+
+        var cleared = await client.PutAsync(
+            "/api/orgs/me/branding",
+            new StringContent("""{ "publicThemeId": "citta", "publicColorScheme": null }""", System.Text.Encoding.UTF8, "application/json"));
+
+        Assert.Equal(HttpStatusCode.OK, cleared.StatusCode);
+        Assert.Equal("light", (await cleared.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("publicColorScheme").GetString());
+        Assert.Null(await StoredColorSchemeAsync(org.Id));
+    }
+
+    [Fact]
+    public async Task UpdateBranding_UnsupportedColorScheme_Returns422AndKeepsTheStoredScheme()
+    {
+        var ownerId = $"auth0|branding-scheme-bad-{Guid.NewGuid():N}";
+        var org = await _factory.SeedOrgForOwnerAsync(ownerId);
+        using var client = _factory.CreateAuthenticatedClient(ownerId, "PropertyOwner");
+        await client.PutAsJsonAsync("/api/orgs/me/branding", new { publicColorScheme = "dark" });
+
+        var response = await client.PutAsJsonAsync("/api/orgs/me/branding", new { publicThemeId = "mare", publicColorScheme = "auto" });
+
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, response.StatusCode);
+        var json = await response.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("org_branding_color_scheme_invalid", json.GetProperty("code").GetString());
+        Assert.Equal("dark", await StoredColorSchemeAsync(org.Id));
+    }
+
+    [Fact]
+    public async Task UpdateBranding_ColorScheme_ChangesOnlyTheCallersOrg()
+    {
+        var ownerId = $"auth0|branding-scheme-own-{Guid.NewGuid():N}";
+        var otherOwnerId = $"auth0|branding-scheme-other-{Guid.NewGuid():N}";
+        var org = await _factory.SeedOrgForOwnerAsync(ownerId);
+        var otherOrg = await _factory.SeedOrgForOwnerAsync(otherOwnerId);
+        var otherSlug = await SetSlugAsync(otherOrg.Id, $"villa-other-{Guid.NewGuid():N}"[..27]);
+
+        using var client = _factory.CreateAuthenticatedClient(ownerId, "PropertyOwner");
+        var response = await client.PutAsJsonAsync("/api/orgs/me/branding", new { publicColorScheme = "dark" });
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal("dark", await StoredColorSchemeAsync(org.Id));
+        Assert.Null(await StoredColorSchemeAsync(otherOrg.Id));
+        using var otherClient = _factory.CreateAuthenticatedClient(otherOwnerId, "PropertyOwner");
+        var otherBranding = await otherClient.GetFromJsonAsync<JsonElement>("/api/orgs/me/branding");
+        Assert.Equal("light", otherBranding.GetProperty("publicColorScheme").GetString());
+        using var anonymous = _factory.CreateClient();
+        var otherPublic = await anonymous.GetFromJsonAsync<JsonElement>($"/api/public/orgs/{otherSlug}");
+        Assert.Equal("light", otherPublic.GetProperty("publicColorScheme").GetString());
+    }
+
+    [Fact]
+    public async Task UpdateBranding_ColorSchemeAsStaffRole_Returns403AndStoresNothing()
+    {
+        var userId = $"auth0|branding-scheme-staff-{Guid.NewGuid():N}";
+        var org = await _factory.SeedOrgForOwnerAsync(userId);
+
+        using var client = _factory.CreateAuthenticatedClient(userId, "Staff");
+        var response = await client.PutAsJsonAsync("/api/orgs/me/branding", new { publicColorScheme = "dark" });
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+        Assert.Null(await StoredColorSchemeAsync(org.Id));
+    }
+
+    private async Task<string?> StoredColorSchemeAsync(Guid orgId)
+    {
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        return await db.Orgs.AsNoTracking().Where(o => o.Id == orgId).Select(o => o.PublicColorScheme).SingleAsync();
+    }
+
     private static MultipartFormDataContent ImageForm(byte[] bytes, string fileName, string contentType)
     {
         var file = new ByteArrayContent(bytes);

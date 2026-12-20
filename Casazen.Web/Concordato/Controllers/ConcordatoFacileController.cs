@@ -1,3 +1,4 @@
+using Casazen.Core.Concordato.Contracts;
 using Casazen.Core.Features;
 using Casazen.Core.Services;
 using Casazen.Infrastructure.Data;
@@ -31,7 +32,8 @@ public class ConcordatoFacileController(
     IConcordatoFacileStatusCacheService statusCacheService,
     AppDbContext db,
     IOrgContextResolver orgContextResolver,
-    IAuthorizationService authorizationService) : ControllerBase
+    IAuthorizationService authorizationService,
+    IConcordatoFacileOfferPrice offerPrice) : ControllerBase
 {
     /// <summary>
     /// Creates a Stripe Checkout session for ConcordatoFacile one-time payment (EUR 119,00).
@@ -438,7 +440,10 @@ public class ConcordatoFacileController(
             GiftAssignedAt = access.GiftAssignedAt,
             PrivacyAccepted = privacy.Accepted,
             PrivacyAcceptedAt = privacy.AcceptedAt,
-            LinkOpenedAt = privacy.LinkOpenedAt
+            LinkOpenedAt = privacy.LinkOpenedAt,
+            OfferPrice = await offerPrice.GetAsync(cancellationToken) is { } price
+                ? new OfferPriceResponse { AmountCents = price.AmountCents, Currency = price.Currency, TaxBehavior = price.TaxBehavior }
+                : null,
         };
     }
 }

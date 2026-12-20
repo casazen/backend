@@ -121,6 +121,7 @@ public sealed class OrgEmptinessChecker(AppDbContext db) : IOrgEmptinessChecker
             || !string.IsNullOrWhiteSpace(org.ThemeColor)
             || !string.IsNullOrWhiteSpace(org.PublicThemeId)
             || !string.IsNullOrWhiteSpace(org.PublicFontId)
+            || !string.IsNullOrWhiteSpace(org.PublicColorScheme)
             || !string.IsNullOrWhiteSpace(org.HeroImageUrl)
             || !string.IsNullOrWhiteSpace(org.Tagline)
             || !string.IsNullOrWhiteSpace(org.LegalName)

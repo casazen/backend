@@ -46,7 +46,7 @@ public class GuestPortalOverviewServiceTests
             ["propertyName", "city", "checkIn", "checkOut", "nights", "guests", "status", "bookingCode", "isOta", "isDirect"],
             document.RootElement.GetProperty("stay").EnumerateObject().Select(p => p.Name));
         Assert.Equal(
-            ["name", "logoUrl", "primaryColor", "themeId", "fontId", "tagline", "phone"],
+            ["name", "logoUrl", "primaryColor", "themeId", "fontId", "tagline", "phone", "colorScheme"],
             document.RootElement.GetProperty("branding").EnumerateObject().Select(p => p.Name));
         Assert.Equal(
             ["key", "order", "state", "badge"],

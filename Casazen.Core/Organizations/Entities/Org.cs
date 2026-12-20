@@ -68,6 +68,9 @@ public class Org
     [MaxLength(20)]
     public string? PublicFontId { get; set; }
 
+    [MaxLength(10)]
+    public string? PublicColorScheme { get; set; }
+
     [MaxLength(2048)]
     public string? HeroImageUrl { get; set; }
 

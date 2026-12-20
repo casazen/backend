@@ -9197,6 +9197,10 @@ namespace Casazen.Infrastructure.Migrations
                     b.Property<int>("PlanTier")
                         .HasColumnType("integer");
 
+                    b.Property<string>("PublicColorScheme")
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)");
+
                     b.Property<string>("PublicFontId")
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)");

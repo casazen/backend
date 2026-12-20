@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using Casazen.Core.Authorization;
+using Casazen.Core.Concordato.Contracts;
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Services;
@@ -30,6 +31,7 @@ public class ConcordatoFacileControllerTests
     private readonly Mock<IConcordatoFacileStatusCacheService> _mockStatusCacheService = new();
     private readonly Mock<IOrgContextResolver> _mockOrgContextResolver = new();
     private readonly Mock<IAuthorizationService> _mockAuthorizationService = new();
+    private readonly Mock<IConcordatoFacileOfferPrice> _mockOfferPrice = new();
 
     private static readonly Guid TestLeaseId = Guid.NewGuid();
     private static readonly Guid TestOrgId = Guid.NewGuid();
@@ -58,6 +60,57 @@ public class ConcordatoFacileControllerTests
 
         var authorizeAttr = Assert.Single(authorizeAttributes.Cast<AuthorizeAttribute>());
         Assert.Equal(CasazenPolicies.LeaseRead, authorizeAttr.Policy);
+    }
+
+    [Fact]
+    public async Task GetAccess_ConfiguredStripePrice_ReturnsTheOfferPrice()
+    {
+        var controller = AccessController();
+        _mockOfferPrice
+            .Setup(p => p.GetAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new ConcordatoFacileOfferPrice(12_345, "eur", "inclusive"));
+
+        var result = await controller.GetAccess(TestLeaseId, CancellationToken.None);
+
+        var response = Assert.IsType<AccessResponse>(Assert.IsType<OkObjectResult>(result.Result).Value);
+        Assert.NotNull(response.OfferPrice);
+        Assert.Equal(12_345, response.OfferPrice.AmountCents);
+        Assert.Equal("eur", response.OfferPrice.Currency);
+        Assert.Equal("inclusive", response.OfferPrice.TaxBehavior);
+    }
+
+    [Fact]
+    public async Task GetAccess_NoStripePrice_ReturnsNoOfferPrice()
+    {
+        var controller = AccessController();
+        _mockOfferPrice
+            .Setup(p => p.GetAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync((ConcordatoFacileOfferPrice?)null);
+
+        var result = await controller.GetAccess(TestLeaseId, CancellationToken.None);
+
+        var response = Assert.IsType<AccessResponse>(Assert.IsType<OkObjectResult>(result.Result).Value);
+        Assert.Null(response.OfferPrice);
+        Assert.False(response.HasAccess);
+    }
+
+    private ConcordatoFacileController AccessController()
+    {
+        var controller = CreateController();
+        SetUser(controller, TestUserId);
+        _mockOrgContextResolver
+            .Setup(r => r.GetOrProvisionOrgIdAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(TestOrgId);
+        _mockAuthorizationService
+            .Setup(a => a.AuthorizeAsync(It.IsAny<ClaimsPrincipal>(), It.IsAny<object?>(), CasazenPolicies.LeaseRead))
+            .ReturnsAsync(AuthorizationResult.Success());
+        _mockAccessService
+            .Setup(a => a.CheckAccessAsync(TestLeaseId, It.IsAny<ClaimsPrincipal>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new CfAccessResult(false, CfAccessSource.None, true, false, null, null));
+        _mockPrivacyService
+            .Setup(p => p.GetStateAsync(TestLeaseId, TestOrgId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(CfPrivacyState.None);
+        return controller;
     }
 
     [Fact]
@@ -226,7 +279,8 @@ public class ConcordatoFacileControllerTests
             _mockStatusCacheService.Object,
             dbContext,
             _mockOrgContextResolver.Object,
-            _mockAuthorizationService.Object);
+            _mockAuthorizationService.Object,
+            _mockOfferPrice.Object);
     }
 
     private static AppDbContext CreateInMemoryDbContext()

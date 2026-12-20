@@ -939,6 +939,9 @@
   <data name="OrgBrandingFontInvalid" xml:space="preserve">
     <value>Questa coppia di caratteri non è disponibile per il sito pubblico.</value>
   </data>
+  <data name="OrgBrandingColorSchemeInvalid" xml:space="preserve">
+    <value>Il sito pubblico può essere solo chiaro o scuro.</value>
+  </data>
   <data name="OrgBrandingTaglineTooLong" xml:space="preserve">
     <value>Lo slogan non può superare i {0} caratteri.</value>
   </data>

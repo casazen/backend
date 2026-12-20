@@ -8,6 +8,7 @@ public static partial class OrgBrandingRules
     public const string ColorInvalidCode = "org_branding_color_invalid";
     public const string ThemeInvalidCode = "org_branding_theme_invalid";
     public const string FontInvalidCode = "org_branding_font_invalid";
+    public const string ColorSchemeInvalidCode = "org_branding_color_scheme_invalid";
     public const string TaglineTooLongCode = "org_branding_tagline_too_long";
     public const string SubtitleTooLongCode = "org_branding_subtitle_too_long";
     public const string HostNameTooLongCode = "org_branding_host_name_too_long";
@@ -86,6 +87,17 @@ public static partial class OrgBrandingRules
         return PublicSiteFonts.IsSupported(normalized)
             ? normalized
             : throw new DomainRuleException(FontInvalidCode, "OrgBrandingFontInvalid");
+    }
+
+    public static string? NormalizeColorScheme(string? value)
+    {
+        var normalized = value?.Trim().ToLowerInvariant();
+        if (string.IsNullOrEmpty(normalized))
+            return null;
+
+        return PublicSiteColorSchemes.IsSupported(normalized)
+            ? normalized
+            : throw new DomainRuleException(ColorSchemeInvalidCode, "OrgBrandingColorSchemeInvalid");
     }
 
     public static string? NormalizeTagline(string? value)

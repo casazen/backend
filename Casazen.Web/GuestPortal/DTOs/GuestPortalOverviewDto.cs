@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using Casazen.Core.Branding;
 using Casazen.Core.GuestPortal;
 
 namespace Casazen.Web.DTOs.GuestPortal;
@@ -59,6 +60,7 @@ public sealed class GuestPortalOverviewDto
                 FontId = overview.Branding.FontId,
                 Tagline = overview.Branding.Tagline,
                 Phone = overview.Branding.Phone,
+                ColorScheme = overview.Branding.ColorScheme,
             },
             Language = overview.Language,
             Sections = overview.Sections
@@ -138,6 +140,8 @@ public sealed class GuestPortalBrandingDto
     public string? Tagline { get; init; }
 
     public string? Phone { get; init; }
+
+    public string ColorScheme { get; init; } = PublicSiteColorSchemes.Default;
 }
 
 public sealed class GuestPortalWelcomeDto

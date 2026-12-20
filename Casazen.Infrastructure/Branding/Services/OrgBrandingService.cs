@@ -23,6 +23,7 @@ public class OrgBrandingService(
         var publicPhone = update.PublicPhone.IsSent ? OrgBrandingRules.NormalizePublicPhone(update.PublicPhone.Value) : null;
 
         var fontId = update.PublicFontId.IsSent ? OrgBrandingRules.NormalizeFontId(update.PublicFontId.Value) : null;
+        var colorScheme = update.PublicColorScheme.IsSent ? OrgBrandingRules.NormalizeColorScheme(update.PublicColorScheme.Value) : null;
 
         var org = await dbContext.Orgs.FirstOrDefaultAsync(o => o.Id == orgId, cancellationToken);
         if (org is null)
@@ -39,6 +40,8 @@ public class OrgBrandingService(
             org.PublicPhone = publicPhone;
         if (update.PublicFontId.IsSent)
             org.PublicFontId = fontId;
+        if (update.PublicColorScheme.IsSent)
+            org.PublicColorScheme = colorScheme;
         org.UpdatedAt = DateTime.UtcNow;
         await dbContext.SaveChangesAsync(cancellationToken);
         return org;
