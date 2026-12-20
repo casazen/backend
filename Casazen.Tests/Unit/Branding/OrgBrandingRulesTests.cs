@@ -82,6 +82,48 @@ public class OrgBrandingRulesTests
         Assert.Equal(OrgBrandingRules.FontInvalidCode, ex.Code);
     }
 
+    [Theory]
+    [InlineData("light", "light")]
+    [InlineData(" Dark ", "dark")]
+    [InlineData("LIGHT", "light")]
+    public void NormalizeColorScheme_SupportedScheme_ReturnsLowerCaseId(string input, string expected)
+    {
+        Assert.Equal(expected, OrgBrandingRules.NormalizeColorScheme(input));
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("   ")]
+    public void NormalizeColorScheme_Blank_ReturnsNull(string? input)
+    {
+        Assert.Null(OrgBrandingRules.NormalizeColorScheme(input));
+    }
+
+    [Theory]
+    [InlineData("auto")]
+    [InlineData("system")]
+    [InlineData("scuro")]
+    [InlineData("mare")]
+    public void NormalizeColorScheme_UnsupportedScheme_ThrowsColorSchemeInvalid(string input)
+    {
+        var ex = Assert.Throws<DomainRuleException>(() => OrgBrandingRules.NormalizeColorScheme(input));
+        Assert.Equal(OrgBrandingRules.ColorSchemeInvalidCode, ex.Code);
+        Assert.Equal("OrgBrandingColorSchemeInvalid", ex.MessageKey);
+    }
+
+    [Theory]
+    [InlineData(null, "light")]
+    [InlineData("", "light")]
+    [InlineData("dark", "dark")]
+    [InlineData(" DARK ", "dark")]
+    [InlineData("light", "light")]
+    [InlineData("sepia", "light")]
+    public void PublicSiteColorSchemes_Resolve_DefaultsToLight(string? stored, string expected)
+    {
+        Assert.Equal(expected, PublicSiteColorSchemes.Resolve(stored));
+    }
+
     [Fact]
     public void NormalizeTagline_WhitespaceAndNewLines_CollapsesIntoSingleSpaces()
     {

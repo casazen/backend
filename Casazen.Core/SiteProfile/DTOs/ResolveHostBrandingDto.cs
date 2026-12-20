@@ -17,6 +17,8 @@ public class ResolveHostBrandingDto
 
     public string? PublicFontId { get; set; }
 
+    public string PublicColorScheme { get; set; } = PublicSiteColorSchemes.Default;
+
     public string? HeroImageUrl { get; set; }
     public string? Tagline { get; set; }
     public string DisplayName { get; set; } = string.Empty;
@@ -29,6 +31,7 @@ public class ResolveHostBrandingDto
         PrimaryColor = org.ThemeColor,
         PublicThemeId = PublicSiteThemes.Resolve(org.PublicThemeId),
         PublicFontId = PublicSiteFonts.Resolve(org.PublicFontId),
+        PublicColorScheme = PublicSiteColorSchemes.Resolve(org.PublicColorScheme),
         HeroImageUrl = org.HeroImageUrl,
         Tagline = org.Tagline,
         DisplayName = org.DisplayName,

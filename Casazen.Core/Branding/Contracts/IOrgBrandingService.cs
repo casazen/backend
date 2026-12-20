@@ -25,7 +25,7 @@ public interface IOrgBrandingService
 /// <summary>
 /// Text branding of <see cref="IOrgBrandingService.UpdateAsync"/>, as submitted (normalized by the service). The color, theme
 /// and tagline are replaced as a whole, as they always were; <paramref name="Subtitle"/>, <paramref name="HostName"/> and
-/// <paramref name="PublicPhone"/> (DB-03) and <paramref name="PublicFontId"/> (DB-01) are set, cleared (<c>null</c> or blank)
+/// <paramref name="PublicPhone"/> (DB-03), <paramref name="PublicFontId"/> (DB-01) and <paramref name="PublicColorScheme"/> are set, cleared (<c>null</c> or blank)
 /// or left as they are when not sent.
 /// </summary>
 public sealed record OrgBrandingUpdate(
@@ -35,7 +35,8 @@ public sealed record OrgBrandingUpdate(
     FieldUpdate<string> Subtitle = default,
     FieldUpdate<string> HostName = default,
     FieldUpdate<string> PublicPhone = default,
-    FieldUpdate<string> PublicFontId = default);
+    FieldUpdate<string> PublicFontId = default,
+    FieldUpdate<string> PublicColorScheme = default);
 
 public readonly record struct FieldUpdate<T>(bool IsSent, T? Value)
 {
