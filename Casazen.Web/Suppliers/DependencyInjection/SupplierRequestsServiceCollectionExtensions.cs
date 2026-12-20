@@ -57,6 +57,7 @@ public static class SupplierRequestsServiceCollectionExtensions
         services.AddScoped<IServiceRequestThreadActions>(provider => provider.GetRequiredService<ServiceRequestService>());
         services.AddScoped<IServiceRequestOfferActions>(provider => provider.GetRequiredService<ServiceRequestService>());
         services.AddScoped<IServiceRequestOfferCompletion>(provider => provider.GetRequiredService<ServiceRequestService>());
+        services.AddScoped<Casazen.Core.ServiceRequests.Contracts.IServiceRequestInterventionActions>(provider => provider.GetRequiredService<ServiceRequestService>());
         services.AddScoped<IServiceRequestAutoCancelService, ServiceRequestAutoCancelService>();
         services.AddScoped<ServiceRequestBackupSelector>();
         services.AddScoped<IServiceRequestGroupRunService, ServiceRequestGroupRunService>();

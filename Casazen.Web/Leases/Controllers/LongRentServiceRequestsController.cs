@@ -3,6 +3,7 @@ using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Features;
 using Casazen.Core.ServiceRequests;
+using Casazen.Core.ServiceRequests.Contracts;
 using Casazen.Core.Services;
 using Casazen.Core.Suppliers;
 using Casazen.Core.Validation;
@@ -13,6 +14,7 @@ using Casazen.Web.DTOs;
 using Casazen.Web.DTOs.ServiceRequests;
 using Casazen.Web.DTOs.Supplier;
 using Casazen.Web.Infrastructure;
+using Casazen.Web.ServiceRequests.DTOs;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -179,6 +181,7 @@ public class LongRentServiceRequestsController(
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status422UnprocessableEntity)]
     public async Task<ActionResult<ServiceRequestDto>> Create(
         [FromBody] CreateServiceRequestRequest request,
+        [FromServices] IFeatureFlags features,
         CancellationToken cancellationToken)
     {
         var orgId = await orgContextResolver.GetOrProvisionOrgIdAsync(cancellationToken);
@@ -208,7 +211,8 @@ public class LongRentServiceRequestsController(
                 request.DurationMinutes,
                 request.UseBackupSuppliers,
                 request.LeaseId,
-                ChecklistExtras: request.ChecklistExtras),
+                ChecklistExtras: request.ChecklistExtras,
+                Payer: features.IsEnabled(FeatureFlags.InterventionPayer) ? request.Payer : null),
             cancellationToken);
 
         var dto = (await MapWithPaymentsAsync(orgId.Value, [created], cancellationToken))[0];
@@ -420,6 +424,71 @@ public class LongRentServiceRequestsController(
 
         var updated = await serviceRequestService.ConfirmOkAsHostAsync(id, scope.OrgId, cancellationToken);
         return Ok(ServiceRequestsController.MapDto(updated));
+    }
+
+    /// <summary>
+    /// Who pays a long-rent intervention, as <c>PATCH api/service-requests/{id}/payer</c> (<c>Features:InterventionPayer</c>): <c>property.write</c>
+    /// in long-rent on the request's property. A long-rent request has no stay, so <c>Guest</c> is always 422
+    /// <c>service_request_payer_guest_needs_booking</c>.
+    /// </summary>
+    [HttpPatch("{id:guid}/payer")]
+    [FeatureGate(FeatureFlags.InterventionPayer)]
+    [Authorize(Policy = CasazenPolicies.LongRentPropertyWrite)]
+    [ProducesResponseType(typeof(ServiceRequestDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status422UnprocessableEntity)]
+    public Task<ActionResult<ServiceRequestDto>> SetPayer(
+        Guid id,
+        [FromBody] SetServiceRequestPayerRequest request,
+        [FromServices] IServiceRequestInterventionActions interventions,
+        CancellationToken cancellationToken) =>
+        HostWriteAsync(id, hostOrgId => interventions.SetPayerAsync(id, hostOrgId, request.Payer!.Value, cancellationToken), cancellationToken);
+
+    /// <summary>
+    /// Sends a long-rent request nobody answered yet to another supplier, as <c>POST api/service-requests/{id}/reassign</c>
+    /// (<c>Features:InterventionPayer</c>), with <c>property.write</c> in long-rent on the request's property.
+    /// </summary>
+    [HttpPost("{id:guid}/reassign")]
+    [FeatureGate(FeatureFlags.InterventionPayer)]
+    [Authorize(Policy = CasazenPolicies.LongRentPropertyWrite)]
+    [ProducesResponseType(typeof(ServiceRequestDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status422UnprocessableEntity)]
+    public Task<ActionResult<ServiceRequestDto>> Reassign(
+        Guid id,
+        [FromBody] ReassignServiceRequestRequest request,
+        [FromServices] IServiceRequestInterventionActions interventions,
+        CancellationToken cancellationToken)
+    {
+        if (User.GetUserId() is not { Length: > 0 } userId)
+            return Task.FromResult<ActionResult<ServiceRequestDto>>(Unauthorized());
+
+        return HostWriteAsync(
+            id, hostOrgId => interventions.ReassignAsync(id, hostOrgId, request.SupplierOrgId, userId, cancellationToken), cancellationToken);
+    }
+
+    private async Task<ActionResult<ServiceRequestDto>> HostWriteAsync(
+        Guid id, Func<Guid, Task<ServiceRequest>> action, CancellationToken cancellationToken)
+    {
+        var scope = await GetHostScopeAsync(cancellationToken);
+        if (scope is null) return Unauthorized();
+
+        var existing = await serviceRequestService.GetByIdForHostAsync(
+            id, scope, ServiceRequestRentalContext.LongRent, cancellationToken);
+        if (existing?.Property is null) return ServiceRequestsController.ServiceRequestNotFound(this);
+
+        var resource = new HostResource(existing.OrgId, existing.Property.OwnerId, existing.PropertyId);
+        if (!await authorizationService.IsAuthorizedAsync(User, resource, LongRentPropertyOperations.Write))
+            return Forbid();
+
+        var updated = await action(scope.OrgId);
+        return Ok((await MapWithPaymentsAsync(scope.OrgId, [updated], cancellationToken))[0]);
     }
 
     private async Task<HostScope?> GetHostScopeAsync(CancellationToken cancellationToken)

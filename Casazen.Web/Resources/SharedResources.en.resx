@@ -10117,4 +10117,25 @@ Once active, the function works on the data the channel manager already holds.</
   <data name="ServiceRequestQuoteHasService" xml:space="preserve">
     <value>A quote request has no chosen service: remove the service or send a normal request.</value>
   </data>
+  <data name="ServiceRequestPayerRequired" xml:space="preserve">
+    <value>Choose who pays for the job: the agency, the owner or the guest.</value>
+  </data>
+  <data name="ServiceRequestPayerInvalid" xml:space="preserve">
+    <value>The payer can only be the agency, the owner or the guest.</value>
+  </data>
+  <data name="ServiceRequestPayerGuestNeedsBooking" xml:space="preserve">
+    <value>The job can be charged to the guest only when it is linked to a booking.</value>
+  </data>
+  <data name="ServiceRequestPayerOwnerMissing" xml:space="preserve">
+    <value>The job can be charged to the owner only when the property has an owner today.</value>
+  </data>
+  <data name="ServiceRequestPayerLocked" xml:space="preserve">
+    <value>The payer can no longer change: the job is already completed, paid, refused or cancelled.</value>
+  </data>
+  <data name="ServiceRequestReassignNotAllowed" xml:space="preserve">
+    <value>The supplier can be changed only while the request has not been accepted and has no backup suppliers.</value>
+  </data>
+  <data name="ServiceRequestReassignSameSupplier" xml:space="preserve">
+    <value>The request already belongs to this supplier: choose another one.</value>
+  </data>
 </root>

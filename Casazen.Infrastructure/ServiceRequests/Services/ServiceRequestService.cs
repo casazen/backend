@@ -7,6 +7,7 @@ using Casazen.Core.Features;
 using Casazen.Core.Options;
 using Casazen.Core.Repositories;
 using Casazen.Core.ServiceRequests;
+using Casazen.Core.ServiceRequests.Enums;
 using Casazen.Core.Services;
 using Casazen.Core.Suppliers;
 using Casazen.Core.Utilities;
@@ -105,6 +106,8 @@ public partial class ServiceRequestService(
 
         var stay = await StayForRequestAsync(command.OrgId, command.PropertyId, command.BookingId, command.RentalContext, cancellationToken);
         await EnsureLeaseRuleAsync(command, cancellationToken);
+        if (command.Payer is { } payer)
+            await EnsurePayerAllowedAsync(command.OrgId, command.PropertyId, command.BookingId, payer, cancellationToken);
 
         if (command.ChargeToGuest)
         {
@@ -112,44 +115,11 @@ public partial class ServiceRequestService(
                 ServiceRequestErrorCodes.ChargeToGuestNotAllowed, ServiceRequestErrorCodes.ChargeToGuestNotAllowedMessageKey);
         }
 
-        var admitted = property is null
-            ? SupplierServiceCatalogService.SuppliersForOrg(db, command.OrgId)
-            : SupplierServiceCatalogService.SuppliersForProperty(db, command.OrgId, property.Id);
-        var supplier = await admitted
-            .Include(sp => sp.Org)
-            .FirstOrDefaultAsync(sp => sp.OrgId == command.SupplierOrgId, cancellationToken)
-            ?? throw new NotFoundException($"Supplier {command.SupplierOrgId} not found")
-            {
-                Code = ServiceRequestErrorCodes.SupplierNotFound,
-                MessageKey = ServiceRequestErrorCodes.SupplierNotFoundMessageKey,
-            };
-
-        if (supplier.Status != SupplierStatus.Active)
-        {
-            throw new DomainRuleException(
-                ServiceRequestErrorCodes.SupplierInactive, ServiceRequestErrorCodes.SupplierInactiveMessageKey);
-        }
-
         var currency = property is null
             ? await OrgRequestCurrency.OfAsync(db, command.OrgId, cancellationToken)
             : StayCurrency.ForProperty(property);
-        var cleaningAgreement = category == ServiceCategories.Cleaning && command.ServiceListingId is null;
-        if (!(cleaningAgreement ? SupplierCurrency.ServesCleaning(supplier, currency, featureFlags) : SupplierCurrency.Serves(supplier.Currency, currency, featureFlags)))
-        {
-            throw new DomainRuleException(
-                ServiceRequestErrorCodes.SupplierCurrencyMismatch,
-                ServiceRequestErrorCodes.SupplierCurrencyMismatchMessageKey,
-                SupplierCurrency.Of(supplier),
-                currency);
-        }
-
-        // By ISTAT code when the property has a chosen comune (SU-04), by the written city otherwise. Without a property there is no
-        // comune to compare: the host chose the supplier knowing where the work is.
-        if (property is not null && !await comuneMatcher.CoversAsync(supplier, ComuneTarget.ForProperty(property), cancellationToken))
-        {
-            throw new DomainRuleException(
-                ServiceRequestErrorCodes.SupplierOutsideComune, ServiceRequestErrorCodes.SupplierOutsideComuneMessageKey);
-        }
+        var supplier = await AdmittedSupplierAsync(
+            command.OrgId, property, command.SupplierOrgId, currency, category, command.ServiceListingId is not null, cancellationToken);
 
         var service = await FindRequestableServiceAsync(command, category, cancellationToken);
         // A quote request without a time asks for a price, not for a slot: the default time is only indicative and books nothing.
@@ -175,6 +145,7 @@ public partial class ServiceRequestService(
             Urgency = command.Urgency,
             Notes = command.Notes?.Trim() ?? string.Empty,
             ChargeToGuest = command.ChargeToGuest,
+            Payer = command.Payer ?? ServiceRequestPayer.Agency,
             Status = ServiceRequestStatus.Richiesto,
             CreatedAt = now,
             UpdatedAt = now,
@@ -228,11 +199,7 @@ public partial class ServiceRequestService(
                 var requests = backups.Select(b => b.Request).Prepend(request);
                 var marketplaceRate = supplierPaymentOptions.Value.RequireCommissionPercent();
                 foreach (var item in requests)
-                {
-                    item.HostSurchargePercent = privateIds.Contains(item.SupplierOrgId) ? 0m : marketplaceRate;
-                    if (item.HostSurchargePercent > 0)
-                        item.PaymentMode = ServiceRequestPaymentMode.Online;
-                }
+                    ApplyAcquisitionTerms(item, privateIds.Contains(item.SupplierOrgId), marketplaceRate);
             }
 
             RecordEvent(DomainEventType.ServiceRequestCreated, request, request.Status, ServiceRequestEventPayload.CreatedKeyPrefix);
@@ -259,6 +226,64 @@ public partial class ServiceRequestService(
         }
 
         return created;
+    }
+
+    // A supplier the host brought itself costs no commission; a marketplace one is paid inside CasaZen with the commission on top.
+    private static void ApplyAcquisitionTerms(ServiceRequest request, bool hostOrigin, decimal marketplaceRate)
+    {
+        request.HostSurchargePercent = hostOrigin ? 0m : marketplaceRate;
+        if (request.HostSurchargePercent > 0)
+            request.PaymentMode = ServiceRequestPaymentMode.Online;
+    }
+
+    // The supplier a host may send a request to: one of its trusted suppliers for the property (or for the org, without one) or a marketplace one,
+    // active, serving the request's currency and the property's comune. Shared by the creation and the reassignment of a request.
+    private async Task<SupplierProfile> AdmittedSupplierAsync(
+        Guid hostOrgId,
+        Property? property,
+        Guid supplierOrgId,
+        string currency,
+        string category,
+        bool hasService,
+        CancellationToken cancellationToken)
+    {
+        var admitted = property is null
+            ? SupplierServiceCatalogService.SuppliersForOrg(db, hostOrgId)
+            : SupplierServiceCatalogService.SuppliersForProperty(db, hostOrgId, property.Id);
+        var supplier = await admitted
+            .Include(sp => sp.Org)
+            .FirstOrDefaultAsync(sp => sp.OrgId == supplierOrgId, cancellationToken)
+            ?? throw new NotFoundException($"Supplier {supplierOrgId} not found")
+            {
+                Code = ServiceRequestErrorCodes.SupplierNotFound,
+                MessageKey = ServiceRequestErrorCodes.SupplierNotFoundMessageKey,
+            };
+
+        if (supplier.Status != SupplierStatus.Active)
+        {
+            throw new DomainRuleException(
+                ServiceRequestErrorCodes.SupplierInactive, ServiceRequestErrorCodes.SupplierInactiveMessageKey);
+        }
+
+        var cleaningAgreement = category == ServiceCategories.Cleaning && !hasService;
+        if (!(cleaningAgreement ? SupplierCurrency.ServesCleaning(supplier, currency, featureFlags) : SupplierCurrency.Serves(supplier.Currency, currency, featureFlags)))
+        {
+            throw new DomainRuleException(
+                ServiceRequestErrorCodes.SupplierCurrencyMismatch,
+                ServiceRequestErrorCodes.SupplierCurrencyMismatchMessageKey,
+                SupplierCurrency.Of(supplier),
+                currency);
+        }
+
+        // By ISTAT code when the property has a chosen comune (SU-04), by the written city otherwise. Without a property there is no
+        // comune to compare: the host chose the supplier knowing where the work is.
+        if (property is not null && !await comuneMatcher.CoversAsync(supplier, ComuneTarget.ForProperty(property), cancellationToken))
+        {
+            throw new DomainRuleException(
+                ServiceRequestErrorCodes.SupplierOutsideComune, ServiceRequestErrorCodes.SupplierOutsideComuneMessageKey);
+        }
+
+        return supplier;
     }
 
     // IgnoreQueryFilters (tenant only): scoped by the explicit OrgId check. command.OrgId comes from OrgContextResolver, which may provision

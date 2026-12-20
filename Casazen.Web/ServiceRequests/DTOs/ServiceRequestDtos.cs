@@ -69,6 +69,9 @@ public class CreateServiceRequestRequest
 
     // Standard (the default) or Quote, with Features:MarketplaceQuoteRequest on: a price asked of the supplier, with no service chosen.
     public ServiceRequestKind? Kind { get; set; }
+
+    // Agency (the default), Owner or Guest, read only with Features:InterventionPayer on.
+    public Casazen.Core.ServiceRequests.Enums.ServiceRequestPayer? Payer { get; set; }
 }
 
 public class RejectServiceRequestRequest
@@ -242,6 +245,10 @@ public class ServiceRequestDto
     public DateTime? CompletedAt { get; set; }
     public DateTime? PaidAt { get; set; }
     public bool ChargeToGuest { get; set; }
+
+    // Who bears the cost (Agency, Owner, Guest) and when the host moved the request to another supplier: the host's only, null for the supplier.
+    public string? Payer { get; set; }
+    public DateTime? ReassignedAt { get; set; }
     public string? RejectionReason { get; set; }
     public DateTime CreatedAt { get; set; }
     public DateTime UpdatedAt { get; set; }

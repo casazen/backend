@@ -813,6 +813,9 @@ public static class FeatureFlags
     // Off, a host cannot send a supplier a quote request without a chosen service.
     public const string MarketplaceQuoteRequest = nameof(MarketplaceQuoteRequest);
 
+    // Off, a service request has no payer to choose (the agency pays, as before) and cannot be moved to another supplier once sent.
+    public const string InterventionPayer = nameof(InterventionPayer);
+
     public static IReadOnlyList<string> All { get; } =
     [
         OtaPartnerApi,
@@ -940,5 +943,6 @@ public static class FeatureFlags
         MobileNotificationCenter,
         PropertyGeneralDetails,
         MarketplaceQuoteRequest,
+        InterventionPayer,
     ];
 }

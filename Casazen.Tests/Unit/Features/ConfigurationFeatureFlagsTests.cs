@@ -188,6 +188,7 @@ public class ConfigurationFeatureFlagsTests
                 "MobileNotificationCenter",
                 "PropertyGeneralDetails",
                 "MarketplaceQuoteRequest",
+                "InterventionPayer",
             },
             FeatureFlags.All);
     }

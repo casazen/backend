@@ -69,7 +69,8 @@ public record CreateServiceRequestCommand(
     int? AgreedAmountCents = null,
     IReadOnlyList<string>? ChecklistExtras = null,
     string? Location = null,
-    ServiceRequestKind Kind = ServiceRequestKind.Standard);
+    ServiceRequestKind Kind = ServiceRequestKind.Standard,
+    Casazen.Core.ServiceRequests.Enums.ServiceRequestPayer? Payer = null);
 
 public record TakeServiceRequestCommand(
     DateTime? ScheduledStartUtc = null,

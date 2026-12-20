@@ -10117,4 +10117,25 @@ Una volta attiva, la funzione lavora sui dati che il channel manager ha già.</v
   <data name="ServiceRequestQuoteHasService" xml:space="preserve">
     <value>Una richiesta di preventivo non ha un servizio scelto: togli il servizio oppure invia una richiesta normale.</value>
   </data>
+  <data name="ServiceRequestPayerRequired" xml:space="preserve">
+    <value>Indica chi paga l'intervento: agenzia, proprietario oppure ospite.</value>
+  </data>
+  <data name="ServiceRequestPayerInvalid" xml:space="preserve">
+    <value>Chi paga può essere solo l'agenzia, il proprietario oppure l'ospite.</value>
+  </data>
+  <data name="ServiceRequestPayerGuestNeedsBooking" xml:space="preserve">
+    <value>L'intervento si può addebitare all'ospite solo se è collegato a una prenotazione.</value>
+  </data>
+  <data name="ServiceRequestPayerOwnerMissing" xml:space="preserve">
+    <value>L'intervento si può addebitare al proprietario solo se l'immobile ha oggi un proprietario.</value>
+  </data>
+  <data name="ServiceRequestPayerLocked" xml:space="preserve">
+    <value>Chi paga non si può più cambiare: l'intervento è già completato, pagato, rifiutato o annullato.</value>
+  </data>
+  <data name="ServiceRequestReassignNotAllowed" xml:space="preserve">
+    <value>Si può cambiare fornitore solo finché la richiesta non è stata accettata e non ha fornitori di riserva.</value>
+  </data>
+  <data name="ServiceRequestReassignSameSupplier" xml:space="preserve">
+    <value>La richiesta è già di questo fornitore: scegline un altro.</value>
+  </data>
 </root>

@@ -94,6 +94,7 @@ public partial class ServiceRequestService
                     Urgency = primary.Urgency,
                     Notes = primary.Notes,
                     ChargeToGuest = primary.ChargeToGuest,
+                    Payer = primary.Payer,
                     Status = ServiceRequestStatus.Richiesto,
                     CreatedAt = now,
                     UpdatedAt = now,

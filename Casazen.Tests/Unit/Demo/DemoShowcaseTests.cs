@@ -909,6 +909,7 @@ public class DemoShowcaseTests
             .Concat(DemoShowcaseCatalog.ServiceRequestWithoutPropertyExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.PropertyGeneralDetailsExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.MarketplaceQuoteRequestExamples.Select(example => example.Scenario))
+            .Concat(DemoShowcaseCatalog.InterventionPayerExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.PrepaidServiceBookingExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.ServiceDisputeExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.SelfBillingExamples.Select(example => example.Scenario))
@@ -2978,6 +2979,32 @@ public class DemoShowcaseTests
         });
         Assert.Contains(DemoShowcaseCatalog.MarketplaceQuoteRequestExamples, example => example.QuoteCents is null);
         Assert.Contains(DemoShowcaseCatalog.MarketplaceQuoteRequestExamples, example => example.QuoteCents is not null);
+    }
+
+    [Fact]
+    public void InterventionPayer_EveryExampleMeetsThePayerRules_AndTheReassignedOneNamesAnotherSupplier()
+    {
+        Assert.Contains(DemoShowcaseCatalog.Scenario.InterventionPayer, DemoShowcaseCatalog.Scenarios);
+        Assert.Contains(Casazen.Core.Features.FeatureFlags.InterventionPayer, Casazen.Core.Features.FeatureFlags.All);
+        Assert.NotEmpty(DemoShowcaseCatalog.InterventionPayerExamples);
+        var ownedProperties = DemoShowcaseCatalog.PropertyOwnerships.Select(o => o.PropertyKey).ToHashSet(StringComparer.Ordinal);
+        Assert.All(DemoShowcaseCatalog.InterventionPayerExamples, example =>
+        {
+            Assert.Equal(DemoShowcaseCatalog.Scenario.InterventionPayer, example.Scenario);
+            Assert.True(ServiceCategories.IsKnown(example.Category), example.Key);
+            Assert.Contains("TEST", example.SupplierName, StringComparison.Ordinal);
+            Assert.StartsWith("TEST", example.Notes, StringComparison.Ordinal);
+            Assert.Null(Casazen.Core.ServiceRequests.InterventionPayerRules.RefusalOf(
+                example.Payer, example.LinkedToStay, ownedProperties.Contains(example.PropertyKey)));
+            if (example.PreviousSupplierName is { } previous)
+            {
+                Assert.Contains("TEST", previous, StringComparison.Ordinal);
+                Assert.NotEqual(example.SupplierName, previous);
+            }
+        });
+        foreach (var payer in Enum.GetValues<Casazen.Core.ServiceRequests.Enums.ServiceRequestPayer>())
+            Assert.Contains(DemoShowcaseCatalog.InterventionPayerExamples, example => example.Payer == payer);
+        Assert.Contains(DemoShowcaseCatalog.InterventionPayerExamples, example => example.PreviousSupplierName is not null);
     }
 
     [Fact]
