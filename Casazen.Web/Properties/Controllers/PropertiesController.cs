@@ -72,6 +72,7 @@ public class PropertiesController(
     /// </remarks>
     /// <param name="mode">Optional rental mode filter: <c>short</c> or <c>long</c> (case-insensitive).</param>
     /// <param name="view">Optional: <c>overview</c> for the rows of the host's list. Blank is the same as none.</param>
+    /// <param name="archived">With <c>Features:PropertyGeneralDetails</c> on: <c>true</c> lists only the archived properties, otherwise they are left out.</param>
     /// <response code="400"><c>validation_error</c>: <paramref name="mode"/> names no rental mode, or <paramref name="view"/> no view.</response>
     [HttpGet]
     [ProducesResponseType(typeof(IEnumerable<PropertyResponse>), StatusCodes.Status200OK)]
@@ -79,7 +80,8 @@ public class PropertiesController(
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
     public async Task<ActionResult<IEnumerable<PropertyResponse>>> GetAll(
         [FromQuery] string? mode = null,
-        [FromQuery] string? view = null)
+        [FromQuery] string? view = null,
+        [FromQuery] bool archived = false)
     {
         var userId = GetAuthenticatedUserId();
         if (string.IsNullOrEmpty(userId))
@@ -114,6 +116,10 @@ public class PropertiesController(
         var properties = modeFilter is { } wanted
             ? await propertyService.GetPropertiesAsync(scope, wanted)
             : await propertyService.GetPropertiesAsync(scope);
+        // Archived properties leave the operational list and are listed apart (archived=true) with the flag on; off, the list is as before.
+        if (GeneralDetailsEnabled())
+            properties = properties.Where(property => (property.ArchivedAt is not null) == archived).ToList();
+
         if (!overviewRequested)
             return Ok(properties.Select(property => PropertyResponse.From(property)).ToList());
 
@@ -180,8 +186,21 @@ public class PropertiesController(
         // confirmation. Reading never stores it.
         var swissPlaces = HttpContext?.RequestServices?.GetService<IPropertySwissPlaceResolver>();
         var swissPlace = swissPlaces is null ? null : await swissPlaces.ResolveAsync(property, HttpContext!.RequestAborted);
-        return Ok(PropertyResponse.From(property, swissPlace: swissPlace));
+        var response = PropertyResponse.From(property, swissPlace: swissPlace);
+        if (GeneralDetailsEnabled())
+        {
+            var supplement = await SheetActions().FindLateArrivalSupplementAsync(property, HttpContext!.RequestAborted);
+            response.WithGeneralDetails(property, supplement);
+        }
+
+        return Ok(response);
     }
+
+    private bool GeneralDetailsEnabled() =>
+        HttpContext?.RequestServices?.GetService<Casazen.Core.Features.IFeatureFlags>()?.IsEnabled(Casazen.Core.Features.FeatureFlags.PropertyGeneralDetails) == true;
+
+    private Casazen.Core.Properties.Contracts.IPropertySheetActionsService SheetActions() =>
+        HttpContext.RequestServices.GetRequiredService<Casazen.Core.Properties.Contracts.IPropertySheetActionsService>();
 
     [HttpGet("cancellation-policies")]
     [Authorize(Policy = CasazenPolicies.PropertyRead)]
@@ -378,6 +397,12 @@ public class PropertiesController(
         }
 
         request.ApplyTo(existing);
+        if (GeneralDetailsEnabled())
+        {
+            request.ApplyGeneralDetailsTo(existing);
+            if (request.LateArrivalSupplementIdSent && request.LateArrivalSupplementId is { } supplementId)
+                await SheetActions().EnsureLateArrivalSupplementAsync(existing, supplementId, HttpContext.RequestAborted);
+        }
 
         if (correctedCountry is { } country)
         {

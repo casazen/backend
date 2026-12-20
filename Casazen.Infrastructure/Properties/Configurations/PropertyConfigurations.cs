@@ -46,6 +46,11 @@ internal sealed class PropertyConfiguration : IEntityTypeConfiguration<Property>
             .WithOne(o => o.Property)
             .HasForeignKey(o => o.PropertyId)
             .OnDelete(DeleteBehavior.Cascade);
+
+        entity.HasOne<Casazen.Core.GuestPortal.GuestHostExtra>()
+            .WithMany()
+            .HasForeignKey(p => p.LateArrivalExtraId)
+            .OnDelete(DeleteBehavior.SetNull);
     }
 
     internal static void ConfigureGPSCoordinates(EntityTypeBuilder<Property> entity)

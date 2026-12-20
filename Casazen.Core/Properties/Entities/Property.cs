@@ -317,6 +317,22 @@ public class Property : ITenantOwned
     public Guid? PropertyGroupId { get; set; }
     public virtual Properties.Entities.PropertyGroup? PropertyGroup { get; set; }
 
+    // Shown next to the CIN and never read to derive or check it (D.L. 145/2023).
+    [MaxLength(Properties.Services.PropertyGeneralDetails.RegionalCodeMaxLength)]
+    public string? RegionalCode { get; set; }
+
+    public int? StandardOccupancy { get; set; }
+
+    public int? MinimumOccupancy { get; set; }
+
+    public TimeOnly? LateArrivalUntil { get; set; }
+
+    // The late arrival fee is one of the org's supplements (GuestHostExtra), configured in Settings: the property only points at it.
+    public Guid? LateArrivalExtraId { get; set; }
+
+    // Archived: off the operational lists and the public site, history kept. Distinct from the pause (temporary) and the soft delete.
+    public DateTime? ArchivedAt { get; set; }
+
     public bool IsActive { get; set; } = true;
 
     /// <summary>

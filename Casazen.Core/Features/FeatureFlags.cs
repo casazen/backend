@@ -806,6 +806,13 @@ public static class FeatureFlags
     // Off, the bell list answers as before. On, it takes the «Da fare» filter and a window of days, and every row says whether it asks for an action.
     public const string MobileNotificationCenter = nameof(MobileNotificationCenter);
 
+    // Off, the property record has no regional code, standard and minimum occupancy, late arrival time or late arrival supplement,
+    // and duplicate, archive, unarchive and export of a property answer 404.
+    public const string PropertyGeneralDetails = nameof(PropertyGeneralDetails);
+
+    // Off, a host cannot send a supplier a quote request without a chosen service.
+    public const string MarketplaceQuoteRequest = nameof(MarketplaceQuoteRequest);
+
     public static IReadOnlyList<string> All { get; } =
     [
         OtaPartnerApi,
@@ -931,5 +938,7 @@ public static class FeatureFlags
         PublicSiteTokens,
         MobileGuestMessages,
         MobileNotificationCenter,
+        PropertyGeneralDetails,
+        MarketplaceQuoteRequest,
     ];
 }

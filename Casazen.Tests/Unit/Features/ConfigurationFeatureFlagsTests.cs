@@ -186,6 +186,8 @@ public class ConfigurationFeatureFlagsTests
                 "PublicSiteTokens",
                 "MobileGuestMessages",
                 "MobileNotificationCenter",
+                "PropertyGeneralDetails",
+                "MarketplaceQuoteRequest",
             },
             FeatureFlags.All);
     }

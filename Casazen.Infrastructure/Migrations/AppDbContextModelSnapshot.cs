@@ -13342,6 +13342,9 @@ namespace Casazen.Infrastructure.Migrations
                         .IsRequired()
                         .HasColumnType("integer[]");
 
+                    b.Property<DateTime?>("ArchivedAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<int?>("AreaKind")
                         .HasColumnType("integer");
 
@@ -13513,6 +13516,12 @@ namespace Casazen.Infrastructure.Migrations
                     b.Property<bool>("IsTestData")
                         .HasColumnType("boolean");
 
+                    b.Property<Guid?>("LateArrivalExtraId")
+                        .HasColumnType("uuid");
+
+                    b.Property<TimeOnly?>("LateArrivalUntil")
+                        .HasColumnType("time without time zone");
+
                     b.Property<decimal>("Latitude")
                         .HasPrecision(9, 6)
                         .HasColumnType("numeric(9,6)");
@@ -13529,6 +13538,9 @@ namespace Casazen.Infrastructure.Migrations
                         .HasColumnType("integer");
 
                     b.Property<int?>("MinNights")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("MinimumOccupancy")
                         .HasColumnType("integer");
 
                     b.Property<string>("Name")
@@ -13597,6 +13609,10 @@ namespace Casazen.Infrastructure.Migrations
                         .HasMaxLength(10)
                         .HasColumnType("character varying(10)");
 
+                    b.Property<string>("RegionalCode")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
                     b.Property<int?>("RenovatedYear")
                         .HasColumnType("integer");
 
@@ -13627,6 +13643,9 @@ namespace Casazen.Infrastructure.Migrations
                         .HasColumnType("character varying(100)");
 
                     b.Property<int?>("SmokingPolicy")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("StandardOccupancy")
                         .HasColumnType("integer");
 
                     b.Property<string>("SwissMunicipalityCode")
@@ -13675,6 +13694,8 @@ namespace Casazen.Infrastructure.Migrations
                         .IsUnique()
                         .HasDatabaseName("UIX_Properties_DoorToken")
                         .HasFilter("\"DoorToken\" IS NOT NULL");
+
+                    b.HasIndex("LateArrivalExtraId");
 
                     b.HasIndex("OrgId");
 
@@ -17589,7 +17610,7 @@ namespace Casazen.Infrastructure.Migrations
 
                             t.HasCheckConstraint("CK_ServiceRequests_GroupRole", "(\"GroupId\" IS NULL AND \"GroupRole\" = 0 AND \"BackupAcceptedAt\" IS NULL AND \"BackupAcceptedByUserId\" IS NULL) OR (\"GroupId\" IS NOT NULL AND \"GroupRole\" BETWEEN 1 AND 4)");
 
-                            t.HasCheckConstraint("CK_ServiceRequests_Kind", "\"Kind\" = 0 OR (\"Kind\" = 1 AND \"RentalContext\" = 2)");
+                            t.HasCheckConstraint("CK_ServiceRequests_Kind", "\"Kind\" = 0 OR (\"Kind\" = 1 AND \"RentalContext\" = 2) OR (\"Kind\" = 2 AND \"RentalContext\" = 0 AND \"ServiceListingId\" IS NULL)");
 
                             t.HasCheckConstraint("CK_ServiceRequests_LeaseContract", "\"LeaseContractId\" IS NULL OR \"RentalContext\" = 1");
 
@@ -25193,6 +25214,11 @@ namespace Casazen.Infrastructure.Migrations
                     b.HasOne("Casazen.Core.Entities.CancellationPolicy", "CancellationPolicy")
                         .WithMany("Properties")
                         .HasForeignKey("CancellationPolicyId");
+
+                    b.HasOne("Casazen.Core.GuestPortal.GuestHostExtra", null)
+                        .WithMany()
+                        .HasForeignKey("LateArrivalExtraId")
+                        .OnDelete(DeleteBehavior.SetNull);
 
                     b.HasOne("Casazen.Core.Entities.Org", "Org")
                         .WithMany()

@@ -172,6 +172,45 @@ public sealed class PropertyResponse
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public PropertyModeChangeDto? ScheduledModeChange { get; init; }
 
+    // Filled only with Features:PropertyGeneralDetails on (WithGeneralDetails); left out of the JSON otherwise.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? RegionalCode { get; private set; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? StandardOccupancy { get; private set; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? MinimumOccupancy { get; private set; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public TimeOnly? LateArrivalUntil { get; private set; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public PropertyLateArrivalSupplementDto? LateArrivalSupplement { get; private set; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public DateTime? ArchivedAt { get; private set; }
+
+    public PropertyResponse WithGeneralDetails(Property property, Casazen.Core.GuestPortal.GuestHostExtra? lateArrivalSupplement)
+    {
+        ArgumentNullException.ThrowIfNull(property);
+        RegionalCode = property.RegionalCode;
+        StandardOccupancy = property.StandardOccupancy;
+        MinimumOccupancy = property.MinimumOccupancy;
+        LateArrivalUntil = property.LateArrivalUntil;
+        ArchivedAt = property.ArchivedAt;
+        LateArrivalSupplement = lateArrivalSupplement is null
+            ? null
+            : new PropertyLateArrivalSupplementDto(
+                lateArrivalSupplement.Id,
+                lateArrivalSupplement.Name,
+                lateArrivalSupplement.Price,
+                StayCurrency.ForProperty(property),
+                lateArrivalSupplement.Pricing.ToString(),
+                property.CheckInTo);
+        return this;
+    }
+
     public static PropertyResponse From(Property property, PropertyOverview? overview = null, SwissPlace? swissPlace = null)
     {
         ArgumentNullException.ThrowIfNull(property);
@@ -265,6 +304,15 @@ public sealed class PropertyResponse
         };
     }
 }
+
+// The supplement stays the org's (Settings): the sheet shows it with the time after which it applies, the end of the check-in window.
+public sealed record PropertyLateArrivalSupplementDto(
+    Guid Id,
+    string Name,
+    decimal Price,
+    string Currency,
+    string Pricing,
+    TimeOnly? AppliesAfter);
 
 public sealed class SwissPlaceDto
 {

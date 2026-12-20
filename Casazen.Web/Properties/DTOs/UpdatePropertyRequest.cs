@@ -3,6 +3,7 @@ using System.Text.Json.Serialization;
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Enums;
+using Casazen.Core.Properties.Services;
 using Casazen.Core.Regulatory;
 using Casazen.Core.Validation;
 
@@ -406,6 +407,76 @@ public class UpdatePropertyRequest
 
     public PetFeeUnit? PetFeeUnit { get; set; }
 
+    // The fields below are read only with Features:PropertyGeneralDetails on (ApplyGeneralDetailsTo); otherwise they are ignored.
+    [MaxLength(80, ErrorMessage = "PropertyRegionalCodeInvalid")]
+    public string? RegionalCode
+    {
+        get;
+        set
+        {
+            field = value;
+            RegionalCodeSent = true;
+        }
+    }
+
+    [Range(1, 100, ErrorMessage = "PropertyStandardOccupancyRange")]
+    public int? StandardOccupancy
+    {
+        get;
+        set
+        {
+            field = value;
+            StandardOccupancySent = true;
+        }
+    }
+
+    [Range(1, 100, ErrorMessage = "PropertyMinimumOccupancyRange")]
+    public int? MinimumOccupancy
+    {
+        get;
+        set
+        {
+            field = value;
+            MinimumOccupancySent = true;
+        }
+    }
+
+    public TimeOnly? LateArrivalUntil
+    {
+        get;
+        set
+        {
+            field = value;
+            LateArrivalUntilSent = true;
+        }
+    }
+
+    [NotEmptyGuid(ErrorMessage = "PropertyLateArrivalSupplementInvalid")]
+    public Guid? LateArrivalSupplementId
+    {
+        get;
+        set
+        {
+            field = value;
+            LateArrivalSupplementIdSent = true;
+        }
+    }
+
+    [JsonIgnore]
+    public bool RegionalCodeSent { get; private set; }
+
+    [JsonIgnore]
+    public bool StandardOccupancySent { get; private set; }
+
+    [JsonIgnore]
+    public bool MinimumOccupancySent { get; private set; }
+
+    [JsonIgnore]
+    public bool LateArrivalUntilSent { get; private set; }
+
+    [JsonIgnore]
+    public bool LateArrivalSupplementIdSent { get; private set; }
+
     [JsonIgnore]
     public bool PetFeeSent { get; private set; }
 
@@ -575,5 +646,27 @@ public class UpdatePropertyRequest
             property.PetFeeUnit = petFeeUnit;
 
         property.UpdatedAt = DateTime.UtcNow;
+    }
+
+    // Called after ApplyTo, so the occupancy is checked against the maximum guests this same request may have changed. The late
+    // arrival supplement is checked by the caller, which reads the org's supplements.
+    public void ApplyGeneralDetailsTo(Property property)
+    {
+        ArgumentNullException.ThrowIfNull(property);
+
+        if (RegionalCodeSent)
+            property.RegionalCode = PropertyGeneralDetails.NormalizeRegionalCode(RegionalCode);
+        if (StandardOccupancySent)
+            property.StandardOccupancy = StandardOccupancy;
+        if (MinimumOccupancySent)
+            property.MinimumOccupancy = MinimumOccupancy;
+        if (StandardOccupancySent || MinimumOccupancySent || MaxGuests is not null)
+            PropertyGeneralDetails.EnsureOccupancy(property.MaxGuests, property.StandardOccupancy, property.MinimumOccupancy);
+        if (LateArrivalUntilSent)
+            property.LateArrivalUntil = PropertyGeneralDetails.ToWholeMinutes(LateArrivalUntil);
+        if (LateArrivalUntilSent || CheckInToSent)
+            PropertyGeneralDetails.EnsureLateArrival(property.CheckInTo, property.LateArrivalUntil);
+        if (LateArrivalSupplementIdSent)
+            property.LateArrivalExtraId = LateArrivalSupplementId;
     }
 }

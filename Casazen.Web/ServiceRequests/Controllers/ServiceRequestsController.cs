@@ -106,6 +106,13 @@ public class ServiceRequestsController(
         var userId = User.GetUserId();
         if (orgId is null || userId is null) return Unauthorized();
 
+        var kind = request.Kind ?? ServiceRequestKind.Standard;
+        if (kind == ServiceRequestKind.Custom)
+            return this.ApiProblem(StatusCodes.Status400BadRequest, ProblemCodes.ValidationError, "ValidationError");
+
+        if (kind == ServiceRequestKind.Quote && !features.IsEnabled(FeatureFlags.MarketplaceQuoteRequest))
+            return NotFound();
+
         if (await AuthorizeTargetAsync(request.PropertyId, orgId.Value, ServiceRequestOperations.Write, cancellationToken) is { } denied)
             return denied;
 
@@ -126,7 +133,8 @@ public class ServiceRequestsController(
                 request.DurationMinutes,
                 request.UseBackupSuppliers,
                 ChecklistExtras: request.ChecklistExtras,
-                Location: request.Location),
+                Location: request.Location,
+                Kind: kind),
             cancellationToken);
 
         var dto = await HostDtoAsync(created, orgId.Value, cancellationToken);
@@ -1027,6 +1035,7 @@ public class ServiceRequestsController(
             OrgId = r.OrgId,
             BookingId = r.BookingId,
             RentalContext = r.RentalContext.ToString(),
+            Kind = r.Kind.ToString(),
             PropertyId = r.PropertyId,
             PropertyName = disclosed ? r.Property?.Name : null,
             Location = r.PropertyId is null ? r.Location : null,

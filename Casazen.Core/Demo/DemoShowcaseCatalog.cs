@@ -567,6 +567,12 @@ public static partial class DemoShowcaseCatalog
         /// lakefront of Como, the address itself is invented), with flag <c>PublicExactPosition</c> on. Off, the map shows the area to about a kilometre.
         /// </summary>
         public const string PublicExactPosition = "public-exact-position";
+
+        // Template only (Features:PropertyGeneralDetails): the general fields of the villa, a copy of a house and an archived house with its history.
+        public const string PropertyGeneralDetails = "property-general-details";
+
+        // Template only (Features:MarketplaceQuoteRequest): a price asked of a marketplace supplier without choosing a service, answered with a quote.
+        public const string MarketplaceQuoteRequest = "marketplace-quote-request";
     }
 
     public static IReadOnlyList<CommercialSignup> WorkspacePlans { get; } =
@@ -754,6 +760,8 @@ public static partial class DemoShowcaseCatalog
         Scenario.SwissGuestRegistration,
         Scenario.AskGuideDraft,
         Scenario.PublicExactPosition,
+        Scenario.PropertyGeneralDetails,
+        Scenario.MarketplaceQuoteRequest,
         Scenario.PlanCatalogV38,
         Scenario.OwnerListShares,
         Scenario.PaymentLedgerTotals,
@@ -969,6 +977,24 @@ public static partial class DemoShowcaseCatalog
         new("bici-consegnate-al-porto", "TEST Noleggio bici", ServiceCategories.Rental, "TEST - Porto turistico, molo 3", Marketplace: false,
             Scenario.ServiceRequestWithoutProperty),
         new("evento-senza-luogo", "TEST Eventi", ServiceCategories.Events, Location: null, Marketplace: true, Scenario.ServiceRequestWithoutProperty),
+    ];
+
+    public static IReadOnlyList<DemoPropertyGeneralDetailsTemplate> PropertyGeneralDetailsExamples { get; } =
+    [
+        new("villa-lago", "013250-CNI-TEST01", StandardOccupancy: 4, MinimumOccupancy: 2, new TimeOnly(22, 0), "Arrivo tardi TEST", 20m,
+            DemoPropertySheetAction.None, Scenario.PropertyGeneralDetails),
+        new("villa-lago-copia", RegionalCode: null, StandardOccupancy: 4, MinimumOccupancy: 2, new TimeOnly(22, 0), LateArrivalSupplement: null, LateArrivalFee: null,
+            DemoPropertySheetAction.Duplicated, Scenario.PropertyGeneralDetails),
+        new("casa-archiviata", "015146-CIR-TEST02", StandardOccupancy: 2, MinimumOccupancy: 1, LateArrivalUntil: null, LateArrivalSupplement: null, LateArrivalFee: null,
+            DemoPropertySheetAction.Archived, Scenario.PropertyGeneralDetails),
+    ];
+
+    public static IReadOnlyList<DemoMarketplaceQuoteRequestTemplate> MarketplaceQuoteRequestExamples { get; } =
+    [
+        new("preventivo-idraulico", "villa-lago", "TEST Idraulica", ServiceCategories.Plumbing, "TEST - perdita sotto il lavello della cucina", QuoteCents: 9000,
+            Scenario.MarketplaceQuoteRequest),
+        new("preventivo-giardino-in-attesa", "villa-lago", "TEST Giardini", ServiceCategories.Gardening, "TEST - potatura delle siepi prima dell'estate", QuoteCents: null,
+            Scenario.MarketplaceQuoteRequest),
     ];
 
     public static IReadOnlyList<DemoPrepaidServiceBookingTemplate> PrepaidServiceBookingExamples { get; } =
@@ -3244,6 +3270,33 @@ public sealed record DemoPrepaidServiceBookingTemplate(
     string? Location,
     decimal SupplierPrice,
     decimal Guarantee,
+    string Scenario);
+
+public enum DemoPropertySheetAction
+{
+    None,
+    Duplicated,
+    Archived,
+}
+
+public sealed record DemoPropertyGeneralDetailsTemplate(
+    string PropertyKey,
+    string? RegionalCode,
+    int StandardOccupancy,
+    int MinimumOccupancy,
+    TimeOnly? LateArrivalUntil,
+    string? LateArrivalSupplement,
+    decimal? LateArrivalFee,
+    DemoPropertySheetAction Action,
+    string Scenario);
+
+public sealed record DemoMarketplaceQuoteRequestTemplate(
+    string Key,
+    string PropertyKey,
+    string SupplierName,
+    string Category,
+    string Notes,
+    int? QuoteCents,
     string Scenario);
 
 public sealed record DemoServiceRequestWithoutPropertyTemplate(

@@ -48,7 +48,7 @@ public static class PublicListing
     public static Expression<Func<Property, bool>> IsPublished { get; } =
         p => p.RentalMode == RentalMode.Short
             && p.IsActive && !p.IsPaused && p.ComplianceStatus == PropertyComplianceStatus.Active
-            && p.PublishedOnSite;
+            && p.PublishedOnSite && p.ArchivedAt == null;
 
     private static readonly Func<Property, bool> IsPublishedCompiled = IsPublished.Compile();
 

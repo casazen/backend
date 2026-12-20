@@ -80,6 +80,22 @@ public partial class ServiceRequestService(
         }
 
         var category = ServiceCategories.Require(command.Category);
+        var quoteRequest = command.Kind == ServiceRequestKind.Quote;
+        if (quoteRequest)
+        {
+            if (command.RentalContext != ServiceRequestRentalContext.ShortRent)
+                throw new ArgumentOutOfRangeException(nameof(command), command.Kind, "A quote request is a short-rent request of a host.");
+
+            if (command.ServiceListingId is not null)
+                throw new DomainRuleException(ServiceRequestErrorCodes.QuoteHasService, "ServiceRequestQuoteHasService");
+
+            // Only the chosen supplier is asked for a price: no backups.
+            command = command with { UseBackupSuppliers = false };
+        }
+        else if (command.Kind != ServiceRequestKind.Standard)
+        {
+            throw new ArgumentOutOfRangeException(nameof(command), command.Kind, "A host's request is standard or a quote request.");
+        }
 
         if (command.AgreedAmountCents is { } agreedAmount)
             ServiceRequestPricing.EnsureValidAmount(agreedAmount);
@@ -136,6 +152,8 @@ public partial class ServiceRequestService(
         }
 
         var service = await FindRequestableServiceAsync(command, category, cancellationToken);
+        // A quote request without a time asks for a price, not for a slot: the default time is only indicative and books nothing.
+        var indicativeTime = quoteRequest && command.ScheduledStartUtc is null;
         command = EnsureTimedCreateCommand(command, service, stay);
         var schedule = ResolveCreateSchedule(command, service);
         stay?.EnsureContains(schedule.Start, schedule.End);
@@ -162,6 +180,7 @@ public partial class ServiceRequestService(
             UpdatedAt = now,
             ServiceListingId = service?.Id,
             ServiceNameSnapshot = service?.Name,
+            Kind = command.Kind,
             Currency = currency,
             // The catalog estimate is in the supplier's currency: it is a figure of the request only when that is the property's one.
             EstimatedAmountCents = command.AgreedAmountCents
@@ -184,7 +203,9 @@ public partial class ServiceRequestService(
         IDbContextTransaction? transaction = await LockSupplierCalendarAsync(command.SupplierOrgId, cancellationToken);
         await using (transaction)
         {
-            if (command.DurationMinutes is null)
+            if (indicativeTime)
+                logger.LogDebug("Quote request {Id}: the default time is indicative, no slot is checked", request.Id);
+            else if (command.DurationMinutes is null)
                 await EnsureSlotFreeAsync(command.SupplierOrgId, schedule, exceptRequestId: null, cancellationToken);
             else
                 await EnsureNoOverlappingCommitmentAsync(
@@ -195,7 +216,8 @@ public partial class ServiceRequestService(
             var privateIds = supplierPaymentOptions is null ? null
                 : await SupplierServiceCatalogService.HostOriginSupplierIds(db, request.OrgId)
                     .Where(id => supplierIds.Contains(id)).ToHashSetAsync(cancellationToken);
-            if (privateIds is null || privateIds.Contains(request.SupplierOrgId))
+            // A quote request waits for the supplier's price: it is never accepted automatically.
+            if (!quoteRequest && (privateIds is null || privateIds.Contains(request.SupplierOrgId)))
                 await AcceptAutomaticallyIfRegularAsync(request, command, supplier, service, schedule, cancellationToken);
 
             if (!request.AutoAccepted && backupSuppliers.Count > 0)

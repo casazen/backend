@@ -140,6 +140,11 @@ public class PropertyRepository(AppDbContext context, IConfiguration? configurat
     {
         var entry = context.Entry(property);
         var checkInToChanged = entry.Property(p => p.CheckInTo).OriginalValue != property.CheckInTo;
+        var regionalCodeChanged = entry.Property(p => p.RegionalCode).OriginalValue != property.RegionalCode;
+        var standardOccupancyChanged = entry.Property(p => p.StandardOccupancy).OriginalValue != property.StandardOccupancy;
+        var minimumOccupancyChanged = entry.Property(p => p.MinimumOccupancy).OriginalValue != property.MinimumOccupancy;
+        var lateArrivalUntilChanged = entry.Property(p => p.LateArrivalUntil).OriginalValue != property.LateArrivalUntil;
+        var lateArrivalExtraChanged = entry.Property(p => p.LateArrivalExtraId).OriginalValue != property.LateArrivalExtraId;
         var pauseChanged = entry.Property(p => p.IsPaused).OriginalValue != property.IsPaused;
         if (pauseChanged)
         {
@@ -188,6 +193,13 @@ public class PropertyRepository(AppDbContext context, IConfiguration? configurat
         context.Entry(property).Property(p => p.ChildrenWelcome).IsModified = false;
         // The property sheet now edits the check-in-until time: only a value this save changed is written, never a stale copy.
         context.Entry(property).Property(p => p.CheckInTo).IsModified = checkInToChanged;
+        context.Entry(property).Property(p => p.RegionalCode).IsModified = regionalCodeChanged;
+        context.Entry(property).Property(p => p.StandardOccupancy).IsModified = standardOccupancyChanged;
+        context.Entry(property).Property(p => p.MinimumOccupancy).IsModified = minimumOccupancyChanged;
+        context.Entry(property).Property(p => p.LateArrivalUntil).IsModified = lateArrivalUntilChanged;
+        context.Entry(property).Property(p => p.LateArrivalExtraId).IsModified = lateArrivalExtraChanged;
+        // Archived and unarchived only by the dedicated actions, which check the stays to come under the property lock.
+        context.Entry(property).Property(p => p.ArchivedAt).IsModified = false;
         context.Entry(property).Property(p => p.VideoUrl).IsModified = false;
         context.Entry(property).Property(p => p.TourUrl).IsModified = false;
         context.Entry(property).Property(p => p.SiteProfileJson).IsModified = false;
