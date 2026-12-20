@@ -39,8 +39,6 @@ public sealed class ConcordatoFacileCheckoutService(
 
     private const string AlreadyPurchasedKey = "ConcordatoFacileAlreadyPurchased";
     private const string PaymentMode = "payment";
-    private const int AmountCents = 11900;
-    private const string Currency = "eur";
 
     private readonly TimeProvider _clock = timeProvider ?? TimeProvider.System;
 
@@ -152,11 +150,10 @@ public sealed class ConcordatoFacileCheckoutService(
             OrgId = orgId,
             LeaseContractId = leaseId,
             StripeCheckoutSessionId = newSession.Id,
-            AmountCents = AmountCents,
-            Currency = Currency,
             Status = ConcordatoFacilePurchaseStatus.Pending,
             CreatedAt = now
         };
+        ConcordatoFacilePurchaseRules.RecordCharge(purchase, newSession.AmountTotal, newSession.Currency);
 
         dbContext.ConcordatoFacilePurchases.Add(purchase);
         await dbContext.SaveChangesAsync(cancellationToken);
@@ -280,6 +277,7 @@ public sealed class ConcordatoFacileCheckoutService(
             purchase.Status = ConcordatoFacilePurchaseStatus.Completed;
             purchase.PaidAt = DateTime.UtcNow;
             purchase.StripePaymentIntentId = session.PaymentIntentId;
+            ConcordatoFacilePurchaseRules.RecordCharge(purchase, session.AmountTotal, session.Currency);
             logger.LogWarning(
                 "Checkout session {SessionId} is paid but the webhook has not arrived: purchase {PurchaseId} completed from the session (payment intent {PaymentIntentId})",
                 session.Id,

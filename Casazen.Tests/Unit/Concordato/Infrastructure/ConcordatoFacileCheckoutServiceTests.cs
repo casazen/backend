@@ -35,6 +35,8 @@ public class ConcordatoFacileCheckoutServiceTests
     private readonly Mock<Stripe.IStripeClient> _client = new();
     private readonly List<(HttpMethod Method, string Path, Stripe.BaseOptions? Options)> _requests = [];
     private readonly Dictionary<string, Session> _stripeSessions = [];
+    private long? _newSessionAmount = 14_900;
+    private string? _newSessionCurrency = "EUR";
 
     public ConcordatoFacileCheckoutServiceTests()
     {
@@ -56,6 +58,8 @@ public class ConcordatoFacileCheckoutServiceTests
                 Id = NewSessionId,
                 Status = "open",
                 Url = $"https://checkout.stripe.com/c/pay/{NewSessionId}",
+                AmountTotal = _newSessionAmount,
+                Currency = _newSessionCurrency,
             });
         }
 
@@ -102,7 +106,36 @@ public class ConcordatoFacileCheckoutServiceTests
         var purchase = await Db().ConcordatoFacilePurchases.SingleAsync();
         Assert.Equal(ConcordatoFacilePurchaseStatus.Pending, purchase.Status);
         Assert.Equal(NewSessionId, purchase.StripeCheckoutSessionId);
-        Assert.Equal(11_900, purchase.AmountCents);
+        Assert.Equal(14_900, purchase.AmountCents);
+        Assert.Equal("eur", purchase.Currency);
+    }
+
+    [Fact]
+    public async Task CreateCheckout_SessionWithoutAmount_LeavesItToTheConfirmation_ThatWritesTheAmountOfTheSession()
+    {
+        await SeedLeaseAsync(OrgId, LeaseId);
+        _newSessionAmount = null;
+        _newSessionCurrency = null;
+
+        await Service().CreateCheckoutSessionAsync(LeaseId, OrgId, UserId);
+
+        var pending = await Db().ConcordatoFacilePurchases.SingleAsync();
+        Assert.Equal((0, string.Empty), (pending.AmountCents, pending.Currency));
+
+        _stripeSessions[NewSessionId] = new Session
+        {
+            Id = NewSessionId,
+            Status = "complete",
+            PaymentStatus = "paid",
+            AmountTotal = 11_900,
+            Currency = "EUR",
+            PaymentIntentId = "pi_paid_later",
+        };
+        await Assert.ThrowsAsync<DomainConflictException>(() => Service().CreateCheckoutSessionAsync(LeaseId, OrgId, UserId));
+
+        var completed = await Db().ConcordatoFacilePurchases.SingleAsync();
+        Assert.Equal(ConcordatoFacilePurchaseStatus.Completed, completed.Status);
+        Assert.Equal((11_900, "eur"), (completed.AmountCents, completed.Currency));
     }
 
     [Fact]

@@ -36,7 +36,8 @@ public class ConcordatoFacileController(
     IConcordatoFacileOfferPrice offerPrice) : ControllerBase
 {
     /// <summary>
-    /// Creates a Stripe Checkout session for ConcordatoFacile one-time payment (EUR 119,00).
+    /// Creates a Stripe Checkout session for the one-time payment of the guided contract, at the Stripe price of <c>ConcordatoFacile:StripePriceId</c>.
+    /// The purchase records the amount and currency of the session; the confirmation writes them again from Stripe.
     /// Reuses an existing pending session for the same lease if not expired (ADR-005-R1, ADR-005-R2).
     /// Requires lease.read OR lease.create permission (ADR-005-R9).
     /// 404 <c>lease_not_found</c> when the lease does not exist or belongs to another org; 409

@@ -12,7 +12,7 @@ public class ConcordatoFacileOptions
     public const string SectionName = "ConcordatoFacile";
 
     /// <summary>
-    /// Stripe Price ID for the EUR 119,00 one-time payment (ADR-005-R10).
+    /// Stripe Price ID of the one-time payment (ADR-005-R10): its amount and currency are read from Stripe, never from the code.
     /// Must be configured in Production, otherwise the app fails to start.
     /// Example: price_1234567890abcdef
     /// </summary>

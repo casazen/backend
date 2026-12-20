@@ -1,6 +1,7 @@
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Infrastructure.Data;
+using Casazen.Infrastructure.Services;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Stripe;
@@ -84,6 +85,7 @@ public class ConcordatoFacilePaymentHandler(
         purchase.Status = ConcordatoFacilePurchaseStatus.Completed;
         purchase.PaidAt = ToUtc(paidAt ?? paymentIntent.Created);
         purchase.StripePaymentIntentId = paymentIntent.Id;
+        ConcordatoFacilePurchaseRules.RecordCharge(purchase, paymentIntent.Amount, paymentIntent.Currency);
         await dbContext.SaveChangesAsync();
 
         logger.LogInformation(
