@@ -1,0 +1,10 @@
+{
+  "$schema": "https://railway.com/railway.schema.json",
+  "environments": {
+    "test": {
+      "deploy": {
+        "preDeployCommand": "dotnet Casazen.Web.dll demo:complete-cleanings"
+      }
+    }
+  }
+}
