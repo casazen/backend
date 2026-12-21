@@ -242,6 +242,9 @@ public class Org
     [MaxLength(255)]
     public string? SettingsUpdatedByUserId { get; set; }
 
+    // The late arrival time of a property that has none of its own.
+    public TimeOnly? DefaultLateArrivalUntil { get; set; }
+
     public bool HasPartitaIva { get; set; }
 
     [MaxLength(11)]

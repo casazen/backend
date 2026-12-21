@@ -84,7 +84,8 @@ public interface IOrgService
         FieldUpdate<string> legalName = default,
         FieldUpdate<string> registeredOffice = default,
         FieldUpdate<string> contactPhone = default,
-        FieldUpdate<string> defaultLanguage = default);
+        FieldUpdate<string> defaultLanguage = default,
+        FieldUpdate<TimeOnly?> defaultLateArrivalUntil = default);
 
     /// <summary>
     /// Whether <paramref name="slug"/> can become the org's public slug (A1-23): its normalized form and, when it

@@ -65,7 +65,7 @@ public class PropertySheetActionsController(
             nameof(PropertiesController.GetById),
             "Properties",
             new { id = created.Id },
-            PropertyResponse.From(created).WithGeneralDetails(created, null));
+            PropertyResponse.From(created).WithGeneralDetails(created, null, await sheetActions.FindAgencyLateArrivalAsync(created, cancellationToken)));
     }
 
     [HttpPost("archive")]

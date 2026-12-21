@@ -118,7 +118,10 @@ public class OrgsController(
                 ? FieldUpdate<string>.Set(dto.RegisteredOffice)
                 : FieldUpdate<string>.Unchanged,
             contactPhone: dto.ContactPhoneSent ? FieldUpdate<string>.Set(dto.ContactPhone) : FieldUpdate<string>.Unchanged,
-            defaultLanguage: dto.DefaultLanguageSent ? FieldUpdate<string>.Set(dto.DefaultLanguage) : FieldUpdate<string>.Unchanged);
+            defaultLanguage: dto.DefaultLanguageSent ? FieldUpdate<string>.Set(dto.DefaultLanguage) : FieldUpdate<string>.Unchanged,
+            defaultLateArrivalUntil: dto.DefaultLateArrivalUntilSent && PropertyDefaultsEnabled()
+                ? FieldUpdate<TimeOnly?>.Set(dto.DefaultLateArrivalUntil)
+                : FieldUpdate<TimeOnly?>.Unchanged);
         if (updated is null)
             return this.ApiProblem(StatusCodes.Status404NotFound, ProblemCodes.NotFound, "OrganizationNotFound");
 
@@ -271,5 +274,8 @@ public class OrgsController(
     }
 
     private async Task<OrgSettingsDto> SettingsDtoAsync(Core.Entities.Org org, CancellationToken cancellationToken) =>
-        OrgSettingsDto.FromOrg(org, await users.FindAsync(org.SettingsUpdatedByUserId, cancellationToken));
+        OrgSettingsDto.FromOrg(org, await users.FindAsync(org.SettingsUpdatedByUserId, cancellationToken), PropertyDefaultsEnabled());
+
+    private bool PropertyDefaultsEnabled() =>
+        HttpContext?.RequestServices?.GetService<Casazen.Core.Features.IFeatureFlags>()?.IsEnabled(Casazen.Core.Features.FeatureFlags.PropertyGeneralDetails) == true;
 }

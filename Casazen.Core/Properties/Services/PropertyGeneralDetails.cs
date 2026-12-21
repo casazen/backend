@@ -46,6 +46,16 @@ public static partial class PropertyGeneralDetails
             throw new DomainRuleException(LateArrivalInvalidCode, "PropertyLateArrivalInvalid");
     }
 
+    // The agency time is inherited only where it still ends the check-in window of the house later; otherwise the house has no late arrival.
+    public static PropertyTimeValue EffectiveLateArrival(TimeOnly? own, TimeOnly? agency, TimeOnly? checkInTo)
+    {
+        if (own is { } value)
+            return new PropertyTimeValue(value, PropertyTimeSource.Property);
+        return agency is { } inherited && (checkInTo is not { } latest || ToMinutes(inherited) > ToMinutes(latest))
+            ? new PropertyTimeValue(inherited, PropertyTimeSource.Agency)
+            : new PropertyTimeValue(null, PropertyTimeSource.Agency);
+    }
+
     public static TimeOnly? ToWholeMinutes(TimeOnly? time) => time is { } value ? new TimeOnly(value.Hour, value.Minute) : null;
 
     private static int ToMinutes(TimeOnly time) => (time.Hour * 60) + time.Minute;

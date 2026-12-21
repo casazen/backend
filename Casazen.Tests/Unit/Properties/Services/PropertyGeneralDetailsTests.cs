@@ -73,4 +73,22 @@ public class PropertyGeneralDetailsTests
         PropertyGeneralDetails.EnsureLateArrival(null, new TimeOnly(9, 0));
         PropertyGeneralDetails.EnsureLateArrival(new TimeOnly(20, 0), null);
     }
+
+    [Fact]
+    public void EffectiveLateArrival_OwnTimeWins_ElseTheAgencyOneWhenItEndsCheckInLater()
+    {
+        Assert.Equal(
+            new PropertyTimeValue(new TimeOnly(21, 0), PropertyTimeSource.Property),
+            PropertyGeneralDetails.EffectiveLateArrival(new TimeOnly(21, 0), new TimeOnly(23, 0), new TimeOnly(20, 0)));
+        Assert.Equal(
+            new PropertyTimeValue(new TimeOnly(23, 0), PropertyTimeSource.Agency),
+            PropertyGeneralDetails.EffectiveLateArrival(null, new TimeOnly(23, 0), new TimeOnly(20, 0)));
+        Assert.Equal(
+            new PropertyTimeValue(new TimeOnly(23, 0), PropertyTimeSource.Agency),
+            PropertyGeneralDetails.EffectiveLateArrival(null, new TimeOnly(23, 0), null));
+        Assert.Equal(
+            new PropertyTimeValue(null, PropertyTimeSource.Agency),
+            PropertyGeneralDetails.EffectiveLateArrival(null, new TimeOnly(19, 0), new TimeOnly(20, 0)));
+        Assert.Equal(new PropertyTimeValue(null, PropertyTimeSource.Agency), PropertyGeneralDetails.EffectiveLateArrival(null, null, null));
+    }
 }
