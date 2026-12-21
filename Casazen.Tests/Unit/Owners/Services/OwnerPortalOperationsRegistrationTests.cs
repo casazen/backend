@@ -30,6 +30,8 @@ public class OwnerPortalOperationsRegistrationTests
             (typeof(IOwnerBookingNetService), null, ServiceLifetime.Scoped),
             (typeof(IOwnerPortalBookingService), typeof(OwnerPortalBookingService), ServiceLifetime.Scoped),
             (typeof(IOwnerPortalSummaryService), typeof(OwnerPortalSummaryService), ServiceLifetime.Scoped),
+            (typeof(IOwnerMonthlyStatementService), null, ServiceLifetime.Scoped),
+            (typeof(IOwnerPortalMonthlyStatementService), typeof(OwnerPortalMonthlyStatementService), ServiceLifetime.Scoped),
             (typeof(OwnerPortalOperationsJob), typeof(OwnerPortalOperationsJob), ServiceLifetime.Scoped),
 
             (typeof(IOwnerFileScanner), typeof(OwnerFileContentScanner), ServiceLifetime.Singleton),

@@ -190,6 +190,8 @@ public class ConfigurationFeatureFlagsTests
                 "MarketplaceQuoteRequest",
                 "InterventionPayer",
                 "PaymentReceivables",
+                "OwnerMonthlyStatement",
+                "DashboardPlanner",
             },
             FeatureFlags.All);
     }
