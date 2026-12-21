@@ -122,12 +122,13 @@ Il codice funge da commento: nomi chiari, funzioni piccole. Un commento che non 
 
 ## Design: il mockup è la fonte di verità
 
-Il mockup CasaZen è la **Bibbia del design**, obbligatoria per tutti gli agenti. Copre stile, navigazione e menu, pagine, testi, stati ed errori di ogni area, su desktop (1440 px) e telefono (390 px). È diviso in due canvas Claude privati, che si leggono dall'account del titolare con gli strumenti degli artefatti:
+Il mockup CasaZen è la **Bibbia del design**, obbligatoria per tutti gli agenti. Copre stile, navigazione e menu, pagine, testi, stati ed errori di ogni area, su desktop (1440 px) e telefono (390 px). È diviso in tre canvas Claude privati, che si leggono dall'account del titolare con gli strumenti degli artefatti:
 
 | Canvas | Aree | Indirizzo |
 |---|---|---|
 | Mockup principale | affitti brevi, Amministrazione, affitti lunghi, portale fornitori, portale proprietari, portale ospiti, componenti | <https://claude.ai/artifact/EYahAEEgz7hC3pobX9h4vr> (slug `6daf9f85-52f4-4954-8d87-a280cdb5c19f`) |
 | Pannello staff | console della piattaforma | <https://claude.ai/artifact/Py4nZTWEX8NtnyQBx1N49K> (slug `b9fd08d7-d675-44f4-b8c5-8314545a91f6`) |
+| Mockup (seguito) | tavole aggiunte quando il mockup principale ha raggiunto il limite di file: report e chiusura mensile, consensi, viste salvate, riga «Intervento» della distinta | <https://claude.ai/artifact/HvgMtDH53Gm2jFpiuC8stH> (slug `8910e515-bfc8-464b-b7f2-5d4afa4cbbae`) |
 
 1. **Prima il mockup, poi il codice.** Ogni domanda o modifica di design, UX o UI parte dal mockup, per esempio una pagina, un menu, un testo, un colore o uno stato. Leggi la tavola, aggiornala o aggiungine una (desktop e 390 px), e solo dopo cambia il codice.
 2. **Il codice si allinea al mockup, mai il contrario.** Una differenza tra app e mockup è un difetto dell'app. Fanno eccezione gli elementi segnati «Proposta» o «Serve backend», che sono approvati ma ancora da sviluppare.
