@@ -18,6 +18,7 @@ public static class SeoPagePaths
     /// </summary>
     public const string SiteHome = "/";
 
+    public const string SiteShortRent = "/affitti-brevi";
     public const string SiteFeatures = "/funzionalita";
     public const string SiteSuppliers = "/per-i-fornitori";
     public const string SiteAbout = "/chi-siamo";
