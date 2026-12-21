@@ -2722,6 +2722,9 @@
   <data name="SeoGuideCta" xml:space="preserve">
     <value>Pubblica la tua casa</value>
   </data>
+  <data name="SeoPmsLink" xml:space="preserve">
+    <value>Scopri il PMS per case vacanze e affitti brevi</value>
+  </data>
   <data name="SeoNavFeatures" xml:space="preserve">
     <value>Funzionalità</value>
   </data>
