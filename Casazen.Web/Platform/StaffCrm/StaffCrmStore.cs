@@ -48,7 +48,10 @@ public sealed class StaffCrmStore(AppDbContext db, IConfiguration config, IOptio
     {
         var payload = JsonSerializer.Serialize(records.Select(p => p with
         {
-            EmailProof = "", WhatsappProof = "", CallProof = "", Revision = 1
+            EmailProof = "",
+            WhatsappProof = "",
+            CallProof = "",
+            Revision = 1
         }), Prospect.Json);
         return await db.Database.ExecuteSqlInterpolatedAsync($"""
             INSERT INTO staff_prospects(id, profile, unsubscribe)

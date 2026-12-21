@@ -65,8 +65,15 @@ public sealed class AdminStaffCrmController(AppDbContext db, StaffCrmStore store
         {
             return Conflict();
         }
-        var audit = JsonSerializer.Serialize(new { subject = updated.Blocked ? "Non contattare" : updated.Stage,
-            updated.EmailProof, updated.WhatsappProof, updated.CallProof, updated.Notes, updated.Next }, Prospect.Json);
+        var audit = JsonSerializer.Serialize(new
+        {
+            subject = updated.Blocked ? "Non contattare" : updated.Stage,
+            updated.EmailProof,
+            updated.WhatsappProof,
+            updated.CallProof,
+            updated.Notes,
+            updated.Next
+        }, Prospect.Json);
         await db.Database.ExecuteSqlInterpolatedAsync($"""
             INSERT INTO staff_outreach(id, prospect, batch, channel, payload, actor, state)
             VALUES ({Guid.NewGuid()}, {record.Id}, {Guid.NewGuid()}, 'crm', {audit}::jsonb, {Actor}, 'saved')

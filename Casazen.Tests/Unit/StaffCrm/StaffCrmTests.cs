@@ -71,7 +71,7 @@ public class StaffCrmTests
                 Options.Create(new WhatsAppOptions { Enabled = true, PhoneNumberId = "fake", AccessToken = "test" }), services);
             var controller = new AdminStaffCrmController(db, store) { ControllerContext = new() { HttpContext = new DefaultHttpContext() } };
             var email = new Mock<IEmailService>(MockBehavior.Strict);
-            email.Setup(x => x.SendEmailWithHeadersAsync(Lead.Email, "Demo Como", It.Is<string>(s => s.Contains("A &amp; B") && s.Contains("Unsubscribe")), It.IsAny<IReadOnlyDictionary<string,string>>())).ReturnsAsync(EmailSendResult.Sent());
+            email.Setup(x => x.SendEmailWithHeadersAsync(Lead.Email, "Demo Como", It.Is<string>(s => s.Contains("A &amp; B") && s.Contains("Unsubscribe")), It.IsAny<IReadOnlyDictionary<string, string>>())).ReturnsAsync(EmailSendResult.Sent());
             var wa = new Mock<IWhatsAppSender>(MockBehavior.Strict);
             wa.Setup(x => x.SendTemplateAsync(Lead.Whatsapp, "demo", "it", It.IsAny<IReadOnlyList<WhatsAppTemplateParameter>>(), default)).ReturnsAsync(new WhatsAppSendResult(true));
             var job = new StaffOutreachJob(db, store, email.Object, wa.Object, NullLogger<StaffOutreachJob>.Instance);
@@ -100,7 +100,8 @@ public class StaffCrmTests
 
             var bulk = Enumerable.Range(1, 500).Select(i => other with
             {
-                Id = $"bulk-{i}", Email = $"bulk-{i}@example.org"
+                Id = $"bulk-{i}",
+                Email = $"bulk-{i}@example.org"
             }).ToArray();
             Assert.Equal(500, await store.ImportAsync(bulk, default));
             await db.Database.ExecuteSqlRawAsync("""
