@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
+using Casazen.Core.Models;
 using Casazen.Core.Utilities;
 using Casazen.Infrastructure.Data;
 using Casazen.Tests.Integration.Postgres;
@@ -120,6 +121,56 @@ public class GuestListInsightsPostgresTests(GuestListInsightsFactory factory) : 
         Assert.Equal(JsonValueKind.Null, page.RootElement.GetProperty("counts").GetProperty("marketingConsent").ValueKind);
         using var consentOnly = await accountant.PostAsJsonAsync("/api/guests/search", new { status = "MarketingConsent" });
         Assert.Equal(HttpStatusCode.Forbidden, consentOnly.StatusCode);
+    }
+
+    [PostgresFact]
+    public async Task Search_ByGroup_KeepsTheGuestsOfItsProfiles_AndAnotherOrgsGroupIs404()
+    {
+        var w = await SeedWorldAsync();
+        var segmentId = await SeedGroupAsync(w.OrgId, "de");
+        using var owner = factory.CreateAuthenticatedClient(w.OwnerId, "PropertyOwner");
+        using var other = factory.CreateAuthenticatedClient(w.OtherOwnerId, "PropertyOwner");
+
+        using var page = await PostAsync(owner, new { segmentId });
+        using var foreign = await other.PostAsJsonAsync(Search, new { segmentId });
+        using var unknown = await owner.PostAsJsonAsync(Search, new { segmentId = Guid.NewGuid() });
+
+        Assert.Equal(new[] { w.Arriving, w.Past }.Order(), Ids(page).Order());
+        Assert.Equal(2, page.RootElement.GetProperty("counts").GetProperty("all").GetInt32());
+        Assert.Equal(HttpStatusCode.NotFound, foreign.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, unknown.StatusCode);
+        Assert.Equal("segment_not_found", (await unknown.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString());
+    }
+
+    [PostgresFact]
+    public async Task Search_ByGroup_WithoutGuestRead_IsForbidden()
+    {
+        var w = await SeedWorldAsync();
+        var segmentId = await SeedGroupAsync(w.OrgId, "de");
+        var accountantId = await OrgTeamHttp.AddMemberAsync(factory, w.OrgId, OrgRole.Accountant, ["short-rent"]);
+        using var accountant = factory.CreateAuthenticatedClient(accountantId);
+
+        using var response = await accountant.PostAsJsonAsync(Search, new { segmentId });
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+    }
+
+    private async Task<Guid> SeedGroupAsync(Guid orgId, string language)
+    {
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var segment = new GuestSegment
+        {
+            OrgId = orgId,
+            Name = "Ospiti di lingua tedesca TEST",
+            ConditionJson = JsonSerializer.Serialize(new Condition
+            {
+                Groups = [new ConditionGroup { Rules = [new ConditionRule { FieldId = "language", Operator = "in", Value = new[] { language } }] }],
+            }),
+        };
+        db.GuestSegments.Add(segment);
+        await db.SaveChangesAsync();
+        return segment.Id;
     }
 
     private async Task<World> SeedWorldAsync()

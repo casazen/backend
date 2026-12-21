@@ -63,7 +63,7 @@ public class GuestRepository(AppDbContext context) : IGuestRepository
     }
 
     public async Task<GuestListPage> GetListPageAsync(
-        HostScope scope, GuestListQuery query, DateTime today, CancellationToken cancellationToken = default)
+        HostScope scope, GuestListQuery query, DateTime today, IQueryable<Guid>? groupProfileIds = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(scope);
         ArgumentNullException.ThrowIfNull(query);
@@ -92,6 +92,9 @@ public class GuestRepository(AppDbContext context) : IGuestRepository
 
         if (GuestListRules.NormalizeLanguage(query.Language) is { } language)
             guests = guests.Where(g => g.CrmProfile != null && g.CrmProfile.Language.ToLower() == language);
+
+        if (groupProfileIds is not null)
+            guests = guests.Where(g => g.GuestCrmProfileId != null && groupProfileIds.Contains(g.GuestCrmProfileId.Value));
 
         var facts = guests.Select(g => new GuestFacts
         {

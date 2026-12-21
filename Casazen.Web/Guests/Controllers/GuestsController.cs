@@ -77,6 +77,13 @@ public class GuestsController(
         if (!mayReadGuests && request.Status == GuestListStatus.MarketingConsent)
             return Forbid();
 
+        // A group is a marketing audience: its rules read consent and spending, so only who may work on the groups filters by one.
+        if (request.SegmentId is not null
+            && (!mayReadGuests || !(await authorizationService.AuthorizeAsync(User, CasazenPolicies.Marketing)).Succeeded))
+        {
+            return Forbid();
+        }
+
         var scope = await ResolveScopeAsync();
         if (scope is null)
             return Forbid();
@@ -90,7 +97,8 @@ public class GuestsController(
             request.Sort ?? GuestListSort.Recent,
             Math.Max(request.Page, 1),
             Math.Clamp(request.PageSize, 1, MaxPageSize),
-            SearchContacts: mayReadGuests);
+            SearchContacts: mayReadGuests,
+            SegmentId: request.SegmentId);
         var result = await guestService.GetGuestListAsync(scope, query, HttpContext.RequestAborted);
 
         return new GuestListPageDto

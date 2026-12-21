@@ -1,5 +1,6 @@
 using Casazen.Core.Authorization;
 using Casazen.Core.Entities;
+using Casazen.Core.Crm.Contracts;
 using Casazen.Core.Exceptions;
 using Casazen.Core.Guests.Contracts;
 using Casazen.Core.Repositories;
@@ -13,7 +14,8 @@ public class GuestService(
     IGuestRepository repository,
     IGdprService gdprService,
     TimeProvider timeProvider,
-    ILogger<GuestService> logger) : IGuestService
+    ILogger<GuestService> logger,
+    IGuestSegmentMembership? segments = null) : IGuestService
 {
     public const string HostDeletionReason = "Deleted by the host from the guest list";
 
@@ -42,8 +44,15 @@ public class GuestService(
         logger.LogInformation(
             "Listing guests of org {OrgId} with insights: status {Status}, sort {Sort}, page {Page}, size {PageSize}, search {HasSearch}",
             scope.OrgId, query.Status, query.Sort, query.Page, query.PageSize, !string.IsNullOrWhiteSpace(query.Search));
+        IQueryable<Guid>? groupProfileIds = null;
+        if (query.SegmentId is { } segmentId
+            && (segments is null || (groupProfileIds = await segments.ProfileIdsAsync(scope, segmentId, cancellationToken)) is null))
+        {
+            throw new NotFoundException($"Guest group {segmentId} not found") { Code = GuestListRules.GroupNotFoundCode, MessageKey = "segment_not_found" };
+        }
+
         // Booking dates are calendar days of the stay, counted on the clock of Rome like the rest of the host workspace.
-        return await repository.GetListPageAsync(scope, query, timeProvider.TodayInRome(), cancellationToken);
+        return await repository.GetListPageAsync(scope, query, timeProvider.TodayInRome(), groupProfileIds, cancellationToken);
     }
 
     public async Task<Guest> CreateGuestAsync(Guid orgId, Guest guest, CancellationToken cancellationToken = default)
