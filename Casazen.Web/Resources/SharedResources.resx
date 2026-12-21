@@ -10141,4 +10141,5 @@ Una volta attiva, la funzione lavora sui dati che il channel manager ha già.</v
   <data name="PaymentReceivablesInvalidFilter" xml:space="preserve">
     <value>Filtro non valido: usa all, overdue, due_soon, link_sent, from_guest o from_channel.</value>
   </data>
+  <data name="SeoNoCurrentRates" xml:space="preserve"><value>Tariffe aggiornate non disponibili. Verifica il regolamento del Comune prima di calcolare l’imposta.</value></data>
 </root>

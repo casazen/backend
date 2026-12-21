@@ -215,6 +215,14 @@ builder.Services.AddHttpClient<SearchConsoleClient>(client =>
 }).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
 builder.Services.AddScoped<ISearchConsoleReport, SearchConsoleReport>();
 builder.Services.AddScoped<SearchConsoleJob>();
+builder.Services.AddScoped<SeoActions>();
+builder.Services.AddHttpClient<BingDiscovery>(client =>
+{
+    client.Timeout = TimeSpan.FromSeconds(15);
+    client.MaxResponseContentBufferSize = 8_000_000;
+}).RemoveAllLoggers().ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
+builder.Services.AddScoped<BingDiscoveryJob>();
+builder.Services.AddScoped<SeoReviewSchedule>();
 builder.Services.AddScoped<SeoPageGenerationJob>();
 builder.Services.AddScoped<SeoContentRefreshJob>();
 builder.Services.AddScoped<SeoEventRetentionJob>();

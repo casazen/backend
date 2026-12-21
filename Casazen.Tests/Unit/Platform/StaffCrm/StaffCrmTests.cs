@@ -23,7 +23,7 @@ using Moq;
 using Npgsql;
 using Xunit;
 
-namespace Casazen.Tests.Unit.StaffCrm;
+namespace Casazen.Tests.Unit.Platform.StaffCrm;
 
 public class StaffCrmTests
 {

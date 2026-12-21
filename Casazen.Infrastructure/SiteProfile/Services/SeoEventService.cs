@@ -72,6 +72,7 @@ public sealed class SeoEventService(
         var from = to.AddDays(-days);
 
         var events = await db.SeoEvents.AsNoTracking()
+            .Where(e => e.Event == SeoEventType.CtaClick || e.Event == SeoEventType.SignupStart)
             .Where(e => e.OccurredAt >= from && e.OccurredAt <= to)
             .GroupBy(e => e.ComuneCode)
             .Select(g => new
