@@ -93,6 +93,10 @@ public class PublicContentController(ISeoContentService seoContentService, IFeat
         var ages = request.ChildrenAges;
         return request.NumberOfAdults is >= 1 and <= 100
             && request.NumberOfChildren is >= 0 and <= 100
+            && (request.ConfirmedExemptions is not { } exemptions
+                || (exemptions.Count <= request.NumberOfAdults + request.NumberOfChildren
+                    && exemptions.All(position => position >= 1 && position <= request.NumberOfAdults + request.NumberOfChildren)
+                    && exemptions.Distinct().Count() == exemptions.Count))
             && nights is >= 1 and <= TouristTaxCalculator.MaxNights
             && (ages is null
                 || (ages.Count == request.NumberOfChildren

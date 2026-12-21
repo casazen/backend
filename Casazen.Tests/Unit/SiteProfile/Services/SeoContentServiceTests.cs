@@ -71,6 +71,36 @@ public class SeoContentServiceTests
         Assert.Equal(5, result.Nights);
         Assert.Equal(4, result.TaxableNights);
         Assert.True(result.AgeRulesApply);
+        Assert.True(result.Guests![2].AgeExempt);
+        Assert.Equal(12m, result.Guests[3].Amount);
+        Assert.Equal(result.TaxAmount, result.Guests.Sum(guest => guest.Amount));
+    }
+
+    [Fact]
+    public async Task GuestQuote_DistinguishesConfirmedExemptionFromAgeAndAppliesNightCap()
+    {
+        var service = CreateService(Mock.Of<ISeoContentRepository>(), ComoRate());
+        var result = await service.CalculateTouristTaxAsync(new PublicTouristTaxCalculateRequest(
+            "como", 2, 2, new DateTime(2026, 7, 1), new DateTime(2026, 7, 7),
+            ChildrenAges: [13, 14], ConfirmedExemptions: [1]));
+
+        Assert.Equal(24m, result!.TaxAmount);
+        Assert.Equal(4, result.TaxableNights);
+        Assert.Equal(new PublicTouristTaxGuestLine(1, 0m, 0, false, true), result.Guests![0]);
+        Assert.Equal(new PublicTouristTaxGuestLine(2, 12m, 4, false, false), result.Guests[1]);
+        Assert.Equal(new PublicTouristTaxGuestLine(3, 0m, 0, true, false), result.Guests[2]);
+        Assert.Equal(new PublicTouristTaxGuestLine(4, 12m, 4, false, false), result.Guests[3]);
+    }
+
+    [Fact]
+    public async Task GuestQuote_AgesRequiredForChildrenWithoutConfirmedExemption()
+    {
+        var service = CreateService(Mock.Of<ISeoContentRepository>(), ComoRate());
+        var result = await service.CalculateTouristTaxAsync(new PublicTouristTaxCalculateRequest(
+            "como", 1, 1, new DateTime(2026, 7, 1), new DateTime(2026, 7, 3), ConfirmedExemptions: [1]));
+        Assert.Equal(TouristTaxQuoteStatus.ChildAgesRequired, result!.Status);
+        Assert.Null(result.TaxAmount);
+        Assert.Empty(result.Guests!);
     }
 
     [Fact]
