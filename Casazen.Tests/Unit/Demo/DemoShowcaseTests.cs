@@ -913,6 +913,7 @@ public class DemoShowcaseTests
             .Concat(DemoShowcaseCatalog.StaffWorkspaces.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.StaffChecks.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.WorkspaceAddons.Select(_ => DemoShowcaseCatalog.Scenario.WorkspaceAddons))
+            .Concat(DemoShowcaseCatalog.SubscriptionHistory.Select(_ => DemoShowcaseCatalog.Scenario.SubscriptionHistory))
             .Concat(DemoShowcaseCatalog.WorkspacePlans.Select(_ => DemoShowcaseCatalog.Scenario.WorkspacePlans))
             .Concat(DemoShowcaseCatalog.ServiceGuaranteeExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.ServiceWorkProofExamples.Select(example => example.Scenario))
