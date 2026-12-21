@@ -44,8 +44,10 @@ public sealed class PaymentReceivablesService(AppDbContext db, TimeProvider time
                 b.PaymentLinkSentAt,
                 BookingMoney.Summarize(BookingMoney.FactsOf(b))));
 
-        var receivables = PaymentReceivableRules.Filter(PaymentReceivableRules.Build(stays, nowUtc), query.Filter).ToList();
+        var all = PaymentReceivableRules.Build(stays, nowUtc);
+        var receivables = PaymentReceivableRules.Filter(all, query.Filter).ToList();
         var page = receivables.Skip((query.Page - 1) * query.PageSize).Take(query.PageSize).ToList();
-        return new PaymentReceivableList(page, receivables.Count, query.Page, query.PageSize, PaymentReceivableRules.Totals(receivables));
+        return new PaymentReceivableList(
+            page, receivables.Count, query.Page, query.PageSize, PaymentReceivableRules.Totals(receivables), PaymentReceivableRules.Counts(all));
     }
 }

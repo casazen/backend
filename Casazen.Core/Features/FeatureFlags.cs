@@ -819,6 +819,8 @@ public static class FeatureFlags
     // Off, the list of what the guests and the channels still owe answers 404.
     public const string PaymentReceivables = nameof(PaymentReceivables);
 
+    // Off, the host assigns the cleaning of a departure only from the interventions page, and the dashboard cleaning endpoints answer 404.
+    public const string DashboardCleaningAssign = nameof(DashboardCleaningAssign);
     // Off, the monthly statement of an owner across its properties, the schedule of the transfers and the balance per property answer 404.
     public const string OwnerMonthlyStatement = nameof(OwnerMonthlyStatement);
 
@@ -954,6 +956,7 @@ public static class FeatureFlags
         MarketplaceQuoteRequest,
         InterventionPayer,
         PaymentReceivables,
+        DashboardCleaningAssign,
         OwnerMonthlyStatement,
         DashboardPlanner,
     ];

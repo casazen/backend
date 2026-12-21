@@ -45,14 +45,20 @@ public sealed record PaymentReceivableTotalDto(string Currency, decimal Amount, 
 }
 
 public sealed record PaymentReceivablePageDto(
-    IReadOnlyList<PaymentReceivableDto> Items, int TotalCount, int Page, int PageSize, IReadOnlyList<PaymentReceivableTotalDto> Totals)
+    IReadOnlyList<PaymentReceivableDto> Items,
+    int TotalCount,
+    int Page,
+    int PageSize,
+    IReadOnlyList<PaymentReceivableTotalDto> Totals,
+    IReadOnlyDictionary<string, int> Counts)
 {
     public static PaymentReceivablePageDto From(PaymentReceivableList list) => new(
         list.Items.Select(PaymentReceivableDto.From).ToList(),
         list.TotalCount,
         list.Page,
         list.PageSize,
-        list.Totals.Select(PaymentReceivableTotalDto.From).ToList());
+        list.Totals.Select(PaymentReceivableTotalDto.From).ToList(),
+        PaymentReceivableDtoNames.Counts(list.Counts));
 }
 
 public static class PaymentReceivableDtoNames
@@ -66,6 +72,10 @@ public static class PaymentReceivableDtoNames
         ["from_guest"] = PaymentReceivableFilter.FromGuest,
         ["from_channel"] = PaymentReceivableFilter.FromChannel,
     };
+
+    // Keyed by the same names the filter takes, so the client reads the count of a chip with the value it sends.
+    public static IReadOnlyDictionary<string, int> Counts(IReadOnlyDictionary<PaymentReceivableFilter, int>? counts) =>
+        Filters.ToDictionary(entry => entry.Key, entry => counts?.GetValueOrDefault(entry.Value) ?? 0, StringComparer.Ordinal);
 
     public static bool TryParseFilter(string? value, out PaymentReceivableFilter filter)
     {

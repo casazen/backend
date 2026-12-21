@@ -107,6 +107,46 @@ public class PaymentReceivableRulesTests
         Assert.Equal(expected, PaymentReceivableRules.Filter(rows, filter).Select(r => r.BookingCode));
     }
 
+    [Fact]
+    public void Counts_CountEveryFilterOnTheSameRows()
+    {
+        var rows = PaymentReceivableRules.Build(
+            [
+                Stay("EUR", new DateTime(2026, 12, 15), 400m, code: "A"),
+                Stay("EUR", new DateTime(2026, 12, 20), 200m, linkSentAt: Now, code: "B"),
+                Stay("CHF", new DateTime(2026, 12, 19), 900m, channelCollects: true, code: "C"),
+                Stay("EUR", new DateTime(2027, 1, 20), 300m, code: "D"),
+            ],
+            Now);
+
+        var counts = PaymentReceivableRules.Counts(rows);
+
+        Assert.Equal(4, counts[PaymentReceivableFilter.All]);
+        Assert.Equal(1, counts[PaymentReceivableFilter.Overdue]);
+        Assert.Equal(1, counts[PaymentReceivableFilter.DueSoon]);
+        Assert.Equal(1, counts[PaymentReceivableFilter.LinkSent]);
+        Assert.Equal(3, counts[PaymentReceivableFilter.FromGuest]);
+        Assert.Equal(1, counts[PaymentReceivableFilter.FromChannel]);
+        Assert.Equal(Enum.GetValues<PaymentReceivableFilter>().Length, counts.Count);
+    }
+
+    [Fact]
+    public void PageDto_KeysTheCountsByTheFilterNames()
+    {
+        var list = new PaymentReceivableList([], 0, 1, 50, [], new Dictionary<PaymentReceivableFilter, int>
+        {
+            [PaymentReceivableFilter.All] = 5,
+            [PaymentReceivableFilter.DueSoon] = 2,
+        });
+
+        var counts = PaymentReceivablePageDto.From(list).Counts;
+
+        Assert.Equal(["all", "overdue", "due_soon", "link_sent", "from_guest", "from_channel"], counts.Keys);
+        Assert.Equal(5, counts["all"]);
+        Assert.Equal(2, counts["due_soon"]);
+        Assert.Equal(0, counts["overdue"]);
+    }
+
     [Theory]
     [InlineData(null, PaymentReceivableFilter.All)]
     [InlineData("due_soon", PaymentReceivableFilter.DueSoon)]

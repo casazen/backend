@@ -18,6 +18,7 @@ public static class HostDashboardServiceCollectionExtensions
         services.AddScoped<IBookingTimelineService, BookingTimelineService>();
         services.AddScoped<IPaymentListService, PaymentListService>();
         services.AddScoped<Casazen.Core.Payments.Contracts.IPaymentReceivablesService, Casazen.Infrastructure.Payments.Services.PaymentReceivablesService>();
+        services.AddScoped<Casazen.Core.Cleaning.Contracts.IBookingCleaningAssignmentService, Casazen.Infrastructure.Cleaning.Services.BookingCleaningAssignmentService>();
         services.AddScoped<IOtaManager, OtaManager>();
         services.AddScoped<IPaymentService, PaymentService>();
 

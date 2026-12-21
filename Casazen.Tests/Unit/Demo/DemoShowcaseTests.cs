@@ -922,6 +922,7 @@ public class DemoShowcaseTests
             .Concat(DemoShowcaseCatalog.MarketplaceQuoteRequestExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.InterventionPayerExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.PaymentReceivableExamples.Select(example => example.Scenario))
+            .Concat(DemoShowcaseCatalog.DashboardCleaningAssignExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.OwnerMonthlyStatementExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.DashboardPlannerExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.GuestGroupFilterExamples.Select(example => example.Scenario))
@@ -3017,6 +3018,24 @@ public class DemoShowcaseTests
         Assert.Equal(2, DemoShowcaseCatalog.PaymentReceivableExamples.Select(example => example.Currency).Distinct().Count());
         Assert.Contains(DemoShowcaseCatalog.PaymentReceivableExamples, example => example.ArrivalInDays < 0 && !example.ChannelCollects);
         Assert.Contains(DemoShowcaseCatalog.PaymentReceivableExamples, example => example.ChannelCollects);
+    }
+
+    [Fact]
+    public void DashboardCleaningAssign_EveryDepartureOffersTestSuppliers_AndOneStillWaitsForACleaner()
+    {
+        Assert.Contains(DemoShowcaseCatalog.Scenario.DashboardCleaningAssign, DemoShowcaseCatalog.Scenarios);
+        Assert.Contains(Casazen.Core.Features.FeatureFlags.DashboardCleaningAssign, Casazen.Core.Features.FeatureFlags.All);
+        Assert.NotEmpty(DemoShowcaseCatalog.DashboardCleaningAssignExamples);
+        Assert.All(DemoShowcaseCatalog.DashboardCleaningAssignExamples, example =>
+        {
+            Assert.Equal(DemoShowcaseCatalog.Scenario.DashboardCleaningAssign, example.Scenario);
+            Assert.InRange(example.DepartureInDays, 0, 7);
+            Assert.NotEmpty(example.CandidateSupplierNames);
+            Assert.All(example.CandidateSupplierNames, name => Assert.StartsWith("TEST", name, StringComparison.Ordinal));
+            if (example.AssignedSupplierName is { } assigned)
+                Assert.Contains(assigned, example.CandidateSupplierNames);
+        });
+        Assert.Contains(DemoShowcaseCatalog.DashboardCleaningAssignExamples, example => example.AssignedSupplierName is null);
     }
 
     [Fact]
