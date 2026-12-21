@@ -120,4 +120,7 @@ public enum DomainEventType
     StayGuestsChanged = 200,
 
     ManualCheckInRelease = 210,
+    LateCheckoutConfirmed = 211,
+    CleaningCompletionReminder = 212,
+    CleaningCompletionEscalation = 213,
 }

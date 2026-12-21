@@ -403,7 +403,8 @@ public interface IServiceRequestService
         Guid hostOrgId,
         DateTime startUtc,
         DateTime endUtc,
-        CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default,
+        bool lateCheckout = false);
 
     Task<ServiceRequest> ProposeTimeAsync(
         Guid id,

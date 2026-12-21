@@ -9,11 +9,11 @@ namespace Casazen.Infrastructure.Events;
 /// Keeps the automatic cleaning of a stay in step with the stay (E24/F01/US01/T02, NF-120): when the dates of the booking change the cleaning moves with them, when
 /// the booking is cancelled or marked as a no-show (the stay does not happen) the cleaning is cancelled with it. The rules are the ones of <see cref="ICleaningAutomationService"/>:
 /// only the cleaning the automation made (the key of the stay), only while nobody took it (a request that waits for its answer, a staff activity not started) or, for a
-/// cancellation, while the work has not started; a cleaning the supplier took is left to the host, with a "To do" and an alert.
+/// cancellation, while the work has not started; a taken cleaning follows a later agreed departure on the same day. Other changes to accepted work are left to the host, with a "To do" and an alert.
 /// </summary>
 /// <remarks>
 /// <list type="bullet">
-/// <item><b>Which events</b>: <c>BookingModified</c>, <c>BookingCancelled</c> and <c>BookingNoShowMarked</c>, of any origin (a change that comes from the channel manager moves
+/// <item><b>Which events</b>: <c>LateCheckoutConfirmed</c>, <c>BookingModified</c>, <c>BookingCancelled</c> and <c>BookingNoShowMarked</c>, of any origin (a change that comes from the channel manager moves
 /// the cleaning too). Any other type is ignored. The booking is read when the event is handled, never taken from its payload, and what the event says is done only if the stay
 /// is still so (a cancellation that was undone since cancels nothing), so events that arrive out of order give the same result.</item>
 /// <item><b>Once</b>: the changes are idempotent (a cleaning already moved or cancelled is left as it is), so an event delivered again does nothing more; the "To do" of a
@@ -30,10 +30,10 @@ public sealed class CleaningBookingChangesHandler(
     {
         ArgumentNullException.ThrowIfNull(domainEvent);
 
-        if (domainEvent.Type is not (DomainEventType.BookingModified or DomainEventType.BookingCancelled or DomainEventType.BookingNoShowMarked) || domainEvent.EntityId == Guid.Empty)
+        if (domainEvent.Type is not (DomainEventType.LateCheckoutConfirmed or DomainEventType.BookingModified or DomainEventType.BookingCancelled or DomainEventType.BookingNoShowMarked) || domainEvent.EntityId == Guid.Empty)
             return;
 
-        var result = domainEvent.Type == DomainEventType.BookingModified
+        var result = domainEvent.Type is DomainEventType.BookingModified or DomainEventType.LateCheckoutConfirmed
             ? await cleaning.FollowStayDatesAsync(domainEvent.OrgId, domainEvent.EntityId, ct)
             : await cleaning.FollowStayCancellationAsync(domainEvent.OrgId, domainEvent.EntityId, ct);
 
