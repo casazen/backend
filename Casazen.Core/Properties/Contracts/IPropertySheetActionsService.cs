@@ -1,3 +1,4 @@
+using Casazen.Core.Authorization;
 using Casazen.Core.Entities;
 using Casazen.Core.GuestPortal;
 
@@ -10,6 +11,10 @@ public interface IPropertySheetActionsService
     Task<Property> UnarchiveAsync(Guid propertyId, CancellationToken cancellationToken = default);
 
     Task<GuestHostExtra?> FindLateArrivalSupplementAsync(Property property, CancellationToken cancellationToken = default);
+
+    Task<TimeOnly?> FindAgencyLateArrivalAsync(Property property, CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyList<Property>> ListForExportAsync(HostScope scope, Guid? propertyId, CancellationToken cancellationToken = default);
 
     Task EnsureLateArrivalSupplementAsync(Property property, Guid extraId, CancellationToken cancellationToken = default);
 }
