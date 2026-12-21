@@ -38,6 +38,12 @@ public class StaffCrmTests
         Assert.False((Lead with { Phone = "javascript:alert(1)" }).Valid());
         Assert.Equal("A & B / Como", Lead.Render("{azienda} / {zona}"));
         Assert.False(Lead.Eligible("call"));
+        Assert.False(Lead.Eligible("invite"));
+        var supplier = Lead with { Supplier = true, Segment = "cleaning", ComuneCode = "013075" };
+        Assert.True(supplier.Valid() && supplier.Eligible("invite"));
+        Assert.False((supplier with { Blocked = true }).Eligible("invite"));
+        Assert.False((supplier with { Country = "CH" }).Eligible("invite"));
+        Assert.False((supplier with { Segment = "unknown" }).Valid());
         Assert.False((Lead with { Email = "new@example.org" }).ForUpdate(Lead).Eligible("email"));
         var blocked = (Lead with { Blocked = true }).ForUpdate(Lead);
         Assert.False(blocked.Eligible("whatsapp"));
@@ -74,7 +80,12 @@ public class StaffCrmTests
             email.Setup(x => x.SendEmailWithHeadersAsync(Lead.Email, "Demo Como", It.Is<string>(s => s.Contains("A &amp; B") && s.Contains("Unsubscribe")), It.IsAny<IReadOnlyDictionary<string, string>>())).ReturnsAsync(EmailSendResult.Sent());
             var wa = new Mock<IWhatsAppSender>(MockBehavior.Strict);
             wa.Setup(x => x.SendTemplateAsync(Lead.Whatsapp, "demo", "it", It.IsAny<IReadOnlyList<WhatsAppTemplateParameter>>(), default)).ReturnsAsync(new WhatsAppSendResult(true));
-            var job = new StaffOutreachJob(db, store, email.Object, wa.Object, NullLogger<StaffOutreachJob>.Instance);
+            await db.Database.ExecuteSqlRawAsync("""
+                CREATE TABLE "SupplierInviteRecords" ("Id" uuid, "IsUsed" boolean, "RevokedAt" timestamptz,
+                    "ExpiresAt" timestamptz, "InvitedByOrgId" uuid, "Email" text)
+                """);
+            var suppliers = new Mock<ISupplierService>(MockBehavior.Strict);
+            var job = new StaffOutreachJob(db, store, email.Object, wa.Object, NullLogger<StaffOutreachJob>.Instance, suppliers.Object);
             var other = Lead with { Id = "B", Email = "b@example.org", Whatsapp = "" };
             Assert.Equal(2, await store.ImportAsync([Lead, other], default));
             Assert.Equal(0, await store.ImportAsync([Lead], default));
@@ -97,6 +108,26 @@ public class StaffCrmTests
             Assert.Single(email.Invocations);
             Assert.Single(wa.Invocations);
             Assert.IsType<OkObjectResult>(await controller.List(default));
+
+            var supplier = other with { Id = "S", Email = "s@example.org", Supplier = true, Segment = "cleaning", ComuneCode = "013075" };
+            await store.ImportAsync([supplier], default);
+            var invitation = new Campaign(Guid.NewGuid(), "invite", "", "Ciao {azienda}", new() { ["S"] = 1 });
+            Assert.IsType<ConflictResult>(await controller.Send(invitation, default));
+            await controller.Save(supplier with { Revision = 1 }, default);
+            invitation.Recipients["S"] = 2;
+            var inviteId = Guid.NewGuid();
+            suppliers.Setup(x => x.CreateInviteAsync(supplier.Email, supplier.ComuneCode,
+                It.Is<IEnumerable<string>>(v => v.Single() == "cleaning"), "Ciao A & B", default))
+                .ReturnsAsync(new SupplierInvite(inviteId, DateTime.UtcNow.AddDays(1)));
+            Assert.IsType<OkObjectResult>(await controller.Send(invitation, default));
+            Assert.IsType<ConflictResult>(await controller.Send(invitation with { Batch = Guid.NewGuid() }, default));
+            await job.ExecuteAsync(default);
+            Assert.Single(suppliers.Invocations);
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT INTO "SupplierInviteRecords" VALUES ({inviteId}, true, null, now(), null, {supplier.Email})
+                """);
+            var snapshot = Assert.IsType<OkObjectResult>(await controller.List(default));
+            Assert.Contains("joined", System.Text.Json.JsonSerializer.Serialize(snapshot.Value));
 
             var bulk = Enumerable.Range(1, 500).Select(i => other with
             {

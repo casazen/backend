@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using System.Text.Json;
+using Casazen.Core.Suppliers;
 using Casazen.Infrastructure.Data;
 using Casazen.Web.Authorization;
 using Casazen.Web.StaffCrm;
@@ -26,9 +27,23 @@ public sealed class AdminStaffCrmController(AppDbContext db, StaffCrmStore store
                 'state',state,'date',changed,'subject',payload->>'subject')::text
             FROM staff_outreach ORDER BY created DESC LIMIT 2000
             """).ToListAsync(ct);
+        var invitations = await db.Database.SqlQueryRaw<string>("""
+            SELECT DISTINCT ON (o.prospect) json_build_object('prospect', o.prospect,
+                'status', CASE WHEN i."IsUsed" THEN 'joined' WHEN i."RevokedAt" IS NOT NULL THEN 'revoked'
+                    WHEN i."ExpiresAt" <= now() THEN 'expired' ELSE 'pending' END,
+                'expires', i."ExpiresAt")::text
+            FROM staff_outreach o
+            JOIN staff_prospects p ON p.id=o.prospect
+            JOIN "SupplierInviteRecords" i ON i."Id"=(o.payload->>'inviteId')::uuid
+            WHERE o.channel='invite' AND i."InvitedByOrgId" IS NULL AND i."Email"=p.profile->>'email'
+            ORDER BY o.prospect, o.created DESC
+            """).ToListAsync(ct);
         return Ok(new
         {
             prospects = await store.ListAsync(ct),
+            categories = ServiceCategories.All,
+            invite = store.Ready("invite"),
+            invitations = invitations.Select(x => JsonSerializer.Deserialize<JsonElement>(x)),
             history = history.Select(x => JsonSerializer.Deserialize<JsonElement>(x)),
             email = store.Ready("email"),
             whatsapp = store.Ready("whatsapp"),
@@ -53,7 +68,7 @@ public sealed class AdminStaffCrmController(AppDbContext db, StaffCrmStore store
         if (!record.Valid()) return BadRequest();
         await using var tx = await db.Database.BeginTransactionAsync(ct);
         var previous = await store.ReadAsync(record.Id, ct);
-        if (previous == null || previous.Revision != record.Revision) return Conflict();
+        if (previous == null || previous.Supplier != record.Supplier || previous.Revision != record.Revision) return Conflict();
         var updated = record.ForUpdate(previous);
         var data = JsonSerializer.Serialize(updated, Prospect.Json);
         try
@@ -100,15 +115,22 @@ public sealed class AdminStaffCrmController(AppDbContext db, StaffCrmStore store
         if (rows.Count != ids.Length) return Conflict();
 
         var deliveries = new Dictionary<string, Delivery>();
+        var invite = campaign.Channel == "invite";
         var wa = campaign.Channel == "whatsapp";
         foreach (var row in rows)
         {
             var p = JsonSerializer.Deserialize<Prospect>(row, Prospect.Json)!;
             if (p.Revision != campaign.Recipients[p.Id] || !p.Eligible(campaign.Channel)) return Conflict();
             if (wa && string.IsNullOrWhiteSpace(p.Area)) return BadRequest();
-            deliveries.Add(p.Id, new Delivery(p.Address(campaign.Channel), wa ? store.Template : p.Render(campaign.Subject),
+            if (invite && (string.IsNullOrWhiteSpace(campaign.Body) || p.Render(campaign.Body).Length > 1000))
+                return BadRequest();
+            deliveries.Add(p.Id, new Delivery(p.Address(campaign.Channel), invite ? "Invito fornitore" : wa ? store.Template : p.Render(campaign.Subject),
                 p.Render(campaign.Body), wa ? store.Template : "", wa ? store.Language : "", p.Name, p.Area, p.Revision));
         }
+        if (invite && (await db.Database.SqlQuery<int>($"""
+            SELECT 1 FROM staff_outreach WHERE prospect = ANY({ids}) AND channel='invite'
+                AND state IN ('queued','sending') AND batch <> {campaign.Batch} LIMIT 1
+            """).ToListAsync(ct)).Count != 0) return Conflict();
         var data = JsonSerializer.Serialize(deliveries, Prospect.Json);
         var added = await db.Database.ExecuteSqlInterpolatedAsync($"""
             INSERT INTO staff_outreach(id, prospect, batch, channel, payload, actor)
