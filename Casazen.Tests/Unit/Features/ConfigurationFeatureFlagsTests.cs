@@ -189,6 +189,7 @@ public class ConfigurationFeatureFlagsTests
                 "PropertyGeneralDetails",
                 "MarketplaceQuoteRequest",
                 "InterventionPayer",
+                "PaymentReceivables",
             },
             FeatureFlags.All);
     }

@@ -10138,4 +10138,7 @@ Una volta attiva, la funzione lavora sui dati che il channel manager ha già.</v
   <data name="ServiceRequestReassignSameSupplier" xml:space="preserve">
     <value>La richiesta è già di questo fornitore: scegline un altro.</value>
   </data>
+  <data name="PaymentReceivablesInvalidFilter" xml:space="preserve">
+    <value>Filtro non valido: usa all, overdue, due_soon, link_sent, from_guest o from_channel.</value>
+  </data>
 </root>

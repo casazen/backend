@@ -910,6 +910,9 @@ public class DemoShowcaseTests
             .Concat(DemoShowcaseCatalog.PropertyGeneralDetailsExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.MarketplaceQuoteRequestExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.InterventionPayerExamples.Select(example => example.Scenario))
+            .Concat(DemoShowcaseCatalog.PaymentReceivableExamples.Select(example => example.Scenario))
+            .Concat(DemoShowcaseCatalog.GuestGroupFilterExamples.Select(example => example.Scenario))
+            .Concat(DemoShowcaseCatalog.AgencyLateArrivalExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.PrepaidServiceBookingExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.ServiceDisputeExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.SelfBillingExamples.Select(example => example.Scenario))
@@ -2979,6 +2982,54 @@ public class DemoShowcaseTests
         });
         Assert.Contains(DemoShowcaseCatalog.MarketplaceQuoteRequestExamples, example => example.QuoteCents is null);
         Assert.Contains(DemoShowcaseCatalog.MarketplaceQuoteRequestExamples, example => example.QuoteCents is not null);
+    }
+
+    [Fact]
+    public void PaymentReceivables_EveryExampleOwesSomething_AndTheCurrenciesStayApart()
+    {
+        Assert.Contains(DemoShowcaseCatalog.Scenario.PaymentReceivables, DemoShowcaseCatalog.Scenarios);
+        Assert.Contains(Casazen.Core.Features.FeatureFlags.PaymentReceivables, Casazen.Core.Features.FeatureFlags.All);
+        Assert.NotEmpty(DemoShowcaseCatalog.PaymentReceivableExamples);
+        Assert.All(DemoShowcaseCatalog.PaymentReceivableExamples, example =>
+        {
+            Assert.Equal(DemoShowcaseCatalog.Scenario.PaymentReceivables, example.Scenario);
+            Assert.True(StayCurrency.IsSupported(example.Currency), example.Key);
+            Assert.InRange(example.Paid, 0m, example.Total - 0.01m);
+        });
+        Assert.Equal(2, DemoShowcaseCatalog.PaymentReceivableExamples.Select(example => example.Currency).Distinct().Count());
+        Assert.Contains(DemoShowcaseCatalog.PaymentReceivableExamples, example => example.ArrivalInDays < 0 && !example.ChannelCollects);
+        Assert.Contains(DemoShowcaseCatalog.PaymentReceivableExamples, example => example.ChannelCollects);
+    }
+
+    [Fact]
+    public void GuestListGroupFilter_EveryGroupIsATestGroupOfTestGuests()
+    {
+        Assert.Contains(DemoShowcaseCatalog.Scenario.GuestListGroupFilter, DemoShowcaseCatalog.Scenarios);
+        Assert.NotEmpty(DemoShowcaseCatalog.GuestGroupFilterExamples);
+        Assert.All(DemoShowcaseCatalog.GuestGroupFilterExamples, example =>
+        {
+            Assert.Equal(DemoShowcaseCatalog.Scenario.GuestListGroupFilter, example.Scenario);
+            Assert.Contains("TEST", example.GroupName, StringComparison.Ordinal);
+            Assert.NotEmpty(example.GuestEmails);
+            Assert.All(example.GuestEmails, email => Assert.EndsWith("@example.com", email, StringComparison.Ordinal));
+        });
+    }
+
+    [Fact]
+    public void AgencyLateArrival_TheAgencyTimeIsInheritedOnlyWithoutAnOwnOne()
+    {
+        Assert.Contains(DemoShowcaseCatalog.Scenario.AgencyLateArrival, DemoShowcaseCatalog.Scenarios);
+        Assert.NotEmpty(DemoShowcaseCatalog.AgencyLateArrivalExamples);
+        Assert.All(DemoShowcaseCatalog.AgencyLateArrivalExamples, example =>
+        {
+            Assert.Equal(DemoShowcaseCatalog.Scenario.AgencyLateArrival, example.Scenario);
+            Casazen.Core.Properties.Services.PropertyGeneralDetails.EnsureLateArrival(example.CheckInTo, example.OwnLateArrivalUntil);
+            var effective = Casazen.Core.Properties.Services.PropertyGeneralDetails.EffectiveLateArrival(
+                example.OwnLateArrivalUntil, example.AgencyLateArrivalUntil, example.CheckInTo);
+            Assert.Equal(example.OwnLateArrivalUntil ?? example.AgencyLateArrivalUntil, effective.Value);
+        });
+        Assert.Contains(DemoShowcaseCatalog.AgencyLateArrivalExamples, example => example.OwnLateArrivalUntil is null);
+        Assert.Contains(DemoShowcaseCatalog.AgencyLateArrivalExamples, example => example.OwnLateArrivalUntil is not null);
     }
 
     [Fact]
