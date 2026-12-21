@@ -4,6 +4,9 @@ using Casazen.Core.Features;
 using Casazen.Core.Options;
 using Casazen.Core.Repositories;
 using Casazen.Core.Services;
+using Casazen.Core.SiteProfile.Contracts;
+using Casazen.Core.SiteProfile.Options;
+using Casazen.Infrastructure.SiteProfile.Services.SearchConsole;
 using Casazen.Infrastructure.External;
 using Casazen.Infrastructure.Repositories;
 using Casazen.Infrastructure.Services;
@@ -203,6 +206,15 @@ builder.Services.AddScoped<ESignWebhookJob>();
 builder.Services.AddScoped<LeaseSignStatusPollingJob>();
 builder.Services.AddScoped<LeaseRegistrationStatusPollingJob>();
 builder.Services.AddScoped<RliDeadlineReminderJob>();
+builder.Services.Configure<SearchConsoleOptions>(builder.Configuration.GetSection(SearchConsoleOptions.Section));
+builder.Services.AddSingleton<ISearchConsoleAccess, SearchConsoleAccess>();
+builder.Services.AddHttpClient<SearchConsoleClient>(client =>
+{
+    client.Timeout = TimeSpan.FromSeconds(20);
+    client.MaxResponseContentBufferSize = 8_000_000;
+}).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
+builder.Services.AddScoped<ISearchConsoleReport, SearchConsoleReport>();
+builder.Services.AddScoped<SearchConsoleJob>();
 builder.Services.AddScoped<SeoPageGenerationJob>();
 builder.Services.AddScoped<SeoContentRefreshJob>();
 builder.Services.AddScoped<SeoEventRetentionJob>();

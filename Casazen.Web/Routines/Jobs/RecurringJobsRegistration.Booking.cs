@@ -7,6 +7,12 @@ public static partial class RecurringJobsRegistration
 {
     private static void RegisterBookingJobs(IRecurringJobManager recurringJobManager)
     {
+        recurringJobManager.AddOrUpdate<SearchConsoleJob>(
+            "seo-search-console",
+            job => job.ExecuteAsync(CancellationToken.None),
+            "15 9 * * *",
+            new RecurringJobOptions { TimeZone = TimeZoneInfo.Utc });
+
         recurringJobManager.AddOrUpdate<SeoContentRefreshJob>(
             "seo-content-refresh",
             job => job.ExecuteAsync(),

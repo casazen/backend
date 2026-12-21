@@ -53,6 +53,7 @@ public static partial class DemoShowcaseCatalog
     public static class Scenario
     {
         public const string WorkspaceAddons = "workspace-optional-ai-sdi";
+        public const string SearchVisibility = "staff-search-visibility";
         public const string WorkspacePlans = "workspace-base-plans";
         public const string PublishedLombardia = "short-stay-published-lombardia";
         public const string GuestGuideSections = "guest-guide-sections";
@@ -601,8 +602,16 @@ public static partial class DemoShowcaseCatalog
         WorkspacePlans[1] with { Addons = ["ai", "sdi"], VatCount = 2 },
     ];
 
+    public static IReadOnlyList<(string Scenario, string Path, string Status, int? Clicks)> SearchVisibility { get; } =
+    [
+        (Scenario.SearchVisibility, "/affitti-brevi", "unknown", null),
+        (Scenario.SearchVisibility, "/p/tassa-soggiorno/como", "crawled", 0),
+        (Scenario.SearchVisibility, "/pms-ai", "indexed", 24),
+    ];
+
     public static IReadOnlyList<string> Scenarios { get; } =
     [
+        Scenario.SearchVisibility,
         Scenario.WorkspacePlans,
         Scenario.WorkspaceAddons,
         Scenario.PublishedLombardia,
