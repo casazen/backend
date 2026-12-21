@@ -83,12 +83,30 @@ public class HostDashboardMoneyRulesTests
         var money = HostDashboardMoneyRules.Build(December, Today, [franc, pound], [franc, pound]);
         var none = HostDashboardMoneyRules.Build(December, Today, [], []);
 
-        Assert.Equal(new HostOverviewToCollectDto(500m, "CHF", 1, 0), HostOverviewToCollectDto.Of(money, "CHF"));
+        Assert.Equal(new HostOverviewToCollectDto(500m, "CHF", 1, 0, 0m), HostOverviewToCollectDto.Of(money, "CHF"));
         Assert.Null(HostOverviewToCollectDto.Of(money, "EUR"));
-        Assert.Equal(new HostOverviewToCollectDto(0m, "EUR", 0, 0), HostOverviewToCollectDto.Of(none, "EUR"));
+        Assert.Equal(new HostOverviewToCollectDto(0m, "EUR", 0, 0, 0m), HostOverviewToCollectDto.Of(none, "EUR"));
         var byCurrency = HostCurrencyRevenueDto.Of(money);
         Assert.Equal(["CHF", "GBP"], byCurrency.Select(c => c.Currency));
         Assert.Equal(500m, byCurrency[0].ToCollect);
         Assert.Equal(["Chalet TEST"], byCurrency[0].PropertyNames);
+    }
+
+    [Fact]
+    public void OverviewTiles_CarryTheOverdueShareOfEachCurrency_WithoutMixingThem()
+    {
+        var francArrived = Stay("CHF", new DateTime(2026, 12, 15), 400m, paid: 100m, property: "Chalet TEST");
+        var francArriving = Stay("CHF", new DateTime(2026, 12, 20), 200m, property: "Chalet TEST");
+        var euroArrived = Stay("EUR", new DateTime(2026, 12, 16), 150m);
+
+        var money = HostDashboardMoneyRules.Build(December, Today, [], [francArrived, francArriving, euroArrived]);
+
+        Assert.Equal(new HostOverviewToCollectDto(500m, "CHF", 2, 1, 300m), HostOverviewToCollectDto.Of(money, "CHF"));
+        Assert.Equal(new HostOverviewToCollectDto(150m, "EUR", 1, 1, 150m), HostOverviewToCollectDto.Of(money, "EUR"));
+        var byCurrency = HostCurrencyRevenueDto.Of(money);
+        var chf = byCurrency.Single(c => c.Currency == "CHF");
+        var eur = byCurrency.Single(c => c.Currency == "EUR");
+        Assert.Equal((500m, 2, 300m, 1), (chf.ToCollect, chf.ToCollectBookingCount, chf.ToCollectOverdue, chf.ToCollectOverdueCount));
+        Assert.Equal((150m, 1, 150m, 1), (eur.ToCollect, eur.ToCollectBookingCount, eur.ToCollectOverdue, eur.ToCollectOverdueCount));
     }
 }

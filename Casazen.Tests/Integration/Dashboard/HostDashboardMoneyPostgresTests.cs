@@ -40,6 +40,11 @@ public class HostDashboardMoneyPostgresTests(WorkspaceFeaturesFactory factory) :
         var euro = Assert.Single(overview.GetProperty("revenueByCurrency").EnumerateArray());
         Assert.Equal("EUR", euro.GetProperty("currency").GetString());
         Assert.Equal(600m, euro.GetProperty("toCollect").GetDecimal());
+        var overdue = toCollect.GetProperty("overdueAmount").GetDecimal();
+        Assert.InRange(overdue, 0.01m, 599.99m);
+        Assert.Equal(overdue, euro.GetProperty("toCollectOverdue").GetDecimal());
+        Assert.Equal(1, euro.GetProperty("toCollectOverdueCount").GetInt32());
+        Assert.Equal(2, euro.GetProperty("toCollectBookingCount").GetInt32());
     }
 
     [PostgresFact]

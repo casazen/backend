@@ -62,6 +62,8 @@ public class GuestSearchRequest
     public Guid? PropertyId { get; set; }
 
     public GuestListSort? Sort { get; set; }
+
+    public Guid? SegmentId { get; set; }
 }
 
 public class UpdateGuestRequest

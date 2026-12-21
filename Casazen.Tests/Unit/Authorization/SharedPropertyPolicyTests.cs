@@ -38,6 +38,7 @@ public class SharedPropertyPolicyTests
         "PropertyModeController.GetState",
         "PropertyModeController.Preview",
         "PropertyModeController.Schedule",
+        "PropertyExportController.Export",
         "PropertyResponsibleController.Set",
         "PropertySheetActionsController.Archive",
         "PropertySheetActionsController.Duplicate",

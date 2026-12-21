@@ -816,6 +816,9 @@ public static class FeatureFlags
     // Off, a service request has no payer to choose (the agency pays, as before) and cannot be moved to another supplier once sent.
     public const string InterventionPayer = nameof(InterventionPayer);
 
+    // Off, the list of what the guests and the channels still owe answers 404.
+    public const string PaymentReceivables = nameof(PaymentReceivables);
+
     public static IReadOnlyList<string> All { get; } =
     [
         OtaPartnerApi,
@@ -944,5 +947,6 @@ public static class FeatureFlags
         PropertyGeneralDetails,
         MarketplaceQuoteRequest,
         InterventionPayer,
+        PaymentReceivables,
     ];
 }

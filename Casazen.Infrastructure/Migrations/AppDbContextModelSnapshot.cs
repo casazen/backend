@@ -9085,6 +9085,9 @@ namespace Casazen.Infrastructure.Migrations
                         .HasColumnType("character varying(2)")
                         .HasDefaultValue("it");
 
+                    b.Property<TimeOnly?>("DefaultLateArrivalUntil")
+                        .HasColumnType("time without time zone");
+
                     b.Property<string>("DisplayName")
                         .IsRequired()
                         .HasMaxLength(200)

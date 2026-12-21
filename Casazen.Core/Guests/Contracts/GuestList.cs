@@ -52,7 +52,8 @@ public sealed record GuestListQuery(
     GuestListSort Sort,
     int Page,
     int PageSize,
-    bool SearchContacts);
+    bool SearchContacts,
+    Guid? SegmentId = null);
 
 public sealed record GuestStayReference(Guid BookingId, Guid PropertyId, string PropertyName, string? PropertyCode, DateTime CheckInDate, DateTime CheckOutDate);
 
@@ -83,6 +84,8 @@ public static class GuestListRules
     public const int ArrivingSoonDays = 7;
 
     public const int ReturningMinStays = 2;
+
+    public const string GroupNotFoundCode = "segment_not_found";
 
     public const string EmailChannel = "email";
 

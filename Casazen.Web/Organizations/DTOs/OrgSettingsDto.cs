@@ -30,7 +30,10 @@ public class OrgSettingsDto
 
     public UserReference? UpdatedBy { get; set; }
 
-    public static OrgSettingsDto FromOrg(Org org, UserReference? updatedBy = null) => new()
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public OrgPropertyDefaultsDto? PropertyDefaults { get; set; }
+
+    public static OrgSettingsDto FromOrg(Org org, UserReference? updatedBy = null, bool withPropertyDefaults = false) => new()
     {
         Id = org.Id,
         Name = org.Name,
@@ -43,8 +46,11 @@ public class OrgSettingsDto
         DefaultLanguage = org.DefaultLanguage,
         UpdatedAt = org.SettingsUpdatedAt,
         UpdatedBy = updatedBy,
+        PropertyDefaults = withPropertyDefaults ? new OrgPropertyDefaultsDto(org.DefaultLateArrivalUntil) : null,
     };
 }
+
+public sealed record OrgPropertyDefaultsDto(TimeOnly? LateArrivalUntil);
 
 /// <summary>
 /// Body of <c>PUT /api/orgs/me/settings</c>. Error messages are keys of <c>Resources/SharedResources.resx</c>.
@@ -121,6 +127,19 @@ public class UpdateOrgSettingsDto
             DefaultLanguageSent = true;
         }
     }
+
+    public TimeOnly? DefaultLateArrivalUntil
+    {
+        get;
+        set
+        {
+            field = value;
+            DefaultLateArrivalUntilSent = true;
+        }
+    }
+
+    [JsonIgnore]
+    public bool DefaultLateArrivalUntilSent { get; private set; }
 
     [JsonIgnore]
     public bool LegalNameSent { get; private set; }

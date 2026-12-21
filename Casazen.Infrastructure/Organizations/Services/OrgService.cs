@@ -1,4 +1,5 @@
-﻿using Casazen.Core.Branding;
+﻿using Casazen.Core.Properties.Services;
+using Casazen.Core.Branding;
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Exceptions;
@@ -245,8 +246,10 @@ public partial class OrgService(AppDbContext dbContext, IActivityLog? activityLo
         FieldUpdate<string> legalName = default,
         FieldUpdate<string> registeredOffice = default,
         FieldUpdate<string> contactPhone = default,
-        FieldUpdate<string> defaultLanguage = default)
+        FieldUpdate<string> defaultLanguage = default,
+        FieldUpdate<TimeOnly?> defaultLateArrivalUntil = default)
     {
+        var normalizedLateArrival = defaultLateArrivalUntil.IsSent ? PropertyGeneralDetails.ToWholeMinutes(defaultLateArrivalUntil.Value) : null;
         var normalizedLegalName = legalName.IsSent ? OrgOperatorRules.NormalizeLegalName(legalName.Value) : null;
         var normalizedRegisteredOffice = registeredOffice.IsSent ? OrgOperatorRules.NormalizeRegisteredOffice(registeredOffice.Value) : null;
         var normalizedContactPhone = contactPhone.IsSent ? OrgSettingsRules.NormalizeContactPhone(contactPhone.Value) : null;
@@ -304,7 +307,8 @@ public partial class OrgService(AppDbContext dbContext, IActivityLog? activityLo
             (legalName.IsSent && !string.Equals(org.LegalName, normalizedLegalName, StringComparison.Ordinal))
             || (registeredOffice.IsSent && !string.Equals(org.RegisteredOffice, normalizedRegisteredOffice, StringComparison.Ordinal))
             || (contactPhone.IsSent && !string.Equals(org.ContactPhone, normalizedContactPhone, StringComparison.Ordinal))
-            || (defaultLanguage.IsSent && !string.Equals(org.DefaultLanguage, normalizedDefaultLanguage, StringComparison.Ordinal));
+            || (defaultLanguage.IsSent && !string.Equals(org.DefaultLanguage, normalizedDefaultLanguage, StringComparison.Ordinal))
+            || (defaultLateArrivalUntil.IsSent && org.DefaultLateArrivalUntil != normalizedLateArrival);
         if (companyDataChanged)
             activityLog?.Record(OrgActivity.Of(org.Id, OrgActivityType.OrgSettingsChanged, actorUserId, org.Id.ToString()));
 
@@ -320,6 +324,8 @@ public partial class OrgService(AppDbContext dbContext, IActivityLog? activityLo
             org.ContactPhone = normalizedContactPhone;
         if (defaultLanguage.IsSent)
             org.DefaultLanguage = normalizedDefaultLanguage!;
+        if (defaultLateArrivalUntil.IsSent)
+            org.DefaultLateArrivalUntil = normalizedLateArrival;
         org.UpdatedAt = DateTime.UtcNow;
         org.SettingsUpdatedAt = org.UpdatedAt;
         org.SettingsUpdatedByUserId = actorUserId;

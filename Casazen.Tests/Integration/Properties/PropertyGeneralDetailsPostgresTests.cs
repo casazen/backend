@@ -180,6 +180,75 @@ public class PropertyGeneralDetailsPostgresTests(PropertyGeneralDetailsFactory f
         Assert.Equal(HttpStatusCode.NotFound, (await host.PostAsJsonAsync($"/api/properties/{property.Id}/duplicate", new { })).StatusCode);
     }
 
+    [PostgresFact]
+    public async Task AgencyLateArrival_IsSavedInTheOrgSettings_WithItsAuthor_AndInheritedByAPropertyWithoutItsOwn()
+    {
+        var hostId = $"auth0|general-agency-{Guid.NewGuid():N}";
+        var property = await factory.SeedPropertyAsync(hostId);
+        var own = await factory.SeedPropertyAsync(hostId);
+        using var host = factory.CreateAuthenticatedClient(hostId, Manager);
+        var settings = await host.GetFromJsonAsync<JsonElement>("/api/orgs/me/settings");
+        Assert.Equal(JsonValueKind.Null, settings.GetProperty("propertyDefaults").GetProperty("lateArrivalUntil").ValueKind);
+        var ownSaved = await host.PutAsJsonAsync($"/api/properties/{own.Id}", new { checkInTo = "20:00", lateArrivalUntil = "21:30" });
+        Assert.True(ownSaved.IsSuccessStatusCode, await ownSaved.Content.ReadAsStringAsync());
+
+        var saved = await host.PutAsJsonAsync("/api/orgs/me/settings", new
+        {
+            name = settings.GetProperty("name").GetString(),
+            slug = settings.GetProperty("slug").GetString(),
+            contactEmail = "agenzia-test@example.com",
+            defaultLateArrivalUntil = "23:00",
+        });
+
+        var text = await saved.Content.ReadAsStringAsync();
+        Assert.True(saved.IsSuccessStatusCode, text);
+        var body = JsonSerializer.Deserialize<JsonElement>(text);
+        Assert.StartsWith("23:00", body.GetProperty("propertyDefaults").GetProperty("lateArrivalUntil").GetString());
+        Assert.Equal(JsonValueKind.String, body.GetProperty("updatedAt").ValueKind);
+        Assert.Equal(hostId, body.GetProperty("updatedBy").GetProperty("userId").GetString());
+        var inherited = (await host.GetFromJsonAsync<JsonElement>($"/api/properties/{property.Id}")).GetProperty("lateArrivalEffective");
+        Assert.Equal("23:00", inherited.GetProperty("value").GetString());
+        Assert.Equal("Agency", inherited.GetProperty("source").GetString());
+        var kept = (await host.GetFromJsonAsync<JsonElement>($"/api/properties/{own.Id}")).GetProperty("lateArrivalEffective");
+        Assert.Equal("21:30", kept.GetProperty("value").GetString());
+        Assert.Equal("Property", kept.GetProperty("source").GetString());
+    }
+
+    [PostgresFact]
+    public async Task Export_IsTheCsvOfTheCallersProperties_Only()
+    {
+        var hostId = $"auth0|general-export-{Guid.NewGuid():N}";
+        var property = await factory.SeedPropertyAsync(hostId);
+        var foreign = await factory.SeedPropertyAsync($"auth0|general-export-other-{Guid.NewGuid():N}");
+        using var host = factory.CreateAuthenticatedClient(hostId, Manager);
+
+        using var response = await host.GetAsync("/api/properties/export");
+        using var one = await host.GetAsync($"/api/properties/export?propertyId={property.Id}");
+        using var other = await host.GetAsync($"/api/properties/export?propertyId={foreign.Id}");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal("text/csv", response.Content.Headers.ContentType?.MediaType);
+        var lines = (await response.Content.ReadAsStringAsync()).TrimStart('\uFEFF').Split("\r\n", StringSplitOptions.RemoveEmptyEntries);
+        Assert.StartsWith("id;name;short_code;", lines[0]);
+        Assert.Single(lines.Skip(1));
+        Assert.StartsWith(property.Id.ToString("D") + ";", lines[1]);
+        Assert.DoesNotContain(foreign.Id.ToString("D"), string.Join('\n', lines));
+        Assert.Equal(HttpStatusCode.OK, one.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, other.StatusCode);
+    }
+
+    [PostgresFact]
+    public async Task FlagOff_NoExport_AndNoAgencyLateArrival()
+    {
+        var hostId = $"auth0|general-off-agency-{Guid.NewGuid():N}";
+        await flagOff.SeedPropertyAsync(hostId);
+        using var host = flagOff.CreateAuthenticatedClient(hostId, Manager);
+
+        Assert.Equal(HttpStatusCode.NotFound, (await host.GetAsync("/api/properties/export")).StatusCode);
+        var settings = await host.GetFromJsonAsync<JsonElement>("/api/orgs/me/settings");
+        Assert.False(settings.TryGetProperty("propertyDefaults", out _));
+    }
+
     private static async Task AssertProblemAsync(HttpClient host, Guid propertyId, object body, string code)
     {
         var response = await host.PutAsJsonAsync($"/api/properties/{propertyId}", body);

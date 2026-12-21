@@ -75,6 +75,7 @@ public static class CrmServiceCollectionExtensions
         services.AddScoped<IPortalMarketingPreferences>(sp => sp.GetRequiredService<GuestMarketingPreferencesService>());
 
         services.AddScoped<ICrmProfileReadService, CrmProfileReadService>();
+        services.AddScoped<Casazen.Core.Crm.Contracts.IGuestSegmentMembership, Casazen.Infrastructure.Crm.Services.GuestSegmentMembership>();
 
         services.AddScoped<ICrmProfileMergeService, CrmProfileMergeService>();
 

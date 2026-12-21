@@ -17,7 +17,8 @@ public interface IGuestRepository
         int pageSize,
         CancellationToken cancellationToken = default);
 
-    Task<GuestListPage> GetListPageAsync(HostScope scope, GuestListQuery query, DateTime today, CancellationToken cancellationToken = default);
+    Task<GuestListPage> GetListPageAsync(
+        HostScope scope, GuestListQuery query, DateTime today, IQueryable<Guid>? groupProfileIds = null, CancellationToken cancellationToken = default);
 
     Task<Guest> AddAsync(Guest guest);
     Task<Guest> UpdateAsync(Guest guest);

@@ -1,3 +1,4 @@
+using Casazen.Core.Concordato.Contracts;
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Infrastructure.Data;
@@ -18,12 +19,9 @@ namespace Casazen.Infrastructure.External;
 public class ConcordatoFacilePaymentHandler(
     AppDbContext dbContext,
     ILogger<ConcordatoFacilePaymentHandler> logger,
-    IStripeClient? stripeClient = null)
+    IStripeClient? stripeClient = null,
+    IConcordatoFacileOfferPrice? offerPrice = null)
 {
-    public const long PriceCents = 11900;
-
-    public const string Currency = "eur";
-
     private IStripeClient Client => stripeClient ?? StripeConfiguration.StripeClient;
 
     public async Task HandlePaymentIntentSucceededAsync(PaymentIntent paymentIntent, DateTime? paidAt = null)
@@ -31,20 +29,6 @@ public class ConcordatoFacilePaymentHandler(
         var metadata = paymentIntent.Metadata;
         var leaseRaw = metadata is not null && metadata.TryGetValue("leaseId", out var leaseValue) ? leaseValue : null;
         var orgRaw = metadata is not null && metadata.TryGetValue("orgId", out var orgValue) ? orgValue : null;
-
-        if (paymentIntent.Amount != PriceCents || !string.Equals(paymentIntent.Currency, Currency, StringComparison.OrdinalIgnoreCase))
-        {
-            logger.LogError(
-                "ConcordatoFacile payment intent {PaymentIntentId} has the wrong amount ({Amount} {PaymentCurrency}, expected {PriceCents} {ExpectedCurrency}) for orgId={OrgId}, leaseId={LeaseId}: access NOT granted",
-                paymentIntent.Id,
-                paymentIntent.Amount,
-                paymentIntent.Currency,
-                PriceCents,
-                Currency,
-                orgRaw ?? "unknown",
-                leaseRaw ?? "unknown");
-            return;
-        }
 
         if (!Guid.TryParse(leaseRaw, out var leaseId))
         {
@@ -79,6 +63,22 @@ public class ConcordatoFacilePaymentHandler(
                 "ConcordatoFacile purchase {PurchaseId} is already completed (payment intent {PaymentIntentId}): nothing to do",
                 purchase.Id,
                 paymentIntent.Id);
+            return;
+        }
+
+        var expected = await ConcordatoFacilePurchaseRules.ExpectedChargeAsync(purchase, offerPrice);
+        if (!ConcordatoFacilePurchaseRules.Matches(expected, paymentIntent.Amount, paymentIntent.Currency))
+        {
+            logger.LogError(
+                "ConcordatoFacile payment intent {PaymentIntentId} has the wrong amount ({Amount} {PaymentCurrency}, expected {ExpectedAmount} {ExpectedCurrency}) for purchase {PurchaseId}, orgId={OrgId}, leaseId={LeaseId}: access NOT granted",
+                paymentIntent.Id,
+                paymentIntent.Amount,
+                paymentIntent.Currency,
+                expected?.AmountCents,
+                expected?.Currency,
+                purchase.Id,
+                purchase.OrgId,
+                leaseId);
             return;
         }
 

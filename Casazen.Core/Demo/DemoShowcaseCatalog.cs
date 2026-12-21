@@ -577,6 +577,15 @@ public static partial class DemoShowcaseCatalog
 
         // Template only (Features:InterventionPayer): who pays an intervention (agency, owner, guest) and a request moved to another supplier.
         public const string InterventionPayer = "intervention-payer";
+
+        // Template only (Features:PaymentReceivables): what the guests and the channels still owe, in euros and in francs, never added up.
+        public const string PaymentReceivables = "payment-receivables";
+
+        // Template only (Features:GuestListInsights): the guest list narrowed to the guests of one marketing group.
+        public const string GuestListGroupFilter = "guest-list-group-filter";
+
+        // Template only (Features:PropertyGeneralDetails): the late arrival time of the agency, inherited by a house without its own, and the CSV of the houses.
+        public const string AgencyLateArrival = "agency-late-arrival";
     }
 
     public static IReadOnlyList<CommercialSignup> WorkspacePlans { get; } =
@@ -767,6 +776,9 @@ public static partial class DemoShowcaseCatalog
         Scenario.PropertyGeneralDetails,
         Scenario.MarketplaceQuoteRequest,
         Scenario.InterventionPayer,
+        Scenario.PaymentReceivables,
+        Scenario.GuestListGroupFilter,
+        Scenario.AgencyLateArrival,
         Scenario.PlanCatalogV38,
         Scenario.OwnerListShares,
         Scenario.PaymentLedgerTotals,
@@ -1005,14 +1017,33 @@ public static partial class DemoShowcaseCatalog
     public static IReadOnlyList<DemoInterventionPayerTemplate> InterventionPayerExamples { get; } =
     [
         new("intervento-a-carico-proprietario", "villa-lago", "TEST Idraulica", ServiceCategories.Plumbing, "TEST - sostituzione del miscelatore della doccia",
-            ServiceRequestPayer.Owner, LinkedToStay: false, PreviousSupplierName: null, FinalAmountCents: null, Scenario.InterventionPayer),
+            ServiceRequestPayer.Owner, PreviousSupplierName: null, FinalAmountCents: null, Scenario.InterventionPayer),
         // Completed with the supplier's final price: an expense line of the owner's statement in the month of the work (never a cleaning, which follows the mandate).
         new("intervento-proprietario-in-distinta", "villa-lago", "TEST Manutenzioni", ServiceCategories.Maintenance, "TEST - riparazione della tapparella della camera",
-            ServiceRequestPayer.Owner, LinkedToStay: false, PreviousSupplierName: null, FinalAmountCents: 12000, Scenario.InterventionPayer),
-        new("intervento-a-carico-ospite", "villa-lago", "TEST Pulizie", ServiceCategories.Cleaning, "TEST - pulizia straordinaria dopo il soggiorno",
-            ServiceRequestPayer.Guest, LinkedToStay: true, PreviousSupplierName: null, FinalAmountCents: null, Scenario.InterventionPayer),
+            ServiceRequestPayer.Owner, PreviousSupplierName: null, FinalAmountCents: 12000, Scenario.InterventionPayer),
         new("intervento-fornitore-cambiato", "villa-lago", "TEST Giardini", ServiceCategories.Gardening, "TEST - taglio dell'erba del giardino",
-            ServiceRequestPayer.Agency, LinkedToStay: false, PreviousSupplierName: "TEST Verde", FinalAmountCents: null, Scenario.InterventionPayer),
+            ServiceRequestPayer.Agency, PreviousSupplierName: "TEST Verde", FinalAmountCents: null, Scenario.InterventionPayer),
+    ];
+
+    public static IReadOnlyList<DemoPaymentReceivableTemplate> PaymentReceivableExamples { get; } =
+    [
+        new("saldo-scaduto", "villa-lago", "EUR", Total: 600m, Paid: 200m, ArrivalInDays: -2, ChannelCollects: false, PaymentLinkSent: true, Scenario.PaymentReceivables),
+        new("saldo-in-arrivo", "villa-lago", "EUR", Total: 450m, Paid: 0m, ArrivalInDays: 4, ChannelCollects: false, PaymentLinkSent: false, Scenario.PaymentReceivables),
+        new("saldo-dal-canale", "villa-lago", "EUR", Total: 800m, Paid: 0m, ArrivalInDays: 10, ChannelCollects: true, PaymentLinkSent: false, Scenario.PaymentReceivables),
+        new("saldo-in-franchi", "appartamento-lugano", "CHF", Total: 520m, Paid: 0m, ArrivalInDays: -1, ChannelCollects: false, PaymentLinkSent: false,
+            Scenario.PaymentReceivables),
+    ];
+
+    public static IReadOnlyList<DemoGuestGroupFilterTemplate> GuestGroupFilterExamples { get; } =
+    [
+        new("TEST Ospiti di lingua tedesca", Language: "de", ["ospite.de.uno@example.com", "ospite.de.due@example.com"], Scenario.GuestListGroupFilter),
+    ];
+
+    public static IReadOnlyList<DemoAgencyLateArrivalTemplate> AgencyLateArrivalExamples { get; } =
+    [
+        new(AgencyLateArrivalUntil: new TimeOnly(23, 0), "villa-lago", CheckInTo: new TimeOnly(20, 0), OwnLateArrivalUntil: null, Scenario.AgencyLateArrival),
+        new(AgencyLateArrivalUntil: new TimeOnly(23, 0), "appartamento-lugano", CheckInTo: new TimeOnly(20, 0), OwnLateArrivalUntil: new TimeOnly(21, 30),
+            Scenario.AgencyLateArrival),
     ];
 
     public static IReadOnlyList<DemoPrepaidServiceBookingTemplate> PrepaidServiceBookingExamples { get; } =
@@ -3315,10 +3346,25 @@ public sealed record DemoInterventionPayerTemplate(
     string Category,
     string Notes,
     ServiceRequestPayer Payer,
-    bool LinkedToStay,
     string? PreviousSupplierName,
     int? FinalAmountCents,
     string Scenario);
+
+public sealed record DemoPaymentReceivableTemplate(
+    string Key,
+    string PropertyKey,
+    string Currency,
+    decimal Total,
+    decimal Paid,
+    int ArrivalInDays,
+    bool ChannelCollects,
+    bool PaymentLinkSent,
+    string Scenario);
+
+public sealed record DemoGuestGroupFilterTemplate(string GroupName, string Language, IReadOnlyList<string> GuestEmails, string Scenario);
+
+public sealed record DemoAgencyLateArrivalTemplate(
+    TimeOnly AgencyLateArrivalUntil, string PropertyKey, TimeOnly? CheckInTo, TimeOnly? OwnLateArrivalUntil, string Scenario);
 
 public sealed record DemoMarketplaceQuoteRequestTemplate(
     string Key,

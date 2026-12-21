@@ -219,4 +219,45 @@ public class GuestServiceTests
             .ReturnsAsync(new Guest { Id = guestId, OrgId = OrgId, FirstName = "John", LastName = "Doe", Email = "john.doe@example.com" });
         return guestId;
     }
+
+    [Fact]
+    public async Task GetGuestListAsync_WithAGroupTheCallerDoesNotSee_IsNotFound()
+    {
+        var segments = new Mock<Casazen.Core.Crm.Contracts.IGuestSegmentMembership>();
+        segments.Setup(x => x.ProfileIdsAsync(It.IsAny<HostScope>(), It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((IQueryable<Guid>?)null);
+        var service = new GuestService(
+            _mockRepository.Object, _mockGdprService.Object, new FixedTimeProvider(Now), new Mock<ILogger<GuestService>>().Object, segments.Object);
+        var query = ListQuery(Guid.NewGuid());
+
+        var error = await Assert.ThrowsAsync<NotFoundException>(() => service.GetGuestListAsync(Scope, query));
+
+        Assert.Equal("segment_not_found", error.Code);
+        _mockRepository.Verify(
+            x => x.GetListPageAsync(It.IsAny<HostScope>(), It.IsAny<Casazen.Core.Guests.Contracts.GuestListQuery>(), It.IsAny<DateTime>(),
+                It.IsAny<IQueryable<Guid>?>(), It.IsAny<CancellationToken>()),
+            Times.Never);
+    }
+
+    [Fact]
+    public async Task GetGuestListAsync_WithAGroup_PassesItsProfilesToTheList()
+    {
+        var segmentId = Guid.NewGuid();
+        var profiles = new[] { Guid.NewGuid() }.AsQueryable();
+        var segments = new Mock<Casazen.Core.Crm.Contracts.IGuestSegmentMembership>();
+        segments.Setup(x => x.ProfileIdsAsync(Scope, segmentId, It.IsAny<CancellationToken>())).ReturnsAsync(profiles);
+        var service = new GuestService(
+            _mockRepository.Object, _mockGdprService.Object, new FixedTimeProvider(Now), new Mock<ILogger<GuestService>>().Object, segments.Object);
+        var query = ListQuery(segmentId);
+        var empty = new Casazen.Core.Guests.Contracts.GuestListPage([], 0, new Casazen.Core.Guests.Contracts.GuestListCounts(0, 0, 0, 0, 0));
+        _mockRepository.Setup(x => x.GetListPageAsync(Scope, query, RomeToday, profiles, It.IsAny<CancellationToken>())).ReturnsAsync(empty);
+
+        var page = await service.GetGuestListAsync(Scope, query);
+
+        Assert.Same(empty, page);
+    }
+
+    private static Casazen.Core.Guests.Contracts.GuestListQuery ListQuery(Guid segmentId) => new(
+        null, Casazen.Core.Guests.Contracts.GuestListStatus.All, null, null, null, Casazen.Core.Guests.Contracts.GuestListSort.Recent, 1, 20,
+        SearchContacts: true, SegmentId: segmentId);
 }

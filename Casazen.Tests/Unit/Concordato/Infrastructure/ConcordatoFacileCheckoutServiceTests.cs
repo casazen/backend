@@ -1,4 +1,5 @@
 using System.Net;
+using Casazen.Core.Concordato.Contracts;
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Exceptions;
@@ -37,6 +38,7 @@ public class ConcordatoFacileCheckoutServiceTests
     private readonly Dictionary<string, Session> _stripeSessions = [];
     private long? _newSessionAmount = 14_900;
     private string? _newSessionCurrency = "EUR";
+    private ConcordatoFacileOfferPrice? _stripePriceNow;
 
     public ConcordatoFacileCheckoutServiceTests()
     {
@@ -116,6 +118,7 @@ public class ConcordatoFacileCheckoutServiceTests
         await SeedLeaseAsync(OrgId, LeaseId);
         _newSessionAmount = null;
         _newSessionCurrency = null;
+        _stripePriceNow = new ConcordatoFacileOfferPrice(11_900, "eur", "inclusive");
 
         await Service().CreateCheckoutSessionAsync(LeaseId, OrgId, UserId);
 
@@ -197,6 +200,53 @@ public class ConcordatoFacileCheckoutServiceTests
         Assert.Equal(ConcordatoFacilePurchaseStatus.Completed, purchase.Status);
         Assert.NotNull(purchase.PaidAt);
         Assert.Equal("pi_paid", purchase.StripePaymentIntentId);
+    }
+
+    [Theory]
+    [InlineData(12_900, "eur", 12_900L, "EUR", ConcordatoFacilePurchaseStatus.Completed)]
+    [InlineData(11_900, "eur", 12_900L, "eur", ConcordatoFacilePurchaseStatus.Pending)]
+    [InlineData(11_900, "eur", 11_900L, "chf", ConcordatoFacilePurchaseStatus.Pending)]
+    public async Task CreateCheckout_SessionPaid_CompletesOnlyWithTheAmountRecordedAtCheckout(
+        int recordedCents, string recordedCurrency, long paidCents, string paidCurrency, ConcordatoFacilePurchaseStatus expected)
+    {
+        await SeedLeaseAsync(OrgId, LeaseId);
+        await SeedPurchaseAsync(ConcordatoFacilePurchaseStatus.Pending, OldSessionId, recordedCents, recordedCurrency);
+        _stripePriceNow = new ConcordatoFacileOfferPrice(paidCents, paidCurrency, "inclusive");
+        _stripeSessions[OldSessionId] = new Session
+        {
+            Id = OldSessionId,
+            Status = "complete",
+            PaymentStatus = "paid",
+            AmountTotal = paidCents,
+            Currency = paidCurrency,
+            PaymentIntentId = "pi_paid_price",
+        };
+
+        await Assert.ThrowsAsync<DomainConflictException>(() => Service().CreateCheckoutSessionAsync(LeaseId, OrgId, UserId));
+
+        Assert.Equal(expected, (await Db().ConcordatoFacilePurchases.SingleAsync()).Status);
+    }
+
+    [Fact]
+    public async Task CreateCheckout_SessionWithoutAmount_AndNoStripePrice_DoesNotGrantTheAccess()
+    {
+        await SeedLeaseAsync(OrgId, LeaseId);
+        _newSessionAmount = null;
+        _newSessionCurrency = null;
+        await Service().CreateCheckoutSessionAsync(LeaseId, OrgId, UserId);
+        _stripeSessions[NewSessionId] = new Session
+        {
+            Id = NewSessionId,
+            Status = "complete",
+            PaymentStatus = "paid",
+            AmountTotal = 11_900,
+            Currency = "eur",
+            PaymentIntentId = "pi_paid_unknown_price",
+        };
+
+        await Assert.ThrowsAsync<DomainConflictException>(() => Service().CreateCheckoutSessionAsync(LeaseId, OrgId, UserId));
+
+        Assert.Equal(ConcordatoFacilePurchaseStatus.Pending, (await Db().ConcordatoFacilePurchases.SingleAsync()).Status);
     }
 
     [Fact]
@@ -296,7 +346,13 @@ public class ConcordatoFacileCheckoutServiceTests
         }),
         NullLogger<ConcordatoFacileCheckoutService>.Instance,
         _client.Object,
-        flags: flags);
+        flags: flags,
+        offerPrice: new FixedOfferPrice(_stripePriceNow));
+
+    private sealed class FixedOfferPrice(ConcordatoFacileOfferPrice? price) : IConcordatoFacileOfferPrice
+    {
+        public Task<ConcordatoFacileOfferPrice?> GetAsync(CancellationToken cancellationToken = default) => Task.FromResult(price);
+    }
 
     private AppDbContext Db() =>
         new(new DbContextOptionsBuilder<AppDbContext>().UseInMemoryDatabase(_databaseName).Options);
@@ -328,7 +384,7 @@ public class ConcordatoFacileCheckoutServiceTests
         await db.SaveChangesAsync();
     }
 
-    private async Task SeedPurchaseAsync(ConcordatoFacilePurchaseStatus status, string sessionId)
+    private async Task SeedPurchaseAsync(ConcordatoFacilePurchaseStatus status, string sessionId, int amountCents = 11_900, string currency = "eur")
     {
         await using var db = Db();
         db.ConcordatoFacilePurchases.Add(new ConcordatoFacilePurchase
@@ -337,8 +393,8 @@ public class ConcordatoFacileCheckoutServiceTests
             OrgId = OrgId,
             LeaseContractId = LeaseId,
             StripeCheckoutSessionId = sessionId,
-            AmountCents = 11_900,
-            Currency = "eur",
+            AmountCents = amountCents,
+            Currency = currency,
             Status = status,
             CreatedAt = DateTime.UtcNow.AddHours(-1),
             PaidAt = status == ConcordatoFacilePurchaseStatus.Completed ? DateTime.UtcNow.AddHours(-1) : null,

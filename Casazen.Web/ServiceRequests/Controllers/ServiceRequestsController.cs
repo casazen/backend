@@ -771,10 +771,9 @@ public class ServiceRequestsController(
         HostActionAsync(id, hostOrgId => serviceRequestService.RemindAsync(id, hostOrgId, cancellationToken), cancellationToken);
 
     /// <summary>
-    /// Who pays the intervention (<c>Features:InterventionPayer</c>, 404 while off): <c>{ "payer": "Agency" | "Owner" | "Guest" }</c>, while the
+    /// Who pays the intervention (<c>Features:InterventionPayer</c>, 404 while off): <c>{ "payer": "Agency" | "Owner" }</c> (any other value is 400 <c>validation_error</c>), while the
     /// request is new, taken or in progress. <c>servicerequest.write</c> on the request's property. 422 <c>service_request_payer_locked</c> once the
-    /// work is completed, <c>service_request_payer_guest_needs_booking</c> for a request without a stay, <c>service_request_payer_owner_missing</c>
-    /// when the property has no owner today; 404 <c>service_request_not_found</c> outside the caller's scope; 409 <c>service_request_state_changed</c>.
+    /// work is completed, <c>service_request_payer_owner_missing</c> when the property has no owner today; 404 <c>service_request_not_found</c> outside the caller's scope; 409 <c>service_request_state_changed</c>.
     /// </summary>
     [HttpPatch("{id:guid}/payer")]
     [FeatureGate(FeatureFlags.InterventionPayer)]

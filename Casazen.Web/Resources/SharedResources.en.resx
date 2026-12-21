@@ -10123,9 +10123,6 @@ Once active, the function works on the data the channel manager already holds.</
   <data name="ServiceRequestPayerInvalid" xml:space="preserve">
     <value>The payer can only be the agency, the owner or the guest.</value>
   </data>
-  <data name="ServiceRequestPayerGuestNeedsBooking" xml:space="preserve">
-    <value>The job can be charged to the guest only when it is linked to a booking.</value>
-  </data>
   <data name="ServiceRequestPayerOwnerMissing" xml:space="preserve">
     <value>The job can be charged to the owner only when the property has an owner today.</value>
   </data>
@@ -10137,5 +10134,8 @@ Once active, the function works on the data the channel manager already holds.</
   </data>
   <data name="ServiceRequestReassignSameSupplier" xml:space="preserve">
     <value>The request already belongs to this supplier: choose another one.</value>
+  </data>
+  <data name="PaymentReceivablesInvalidFilter" xml:space="preserve">
+    <value>Invalid filter: use all, overdue, due_soon, link_sent, from_guest or from_channel.</value>
   </data>
 </root>

@@ -2,7 +2,9 @@ using System.Text.Json.Serialization;
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Enums;
+using Casazen.Core.Properties.Services;
 using Casazen.Core.Regulatory;
+using Casazen.Web.Properties.DTOs;
 using Casazen.Core.Services;
 
 namespace Casazen.Web.DTOs;
@@ -189,11 +191,17 @@ public sealed class PropertyResponse
     public PropertyLateArrivalSupplementDto? LateArrivalSupplement { get; private set; }
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public PropertyTimeDto? LateArrivalEffective { get; private set; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public DateTime? ArchivedAt { get; private set; }
 
-    public PropertyResponse WithGeneralDetails(Property property, Casazen.Core.GuestPortal.GuestHostExtra? lateArrivalSupplement)
+    public PropertyResponse WithGeneralDetails(
+        Property property, Casazen.Core.GuestPortal.GuestHostExtra? lateArrivalSupplement, TimeOnly? agencyLateArrival = null)
     {
         ArgumentNullException.ThrowIfNull(property);
+        LateArrivalEffective = PropertyTimeDto.From(
+            PropertyGeneralDetails.EffectiveLateArrival(property.LateArrivalUntil, agencyLateArrival, property.CheckInTo));
         RegionalCode = property.RegionalCode;
         StandardOccupancy = property.StandardOccupancy;
         MinimumOccupancy = property.MinimumOccupancy;

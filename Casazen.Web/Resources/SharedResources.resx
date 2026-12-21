@@ -10123,9 +10123,6 @@ Una volta attiva, la funzione lavora sui dati che il channel manager ha già.</v
   <data name="ServiceRequestPayerInvalid" xml:space="preserve">
     <value>Chi paga può essere solo l'agenzia, il proprietario oppure l'ospite.</value>
   </data>
-  <data name="ServiceRequestPayerGuestNeedsBooking" xml:space="preserve">
-    <value>L'intervento si può addebitare all'ospite solo se è collegato a una prenotazione.</value>
-  </data>
   <data name="ServiceRequestPayerOwnerMissing" xml:space="preserve">
     <value>L'intervento si può addebitare al proprietario solo se l'immobile ha oggi un proprietario.</value>
   </data>
@@ -10137,5 +10134,8 @@ Una volta attiva, la funzione lavora sui dati che il channel manager ha già.</v
   </data>
   <data name="ServiceRequestReassignSameSupplier" xml:space="preserve">
     <value>La richiesta è già di questo fornitore: scegline un altro.</value>
+  </data>
+  <data name="PaymentReceivablesInvalidFilter" xml:space="preserve">
+    <value>Filtro non valido: usa all, overdue, due_soon, link_sent, from_guest o from_channel.</value>
   </data>
 </root>

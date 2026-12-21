@@ -190,7 +190,8 @@ public class PropertiesController(
         if (GeneralDetailsEnabled())
         {
             var supplement = await SheetActions().FindLateArrivalSupplementAsync(property, HttpContext!.RequestAborted);
-            response.WithGeneralDetails(property, supplement);
+            var agencyLateArrival = await SheetActions().FindAgencyLateArrivalAsync(property, HttpContext!.RequestAborted);
+            response.WithGeneralDetails(property, supplement, agencyLateArrival);
         }
 
         return Ok(response);

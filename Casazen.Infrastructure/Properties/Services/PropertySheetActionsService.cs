@@ -1,3 +1,4 @@
+using Casazen.Core.Authorization;
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Exceptions;
@@ -82,6 +83,28 @@ public sealed class PropertySheetActionsService(
             return null;
 
         return await SupplementsOf(property).FirstOrDefaultAsync(x => x.Id == extraId, cancellationToken);
+    }
+
+    public async Task<TimeOnly?> FindAgencyLateArrivalAsync(Property property, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(property);
+        return await db.Orgs.AsNoTracking()
+            .Where(o => o.Id == property.OrgId)
+            .Select(o => o.DefaultLateArrivalUntil)
+            .FirstOrDefaultAsync(cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<Property>> ListForExportAsync(HostScope scope, Guid? propertyId, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(scope);
+        return await db.Properties.AsNoTracking()
+            .Where(p => p.OrgId == scope.OrgId)
+            .InScope(scope)
+            .Where(p => propertyId == null || p.Id == propertyId)
+            .Include(p => p.PropertyGroup)
+            .OrderBy(p => p.Name)
+            .ThenBy(p => p.Id)
+            .ToListAsync(cancellationToken);
     }
 
     public async Task EnsureLateArrivalSupplementAsync(Property property, Guid extraId, CancellationToken cancellationToken = default)
