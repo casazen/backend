@@ -55,16 +55,34 @@ public class SupplierAccessAuthorizationHandlerTests
         Assert.True(context.HasFailed);
     }
 
+    [Theory]
+    [InlineData(true, true)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    public async Task WorkProof_RequiresAgencyRequest(bool owned, bool hasId)
+    {
+        var result = await HandleAsync(User("Host"), true, true, Grant, owned, hasId);
+        Assert.Equal(owned && hasId, result.HasSucceeded);
+        Assert.Equal(!owned || !hasId, result.HasFailed);
+    }
+
     private static async Task<AuthorizationHandlerContext> HandleAsync(
-        ClaimsPrincipal user, bool requested, bool delegable, SupplierDelegationGrant? grant)
+        ClaimsPrincipal user, bool requested, bool delegable, SupplierDelegationGrant? grant, bool? owned = null, bool hasId = false)
     {
         var http = new DefaultHttpContext { User = user };
-        var metadata = delegable ? new EndpointMetadataCollection(new SupplierDelegableAttribute()) : EndpointMetadataCollection.Empty;
+        var metadata = delegable ? new EndpointMetadataCollection(new SupplierDelegableAttribute { AgencyRequest = owned.HasValue }) : EndpointMetadataCollection.Empty;
         http.SetEndpoint(new Endpoint(null, metadata, "test"));
         var delegation = new Mock<ISupplierDelegationContext>();
         delegation.SetupGet(d => d.Requested).Returns(requested);
         delegation.Setup(d => d.AuthorizeAsync(user, It.IsAny<CancellationToken>())).ReturnsAsync(grant);
-        var handler = new SupplierAccessAuthorizationHandler(new HttpContextAccessor { HttpContext = http }, delegation.Object);
+        var id = Guid.NewGuid();
+        if (hasId) http.Request.RouteValues["id"] = id.ToString();
+        var service = new Mock<ISupplierDelegationService>(MockBehavior.Strict);
+        if (hasId)
+            service.Setup(s => s.AgencyRequestIdsAsync(Grant,
+                It.Is<IReadOnlyCollection<Guid>>(ids => ids.Single() == id), It.IsAny<CancellationToken>()))
+                .ReturnsAsync(owned == true ? new HashSet<Guid> { id } : new HashSet<Guid>());
+        var handler = new SupplierAccessAuthorizationHandler(new HttpContextAccessor { HttpContext = http }, delegation.Object, service.Object);
         var context = new AuthorizationHandlerContext([new SupplierAccessRequirement()], user, http);
 
         await handler.HandleAsync(context);

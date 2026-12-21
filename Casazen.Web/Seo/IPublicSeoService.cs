@@ -31,6 +31,8 @@ public interface IPublicSeoService
     /// </summary>
     Task<SeoPageResult> RenderSupplierAsync(string slug, CancellationToken cancellationToken = default);
 
+    Task<SitemapInventory> SupplierInventoryAsync(CancellationToken cancellationToken);
+    Task<SitemapInventory> BookingInventoryAsync(CancellationToken cancellationToken);
     Task<string> BuildSupplierSitemapAsync(CancellationToken cancellationToken = default);
 
     Task<SeoPageResult> RenderGuideAsync(string regionSlug, string comuneSlug, CancellationToken cancellationToken = default);

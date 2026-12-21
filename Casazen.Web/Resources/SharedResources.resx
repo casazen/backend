@@ -10168,4 +10168,5 @@ Una volta attiva, la funzione lavora sui dati che il channel manager ha già.</v
   <data name="OwnerPayoutScheduleInvalid" xml:space="preserve">
     <value>Il periodo dei bonifici non è valido: la data finale non può precedere quella iniziale e il periodo non può superare {0} giorni.</value>
   </data>
+  <data name="SeoNoCurrentRates" xml:space="preserve"><value>Tariffe aggiornate non disponibili. Verifica il regolamento del Comune prima di calcolare l’imposta.</value></data>
 </root>

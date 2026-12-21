@@ -48,4 +48,7 @@ public enum SeoEventType
     CtaClick = 1,
 
     SignupStart = 2,
+    GuideToPms = 3,
+    DemoStart = 4,
+    InviteClick = 5,
 }
