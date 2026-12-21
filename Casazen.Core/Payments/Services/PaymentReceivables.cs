@@ -53,7 +53,12 @@ public sealed record PaymentReceivable(
 public sealed record PaymentReceivableCurrencyTotal(string Currency, decimal Amount, int Count, decimal OverdueAmount, int OverdueCount);
 
 public sealed record PaymentReceivableList(
-    IReadOnlyList<PaymentReceivable> Items, int TotalCount, int Page, int PageSize, IReadOnlyList<PaymentReceivableCurrencyTotal> Totals);
+    IReadOnlyList<PaymentReceivable> Items,
+    int TotalCount,
+    int Page,
+    int PageSize,
+    IReadOnlyList<PaymentReceivableCurrencyTotal> Totals,
+    IReadOnlyDictionary<PaymentReceivableFilter, int>? Counts = null);
 
 public sealed record PaymentReceivableQuery(Guid? PropertyId, PaymentReceivableFilter Filter, int Page, int PageSize)
 {
@@ -91,6 +96,13 @@ public static class PaymentReceivableRules
         PaymentReceivableFilter.FromChannel => receivables.Where(r => r.Payer == BookingMoneyPayer.Channel),
         _ => receivables,
     };
+
+    // Each filter counted on the same rows, before any filter is applied, so a chip says what it would show next to the one selected.
+    public static IReadOnlyDictionary<PaymentReceivableFilter, int> Counts(IReadOnlyCollection<PaymentReceivable> receivables)
+    {
+        ArgumentNullException.ThrowIfNull(receivables);
+        return Enum.GetValues<PaymentReceivableFilter>().ToDictionary(filter => filter, filter => Filter(receivables, filter).Count());
+    }
 
     public static IReadOnlyList<PaymentReceivableCurrencyTotal> Totals(IEnumerable<PaymentReceivable> receivables) =>
         receivables

@@ -65,11 +65,23 @@ public class PaymentReceivablesPostgresTests(PaymentReceivablesFactory factory) 
         Assert.Equal(250m, totals[1].GetProperty("overdueAmount").GetDecimal());
         Assert.Equal(1, totals[1].GetProperty("overdueCount").GetInt32());
 
+        var counts = page.GetProperty("counts");
+        Assert.Equal(3, counts.GetProperty("all").GetInt32());
+        Assert.Equal(1, counts.GetProperty("overdue").GetInt32());
+        Assert.Equal(1, counts.GetProperty("due_soon").GetInt32());
+        Assert.Equal(3, counts.GetProperty("from_guest").GetInt32());
+        Assert.Equal(0, counts.GetProperty("from_channel").GetInt32());
+        Assert.Equal(0, counts.GetProperty("link_sent").GetInt32());
+
         var overdue = await host.GetFromJsonAsync<JsonElement>($"{Url}?filter=overdue");
         Assert.Equal(1, overdue.GetProperty("totalCount").GetInt32());
+        Assert.Equal(3, overdue.GetProperty("counts").GetProperty("all").GetInt32());
+        Assert.Equal(1, overdue.GetProperty("counts").GetProperty("due_soon").GetInt32());
 
         var onlyFranc = await host.GetFromJsonAsync<JsonElement>($"{Url}?propertyId={franc.Id}");
         Assert.Equal("CHF", Assert.Single(onlyFranc.GetProperty("items").EnumerateArray()).GetProperty("currency").GetString());
+        Assert.Equal(1, onlyFranc.GetProperty("counts").GetProperty("all").GetInt32());
+        Assert.Equal(0, onlyFranc.GetProperty("counts").GetProperty("overdue").GetInt32());
     }
 
     [PostgresFact]
