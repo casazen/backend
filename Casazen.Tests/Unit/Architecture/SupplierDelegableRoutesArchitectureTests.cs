@@ -12,6 +12,10 @@ public class SupplierDelegableRoutesArchitectureTests
     private static readonly string[] Expected =
     [
         "ServiceRequestsController.Take",
+        "ServiceRequestsController.Start",
+        "ServiceRequestsController.MarkChecklistItem",
+        "ServiceRequestsController.UploadPhotos",
+        "ServiceRequestsController.Complete",
         "SupplierAgendaController.*",
         "SupplierProfileController.GetAvailability",
         "SupplierProfileController.GetInbox",
@@ -20,6 +24,17 @@ public class SupplierDelegableRoutesArchitectureTests
         "SupplierRequestsController.AcceptMany",
         "SupplierServicesController.*",
     ];
+
+    [Theory]
+    [InlineData("Start")]
+    [InlineData("UploadPhotos")]
+    [InlineData("MarkChecklistItem")]
+    [InlineData("Complete")]
+    public void WorkProofRoutes_RequireAgencyOwnership(string action)
+    {
+        var route = typeof(Casazen.Web.Controllers.ServiceRequestsController).GetMethod(action);
+        Assert.True(route?.GetCustomAttribute<SupplierDelegableAttribute>()?.AgencyRequest);
+    }
 
     [Fact]
     public void DelegableRoutes_AreExactlyTheAllowlist()
