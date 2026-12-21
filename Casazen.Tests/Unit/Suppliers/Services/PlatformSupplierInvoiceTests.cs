@@ -148,12 +148,10 @@ public class PlatformSupplierInvoiceTests
         var supplier = Guid.NewGuid();
         var host = Guid.NewGuid();
         var month = new DateOnly(2025, 11, 1);
-        var guaranteed = new ServiceRequestPayment { SupplierOrgId = supplier, PayerOrgId = host, Guaranteed = true, CommissionAddedToPrice = true };
-        var older = new ServiceRequestPayment { SupplierOrgId = supplier, PayerOrgId = host };
-        db.ServiceRequestPayments.AddRange(guaranteed, older);
-        await db.SaveChangesAsync();
-        CommissionExportRow Row(string type, ServiceRequestPayment payment, long commission) => new(type, month.AddDays(9), payment.Id, Guid.NewGuid(),
-            supplier, "Test", null, host, "Test", "eur", commission * 10, 10m, commission, commission * 9);
+        var guaranteed = Guid.NewGuid();
+        var older = Guid.NewGuid();
+        CommissionExportRow Row(string type, Guid payment, long commission) => new(type, month.AddDays(9), payment, Guid.NewGuid(),
+            supplier, "Test", null, host, "Test", "eur", commission * 10, 10m, commission, commission * 9, payment == guaranteed);
         var payments = new Mock<ISupplierPaymentAdminService>();
         payments.Setup(p => p.ExportCommissionsAsync(2025, 11, It.IsAny<CancellationToken>())).ReturnsAsync(new CommissionExport(2025, 11, null,
         [

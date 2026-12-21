@@ -27,14 +27,9 @@ public sealed class PlatformCommissionClosing(AppDbContext db, ISupplierPaymentA
         var period = month.ToString("yyyy-MM", CultureInfo.InvariantCulture);
         await using var tx = await PostgresAdvisoryLocks.BeginLockedTransactionAsync(db, ct, (PostgresAdvisoryLocks.Scope.PlatformCommissionMonth, period));
         var report = await payments.ExportCommissionsAsync(month.Year, month.Month, ct);
-        var exported = report.Rows.Where(r => r.CommissionCents != 0).ToList();
-        var paymentIds = exported.Select(r => r.PaymentId).Distinct().ToList();
         // The guarantee is added to the supplier's price and paid by the host or agency: CasaZen invoices it to them, not to the supplier.
-        var guaranteed = (await db.ServiceRequestPayments.IgnoreQueryFilters([AppDbContext.TenantQueryFilter]).AsNoTracking()
-            .Where(p => paymentIds.Contains(p.Id) && p.Guaranteed && p.PayerOrgId != null)
-            .Select(p => new { p.Id, p.PayerOrgId }).ToListAsync(ct)).ToDictionary(p => p.Id, p => p.PayerOrgId);
-        var rows = exported.Select(r => new CommissionMovement(r.Type, r.PaymentId, r.Date, r.CommissionCents, r.SupplierOrgId,
-            r.Currency.ToUpperInvariant(), guaranteed.GetValueOrDefault(r.PaymentId))).ToList();
+        var rows = report.Rows.Where(r => r.CommissionCents != 0).Select(r => new CommissionMovement(r.Type, r.PaymentId, r.Date,
+            r.CommissionCents, r.SupplierOrgId, r.Currency.ToUpperInvariant(), r.Guaranteed ? r.PayerOrgId : null)).ToList();
         var start = RomeCalendar.StartOfDayUtc(month);
         var end = RomeCalendar.StartOfDayUtc(month.AddMonths(1));
         var sandbox = environment != null && OpenapiSdiClient.IsSandbox(environment, config);
