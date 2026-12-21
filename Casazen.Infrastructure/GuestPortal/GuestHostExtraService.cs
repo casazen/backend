@@ -361,6 +361,7 @@ public sealed partial class GuestHostExtraService(AppDbContext db, IStripeServic
             // An extra sold without approval may already have been paid at direct checkout.
             if (target != GuestHostExtraStatus.Paid || order.Status != GuestHostExtraStatus.Paid) throw Unavailable();
             order.AgreedTime = await ValidateTimeAsync(order, agreedTime, ct);
+            GuestExtraFiscalPayment.RecordDeparture(db, order, clock.GetUtcNow().UtcDateTime);
             await db.SaveChangesAsync(ct);
             if (tx is not null) await tx.CommitAsync(ct);
             return true;

@@ -450,6 +450,48 @@ public sealed partial class ServiceRequestNotifier(
         CancellationToken cancellationToken) =>
         showcase.NotifyQuoteAnsweredByCustomerAsync(request, accepted, quote, cancellationToken);
 
+    internal async Task NotifyOpenCleaningAsync(ServiceRequest request, bool host, CancellationToken cancellationToken)
+    {
+        var key = $"cleaning-open:{request.Id}:{request.ScheduledEndUtc?.Ticks}:{host}";
+        if (host)
+        {
+            var email = await db.Orgs.AsNoTracking().Where(o => o.Id == request.OrgId)
+                .Select(o => o.ContactEmail).FirstOrDefaultAsync(cancellationToken);
+            emailQueue.Enqueue(email, EmailTemplates.OpenCleaning(PropertyNameOf(request), true), EmailTemplates.Names.ServiceRequestReminder);
+            if (request.PropertyId != null)
+                pushNotifications.Enqueue(key, HostsOf(request),
+                    new PushNotificationPayload("Pulizia ancora aperta", PropertyNameOf(request), PushTypes.ServiceRequestReminder,
+                        request.BookingId, HostRoute(request), request.Id));
+            return;
+        }
+
+        var supplier = await FindSupplierAsync(request, cancellationToken);
+        if (supplier != null)
+            emailQueue.Enqueue(supplier.Email, EmailTemplates.OpenCleaning(ComuneOf(request), false), EmailTemplates.Names.ServiceRequestReminder);
+        QueueSupplierPush(request, key, PushTypes.ServiceRequestReminder,
+            new PushText("Aggiorna lo stato della pulizia", ComuneOf(request)));
+    }
+
+    public async Task NotifyCleaningTimeAsync(ServiceRequest request, DateTime localStart, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var when = localStart.ToString("dd/MM/yyyy HH:mm", System.Globalization.CultureInfo.InvariantCulture);
+            var supplier = await FindSupplierAsync(request, cancellationToken);
+            if (supplier != null)
+            {
+                var email = EmailTemplates.CleaningTime(supplier.LegalName, ComuneOf(request), when, publicSiteLinks.SupplierRequest(request.Id));
+                emailQueue.Enqueue(supplier.Email, email, EmailTemplates.Names.ServiceRequestReminder);
+            }
+            QueueSupplierPush(request, $"cleaning-time:{request.Id}:{request.UpdatedAt.Ticks}", PushTypes.ServiceRequestReminder,
+                new PushText("Orario pulizia aggiornato", $"{ComuneOf(request)} · {when}"));
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogError(ex, "Could not notify supplier of new cleaning time for {Id}", request.Id);
+        }
+    }
+
     /// <summary>The host reminds the supplier to answer (SP-04): email and push. One key per reminder, so a retry sends nothing twice.</summary>
     public async Task NotifyReminderAsync(ServiceRequest request, CancellationToken cancellationToken)
     {

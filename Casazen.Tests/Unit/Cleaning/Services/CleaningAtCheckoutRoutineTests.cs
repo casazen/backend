@@ -241,7 +241,7 @@ public class CleaningAtCheckoutRoutineTests
         var strict = new Mock<ICleaningAutomationService>(MockBehavior.Strict);
         var handler = new CleaningBookingChangesHandler(strict.Object, NullLogger<CleaningBookingChangesHandler>.Instance);
 
-        foreach (var type in Enum.GetValues<DomainEventType>().Where(t => t is not (DomainEventType.BookingModified or DomainEventType.BookingCancelled or DomainEventType.BookingNoShowMarked)))
+        foreach (var type in Enum.GetValues<DomainEventType>().Where(t => t is not (DomainEventType.BookingModified or DomainEventType.LateCheckoutConfirmed or DomainEventType.BookingCancelled or DomainEventType.BookingNoShowMarked)))
             await handler.HandleAsync(Event(type, Guid.NewGuid(), Guid.NewGuid()), CancellationToken.None);
 
         await handler.HandleAsync(Event(DomainEventType.BookingModified, Guid.NewGuid(), Guid.Empty), CancellationToken.None);

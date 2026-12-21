@@ -6,6 +6,7 @@ using Casazen.Core.Regulatory;
 using Casazen.Core.Services;
 using Casazen.Core.Suppliers;
 using Casazen.Core.Utilities;
+using Casazen.Infrastructure.Bookings.Services;
 using Casazen.Infrastructure.Data;
 using Casazen.Infrastructure.Events;
 using Microsoft.Extensions.Configuration;
@@ -48,7 +49,8 @@ public sealed class CleaningAutomationService(
     TimeProvider timeProvider,
     ILogger<CleaningAutomationService> logger,
     ISupplierComuneMatcher? comuneMatcher = null,
-    IConfiguration? configuration = null) : ICleaningAutomationService
+    IConfiguration? configuration = null,
+    ServiceRequestNotifier? notifier = null) : ICleaningAutomationService
 {
     internal const string RequestNoteKey = "CleaningAutomation_RequestNote";
 
@@ -249,7 +251,7 @@ public sealed class CleaningAutomationService(
 
     private async Task<CleaningAutomationTarget> TargetAsync(Guid orgId, StayFacts stay, PropertyCleaningSetup setup, CancellationToken cancellationToken)
     {
-        var start = CleaningSchedule.StartUtc(stay.CheckOutDate, setup.StartTime, stay.CheckOutBy, stay.Timezone);
+        var start = await StartForAsync(orgId, stay, setup, cancellationToken);
         var duration = CleaningSchedule.DurationOf(setup.DurationMinutes);
         var currency = StayCurrency.Normalize(stay.Currency);
         var timeZone = RomeCalendar.ZoneOf(stay.Timezone).Id;
@@ -285,6 +287,16 @@ public sealed class CleaningAutomationService(
             mustAcceptCode);
     }
 
+    private async Task<DateTime> StartForAsync(Guid orgId, StayFacts stay, PropertyCleaningSetup? setup, CancellationToken ct)
+    {
+        var times = await AgreedStayTimes.ForBookingAsync(db, orgId, stay.BookingId, null, stay.CheckOutBy, ct);
+        var start = CleaningSchedule.StartTimeOf(setup?.StartTime, stay.CheckOutBy);
+        if (times.LateCheckOut && times.Departure > start)
+            start = times.Departure;
+
+        return CleaningSchedule.StartUtc(stay.CheckOutDate, start, stay.CheckOutBy, stay.Timezone);
+    }
+
     public async Task<CleaningAutomationResult> FollowStayDatesAsync(Guid orgId, Guid bookingId, CancellationToken cancellationToken = default)
     {
         if (!featureFlags.IsEnabled(FeatureFlags.Routines))
@@ -303,7 +315,7 @@ public sealed class CleaningAutomationService(
         var setup = await db.PropertyCleaningSetups
             .AsNoTracking()
             .FirstOrDefaultAsync(s => s.OrgId == orgId && s.PropertyId == stay.PropertyId, cancellationToken);
-        var start = CleaningSchedule.StartUtc(stay.CheckOutDate, setup?.StartTime, stay.CheckOutBy, stay.Timezone);
+        var start = await StartForAsync(orgId, stay, setup, cancellationToken);
         if (start == cleaning.ScheduledStartUtc)
             return new CleaningAutomationResult(CleaningAutomationOutcome.Unchanged);
 
@@ -313,6 +325,14 @@ public sealed class CleaningAutomationService(
         if (transaction is not null)
             await transaction.CommitAsync(cancellationToken);
 
+        if (result.Outcome == CleaningAutomationOutcome.Moved && notifier != null
+            && result.ServiceRequestId is { } requestId)
+        {
+            var request = await db.ServiceRequests.AsNoTracking().Include(r => r.Property)
+                .FirstOrDefaultAsync(r => r.Id == requestId && r.OrgId == orgId, cancellationToken);
+            if (request?.ScheduledStartUtc == start)
+                await notifier.NotifyCleaningTimeAsync(request, TimeZoneInfo.ConvertTimeFromUtc(start, RomeCalendar.ZoneOf(stay.Timezone)), cancellationToken);
+        }
         return result;
     }
 
@@ -346,7 +366,7 @@ public sealed class CleaningAutomationService(
     {
         var supplierOrgId = setup.SupplierOrgId!.Value;
         var price = setup.PriceCents!.Value;
-        var start = CleaningSchedule.StartUtc(stay.CheckOutDate, setup.StartTime, stay.CheckOutBy, stay.Timezone);
+        var start = await StartForAsync(orgId, stay, setup, cancellationToken);
         var request = await serviceRequests.CreateAsync(
             new CreateServiceRequestCommand(
                 orgId,
@@ -446,14 +466,19 @@ public sealed class CleaningAutomationService(
         if (request is not { Status: ServiceRequestStatus.Richiesto or ServiceRequestStatus.PresoInCarico })
             return new CleaningAutomationResult(CleaningAutomationOutcome.Unchanged);
 
-        if (request is { Status: ServiceRequestStatus.Richiesto, GroupId: null, ProposedStartUtc: null, QuoteSentAt: null })
+        var zone = RomeCalendar.ZoneOf(stay.Timezone);
+        var late = start > CleaningSchedule.StartUtc(stay.CheckOutDate, setup?.StartTime, stay.CheckOutBy, stay.Timezone)
+            && request.ScheduledStartUtc is { } old && old == cleaning.ScheduledStartUtc && start > old
+            && TimeZoneInfo.ConvertTimeFromUtc(old, zone).Date == TimeZoneInfo.ConvertTimeFromUtc(start, zone).Date;
+        if ((request.Status == ServiceRequestStatus.Richiesto || late)
+            && request is { StartedAt: null, GroupId: null, ProposedStartUtc: null, QuoteSentAt: null })
         {
             var length = request is { ScheduledStartUtc: { } begins, ScheduledEndUtc: { } ends } && ends > begins
                 ? ends - begins
                 : TimeSpan.FromMinutes(CleaningSchedule.DurationOf(setup?.DurationMinutes));
             try
             {
-                await serviceRequests.RescheduleAsHostAsync(request.Id, orgId, start, start + length, cancellationToken);
+                await serviceRequests.RescheduleAsHostAsync(request.Id, orgId, start, start + length, cancellationToken, late);
             }
             catch (DomainException ex)
             {

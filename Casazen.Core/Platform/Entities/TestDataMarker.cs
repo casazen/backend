@@ -46,6 +46,8 @@ public static class TestDataOrigins
 
 public static class TestDataEntities
 {
+    public const string StaffProspect = "StaffProspect";
+    public const string StaffOutreach = "StaffOutreach";
     public const string Property = "Property";
     public const string PropertyDocument = "PropertyDocument";
     public const string SafetyChecklist = "PropertySafetyChecklist";

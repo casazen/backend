@@ -3364,4 +3364,9 @@
   <data name="ServiceDisputeHumanReview_Supplier" xml:space="preserve">
     <value>Il cliente ha chiesto che la decisione dell’AI sul lavoro «{0}» la riveda una persona dello staff di CasaZen. Il pagamento resta custodito fino alla decisione.</value>
   </data>
+  <data name="CleaningTime_Subject" xml:space="preserve"><value>Nuovo orario pulizia a {0}</value></data>
+  <data name="CleaningTime_Body" xml:space="preserve"><value>La pulizia a {0} è stata spostata al {1} (ora locale). Verifica il calendario degli interventi.</value></data>
+  <data name="CleaningOpen_Subject" xml:space="preserve"><value>Pulizia ancora aperta · {0}</value></data>
+  <data name="CleaningOpen_Host" xml:space="preserve"><value>La pulizia di {0} risulta ancora aperta dopo il sollecito. Contatta il fornitore e verifica il prossimo arrivo.</value></data>
+  <data name="CleaningOpen_Supplier" xml:space="preserve"><value>La fascia prevista per la pulizia a {0} è terminata. Se hai finito, completa l’intervento in CasaZen. In caso di ritardo, avvisa il gestore.</value></data>
 </root>

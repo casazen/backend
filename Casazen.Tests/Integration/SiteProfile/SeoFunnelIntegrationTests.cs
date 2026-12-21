@@ -22,6 +22,37 @@ public class SeoFunnelIntegrationTests : IClassFixture<CasazenWebApplicationFact
     private static StringContent Json(object body) => new(JsonSerializer.Serialize(body), Encoding.UTF8, "application/json");
 
     [Fact]
+    public async Task SiteActions_DeduplicateAndKeepReportsPrivate()
+    {
+        using var visitor = _factory.CreateClient();
+        var actionId = Guid.NewGuid();
+        var payload = new { actionId, @event = "guide_to_pms", path = "/guida/ospiti-checkin.html", source = "assistant" };
+        const string endpoint = "/api/public/seo/actions";
+        for (var i = 0; i < 2; i++)
+            Assert.Equal(HttpStatusCode.NoContent, (await visitor.PostAsync(endpoint, Json(payload))).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await visitor.PostAsync(endpoint, Json(payload with { @event = "confirmed" }))).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await visitor.PostAsync(endpoint, Json(payload with { path = "/app/private" }))).StatusCode);
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var row = await db.SeoEvents.AsNoTracking().SingleAsync(e => e.Id == actionId);
+        Assert.Equal(SeoEventType.GuideToPms, row.Event);
+        Assert.Null(row.ReferrerHost);
+        using var admin = _factory.CreateAuthenticatedClient($"auth0|growth-admin-{Guid.NewGuid():N}", "Admin");
+        var hostId = $"auth0|growth-host-{Guid.NewGuid():N}";
+        await _factory.SeedOrgForOwnerAsync(hostId);
+        using var host = _factory.CreateAuthenticatedClient(hostId, "PropertyOwner");
+        foreach (var name in new[] { "actions", "bing", "sitemaps", "review-schedule", "search-console" })
+        {
+            var url = "/api/admin/seo/" + name;
+            Assert.Equal(HttpStatusCode.Unauthorized, (await visitor.GetAsync(url)).StatusCode);
+            Assert.Equal(HttpStatusCode.Forbidden, (await host.GetAsync(url)).StatusCode);
+            using var response = await admin.GetAsync(url);
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            Assert.True(response.Headers.CacheControl?.NoStore);
+        }
+    }
+
+    [Fact]
     public async Task RecordEvent_AnonymousCtaClick_Returns204AndStoresOnlyTheNonPersonalFields()
     {
         var before = await CountEventsAsync("013075");

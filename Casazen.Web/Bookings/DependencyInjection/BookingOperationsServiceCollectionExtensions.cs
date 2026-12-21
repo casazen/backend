@@ -28,6 +28,7 @@ public static class BookingOperationsServiceCollectionExtensions
         services.AddScoped<IEventHandler<DomainEvent>, ChannelBookingAlertHandler>();
 
         services.AddScoped<IEventHandler<DomainEvent>, CleaningBookingChangesHandler>();
+        services.AddScoped<IEventHandler<DomainEvent>, CleaningCompletionHandler>();
 
         services.AddScoped<IOctorateBookingTargets, OctorateBookingTargets>();
 
