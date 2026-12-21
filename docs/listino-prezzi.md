@@ -1,8 +1,8 @@
 # Listino prezzi CasaZen
 
-**Versione 3.8 · Uso interno**
+**Versione 3.9 · Uso interno**
 
-Il listino separa **il canone pagato dal cliente** dai costi dei fornitori di CasaZen. Tutti gli importi sono IVA esclusa. Oggi il listino è il riferimento commerciale. Dal go-live si applica quando catalogo, checkout e moduli sono pronti. Il piano a 36 mesi usa gli stessi prezzi, senza aumenti automatici.
+Il listino separa **il canone pagato dal cliente** dai costi dei fornitori di CasaZen. Tutti gli importi sono IVA esclusa, salvo le pratiche RLI e a canone concordato indicate negli extra. Oggi il listino è il riferimento commerciale. Dal go-live si applica quando catalogo, checkout e moduli sono pronti. Il piano a 36 mesi usa gli stessi prezzi, senza aumenti automatici.
 
 ## Prezzi di riferimento nelle cinque fasi
 
@@ -14,7 +14,7 @@ Il listino separa **il canone pagato dal cliente** dai costi dei fornitori di Ca
 | **AI operativa · facoltativa** | 2 milioni di token al mese | 9 €/mese | 9 €/mese | 9 €/mese | 9 €/mese |
 | **SDI e conservazione · facoltativo** | 50 fatture al mese per partita IVA | 16,90 €/mese | 16,90 €/mese | 16,90 €/mese | 16,90 €/mese |
 
-Per Agency il prezzo è **per appartamento attivo**. I prezzi dei moduli sono per organizzazione nel caso AI e per partita IVA nel caso SDI. Le condizioni individuali del design partner sono trattate separatamente. La disponibilità dello SDI CasaZen dipende dalla verifica del ciclo completo. Il Base si può usare con la fatturazione elettronica già in uso.
+Per Agency il prezzo è **per appartamento attivo**. I prezzi dei moduli sono per organizzazione nel caso AI e per partita IVA nel caso SDI. Le condizioni del Design Partner sono nella [sezione dedicata](#condizioni-design-partner). La disponibilità dello SDI CasaZen dipende dalla verifica del ciclo completo. Il Base si può usare con la fatturazione elettronica già in uso.
 
 ## Cosa comprende il Base
 
@@ -58,7 +58,8 @@ I piani Fornitori costituiscono l’offerta prevista al lancio. La vendita richi
 |---|---:|---|
 | Ricarica AI | 3 € | Aggiunge 1 milione di token. Le funzioni base continuano anche a credito esaurito. |
 | Blocco SDI | 12,90 € | Aggiunge 50 fatture. Per gli invii volontari oltre quota si attende la ricarica. Ricezione ed esiti dei documenti già presi in carico proseguono. |
-| Registrazione RLI | A gettone, per pratica | Fuori dal canone e dalla previsione ricorrente. Imposte e bollo separati. |
+| Registrazione RLI | 32,90 € a pratica | Prezzo finale, senza IVA aggiunta né calcolo automatico dell’imposta. Fuori dal canone e dalla previsione ricorrente. Imposte e bollo di registrazione separati. |
+| Contratto a canone concordato | 119,00 € a pratica | Prezzo finale, senza IVA aggiunta né calcolo automatico dell’imposta. Fuori dal canone e dalla previsione ricorrente. |
 
 Gli esempi di consumo SDI contano i documenti emessi e ricevuti. CasaZen misura a parte le operazioni fatturate dal provider, compresi i reinvii. Le condizioni delle eccedenze in ricezione e della conservazione vanno validate prima di vendere il modulo. Chi usa già un altro servizio può continuare a usarlo con CasaZen Base.
 
@@ -77,6 +78,32 @@ Il fornitore può completare l’iscrizione senza acquistare il modulo. Nelle im
 Il canone comprende una partita IVA. Il modulo da 16,90 € si applica solo a Host e gestori. Il numero di strutture servite dal fornitore non modifica il canone. La conferma del pagamento abilita il pannello. La trasmissione richiede anche dati fiscali completi, delega e abilitazione dell’emittente. Alla revoca della delega si fermano i nuovi invii. La disdetta dell’abbonamento è separata.
 
 **Disponibilità.** In dev il collaudo del checkout richiede canale attivo e prezzi di test Stripe coerenti con il piano. I requisiti di lancio restano quelli indicati nella sezione sui piani fornitori. La versione per il collaudo contabilizza i documenti in uscita. Prima di proporre la ricezione e la conservazione automatica occorre verificare le condizioni e la copertura effettiva del contratto. Nel frattempo il deposito a norma richiede un servizio esterno.
+
+## Condizioni Design Partner
+
+Valgono per le agenzie che firmano il [preaccordo di design partnership](partnership-design-partner.md) (articolo 4) e sottoscrivono l’ordine SaaS entro la data indicata. CasaZen applica uno **sconto del 30% sull’intero pacchetto mensile**. Il canone resta fisso per **36 mesi dall’attivazione**, a parità di perimetro. Dal mese 37, se il rapporto prosegue, si applica il listino ordinario in vigore, salvo diverso accordo scritto. Gli importi sono IVA esclusa.
+
+| Servizio e quota mensile | Composizione | Listino | Design Partner |
+|---|---|---:|---:|
+| Agency Base, per appartamento attivo | Canone Agency | 14,00 € | **9,80 €** |
+| AI operativa, 10 milioni di token per organizzazione | Modulo AI da 2 milioni (9,00 €) più Pacchetto AI Design Partner da 8 milioni (24,00 €) | 33,00 € | **23,10 €** |
+| SDI e conservazione, 300 fatture emesse e ricevute per partita IVA | Modulo SDI da 50 fatture (16,90 €) più Pacchetto SDI Design Partner da 250 documenti (64,50 €) | 81,40 € | **56,98 €** |
+
+**Esempio per 260 appartamenti.** Con entrambi i moduli il canone di listino è di 3.754,40 € al mese. Il Design Partner paga **2.628,08 € al mese** e risparmia 1.126,32 € al mese, pari a 40.547,52 € in 36 mesi.
+
+**Come si applica.** Ogni Design Partner riceve un codice personale da inserire all’iscrizione. Il codice si usa una volta sola, vale solo per il cliente a cui è intestato e applica lo sconto a tutte le voci dell’abbonamento per 36 mesi. I due pacchetti si acquistano solo con il codice e richiedono i rispettivi moduli. Durante il periodo scontato il cliente non cambia moduli o pacchetti in autonomia: le variazioni di portafoglio o di quote si concordano per iscritto e le registra lo staff. Il prezzo per appartamento resta 9,80 €.
+
+**Fuori dallo sconto.** Le ricariche oltre quota si pagano a prezzo pieno: 3,00 € per milione di token AI e 12,90 € per 50 fatture aggiuntive. Le pratiche RLI e a canone concordato seguono i prezzi degli extra.
+
+**Marginalità al prezzo Design Partner.** Con gli stessi criteri della [sezione sulla marginalità](#marginalità-per-piano-e-modulo):
+
+| Voce | Prezzo | Costo diretto prima di Stripe | Contributo | Margine |
+|---|---:|---:|---:|---:|
+| Agency, per appartamento | 9,80 € | 1,00 € | 8,54 € | 87,1% |
+| AI, 10 milioni di token | 23,10 € | 6,60 € | 15,88 € | 68,7% |
+| SDI, 300 fatture | 56,98 € | 40,00 € | 15,44 € | 27,1% |
+
+Il modulo SDI scontato resta sotto la soglia del 43% se le 300 fatture si consumano tutte al costo prudenziale. Prima di estendere lo sconto ad altri partner conviene rinegoziare il costo SDI o limitare la quota scontata.
 
 ## Esempi di canone al mese
 
@@ -121,7 +148,7 @@ Nel primo mese del piano con 260 appartamenti, il margine dopo i costi condivisi
 
 **Chi riceve il pagamento sostiene i costi Stripe e Connect del proprio conto.** La regola vale per host, agenzie, locatori e fornitori. CasaZen sostiene i costi del proprio conto e dei propri incassi, inclusi canoni, add-on e ricariche. CasaZen applica zero commissioni proprie sulle prenotazioni dirette. Eventuali corrispettivi autonomi per servizi ai fornitori richiedono condizioni e prezzi separati.
 
-**Garanzia CasaZen sugli interventi: 10%.** Quando un host o un’agenzia sceglie un fornitore dal marketplace CasaZen, al prezzo del fornitore si aggiunge il 10% come Garanzia CasaZen. La paga l’host o l’agenzia, che la vede nel riepilogo prima di confermare; l’intervento si paga in app. Il fornitore riceve l’intero prezzo; CasaZen trattiene la garanzia. In cambio il pagamento resta trattenuto per la finestra di garanzia, con contestazione, prova del lavoro e decisione della piattaforma. Una contestazione accolta restituisce al massimo il prezzo del fornitore: la garanzia si restituisce solo se l’intervento non è avvenuto. La commissione non si applica ai fornitori che l’host porta in app e usa senza passare dal marketplace: quelli che invita lui o che aveva già nella propria lista prima che entrassero nel marketplace, anche se li paga in app. Non si applica nemmeno ai clienti che il fornitore acquisisce direttamente dalla propria vetrina. Il trattamento IVA della garanzia resta da definire con il consulente fiscale.
+**Garanzia CasaZen sugli interventi: 10%.** Quando un host o un’agenzia sceglie un fornitore dal marketplace CasaZen, al prezzo del fornitore si aggiunge il 10% come Garanzia CasaZen. La paga l’host o l’agenzia, che la vede nel riepilogo prima di confermare; l’intervento si paga in app. Il fornitore riceve l’intero prezzo; CasaZen trattiene la garanzia e la fattura all’host o all’agenzia con la chiusura mensile. In cambio il pagamento resta trattenuto per la finestra di garanzia, con contestazione, prova del lavoro e decisione della piattaforma. Una contestazione accolta restituisce al massimo il prezzo del fornitore: la garanzia si restituisce solo se l’intervento non è avvenuto. La commissione non si applica ai fornitori che l’host porta in app e usa senza passare dal marketplace: quelli che invita lui o che aveva già nella propria lista prima che entrassero nel marketplace, anche se li paga in app. Non si applica nemmeno ai clienti che il fornitore acquisisce direttamente dalla propria vetrina. Il trattamento IVA della garanzia resta da definire con il consulente fiscale.
 
 | Operazione | Riferimento pubblico Stripe Italia | Esempio di incasso netto |
 |---|---:|---:|

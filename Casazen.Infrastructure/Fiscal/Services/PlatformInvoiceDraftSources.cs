@@ -118,8 +118,7 @@ public sealed partial class PlatformInvoiceDraftService
             var rate = issuer.CommissionVatPercent ?? 0m;
             var net = bill.CommissionAmount ?? 0m;
             if (issuer.CommissionIncludesVat == true && rate is > 0 and <= 100) net = FiscalDocumentTotals.Net(net, rate);
-            var month = bill.CommissionKey is { Length: >= 7 } key ? key[..7] : "";
-            return new($"Commissioni CasaZen {month}".TrimEnd(), 1m, net, rate, "");
+            return new(PlatformCommissionKeys.InvoiceLine(bill.CommissionKey), 1m, net, rate, "");
         }
         return new($"{PlatformInvoiceOrigins.InvoiceLine(bill.Origin)} {source.Origin}".TrimEnd(), 1m, bill.AmountExVat, bill.VatRatePercent ?? 0m, "");
     }

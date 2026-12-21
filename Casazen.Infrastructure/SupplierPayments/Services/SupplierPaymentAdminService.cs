@@ -333,7 +333,8 @@ public sealed class SupplierPaymentAdminService(
                 p.AmountCents,
                 p.CommissionPercent,
                 p.ApplicationFeeCents,
-                p.NetCents));
+                p.NetCents,
+                p.Guaranteed));
         }
 
         foreach (var entry in refunds)
@@ -355,7 +356,8 @@ public sealed class SupplierPaymentAdminService(
                 gross,
                 p.CommissionPercent,
                 commission,
-                gross - commission));
+                gross - commission,
+                p.Guaranteed));
         }
 
         var ordered = rows.OrderBy(r => r.Date).ThenBy(r => r.Type, StringComparer.Ordinal).ThenBy(r => r.PaymentId).ToList();
@@ -380,6 +382,7 @@ public sealed class SupplierPaymentAdminService(
             gross,
             p.CommissionPercent,
             commission,
-            gross - commission);
+            gross - commission,
+            p.Guaranteed);
     }
 }

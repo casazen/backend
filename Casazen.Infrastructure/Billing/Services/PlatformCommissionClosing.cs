@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text.Json;
 using Casazen.Core.Entities;
 using Casazen.Core.Features;
+using Casazen.Core.Fiscal;
 using Casazen.Core.Services;
 using Casazen.Core.Utilities;
 using Casazen.Infrastructure.Data;
@@ -13,7 +14,7 @@ using Microsoft.Extensions.Hosting;
 
 namespace Casazen.Infrastructure.Services;
 
-public sealed record CommissionMovement(string Source, Guid Reference, DateOnly Date, long CommissionCents, Guid SupplierOrgId, string Currency);
+public sealed record CommissionMovement(string Source, Guid Reference, DateOnly Date, long CommissionCents, Guid SupplierOrgId, string Currency, Guid? GuaranteePayerOrgId = null);
 
 public sealed class PlatformCommissionClosing(AppDbContext db, ISupplierPaymentAdminService payments, TimeProvider clock, IConfiguration config, IFeatureFlags flags, IHostEnvironment? environment = null)
 {
@@ -26,8 +27,9 @@ public sealed class PlatformCommissionClosing(AppDbContext db, ISupplierPaymentA
         var period = month.ToString("yyyy-MM", CultureInfo.InvariantCulture);
         await using var tx = await PostgresAdvisoryLocks.BeginLockedTransactionAsync(db, ct, (PostgresAdvisoryLocks.Scope.PlatformCommissionMonth, period));
         var report = await payments.ExportCommissionsAsync(month.Year, month.Month, ct);
+        // The guarantee is added to the supplier's price and paid by the host or agency: CasaZen invoices it to them, not to the supplier.
         var rows = report.Rows.Where(r => r.CommissionCents != 0).Select(r => new CommissionMovement(r.Type, r.PaymentId, r.Date,
-            r.CommissionCents, r.SupplierOrgId, r.Currency.ToUpperInvariant())).ToList();
+            r.CommissionCents, r.SupplierOrgId, r.Currency.ToUpperInvariant(), r.Guaranteed ? r.PayerOrgId : null)).ToList();
         var start = RomeCalendar.StartOfDayUtc(month);
         var end = RomeCalendar.StartOfDayUtc(month.AddMonths(1));
         var sandbox = environment != null && OpenapiSdiClient.IsSandbox(environment, config);
@@ -48,18 +50,18 @@ public sealed class PlatformCommissionClosing(AppDbContext db, ISupplierPaymentA
         }
 
         var count = 0;
-        foreach (var group in rows.GroupBy(row => new { row.SupplierOrgId, row.Currency }))
+        foreach (var group in rows.GroupBy(row => new { OrgId = row.GuaranteePayerOrgId ?? row.SupplierOrgId, Guarantee = row.GuaranteePayerOrgId != null, row.Currency }))
         {
             // Defer the whole supplier/currency bucket so resolving a dispute never leaves part of the month outside its invoice.
-            if (pending.Contains((group.Key.SupplierOrgId, group.Key.Currency))) continue;
-            var key = $"{period}/{group.Key.SupplierOrgId:N}/{group.Key.Currency}";
+            if (!group.Key.Guarantee && pending.Contains((group.Key.OrgId, group.Key.Currency))) continue;
+            var key = PlatformCommissionKeys.For(month, group.Key.OrgId, group.Key.Currency, group.Key.Guarantee);
             var net = group.Sum(row => row.CommissionCents) / 100m;
             if (net == 0 || await db.PlatformInvoices.IgnoreQueryFilters([AppDbContext.TenantQueryFilter]).AnyAsync(x => x.CommissionKey == key, ct)) continue;
             db.PlatformInvoices.Add(new()
             {
                 AutomationKind = "commission",
                 CommissionKey = key,
-                OrgId = group.Key.SupplierOrgId,
+                OrgId = group.Key.OrgId,
                 Currency = group.Key.Currency,
                 CommissionAmount = net,
                 VatTreatment = "unclassified",
