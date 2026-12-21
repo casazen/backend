@@ -581,6 +581,9 @@ public static partial class DemoShowcaseCatalog
         // Template only (Features:PaymentReceivables): what the guests and the channels still owe, in euros and in francs, never added up.
         public const string PaymentReceivables = "payment-receivables";
 
+        // Template only (Features:OwnerMonthlyStatement): the statement of an owner for a month across all its houses, the transfers and the balances.
+        public const string OwnerMonthlyStatement = "owner-monthly-statement";
+
         // Template only (Features:GuestListInsights): the guest list narrowed to the guests of one marketing group.
         public const string GuestListGroupFilter = "guest-list-group-filter";
 
@@ -777,6 +780,7 @@ public static partial class DemoShowcaseCatalog
         Scenario.MarketplaceQuoteRequest,
         Scenario.InterventionPayer,
         Scenario.PaymentReceivables,
+        Scenario.OwnerMonthlyStatement,
         Scenario.GuestListGroupFilter,
         Scenario.AgencyLateArrival,
         Scenario.PlanCatalogV38,

@@ -911,6 +911,7 @@ public class DemoShowcaseTests
             .Concat(DemoShowcaseCatalog.MarketplaceQuoteRequestExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.InterventionPayerExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.PaymentReceivableExamples.Select(example => example.Scenario))
+            .Concat(DemoShowcaseCatalog.OwnerMonthlyStatementExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.GuestGroupFilterExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.AgencyLateArrivalExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.PrepaidServiceBookingExamples.Select(example => example.Scenario))
@@ -2999,6 +3000,34 @@ public class DemoShowcaseTests
         Assert.Equal(2, DemoShowcaseCatalog.PaymentReceivableExamples.Select(example => example.Currency).Distinct().Count());
         Assert.Contains(DemoShowcaseCatalog.PaymentReceivableExamples, example => example.ArrivalInDays < 0 && !example.ChannelCollects);
         Assert.Contains(DemoShowcaseCatalog.PaymentReceivableExamples, example => example.ChannelCollects);
+    }
+
+    [Fact]
+    public void OwnerMonthlyStatement_OneOwnerAcrossItsHouses_TheCurrenciesStayApart_AndTheTransferIsAfterTheWithholding()
+    {
+        Assert.Contains(DemoShowcaseCatalog.Scenario.OwnerMonthlyStatement, DemoShowcaseCatalog.Scenarios);
+        Assert.Contains(Casazen.Core.Features.FeatureFlags.OwnerMonthlyStatement, Casazen.Core.Features.FeatureFlags.All);
+        var examples = DemoShowcaseCatalog.OwnerMonthlyStatementExamples;
+        Assert.NotEmpty(examples);
+        Assert.Single(examples.Select(e => e.OwnerName).Distinct());
+        Assert.True(examples.Select(e => e.PropertyKey).Distinct().Count() > 1, "one statement covers all the houses of the owner");
+        Assert.True(examples.Select(e => e.Currency).Distinct().Count() > 1, "a second currency shows the totals are never added up");
+        Assert.All(examples, e =>
+        {
+            Assert.Equal(DemoShowcaseCatalog.Scenario.OwnerMonthlyStatement, e.Scenario);
+            Assert.StartsWith("TEST", e.OwnerName, StringComparison.Ordinal);
+            Assert.True(StayCurrency.IsSupported(e.Currency), e.PropertyKey);
+            Assert.Contains(DemoShowcaseCatalog.Properties, p => p.Key == e.PropertyKey);
+            Assert.Equal(e.BookingsNet + e.Expenses - e.Withholding, e.Transferred);
+            Assert.InRange(e.OwnStayNights, 0, 31);
+        });
+
+        var net = Assert.Single(DemoShowcaseCatalog.OwnerBookingNetExamples);
+        var euro = Assert.Single(examples, e => e.PropertyKey == net.PropertyKey);
+        Assert.Equal(net.Stay + net.ChannelCommission + net.AgencyCommission + net.Costs, euro.BookingsNet);
+        var intervention = Assert.Single(DemoShowcaseCatalog.InterventionPayerExamples, i => i.Key == euro.InterventionKey);
+        Assert.Equal(Casazen.Core.ServiceRequests.Enums.ServiceRequestPayer.Owner, intervention.Payer);
+        Assert.Equal(-intervention.FinalAmountCents!.Value / 100m, euro.Expenses);
     }
 
     [Fact]

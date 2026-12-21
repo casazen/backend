@@ -18,6 +18,8 @@ public static class OwnerPortalOperationsServiceCollectionExtensions
         services.AddScoped<IOwnerBookingNetService>(sp => (OwnerAccountingService)sp.GetRequiredService<IOwnerAccountingService>());
         services.AddScoped<IOwnerPortalBookingService, OwnerPortalBookingService>();
         services.AddScoped<IOwnerPortalSummaryService, OwnerPortalSummaryService>();
+        services.AddScoped<IOwnerMonthlyStatementService>(sp => (OwnerAccountingService)sp.GetRequiredService<IOwnerAccountingService>());
+        services.AddScoped<IOwnerPortalMonthlyStatementService, OwnerPortalMonthlyStatementService>();
         services.AddScoped<OwnerPortalOperationsJob>();
 
         services.AddSingleton<IOwnerFileScanner, OwnerFileContentScanner>();

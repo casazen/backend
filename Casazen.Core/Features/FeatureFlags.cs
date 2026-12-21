@@ -819,6 +819,9 @@ public static class FeatureFlags
     // Off, the list of what the guests and the channels still owe answers 404.
     public const string PaymentReceivables = nameof(PaymentReceivables);
 
+    // Off, the monthly statement of an owner across its properties, the schedule of the transfers and the balance per property answer 404.
+    public const string OwnerMonthlyStatement = nameof(OwnerMonthlyStatement);
+
     public static IReadOnlyList<string> All { get; } =
     [
         OtaPartnerApi,
@@ -948,5 +951,6 @@ public static class FeatureFlags
         MarketplaceQuoteRequest,
         InterventionPayer,
         PaymentReceivables,
+        OwnerMonthlyStatement,
     ];
 }
