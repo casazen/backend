@@ -912,6 +912,7 @@ public class DemoShowcaseTests
             .Concat(DemoShowcaseCatalog.InterventionPayerExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.PaymentReceivableExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.OwnerMonthlyStatementExamples.Select(example => example.Scenario))
+            .Concat(DemoShowcaseCatalog.DashboardPlannerExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.GuestGroupFilterExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.AgencyLateArrivalExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.PrepaidServiceBookingExamples.Select(example => example.Scenario))
@@ -3028,6 +3029,46 @@ public class DemoShowcaseTests
         var intervention = Assert.Single(DemoShowcaseCatalog.InterventionPayerExamples, i => i.Key == euro.InterventionKey);
         Assert.Equal(Casazen.Core.ServiceRequests.Enums.ServiceRequestPayer.Owner, intervention.Payer);
         Assert.Equal(-intervention.FinalAmountCents!.Value / 100m, euro.Expenses);
+    }
+
+    [Fact]
+    public void DashboardPlanner_EveryTaskSitsOnTheDayOfItsStay_AndOneHouseTurnsOverToday()
+    {
+        Assert.Contains(DemoShowcaseCatalog.Scenario.DashboardPlanner, DemoShowcaseCatalog.Scenarios);
+        Assert.Contains(Casazen.Core.Features.FeatureFlags.DashboardPlanner, Casazen.Core.Features.FeatureFlags.All);
+        var examples = DemoShowcaseCatalog.DashboardPlannerExamples;
+        Assert.Equal(Enum.GetValues<DemoDashboardPlannerTask>().Order(), examples.Select(e => e.Task).Distinct().Order());
+        Assert.All(examples, e =>
+        {
+            Assert.Equal(DemoShowcaseCatalog.Scenario.DashboardPlanner, e.Scenario);
+            Assert.InRange(e.DayOffset, 0, 6);
+            var house = Assert.Single(DemoShowcaseCatalog.Properties, p => p.Key == e.PropertyKey);
+            if (e.Task == DemoDashboardPlannerTask.Intervention)
+            {
+                Assert.Null(e.BookingKey);
+                var request = Assert.Single(DemoShowcaseCatalog.InterventionPayerExamples, i => i.Key == e.ServiceRequestKey);
+                Assert.Equal(e.PropertyKey, request.PropertyKey);
+                return;
+            }
+
+            Assert.Null(e.ServiceRequestKey);
+            var stay = Assert.Single(house.Bookings, b => b.Key == e.BookingKey);
+            Assert.NotEqual(BookingStatus.Cancelled, stay.Status);
+            Assert.EndsWith("@example.com", stay.Email, StringComparison.Ordinal);
+            var day = e.Task is DemoDashboardPlannerTask.CleaningToAssign or DemoDashboardPlannerTask.BalanceToCollect
+                ? stay.CheckInOffsetDays + stay.Nights
+                : stay.CheckInOffsetDays;
+            Assert.Equal(e.DayOffset, day);
+            if (e.Task == DemoDashboardPlannerTask.ApprovalPending)
+            {
+                Assert.Equal(BookingStatus.Pending, stay.Status);
+            }
+        });
+
+        var departure = Assert.Single(examples, e => e.Task == DemoDashboardPlannerTask.CleaningToAssign);
+        var arrival = Assert.Single(examples, e => e.Task == DemoDashboardPlannerTask.IdentityToVerify);
+        Assert.Equal((departure.PropertyKey, 0), (arrival.PropertyKey, arrival.DayOffset));
+        Assert.Equal(0, departure.DayOffset);
     }
 
     [Fact]

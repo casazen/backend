@@ -584,6 +584,9 @@ public static partial class DemoShowcaseCatalog
         // Template only (Features:OwnerMonthlyStatement): the statement of an owner for a month across all its houses, the transfers and the balances.
         public const string OwnerMonthlyStatement = "owner-monthly-statement";
 
+        // Features:DashboardPlanner: the week of the planner on the Cruscotto, each task on the stay or the intervention it is about.
+        public const string DashboardPlanner = "dashboard-planner";
+
         // Template only (Features:GuestListInsights): the guest list narrowed to the guests of one marketing group.
         public const string GuestListGroupFilter = "guest-list-group-filter";
 
@@ -781,6 +784,7 @@ public static partial class DemoShowcaseCatalog
         Scenario.InterventionPayer,
         Scenario.PaymentReceivables,
         Scenario.OwnerMonthlyStatement,
+        Scenario.DashboardPlanner,
         Scenario.GuestListGroupFilter,
         Scenario.AgencyLateArrival,
         Scenario.PlanCatalogV38,
@@ -1439,6 +1443,10 @@ public static partial class DemoShowcaseCatalog
                     Scenario.CheckInGuestReminder, BookingSource.Direct,
                     Guests: [new("Ada", "Esempio", StayGuestType.SingleGuest, 39)]),
                 new(
+                    "partenza-oggi-test", "Lena", "Prova", "test.partenza.oggi@example.com", -3, 3, BookingStatus.CheckedIn,
+                    Scenario.DashboardPlanner, BookingSource.Manual,
+                    Guests: [new("Lena", "Prova", StayGuestType.SingleGuest, 41)]),
+                new(
                     "arrivo-oggi-test", "Piet", "Jansen", "test.arrivo.oggi@example.com", 0, 2, BookingStatus.Confirmed,
                     Scenario.TodayArrivalNeedsCheckIn, BookingSource.Manual,
                     Guests:
@@ -1703,6 +1711,9 @@ public static partial class DemoShowcaseCatalog
                         "ABC1234",
                         "fatture.demo@pec.example.com",
                         InvoiceDataSource.Host)),
+                new(
+                    "richiesta-da-approvare-test", "Tomas", "Prova", "test.richiesta.approvare@example.com", 2, 2, BookingStatus.Pending,
+                    Scenario.DashboardPlanner, BookingSource.Direct, PaymentOption: PaymentOption.OnSite),
                 // E27/F01/US01/T01 (Scenario.BookingFourOrigins, NF-123): one stay for each origin the host reads on the booking list, in the nights ahead of the reset. A
                 // portal (Airbnb, with its reservation on the channel manager), the site of the agency by a link of the agency (the attribution of the link) and by a
                 // reservation of its booking engine (the attribution the import writes), CasaZen's own site (no attribution) and a stay the host entered. Invented, like the rest.

@@ -822,6 +822,9 @@ public static class FeatureFlags
     // Off, the monthly statement of an owner across its properties, the schedule of the transfers and the balance per property answer 404.
     public const string OwnerMonthlyStatement = nameof(OwnerMonthlyStatement);
 
+    // Client only, no endpoint: on, the web dashboard shows the week of the planner with each task on its booking.
+    public const string DashboardPlanner = nameof(DashboardPlanner);
+
     public static IReadOnlyList<string> All { get; } =
     [
         OtaPartnerApi,
@@ -952,5 +955,6 @@ public static class FeatureFlags
         InterventionPayer,
         PaymentReceivables,
         OwnerMonthlyStatement,
+        DashboardPlanner,
     ];
 }

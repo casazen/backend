@@ -140,7 +140,7 @@ public class DemoCollectionsSeedTests
         Assert.Equal(ChannelCostKind.NoCost, report.Rows.Single(r => r.Source == BookingSource.Manual).Kind);
         Assert.Equal(ChannelCostKind.NoCost, report.Rows.Single(r => r.Source == BookingSource.Local).Kind);
 
-        Assert.Equal((3980m, 171.80m, 3228.20m, 0.0505m, 1), (report.Total.Gross, report.Total.Commission, report.Total.Net, report.Total.CostRate, report.Total.StaysWithoutCommission));
+        Assert.Equal((4560m, 171.80m, 3808.20m, 0.0432m, 1), (report.Total.Gross, report.Total.Commission, report.Total.Net, report.Total.CostRate, report.Total.StaysWithoutCommission));
     }
 
     private sealed class Modes(Dictionary<BookingSource, ChannelCommissionMode> modes) : IChannelCommissionSettingsProvider
