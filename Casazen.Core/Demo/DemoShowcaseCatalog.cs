@@ -25,7 +25,7 @@ namespace Casazen.Core.Demo;
 /// </remarks>
 public static partial class DemoShowcaseCatalog
 {
-    public const string Version = "2026-12-19.1";
+    public const string Version = "2026-12-21.1";
 
     public const string ResetConfirmation = "RESET";
 
@@ -52,6 +52,7 @@ public static partial class DemoShowcaseCatalog
 
     public static class Scenario
     {
+        public const string SubscriptionHistory = "subscription-paid-invoices";
         public const string WorkspaceAddons = "workspace-optional-ai-sdi";
         public const string WorkspacePlans = "workspace-base-plans";
         public const string PublishedLombardia = "short-stay-published-lombardia";
@@ -588,6 +589,12 @@ public static partial class DemoShowcaseCatalog
         public const string AgencyLateArrival = "agency-late-arrival";
     }
 
+    public static IReadOnlyList<Billing.Models.PaidSubscriptionInvoice> SubscriptionHistory { get; } =
+    [
+        new("TEST-002", 1200, "eur", new DateTime(2026, 12, 1, 0, 0, 0, DateTimeKind.Utc), null),
+        new("TEST-001", 1200, "eur", new DateTime(2026, 11, 1, 0, 0, 0, DateTimeKind.Utc), null),
+    ];
+
     public static IReadOnlyList<CommercialSignup> WorkspacePlans { get; } =
     [
         new() { Catalog = CommercialCatalogs.Base31, Profile = "owner", RentalArea = "Both", Rooms = 2 },
@@ -602,6 +609,7 @@ public static partial class DemoShowcaseCatalog
 
     public static IReadOnlyList<string> Scenarios { get; } =
     [
+        Scenario.SubscriptionHistory,
         Scenario.WorkspacePlans,
         Scenario.WorkspaceAddons,
         Scenario.PublishedLombardia,

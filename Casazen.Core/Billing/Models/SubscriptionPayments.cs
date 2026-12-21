@@ -8,7 +8,10 @@ public sealed record OpenSubscriptionInvoice(
 
 public sealed record SubscriptionPaymentState(PaymentCard? Card, bool AutomaticCharge, IReadOnlyList<OpenSubscriptionInvoice> OpenInvoices);
 
-public sealed record SubscriptionPaymentSummary(SubscriptionPaymentState State, string PublishableKey);
+public sealed record PaidSubscriptionInvoice(string Number, long AmountPaid, string Currency, DateTime PaidAt, string? PdfUrl);
+
+public sealed record SubscriptionPaymentSummary(SubscriptionPaymentState State, string PublishableKey,
+    IReadOnlyList<PaidSubscriptionInvoice>? PaidInvoices = null);
 
 public sealed record CardSetup(string SetupIntentId, string ClientSecret, string PublishableKey);
 
