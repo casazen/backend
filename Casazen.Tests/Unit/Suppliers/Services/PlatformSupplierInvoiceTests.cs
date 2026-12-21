@@ -1,6 +1,7 @@
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Features;
+using Casazen.Core.Fiscal;
 using Casazen.Core.Multitenancy;
 using Casazen.Core.Services;
 using Casazen.Infrastructure.Data;
@@ -137,6 +138,46 @@ public class PlatformSupplierInvoiceTests
         Assert.DoesNotContain(opposite.Id.ToString(), invoice.SourceSnapshot);
         Assert.DoesNotContain(simulated.Id.ToString(), invoice.SourceSnapshot);
         Assert.DoesNotContain(inconsistent.Id.ToString(), invoice.SourceSnapshot);
+        Assert.Equal(0, await close.CloseAsync(month, default));
+    }
+
+    [Fact]
+    public async Task Closing_InvoicesTheGuaranteeToThePayer_AndTheOtherCommissionsToTheSupplier()
+    {
+        await using var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
+        var supplier = Guid.NewGuid();
+        var host = Guid.NewGuid();
+        var month = new DateOnly(2025, 11, 1);
+        var guaranteed = new ServiceRequestPayment { SupplierOrgId = supplier, PayerOrgId = host, Guaranteed = true, CommissionAddedToPrice = true };
+        var older = new ServiceRequestPayment { SupplierOrgId = supplier, PayerOrgId = host };
+        db.ServiceRequestPayments.AddRange(guaranteed, older);
+        await db.SaveChangesAsync();
+        CommissionExportRow Row(string type, ServiceRequestPayment payment, long commission) => new(type, month.AddDays(9), payment.Id, Guid.NewGuid(),
+            supplier, "Test", null, host, "Test", "eur", commission * 10, 10m, commission, commission * 9);
+        var payments = new Mock<ISupplierPaymentAdminService>();
+        payments.Setup(p => p.ExportCommissionsAsync(2025, 11, It.IsAny<CancellationToken>())).ReturnsAsync(new CommissionExport(2025, 11, null,
+        [
+            Row(CommissionExportRowType.Retained, guaranteed, 2000),
+            Row(CommissionExportRowType.Refund, guaranteed, -500),
+            Row(CommissionExportRowType.Payment, older, 700),
+        ]));
+        var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            [$"Features:{FeatureFlags.PlatformFiscalAutomation}"] = "true",
+        }).Build();
+        var close = new PlatformCommissionClosing(db, payments.Object, TimeProvider.System, config, new ConfigurationFeatureFlags(config));
+
+        Assert.Equal(2, await close.CloseAsync(month, default));
+
+        var invoices = await db.PlatformInvoices.ToListAsync();
+        var guarantee = Assert.Single(invoices, x => x.OrgId == host);
+        Assert.Equal(15m, guarantee.CommissionAmount);
+        Assert.Equal(PlatformCommissionKeys.For(month, host, "EUR", true), guarantee.CommissionKey);
+        Assert.Equal("Garanzia CasaZen 2025-11", PlatformCommissionKeys.InvoiceLine(guarantee.CommissionKey));
+        var commission = Assert.Single(invoices, x => x.OrgId == supplier);
+        Assert.Equal(7m, commission.CommissionAmount);
+        Assert.Equal($"2025-11/{supplier:N}/EUR", commission.CommissionKey);
+        Assert.Equal("Commissioni CasaZen 2025-11", PlatformCommissionKeys.InvoiceLine(commission.CommissionKey));
         Assert.Equal(0, await close.CloseAsync(month, default));
     }
 }

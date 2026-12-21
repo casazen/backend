@@ -102,7 +102,7 @@ public sealed partial class PlatformFiscalAutomation(AppDbContext db, IConfigura
         var issuer = new FatturaPaParty(vat, seller.FiscalCode ?? issuerOrg?.FiscalCode, seller.LegalName, null, null,
             new(seller.AddressStreet, seller.AddressCivic, seller.PostalCode, seller.City, seller.Province, "IT"), seller.FatturaPaRegimeCode);
         var party = new FatturaPaParty(customerVat ?? (country == "IT" ? null : new(country, FatturaPaParties.ForeignPrivateCode)), cf, name, null, null, address);
-        var label = bill.AutomationKind == "commission" ? $"Commissioni CasaZen {bill.CommissionKey?[..7]}" : $"{PlatformInvoiceOrigins.InvoiceLine(bill.Origin)} {bill.StripeInvoiceNumber ?? bill.StripeInvoiceId}";
+        var label = bill.AutomationKind == "commission" ? PlatformCommissionKeys.InvoiceLine(bill.CommissionKey) : $"{PlatformInvoiceOrigins.InvoiceLine(bill.Origin)} {bill.StripeInvoiceNumber ?? bill.StripeInvoiceId}";
         var input = new FatturaPaInput(vat, SdiFileNames.Progressive(attemptId), issuer, party,
             country == "IT" ? buyer?.Code ?? bill.Org.BillingSdiRecipientCode ?? "0000000" : "XXXXXXX",
             country == "IT" && (buyer?.Code ?? bill.Org.BillingSdiRecipientCode) is null or "0000000" ? buyer?.Pec ?? bill.Org.BillingPecEmail : null, "TD01", number, day, bill.Currency.ToUpperInvariant(),
