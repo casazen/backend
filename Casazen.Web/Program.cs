@@ -395,6 +395,12 @@ if (PropertyComplianceCheckJob.IsRecalculateCommand(args))
 }
 
 app.LogDataProtectionKeyProtection();
+if (args.Contains(DemoCleaningCommand.Command, StringComparer.Ordinal))
+{
+    Environment.ExitCode = await DemoCleaningCommand.RunAsync(app);
+    return;
+}
+
 if (args.Contains(DemoOtaInboxCommand.Command, StringComparer.Ordinal))
 {
     Environment.ExitCode = await DemoOtaInboxCommand.RunAsync(app);
