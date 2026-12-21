@@ -33,7 +33,10 @@ public class SearchConsoleAccessTests
     {
         var config = new SearchConsoleOptions
         {
-            Property = "sc-domain:example.test", OAuthClientId = "id", OAuthClientSecret = "secret", OAuthRefreshToken = "fixture+test",
+            Property = "sc-domain:example.test",
+            OAuthClientId = "id",
+            OAuthClientSecret = "secret",
+            OAuthRefreshToken = "fixture+test",
         };
         var clients = new Mock<IHttpClientFactory>();
         using var handler = new RefreshHandler(scope, seconds);
