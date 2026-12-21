@@ -106,6 +106,7 @@ public static class CommissionExportRowType
 /// <param name="GrossCents">What the payer paid (negative for a refund: what was given back).</param>
 /// <param name="CommissionCents">CasaZen's commission (negative for a refund: the part that went back).</param>
 /// <param name="NetCents">Gross minus commission: what the supplier gets before Stripe's own fees.</param>
+/// <param name="Guaranteed">The commission is the CasaZen guarantee the payer added to the supplier's price: CasaZen invoices it to the payer.</param>
 public sealed record CommissionExportRow(
     string Type,
     DateOnly Date,
@@ -120,7 +121,8 @@ public sealed record CommissionExportRow(
     long GrossCents,
     decimal CommissionPercent,
     long CommissionCents,
-    long NetCents);
+    long NetCents,
+    bool Guaranteed = false);
 
 /// <summary>The commission of one month, for the manual invoice (<c>GET api/admin/supplier-payments/export</c>).</summary>
 /// <param name="VatPercent">The VAT rate in the configuration; <b>empty</b> until the tax consultant decides (D4). Shown, never applied.</param>

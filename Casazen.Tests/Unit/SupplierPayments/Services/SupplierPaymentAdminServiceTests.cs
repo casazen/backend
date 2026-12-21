@@ -387,6 +387,18 @@ public class SupplierPaymentAdminServiceTests
     }
 
     [Fact]
+    public async Task Export_MarksTheLinesOfAGuaranteedPayment()
+    {
+        using var s = await ServiceRequestScenario.CreateAsync();
+        var guaranteed = await PaidAsync(s);
+        await SupplierPaymentRequestTests.ChangePaymentAsync(s, guaranteed.Request.Id, p => p.Guaranteed = true);
+
+        var export = await Admin(s).ExportCommissionsAsync(2026, 10);
+
+        Assert.True(Assert.Single(export.Rows).Guaranteed);
+    }
+
+    [Fact]
     public async Task Export_ARefundIsANegativeLine_OfTheMonthItSucceededIn_WithTheCommissionThatWentBack()
     {
         using var s = await ServiceRequestScenario.CreateAsync();
