@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Net;
+using Casazen.Core.Authorization;
 using Casazen.Core.Documents;
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
@@ -40,6 +41,27 @@ public class TouristTaxCollectionTests
 
     private static readonly FixedTimeProvider Clock = new(DateTimeOffset.Parse("2026-11-06T09:00:00Z", CultureInfo.InvariantCulture));
     private static readonly DateTime CheckIn = new(2026, 12, 10, 0, 0, 0, DateTimeKind.Utc);
+
+    [Fact]
+    public async Task Receivables_OnlyCurrentScopeAndOutstandingBalances()
+    {
+        await using var db = NewDb();
+        var stay = await SeedAsync(db);
+        var id = stay.Booking.Id;
+        var scope = new HostScope(stay.Booking.OrgId);
+        var quote = Calculated(id, 12m);
+        var tax = new Mock<IStayTouristTaxService>();
+        tax.Setup(t => t.GetAsync(id, It.IsAny<CancellationToken>())).ReturnsAsync(() => quote);
+        var rig = Rig(db, (id, quote));
+        var list = new TouristTaxReceivables(db, tax.Object, rig.Service);
+        Assert.Empty((await list.ListAsync(new HostScope(Guid.NewGuid()), 0, default)).Items);
+        Assert.Equal(12m, Assert.Single((await list.ListAsync(scope, 0, default)).Items).Balance);
+        quote = quote with { Collector = TouristTaxCollector.Channel };
+        Assert.Empty((await list.ListAsync(scope, 0, default)).Items);
+        quote = quote with { Collector = TouristTaxCollector.Host };
+        await rig.Service.RecordPaidAtPropertyAsync(id, "host");
+        Assert.Empty((await list.ListAsync(scope, 0, default)).Items);
+    }
 
     [Fact]
     public void TouristTaxDue_ChannelCollects_Zero_Test()

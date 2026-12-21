@@ -16,6 +16,7 @@ public static class TouristTaxCollectionServiceCollectionExtensions
     public static IServiceCollection AddCasazenTouristTaxCollection(this IServiceCollection services)
     {
         services.AddScoped<ITouristTaxCollectionService, TouristTaxCollectionService>();
+        services.AddScoped<ITouristTaxReceivables, TouristTaxReceivables>();
         services.AddScoped<IEventHandler<DomainEvent>, TouristTaxCollectionEventHandler>();
         return services;
     }
