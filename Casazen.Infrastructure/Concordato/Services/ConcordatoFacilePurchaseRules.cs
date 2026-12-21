@@ -1,4 +1,5 @@
 using System.Linq.Expressions;
+using Casazen.Core.Concordato.Contracts;
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 
@@ -35,4 +36,27 @@ public static class ConcordatoFacilePurchaseRules
         if (!string.IsNullOrWhiteSpace(currency))
             purchase.Currency = currency.Trim().ToLowerInvariant();
     }
+
+    // The amount recorded at checkout is what Stripe was asked to charge for this purchase, so a price changed on Stripe afterwards does
+    // not reject the payment of an open session. The current Stripe price is only the fallback of a purchase that recorded nothing.
+    public static async Task<ConcordatoFacileExpectedCharge?> ExpectedChargeAsync(
+        ConcordatoFacilePurchase purchase,
+        IConcordatoFacileOfferPrice? offerPrice,
+        CancellationToken cancellationToken = default)
+    {
+        if (purchase.AmountCents > 0 && !string.IsNullOrWhiteSpace(purchase.Currency))
+            return new ConcordatoFacileExpectedCharge(purchase.AmountCents, purchase.Currency);
+        if (offerPrice is null)
+            return null;
+        var price = await offerPrice.GetAsync(cancellationToken);
+        return price is null ? null : new ConcordatoFacileExpectedCharge(price.AmountCents, price.Currency);
+    }
+
+    public static bool Matches(ConcordatoFacileExpectedCharge? expected, long? amountCents, string? currency) =>
+        expected is not null
+        && amountCents == expected.AmountCents
+        && !string.IsNullOrWhiteSpace(currency)
+        && string.Equals(currency.Trim(), expected.Currency.Trim(), StringComparison.OrdinalIgnoreCase);
 }
+
+public sealed record ConcordatoFacileExpectedCharge(long AmountCents, string Currency);

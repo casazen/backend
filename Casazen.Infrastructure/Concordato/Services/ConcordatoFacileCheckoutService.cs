@@ -1,3 +1,4 @@
+using Casazen.Core.Concordato.Contracts;
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Exceptions;
@@ -33,7 +34,8 @@ public sealed class ConcordatoFacileCheckoutService(
     ILogger<ConcordatoFacileCheckoutService> logger,
     Stripe.IStripeClient? stripeClient = null,
     TimeProvider? timeProvider = null,
-    IFeatureFlags? flags = null) : IConcordatoFacileCheckoutService
+    IFeatureFlags? flags = null,
+    IConcordatoFacileOfferPrice? offerPrice = null) : IConcordatoFacileCheckoutService
 {
     public const string AlreadyPurchasedCode = "concordatofacile_already_purchased";
 
@@ -260,17 +262,17 @@ public sealed class ConcordatoFacileCheckoutService(
                 purchase.Id,
                 session.PaymentStatus);
         }
-        else if (session.AmountTotal != ConcordatoFacilePaymentHandler.PriceCents
-            || !string.Equals(session.Currency, ConcordatoFacilePaymentHandler.Currency, StringComparison.OrdinalIgnoreCase))
+        else if (await ConcordatoFacilePurchaseRules.ExpectedChargeAsync(purchase, offerPrice, cancellationToken) is var expected
+            && !ConcordatoFacilePurchaseRules.Matches(expected, session.AmountTotal, session.Currency))
         {
             logger.LogError(
-                "Checkout session {SessionId} of purchase {PurchaseId} was paid with the wrong amount ({Amount} {PaymentCurrency}, expected {PriceCents} {ExpectedCurrency}): access NOT granted, no new session",
+                "Checkout session {SessionId} of purchase {PurchaseId} was paid with the wrong amount ({Amount} {PaymentCurrency}, expected {ExpectedAmount} {ExpectedCurrency}): access NOT granted, no new session",
                 session.Id,
                 purchase.Id,
                 session.AmountTotal,
                 session.Currency,
-                ConcordatoFacilePaymentHandler.PriceCents,
-                ConcordatoFacilePaymentHandler.Currency);
+                expected?.AmountCents,
+                expected?.Currency);
         }
         else
         {

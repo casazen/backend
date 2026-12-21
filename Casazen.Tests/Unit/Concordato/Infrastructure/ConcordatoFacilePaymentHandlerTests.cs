@@ -1,3 +1,4 @@
+using Casazen.Core.Concordato.Contracts;
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Services;
@@ -15,7 +16,7 @@ using Xunit;
 namespace Casazen.Tests.Unit.Infrastructure;
 
 /// <summary>
-/// Proofs of the ConcordatoFacile payment webhook (ADR-005): the money rule (only EUR 119,00 grants access), the data rule
+/// Proofs of the ConcordatoFacile payment webhook (ADR-005): the money rule (only the amount and currency recorded at checkout, or else the current Stripe price, grant access), the data rule
 /// (a duplicate event never credits twice) and the refund rule (the purchase is marked, nothing is deleted).
 /// </summary>
 public class ConcordatoFacilePaymentHandlerTests
@@ -23,7 +24,7 @@ public class ConcordatoFacilePaymentHandlerTests
     private static readonly DateTime EventTime = new(2026, 10, 24, 8, 0, 0, DateTimeKind.Utc);
 
     [Fact]
-    public async Task PaymentIntentSucceeded_Amount11900EUR_GrantsAccess()
+    public async Task PaymentIntentSucceeded_AmountRecordedAtCheckout_GrantsAccess()
     {
         await using var db = NewDb();
         var purchase = await SeedPurchaseAsync(db);
@@ -45,17 +46,48 @@ public class ConcordatoFacilePaymentHandlerTests
         purchase.AmountCents = 0;
         purchase.Currency = string.Empty;
         await db.SaveChangesAsync();
-        var handler = new ConcordatoFacilePaymentHandler(db, NullLogger<ConcordatoFacilePaymentHandler>.Instance);
+        var handler = HandlerWithStripePrice(db, new ConcordatoFacileOfferPrice(12900, "eur", "inclusive"));
 
-        await handler.HandlePaymentIntentSucceededAsync(PaymentIntentFor(purchase, "pi_cf_amount", 11900, "EUR"), EventTime);
+        await handler.HandlePaymentIntentSucceededAsync(PaymentIntentFor(purchase, "pi_cf_amount", 12900, "EUR"), EventTime);
 
         var saved = await db.ConcordatoFacilePurchases.AsNoTracking().SingleAsync();
         Assert.Equal(ConcordatoFacilePurchaseStatus.Completed, saved.Status);
-        Assert.Equal((11900, "eur"), (saved.AmountCents, saved.Currency));
+        Assert.Equal((12900, "eur"), (saved.AmountCents, saved.Currency));
+    }
+
+    [Fact]
+    public async Task PaymentIntentSucceeded_PriceChangedOnStripe_GrantsAccessForTheAmountRecordedAtCheckout()
+    {
+        await using var db = NewDb();
+        var purchase = await SeedPurchaseAsync(db, amountCents: 12900);
+        var handler = HandlerWithStripePrice(db, new ConcordatoFacileOfferPrice(13900, "eur", "inclusive"));
+
+        await handler.HandlePaymentIntentSucceededAsync(PaymentIntentFor(purchase, "pi_cf_129", 12900, "eur"), EventTime);
+
+        Assert.Equal(ConcordatoFacilePurchaseStatus.Completed, (await db.ConcordatoFacilePurchases.AsNoTracking().SingleAsync()).Status);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData(11900L)]
+    public async Task PaymentIntentSucceeded_PurchaseWithoutAmount_ComparesWithTheStripePriceNow(long? stripePriceCents)
+    {
+        await using var db = NewDb();
+        var purchase = await SeedPurchaseAsync(db);
+        purchase.AmountCents = 0;
+        purchase.Currency = string.Empty;
+        await db.SaveChangesAsync();
+        var price = stripePriceCents is { } cents ? new ConcordatoFacileOfferPrice(cents, "eur", "inclusive") : null;
+
+        await HandlerWithStripePrice(db, price)
+            .HandlePaymentIntentSucceededAsync(PaymentIntentFor(purchase, "pi_cf_fallback", 12900, "eur"), EventTime);
+
+        Assert.Equal(ConcordatoFacilePurchaseStatus.Pending, (await db.ConcordatoFacilePurchases.AsNoTracking().SingleAsync()).Status);
     }
 
     [Theory]
     [InlineData(5000L, "eur")]
+    [InlineData(12900L, "eur")]
     [InlineData(11900L, "usd")]
     public async Task PaymentIntentSucceeded_WrongAmount_DoesNotGrantAccess(long amount, string currency)
     {
@@ -139,10 +171,18 @@ public class ConcordatoFacilePaymentHandlerTests
         return new AppDbContext(options);
     }
 
+    private static ConcordatoFacilePaymentHandler HandlerWithStripePrice(AppDbContext db, ConcordatoFacileOfferPrice? price)
+    {
+        var offerPrice = new Mock<IConcordatoFacileOfferPrice>();
+        offerPrice.Setup(p => p.GetAsync(It.IsAny<CancellationToken>())).ReturnsAsync(price);
+        return new ConcordatoFacilePaymentHandler(db, NullLogger<ConcordatoFacilePaymentHandler>.Instance, offerPrice: offerPrice.Object);
+    }
+
     private static async Task<ConcordatoFacilePurchase> SeedPurchaseAsync(
         AppDbContext db,
         ConcordatoFacilePurchaseStatus status = ConcordatoFacilePurchaseStatus.Pending,
-        string? paymentIntentId = null)
+        string? paymentIntentId = null,
+        int amountCents = 11900)
     {
         var purchase = new ConcordatoFacilePurchase
         {
@@ -150,7 +190,7 @@ public class ConcordatoFacilePaymentHandlerTests
             LeaseContractId = Guid.NewGuid(),
             StripeCheckoutSessionId = $"cs_test_{Guid.NewGuid():N}",
             StripePaymentIntentId = paymentIntentId,
-            AmountCents = 11900,
+            AmountCents = amountCents,
             Currency = "eur",
             Status = status,
         };
