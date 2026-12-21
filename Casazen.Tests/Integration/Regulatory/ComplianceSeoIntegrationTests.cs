@@ -61,6 +61,25 @@ public class ComplianceSeoIntegrationTests : IClassFixture<CasazenWebApplication
     }
 
     [Fact]
+    public async Task PublicTax_RefusesDuplicateAndUnknownExemptions()
+    {
+        var client = _factory.CreateClient();
+        foreach (var positions in new[] { new[] { 1, 1 }, new[] { 0 }, new[] { 3 } })
+        {
+            var response = await client.PostAsJsonAsync("/api/public/tourist-tax/calculate", new
+            {
+                comuneSlug = "como",
+                numberOfAdults = 2,
+                numberOfChildren = 0,
+                checkInDate = "2026-07-01",
+                checkOutDate = "2026-07-07",
+                confirmedExemptions = positions,
+            });
+            Assert.Equal(System.Net.HttpStatusCode.BadRequest, response.StatusCode);
+        }
+    }
+
+    [Fact]
     public async Task AC12_CalculateTouristTax_UsesTouristTaxRateEntity_NotHardcoded()
     {
         await SeedTouristTaxRateAsync("Como", 2.5m, maxNights: 4);
