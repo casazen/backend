@@ -10141,4 +10141,5 @@ Una volta attiva, la funzione lavora sui dati che il channel manager ha già.</v
   <data name="ServiceRequestReassignSameSupplier" xml:space="preserve">
     <value>La richiesta è già di questo fornitore: scegline un altro.</value>
   </data>
+  <data name="SeoNoCurrentRates" xml:space="preserve"><value>Tariffe aggiornate non disponibili. Verifica il regolamento del Comune prima di calcolare l’imposta.</value></data>
 </root>
