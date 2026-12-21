@@ -828,6 +828,7 @@ public class DemoShowcaseTests
 
         var covered = DemoShowcaseCatalog.Properties
             .SelectMany(p => p.Scenarios.Concat(p.Bookings.Select(b => b.Scenario)))
+            .Concat(DemoShowcaseCatalog.SearchVisibility.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.StayOperationsExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.ArrivalAccessExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.GuestExtraPaymentExamples.Select(example => example.Scenario))

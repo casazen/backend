@@ -5,6 +5,7 @@ using System.Text.Json;
 using Casazen.Core.Services;
 using Casazen.Core.SiteProfile.Contracts;
 using Casazen.Core.SiteProfile.Options;
+using Casazen.Core.Utilities;
 using Casazen.Infrastructure.Email;
 using Google.Apis.Auth.OAuth2.Responses;
 using Microsoft.AspNetCore.DataProtection;
@@ -55,7 +56,8 @@ public sealed class SearchConsoleReport(
         var before = await ReadAsync(cancellationToken);
         if (before.State is "disconnected" or "configuration" || origin == null) return;
         var now = time.GetUtcNow();
-        if (before.AttemptedAt?.UtcDateTime.Date == now.UtcDateTime.Date) return;
+        if (before.AttemptedAt is { } lastAttempt &&
+            RomeCalendar.DateInRome(lastAttempt.UtcDateTime) == RomeCalendar.DateInRome(now.UtcDateTime)) return;
 
         using var budget = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         budget.CancelAfter(TimeSpan.FromMinutes(12));

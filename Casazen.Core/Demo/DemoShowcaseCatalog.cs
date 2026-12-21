@@ -601,11 +601,11 @@ public static partial class DemoShowcaseCatalog
         WorkspacePlans[1] with { Addons = ["ai", "sdi"], VatCount = 2 },
     ];
 
-    public static IReadOnlyList<(string Path, string Status, int? Clicks)> SearchVisibility { get; } =
+    public static IReadOnlyList<(string Scenario, string Path, string Status, int? Clicks)> SearchVisibility { get; } =
     [
-        ("/affitti-brevi", "unknown", null),
-        ("/p/tassa-soggiorno/como", "crawled", 0),
-        ("/pms-ai", "indexed", 24),
+        (Scenario.SearchVisibility, "/affitti-brevi", "unknown", null),
+        (Scenario.SearchVisibility, "/p/tassa-soggiorno/como", "crawled", 0),
+        (Scenario.SearchVisibility, "/pms-ai", "indexed", 24),
     ];
 
     public static IReadOnlyList<string> Scenarios { get; } =
