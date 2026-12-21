@@ -31,7 +31,7 @@ export async function start(client, send = fetch) {
     res.setHeader('Referrer-Policy', 'no-referrer');
     res.setHeader('Content-Security-Policy', "default-src 'none'; frame-ancestors 'none'; script-src 'nonce-" + nonce + "'");
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
-    const page = (status, html) => { res.writeHead(status); res.end('<meta charset="utf-8"><title>CasaZen</title>' + html); };
+    const page = (status, html) => { res.writeHead(status); res.end('<meta charset="utf-8"><title>CasaZen</title><script nonce="' + nonce + '">history.replaceState(null,"","/")</script>' + html); };
     if (used || req.method !== 'GET' || req.headers.host !== host || !req.url.startsWith('/?'))
       return page(404, 'Richiesta non valida.');
     const query = new URLSearchParams(req.url.slice(2));
@@ -44,7 +44,19 @@ export async function start(client, send = fetch) {
       if (!code || query.has('error')) throw Error();
       const request = async (endpoint, options) => {
         const response = await send(endpoint, { ...options, redirect: 'error', signal: AbortSignal.timeout(20000) });
-        if (!response.ok) throw Error();
+        if (!response.ok) {
+          const info = await response.json().catch(() => null);
+          const disabled = info?.error?.details?.some?.(item => item.reason === 'SERVICE_DISABLED')
+            || info?.error?.errors?.some?.(item => item.reason === 'accessNotConfigured');
+          const http = response.status;
+          const hint = disabled ? 'API Search Console disattivata nel progetto del client. Abilitala e attendi alcuni minuti.'
+            : http === 403 ? 'Accesso negato. Verifica utente, proprietà di dominio e quota in Search Console.'
+            : http === 401 ? 'Credenziali rifiutate da Google.'
+            : http === 429 ? 'Quota esaurita. Riprova più tardi.'
+            : http === 404 ? 'Risorsa non trovata.' : 'Richiesta rifiutata da Google.';
+          stage += ' · HTTP ' + http + ' · ' + hint;
+          throw Error();
+        }
         return response.json();
       };
       const token = async values => request('https://oauth2.googleapis.com/token', {
@@ -60,7 +72,15 @@ export async function start(client, send = fetch) {
       const property = 'sc-domain:casazen.space';
       stage = 'Verifica API Search Console e accesso alla proprietà casazen.space';
       const base = 'https://www.googleapis.com/webmasters/v3/sites/' + encodeURIComponent(property);
-      const site = await request(base, { headers });
+      const sites = await request('https://www.googleapis.com/webmasters/v3/sites', { headers });
+      const site = sites.siteEntry?.find(entry => entry.siteUrl === property);
+      if (!site) {
+        stage = sites.siteEntry?.some(entry => /^https?:\/\/(www\.)?casazen\.space\//i.test(entry.siteUrl))
+          ? 'Accesso solo al prefisso URL. Aggiungi questo utente alla proprietà di dominio casazen.space'
+          : 'La proprietà casazen.space manca per questo account. Seleziona un altro account o aggiungilo in Search Console';
+        throw Error();
+      }
+      stage = 'Proprietà presente ma utente non verificato o senza permessi';
       if (site.siteUrl !== property || !['siteOwner','siteFullUser','siteRestrictedUser'].includes(site.permissionLevel)) throw Error();
       stage = 'Lettura del rendimento non riuscita';
       const day = n => new Date(Date.now() - n * 86400000).toISOString().slice(0,10);
@@ -80,10 +100,10 @@ export async function start(client, send = fetch) {
         '</p><p>Copia ogni valore in Railway → backend → Variables. Mantieni il deploy in sospeso. Chiudi questa scheda e svuota gli appunti al termine.</p>' +
         Object.entries(values).map(([name,value]) => '<p><code>Seo__SearchConsole__' + name +
           '</code> <button>Copia valore</button><span hidden>' + safe(value) + '</span></p>').join('') +
-        '<script nonce="' + nonce + '">history.replaceState(null,"","/");document.querySelectorAll("button").forEach(b=>b.onclick=async()=>{try{await navigator.clipboard.writeText(b.nextElementSibling.textContent);b.textContent="Copiato"}catch{b.textContent="Abilita accesso agli appunti"}})</script>');
+        '<script nonce="' + nonce + '">document.querySelectorAll("button").forEach(b=>b.onclick=async()=>{try{await navigator.clipboard.writeText(b.nextElementSibling.textContent);b.textContent="Copiato"}catch{b.textContent="Abilita accesso agli appunti"}})</script>');
     } catch {
       console.error(stage);
-      page(400, '<h1>' + stage + '</h1><p>Riavvia lo script dopo la correzione.</p>');
+      page(400, '<h1>' + safe(stage) + '</h1><p>Riavvia lo script dopo la correzione.</p>');
     }
   });
   return { server, url };
