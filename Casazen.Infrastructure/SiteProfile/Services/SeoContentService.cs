@@ -390,17 +390,20 @@ public class SeoContentService(
             if (!comuni.TryGetValue(page.ComuneCode, out var comune))
                 continue;
 
-            if (page.PageType == SeoPageType.TouristTaxCalc
-                && (await touristTaxQuoteService.GetRatesInForceAsync(ToTouristTaxComune(comune), today, cancellationToken)).Count == 0)
+            if (SeoReviewSchedule.Deadline(page.PublishedRevision?.BodyHtml) < today) continue;
+            var modified = page.PublishedAt ?? page.PublishedRevision?.GeneratedAt ?? page.UpdatedAt;
+            if (page.PageType == SeoPageType.TouristTaxCalc)
             {
-                continue;
+                var rates = await touristTaxQuoteService.GetRatesInForceAsync(ToTouristTaxComune(comune), today, cancellationToken);
+                if (rates.Count == 0) continue;
+                modified = RateModified(modified, rates);
             }
 
             pages.Add(new IndexablePage(
                 page,
                 comune,
                 SeoPagePaths.For(comune, page.PageType),
-                page.PublishedAt ?? page.PublishedRevision?.GeneratedAt ?? page.UpdatedAt));
+                modified));
         }
 
         return pages;
@@ -511,7 +514,10 @@ public class SeoContentService(
         return result;
     }
 
-    private async Task<SeoPagePublicDto> MapPublicPageAsync(SeoContentPage page, CancellationToken cancellationToken)
+    private static DateTime RateModified(DateTime published, IReadOnlyList<TouristTaxRate> rates) =>
+        rates.Select(r => r.UpdatedAt).Append(published).Max();
+
+    private async Task<SeoPagePublicDto?> MapPublicPageAsync(SeoContentPage page, CancellationToken cancellationToken)
     {
         var comune = await comuneCatalog.GetByCodeAsync(page.ComuneCode, cancellationToken)
             ?? throw new InvalidOperationException($"Unknown comune code {page.ComuneCode}");
@@ -520,11 +526,14 @@ public class SeoContentService(
             ?? (page.PublishedRevisionId is { } publishedId
                 ? await repository.GetRevisionAsync(publishedId, cancellationToken)
                 : null);
+        if (SeoReviewSchedule.Deadline(revision?.BodyHtml) < _clock.TodayInRomeAsDateOnly()) return null;
         var bodyHtml = SeoHtmlSanitizer.Sanitize(revision?.BodyHtml);
         var refreshedAt = revision?.GeneratedAt;
         var taxRates = await touristTaxQuoteService.GetRatesInForceAsync(
             ToTouristTaxComune(comune), _clock.TodayInRomeAsDateOnly(), cancellationToken);
 
+        if (page.PageType == SeoPageType.TouristTaxCalc && (page.PublishedAt ?? refreshedAt) is { } published)
+            refreshedAt = RateModified(published, taxRates);
         return new SeoPagePublicDto(
             page.Id,
             page.PageType,
