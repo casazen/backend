@@ -499,6 +499,7 @@ public static partial class DemoShowcaseCatalog
         public const string StaffSecretDates = "staff-secret-dates";
         public const string StaffNavCounts = "staff-nav-counts";
         public const string StaffDashboard = "staff-dashboard";
+        public const string StaffCrm = "staff-crm";
         public const string OwnerPortalSummary = "owner-portal-summary";
         public const string OwnerPortalOwnStays = "owner-portal-own-stays";
         public const string OwnerDocumentReads = "owner-document-reads";
@@ -788,6 +789,7 @@ public static partial class DemoShowcaseCatalog
         Scenario.StaffSecretDates,
         Scenario.StaffNavCounts,
         Scenario.StaffDashboard,
+        Scenario.StaffCrm,
         Scenario.OwnerPortalSummary,
         Scenario.OwnerPortalOwnStays,
         Scenario.OwnerDocumentReads,
@@ -2933,6 +2935,9 @@ public static partial class DemoShowcaseCatalog
         SupplierDisputes: 1, AssistRequests: 2, FailedJobs: 0,
         WorkspacesAttention: StaffWorkspaces.Count(w => w.Subscription is SubscriptionStatus.PastDue or SubscriptionStatus.Unpaid or SubscriptionStatus.Incomplete),
         Scenario.StaffNavCounts);
+
+    public static readonly (string Name, string Area, string Email, string ScenarioId) StaffCrmExample =
+        ("TEST Agenzia Lago", "Como", "demo-crm@example.org", Scenario.StaffCrm);
 
     public static IReadOnlyList<DemoStaffNewWorkspaceTemplate> StaffDashboardExamples { get; } =
     [
