@@ -61,23 +61,31 @@ public class SeoContentService(
         if (comune is null)
             return null;
 
-        var quote = await touristTaxQuoteService.QuoteAsync(
+        // A public estimate only. Retain every guest in the price divisor, even when exempt.
+        var exemptions = request.ConfirmedExemptions?.ToHashSet();
+        var guests = Enumerable.Range(1, request.NumberOfAdults + request.NumberOfChildren)
+            .Select(position => new TouristTaxGuest(
+                position,
+                position <= request.NumberOfAdults ? TouristTaxCalculator.AdultAge
+                    : request.ChildrenAges?[position - request.NumberOfAdults - 1],
+                exemptions?.Contains(position) == true ? "confirmed" : null))
+            .ToArray();
+        var quote = await touristTaxQuoteService.QuoteGuestsAsync(
             ToTouristTaxComune(comune),
-            new TouristTaxStay(
+            new TouristTaxGuestStay(
                 RomeCalendar.DateInRome(request.CheckInDate),
                 RomeCalendar.DateInRome(request.CheckOutDate),
-                request.NumberOfAdults,
-                request.NumberOfChildren,
-                request.ChildrenAges,
+                guests,
                 request.AccommodationCategory,
                 request.NightlyPrice),
-            cancellationToken);
+            orgId: null,
+            cancellationToken: cancellationToken);
 
         return new PublicTouristTaxCalculateResponse(
             comune.ComuneSlug,
             comune.Name,
             quote.Status,
-            quote.Status == TouristTaxQuoteStatus.Calculated ? quote.Amount : null,
+            quote.Total,
             request.NumberOfAdults,
             request.NumberOfChildren,
             quote.Nights,
@@ -85,7 +93,11 @@ public class SeoContentService(
             quote.AgeRulesApply,
             quote.Categories,
             request.CheckInDate,
-            request.CheckOutDate);
+            request.CheckOutDate,
+            quote.Guests.Select(guest => new PublicTouristTaxGuestLine(
+                guest.Position, guest.Amount, guest.TaxableNights,
+                guest.ExemptionKind == TouristTaxExemptionKind.Age,
+                guest.ExemptionKind == TouristTaxExemptionKind.Host)).ToArray());
     }
 
     public async Task<(IReadOnlyList<SeoPageAdminDto> Items, int TotalCount)> ListPagesAsync(

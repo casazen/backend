@@ -45,7 +45,11 @@ public record PublicTouristTaxCalculateRequest(
     DateTime CheckInDate, DateTime CheckOutDate,
     IReadOnlyList<int>? ChildrenAges = null,
     string? AccommodationCategory = null,
-    decimal? NightlyPrice = null);
+    decimal? NightlyPrice = null,
+    IReadOnlyList<int>? ConfirmedExemptions = null);
+
+/// <summary>One anonymous position, adults first and numbered from one. No documents or reasons are collected.</summary>
+public record PublicTouristTaxGuestLine(int Position, decimal Amount, int TaxableNights, bool AgeExempt, bool ConfirmedExempt);
 
 /// <param name="Status">
 /// <c>Calculated</c>: <paramref name="TaxAmount"/> is set. <c>RateUnavailable</c>: CasaZen has no rate for the comune
@@ -54,7 +58,8 @@ public record PublicTouristTaxCalculateRequest(
 public record PublicTouristTaxCalculateResponse(
     string ComuneSlug, string City, TouristTaxQuoteStatus Status, decimal? TaxAmount,
     int NumberOfAdults, int NumberOfChildren, int Nights, int TaxableNights, bool AgeRulesApply,
-    IReadOnlyList<string> Categories, DateTime CheckInDate, DateTime CheckOutDate);
+    IReadOnlyList<string> Categories, DateTime CheckInDate, DateTime CheckOutDate,
+    IReadOnlyList<PublicTouristTaxGuestLine>? Guests = null);
 
 public record SeoRevisionAdminDto(
     Guid Id, DateTime GeneratedAt, string AiModelTier, int PromptTokens, string SourceDataVersion,
