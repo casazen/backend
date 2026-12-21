@@ -8,6 +8,8 @@ public sealed record StripeInvoiceState(string Id, string? CustomerId, string St
 
 public interface IStripeCustomerBilling
 {
+    Task<IReadOnlyList<PaidSubscriptionInvoice>> ListPaidAsync(string customerId, CancellationToken ct);
+
     Task<SubscriptionPaymentState> ReadAsync(string customerId, CancellationToken ct);
 
     Task<(string Id, string ClientSecret)> CreateSetupIntentAsync(string customerId, Guid orgId, CancellationToken ct);

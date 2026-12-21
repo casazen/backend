@@ -13,6 +13,22 @@ public sealed class StripeCustomerBilling(IConfiguration configuration) : IStrip
 
     private StripeClient Client => new(configuration["Stripe:SecretKey"]);
 
+    public async Task<IReadOnlyList<PaidSubscriptionInvoice>> ListPaidAsync(string customerId, CancellationToken ct)
+    {
+        var invoices = await new InvoiceService(Client).ListAsync(new InvoiceListOptions
+        {
+            Customer = customerId,
+            Status = "paid",
+            Limit = 24,
+        }, cancellationToken: ct);
+        return invoices.Data
+            .Where(i => i.CustomerId == customerId && i.AmountPaid > 0 && i.StatusTransitions?.PaidAt is not null)
+            .Select(i => new PaidSubscriptionInvoice(i.Number ?? i.Id, i.AmountPaid, i.Currency,
+                i.StatusTransitions.PaidAt!.Value, i.InvoicePdf))
+            .OrderByDescending(i => i.PaidAt)
+            .ToList();
+    }
+
     public async Task<SubscriptionPaymentState> ReadAsync(string customerId, CancellationToken ct)
     {
         var client = Client;
@@ -48,7 +64,7 @@ public sealed class StripeCustomerBilling(IConfiguration configuration) : IStrip
         {
             Customer = customerId,
             Usage = "off_session",
-            AutomaticPaymentMethods = new SetupIntentAutomaticPaymentMethodsOptions { Enabled = true, AllowRedirects = "never" },
+            PaymentMethodTypes = ["card"],
             Metadata = new Dictionary<string, string> { [OrgKey] = orgId.ToString() },
         }, cancellationToken: ct);
         return (intent.Id, intent.ClientSecret);
