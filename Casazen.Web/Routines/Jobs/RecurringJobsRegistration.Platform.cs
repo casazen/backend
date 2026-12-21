@@ -22,6 +22,10 @@ public static partial class RecurringJobsRegistration
         else
             recurringJobManager.RemoveIfExists("social-connection-check");
 
+        recurringJobManager.AddOrUpdate<StaffOutreachJob>(
+            "staff-crm-dispatch", job => job.ExecuteAsync(CancellationToken.None),
+            "* * * * *", new RecurringJobOptions { TimeZone = TimeZoneInfo.Utc });
+
         recurringJobManager.AddOrUpdate<AgencyUsageJob>(
             "agency-monthly-unit-usage", job => job.ExecuteAsync(CancellationToken.None),
             "*/5 * * * *", new RecurringJobOptions { TimeZone = TimeZoneInfo.Utc });

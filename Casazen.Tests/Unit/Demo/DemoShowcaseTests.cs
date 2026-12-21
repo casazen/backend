@@ -30,6 +30,15 @@ namespace Casazen.Tests.Unit.Demo;
 public class DemoShowcaseTests
 {
     [Fact]
+    public void SearchVisibility_Catalog_DistinguishesZeroAndMissingClicks()
+    {
+        Assert.Contains(DemoShowcaseCatalog.Scenario.SearchVisibility, DemoShowcaseCatalog.Scenarios);
+        Assert.Contains(DemoShowcaseCatalog.SearchVisibility, page => page.Clicks == null);
+        Assert.Contains(DemoShowcaseCatalog.SearchVisibility, page => page.Clicks == 0);
+        Assert.Contains(DemoShowcaseCatalog.SearchVisibility, page => page.Status == "indexed" && page.Clicks > 0);
+    }
+
+    [Fact]
     public void SupplierCalendarReads_DistinguishDisabledWaitingAndReadSubscriptions()
     {
         var samples = DemoShowcaseCatalog.SupplierCalendarReads;
@@ -819,6 +828,7 @@ public class DemoShowcaseTests
 
         var covered = DemoShowcaseCatalog.Properties
             .SelectMany(p => p.Scenarios.Concat(p.Bookings.Select(b => b.Scenario)))
+            .Concat(DemoShowcaseCatalog.SearchVisibility.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.StayOperationsExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.ArrivalAccessExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.GuestExtraPaymentExamples.Select(example => example.Scenario))
@@ -936,6 +946,7 @@ public class DemoShowcaseTests
             .Concat(DemoShowcaseCatalog.StaffLongRentInternalExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.StaffSecretDateExamples.Select(example => example.Scenario))
             .Append(DemoShowcaseCatalog.StaffNavCountsExample.Scenario)
+            .Append(DemoShowcaseCatalog.StaffCrmExample.ScenarioId)
             .Concat(DemoShowcaseCatalog.StaffDashboardExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.ChannelCommissionRules.Select(rule => rule.Scenario))
             .Concat(DemoShowcaseCatalog.CleaningSetups.Select(setup => setup.Scenario))
@@ -2326,6 +2337,8 @@ public class DemoShowcaseTests
         Assert.Contains(DemoShowcaseCatalog.StaffLongRentInternalExamples, e => e.LongRentInternal);
         Assert.Equal(["ai-api-key", "openapi-token"], DemoShowcaseCatalog.StaffSecretDateExamples.Select(e => e.Secret).Order(StringComparer.Ordinal));
         Assert.Equal(2, DemoShowcaseCatalog.StaffNavCountsExample.InvoicesToCheck);
+        Assert.StartsWith("TEST", DemoShowcaseCatalog.StaffCrmExample.Name, StringComparison.Ordinal);
+        Assert.EndsWith("@example.org", DemoShowcaseCatalog.StaffCrmExample.Email, StringComparison.Ordinal);
         Assert.Equal(
             [Casazen.Core.Platform.Contracts.WorkspaceActivationStates.NoProperty, Casazen.Core.Platform.Contracts.WorkspaceActivationStates.ChannelsToConnect,
                 Casazen.Core.Platform.Contracts.WorkspaceActivationStates.ToComplete, Casazen.Core.Platform.Contracts.WorkspaceActivationStates.Active],

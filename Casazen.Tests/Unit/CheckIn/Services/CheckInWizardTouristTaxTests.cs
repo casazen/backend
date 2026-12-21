@@ -1,5 +1,6 @@
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
+using Casazen.Core.Events;
 using Casazen.Core.Exceptions;
 using Casazen.Core.Features;
 using Casazen.Core.Options;
@@ -22,6 +23,36 @@ public class CheckInWizardTouristTaxTests
     private static readonly FixedTimeProvider Clock = new(new DateTimeOffset(2026, 11, 20, 18, 0, 0, TimeSpan.Zero));
 
     private static readonly DateTime CheckIn = new(2026, 11, 20, 0, 0, 0, DateTimeKind.Utc);
+
+    [Theory]
+    [InlineData(true, false, true)]
+    [InlineData(false, false, false)]
+    [InlineData(true, true, false)]
+    public async Task OnlineSubmission_AssessesOnlyKnownTaxWithoutRecordingPayment(bool completed, bool unknown, bool assess)
+    {
+        await using var db = NewDb();
+        var booking = await SeedStayAsync(db);
+        var guest = CompleteGuest(booking);
+        guest.DataSource = StayGuestDataSource.GuestPortal;
+        db.Add(guest);
+        if (completed)
+            db.Add(new GuestCheckInSession { BookingId = booking.Id, OrgId = OrgId, CompletedAt = CheckIn, Status = GuestCheckInSessionStatus.Completo });
+        await db.SaveChangesAsync();
+        var tax = new Mock<IStayTouristTaxService>();
+        var view = Calculated(booking.Id) with { CollectorNeeded = unknown };
+        tax.Setup(t => t.GetAsync(booking.Id, It.IsAny<CancellationToken>())).ReturnsAsync(() => view);
+        tax.Setup(t => t.ConfirmAsync(booking.Id, "system:guest-checkin", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(() => view = view with { ConfirmedAt = CheckIn });
+        var collection = new Mock<ITouristTaxCollectionService>();
+        var handler = new SubmittedCheckInTaxHandler(db, tax.Object, collection.Object);
+        var evt = new DomainEvent(Guid.NewGuid(), OrgId, DomainEventType.StayGuestsChanged, booking.Id, CheckIn, "{}");
+        await handler.HandleAsync(evt with { OrgId = Guid.NewGuid() }, CancellationToken.None);
+        tax.VerifyNoOtherCalls();
+        await handler.HandleAsync(evt, CancellationToken.None);
+        await handler.HandleAsync(evt, CancellationToken.None);
+        tax.Verify(t => t.ConfirmAsync(booking.Id, "system:guest-checkin", It.IsAny<CancellationToken>()), assess ? Times.Once() : Times.Never());
+        collection.Verify(c => c.RecordPaidAtPropertyAsync(It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never());
+    }
 
     [Fact]
     public async Task CheckInWizard_ConfirmingTheTax_EvaluatesTheCollectionRightAfter_Test()

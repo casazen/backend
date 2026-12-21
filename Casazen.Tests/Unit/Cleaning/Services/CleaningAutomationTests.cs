@@ -1,10 +1,14 @@
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
+using Casazen.Core.Events;
 using Casazen.Core.Exceptions;
 using Casazen.Core.Features;
+using Casazen.Core.GuestPortal;
 using Casazen.Core.Services;
 using Casazen.Core.Suppliers;
 using Casazen.Infrastructure.Email.Templates;
+using Casazen.Infrastructure.Events;
+using Casazen.Infrastructure.GuestPortal;
 using Casazen.Infrastructure.Services;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -50,7 +54,7 @@ public class CleaningAutomationTests
                 scenario.Flags,
                 scenario.Clock,
                 NullLogger<CleaningAutomationService>.Instance,
-                scenario.Kit.Matcher);
+                scenario.Kit.Matcher, notifier: scenario.Notifier);
             return rig;
         }
 
@@ -750,6 +754,95 @@ public class CleaningAutomationTests
 
         var todo = Assert.Single(await rig.TodosAsync(nameof(ActivityType.CleaningDue)));
         Assert.Equal((InternalActivity.StatusCompleted, InternalActivity.ClosedBySystem), (todo.Status, todo.ClosedBy));
+    }
+
+    [Fact]
+    public async Task PaidLateCheckout_MovesTakenCleaningOnceAndKeepsDuration()
+    {
+        using var rig = await Rig.CreateAsync();
+        await rig.SupplierSetupAsync(duration: 90);
+        var created = await rig.Automation.CreateForStayAsync(rig.OrgId, rig.BookingId);
+        await rig.Scenario.ChangeRequestAsync(created.ServiceRequestId!.Value, r => r.Status = ServiceRequestStatus.PresoInCarico);
+        var db = rig.Scenario.Db;
+        var order = new GuestHostExtraOrder
+        {
+            BookingId = rig.BookingId,
+            OrgId = rig.OrgId,
+            AgreedCalendar = GuestHostExtraCalendar.LateCheckOut,
+            AgreedTime = new TimeOnly(13, 30),
+            Status = GuestHostExtraStatus.ReadyToPay,
+        };
+        db.GuestHostExtraOrders.Add(order);
+        await db.SaveChangesAsync();
+        Assert.Equal(CleaningAutomationOutcome.Unchanged, (await rig.Automation.FollowStayDatesAsync(rig.OrgId, rig.BookingId)).Outcome);
+        await GuestExtraFiscalPayment.SavePaidAsync(db, order, default);
+        var row = await db.OutboxEvents.SingleAsync(e => e.EventType == DomainEventType.LateCheckoutConfirmed);
+        var handler = new CleaningBookingChangesHandler(rig.Automation, NullLogger<CleaningBookingChangesHandler>.Instance);
+        rig.Scenario.ForgetNotifications();
+        var evt = DomainEventTypeMap.Create(row);
+        await handler.HandleAsync(evt, default);
+        await handler.HandleAsync(evt, default);
+        var request = Assert.Single(await rig.RequestsAsync());
+        Assert.Equal(ServiceRequestStatus.PresoInCarico, request.Status);
+        Assert.Equal(CheckOutStart.AddMinutes(210), request.ScheduledStartUtc);
+        Assert.Equal(CheckOutStart.AddMinutes(300), request.ScheduledEndUtc);
+        Assert.Single(rig.Scenario.Pushes);
+    }
+
+    [Theory]
+    [InlineData(GuestHostExtraStatus.Fulfilled, 13, 180)]
+    [InlineData(GuestHostExtraStatus.Paid, 10, 60)]
+    [InlineData(GuestHostExtraStatus.Requested, 13, 60)]
+    [InlineData(GuestHostExtraStatus.Cancelled, 13, 60)]
+    public async Task Creation_OnlyConfirmedDepartureCanDelaySetup(GuestHostExtraStatus status, int hour, int delay)
+    {
+        using var rig = await Rig.CreateAsync();
+        await rig.SupplierSetupAsync(start: new TimeOnly(11, 0));
+        rig.Scenario.Db.GuestHostExtraOrders.Add(new GuestHostExtraOrder
+        {
+            BookingId = rig.BookingId,
+            OrgId = rig.OrgId,
+            AgreedCalendar = GuestHostExtraCalendar.LateCheckOut,
+            AgreedTime = new TimeOnly(hour, 0),
+            Status = status,
+        });
+        await rig.Scenario.Db.SaveChangesAsync();
+        await rig.Automation.CreateForStayAsync(rig.OrgId, rig.BookingId);
+        Assert.Equal(CheckOutStart.AddMinutes(delay), Assert.Single(await rig.RequestsAsync()).ScheduledStartUtc);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task UnclosedCleaning_RemindsThenEscalatesOnlyIfStillOpen(bool completed)
+    {
+        using var rig = await Rig.CreateAsync();
+        await rig.SupplierSetupAsync();
+        var created = await rig.Automation.CreateForStayAsync(rig.OrgId, rig.BookingId);
+        var id = created.ServiceRequestId!.Value;
+        await rig.Scenario.ChangeRequestAsync(id, r => r.Status = ServiceRequestStatus.PresoInCarico);
+        var db = rig.Scenario.Db;
+        var handler = new CleaningCompletionHandler(db, rig.Scenario.Notifier, rig.Scenario.Flags);
+        rig.Scenario.ForgetNotifications();
+        await CleaningCompletionHandler.ScheduleAsync(db, CheckOutEnd.AddMinutes(-1), default);
+        Assert.False(await db.OutboxEvents.AnyAsync(e => e.EventType == DomainEventType.CleaningCompletionReminder));
+        await CleaningCompletionHandler.ScheduleAsync(db, CheckOutEnd, default);
+        await CleaningCompletionHandler.ScheduleAsync(db, CheckOutEnd, default);
+        var reminder = await db.OutboxEvents.SingleAsync(e => e.EventType == DomainEventType.CleaningCompletionReminder);
+        await handler.HandleAsync(DomainEventTypeMap.Create(reminder), default);
+        Assert.Single(rig.Scenario.Pushes);
+        reminder.DispatchedAt = CheckOutEnd;
+        await db.SaveChangesAsync();
+        await CleaningCompletionHandler.ScheduleAsync(db, CheckOutEnd.AddMinutes(59), default);
+        Assert.False(await db.OutboxEvents.AnyAsync(e => e.EventType == DomainEventType.CleaningCompletionEscalation));
+        await CleaningCompletionHandler.ScheduleAsync(db, CheckOutEnd.AddHours(1), default);
+        await CleaningCompletionHandler.ScheduleAsync(db, CheckOutEnd.AddHours(2), default);
+        var escalation = await db.OutboxEvents.SingleAsync(e => e.EventType == DomainEventType.CleaningCompletionEscalation);
+        if (completed)
+            await rig.Scenario.ChangeRequestAsync(id, r => r.Status = ServiceRequestStatus.Completato);
+        await handler.HandleAsync(DomainEventTypeMap.Create(escalation), default);
+        Assert.Equal(completed ? 1 : 2, rig.Scenario.Pushes.Count);
+        Assert.Equal(completed ? ServiceRequestStatus.Completato : ServiceRequestStatus.PresoInCarico, Assert.Single(await rig.RequestsAsync()).Status);
     }
 
     [Fact]

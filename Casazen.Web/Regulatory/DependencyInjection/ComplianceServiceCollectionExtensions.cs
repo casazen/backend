@@ -1,3 +1,4 @@
+using Casazen.Core.Events;
 using Casazen.Core.Services;
 using Casazen.Infrastructure.Services;
 using Casazen.Web.BackgroundJobs;
@@ -35,6 +36,7 @@ public static class ComplianceServiceCollectionExtensions
         services.AddScoped<ITouristTaxService, TouristTaxService>();
         services.AddScoped<ITouristTaxQuoteService, TouristTaxQuoteService>();
         services.AddScoped<IStayTouristTaxService, StayTouristTaxService>();
+        services.AddScoped<IEventHandler<DomainEvent>, SubmittedCheckInTaxHandler>();
         services.AddScoped<IGdprService, GdprService>();
         services.AddScoped<GuestDataEraser>();
         services.AddScoped<IGuestDataRetentionService, GuestDataRetentionService>();

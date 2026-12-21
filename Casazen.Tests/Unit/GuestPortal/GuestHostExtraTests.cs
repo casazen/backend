@@ -211,6 +211,9 @@ public sealed class GuestHostExtraTests
         Assert.True(await Agree(valid));
         Assert.True(await Agree(valid));
         world.Db.ChangeTracker.Clear();
+        var departures = await world.Db.OutboxEvents.CountAsync(e => e.OrgId == portal.OrgId
+            && e.EntityId == portal.BookingId && e.EventType == DomainEventType.LateCheckoutConfirmed);
+        Assert.Equal(calendar == GuestHostExtraCalendar.LateCheckOut ? 1 : 0, departures);
         Assert.Equal(valid, Assert.Single((await service.ListAsync(portal, default)).Orders).AgreedTime);
         var stay = (await world.OverviewService(flags: flags).GetAsync(portal))!.Stay;
         Assert.Equal(calendar == GuestHostExtraCalendar.EarlyCheckIn ? valid : null, stay.AgreedCheckInTime);

@@ -3364,4 +3364,9 @@
   <data name="ServiceDisputeHumanReview_Supplier" xml:space="preserve">
     <value>The customer asked a person from the CasaZen staff to review the AI’s decision on the job “{0}”. The payment stays held until the decision.</value>
   </data>
+  <data name="CleaningTime_Subject" xml:space="preserve"><value>New cleaning time in {0}</value></data>
+  <data name="CleaningTime_Body" xml:space="preserve"><value>Cleaning in {0} has moved to {1} (local time). Check your schedule.</value></data>
+  <data name="CleaningOpen_Subject" xml:space="preserve"><value>Cleaning still open · {0}</value></data>
+  <data name="CleaningOpen_Host" xml:space="preserve"><value>Cleaning at {0} is still open after the reminder. Contact the supplier and check the next arrival.</value></data>
+  <data name="CleaningOpen_Supplier" xml:space="preserve"><value>The cleaning slot in {0} has ended. If finished, mark the job complete in CasaZen. If delayed, notify the manager.</value></data>
 </root>

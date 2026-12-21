@@ -409,6 +409,7 @@ public class BookingEventConsumersTests : IAsyncLifetime
                 typeof(BookingSpecialRequestActivityHandler),
                 typeof(ChannelBookingAlertHandler),
                 typeof(CleaningBookingChangesHandler),
+                typeof(CleaningCompletionHandler),
                 typeof(OctorateBookingCreateHandler),
                 typeof(OctoratePaymentHandler),
                 typeof(OctorateBookingCancelHandler),

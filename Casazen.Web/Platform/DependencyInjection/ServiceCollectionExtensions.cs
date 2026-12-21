@@ -125,6 +125,8 @@ public static class ServiceCollectionExtensions
 
     public static IServiceCollection AddCasazenServices(this IServiceCollection services)
     {
+        services.AddScoped<Casazen.Web.StaffCrm.StaffCrmStore>();
+        services.AddScoped<Casazen.Web.BackgroundJobs.StaffOutreachJob>();
         services.AddCasazenBookingCoreServices();
         services.AddCasazenHostDashboardServices();
         services.AddCasazenBookingLifecycleServices();

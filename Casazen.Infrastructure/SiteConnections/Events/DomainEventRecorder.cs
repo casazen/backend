@@ -26,16 +26,21 @@ public sealed class DomainEventRecorder(
 
     public void Record(DomainEventType type, Guid entityId, object payload, string? dedupKey = null, Guid? orgId = null)
     {
+        Add(db, OrgOf(orgId), type, entityId, payload, timeProvider.GetUtcNow().UtcDateTime, dedupKey);
+    }
+
+    internal static void Add(AppDbContext db, Guid tenant, DomainEventType type, Guid entityId, object payload, DateTime at, string? dedupKey)
+    {
         ArgumentNullException.ThrowIfNull(payload);
         if (dedupKey is not null && (string.IsNullOrWhiteSpace(dedupKey) || dedupKey.Length > OutboxEvent.DedupKeyMaxLength))
             throw new ArgumentException($"A dedup key has 1 to {OutboxEvent.DedupKeyMaxLength} characters.", nameof(dedupKey));
 
         db.OutboxEvents.Add(new OutboxEvent
         {
-            OrgId = OrgOf(orgId),
+            OrgId = tenant,
             EventType = type,
             EntityId = entityId,
-            OccurredAt = timeProvider.GetUtcNow().UtcDateTime,
+            OccurredAt = at,
             PayloadJson = JsonSerializer.Serialize(payload, payload.GetType(), PayloadJsonOptions),
             DedupKey = dedupKey,
         });

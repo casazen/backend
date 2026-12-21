@@ -440,6 +440,8 @@ public sealed class PublicSeoService(
         else
             body.Append("<p>").Append(SeoHtml.Encode(T("SeoHubIntro", guides.Count, calculators.Count))).Append("</p>\n");
 
+        if (entries.Count > 0)
+            AppendProductLink(body);
         AppendHubSection(body, T("SeoHubGuides"), guides);
         AppendHubSection(body, T("SeoHubCalculators"), calculators);
         body.Append("</main>\n");
@@ -581,6 +583,7 @@ public sealed class PublicSeoService(
             AppendFactsBlock(body, page, facts, culture);
         body.Append(SeoHtmlSanitizer.Sanitize(page.BodyHtml)).Append('\n');
         AppendFaqBlock(body, faq);
+        AppendProductLink(body);
         if (page.Cta is not null && featureFlags.IsEnabled(FeatureFlags.SeoSignupCta))
         {
             body.Append("<p><a href=\"").Append(SeoHtml.Encode(page.Cta.SignupUrl)).Append("\">")
@@ -772,6 +775,13 @@ public sealed class PublicSeoService(
 
         var slash = name.IndexOf('/', StringComparison.Ordinal);
         return slash > 0 ? name[..slash].Trim() : name.Trim();
+    }
+
+    private void AppendProductLink(StringBuilder body)
+    {
+        var url = links.TryPublicPage(SeoPagePaths.SiteShortRent) ?? SeoPagePaths.SiteShortRent;
+        body.Append("<p><a href=\"").Append(SeoHtml.Encode(url)).Append("\">")
+            .Append(SeoHtml.Encode(T("SeoPmsLink"))).Append("</a></p>\n");
     }
 
     private string HomeUrl() => links.TryPublicPage(SeoPagePaths.SiteHome) ?? SeoPagePaths.SiteHome;
