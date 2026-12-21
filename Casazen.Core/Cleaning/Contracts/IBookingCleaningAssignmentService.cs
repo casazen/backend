@@ -1,0 +1,33 @@
+using Casazen.Core.Entities.Enums;
+
+namespace Casazen.Core.Cleaning.Contracts;
+
+public enum BookingCleaningAssignOutcome
+{
+    Created,
+    Unchanged,
+    Reassigned,
+}
+
+public sealed record BookingCleaningCandidate(Guid SupplierOrgId, string Name, bool Own, bool IsDefault);
+
+public sealed record BookingCleaningState(Guid ServiceRequestId, ServiceRequestStatus Status, Guid SupplierOrgId, string? SupplierName);
+
+public sealed record BookingCleaningOptions(
+    Guid BookingId,
+    Guid PropertyId,
+    DateTime CheckOutDate,
+    BookingCleaningState? Cleaning,
+    IReadOnlyList<BookingCleaningCandidate> Candidates);
+
+public sealed record BookingCleaningAssignment(BookingCleaningAssignOutcome Outcome, BookingCleaningState Cleaning);
+
+// The caller has already checked the booking is in its scope and that it may write service requests on its property; every read and write is
+// for orgId only, so a booking of another org is not found.
+public interface IBookingCleaningAssignmentService
+{
+    Task<BookingCleaningOptions> GetOptionsAsync(Guid orgId, Guid bookingId, CancellationToken cancellationToken = default);
+
+    Task<BookingCleaningAssignment> AssignAsync(
+        Guid orgId, Guid bookingId, Guid supplierOrgId, string userId, CancellationToken cancellationToken = default);
+}

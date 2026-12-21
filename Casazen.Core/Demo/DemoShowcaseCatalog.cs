@@ -580,8 +580,12 @@ public static partial class DemoShowcaseCatalog
         // Template only (Features:InterventionPayer): who pays an intervention (agency, owner, guest) and a request moved to another supplier.
         public const string InterventionPayer = "intervention-payer";
 
-        // Template only (Features:PaymentReceivables): what the guests and the channels still owe, in euros and in francs, never added up.
+        // Template only (Features:PaymentReceivables): what the guests and the channels still owe, in euros and in francs, never added up; each filter
+        // chip shows how many rows it would keep.
         public const string PaymentReceivables = "payment-receivables";
+
+        // Template only (Features:DashboardCleaningAssign): a departure of the dashboard whose cleaning the host assigns in one step, and one already assigned.
+        public const string DashboardCleaningAssign = "dashboard-cleaning-assign";
 
         // Template only (Features:GuestListInsights): the guest list narrowed to the guests of one marketing group.
         public const string GuestListGroupFilter = "guest-list-group-filter";
@@ -787,6 +791,7 @@ public static partial class DemoShowcaseCatalog
         Scenario.MarketplaceQuoteRequest,
         Scenario.InterventionPayer,
         Scenario.PaymentReceivables,
+        Scenario.DashboardCleaningAssign,
         Scenario.GuestListGroupFilter,
         Scenario.AgencyLateArrival,
         Scenario.PlanCatalogV38,
@@ -1043,6 +1048,14 @@ public static partial class DemoShowcaseCatalog
         new("saldo-dal-canale", "villa-lago", "EUR", Total: 800m, Paid: 0m, ArrivalInDays: 10, ChannelCollects: true, PaymentLinkSent: false, Scenario.PaymentReceivables),
         new("saldo-in-franchi", "appartamento-lugano", "CHF", Total: 520m, Paid: 0m, ArrivalInDays: -1, ChannelCollects: false, PaymentLinkSent: false,
             Scenario.PaymentReceivables),
+    ];
+
+    public static IReadOnlyList<DemoDashboardCleaningAssignTemplate> DashboardCleaningAssignExamples { get; } =
+    [
+        new("partenza-pulizia-da-assegnare", "villa-lago", DepartureInDays: 0, AssignedSupplierName: null, ["TEST Pulizie", "TEST Pulizie Express"],
+            Scenario.DashboardCleaningAssign),
+        new("partenza-pulizia-assegnata", "casa-trastevere", DepartureInDays: 1, AssignedSupplierName: "TEST Pulizie", ["TEST Pulizie"],
+            Scenario.DashboardCleaningAssign),
     ];
 
     public static IReadOnlyList<DemoGuestGroupFilterTemplate> GuestGroupFilterExamples { get; } =
@@ -3373,6 +3386,14 @@ public sealed record DemoPaymentReceivableTemplate(
     int ArrivalInDays,
     bool ChannelCollects,
     bool PaymentLinkSent,
+    string Scenario);
+
+public sealed record DemoDashboardCleaningAssignTemplate(
+    string Key,
+    string PropertyKey,
+    int DepartureInDays,
+    string? AssignedSupplierName,
+    IReadOnlyList<string> CandidateSupplierNames,
     string Scenario);
 
 public sealed record DemoGuestGroupFilterTemplate(string GroupName, string Language, IReadOnlyList<string> GuestEmails, string Scenario);

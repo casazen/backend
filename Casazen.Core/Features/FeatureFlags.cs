@@ -819,6 +819,9 @@ public static class FeatureFlags
     // Off, the list of what the guests and the channels still owe answers 404.
     public const string PaymentReceivables = nameof(PaymentReceivables);
 
+    // Off, the host assigns the cleaning of a departure only from the interventions page, and the dashboard cleaning endpoints answer 404.
+    public const string DashboardCleaningAssign = nameof(DashboardCleaningAssign);
+
     public static IReadOnlyList<string> All { get; } =
     [
         OtaPartnerApi,
@@ -948,5 +951,6 @@ public static class FeatureFlags
         MarketplaceQuoteRequest,
         InterventionPayer,
         PaymentReceivables,
+        DashboardCleaningAssign,
     ];
 }

@@ -10142,4 +10142,10 @@ Once active, the function works on the data the channel manager already holds.</
     <value>Invalid filter: use all, overdue, due_soon, link_sent, from_guest or from_channel.</value>
   </data>
   <data name="SeoNoCurrentRates" xml:space="preserve"><value>Current rates unavailable. Check the municipal rules before calculating the tax.</value></data>
+  <data name="BookingCleaningAlreadyAssigned" xml:space="preserve">
+    <value>The cleaning of this departure was already sent to another supplier. Change supplier from the intervention page.</value>
+  </data>
+  <data name="BookingCleaningStayNotDue" xml:space="preserve">
+    <value>The booking is cancelled or a no-show: no cleaning is needed.</value>
+  </data>
 </root>

@@ -10142,4 +10142,10 @@ Una volta attiva, la funzione lavora sui dati che il channel manager ha già.</v
     <value>Filtro non valido: usa all, overdue, due_soon, link_sent, from_guest o from_channel.</value>
   </data>
   <data name="SeoNoCurrentRates" xml:space="preserve"><value>Tariffe aggiornate non disponibili. Verifica il regolamento del Comune prima di calcolare l’imposta.</value></data>
+  <data name="BookingCleaningAlreadyAssigned" xml:space="preserve">
+    <value>La pulizia di questa partenza è già stata chiesta a un altro fornitore. Cambia fornitore dalla pagina dell’intervento.</value>
+  </data>
+  <data name="BookingCleaningStayNotDue" xml:space="preserve">
+    <value>La prenotazione è annullata o non si è presentata: non serve una pulizia.</value>
+  </data>
 </root>

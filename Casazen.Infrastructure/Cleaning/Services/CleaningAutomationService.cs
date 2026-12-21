@@ -61,7 +61,7 @@ public sealed class CleaningAutomationService(
 
     internal const string SystemUserId = "system:cleaning-automation";
 
-    private sealed record StayFacts(
+    internal sealed record StayFacts(
         Guid BookingId,
         Guid PropertyId,
         BookingStatus Status,
@@ -287,7 +287,10 @@ public sealed class CleaningAutomationService(
             mustAcceptCode);
     }
 
-    private async Task<DateTime> StartForAsync(Guid orgId, StayFacts stay, PropertyCleaningSetup? setup, CancellationToken ct)
+    private Task<DateTime> StartForAsync(Guid orgId, StayFacts stay, PropertyCleaningSetup? setup, CancellationToken ct) =>
+        StartForAsync(db, orgId, stay, setup, ct);
+
+    internal static async Task<DateTime> StartForAsync(AppDbContext db, Guid orgId, StayFacts stay, PropertyCleaningSetup? setup, CancellationToken ct)
     {
         var times = await AgreedStayTimes.ForBookingAsync(db, orgId, stay.BookingId, null, stay.CheckOutBy, ct);
         var start = CleaningSchedule.StartTimeOf(setup?.StartTime, stay.CheckOutBy);
@@ -586,6 +589,9 @@ public sealed class CleaningAutomationService(
     }
 
     private Task<StayFacts?> ReadStayAsync(Guid orgId, Guid bookingId, CancellationToken cancellationToken) =>
+        ReadStayAsync(db, orgId, bookingId, cancellationToken);
+
+    internal static Task<StayFacts?> ReadStayAsync(AppDbContext db, Guid orgId, Guid bookingId, CancellationToken cancellationToken) =>
         (from booking in db.Bookings.AsNoTracking()
          join property in db.Properties.AsNoTracking() on booking.PropertyId equals property.Id
          where booking.Id == bookingId && booking.OrgId == orgId && property.OrgId == orgId
@@ -603,7 +609,7 @@ public sealed class CleaningAutomationService(
              property.Currency))
         .FirstOrDefaultAsync(cancellationToken);
 
-    private static bool IsDue(StayFacts stay) => AlloggiatiStatusRules.ActiveBookingStatuses.Contains(stay.Status) && stay.NoShowAt is null;
+    internal static bool IsDue(StayFacts stay) => AlloggiatiStatusRules.ActiveBookingStatuses.Contains(stay.Status) && stay.NoShowAt is null;
 
     /// <summary>
     /// The request the host follows for the cleaning, as the org owns it (never another org's, whatever id the key holds). The key points at the request the automation made, which
@@ -641,7 +647,11 @@ public sealed class CleaningAutomationService(
         return await (tracked ? query : query.AsNoTracking()).FirstOrDefaultAsync(cancellationToken);
     }
 
-    private async Task CloseCleaningDueAsync(Guid orgId, Guid bookingId, CancellationToken cancellationToken)
+    private Task CloseCleaningDueAsync(Guid orgId, Guid bookingId, CancellationToken cancellationToken) =>
+        CloseCleaningDueAsync(db, activities, orgId, bookingId, cancellationToken);
+
+    internal static async Task CloseCleaningDueAsync(
+        AppDbContext db, IInternalActivityService activities, Guid orgId, Guid bookingId, CancellationToken cancellationToken)
     {
         var typeName = nameof(ActivityType.CleaningDue);
         var open = await db.InternalActivities
