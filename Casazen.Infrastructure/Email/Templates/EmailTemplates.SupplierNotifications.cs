@@ -53,6 +53,27 @@ public static partial class EmailTemplates
     public static PushText ServiceRequestDayBeforePush(CultureInfo culture, string serviceName, string comune, DateTime startUtc) =>
         Push(culture, "Push_ServiceRequestDayBefore", serviceName, comune, RomeCalendar.ToRome(startUtc).ToString("HH:mm", culture));
 
-    public static PushText ServicePaymentReceivedPush(CultureInfo culture, string serviceName, int netCents) =>
-        Push(culture, "Push_ServicePaymentReceived", serviceName, FormatEuro(netCents, culture));
+    public static PushText ServicePaymentReceivedPush(CultureInfo culture, string serviceName, int netCents, string? currency = null) =>
+        Push(culture, "Push_ServicePaymentReceived", serviceName, FormatMoney(netCents, currency, culture));
+
+    public static PushText ServiceDisputeOpenedPush(CultureInfo culture, string serviceName) =>
+        Push(culture, "Push_ServiceDisputeOpened", serviceName);
+
+    public static PushText ServiceDisputeAiDecisionPush(CultureInfo culture, string serviceName) =>
+        Push(culture, "Push_ServiceDisputeAiDecision", serviceName);
+
+    public static PushText ServiceDisputeAiDecisionHostPush(CultureInfo culture, string serviceName) =>
+        Push(culture, "Push_ServiceDisputeAiDecisionHost", serviceName);
+
+    public static PushText ServiceDisputeRepliedPush(CultureInfo culture, string serviceName) =>
+        Push(culture, "Push_ServiceDisputeReplied", serviceName);
+
+    public static PushText ServiceDisputeResolvedPush(CultureInfo culture, string serviceName, bool toHost) =>
+        Push(culture, toHost ? "Push_ServiceDisputeResolvedHost" : "Push_ServiceDisputeResolvedSupplier", serviceName);
+
+    public static PushText ServiceDisputeHumanReviewPush(CultureInfo culture, string serviceName) =>
+        Push(culture, "Push_ServiceDisputeHumanReview", serviceName);
+
+    public static PushText ServiceDisputeRedoAnsweredPush(CultureInfo culture, string serviceName, bool accepted) =>
+        Push(culture, accepted ? "Push_ServiceDisputeRedoAccepted" : "Push_ServiceDisputeRedoDeclined", serviceName);
 }

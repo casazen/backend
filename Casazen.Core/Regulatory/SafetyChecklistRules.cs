@@ -59,8 +59,7 @@ public sealed record SafetyChecklistEvaluation(
 
 /// <summary>
 /// Single source of truth of the safety checklist (CO-07, A5-21) under D.L. 145/2023 art. 13-ter, c. 7, as verified by
-/// RS-3 in <c>.claude/context/regulations/sicurezza.md</c> («Obblighi verificati (2026-09)», «Proposta di checklist per
-/// CO-07»). Only the required items block the activation:
+/// RS-3 in the September 2026 safety review. Only the required items block the activation:
 /// <list type="bullet">
 /// <item>portable extinguishers, always, at least <see cref="MinimumExtinguishers"/>;</item>
 /// <item>combustible gas and carbon monoxide detectors, "not applicable" only when the unit has no gas system and no
@@ -69,7 +68,7 @@ public sealed record SafetyChecklistEvaluation(
 /// <item>the declaration made in BDSR and the host's final confirmation.</item>
 /// </list>
 /// Smoke detector and emergency instructions are recommended and never block. The open legal questions are in
-/// sicurezza.md, «Dubbi per il legale»: this class implements the prudent proposal of RS-3 and decides none of them.
+/// the safety review: this class implements the prudent proposal of RS-3 and decides none of them.
 /// </summary>
 public static class SafetyChecklistRules
 {

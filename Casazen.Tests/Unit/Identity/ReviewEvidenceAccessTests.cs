@@ -6,10 +6,12 @@ using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Features;
 using Casazen.Core.Identity;
+using Casazen.Core.Identity.Contracts;
 using Casazen.Core.Options;
 using Casazen.Core.Services;
 using Casazen.Infrastructure.Data;
 using Casazen.Infrastructure.Email;
+using Casazen.Infrastructure.Identity.Services;
 using Casazen.Infrastructure.Identity;
 using Casazen.Infrastructure.Services;
 using Casazen.Tests.Unit.Services;
@@ -155,7 +157,7 @@ public sealed class ReviewEvidenceAccessTests
         var frame = world.EvidenceOfP2.First(row => row.Kind == IdentityEvidenceKind.Frame);
         var (controller, response) = world.Controller(AccessWorld.Owner, world.OwnerScope);
 
-        var served = await controller.GetEvidenceContent(world.BookingOfP2, frame.Id, world.Store(), Ct);
+        var served = await controller.GetEvidenceContent(world.BookingOfP2, frame.Id, world.Store(), world.Flags, Ct);
 
         Assert.IsType<EmptyResult>(served);
         Assert.Equal("no-store, private", controller.Response.Headers.CacheControl.ToString());
@@ -165,19 +167,19 @@ public sealed class ReviewEvidenceAccessTests
         Assert.Equal(IdentityReviewEvidenceStore.JpegContentType, controller.Response.ContentType);
         Assert.Equal(world.PlainOf(frame), response.ToArray());
 
-        var list = Assert.IsType<OkObjectResult>((await controller.GetEvidence(world.BookingOfP2, world.Store(), Ct)).Result);
+        var list = Assert.IsType<OkObjectResult>((await controller.GetEvidence(world.BookingOfP2, world.Store(), world.Flags, Ct)).Result);
         var dtos = Assert.IsAssignableFrom<IReadOnlyList<IdentityEvidenceItemDto>>(list.Value);
         Assert.Equal(["documentPortrait", "frame", "frame", "frame"], dtos.Select(dto => dto.Kind));
         Assert.All(dtos, dto => Assert.Equal(Now.UtcDateTime.AddHours(48), dto.ExpiresAt));
 
         var (outsider, _) = world.Controller(AccessWorld.Manager, world.ManagerOfP1Scope);
-        AssertNotFound(await outsider.GetEvidenceContent(world.BookingOfP2, frame.Id, world.Store(), Ct));
-        AssertNotFound((await outsider.GetEvidence(world.BookingOfP2, world.Store(), Ct)).Result);
-        AssertNotFound(await controller.GetEvidenceContent(world.BookingOfP2, Guid.NewGuid(), world.Store(), Ct));
+        AssertNotFound(await outsider.GetEvidenceContent(world.BookingOfP2, frame.Id, world.Store(), world.Flags, Ct));
+        AssertNotFound((await outsider.GetEvidence(world.BookingOfP2, world.Store(), world.Flags, Ct)).Result);
+        AssertNotFound(await controller.GetEvidenceContent(world.BookingOfP2, Guid.NewGuid(), world.Store(), world.Flags, Ct));
     }
 
     [Fact]
-    public void ReviewEvidenceAccess_TheEndpoints_AreUnderTheOperatorPolicy_AndBehindTheThreeFlags()
+    public void ReviewEvidenceAccess_TheEndpoints_AreUnderTheOperatorPolicy()
     {
         Assert.Equal([CasazenPolicies.VerificationDecision], typeof(VerificationController).GetCustomAttributes<AuthorizeAttribute>(inherit: true).Select(a => a.Policy));
         foreach (var (name, template) in new[]
@@ -189,10 +191,25 @@ public sealed class ReviewEvidenceAccessTests
             var method = typeof(VerificationController).GetMethod(name)!;
             Assert.Equal(template, method.GetCustomAttribute<HttpGetAttribute>()!.Template);
             Assert.Empty(method.GetCustomAttributes<AllowAnonymousAttribute>(inherit: true));
-            Assert.Equal(
-                new[] { FeatureFlags.CheckInIdentityVerification, FeatureFlags.CheckInIdentitySelfHosted, FeatureFlags.CheckInIdentityReviewEvidence }.Order(),
-                method.GetCustomAttributes<FeatureGateAttribute>(inherit: true).Select(gate => gate.Flag).Order());
         }
+    }
+
+    [Theory]
+    [InlineData(new[] { FeatureFlags.CheckInIdentityVerification, FeatureFlags.CheckInIdentitySelfHosted, FeatureFlags.CheckInIdentityReviewEvidence }, true)]
+    [InlineData(new[] { FeatureFlags.IdentityOperatorWorkbench }, true)]
+    [InlineData(new[] { FeatureFlags.CheckInIdentityVerification, FeatureFlags.CheckInIdentitySelfHosted }, false)]
+    [InlineData(new string[0], false)]
+    public async Task ReviewEvidenceAccess_TheEndpoints_AreBehindTheThreeFlagsOrTheWorkbench(string[] flags, bool served)
+    {
+        await using var world = await AccessWorld.CreateAsync();
+        var (controller, _) = world.Controller(AccessWorld.Owner, world.OwnerScope);
+
+        var list = (await controller.GetEvidence(world.BookingOfP2, world.Store(), new TestFeatureFlags(flags), Ct)).Result;
+
+        if (served)
+            Assert.IsType<OkObjectResult>(list);
+        else
+            Assert.IsType<NotFoundResult>(list);
     }
 
     [Fact]
@@ -256,6 +273,46 @@ public sealed class ReviewEvidenceAccessTests
         var other = Assert.Single(rows, row => row.BookingId == world.BookingOfP1);
         Assert.Null(other.DeletedAt);
         Assert.True(world.Storage.Objects.ContainsKey(other.StorageKey));
+    }
+
+    [Theory]
+    [InlineData("anna@example.com")]
+    [InlineData("")]
+    public async Task ReviewEvidenceAccess_WithTheWorkbench_ANewPhotoRequest_KeepsTheVerificationAndItsPictures(string guestEmail)
+    {
+        await using var world = await AccessWorld.CreateAsync();
+        world.Flags.Set(FeatureFlags.IdentityOperatorWorkbench, true);
+        await world.HandOffAsync(world.BookingOfP2);
+        var guest = await world.Db.Guests.SingleAsync(g => g.OrgId == world.OrgId);
+        guest.Email = guestEmail;
+        await world.Db.SaveChangesAsync();
+        world.Db.ChangeTracker.Clear();
+        var checkIn = new Mock<IGuestCheckInService>();
+        checkIn.Setup(s => s.IssueLinkAsync(world.BookingOfP2, world.OrgId))
+            .ReturnsAsync(new IssuedCheckInLink(Guid.NewGuid(), "token", Now.UtcDateTime.AddDays(7)));
+        var emails = new Mock<IEmailQueue>();
+        emails.Setup(q => q.Enqueue(It.IsAny<string?>(), It.IsAny<EmailContent>(), It.IsAny<string>())).Returns(true);
+        var register = new IdentityVerificationRegister(world.Db, NullLogger<IdentityVerificationRegister>.Instance);
+        var queue = new VerificationQueueService(
+            world.Db,
+            emails.Object,
+            new PublicSiteLinks(Options.Create(new PublicSiteOptions { PublicSiteBaseUrl = "https://site.example.test" })),
+            checkIn.Object,
+            NullLogger<VerificationQueueService>.Instance,
+            timeProvider: world.Clock,
+            reviewEvidence: world.Store(),
+            register: register);
+
+        var outcome = await queue.RequestNewPhotoWithLinkAsync(world.BookingOfP2, world.OwnerScope, AccessWorld.Owner, Ct);
+
+        Assert.True(outcome.Done);
+        Assert.StartsWith("https://", outcome.Link, StringComparison.Ordinal);
+        Assert.Equal(guestEmail.Length > 0 ? ["email"] : [], outcome.Channels);
+        Assert.All((await world.RowsAsync()).Where(row => row.BookingId == world.BookingOfP2), row => Assert.Null(row.DeletedAt));
+        var waiting = Assert.Single(await queue.GetPendingVerificationsAsync(AccessWorld.Owner, world.OwnerScope), p => p.BookingId == world.BookingOfP2);
+        Assert.Equal(VerificationStages.AwaitingGuest, waiting.Stage);
+        Assert.NotNull(waiting.PhotoRequestedAt);
+        Assert.Equal(IdentityRegisterActions.NewPhotoRequested, Assert.Single(await world.Db.IdentityVerificationRegisterEntries.ToListAsync()).Action);
     }
 
     [Fact]

@@ -6,7 +6,7 @@ namespace Casazen.Core.Features;
 /// A missing or non-boolean value means <b>off</b>: a flag is on only when explicitly set to <c>true</c>.
 /// </summary>
 /// <remarks>
-/// Adding a flag (docs/runbooks/feature-flags.md): a constant here, listed in <see cref="All"/> (the frontend reads it
+/// Adding a flag (docs/documentazione-tecnica.md#1-architettura-e-responsabilità): a constant here, listed in <see cref="All"/> (the frontend reads it
 /// from <c>GET /api/public/features</c> as a camelCase key), <c>[FeatureGate(FeatureFlags.X)]</c> on the endpoints,
 /// <see cref="IFeatureFlags"/> in background jobs and services.
 /// </remarks>
@@ -21,12 +21,18 @@ public static class FeatureFlags
     /// </summary>
     public const string OtaPartnerApi = "OtaPartnerApi";
 
+    public const string BookingTimelineOperations = "BookingTimelineOperations";
+
+    public const string BookingFlowAgreedTimes = "BookingFlowAgreedTimes";
+
+    public const string OnSiteRequestInlineLookup = "OnSiteRequestInlineLookup";
+
     public const string AiSupplierDiscovery = "AiSupplierDiscovery";
 
     public const string RliProvider = "RliProvider";
 
     /// <summary>
-    /// D15 / LT-02: contract signature through an external e-signature provider (docs/integrations/rli-esign.md §3), off
+    /// D15 / LT-02: contract signature through an external e-signature provider (docs/documentazione-tecnica.md#11-affitti-lunghi-e-inquilini), off
     /// until the budget and the legal opinion on the FEA exist and a real provider client is written. Off:
     /// <c>POST api/leases/{id}/signing</c> and <c>POST webhooks/esign</c> answer 404, the <c>lease-sign-status-poll</c>
     /// job is not registered and no call reaches a provider. The offline signature (download the contract, have it
@@ -61,6 +67,13 @@ public static class FeatureFlags
     public const string SupplierOnlinePayments = "SupplierOnlinePayments";
 
     /// <summary>
+    /// The agency's admin works in the portal of one of its trusted suppliers for it: the services and the agenda, and the requests of
+    /// the agency only. Off: <c>api/trusted-suppliers/{id}/delegated-access</c> answers 404, an invite cannot ask for it and the
+    /// <c>X-Casazen-Delegated-Supplier</c> header is refused on every supplier route.
+    /// </summary>
+    public const string SupplierDelegatedAccess = "SupplierDelegatedAccess";
+
+    /// <summary>
     /// SP-04 (redesign wave, decision D8): automatic cancellation of the service requests nobody answered. Every request now
     /// gets a deadline (<c>ResponseDueAt</c>, 120 minutes after its creation for a host's request); with the flag on, the
     /// recurring job <c>service-request-auto-cancel</c> (every 10 minutes) moves the new requests past their deadline to
@@ -86,7 +99,7 @@ public static class FeatureFlags
     /// not defined yet. Off (the default): the public SEO pages carry no call to action to sign up ("Pubblica la tua casa"):
     /// <c>cta</c> is <c>null</c> in <c>GET api/public/content/…</c> and the crawler page has no link to <c>/signup</c>. The
     /// registration itself is closed outside the code: Auth0 "Disable Sign Ups" on every connection, and
-    /// <c>Suppliers__AnyComune=false</c> with no pilot comuni (docs/runbooks/feature-flags.md).
+    /// <c>Suppliers__AnyComune=false</c> with no pilot comuni (docs/documentazione-tecnica.md#1-architettura-e-responsabilità).
     /// </summary>
     public const string SeoSignupCta = "SeoSignupCta";
 
@@ -108,12 +121,16 @@ public static class FeatureFlags
     /// <c>…/selfie-challenge</c> and <c>…/selfie</c>) and the request for a person. <b>Off by default</b>. The models run in the web process (ONNX Runtime on the
     /// CPU: YuNet, MiniFASNetV2, SFace, and the Tesseract data of the MRZ and of the printed fields); they are bundled with the application and pinned by SHA-256
     /// (<c>Biometrics:*:Sha256</c>, <c>MrzOcr:*:Sha256</c>): a file that is missing or has another hash is not used and every verification goes to a person
-    /// (<c>docs/runbooks/biometric-models.md</c>). Off, those endpoints answer 404 before anything of the request is read, so no image reaches the application;
+    /// (<c>docs/documentazione-tecnica.md#7-portale-ospite-check-in-e-accesso</c>). Off, those endpoints answer 404 before anything of the request is read, so no image reaches the application;
     /// the guest's data is entered by hand (<c>POST api/public/checkin/{token}</c>, not behind this flag). Turn it on only once the thresholds are calibrated on
     /// real data, the legal texts are approved and the assessment of the biometric data (art. 9 GDPR) is done. The self-hosted flow of E70-E74
     /// (<see cref="CheckInIdentitySelfHosted"/>) works only together with it.
     /// </summary>
     public const string CheckInIdentityVerification = "CheckInIdentityVerification";
+
+    public const string CheckInFollowUp = "CheckInFollowUp";
+
+    public const string ScheduledArrivalAccess = "ScheduledArrivalAccess";
 
     /// <summary>
     /// E70-E74 (NF-188..NF-199, product decisions D1-D14 of 2026-11-27): the self-hosted identity verification of the check-in, <b>off by default</b>. On, and
@@ -291,7 +308,7 @@ public static class FeatureFlags
     /// <summary>
     /// E05/F02/US02/T02 (NF-63, AI-06, FD-21): the translation of a message by CasaZen's AI, <b>off by default</b>. What a guest wrote is personal data,
     /// and the AI provider is an external sub-processor (DeepSeek, with its seat and its archives in China, the basis of the transfer being a decision
-    /// of the product owner: <c>docs/runbooks/ai.md</c>). Off, <c>POST api/messages/translate</c> never asks the AI provider anything, not even for the text
+    /// of the product owner: <c>docs/documentazione-tecnica.md#14-routine-ai-e-funzioni-generative</c>). Off, <c>POST api/messages/translate</c> never asks the AI provider anything, not even for the text
     /// the host is writing: it asks the channel manager to translate the message it holds (the id of its message, no word of CasaZen's leaves) and,
     /// when that cannot be done either, answers 422 <c>translation_unavailable</c>. The endpoint itself, the templates and the reply are not behind it.
     /// On, the text goes to the provider after the scrub of <c>MessageTranslationPrompt</c> (e-mail addresses, phone numbers, fiscal codes and the names of
@@ -319,6 +336,20 @@ public static class FeatureFlags
     /// on (<c>OrgAssistantRules.Enabled</c>, off by default).
     /// </summary>
     public const string MessageAssistant = "MessageAssistant";
+
+    /// <summary>
+    /// Lets the assistant of the guests' messages send a draft by itself, <b>off by default</b>. Even on, a draft goes out only for an organization (or a property)
+    /// that turned its own auto-send switch on, when its confidence reaches the threshold of the rules and no rule of <c>ThresholdAutoSendGate</c> stops it; every
+    /// other draft waits for approval as before. Off, the gate refuses every draft and the frontend (key <c>assistantAutoSend</c>) does not draw the switch.
+    /// </summary>
+    public const string AssistantAutoSend = "AssistantAutoSend";
+
+    /// <summary>
+    /// Adds the house guide of a property («Guida della casa») to what the assistant knows, <b>off by default</b>: the facts of the guide go into the drafts next to
+    /// the listing, and where the two disagree the assistant says so and asks the host which is right (<c>KnowledgeConflicts</c>). The reserved sections of the
+    /// guide (access, Wi-Fi) are never read. The frontend reads the key <c>assistantHouseGuideKnowledge</c>.
+    /// </summary>
+    public const string AssistantHouseGuideKnowledge = "AssistantHouseGuideKnowledge";
 
     public const string WhatsAppHub = "WhatsAppHub";
 
@@ -392,6 +423,35 @@ public static class FeatureFlags
     /// </summary>
     public const string SdiSubmission = "SdiSubmission";
 
+    public const string PlatformFiscalAutomation = nameof(PlatformFiscalAutomation);
+
+    /// <summary>
+    /// Every payment collected by CasaZen ends in the staff list of the CasaZen invoices, <b>off by default</b>: the checkouts of the lease on agreed rent and of the lease
+    /// registration ask Stripe for an invoice, as the AI and SDI top-ups already do, and a daily job records the paid Stripe invoices that no webhook delivered
+    /// (<c>platform-invoices-reconcile</c>). Off, those checkouts create no invoice and the schedule of an earlier deploy is removed. It needs no variable to start.
+    /// </summary>
+    public const string PlatformChargeInvoices = nameof(PlatformChargeInvoices);
+
+    /// <summary>
+    /// The subscription to CasaZen paid from inside CasaZen (decision of the product owner, 2026-12-19): the billing pages of the workspace and of the supplier list the open
+    /// invoices of the Stripe customer, pay one with the saved card after a confirmation, and save or change the card in the Stripe Payment Element embedded in the page
+    /// (<c>api/billing/payment</c>, <c>api/supplier/billing/payment</c>). Saving a card makes it the default of the customer and of its live subscriptions and turns a
+    /// subscription sold by invoice into one charged automatically. The Stripe portal stays for cancelling and changing plan. <b>Off by default</b>: off, those
+    /// endpoints answer 404 and the pages open the Stripe portal as before. Needs <c>Stripe:SecretKey</c> and <c>Stripe:PublishableKey</c> of the same mode. The frontend
+    /// reads the key <c>subscriptionInAppPayments</c>.
+    /// </summary>
+    public const string SubscriptionInAppPayments = nameof(SubscriptionInAppPayments);
+
+    /// <summary>
+    /// The Design Partner program of the agreement of the product owner (docs/partnership-design-partner.md, art. 4): a code typed at signup gives 30% off the Base
+    /// offer for 36 months, and with it two monthly packages sold only to partners, AI 10M tokens (module plus <c>ai-partner</c>) and SDI 300 documents per VAT number
+    /// (module plus <c>sdi-partner</c>). The code is a Stripe promotion code of the coupon <c>casazen-design-partner-30</c> (30%, 36 months), the same one the move to the current price list applies; checkout applies it
+    /// and records it in the subscription (<c>POST api/billing/design-partner/check</c> checks it first). <b>Off by default</b>: off, the check answers 404, a signup with a
+    /// code is refused and the packages are not sold. Needs <see cref="Base31Checkout"/> and <c>Billing:Base31:Prices:ai-partner</c> and <c>sdi-partner</c>.
+    /// The frontend reads the key <c>designPartnerProgram</c>.
+    /// </summary>
+    public const string DesignPartnerProgram = nameof(DesignPartnerProgram);
+
     /// <summary>
     /// The channel of each organization's electronic invoices to the SDI (decision of the product owner, 2026-12-04): CasaZen pays the intermediary for every file it sends, so
     /// it sends only for the organizations that chose its channel (<c>Org.SdiChannel</c>, <c>PUT api/fiscal/sdi/channel</c>); every other organization uploads the XML to its
@@ -448,7 +508,7 @@ public static class FeatureFlags
     /// <summary>
     /// E40 (NF-141, site integration plan §5.7): the automatic registration of the callback, logout and web-origin URLs of each verified domain in the shared Auth0 tenant through
     /// the Management API, <b>off by default</b>: it needs Management credentials with <c>update:clients</c>. Off, the owner sign-in on an agency domain waits for CasaZen (the state
-    /// <c>Pending</c>, shown as <c>ownerLoginAutomatic: false</c> in the domain settings) and the step is done by hand following the runbook. It works only with
+    /// <c>Pending</c>, shown as <c>ownerLoginAutomatic: false</c> in the domain settings) and the step is done by hand. It works only with
     /// <see cref="WhiteLabelHost"/> on. The frontend reads the key <c>auth0HostSync</c>.
     /// </summary>
     public const string Auth0HostSync = "Auth0HostSync";
@@ -503,7 +563,36 @@ public static class FeatureFlags
 
     public const string GuestPortalSupplierServices = "GuestPortalSupplierServices";
 
+    public const string GuestGuideMedia = "GuestGuideMedia";
     public const string GuestPortalAutoReplies = "GuestPortalAutoReplies";
+
+    /// <summary>
+    /// The redesigned guest portal: the overview carries the photos of the house, the check-in and services sections with their badges and the next step that asks the guest
+    /// to pay an approved extra or to check in. Off: the overview is exactly the one before. The frontend reads the key <c>guestPortalRedesign</c>.
+    /// </summary>
+    public const string GuestPortalRedesign = "GuestPortalRedesign";
+
+    /// <summary>
+    /// A host extra that needs approval is requested without touching the guest's card: the host approves, the guest is e-mailed and pays from the portal before a deadline,
+    /// with reminders, and the extra is confirmed only once paid; an unpaid one lapses at the deadline. Off: the guest authorizes a hold on the card when asking, as before.
+    /// Orders already approved keep their deadline and their reminders whatever the flag.
+    /// </summary>
+    public const string GuestExtrasPayAfterApproval = "GuestExtrasPayAfterApproval";
+
+    /// <summary>
+    /// The requests of extras from the guest portal reach the host: the page «Richieste ospiti» of the Cruscotto lists them across bookings, a new one rings the bell, pops up,
+    /// pushes and e-mails the people who manage the bookings of the house, one still undecided after 12 hours is reminded, and one never decided closes at the time of the
+    /// service at no cost for the guest. The host declines with a reason and a message for the guest and may withdraw an approval not paid yet. Off: the requests are only in
+    /// the guest portal panel of each booking, as before, and nobody is told.
+    /// </summary>
+    public const string GuestExtraRequestInbox = "GuestExtraRequestInbox";
+
+    /// <summary>
+    /// The guest portal collects the house extras ready to pay in a cart and charges them together, with one Stripe payment on the host's account: an instant extra is
+    /// added to the cart instead of being paid at once, an approved one joins it, and the quantity can change until payment. Supplier services stay out: they are charged
+    /// on the supplier's account with a hold. Off: each extra is paid on its own, as before.
+    /// </summary>
+    public const string GuestExtrasCart = "GuestExtrasCart";
 
     /// <summary>
     /// A supplier's work zone can also be whole regions (every comune of Toscana) or a radius from a comune ("entro 20 km da Milano"),
@@ -529,19 +618,39 @@ public static class FeatureFlags
     public const string OctorateTestScenarios = "OctorateTestScenarios";
 
     /// <summary>
+    /// The daily check that the webhook subscriptions of the Octorate application point at this environment (<c>OctorateWebhookSubscriptionJob</c>): it adds the
+    /// missing ones and never removes one. Off by default, because the subscriptions hold for the whole application and the test and production environments may
+    /// share it. It also needs <see cref="OctorateConnector"/>, an https <c>App:ApiBaseUrl</c> and <c>Octorate:WebhookSecret</c>.
+    /// </summary>
+    public const string OctorateWebhookSubscriptions = "OctorateWebhookSubscriptions";
+
+    /// <summary>
+    /// The refusal of an Octorate webhook call whose <c>hmac</c> does not match <c>Octorate:WebhookHmacKey</c>: on, a notification that would be recorded and is
+    /// unsigned or wrongly signed is answered 401 (<c>invalid_webhook_signature</c>), and a missing key is a configuration error (500). Off by default: the
+    /// signature is then checked and logged only, until real deliveries have shown it matches. It also needs <see cref="OctorateConnector"/>.
+    /// </summary>
+    public const string OctorateWebhookHmac = "OctorateWebhookHmac";
+
+    /// <summary>
     /// The monthly token credit of the AI add-on (DEC-GEN-90), <b>off by default</b>: on, the calls of the agents and of the message assistant of an org that signed up through the
     /// commercial offer use its credit of the month (<c>Billing:AiCredit:MonthlyTokens</c>, 2,000,000 by default, not carried over) and the top-ups it bought, and stop when it is
     /// used up (<c>ai_credit_exhausted</c>); a top-up is a one-off Stripe payment of <c>Billing:AiCredit:TopUpPriceId</c> that adds <c>Billing:AiCredit:TopUpTokens</c>. Off, the
     /// usage is not counted and only the platform budget applies. The frontend reads the key <c>aiTokenCredit</c>.
     /// </summary>
+    public const string Base31Checkout = "Base31Checkout";
     public const string AiTokenCredit = "AiTokenCredit";
 
-    /// <summary>
-    /// The count of the SDI sends of the SDI add-on (DEC-GEN-91), <b>off by default</b>: on, every document the channel accepts counts once in the month of the org; the sends beyond
-    /// <c>Billing:Sdi:IncludedMonthlySends</c> (1,000 by default) are reported each day to the Stripe meter <c>Billing:Sdi:ExcessMeterEvent</c> when it is set, and billed with the
-    /// subscription. Off, nothing is counted. The frontend reads the key <c>sdiSendMetering</c>.
-    /// </summary>
+    // With AiTokenCredit, workspaces of the add-on offers (catalogs 2 and 3) that pay for the AI module get the monthly credit and buy top-ups at the listino price.
+    public const string PreviousOfferAiCredit = "PreviousOfferAiCredit";
+
+    // Moves every host and agency workspace to the current price list (catalog 4) and stops selling the earlier offers.
+    // Paid subscriptions change prices on Stripe without proration, so the new amounts start at the next renewal.
+    public const string CurrentOfferOnly = "CurrentOfferOnly";
+
+    // Shared monthly allowance per VAT number. Receipts and provider notifications remain open at zero.
     public const string SdiSendMetering = "SdiSendMetering";
+
+    public const string SdiQuota31 = "SdiQuota31";
 
     /// <summary>
     /// The page of a house on the booking site shows the pin of the house on a street map, before any booking: the detail of a public property
@@ -561,6 +670,152 @@ public static class FeatureFlags
     /// </summary>
     public const string StaySupplements = "StaySupplements";
 
+    /// <summary>
+    /// The settlement of the owners as an agency set it in its previous PMS, <b>off by default</b>: the rows of each property («Percentuale Property Manager», «Ricavi
+    /// per prenotazione», «Addebiti mensili automatici in percentuale», the portal commission of the property), the further companies of the organization, the
+    /// numbered payment slip («Distinta di pagamento») and the boxed layout of the owner invoice. Off, the routes of
+    /// <c>api/owner-accounting</c> for the settlement, the companies and the slip answer 404 and the posting of the owner ledger ignores the rows. The frontend reads the key <c>ownerSettlementRules</c>.
+    /// </summary>
+    public const string OwnerSettlementRules = "OwnerSettlementRules";
+
+    public const string OwnerMandateRepresentation = "OwnerMandateRepresentation";
+
+    /// <summary>
+    /// The soft opt-in at the check-in and the reachability of the guests who stayed (product owner, 2026-12-09), <b>off by default</b>. On: the
+    /// check-in shows the guest who booked a purchase the soft opt-in notice (<c>Gdpr:SoftOptInNoticeVersion</c>) with an unticked box to object, and
+    /// an e-mail address given while buying or staying (checkout, check-in, guest page, booking engine) receives the promotions on its recorded basis
+    /// with no confirmation e-mail; only an address from an anonymous source (an imported list, the welcome page) or a consent with no recorded
+    /// source needs the double opt-in. Off: every address needs the double opt-in, the check-in gives no soft opt-in, and the checkout, the check-in
+    /// and the guest page send the confirmation e-mail as before. The only reader is <see cref="Casazen.Core.Services.CrmReachability.For(IFeatureFlags?)"/>.
+    /// The check-in page follows the context the backend gives (<c>softOptInNoticeVersion</c>); the frontend reads the key <c>checkInSoftOptIn</c>
+    /// for the texts of the CRM.
+    /// </summary>
+    public const string CheckInSoftOptIn = "CheckInSoftOptIn";
+
+    /// <summary>
+    /// The operator's identity workbench, <b>off by default</b>. On: the person who reviews a verification sees the whole document (front and back) and the selfie the guest
+    /// sent, kept encrypted until the decision (or until the day after the check-out when nobody decides), adds the pictures received outside CasaZen (WhatsApp, e-mail, in
+    /// person), keeps working on a verification while a new photo is awaited, approves by hand with the method, the document data and a note, sends or shows the access code,
+    /// and every step goes to the append-only register of the verifications (a hash chain per organization). Off, the queue and the evidence behave as before. The frontend
+    /// reads the key <c>identityOperatorWorkbench</c>.
+    /// </summary>
+    public const string IdentityOperatorWorkbench = nameof(IdentityOperatorWorkbench);
+
+    public const string PaymentRecovery = "PaymentRecovery";
+    public const string StaffConsole = nameof(StaffConsole);
+
+    /// <summary>
+    /// The proof of a supplier's work, <b>off by default</b>. On, a request taken or started from then on gets the to-do list of its category
+    /// (<c>ServiceRequest.ChecklistJson</c>); to be completed it needs every item ticked or the reason of the open ones in the report and, for work
+    /// with a visible result, two photos of the end state taken after the start. Before photos are optional. A request keeps the list it got:
+    /// turning the flag off does not relax the jobs already under way. The frontend reads the key <c>serviceWorkProof</c>.
+    /// </summary>
+    public const string ServiceWorkProof = nameof(ServiceWorkProof);
+
+    /// <summary>
+    /// The evidence of a dispute on a job paid through CasaZen, <b>off by default</b>. On, the payer says what it asks (redo, partial or full
+    /// refund) and may add up to three photos, the supplier may answer with one tap ("I come back to fix it today") and add its own photos, and
+    /// each side sees the other's answer. Off, the dispute is text only (VT-D12). The frontend reads the key <c>serviceDisputeEvidence</c>.
+    /// </summary>
+    public const string ServiceDisputeEvidence = nameof(ServiceDisputeEvidence);
+
+    /// <summary>
+    /// The AI first pass on disputes, <b>off by default</b>. On, a dispute waiting for a decision is read by the AI (text and facts, never the
+    /// photos), which proposes an outcome with a confidence. Above the staff's threshold, within the refund the staff allows and with
+    /// "decide automatically" on, the decision applies after <c>DisputeAiReviewHours</c> unless either party asks for a person; otherwise the
+    /// staff decides with the proposal in view. The frontend reads the key <c>serviceDisputeAiTriage</c>.
+    /// </summary>
+    public const string ServiceDisputeAiTriage = nameof(ServiceDisputeAiTriage);
+
+    /// <summary>
+    /// A short-rent request to a supplier that names no property, and so no stay (an excursion with a meeting point, a delivery to an address),
+    /// <b>off by default</b>. Off, <c>POST api/service-requests</c> and the helpers of its wizard still require a property. On, only a person who
+    /// reaches the whole org may create or read such a request; the frontend reads the key <c>serviceRequestWithoutProperty</c>.
+    /// </summary>
+    public const string ServiceRequestWithoutProperty = nameof(ServiceRequestWithoutProperty);
+
+    // Mockup of 2026-12-18: every flag below starts off and gates only what it names in docs/documentazione-tecnica.md.
+    public const string UnifiedNavigation = nameof(UnifiedNavigation);
+
+    public const string PlannerCompact = nameof(PlannerCompact);
+
+    public const string BookingWorkspace = nameof(BookingWorkspace);
+
+    public const string StayJourney = nameof(StayJourney);
+
+    public const string CheckinQueue = nameof(CheckinQueue);
+
+    public const string OwnerBookingNet = nameof(OwnerBookingNet);
+
+    public const string PropertyAccessFields = nameof(PropertyAccessFields);
+
+    // Long-term rentals stay for internal organizations only while the price list still sells them: the server hides the context from the others.
+    public const string LongRentInternal = nameof(LongRentInternal);
+
+    // Declared so the client can show the closed sections; no collection flow exists behind them yet.
+    public const string BookingDeposits = nameof(BookingDeposits);
+
+    public const string BookingDueDates = nameof(BookingDueDates);
+
+    public const string PlannerDragMove = nameof(PlannerDragMove);
+
+    public const string DashboardQueues = nameof(DashboardQueues);
+
+    public const string InboxTwoColumns = nameof(InboxTwoColumns);
+
+    public const string BookingGuestSlots = nameof(BookingGuestSlots);
+
+    /// <summary>
+    /// A host's work (a cleaning, a service request, its backups) may go to a supplier that works in another currency than the property's. The request, its
+    /// agreed price and its payment stay in the property's currency; the catalog estimate of the supplier, in its own currency, is not copied. Off: a supplier
+    /// serves only the properties in its currency (<c>*_supplier_currency_mismatch</c>). The public showcase of a supplier is not behind it.
+    /// </summary>
+    public const string CrossCurrencySuppliers = nameof(CrossCurrencySuppliers);
+
+    // Price list 3.8: Host Base and Agency Base without a maximum number of properties. Off, the plan lists keep the names and limits of the earlier catalog.
+    public const string PlanCatalogV38 = nameof(PlanCatalogV38);
+
+    // Off, the payment ledger answers without the totals of the period.
+    public const string PaymentLedgerTotals = nameof(PaymentLedgerTotals);
+
+    // Off, the overview of the account answers only its counts, without the renewal dates and the properties behind them.
+    public const string OrgOverviewDetails = nameof(OrgOverviewDetails);
+
+    // Off, nobody's access is recorded and the team list carries no last access.
+    public const string MemberLastAccess = nameof(MemberLastAccess);
+
+    // Off, the owner portal serves no summary, no read state of the shared documents and no own stays in the list of the bookings.
+    public const string OwnerPortalLayout = nameof(OwnerPortalLayout);
+
+    // Off, the global search of a supplier finds only its requests, and its settings carry no last change.
+    public const string SupplierPortalLayout = nameof(SupplierPortalLayout);
+
+    // Only the web app reads it: the payment detail and «Registra incasso» open as side panels over Incassi. The API is the same either way.
+    public const string PaymentDetailPanels = nameof(PaymentDetailPanels);
+
+    // Off, the guest list answers as before: only the text search, no status pills, filters, sort or counts, and no stays, spend, language or consent per guest.
+    // On, a caller with booking.read but without guest.read also reaches the list, without e-mail, phone and consent.
+    public const string GuestListInsights = nameof(GuestListInsights);
+
+    // Only the web app reads it: the public booking site, checkout, widget and supplier showcase use the CasaZen tokens. The API is the same either way.
+    public const string PublicSiteTokens = nameof(PublicSiteTokens);
+
+    // Only the mobile app reads it: the conversation of a booking, the portal and the inbox in the app. The API is the same either way.
+    public const string MobileGuestMessages = nameof(MobileGuestMessages);
+
+    // Off, the bell list answers as before. On, it takes the «Da fare» filter and a window of days, and every row says whether it asks for an action.
+    public const string MobileNotificationCenter = nameof(MobileNotificationCenter);
+
+    // Off, the property record has no regional code, standard and minimum occupancy, late arrival time or late arrival supplement,
+    // and duplicate, archive, unarchive and export of a property answer 404.
+    public const string PropertyGeneralDetails = nameof(PropertyGeneralDetails);
+
+    // Off, a host cannot send a supplier a quote request without a chosen service.
+    public const string MarketplaceQuoteRequest = nameof(MarketplaceQuoteRequest);
+
+    // Off, a service request has no payer to choose (the agency pays, as before) and cannot be moved to another supplier once sent.
+    public const string InterventionPayer = nameof(InterventionPayer);
+
     public static IReadOnlyList<string> All { get; } =
     [
         OtaPartnerApi,
@@ -575,6 +830,8 @@ public static class FeatureFlags
         ConcordatoFacile,
         SupplierRequestBackups,
         CheckInIdentityVerification,
+        CheckInFollowUp,
+        ScheduledArrivalAccess,
         OctorateConnector,
         InstitutionalSenderSettings,
         CrmMarketing,
@@ -585,6 +842,8 @@ public static class FeatureFlags
         MessageTranslationAi,
         OctorateDocumentImport,
         MessageAssistant,
+        AssistantAutoSend,
+        AssistantHouseGuideKnowledge,
         WhatsAppHub,
         OwnerInvoicing,
         AccountantPackage,
@@ -593,6 +852,10 @@ public static class FeatureFlags
         PortalChatCheckInLink,
         GuestContactInfo,
         SdiSubmission,
+        PlatformFiscalAutomation,
+        PlatformChargeInvoices,
+        SubscriptionInAppPayments,
+        DesignPartnerProgram,
         SdiChannelChoice,
         TaxReportingExports,
         PurgeDocumentsAfterReceipt,
@@ -605,6 +868,7 @@ public static class FeatureFlags
         GuestRegistrationRegimes,
         GuestPortal,
         GuestPortalSupplierServices,
+        GuestGuideMedia,
         GuestPortalAutoReplies,
         SupplierCoverageAreas,
         MarketingGuestInterestAi,
@@ -623,9 +887,62 @@ public static class FeatureFlags
         CheckInAiDocumentReview,
         AskActions,
         OctorateTestScenarios,
+        OctorateWebhookSubscriptions,
+        OctorateWebhookHmac,
+        Base31Checkout,
         AiTokenCredit,
         SdiSendMetering,
+        SdiQuota31,
         PublicExactPosition,
         StaySupplements,
+        OwnerSettlementRules,
+        OwnerMandateRepresentation,
+        CheckInSoftOptIn,
+        PaymentRecovery,
+        StaffConsole,
+        ServiceWorkProof,
+        ServiceDisputeEvidence,
+        ServiceDisputeAiTriage,
+        ServiceRequestWithoutProperty,
+        BookingTimelineOperations,
+        BookingFlowAgreedTimes,
+        OnSiteRequestInlineLookup,
+        SupplierDelegatedAccess,
+        IdentityOperatorWorkbench,
+        GuestPortalRedesign,
+        GuestExtrasPayAfterApproval,
+        GuestExtraRequestInbox,
+        UnifiedNavigation,
+        PlannerCompact,
+        BookingWorkspace,
+        StayJourney,
+        CheckinQueue,
+        OwnerBookingNet,
+        PropertyAccessFields,
+        LongRentInternal,
+        BookingDeposits,
+        BookingDueDates,
+        PlannerDragMove,
+        DashboardQueues,
+        InboxTwoColumns,
+        BookingGuestSlots,
+        GuestExtrasCart,
+        CrossCurrencySuppliers,
+        PlanCatalogV38,
+        PaymentLedgerTotals,
+        OrgOverviewDetails,
+        MemberLastAccess,
+        OwnerPortalLayout,
+        SupplierPortalLayout,
+        PreviousOfferAiCredit,
+        CurrentOfferOnly,
+        PaymentDetailPanels,
+        GuestListInsights,
+        PublicSiteTokens,
+        MobileGuestMessages,
+        MobileNotificationCenter,
+        PropertyGeneralDetails,
+        MarketplaceQuoteRequest,
+        InterventionPayer,
     ];
 }

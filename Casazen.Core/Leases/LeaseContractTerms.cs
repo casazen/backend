@@ -18,7 +18,7 @@ public static class LeaseTermErrorCodes
 /// computed from the dates (<see cref="LeaseTerm"/>, end date inclusive), never taken from the client.
 /// </summary>
 /// <remarks>
-/// Sources (<c>.claude/context/regulations/canone_concordato.md</c>): canone libero 4+4 (L. 431/1998 art. 2 c. 1); canone
+/// Sources (the local rent agreement): canone libero 4+4 (L. 431/1998 art. 2 c. 1); canone
 /// concordato "durata [...] superiore alla minima triennale" (art. 2 c. 3, MB agreement p. 9, class U); transitorio "fino
 /// a 18 mesi" (D.M. 16/01/2017 art. 2, class T) with a minimum of one month from the same article. The transitory needs
 /// that must be stated in the contract are listed only in each territorial agreement and are not modelled.

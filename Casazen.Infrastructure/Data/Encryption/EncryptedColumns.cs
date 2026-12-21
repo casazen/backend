@@ -14,7 +14,7 @@ namespace Casazen.Infrastructure.Data.Encryption;
 /// (<see cref="DataProtectionModelCacheKeyFactory"/>). Every encrypted column is declared here and nowhere else:
 /// <see cref="AppDbContext"/> gives each one its converter, <see cref="EncryptLegacyPlaintextAsync"/> rewrites the values
 /// still in clear at startup. Code reads and writes the clear value through EF; the database only holds the payload.
-/// Runbook: <c>docs/runbooks/encryption.md</c>.
+/// Context: <c>docs/documentazione-tecnica.md#17-dati-sicurezza-e-infrastruttura</c>.
 /// </summary>
 /// <remarks>
 /// A Data Protection payload carries the id of the key that produced it: after a key rotation (automatic every 90 days,
@@ -199,12 +199,18 @@ public static class EncryptedColumns
     /// </summary>
     public const string AccountantPackagePurpose = "Casazen.AccountantPackage.Settings";
 
+    // The register of the identity verifications: guest name, document data and the operator's note. Never change it: stored values would become unreadable.
+    public const string IdentityRegisterPurpose = "Casazen.IdentityVerificationRegister";
+
     /// <summary>
     /// Purpose of the annual tax data of the owners (NF-117, E18/F01/US02/T01): <see cref="TaxReportingDataset.PayloadJson"/>, the Certificazione Unica data of a year with the name, the fiscal code
     /// and the address of every recipient and the property and the period of every stay. Read to make the exports for the accountant and the view of the owner (its own record only), never searched
     /// and never logged. Data stored in clear before (the totals of each owner) is read as it is and rewritten at startup. Never change it: stored values would become unreadable.
     /// </summary>
     public const string TaxReportingDatasetPurpose = "Casazen.TaxReportingDataset";
+
+    // The secrets of the typed access fields (door and key-box codes, Wi-Fi passwords): write-only, read only to release them to a verified guest. Never change it.
+    public const string PropertyAccessFieldSecretPurpose = "Casazen.PropertyAccessField.Secret";
 
     public const string ProtectedPayloadPrefix = "CfDJ8";
 
@@ -281,16 +287,22 @@ public static class EncryptedColumns
         new EncryptedEntity<ServiceRequestMessage>(
             ServiceRequestMessagePurpose,
             nameof(ServiceRequestMessage.Body)),
+        new EncryptedEntity<GuestSupplierOrder>(
+            "Casazen.GuestSupplierOrder.Billing",
+            nameof(GuestSupplierOrder.CustomerBillingJson)),
         new EncryptedEntity<ServiceRequest>(
             ServiceRequestLocationPurpose,
+            nameof(ServiceRequest.CustomerBillingJson),
             nameof(ServiceRequest.LocationAddress),
             nameof(ServiceRequest.LocationFloor),
-            nameof(ServiceRequest.LocationAccessNotes)),
+            nameof(ServiceRequest.LocationAccessNotes),
+            nameof(ServiceRequest.Location)),
         new EncryptedEntity<ServicePaymentDispute>(
             ServicePaymentDisputePurpose,
             nameof(ServicePaymentDispute.CustomerText),
             nameof(ServicePaymentDispute.SupplierReply),
-            nameof(ServicePaymentDispute.AdminNote)),
+            nameof(ServicePaymentDispute.AdminNote),
+            nameof(ServicePaymentDispute.AiReasons)),
         new EncryptedEntity<PlatformAiSettings>(
             PlatformAiSettingsPurpose,
             nameof(PlatformAiSettings.ApiKey)),
@@ -315,6 +327,9 @@ public static class EncryptedColumns
         new EncryptedEntity<PropertyAccessCode>(
             PropertyAccessCodeEncryptionPurpose.Purpose,
             nameof(PropertyAccessCode.EncryptedCode)),
+        new EncryptedEntity<Casazen.Core.Properties.Entities.PropertyAccessField>(
+            PropertyAccessFieldSecretPurpose,
+            nameof(Casazen.Core.Properties.Entities.PropertyAccessField.EncryptedSecret)),
         new EncryptedEntity<WizardDraft>(
             WizardDraftPiiPurpose,
             nameof(WizardDraft.EncryptedFieldsJson)),
@@ -367,6 +382,12 @@ public static class EncryptedColumns
         new EncryptedEntity<WhatsAppMessage>("Casazen.WhatsApp.Text", nameof(WhatsAppMessage.Text)),
         new EncryptedEntity<StorefrontChatThread>("Casazen.StorefrontChat.Contact", nameof(StorefrontChatThread.VisitorEmail)),
         new EncryptedEntity<StorefrontChatMessage>("Casazen.StorefrontChat.Text", nameof(StorefrontChatMessage.Text)),
+        new EncryptedEntity<WorkspaceSdiConfiguration>("Casazen.WorkspaceSdi.Token", nameof(WorkspaceSdiConfiguration.Token)),
+        new EncryptedEntity<PlatformBillingConfiguration>("Casazen.PlatformBilling.Issuer", nameof(PlatformBillingConfiguration.Data)),
+        new EncryptedEntity<PlatformBillingConfiguration>("Casazen.PlatformBilling.Token", nameof(PlatformBillingConfiguration.OpenapiToken)),
+        new EncryptedEntity<PlatformInvoice>("Casazen.PlatformInvoice.Draft", nameof(PlatformInvoice.DraftJson), nameof(PlatformInvoice.EventHistory)),
+        new EncryptedEntity<PlatformInvoice>("Casazen.PlatformInvoice.Source", nameof(PlatformInvoice.RecipientSnapshot), nameof(PlatformInvoice.SourceSnapshot)),
+        new EncryptedEntity<PlatformInvoiceAttempt>("Casazen.PlatformInvoice.File", nameof(PlatformInvoiceAttempt.InputJson), nameof(PlatformInvoiceAttempt.Xml), nameof(PlatformInvoiceAttempt.TransmittedXml)),
         new EncryptedEntity<FiscalDocument>(
             FiscalDocumentPurpose,
             nameof(FiscalDocument.RecipientName),
@@ -392,6 +413,7 @@ public static class EncryptedColumns
             nameof(OrgFiscalIssuerProfile.LegalName),
             nameof(OrgFiscalIssuerProfile.FiscalCode),
             nameof(OrgFiscalIssuerProfile.VatNumber),
+            nameof(OrgFiscalIssuerProfile.SdiDelegationVatNumber),
             nameof(OrgFiscalIssuerProfile.AddressStreet),
             nameof(OrgFiscalIssuerProfile.AddressCivic),
             nameof(OrgFiscalIssuerProfile.PostalCode),
@@ -461,6 +483,9 @@ public static class EncryptedColumns
         new EncryptedEntity<TaxReportingDataset>(
             TaxReportingDatasetPurpose,
             nameof(TaxReportingDataset.PayloadJson)),
+        new EncryptedEntity<Casazen.Core.Identity.Entities.IdentityVerificationRegisterEntry>(
+            IdentityRegisterPurpose,
+            nameof(Casazen.Core.Identity.Entities.IdentityVerificationRegisterEntry.PayloadJson)),
     ];
 
     public static IReadOnlyList<EncryptedColumn> All { get; } =
@@ -494,7 +519,7 @@ public static class EncryptedColumns
         {
             throw new InvalidOperationException(
                 "The encrypted columns are not encrypted: AppDbContext was built without Data Protection " +
-                "(docs/runbooks/encryption.md).");
+                "(docs/documentazione-tecnica.md#17-dati-sicurezza-e-infrastruttura).");
         }
 
         var options = (DbContextOptions<AppDbContext>)db.GetService<IDbContextOptions>();

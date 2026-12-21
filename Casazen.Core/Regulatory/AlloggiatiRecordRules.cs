@@ -7,7 +7,7 @@ namespace Casazen.Core.Regulatory;
 
 /// <summary>
 /// Rules of the Alloggiati Web record for the guests of a stay (CO-12, A5-02). Source:
-/// <c>.claude/context/regulations/alloggiati.md</c>, "Tracciato record" and "Tipi alloggiato" (RS-1). Only facts marked
+/// Alloggiati Web, "Tracciato record" and "Tipi alloggiato" (RS-1). Only facts marked
 /// verified (U) there are used: field lengths, the five kinds of guest, the document only for single guests and heads
 /// of family or group, sex 1/2, comune and province only when born in Italy. The positions of the line and its text
 /// (verified in CO-13) are in <see cref="AlloggiatiRecordFile"/>; table codes still come only from the imported tables.
@@ -39,6 +39,11 @@ public static partial class AlloggiatiRecordRules
     public const string FieldDocumentIssuePlace = "documentIssuePlace";
 
     public const string ItalyNormalizedDescription = "ITALIA";
+
+    public static bool HasInvalidStoredDocumentNumber(StayGuest guest) =>
+        RequiresDocument(guest.Type)
+        && !string.IsNullOrWhiteSpace(guest.DocumentNumber)
+        && !IsValidDocumentNumber(NormalizeDocumentNumber(guest.DocumentNumber), guest.DocumentType, guest.CitizenshipCode);
 
     public static bool RequiresDocument(StayGuestType type) =>
         type is StayGuestType.SingleGuest or StayGuestType.HeadOfFamily or StayGuestType.HeadOfGroup;

@@ -6,7 +6,7 @@ namespace Casazen.Tests.Unit.Regulatory;
 
 /// <summary>
 /// CO-12 (A5-02): rules of the Alloggiati record for the guests of a stay, from the verified (U) facts of
-/// <c>.claude/context/regulations/alloggiati.md</c>: five kinds of guest, heads followed by their members, the
+/// Alloggiati Web: five kinds of guest, heads followed by their members, the
 /// document only for single guests and heads, sex male/female, comune and province only for those born in Italy.
 /// </summary>
 public class AlloggiatiRecordRulesTests

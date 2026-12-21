@@ -7,8 +7,8 @@ namespace Casazen.Infrastructure.Migrations
 {
     /// <summary>
     /// CO-03 (A5-06): source URL and verification level on <c>TouristTaxRates</c>, then the rates of the pilot comuni
-    /// that the model represents, from the RS-7 research (<see cref="TouristTaxRateSeed"/>). Runbook:
-    /// <c>docs/runbooks/tourist-tax-rates.md</c>.
+    /// that the model represents, from the RS-7 research (<see cref="TouristTaxRateSeed"/>). Context:
+    /// <c>docs/documentazione-tecnica.md#8-adempimenti-imposta-e-archivio</c>.
     /// </summary>
     public partial class AddTouristTaxRateSourceAndSeed : Migration
     {

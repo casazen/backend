@@ -1,4 +1,4 @@
-<!-- BOZZA NON APPROVATA: versione compilata automaticamente dai dati CasaZen. Revisione legale richiesta; vedere il runbook. -->
+<!-- BOZZA NON APPROVATA: versione compilata automaticamente dai dati CasaZen. Revisione legale richiesta. -->
 # Contratto di locazione ad uso abitativo a canone libero (4+4)
 
 ## parti | Parti

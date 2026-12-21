@@ -16,13 +16,19 @@ public sealed record ComuneTarget(string? IstatCode, string? Name)
     public static ComuneTarget ForProperty(Property property)
     {
         ArgumentNullException.ThrowIfNull(property);
-        var positioned = (property.Latitude != 0m || property.Longitude != 0m)
-                         && PropertyAddress.IsValidLatitude(property.Latitude)
-                         && PropertyAddress.IsValidLongitude(property.Longitude);
-        return new ComuneTarget(property.ComuneIstatCode, property.City)
+        return ForLocation(property.ComuneIstatCode, property.City, property.Latitude, property.Longitude, property.RegionCode, property.Country);
+    }
+
+    public static ComuneTarget ForLocation(string? istatCode, string? city, decimal latitude, decimal longitude, string? region, string country)
+    {
+        var positioned = (latitude != 0m || longitude != 0m)
+            && PropertyAddress.IsValidLatitude(latitude) && PropertyAddress.IsValidLongitude(longitude);
+        return new ComuneTarget(istatCode, city)
         {
-            Latitude = positioned ? property.Latitude : null,
-            Longitude = positioned ? property.Longitude : null,
+            RegionCode = region,
+            Country = country,
+            Latitude = positioned ? latitude : null,
+            Longitude = positioned ? longitude : null,
         };
     }
 
@@ -38,5 +44,10 @@ public sealed record ComuneTarget(string? IstatCode, string? Name)
 
     public decimal? Longitude { get; init; }
 
-    public bool IsEmpty => string.IsNullOrWhiteSpace(IstatCode) && string.IsNullOrWhiteSpace(Name);
+    public string? RegionCode { get; init; }
+
+    public string Country { get; init; } = "IT";
+
+    public bool IsEmpty => string.IsNullOrWhiteSpace(IstatCode) && string.IsNullOrWhiteSpace(Name)
+        && string.IsNullOrWhiteSpace(RegionCode) && Latitude is null && Longitude is null;
 }

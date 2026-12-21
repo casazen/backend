@@ -357,12 +357,12 @@ public class CondominiumAccountingServiceTests
         var root = FindRepo();
         foreach (var relative in new[]
         {
-            "Casazen.Infrastructure/Services/RentBillingService.cs",
-            "Casazen.Infrastructure/Services/RentBillingService.Components.cs",
-            "Casazen.Infrastructure/Services/RentBillingService.Term.cs",
-            "Casazen.Infrastructure/Services/RentRegisterService.cs",
-            "Casazen.Infrastructure/Services/TenantCondominiumSettlementService.cs",
-            "Casazen.Infrastructure/Services/TenantExpenseProposalService.cs",
+            "Casazen.Infrastructure/Leases/Services/RentBillingService.cs",
+            "Casazen.Infrastructure/Leases/Services/RentBillingService.Components.cs",
+            "Casazen.Infrastructure/Leases/Services/RentBillingService.Term.cs",
+            "Casazen.Infrastructure/Leases/Services/RentRegisterService.cs",
+            "Casazen.Infrastructure/Leases/Services/TenantCondominiumSettlementService.cs",
+            "Casazen.Infrastructure/Leases/Services/TenantExpenseProposalService.cs",
         })
         {
             var text = File.ReadAllText(Path.Combine(root, relative));

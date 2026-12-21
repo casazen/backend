@@ -395,15 +395,45 @@ public sealed class DocumentGeometryInspector(IFaceDetector faceDetector, IOptio
 
         using var turned = tall ? cardGray.Oriented(6) : null;
         var upright = turned ?? cardGray;
-        var expected = RegionEdges(upright, mrz);
-        var opposite = RegionEdges(upright, new DocumentFormatRegion(1 - mrz.X - mrz.W, 1 - mrz.Y - mrz.H, mrz.W, mrz.H));
+        var strong = StrongGradient(upright);
+        var expected = RegionEdges(upright, mrz, strong);
+        var opposite = RegionEdges(upright, new DocumentFormatRegion(1 - mrz.X - mrz.W, 1 - mrz.Y - mrz.H, mrz.W, mrz.H), strong);
         if (opposite > expected)
             return ((baseRotation + 180) % 360, true);
 
         return (baseRotation, expected > opposite || !tall);
     }
 
-    private static double RegionEdges(GrayBitmap card, DocumentFormatRegion region)
+    // The guilloche printed behind the fields is fine and pale but dense, so the mean gradient of a region says more about the background than about the text; the black
+    // characters of the MRZ are the strongest contrast on the card, so only those count.
+    private static int StrongGradient(GrayBitmap card)
+    {
+        var width = card.Width;
+        var histogram = new int[(2 * 255) + 1];
+        var total = 0;
+        for (var y = 0; y < card.Height - 1; y++)
+        {
+            for (var x = 0; x < width - 1; x++)
+            {
+                var at = (y * width) + x;
+                histogram[Math.Abs(card.Pixels[at + 1] - card.Pixels[at]) + Math.Abs(card.Pixels[at + width] - card.Pixels[at])]++;
+                total++;
+            }
+        }
+
+        var target = (int)Math.Ceiling(total * DocumentGeometryRules.PercentileShare);
+        var running = 0;
+        for (var magnitude = 0; magnitude < histogram.Length; magnitude++)
+        {
+            running += histogram[magnitude];
+            if (running >= target)
+                return Math.Max(1, (int)Math.Round(DocumentGeometryRules.MrzInkShareOfPercentile * magnitude));
+        }
+
+        return 1;
+    }
+
+    private static double RegionEdges(GrayBitmap card, DocumentFormatRegion region, int strong)
     {
         var width = card.Width;
         var left = Math.Clamp((int)Math.Round(region.X * width), 0, width - 1);
@@ -417,7 +447,8 @@ public sealed class DocumentGeometryInspector(IFaceDetector faceDetector, IOptio
             for (var x = left; x < right - 1; x++)
             {
                 var at = (y * width) + x;
-                sum += Math.Abs(card.Pixels[at + 1] - card.Pixels[at]) + Math.Abs(card.Pixels[at + width] - card.Pixels[at]);
+                if (Math.Abs(card.Pixels[at + 1] - card.Pixels[at]) + Math.Abs(card.Pixels[at + width] - card.Pixels[at]) >= strong)
+                    sum++;
                 count++;
             }
         }
@@ -448,12 +479,38 @@ public sealed class DocumentGeometryInspector(IFaceDetector faceDetector, IOptio
         if (edges is null)
             return new CardFinding(null, 0, null);
 
-        var straight = FindCard(edges, layout, cancellationToken);
+        var straight = FindCard(edges, layout, SideFit.Straight, cancellationToken);
         if (IsSupported(straight, gray, layout))
             return new CardFinding(straight, 0, null);
 
-        var turned = FindTurnedCard(gray, edges, layout, straight, cancellationToken);
+        var turned = FindTurnedCard(gray, edges, layout, straight, SideFit.Straight, cancellationToken);
+        if (IsSupported(turned?.Card, gray, layout))
+            return turned!;
+
+        // A card photographed from a little above or aside is a trapezoid: its sides are straight but not parallel, so none of them lies on one row or column of the
+        // picture, and the levelling cannot straighten two opposite sides that lean apart. Only now, once the strict search failed, may a side lean.
+        var leaning = FindCard(edges, layout, SideFit.Leaning, cancellationToken);
+        if (IsSupported(leaning, gray, layout))
+        {
+            turned?.Dispose();
+            return new CardFinding(leaning, 0, null);
+        }
+
+        var leaningTurned = FindTurnedCard(gray, edges, layout, leaning, SideFit.Leaning, cancellationToken);
+        if (IsSupported(leaningTurned?.Card, gray, layout))
+        {
+            turned?.Dispose();
+            return leaningTurned!;
+        }
+
+        leaningTurned?.Dispose();
         return turned ?? new CardFinding(straight, 0, null);
+    }
+
+    private enum SideFit
+    {
+        Straight,
+        Leaning,
     }
 
     private static bool IsSupported(CardRectangle? card, GrayBitmap gray, DocumentFormatLayout layout)
@@ -466,7 +523,7 @@ public sealed class DocumentGeometryInspector(IFaceDetector faceDetector, IOptio
     }
 
     private static CardFinding? FindTurnedCard(
-        GrayBitmap gray, DocumentEdgeMaps edges, DocumentFormatLayout layout, CardRectangle? straight, CancellationToken cancellationToken)
+        GrayBitmap gray, DocumentEdgeMaps edges, DocumentFormatLayout layout, CardRectangle? straight, SideFit fit, CancellationToken cancellationToken)
     {
         CardFinding? best = null;
         var bestRank = default(Rank);
@@ -481,7 +538,7 @@ public sealed class DocumentGeometryInspector(IFaceDetector faceDetector, IOptio
                 if (Math.Abs(angle) < DocumentGeometryRules.TiltRoundingStepDegrees / 2)
                     continue;
 
-                var found = LevelAndFind(gray, angle, layout, cancellationToken);
+                var found = LevelAndFind(gray, angle, layout, fit, cancellationToken);
                 if (found?.Card is not { } card)
                     continue;
 
@@ -517,7 +574,7 @@ public sealed class DocumentGeometryInspector(IFaceDetector faceDetector, IOptio
         }
     }
 
-    private static CardFinding? LevelAndFind(GrayBitmap gray, double degrees, DocumentFormatLayout layout, CancellationToken cancellationToken)
+    private static CardFinding? LevelAndFind(GrayBitmap gray, double degrees, DocumentFormatLayout layout, SideFit fit, CancellationToken cancellationToken)
     {
         GrayBitmap? levelled = null;
         DocumentEdgeMaps? edges = null;
@@ -528,7 +585,7 @@ public sealed class DocumentGeometryInspector(IFaceDetector faceDetector, IOptio
             if (edges is null)
                 return null;
 
-            var card = FindCard(edges, layout, cancellationToken);
+            var card = FindCard(edges, layout, fit, cancellationToken);
             if (card is null || card.SeenSides != 4)
                 return null;
 
@@ -597,7 +654,7 @@ public sealed class DocumentGeometryInspector(IFaceDetector faceDetector, IOptio
         }
     }
 
-    private static CardRectangle? FindCard(DocumentEdgeMaps edges, DocumentFormatLayout layout, CancellationToken cancellationToken)
+    private static CardRectangle? FindCard(DocumentEdgeMaps edges, DocumentFormatLayout layout, SideFit fit, CancellationToken cancellationToken)
     {
         var width = edges.Width;
         var height = edges.Height;
@@ -620,7 +677,8 @@ public sealed class DocumentGeometryInspector(IFaceDetector faceDetector, IOptio
             columns.Add(width - 1);
             rowPrefix = DocumentTilt.Track(RowPrefix(edges.Horizontal, width, height));
             columnPrefix = DocumentTilt.Track(ColumnPrefix(edges.Vertical, width, height));
-            return BestRectangle(width, height, rowPrefix, columnPrefix, rows, columns, layout, smallest);
+            var leaning = fit == SideFit.Leaning ? new DocumentLeaningSides(edges) : null;
+            return BestRectangle(width, height, rowPrefix, columnPrefix, leaning, rows, columns, layout, smallest);
         }
         finally
         {
@@ -765,7 +823,7 @@ public sealed class DocumentGeometryInspector(IFaceDetector faceDetector, IOptio
     /// horizontal and a vertical side that are lines of the picture. See <see cref="Rank"/> for what decides.
     /// </summary>
     private static CardRectangle? BestRectangle(
-        int width, int height, int[] rowPrefix, int[] columnPrefix, List<int> rows, List<int> columns, DocumentFormatLayout layout, double minExtent)
+        int width, int height, int[] rowPrefix, int[] columnPrefix, DocumentLeaningSides? leaning, List<int> rows, List<int> columns, DocumentFormatLayout layout, double minExtent)
     {
         CardRectangle? best = null;
         var bestRank = default(Rank);
@@ -794,10 +852,10 @@ public sealed class DocumentGeometryInspector(IFaceDetector faceDetector, IOptio
                         if ((!topSeen && !bottomSeen) || (!leftSeen && !rightSeen))
                             continue;
 
-                        if ((topSeen && RowSupport(rowPrefix, width, height, top, left, right) < DocumentGeometryRules.SideSupportMin)
-                            || (bottomSeen && RowSupport(rowPrefix, width, height, bottom, left, right) < DocumentGeometryRules.SideSupportMin)
-                            || (leftSeen && ColumnSupport(columnPrefix, width, height, left, top, bottom) < DocumentGeometryRules.SideSupportMin)
-                            || (rightSeen && ColumnSupport(columnPrefix, width, height, right, top, bottom) < DocumentGeometryRules.SideSupportMin))
+                        if ((topSeen && !IsRowSide(rowPrefix, leaning, width, height, top, left, right))
+                            || (bottomSeen && !IsRowSide(rowPrefix, leaning, width, height, bottom, left, right))
+                            || (leftSeen && !IsColumnSide(columnPrefix, leaning, width, height, left, top, bottom))
+                            || (rightSeen && !IsColumnSide(columnPrefix, leaning, width, height, right, top, bottom)))
                         {
                             continue;
                         }
@@ -816,6 +874,14 @@ public sealed class DocumentGeometryInspector(IFaceDetector faceDetector, IOptio
 
         return best;
     }
+
+    private static bool IsRowSide(int[] rowPrefix, DocumentLeaningSides? leaning, int width, int height, int y, int from, int to) =>
+        RowSupport(rowPrefix, width, height, y, from, to) >= DocumentGeometryRules.SideSupportMin
+        || (leaning is not null && leaning.IsSide(horizontal: true, y, from, to));
+
+    private static bool IsColumnSide(int[] columnPrefix, DocumentLeaningSides? leaning, int width, int height, int x, int from, int to) =>
+        ColumnSupport(columnPrefix, width, height, x, from, to) >= DocumentGeometryRules.SideSupportMin
+        || (leaning is not null && leaning.IsSide(horizontal: false, x, from, to));
 
     private static Rank RankOf(CardRectangle card, int width, int height, DocumentFormatLayout layout, bool withinLimit)
     {

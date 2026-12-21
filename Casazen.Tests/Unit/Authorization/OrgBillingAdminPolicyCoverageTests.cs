@@ -16,6 +16,7 @@ public class OrgBillingAdminPolicyCoverageTests
     private static readonly string[] RequiredActions =
     [
         "BillingController.CreateCheckoutSession",
+        "CommercialAddonsController.Purchase",
         "BillingController.CreatePortalSession",
         "BillingController.GetSubscription",
         "BillingController.UpdateBillingProfile",

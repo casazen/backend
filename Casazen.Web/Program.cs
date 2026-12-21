@@ -50,7 +50,7 @@ if (!string.IsNullOrEmpty(connectionString) && RequiredConfiguration.IsEnforced(
 }
 
 // Hangfire (skipped when no connection string, e.g. in CI/test), in a schema dedicated to this environment:
-// test and production share the database, never the queue (FD-11, docs/runbooks/hangfire.md).
+// test and production share the database, never the queue (FD-11, docs/documentazione-tecnica.md#17-dati-sicurezza-e-infrastruttura).
 var hangfireStorage = builder.Services.AddCasazenHangfire(builder.Configuration, builder.Environment, connectionString);
 
 builder.Services.AddCasazenRepositories();
@@ -103,6 +103,7 @@ builder.Services.AddScoped<IConnectOnboardingService, ConnectOnboardingService>(
 builder.Services.AddScoped<ISupplierPaymentsAccountService, SupplierPaymentsAccountService>();
 builder.Services.AddCasazenAuth0Management();
 builder.Services.AddScoped<IAdminService, AdminService>();
+builder.Services.AddScoped<Casazen.Core.Platform.Contracts.IStaffConsoleSummaryService, Casazen.Infrastructure.Platform.Services.StaffConsoleSummaryService>();
 builder.Services.AddScoped<ITouristTaxQuoteService, TouristTaxQuoteService>();
 builder.Services.AddScoped<IGdprService, GdprService>();
 builder.Services.AddScoped<IAlloggiatiWebService, AlloggiatiWebService>();
@@ -255,12 +256,19 @@ builder.Services.AddHostedService<SeoBootstrapHostedService>();
 builder.Services.AddHostedService<LegalDocumentsStartupCheck>();
 builder.Services.AddHostedService<OwnerWithholdingDraftSeedHostedService>();
 builder.Services.AddHostedService<AiSettingsWarmupHostedService>();
+if (BaseSandboxCatalog.Requested(builder.Environment, builder.Configuration))
+    builder.Services.AddHostedService<BaseSandboxCatalog>();
 // E09/F01/US01/T02: with the connector on and the cache of the portal catalog still empty (a new environment), one run of the daily refresh is queued
 // at start, so the portal list does not wait for 03:30 UTC. Only where Hangfire is (it queues a job), and it never holds or stops the start.
 if (hangfireStorage is not null)
     builder.Services.AddHostedService<MarketplacePortalBootstrapHostedService>();
 
-builder.Services.AddControllers(options => options.Filters.Add<ProblemDetailsResultFilter>())
+// API
+builder.Services.AddControllers(options =>
+{
+    options.Filters.Add<CommercialAccessFilter>(-3000);
+    options.Filters.Add<ProblemDetailsResultFilter>();
+})
     .AddJsonOptions(o =>
     {
         o.JsonSerializerOptions.ReferenceHandler = ReferenceHandler.IgnoreCycles;
@@ -344,7 +352,7 @@ if (!string.IsNullOrEmpty(connectionString) && !app.Environment.IsEnvironment("T
 
     // Values stored in clear before their column was encrypted (iCal import URLs PC-11, guest documents CO-14) are
     // rewritten encrypted; a no-op once done. Stops the startup when Data Protection is missing
-    // (docs/runbooks/encryption.md).
+    // (docs/documentazione-tecnica.md#17-dati-sicurezza-e-infrastruttura).
     await EncryptedColumns.EncryptLegacyPlaintextAsync(
         db, migrateScope.ServiceProvider.GetRequiredService<ILogger<Program>>());
 }
@@ -398,7 +406,6 @@ app.UseFeatureGates();
 app.UseAuthentication();
 app.UseTenantResolution();
 app.UseInactiveAccountBlock();
-app.UseMiddleware<Casazen.Web.Middleware.CommercialAccessMiddleware>();
 app.UseAuthorization();
 app.UseRateLimiter();
 

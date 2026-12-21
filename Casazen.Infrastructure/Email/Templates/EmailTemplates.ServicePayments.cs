@@ -29,12 +29,12 @@ public static partial class EmailTemplates
         string propertyName,
         int amountCents,
         DateTime validUntilUtc,
-        string payUrl)
+        string payUrl, string? currency = null)
     {
         var builder = new EmailHtmlBuilder(culture);
         return builder
             .Paragraph("ServicePaymentRequest_Body", supplierName, serviceName, propertyName)
-            .Paragraph("ServicePayment_Amount", FormatEuro(amountCents, culture))
+            .Paragraph("ServicePayment_Amount", FormatMoney(amountCents, currency, culture))
             .Button("ServicePayment_Cta", payUrl)
             .LinkFallback("ServicePayment_LinkFallback", payUrl)
             .Muted("ServicePayment_Validity", builder.FormatInstant(validUntilUtc))
@@ -50,12 +50,12 @@ public static partial class EmailTemplates
         string propertyName,
         int amountCents,
         DateTime validUntilUtc,
-        string payUrl)
+        string payUrl, string? currency = null)
     {
         var builder = new EmailHtmlBuilder(culture);
         return builder
             .Paragraph("ServicePaymentReminder_Body", supplierName, serviceName, propertyName)
-            .Paragraph("ServicePayment_Amount", FormatEuro(amountCents, culture))
+            .Paragraph("ServicePayment_Amount", FormatMoney(amountCents, currency, culture))
             .Button("ServicePayment_Cta", payUrl)
             .LinkFallback("ServicePayment_LinkFallback", payUrl)
             .Muted("ServicePayment_Validity", builder.FormatInstant(validUntilUtc))
@@ -78,14 +78,14 @@ public static partial class EmailTemplates
         int commissionCents,
         int netCents,
         DateTime paidAtUtc,
-        string consoleUrl)
+        string consoleUrl, string? currency = null)
     {
         var builder = new EmailHtmlBuilder(culture);
         builder.Paragraph("ServicePaymentReceived_Body", serviceName, propertyName, builder.FormatInstant(paidAtUtc));
-        var lines = new List<(string Key, object?[] Args)> { ("ServicePaymentReceived_Gross", [FormatEuro(grossCents, culture)]) };
+        var lines = new List<(string Key, object?[] Args)> { ("ServicePaymentReceived_Gross", [FormatMoney(grossCents, currency, culture)]) };
         if (commissionCents > 0)
-            lines.Add(("ServicePaymentReceived_Commission", [commissionPercent.ToString("0.##", culture), FormatEuro(commissionCents, culture)]));
-        lines.Add(("ServicePaymentReceived_Net", [FormatEuro(netCents, culture)]));
+            lines.Add(("ServicePaymentReceived_Commission", [commissionPercent.ToString("0.##", culture), FormatMoney(commissionCents, currency, culture)]));
+        lines.Add(("ServicePaymentReceived_Net", [FormatMoney(netCents, currency, culture)]));
         return builder
             .List(lines)
             .Muted("ServicePaymentReceived_Payout")
@@ -100,12 +100,12 @@ public static partial class EmailTemplates
         string propertyName,
         int amountCents,
         DateTime validUntilUtc,
-        string payUrl)
+        string payUrl, string? currency = null)
     {
         var builder = new EmailHtmlBuilder(culture);
         return builder
             .Paragraph("ServicePaymentFailed_Body", supplierName, serviceName, propertyName)
-            .Paragraph("ServicePayment_Amount", FormatEuro(amountCents, culture))
+            .Paragraph("ServicePayment_Amount", FormatMoney(amountCents, currency, culture))
             .Button("ServicePayment_Cta", payUrl)
             .LinkFallback("ServicePayment_LinkFallback", payUrl)
             .Muted("ServicePayment_Validity", builder.FormatInstant(validUntilUtc))
@@ -119,11 +119,11 @@ public static partial class EmailTemplates
         string supplierName,
         string serviceName,
         string propertyName,
-        int refundedCents)
+        int refundedCents, string? currency = null)
     {
         var bodyKey = string.IsNullOrWhiteSpace(propertyName) ? "ServicePaymentRefundedCustomer_Body" : "ServicePaymentRefundedPayer_Body";
         return new EmailHtmlBuilder(culture)
-            .Paragraph(bodyKey, supplierName, serviceName, propertyName, FormatEuro(refundedCents, culture))
+            .Paragraph(bodyKey, supplierName, serviceName, propertyName, FormatMoney(refundedCents, currency, culture))
             .Muted("ServicePaymentRefundedPayer_Hint")
             .Build("ServicePaymentRefundedPayer_Subject", serviceName);
     }
@@ -134,12 +134,12 @@ public static partial class EmailTemplates
         string propertyName,
         int refundedCents,
         int commissionRefundedCents,
-        string consoleUrl)
+        string consoleUrl, string? currency = null)
     {
         var builder = new EmailHtmlBuilder(culture);
-        builder.Paragraph("ServicePaymentRefundedSupplier_Body", serviceName, propertyName, FormatEuro(refundedCents, culture));
+        builder.Paragraph("ServicePaymentRefundedSupplier_Body", serviceName, propertyName, FormatMoney(refundedCents, currency, culture));
         if (commissionRefundedCents > 0)
-            builder.Paragraph("ServicePaymentRefundedSupplier_Commission", FormatEuro(commissionRefundedCents, culture));
+            builder.Paragraph("ServicePaymentRefundedSupplier_Commission", FormatMoney(commissionRefundedCents, currency, culture));
 
         return builder
             .Muted("ServicePaymentRefundedSupplier_Hint")
@@ -159,7 +159,7 @@ public static partial class EmailTemplates
         Guid requestId,
         string supplierName,
         int amountCents,
-        string? detail)
+        string? detail, string? currency = null)
     {
         var builder = new EmailHtmlBuilder(culture);
         var subjectKey = dispute ? "ServicePaymentAlertDispute_Subject" : "ServicePaymentAlertReview_Subject";
@@ -169,7 +169,7 @@ public static partial class EmailTemplates
         var lines = new List<(string Key, object?[] Args)>
         {
             ("ServicePaymentAlert_Supplier", [supplierName]),
-            ("ServicePaymentAlert_Amount", [FormatEuro(amountCents, culture)]),
+            ("ServicePaymentAlert_Amount", [FormatMoney(amountCents, currency, culture)]),
             ("ServicePaymentAlert_Payment", [paymentId.ToString("D")]),
             ("ServicePaymentAlert_Request", [requestId.ToString("D")]),
         };
@@ -189,10 +189,10 @@ public static partial class EmailTemplates
         string serviceName,
         string propertyName,
         int amountCents,
-        string? reason)
+        string? reason, string? currency = null)
     {
         return new EmailHtmlBuilder(culture)
-            .Paragraph("ServicePaymentOfflineRecorded_Body", supplierName, serviceName, propertyName, FormatEuro(amountCents, culture))
+            .Paragraph("ServicePaymentOfflineRecorded_Body", supplierName, serviceName, propertyName, FormatMoney(amountCents, currency, culture))
             .Quote("ServicePaymentOfflineRecorded_ReasonLabel", reason)
             .Muted("ServicePaymentOfflineRecorded_Hint")
             .Build("ServicePaymentOfflineRecorded_Subject", serviceName);

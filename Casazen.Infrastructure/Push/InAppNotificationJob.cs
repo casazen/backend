@@ -69,7 +69,7 @@ public sealed class QueuedInAppNotification
 /// Hangfire job that writes the in-app notifications of one event (UI-12a): resolves the <b>users</b> of the audience (the
 /// push resolves devices from the same audience), then gives each one a row <see cref="InAppNotification"/> for the delivery
 /// key of the event. Queued by <see cref="InAppNotificationPushDecorator"/> next to the push.
-/// Runbook: <c>docs/runbooks/in-app-notifications.md</c>.
+/// Context: <c>docs/documentazione-tecnica.md#15-applicazione-mobile-e-notifiche</c>.
 /// </summary>
 /// <remarks>
 /// <para><b>Once per event and user.</b> <c>(DeliveryKey, UserId)</c> is unique. A user who already has a row for the key
@@ -249,6 +249,7 @@ public sealed class InAppNotificationJob(
             case PushAudienceKind.PlatformStaff:
                 return await PlatformStaffAsync(cancellationToken);
             case PushAudienceKind.OrgAdmins:
+            case PushAudienceKind.OrgHosts:
                 return await OrgAdministratorsAsync(notification.AudienceId, cancellationToken);
             default:
                 // A new kind of audience the push knows and this job does not: nothing to retry, the log says which.

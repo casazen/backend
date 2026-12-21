@@ -57,6 +57,8 @@ public class ReviewNpgsqlTranslationTests
         table.Columns.Add("PropertyId", typeof(Guid));
         table.Columns.Add("PropertyName", typeof(string));
         table.Columns.Add("BookingId", typeof(Guid));
+        table.Columns.Add("BookingSource", typeof(int));
+        table.Columns.Add("AttributionSource", typeof(string));
         table.Columns.Add("BookingCode", typeof(string));
         table.Columns.Add("GuestName", typeof(string));
         table.Columns.Add("CheckInDate", typeof(DateTime));
@@ -67,8 +69,8 @@ public class ReviewNpgsqlTranslationTests
         table.Columns.Add("UnreadCount", typeof(int));
         table.Columns.Add("NeedsReply", typeof(bool));
         var at = new DateTime(2026, 11, 19, 8, 0, 0, DateTimeKind.Utc);
-        table.Rows.Add((int)MessageThreadSource.Review, Guid.NewGuid(), 0, (int)MessageHubThreadKind.Review, PropertyId, "Trullo", BookingId, "7K3M9PQ2XV", "Anna Ross", at, at.AddDays(3), 3, false, at, 0, true);
-        table.Rows.Add((int)MessageThreadSource.OtaReview, Guid.NewGuid(), 1, (int)MessageHubThreadKind.Review, PropertyId, "Trullo", BookingId, "7K3M9PQ2XV", "Anna Ross", at, at.AddDays(3), 3, false, at, 0, false);
+        table.Rows.Add((int)MessageThreadSource.Review, Guid.NewGuid(), 0, (int)MessageHubThreadKind.Review, PropertyId, "Trullo", BookingId, 0, DBNull.Value, "7K3M9PQ2XV", "Anna Ross", at, at.AddDays(3), 3, false, at, 0, true);
+        table.Rows.Add((int)MessageThreadSource.OtaReview, Guid.NewGuid(), 1, (int)MessageHubThreadKind.Review, PropertyId, "Trullo", BookingId, 0, DBNull.Value, "7K3M9PQ2XV", "Anna Ross", at, at.AddDays(3), 3, false, at, 0, false);
         return table;
     }
 

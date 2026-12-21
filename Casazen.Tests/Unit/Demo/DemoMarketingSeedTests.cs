@@ -171,7 +171,8 @@ public class DemoMarketingSeedTests : IAsyncLifetime
         foreach (var template in DemoShowcaseCatalog.MarketingStudioAssets)
         {
             var asset = Assert.Single(assets, a => assetMarkers.Single(m => m.EntityId == a.Id).TemplateKey == template.Key);
-            Assert.Equal(_world.Granted.Id, asset.PropertyId);
+            Assert.Equal(template.PropertyKey is null ? null : _world.Granted.Id, asset.PropertyId);
+            Assert.Equal(template.SubjectKind, asset.SubjectKind);
             Assert.Equal(template.SegmentKey is null ? null : (Guid?)segmentId, asset.SegmentId);
             Assert.Equal(template.Channel, asset.Channel);
             Assert.Equal(template.Subject, asset.Subject);
@@ -222,7 +223,7 @@ public class DemoMarketingSeedTests : IAsyncLifetime
     {
         await SeedMarketingAsync(Seeder(SiteOnlyScopes(), SocialOn), campaigns: false);
         var studio = Studio(_db);
-        var social = Assert.Single(await studio.Assets(_world.OrgWide).ToListAsync(), a => MarketingChannels.IsSocial(a.Channel));
+        var social = Assert.Single(await studio.Assets(_world.OrgWide).ToListAsync(), a => MarketingChannels.IsSocial(a.Channel) && a.PropertyId != null);
 
         var post = Assert.Single(await Social(SocialOn).PostsAsync(_world.OrgWide, studio, null, CancellationToken.None));
         Assert.Equal(social.Id, post.AssetId);
@@ -242,7 +243,7 @@ public class DemoMarketingSeedTests : IAsyncLifetime
     {
         await SeedMarketingAsync(Seeder(SiteOnlyScopes(), FeatureFlags.CrmMarketing, FeatureFlags.MarketingContentStudio), campaigns: false);
         var studio = Studio(_db);
-        var social = Assert.Single(await studio.Assets(_world.OrgWide).ToListAsync(), a => MarketingChannels.IsSocial(a.Channel));
+        var social = Assert.Single(await studio.Assets(_world.OrgWide).ToListAsync(), a => MarketingChannels.IsSocial(a.Channel) && a.PropertyId != null);
 
         Assert.Empty(_db.MarketingSocialPosts);
         Assert.Null(social.ApprovedAt);
@@ -282,10 +283,11 @@ public class DemoMarketingSeedTests : IAsyncLifetime
         }
         else
         {
-            Assert.Empty(_db.MarketingAssets);
-            Assert.Empty(_db.MarketingAssetRevisions);
+            // Only the content about no house is written without the houses.
+            var withoutHouse = DemoShowcaseCatalog.MarketingStudioAssets.Where(a => a.PropertyKey is null).Select(a => a.Key).ToList();
+            Assert.Equal(withoutHouse.Order(), markers.Select(m => m.TemplateKey!).Order());
+            Assert.All(await _db.MarketingAssets.ToListAsync(), a => Assert.Equal((null, MarketingSubjectKinds.Brand), (a.PropertyId, a.SubjectKind)));
             Assert.Empty(_db.MarketingSocialPosts);
-            Assert.Empty(markers);
         }
 
         Assert.Equal(await _db.MarketingAssets.CountAsync(), markers.Count);

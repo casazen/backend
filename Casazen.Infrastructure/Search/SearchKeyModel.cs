@@ -13,7 +13,7 @@ namespace Casazen.Infrastructure.Search;
 /// </summary>
 /// <remarks>
 /// <para><b>Why this and not an extension.</b> <c>pg_trgm</c> would index "contains"; it is not used because the environments of the
-/// application share one Supabase database, one schema each (<c>docs/INFRA.md</c>): an extension is created once per database, in
+/// application share one Supabase database, one schema each (<c>docs/documentazione-tecnica.md#17-dati-sicurezza-e-infrastruttura</c>): an extension is created once per database, in
 /// the first schema of the search path of the connection that creates it, so the second environment would not find its operator
 /// classes and its migration would fail. The built-in full-text search needs no extension: the key is indexed as a
 /// <c>tsvector</c> of the <c>simple</c> configuration (no stemming, no stop words, so a name is a name in any language) and a term is
@@ -67,6 +67,12 @@ internal static class SearchKeyModel
     public static string FiscalDocumentKeySql { get; } =
         FoldSql("coalesce(\"Number\", '')");
 
+    public static string OrgKeySql { get; } =
+        FoldSql("coalesce(\"DisplayName\", '') || ' ' || \"Name\"");
+
+    public static string SupplierServiceListingKeySql { get; } =
+        FoldSql("\"Name\"");
+
     public static IReadOnlyList<(Type Entity, string Table, string KeySql, string IndexName)> Keys { get; } =
     [
         (typeof(Property), "Properties", PropertyKeySql, "IX_Properties_SearchKey_Fts"),
@@ -75,6 +81,8 @@ internal static class SearchKeyModel
         (typeof(ServiceRequest), "ServiceRequests", ServiceRequestKeySql, "IX_ServiceRequests_SearchKey_Fts"),
         (typeof(SupplierProfile), "SupplierProfiles", SupplierProfileKeySql, "IX_SupplierProfiles_SearchKey_Fts"),
         (typeof(FiscalDocument), "FiscalDocuments", FiscalDocumentKeySql, "IX_FiscalDocuments_SearchKey_Fts"),
+        (typeof(Org), "Orgs", OrgKeySql, "IX_Orgs_SearchKey_Fts"),
+        (typeof(SupplierServiceListing), "SupplierServiceListings", SupplierServiceListingKeySql, "IX_SupplierServiceListings_SearchKey_Fts"),
     ];
 
     public static void Configure(ModelBuilder modelBuilder)

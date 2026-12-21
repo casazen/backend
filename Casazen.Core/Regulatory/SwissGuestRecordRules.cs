@@ -30,6 +30,9 @@ public static class SwissGuestRecordRules
     public static IReadOnlyList<string> MissingFieldsOf(StayGuest guest, bool swiss) =>
         swiss ? MissingFields(guest) : AlloggiatiRecordRules.MissingFields(guest);
 
+    public static bool HasAllGuests(Booking booking, IReadOnlyList<StayGuest> guests) =>
+        guests.Count == booking.NumberOfGuests && IsDataComplete(guests, Services.FiscalDocumentRules.IsSwiss(booking.Property.Country));
+
     public static bool IsDataComplete(IReadOnlyList<StayGuest> guests, bool swiss) =>
         swiss
             ? guests.Count > 0

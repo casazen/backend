@@ -1,4 +1,7 @@
 using Casazen.Core.Entities;
+using Casazen.Core.Features;
+using Casazen.Core.Regulatory;
+using Casazen.Core.Services;
 using Casazen.Core.Exceptions;
 using Casazen.Core.Utilities;
 using Casazen.Infrastructure.Data;
@@ -8,6 +11,7 @@ using Casazen.Infrastructure.GuestPortal;
 using Casazen.Infrastructure.Services;
 using Hangfire;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
@@ -104,7 +108,11 @@ public sealed class GuestCheckInLinkEmailJob(
     AgencyDomainLinks? agencyLinks = null,
     IGuestEmailBrandingProvider? emailBranding = null,
     IGuestEmailLanguageProvider? emailLanguage = null,
-    IGuestStayLinkProvider? stayLinks = null)
+    IGuestStayLinkProvider? stayLinks = null,
+    IFeatureFlags? flags = null,
+    IStayGuestService? stayGuests = null,
+    IIdentityVerificationFlowService? verification = null,
+    IConfiguration? configuration = null)
 {
     public const int MaxAttempts = 4;
 
@@ -128,10 +136,40 @@ public sealed class GuestCheckInLinkEmailJob(
 
         var now = _clock.GetUtcNow().UtcDateTime;
         var booking = session.Booking;
+        if (session.TokenHash != GuestCheckInService.HashToken(token) && session.IsOpen)
+            return;
+        var documentCorrection = false;
+        var identityPending = false;
+        if (session.IsOpen && session.ReminderSentAt is not null)
+        {
+            if (booking.NoShowAt is not null || session.LinkEmailStatus == GuestCheckInLinkEmailStatus.Sent
+                || await StayLifecycleService.IsAlloggiatiSentAsync(db, booking.Id, CancellationToken.None))
+                return;
+
+            var records = stayGuests is null ? null : await stayGuests.GetForBookingAsync(booking);
+            documentCorrection = records is not null && GuestCheckInReminderActions.NeedsDocument(booking, records);
+            identityPending = !documentCorrection && verification is not null && flags?.IsEnabled(FeatureFlags.CheckInIdentityVerification) == true
+                && await GuestCheckInReminderActions.NeedsIdentityAsync(db, verification, session, CancellationToken.None);
+
+            if (!documentCorrection && !identityPending && flags?.IsEnabled(FeatureFlags.CheckInFollowUp) == true)
+            {
+                var remainingDays = (booking.CheckInDate.Date - _clock.TodayInRome()).Days;
+                if (remainingDays is < 1 or > 2
+                    || await VerificationHandOff.IsWithOperatorAsync(db, booking.Id, CancellationToken.None)
+                    || (records is not null && SwissGuestRecordRules.HasAllGuests(booking, records)))
+                    return;
+            }
+        }
         if (!session.IsOpen
             || session.ExpiresAt < now
             || session.TokenHash != GuestCheckInService.HashToken(token)
             || booking.Status is not (BookingStatus.Confirmed or BookingStatus.CheckedIn))
+        {
+            await FailAsync(session, GuestCheckInLinkEmailErrors.LinkNotUsable, now);
+            return;
+        }
+
+        if (!await CommercialModuleAccess.HasAsync(db, session.OrgId, "identification", configuration))
         {
             await FailAsync(session, GuestCheckInLinkEmailErrors.LinkNotUsable, now);
             return;
@@ -190,7 +228,9 @@ public sealed class GuestCheckInLinkEmailJob(
                 booking.CheckInDate,
                 link,
                 session.ExpiresAt,
-                branding);
+                branding,
+                documentCorrection,
+                identityPending);
 
         EmailSendResult result;
         try
@@ -209,6 +249,10 @@ public sealed class GuestCheckInLinkEmailJob(
         {
             session.LinkEmailStatus = GuestCheckInLinkEmailStatus.Sent;
             session.LinkEmailError = null;
+            if (flags?.IsEnabled(FeatureFlags.CheckInFollowUp) == true && session.ReminderSentAt is { } scheduled &&
+                RomeCalendar.DateInRome(scheduled) == DateOnly.FromDateTime(booking.CheckInDate).AddDays(-2) &&
+                RomeCalendar.DateInRome(now) == RomeCalendar.DateInRome(scheduled))
+                booking.FirstCheckInReminderSentAt = now;
             session.SentAt = now;
             session.UpdatedAt = now;
             await db.SaveChangesAsync();

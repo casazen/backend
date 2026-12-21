@@ -21,9 +21,13 @@ public static class SearchTypes
 
     public const string FiscalDocument = "fiscal-document";
 
+    public const string SupplierClient = "supplier-client";
+
+    public const string SupplierService = "supplier-service";
+
     public static IReadOnlyList<string> All { get; } =
     [
-        Property, Booking, Guest, Lease, ServiceRequest, Supplier, SupplierRequest, FiscalDocument,
+        Property, Booking, Guest, Lease, ServiceRequest, Supplier, SupplierRequest, FiscalDocument, SupplierClient, SupplierService,
     ];
 }
 
@@ -39,6 +43,8 @@ public static class SearchDestinations
     public const string ShortRentSupplier = "short-rent.supplier";
     public const string SupplierRequest = "supplier.request";
     public const string ShortRentFiscalDocument = "short-rent.fiscal-document";
+    public const string SupplierClient = "supplier.client";
+    public const string SupplierService = "supplier.service";
 }
 
 public static class SearchLimits
@@ -94,7 +100,8 @@ public sealed record HostSearchAccess(
     bool Bookings,
     bool Guests,
     bool Leases,
-    bool FiscalDocuments = false);
+    bool FiscalDocuments = false,
+    bool Operations = true);
 
 /// <summary>A search to run: the term, the most results per group and what the caller may search.</summary>
 /// <param name="Query">The term, parsed (<see cref="SearchText.Parse"/>).</param>
@@ -107,4 +114,8 @@ public sealed record GlobalSearchRequest(
     int Limit,
     HostSearchAccess? Host,
     Guid? SupplierOrgId,
-    CultureInfo Culture);
+    CultureInfo Culture)
+{
+    // The clients and the services of the supplier are searched only with the new supplier portal (SupplierPortalLayout).
+    public bool SupplierCatalog { get; init; }
+}

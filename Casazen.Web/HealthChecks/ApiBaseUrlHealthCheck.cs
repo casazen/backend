@@ -10,7 +10,7 @@ namespace Casazen.Web.HealthChecks;
 /// <c>https://localhost:5001</c> and the channels would never receive the calendar, with no error anywhere. The API
 /// still starts (the rest of it does not need the value), so a missing or wrong value is <c>degraded</c>, never a startup
 /// failure. The value must be this environment's own Railway URL: the test environment must not publish the production
-/// host, and the check cannot tell which is which, so the checklist says so (<c>docs/runbooks/deploy-checklist.md</c>).
+/// host, and the check cannot tell which is which. Verify the host configuration (<c>docs/documentazione-tecnica.md#18-collaudo-rilascio-e-operatività</c>).
 /// </summary>
 public sealed class ApiBaseUrlHealthCheck(IConfiguration configuration, IHostEnvironment environment) : IHealthCheck
 {
@@ -29,7 +29,7 @@ public sealed class ApiBaseUrlHealthCheck(IConfiguration configuration, IHostEnv
         if (RequiredConfiguration.IsMissing(value))
         {
             return $"{Variable} is missing: the iCal export links given to hosts cannot be built (they would point to " +
-                   "https://localhost:5001). Set the public URL of this API (docs/runbooks/deploy-checklist.md).";
+                   "https://localhost:5001). Set the public URL of this API (docs/documentazione-tecnica.md#18-collaudo-rilascio-e-operatività).";
         }
 
         if (!Uri.TryCreate(value!.Trim(), UriKind.Absolute, out var uri)

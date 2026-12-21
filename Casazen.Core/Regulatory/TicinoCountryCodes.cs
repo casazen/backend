@@ -11,7 +11,7 @@ namespace Casazen.Core.Regulatory;
 /// <remarks>
 /// <para>The table was generated once from the committed Alloggiati file (<c>Data/Seeds/alloggiati/stati.csv</c>, 2026-10-09) by matching
 /// each Italian name with the Italian and English names of the CLDR/ICU region data (alpha-2 to alpha-3 from the same data), then reviewed by
-/// hand: the names CLDR spells differently were resolved one by one (see <c>docs/compliance/ticino-notification-format.md</c>). A code that
+/// hand: the names CLDR spells differently were resolved one by one (see <c>docs/documentazione-tecnica.md#8-adempimenti-imposta-e-archivio</c>). A code that
 /// is not here is never guessed: the guest is reported as missing the nationality and the host notifies them on the portal.</para>
 /// <para>Not mapped on purpose: APOLIDE (no country), BOPHUTHATSWANA and CECOSLOVACCHIA (states that no longer exist). KOSOVO has no ISO
 /// code: it is mapped to <c>XKX</c>, the user-assigned code used by the European Union, which the first real upload must confirm.</para>

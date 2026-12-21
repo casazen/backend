@@ -52,7 +52,7 @@ public class OwnerPortalAuthorizationHandler : AuthorizationHandler<OwnerPortalR
 }
 
 /// <summary>
-/// The owner portal custom claims that the Auth0 Action adds to the tokens (ADR-011-R7, runbook auth0.md). The full
+/// The owner portal custom claims that the Auth0 Action adds to the tokens (ADR-011-R7, docs/documentazione-tecnica.md#2-workspace-identità-e-onboarding). The full
 /// names are the claim namespaces of the Action, not addresses of a site: they are the ones listed in
 /// <c>NoHardcodedPublicDomainTests</c>, like the role, email and name claims.
 /// </summary>

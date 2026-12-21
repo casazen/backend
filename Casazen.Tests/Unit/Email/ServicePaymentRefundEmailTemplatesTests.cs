@@ -194,7 +194,7 @@ public class ServicePaymentRefundEmailTemplatesTests
         }
 
         var parameters = typeof(EmailTemplates).GetMethod(nameof(EmailTemplates.ServicePaymentAdminAlert))!.GetParameters().Select(p => p.Name).ToArray();
-        Assert.Equal(new[] { "culture", "dispute", "paymentId", "requestId", "supplierName", "amountCents", "detail" }, parameters);
+        Assert.Equal(new[] { "culture", "dispute", "paymentId", "requestId", "supplierName", "amountCents", "detail", "currency" }, parameters);
     }
 
     [Fact]

@@ -23,8 +23,8 @@ namespace Casazen.Infrastructure.Identity;
 /// the verification on a reachable property and with a line in the activity log, and deleted at the decision, at its expiry, with an abandoned session and with an erasure.
 /// </summary>
 /// <remarks>
-/// <para><b>What is kept</b> (<see cref="SaveForReviewAsync"/>), only for a review of the closure and never for a property that keeps no document (Ticino, ADR-013-R6: zero
-/// retention, no evidence at all): the crop of the portrait of the document (the box <c>DocumentPortrait</c> finds, with a margin of <see cref="PortraitMargin"/> of its size on
+/// <para><b>What is kept</b> (<see cref="SaveForReviewAsync"/>), only for a review of the closure; for a property that keeps no document (Ticino, ADR-013-R6) only when the
+/// operator workbench is on, because the operator cannot decide without the pictures, and they are deleted at the decision like any other: the crop of the portrait of the document (the box <c>DocumentPortrait</c> finds, with a margin of <see cref="PortraitMargin"/> of its size on
 /// each side, its longest side at most <c>Evidence:MaxSide</c>, written as a PNG by <see cref="CardPngEncoder"/>) and at most <c>Evidence:MaxFrames</c> of the frames the server
 /// chose for the match (0 keeps the crop only): a frame whose longest side fits <c>Evidence:MaxSide</c> as the JPEG received, with every application segment and comment taken
 /// out (<see cref="JpegMetadata"/>: no EXIF, no data of the device); a larger frame, or one the browser turned with an EXIF tag, as a PNG of the frame the server decoded,
@@ -58,16 +58,104 @@ public sealed class IdentityReviewEvidenceStore(
 
     public const string JpegContentType = "image/jpeg";
 
+    public const string WebpContentType = "image/webp";
+
+    public const string PdfContentType = "application/pdf";
+
     public const double PortraitMargin = 0.25;
 
     private const string StoredContentType = "application/octet-stream";
 
+    public const int MaxUploadBytes = IdentityVerificationFlowService.MaxImageBytes;
+
     public bool EvidenceOn => IsOn(featureFlags);
 
+    public bool WorkbenchOn => IsWorkbenchOn(featureFlags);
+
     public static bool IsOn(IFeatureFlags flags) =>
-        flags.IsEnabled(FeatureFlags.CheckInIdentityVerification)
-        && flags.IsEnabled(FeatureFlags.CheckInIdentitySelfHosted)
-        && flags.IsEnabled(FeatureFlags.CheckInIdentityReviewEvidence);
+        IsWorkbenchOn(flags)
+        || (flags.IsEnabled(FeatureFlags.CheckInIdentityVerification)
+            && flags.IsEnabled(FeatureFlags.CheckInIdentitySelfHosted)
+            && flags.IsEnabled(FeatureFlags.CheckInIdentityReviewEvidence));
+
+    public static bool IsWorkbenchOn(IFeatureFlags flags) => flags.IsEnabled(FeatureFlags.IdentityOperatorWorkbench);
+
+    // With the workbench the pictures wait for the decision, however long the guest takes; the day after the check-out is the
+    // limit when nobody decides, so a forgotten verification never keeps a document past the stay.
+    public static DateTime WorkbenchExpiry(DateTime now, DateTime checkOutDate, int retentionHours)
+    {
+        var afterStay = DateTime.SpecifyKind(checkOutDate.Date.AddDays(2), DateTimeKind.Utc);
+        var minimum = now.AddHours(retentionHours);
+        return afterStay > minimum ? afterStay : minimum;
+    }
+
+    public async Task<IReadOnlyList<IdentityEvidenceItem>> KeepAsync(KeepEvidenceInput input, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(input);
+        if (!WorkbenchOn || input.Pictures.Count == 0)
+            return [];
+
+        var checkOut = await db.Bookings.IgnoreQueryFilters().AsNoTracking()
+            .Where(b => b.Id == input.BookingId && b.OrgId == input.OrgId)
+            .Select(b => (DateTime?)b.CheckOutDate)
+            .FirstOrDefaultAsync(ct);
+        if (checkOut is null)
+            return [];
+
+        var now = UtcNow();
+        var expiresAt = WorkbenchExpiry(now, checkOut.Value, identityOptions.Value.Evidence.RetentionHours);
+        var live = await db.IdentityReviewEvidences.IgnoreQueryFilters().AsNoTracking()
+            .Where(evidence => evidence.OrgId == input.OrgId && evidence.BookingId == input.BookingId && evidence.DeletedAt == null && evidence.ContentSha256 != null)
+            .Select(evidence => evidence.ContentSha256!)
+            .ToListAsync(ct);
+        // The same side can reach the operator twice (when it is read and again at the hand-off): it is kept once.
+        var pictures = input.Pictures
+            .Where(p => !live.Contains(Convert.ToHexString(SHA256.HashData(p.Bytes)).ToLowerInvariant()))
+            .Select(p => new EvidencePicture(p.Kind, p.ContentType, p.Bytes))
+            .ToList();
+        if (pictures.Count == 0)
+            return [];
+
+        var rows = await WriteRowsAsync(
+            new ReviewEvidenceInput(input.OrgId, input.BookingId, input.CheckInSessionId ?? Guid.Empty, input.GuestId, null, false, null, null, null),
+            pictures, now, expiresAt, input.Source, input.AddedByUserId, ct);
+        logger.LogInformation(
+            "Evidence of booking {BookingId}: {Pictures} pictures kept until the decision ({Source})", input.BookingId, rows.Count, input.Source);
+        return rows.Select(ItemOf).ToList();
+    }
+
+    // A guided retry closes nothing, but the guest may then ask for a person: the frames of the attempt are what the operator compares with the document.
+    public IReadOnlyList<EvidencePictureInput> AttemptFrames(FrameSequence sequence, IReadOnlyList<int>? chosen)
+    {
+        ArgumentNullException.ThrowIfNull(sequence);
+        if (!WorkbenchOn || sequence.Frames.Count == 0)
+            return [];
+
+        var options = identityOptions.Value;
+        var indices = chosen is { Count: > 0 } ? chosen : [sequence.Frames.Count / 2];
+        var pictures = new List<EvidencePictureInput>();
+        foreach (var index in indices.Where(i => i >= 0 && i < sequence.Frames.Count).Distinct().Take(Math.Max(1, options.Evidence.MaxFrames)))
+        {
+            if (FramePicture(sequence.Frames[index], options.Evidence.MaxSide) is { } frame)
+                pictures.Add(new EvidencePictureInput(frame.Kind, frame.ContentType, frame.Bytes));
+        }
+
+        return pictures;
+    }
+
+    // The kind of a picture is read from its bytes, never from what the client says.
+    public static string? SniffContentType(ReadOnlySpan<byte> bytes)
+    {
+        if (bytes.Length >= 3 && bytes[0] == 0xFF && bytes[1] == 0xD8 && bytes[2] == 0xFF)
+            return JpegContentType;
+        if (bytes.Length >= 8 && bytes[..8].SequenceEqual(new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A }))
+            return PngContentType;
+        if (bytes.Length >= 12 && bytes[..4].SequenceEqual("RIFF"u8) && bytes[8..12].SequenceEqual("WEBP"u8))
+            return WebpContentType;
+        if (bytes.Length >= 5 && bytes[..5].SequenceEqual("%PDF-"u8))
+            return PdfContentType;
+        return null;
+    }
 
     public static string StorageKeyOf(Guid orgId, Guid bookingId, Guid evidenceId) =>
         StorageKeys.EnsureValid($"{StorageKeyPrefix}{orgId}/{bookingId}/{evidenceId}");
@@ -78,7 +166,8 @@ public sealed class IdentityReviewEvidenceStore(
         if (!EvidenceOn)
             return 0;
 
-        if (input.PropertyKeepsNoDocument)
+        // With the operator workbench the pictures of a Ticino stay are kept like any other, only until the operator decides.
+        if (input.PropertyKeepsNoDocument && !WorkbenchOn)
         {
             logger.LogInformation("Review evidence of session {SessionId}: the property keeps no document, nothing is kept", input.CheckInSessionId);
             return 0;
@@ -96,7 +185,7 @@ public sealed class IdentityReviewEvidenceStore(
         {
             var now = UtcNow();
 
-            var replaced = await DeleteLiveAsync(input.OrgId, input.BookingId, IdentityEvidenceDeletionReasons.Replaced, now, ct);
+            var replaced = WorkbenchOn ? 0 : await DeleteLiveAsync(input.OrgId, input.BookingId, IdentityEvidenceDeletionReasons.Replaced, now, ct);
 
             if (PortraitCrop(input.DocumentFront, options.Evidence.MaxSide, input.CheckInSessionId) is { } crop)
                 pictures.Add(new EvidencePicture(IdentityEvidenceKind.DocumentPortrait, PngContentType, crop));
@@ -117,7 +206,13 @@ public sealed class IdentityReviewEvidenceStore(
                 return 0;
             }
 
-            var kept = await WriteAsync(input, pictures, now, options.Evidence.RetentionHours, ct);
+            var expiresAt = now.AddHours(options.Evidence.RetentionHours);
+            if (WorkbenchOn && await db.Bookings.IgnoreQueryFilters().AsNoTracking()
+                    .Where(b => b.Id == input.BookingId && b.OrgId == input.OrgId)
+                    .Select(b => (DateTime?)b.CheckOutDate).FirstOrDefaultAsync(ct) is { } checkOut)
+                expiresAt = WorkbenchExpiry(now, checkOut, options.Evidence.RetentionHours);
+
+            var kept = (await WriteRowsAsync(input, pictures, now, expiresAt, IdentityEvidenceSources.CheckIn, null, ct)).Count;
             logger.LogInformation(
                 "Review evidence of session {SessionId} kept: {Pictures} pictures for {Hours} hours ({Replaced} earlier pictures deleted)",
                 input.CheckInSessionId, kept, options.Evidence.RetentionHours, replaced);
@@ -151,7 +246,7 @@ public sealed class IdentityReviewEvidenceStore(
             .Where(evidence => evidence.OrgId == scope.OrgId && evidence.BookingId == bookingId && evidence.DeletedAt == null && evidence.ExpiresAt > now)
             .OrderBy(evidence => evidence.Kind)
             .ThenBy(evidence => evidence.CreatedAt)
-            .Select(evidence => new IdentityEvidenceItem(evidence.Id, evidence.Kind, evidence.CreatedAt, evidence.ExpiresAt))
+            .Select(evidence => new IdentityEvidenceItem(evidence.Id, evidence.Kind, evidence.CreatedAt, evidence.ExpiresAt, evidence.Source, evidence.ContentSha256, evidence.ContentType))
             .ToListAsync(ct);
     }
 
@@ -292,7 +387,17 @@ public sealed class IdentityReviewEvidenceStore(
         return deleted;
     }
 
-    private async Task<int> WriteAsync(ReviewEvidenceInput input, List<EvidencePicture> pictures, DateTime now, int retentionHours, CancellationToken ct)
+    private static IdentityEvidenceItem ItemOf(IdentityReviewEvidence evidence) =>
+        new(evidence.Id, evidence.Kind, evidence.CreatedAt, evidence.ExpiresAt, evidence.Source, evidence.ContentSha256, evidence.ContentType);
+
+    private async Task<List<IdentityReviewEvidence>> WriteRowsAsync(
+        ReviewEvidenceInput input,
+        List<EvidencePicture> pictures,
+        DateTime now,
+        DateTime expiresAt,
+        string source,
+        string? addedByUserId,
+        CancellationToken ct)
     {
         var rows = new List<IdentityReviewEvidence>(pictures.Count);
         try
@@ -310,7 +415,10 @@ public sealed class IdentityReviewEvidenceStore(
                     Kind = picture.Kind,
                     ContentType = picture.ContentType,
                     CreatedAt = now,
-                    ExpiresAt = now.AddHours(retentionHours),
+                    ExpiresAt = expiresAt,
+                    ContentSha256 = Convert.ToHexString(SHA256.HashData(picture.Bytes)).ToLowerInvariant(),
+                    Source = source,
+                    AddedByUserId = string.IsNullOrWhiteSpace(addedByUserId) ? null : addedByUserId,
                 };
                 row.StorageKey = StorageKeyOf(row.OrgId, row.BookingId, row.Id);
                 rows.Add(row);
@@ -331,7 +439,7 @@ public sealed class IdentityReviewEvidenceStore(
             }
 
             await db.SaveChangesAsync(ct);
-            return rows.Count;
+            return rows;
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -466,7 +574,26 @@ public sealed record ReviewEvidenceInput(
     FrameSequence? Sequence,
     IReadOnlyList<int>? ChosenFrames);
 
-public sealed record IdentityEvidenceItem(Guid Id, IdentityEvidenceKind Kind, DateTime CreatedAt, DateTime ExpiresAt);
+public sealed record IdentityEvidenceItem(
+    Guid Id,
+    IdentityEvidenceKind Kind,
+    DateTime CreatedAt,
+    DateTime ExpiresAt,
+    string? Source = null,
+    string? ContentSha256 = null,
+    string? ContentType = null);
+
+public sealed record EvidencePictureInput(IdentityEvidenceKind Kind, string ContentType, byte[] Bytes);
+
+public sealed record KeepEvidenceInput(
+    Guid OrgId,
+    Guid BookingId,
+    Guid? CheckInSessionId,
+    Guid? GuestId,
+    bool PropertyKeepsNoDocument,
+    string Source,
+    string? AddedByUserId,
+    IReadOnlyList<EvidencePictureInput> Pictures);
 
 public sealed record IdentityEvidenceContent(Guid Id, IdentityEvidenceKind Kind, string ContentType, byte[] Bytes);
 
@@ -474,12 +601,29 @@ public static class IdentityEvidenceKinds
 {
     public const string DocumentPortrait = "documentPortrait";
     public const string Frame = "frame";
+    public const string DocumentFront = "documentFront";
+    public const string DocumentBack = "documentBack";
+    public const string Selfie = "selfie";
+    public const string Other = "other";
 
     public static string Code(IdentityEvidenceKind kind) => kind switch
     {
         IdentityEvidenceKind.DocumentPortrait => DocumentPortrait,
         IdentityEvidenceKind.Frame => Frame,
+        IdentityEvidenceKind.DocumentFront => DocumentFront,
+        IdentityEvidenceKind.DocumentBack => DocumentBack,
+        IdentityEvidenceKind.Selfie => Selfie,
+        IdentityEvidenceKind.Other => Other,
         _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "Unknown kind of evidence"),
+    };
+
+    public static IdentityEvidenceKind? Parse(string? code) => code switch
+    {
+        DocumentFront => IdentityEvidenceKind.DocumentFront,
+        DocumentBack => IdentityEvidenceKind.DocumentBack,
+        Selfie => IdentityEvidenceKind.Selfie,
+        Other => IdentityEvidenceKind.Other,
+        _ => null,
     };
 }
 

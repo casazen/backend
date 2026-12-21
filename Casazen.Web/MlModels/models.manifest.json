@@ -19,7 +19,7 @@
         "Biometrics__AntiSpoofingCandidate__InputSize"
       ],
       "notes": [
-        "A plug-in point for the offline comparison with MiniFASNetV2 (E72/F01/US02/T03): it never decides, and the readiness of the models, the health entry and the fingerprint of the decisions ignore it. No weight file is committed: the rights on the weights, and on their use in a SaaS, are verified first (docs/runbooks/biometric-models.md, Second candidate)."
+        "A plug-in point for the offline comparison with MiniFASNetV2 (E72/F01/US02/T03): it never decides, and the readiness of the models, the health entry and the fingerprint of the decisions ignore it. No weight file is committed: the rights on the weights, and on their use in a SaaS, are verified first."
       ]
     },
     {
@@ -147,7 +147,7 @@
         "downloadUrl": "Biometrics__FaceRecognition__DownloadUrl"
       },
       "notes": [
-        "More accurate than SFace, about 260 MB: over the 100 MB limit of a GitHub file, so it is never committed. The API downloads it to Biometrics__FaceRecognition__Path at start (and keeps it only when the SHA-256 matches), or it lives on a Railway volume (docs/runbooks/biometric-models.md)."
+        "More accurate than SFace, about 260 MB: over the 100 MB limit of a GitHub file, so it is never committed. The API downloads it to Biometrics__FaceRecognition__Path at start (and keeps it only when the SHA-256 matches), or it lives on a Railway volume (docs/documentazione-tecnica.md#7-portale-ospite-check-in-e-accesso)."
       ]
     },
     {

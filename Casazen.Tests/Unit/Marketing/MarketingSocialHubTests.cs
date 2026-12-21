@@ -73,7 +73,7 @@ public class MarketingSocialHubTests
         var social = new MarketingSocialService(seed.Db,
             new SocialPublishers([publisher], Options.Create(new SocialOptions { Provider = publisher.Name })), jobs.Object,
             new MarketingContentStudioTests.Flags(flags.Length == 0 ? HubFlags : flags), TimeProvider.System, NullLogger<MarketingSocialService>.Instance,
-            push: push.Object, notificationPreferences: preferences.Object);
+            push: push.Object, notificationPreferences: preferences.Object, configuration: CommercialTestWorkspace.Configuration);
         await social.ConnectAsync(scope, "host", default);
         return new Fixture(seed.Db, studio, social, publisher, jobs, push, scope, asset);
     }
@@ -260,7 +260,7 @@ public class MarketingSocialHubTests
 
         var off = new MarketingSocialService(f.Db, new SocialPublishers([f.Publisher], Options.Create(new SocialOptions { Provider = "fake" })),
             f.Jobs.Object, new MarketingContentStudioTests.Flags(FeatureFlags.CrmMarketing, FeatureFlags.MarketingContentStudio, FeatureFlags.MarketingSocialPublishing),
-            TimeProvider.System, NullLogger<MarketingSocialService>.Instance, push: f.Push.Object);
+            TimeProvider.System, NullLogger<MarketingSocialService>.Instance, push: f.Push.Object, configuration: CommercialTestWorkspace.Configuration);
         var second = (await off.RetryAsync(f.Scope, f.Studio, post.Id, new RetrySocialRequest(), "host", default)).Post!;
         f.Publisher.Answers.Enqueue(new SocialPublishResult(null, [new("facebook", false, null, "meta_permission")], []));
         await off.RunAsync(second.Id, default);

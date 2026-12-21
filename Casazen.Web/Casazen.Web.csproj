@@ -13,6 +13,8 @@
     <PackageReference Include="Hangfire.AspNetCore" Version="1.8.17" />
     <PackageReference Include="Hangfire.PostgreSql" Version="1.20.10" />
     <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.12" />
+    <!-- IdentityModel.Tokens requests 10.0.2 transitively. Pin the patched version for GHSA-jhxf-6qff-p2jg. -->
+    <PackageReference Include="Microsoft.Bcl.Cryptography" Version="10.0.16" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.InMemory" Version="10.0.12" />
     <PackageReference Include="Swashbuckle.AspNetCore" Version="6.8.1" />
     <PackageReference Include="Swashbuckle.AspNetCore.Annotations" Version="6.8.1" />
@@ -23,15 +25,15 @@
     <None Update="LeaseTemplates\**\*.md" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <!-- Letters of the operations of a lease, drafts until the product owner approves them (LR-OPS-1): shipped with the API. -->
     <None Update="LeaseLetters\**\*.md" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
-    <!-- Texts of the legal documents provided by the product owner (D14, PL-14): docs/runbooks/legal-documents.md. -->
+    <!-- Texts of the legal documents provided by the product owner (D14, PL-14): docs/documentazione-tecnica.md#17-dati-sicurezza-e-infrastruttura. -->
     <None Update="LegalDocuments\**\*.html" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <!-- Texts of the guest check-in (consent to the biometric verification, notice for Ticino) and their manifest, drafts until the lawyer approves them
-         (E22/F01/US02/T02): docs/runbooks/legal-documents.md. The manifest is a Content item in the Web SDK, a None item elsewhere: both are listed. -->
+         (E22/F01/US02/T02): docs/documentazione-tecnica.md#17-dati-sicurezza-e-infrastruttura. The manifest is a Content item in the Web SDK, a None item elsewhere: both are listed. -->
     <None Update="LegalDocuments\checkin\**\*.md" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Update="LegalDocuments\checkin\**\*.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <None Update="LegalDocuments\checkin\**\*.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <!-- Small model files of the identity verification (E03/F04/US01, ADR-013-R8): shipped with the API once the operator adds them, each
-         used only when its SHA-256 equals the pinned one. See MlModels/README.md and docs/TECHNICAL.md. -->
+         used only when its SHA-256 equals the pinned one. See MlModels/README.md and docs/documentazione-tecnica.md. -->
     <None Update="MlModels\licenses\*.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <None Update="MlModels\**\*.onnx" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <None Update="MlModels\**\*.traineddata" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />

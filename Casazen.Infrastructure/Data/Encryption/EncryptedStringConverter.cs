@@ -9,7 +9,7 @@ namespace Casazen.Infrastructure.Data.Encryption;
 /// <remarks>
 /// The converter is part of the EF model: <see cref="DataProtectionModelCacheKeyFactory"/> caches the model of
 /// <see cref="AppDbContext"/> per Data Protection provider, so each context encrypts with its own provider. Read and
-/// write an encrypted column through EF (never raw SQL with a protector of its own). See <c>docs/runbooks/ical.md</c>
+/// write an encrypted column through EF (never raw SQL with a protector of its own). See <c>docs/documentazione-tecnica.md#3-immobili-pms-e-calendario</c>
 /// (PC-11).
 /// </remarks>
 public sealed class EncryptedStringConverter : ValueConverter<string, string>

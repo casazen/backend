@@ -146,9 +146,9 @@ public sealed class ReviewReplyHandlerAndJobTests
     {
         var sources = new Dictionary<string, string>
         {
-            ["Casazen.Infrastructure/Events/ReviewReceivedHandler.cs"] = string.Empty,
-            ["Casazen.Infrastructure/Jobs/ReviewReplyDraftJob.cs"] = string.Empty,
-            ["Casazen.Infrastructure/Services/ReviewReplyDrafter.cs"] = string.Empty,
+            ["Casazen.Infrastructure/Reviews/Events/ReviewReceivedHandler.cs"] = string.Empty,
+            ["Casazen.Infrastructure/Reviews/Jobs/ReviewReplyDraftJob.cs"] = string.Empty,
+            ["Casazen.Infrastructure/Reviews/Services/ReviewReplyDrafter.cs"] = string.Empty,
         };
         foreach (var path in sources.Keys.ToList())
         {
@@ -164,7 +164,7 @@ public sealed class ReviewReplyHandlerAndJobTests
                 Assert.False(code.Contains(forbidden, StringComparison.Ordinal), $"{path} must not hold a way to send a reply: it mentions {forbidden}.");
         }
 
-        var action = File.ReadAllText(Path.Combine(SolutionRoot(), "Casazen.Infrastructure/Services/ApprovalActions/ReviewReplyApprovalAction.cs"));
+        var action = File.ReadAllText(Path.Combine(SolutionRoot(), "Casazen.Infrastructure/Approvals/Services/ApprovalActions/ReviewReplyApprovalAction.cs"));
         Assert.Contains(".ReplyAsync(", action, StringComparison.Ordinal);
 
         Type[] senders = [typeof(IOctorateApiClient), typeof(IOtaReviewService), typeof(IHostReviewService)];

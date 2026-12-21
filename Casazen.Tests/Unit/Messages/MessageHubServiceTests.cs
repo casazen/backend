@@ -55,6 +55,16 @@ public class MessageHubServiceTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task List_BaseSubscriptionCountsAndPagesOnlyDirectThreads()
+    {
+        var filter = new MessageHubFilter { IncludeOta = false, IncludeStorefront = false };
+        var page = await Service().ListAsync(OrgWide, filter, page: 2, pageSize: 1);
+
+        Assert.Equal(2, page.TotalCount);
+        Assert.Equal(MessageThreadKey.ForDirect(_world.HiddenDirectBooking.Id), Assert.Single(page.Items).Key);
+    }
+
+    [Fact]
     public async Task List_IsPaged()
     {
         var service = Service();
@@ -263,6 +273,37 @@ public class MessageHubServiceTests : IAsyncLifetime
         Assert.Equal(MessageOrigin.Person, answered.LastMessageOrigin);
         Assert.Equal("Direct answer (TEST)", answered.Preview);
         Assert.Equal(0, answered.UnreadCount);
+    }
+
+    [Theory]
+    [InlineData(MessageOrigin.Automation)]
+    [InlineData(MessageOrigin.Assistant)]
+    public async Task List_DirectConversationWhoseLastMessageIsOfCasaZen_IsNotToAnswer_AndSaysWhoSentIt(MessageOrigin origin)
+    {
+        var thread = await _db.GuestThreads.FirstAsync(t => t.BookingId == _world.GrantedDirectBooking.Id);
+        var sentAt = MessageHubTestKit.Ago(5);
+        _db.GuestMessages.Add(new GuestMessage
+        {
+            OrgId = thread.OrgId,
+            ThreadId = thread.Id,
+            Sender = GuestMessageSender.Host,
+            Origin = origin,
+            Text = "Il codice di ingresso (TEST)",
+            CreatedAt = sentAt,
+        });
+        thread.LastMessageAt = sentAt;
+        thread.LastHostMessageAt = sentAt;
+        await _db.SaveChangesAsync();
+
+        var all = await Service().ListAsync(OrgWide, new MessageHubFilter(), 1, 20);
+        var toAnswer = await Service().ListAsync(OrgWide, new MessageHubFilter(NeedsReply: true), 1, 20);
+
+        var row = Assert.Single(all.Items, i => i.Key == MessageThreadKey.ForDirect(_world.GrantedDirectBooking.Id));
+        Assert.False(row.NeedsReply);
+        Assert.Equal(origin, row.LastMessageOrigin);
+        Assert.Equal("Il codice di ingresso (TEST)", row.Preview);
+        Assert.Equal(1, row.UnreadCount);
+        Assert.DoesNotContain(toAnswer.Items, i => i.Key == MessageThreadKey.ForDirect(_world.GrantedDirectBooking.Id));
     }
 
     [Fact]

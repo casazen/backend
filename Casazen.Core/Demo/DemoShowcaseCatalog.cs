@@ -1,9 +1,15 @@
 using Casazen.Core.Bookings;
 using Casazen.Core.Entities;
+using Casazen.Core.GuestPortal;
+using Casazen.Core.Identity.Contracts;
+using Casazen.Core.Platform.Contracts;
 using Casazen.Core.Entities.Enums;
+using Casazen.Core.Fiscal;
+using Casazen.Core.ServiceRequests.Enums;
 using Casazen.Core.Services;
 using Casazen.Core.SiteProfile;
 using Casazen.Core.Suppliers;
+using Casazen.Core.SupplierPayments.Enums;
 
 namespace Casazen.Core.Demo;
 
@@ -17,9 +23,9 @@ namespace Casazen.Core.Demo;
 /// codes of Como and Milano. At reset the comuni table wins when the city is in it, so the region and the required
 /// documents stay the ones of that comune.
 /// </remarks>
-public static class DemoShowcaseCatalog
+public static partial class DemoShowcaseCatalog
 {
-    public const string Version = "2026-12-05.1";
+    public const string Version = "2026-12-19.1";
 
     public const string ResetConfirmation = "RESET";
 
@@ -32,7 +38,7 @@ public static class DemoShowcaseCatalog
     /// <summary>
     /// The email of the demo guest of the mobile app: the account the store reviewers sign in with. The bookings of
     /// <see cref="Scenario.GuestAppAccount"/> carry this address, so «Le mie prenotazioni» of the app shows them. The account itself
-    /// is created by hand in Auth0, with this email and the email marked as verified (docs/runbooks/auth0.md § 12): CasaZen never creates one.
+    /// is created by hand in Auth0, with this email and the email marked as verified (docs/documentazione-tecnica.md#2-workspace-identità-e-onboarding): CasaZen never creates one.
     /// </summary>
     public const string GuestAppEmail = "ospite.app.demo@example.com";
 
@@ -46,7 +52,11 @@ public static class DemoShowcaseCatalog
 
     public static class Scenario
     {
+        public const string WorkspaceAddons = "workspace-optional-ai-sdi";
+        public const string WorkspacePlans = "workspace-base-plans";
         public const string PublishedLombardia = "short-stay-published-lombardia";
+        public const string GuestGuideSections = "guest-guide-sections";
+        public const string AssistantSourcesConflict = "assistant-sources-conflict";
         public const string PublishedLazio = "short-stay-published-lazio";
         public const string ActivationPending = "short-stay-activation-pending";
         public const string LongStayCadastral = "long-stay-cadastral";
@@ -54,9 +64,77 @@ public static class DemoShowcaseCatalog
         public const string LandlordBankLink = "landlord-bank-link";
 
         public const string TenantMaintenanceRequest = "tenant-maintenance-request";
+        public const string StayOperations = "stay-operations";
+        public const string ArrivalAccess = "stay-early-access";
+
+        /// <summary>
+        /// Extras that need the host's approval are paid only once approved, with <c>Features:GuestExtrasPayAfterApproval</c> on: one request waits for the host,
+        /// one approved extra waits for the guest's payment with its deadline, one is paid and confirmed. With <c>Features:GuestPortalRedesign</c> the portal greets the
+        /// guest by first name with the hours of the house and puts the payment in its "before you go" card and on the extras page; the approved extra's e-mail
+        /// shows the photo of the house, the host who approved it, the amount on its pay button and the reminders still to come, and the check-in opens in its
+        /// step frame (the photo panel on a computer, the step bar on a phone).
+        /// </summary>
+        public const string GuestExtraPayAfterApproval = "guest-extra-pay-after-approval";
+
+        /// <summary>
+        /// With <c>Features:GuestExtraRequestInbox</c> the host decides the guests' extra requests in Cruscotto → Richieste ospiti: one early check-in to decide
+        /// with the guest's message and the agreed time to type, one approved request waiting for the payment, one paid, one declined with its reason.
+        /// </summary>
+        public const string GuestExtraRequestInbox = "guest-extra-request-inbox";
+
+        public const string PlannerCompactGroups = "planner-compact-groups";
+
+        public const string BookingWorkspaceNotes = "booking-workspace-notes";
+
+        public const string OwnerBookingNet = "owner-booking-net";
+
+        public const string BookingStayTerms = "booking-stay-terms";
+
+        public const string BookingMoneyFiscal = "booking-money-fiscal";
+
+        public const string OwnerNetAdjustment = "owner-net-adjustment";
+
+        public const string InboxCounts = "inbox-counts";
+
+        public const string DashboardMoney = "dashboard-money";
+
+        public const string PaymentReminder = "payment-reminder";
+
+        public const string BookingGuestSlots = "booking-guest-slots";
+
+        public const string GuestSlotsAlloggiati = "guest-slots-alloggiati";
+
+        public const string BookingRowToCollect = "booking-row-to-collect";
+
+        public const string PaymentVoid = "payment-void";
+
+        public const string NotificationCenterToDo = "notification-center-todo";
+
+        public const string CompliancePlaces = "compliance-places";
+
+        public const string SupplierStayCounts = "supplier-stay-counts";
+
+        public const string BookingMove = "booking-move";
+
+        public const string StayJourneyBlocked = "stay-journey-blocked";
+
+        public const string StayTasksPanel = "stay-tasks-panel";
+
+        public const string CheckinQueueCases = "checkin-queue-cases";
+
+        public const string PropertyAccessFields = "property-access-fields";
+
+        /// <summary>
+        /// With <c>Features:GuestExtrasCart</c> the guest collects the house extras ready to pay in a cart and pays them with one card payment: two breakfasts
+        /// added at once with their quantity, and a late check-out the host approved. The suppliers' services stay out of it and are booked on their own.
+        /// </summary>
+        public const string GuestExtrasCart = "guest-extras-cart";
+        public const string GuestExtraDefaultTime = "guest-extra-default-time";
         public const string BookingUpcoming = "booking-upcoming";
         public const string TodayArrivalNeedsCheckIn = "today-arrival-needs-checkin";
         public const string BookingPast = "booking-past";
+        public const string GuidedCheckoutHistory = "guided-checkout-history";
+        public const string MenuCounters = "menu-counters";
         public const string BookingManualLight = "booking-manual-light";
         public const string HostInvitePending = "host-invite-pending";
         public const string HostInviteUsed = "host-invite-used";
@@ -68,6 +146,7 @@ public static class DemoShowcaseCatalog
         public const string CampaignSent = "campaign-sent";
         public const string MarketingStudioEmail = "marketing-studio-email";
         public const string MarketingStudioSocial = "marketing-studio-social";
+        public const string MarketingStudioBrand = "marketing-studio-brand";
         public const string CampaignPendingApproval = "campaign-pending-approval";
         public const string AgencyPropertiesCrossRegion = "agency-properties-cross-region";
         public const string OwnerShares = "owner-shares";
@@ -75,6 +154,8 @@ public static class DemoShowcaseCatalog
         public const string OwnerOnboarding = "owner-onboarding";
         public const string StaffCollaborator = "staff-collaborator";
         public const string TrustedSupplier = "trusted-supplier";
+        public const string SupplierDelegatedAccess = "supplier-delegated-access";
+        public const string PublicSupplierService = "public-supplier-service";
         public const string SupplierCoverageAreas = "supplier-coverage-areas";
         public const string BookingOtaIcal = "booking-ota-ical";
         public const string CheckInPending = "checkin-pending";
@@ -83,6 +164,8 @@ public static class DemoShowcaseCatalog
         public const string CheckInRejected = "checkin-rejected";
 
         public const string CheckInIdentityVerified = "checkin-identity-verified";
+        public const string IdentityVerificationRegister = "identity-verification-register";
+        public const string IdentityVerificationQueue = "identity-verification-queue";
         public const string AlloggiatiSentReceiptPending = "alloggiati-sent-receipt-pending";
         public const string AlloggiatiRegistered = "alloggiati-registered";
         public const string InstitutionalSenderSettings = "institutional-sender-settings";
@@ -161,7 +244,18 @@ public static class DemoShowcaseCatalog
 
         public const string CrmProfiles = "crm-profiles";
 
+        // The guest list with its pills (Features:GuestListInsights): a guest who stayed months ago and arrives again within the week. The two stays
+        // share the e-mail, so the CRM sync puts them in one profile and the guest counts as returning; without CrmMarketing it is two plain stays.
+        public const string GuestListInsights = "guest-list-insights";
+
         public const string CrmWelcomeLink = "crm-welcome-link";
+
+        /// <summary>
+        /// Two guests who booked and did the online check-in under the soft opt-in notice: one left the box unticked and is reachable with no
+        /// confirmation e-mail; one ticked «Non voglio ricevere offerte e novità» and is suppressed with source <c>checkin</c>. Only with
+        /// <c>Features:CheckInSoftOptIn</c>: without it the two stays are plain bookings, as the check-in would have made them.
+        /// </summary>
+        public const string CrmCheckInSoftOptIn = "crm-checkin-soft-opt-in";
 
         /// <summary>
         /// Guests of an imported list who never confirmed their address: one declared with a consent, one as past guests on soft opt-in. Their
@@ -259,6 +353,15 @@ public static class DemoShowcaseCatalog
         /// <c>Features:SdiChannelChoice</c>) and the demo has no channel.
         /// </summary>
         public const string SdiChannelChoice = "sdi-channel-choice";
+        public const string SupplierCalendarRead = "supplier-calendar-read";
+        public const string SupplierPaidInvoice = "supplier-paid-invoice";
+
+        public const string PlatformFiscalAutomation = "platform-fiscal-automation";
+        public const string PlatformChargeInvoices = "platform-charge-invoices";
+        public const string SubscriptionInAppPayments = "subscription-in-app-payments";
+        public const string DesignPartnerProgram = "design-partner-program";
+        public const string StaffIntegrations = "staff-integrations";
+        public const string StaffConsole = "staff-console";
 
         /// <summary>
         /// CasaZen's guarantee on the services of the marketplace suppliers (decision of 2026-12-04): a TEST host pays a marketplace cleaning with 10% on top and
@@ -267,6 +370,36 @@ public static class DemoShowcaseCatalog
         /// money.
         /// </summary>
         public const string SupplierServiceGuarantee = "supplier-service-guarantee";
+
+        /// <summary>
+        /// The proof of a supplier's work (<c>Features:ServiceWorkProof</c>): a cleaning at check-out closed with the to-do list ticked and the photos
+        /// before and after, one closed with an item left open and the reason in the report, a bike rental closed with the photos of the
+        /// bikes handed over and an excursion closed with the list alone (no photos of guests). A template only: no photo is stored.
+        /// </summary>
+        public const string ServiceWorkProof = "service-work-proof";
+
+        /// <summary>
+        /// A request a host makes for no property (<c>Features:ServiceRequestWithoutProperty</c>): an excursion with its meeting point asked of a
+        /// marketplace supplier, bikes delivered to a place the host wrote by the host's own supplier, and an event with no place at all. A
+        /// template only: no request is written.
+        /// </summary>
+        public const string ServiceRequestWithoutProperty = "service-request-without-property";
+
+        /// <summary>
+        /// A marketplace service the host books straight from the supplier's catalog and pays at once, without a request to be accepted first:
+        /// a boat tour for a stay with its price and the 10% guarantee on top, and a cooking class for no property with the place written. A
+        /// template only: the demo moves no money.
+        /// </summary>
+        public const string MarketplaceServicePrepaidBooking = "marketplace-service-prepaid-booking";
+
+        /// <summary>
+        /// The dispute of a job paid through CasaZen with its evidence and the AI first pass (<c>Features:ServiceDisputeEvidence</c>,
+        /// <c>Features:ServiceDisputeAiTriage</c>): a host asks for a partial refund with two photos and the supplier offers to come back, the AI
+        /// decides for the supplier above the threshold and the decision applies after the review time; one where the AI is unsure and the staff
+        /// decides; one where the host asks a person to decide instead of the AI and accepts the supplier coming back; one of a private customer
+        /// of the showcase about a breakfast. The AI reasons come in Italian and English. A template only: no photo is stored and no money moves.
+        /// </summary>
+        public const string ServiceDisputeEvidence = "service-dispute-evidence";
 
         /// <summary>
         /// The self-billed invoice (TD17, E17/F01/US03, NF-116) of the commissions a foreign portal charged an Italian owner company that holds the account: two Booking.com
@@ -295,6 +428,10 @@ public static class DemoShowcaseCatalog
         /// amounts, a template of the lines the ledger answers.
         /// </summary>
         public const string PaymentLedger = "payment-ledger";
+
+        public const string PaymentRecovery = "payment-recovery";
+        public const string OnSiteRequestInlineLookup = "onsite-request-inline-lookup";
+        public const string OnSiteCardGuarantee = "onsite-card-guarantee";
 
         /// <summary>
         /// The commission rules of the channels of the agency (E13/F01/US01/T01, ⚖ R2): a rule of its own for Booking.com that replaces the configured
@@ -353,6 +490,30 @@ public static class DemoShowcaseCatalog
         /// </summary>
         public const string PayoutFacts = "payout-facts";
 
+        public const string PlanCatalogV38 = "plan-catalog-v38";
+        public const string OwnerListShares = "owner-list-shares";
+        public const string PaymentLedgerTotals = "payment-ledger-totals";
+        public const string OrgOverviewDetails = "org-overview-details";
+        public const string MemberLastAccess = "member-last-access";
+        public const string StaffLongRentInternal = "staff-long-rent-internal";
+        public const string StaffSecretDates = "staff-secret-dates";
+        public const string StaffNavCounts = "staff-nav-counts";
+        public const string StaffDashboard = "staff-dashboard";
+        public const string OwnerPortalSummary = "owner-portal-summary";
+        public const string OwnerPortalOwnStays = "owner-portal-own-stays";
+        public const string OwnerDocumentReads = "owner-document-reads";
+        public const string SupplierSearchCatalog = "supplier-search-catalog";
+        public const string SupplierSettingsLastChange = "supplier-settings-last-change";
+
+        /// <summary>
+        /// The settlement of the owners as the agencies configured it in their previous software (flag <c>OwnerSettlementRules</c>): a TEST house with a «Percentuale
+        /// Property Manager» row of 30,5% on the stay net of the Booking.com commission with its VAT and the withholding on the owner's share after the commission
+        /// («Imposta su commissioni: Escludi»), and a TEST flat whose portal commissions stay out of the owner account («Commissioni in: Nessuno»). A template of
+        /// what the ledger, the payment slip and the owner invoice show; the showcase writes none of these rows and turns no flag on.
+        /// </summary>
+        public const string OwnerSettlementPolicies = "owner-settlement-policies";
+        public const string OwnerSettlementRules = "owner-settlement-rules";
+
         /// <summary>
         /// The year-end tax reporting (E18/F01/US02, NF-117, ⚖ I6 and T2): what the files for the accountant and for the comune say of two private TEST owners of an Italian house
         /// they share: the Certificazione Unica record of the signatory with the share of its co-owner, or each co-owner on its own name when the mandate says per share; the 770 line
@@ -390,6 +551,8 @@ public static class DemoShowcaseCatalog
         /// <c>Features:TicinoNotificationAlerts</c> on, the cockpit lists the day to declare, the file of the day has two rows and the alerts watch its 24 hours; the showcase itself never turns a
         /// flag on. The two flats of Ticino of <see cref="AgencyPropertiesCrossRegion"/> are Italian-model properties with invented ISTAT codes and show none of this.
         /// </summary>
+        public const string CheckInFollowUp = "check-in-follow-up";
+        public const string CheckInGuestReminder = "check-in-guest-reminder";
         public const string SwissGuestRegistration = "swiss-guest-registration";
 
         /// <summary>
@@ -405,20 +568,74 @@ public static class DemoShowcaseCatalog
         /// lakefront of Como, the address itself is invented), with flag <c>PublicExactPosition</c> on. Off, the map shows the area to about a kilometre.
         /// </summary>
         public const string PublicExactPosition = "public-exact-position";
+
+        // Template only (Features:PropertyGeneralDetails): the general fields of the villa, a copy of a house and an archived house with its history.
+        public const string PropertyGeneralDetails = "property-general-details";
+
+        // Template only (Features:MarketplaceQuoteRequest): a price asked of a marketplace supplier without choosing a service, answered with a quote.
+        public const string MarketplaceQuoteRequest = "marketplace-quote-request";
+
+        // Template only (Features:InterventionPayer): who pays an intervention (agency, owner, guest) and a request moved to another supplier.
+        public const string InterventionPayer = "intervention-payer";
     }
+
+    public static IReadOnlyList<CommercialSignup> WorkspacePlans { get; } =
+    [
+        new() { Catalog = CommercialCatalogs.Base31, Profile = "owner", RentalArea = "Both", Rooms = 2 },
+        new() { Catalog = CommercialCatalogs.Base31, Profile = "agency", AgencyName = "Agency TEST", PlanTier = "Agency", Rooms = 3, Addons = ["ai"] },
+    ];
+
+    public static IReadOnlyList<CommercialSignup> WorkspaceAddons { get; } =
+    [
+        WorkspacePlans[0] with { Addons = ["sdi"], VatCount = 1 },
+        WorkspacePlans[1] with { Addons = ["ai", "sdi"], VatCount = 2 },
+    ];
 
     public static IReadOnlyList<string> Scenarios { get; } =
     [
+        Scenario.WorkspacePlans,
+        Scenario.WorkspaceAddons,
         Scenario.PublishedLombardia,
+        Scenario.GuestGuideSections,
+        Scenario.AssistantSourcesConflict,
         Scenario.PublishedLazio,
         Scenario.ActivationPending,
         Scenario.LongStayCadastral,
         Scenario.LandlordBankLink,
         Scenario.TenantMaintenanceRequest,
         Scenario.BookingUpcoming,
+        Scenario.StayOperations,
+        Scenario.ArrivalAccess,
+        Scenario.GuestExtraPayAfterApproval,
+        Scenario.GuestExtraRequestInbox,
+        Scenario.PlannerCompactGroups,
+        Scenario.BookingWorkspaceNotes,
+        Scenario.OwnerBookingNet,
+        Scenario.BookingStayTerms,
+        Scenario.BookingMoneyFiscal,
+        Scenario.OwnerNetAdjustment,
+        Scenario.InboxCounts,
+        Scenario.DashboardMoney,
+        Scenario.PaymentReminder,
+        Scenario.BookingGuestSlots,
+        Scenario.GuestSlotsAlloggiati,
+        Scenario.BookingRowToCollect,
+        Scenario.PaymentVoid,
+        Scenario.NotificationCenterToDo,
+        Scenario.CompliancePlaces,
+        Scenario.SupplierStayCounts,
+        Scenario.BookingMove,
+        Scenario.StayJourneyBlocked,
+        Scenario.StayTasksPanel,
+        Scenario.CheckinQueueCases,
+        Scenario.PropertyAccessFields,
+        Scenario.GuestExtrasCart,
+        Scenario.GuestExtraDefaultTime,
         Scenario.TodayArrivalNeedsCheckIn,
         Scenario.BookingPast,
+        Scenario.GuidedCheckoutHistory,
         Scenario.BookingManualLight,
+        Scenario.MenuCounters,
         Scenario.HostInvitePending,
         Scenario.HostInviteUsed,
         Scenario.HostInviteExpired,
@@ -429,6 +646,7 @@ public static class DemoShowcaseCatalog
         Scenario.CampaignSent,
         Scenario.MarketingStudioEmail,
         Scenario.MarketingStudioSocial,
+        Scenario.MarketingStudioBrand,
         Scenario.CampaignPendingApproval,
         Scenario.AgencyPropertiesCrossRegion,
         Scenario.OwnerShares,
@@ -436,6 +654,8 @@ public static class DemoShowcaseCatalog
         Scenario.OwnerOnboarding,
         Scenario.StaffCollaborator,
         Scenario.TrustedSupplier,
+        Scenario.SupplierDelegatedAccess,
+        Scenario.PublicSupplierService,
         Scenario.SupplierCoverageAreas,
         Scenario.BookingOtaIcal,
         Scenario.CheckInPending,
@@ -443,6 +663,8 @@ public static class DemoShowcaseCatalog
         Scenario.CheckInOperatorVerified,
         Scenario.CheckInRejected,
         Scenario.CheckInIdentityVerified,
+        Scenario.IdentityVerificationRegister,
+        Scenario.IdentityVerificationQueue,
         Scenario.AlloggiatiSentReceiptPending,
         Scenario.AlloggiatiRegistered,
         Scenario.InstitutionalSenderSettings,
@@ -479,9 +701,11 @@ public static class DemoShowcaseCatalog
         Scenario.CheckInWizardNoShow,
         Scenario.CheckInWizardIncomplete,
         Scenario.CrmProfiles,
+        Scenario.GuestListInsights,
         Scenario.InvoiceData,
         Scenario.FiscalIssuerProfile,
         Scenario.CrmWelcomeLink,
+        Scenario.CrmCheckInSoftOptIn,
         Scenario.CrmImportedToConfirm,
         Scenario.CrmWelcomeLead,
         Scenario.BookingOtaAmounts,
@@ -502,11 +726,26 @@ public static class DemoShowcaseCatalog
         Scenario.OwnerIssuerDocuments,
         Scenario.SdiRejectedInvoice,
         Scenario.SdiChannelChoice,
+        Scenario.SupplierCalendarRead,
+        Scenario.SupplierPaidInvoice,
+        Scenario.PlatformFiscalAutomation,
+        Scenario.PlatformChargeInvoices,
+        Scenario.SubscriptionInAppPayments,
+        Scenario.DesignPartnerProgram,
+        Scenario.StaffConsole,
+        Scenario.StaffIntegrations,
         Scenario.SupplierServiceGuarantee,
+        Scenario.ServiceWorkProof,
+        Scenario.ServiceRequestWithoutProperty,
+        Scenario.MarketplaceServicePrepaidBooking,
+        Scenario.ServiceDisputeEvidence,
         Scenario.SelfBilling,
         Scenario.SelfBillingCorrection,
         Scenario.SelfBillingClosedNotDue,
         Scenario.PaymentLedger,
+        Scenario.PaymentRecovery,
+        Scenario.OnSiteCardGuarantee,
+        Scenario.OnSiteRequestInlineLookup,
         Scenario.OwnerChannelCommission,
         Scenario.ReportCollections,
         Scenario.ReportChannelCosts,
@@ -515,12 +754,33 @@ public static class DemoShowcaseCatalog
         Scenario.CleaningRecharge,
         Scenario.CleaningVat,
         Scenario.PayoutFacts,
+        Scenario.OwnerSettlementRules,
+        Scenario.OwnerSettlementPolicies,
         Scenario.TaxReportingYearEnd,
         Scenario.BookingFourOrigins,
         Scenario.IstatRegionCoverage,
+        Scenario.CheckInFollowUp,
+        Scenario.CheckInGuestReminder,
         Scenario.SwissGuestRegistration,
         Scenario.AskGuideDraft,
         Scenario.PublicExactPosition,
+        Scenario.PropertyGeneralDetails,
+        Scenario.MarketplaceQuoteRequest,
+        Scenario.InterventionPayer,
+        Scenario.PlanCatalogV38,
+        Scenario.OwnerListShares,
+        Scenario.PaymentLedgerTotals,
+        Scenario.OrgOverviewDetails,
+        Scenario.MemberLastAccess,
+        Scenario.StaffLongRentInternal,
+        Scenario.StaffSecretDates,
+        Scenario.StaffNavCounts,
+        Scenario.StaffDashboard,
+        Scenario.OwnerPortalSummary,
+        Scenario.OwnerPortalOwnStays,
+        Scenario.OwnerDocumentReads,
+        Scenario.SupplierSearchCatalog,
+        Scenario.SupplierSettingsLastChange,
     ];
 
     public static IReadOnlyList<DemoHostInviteTemplate> HostInvites { get; } =
@@ -627,11 +887,162 @@ public static class DemoShowcaseCatalog
         new("host-servizio-proprio", "TEST Host Privato", SdiChannel.Own, 0, 0, Scenario.SdiChannelChoice),
     ];
 
+    // Display examples must never provision Stripe subscriptions or register demo VAT numbers with Openapi.
+    public static IReadOnlyList<DemoPaidInvoiceTemplate> PaidInvoices { get; } =
+    [
+        new("TEST-REQ-01", "TEST-FT-01", 22000, "manual", Scenario.SupplierPaidInvoice),
+        new("TEST-REQ-02", "TEST-FT-02", 12200, "rejected", Scenario.SupplierPaidInvoice),
+    ];
+
+    public static IReadOnlyList<DemoCalendarReadTemplate> SupplierCalendarReads { get; } =
+    [
+        new("TEST Pulizie Lago", ExportEnabled: true, MinutesSinceRead: null, Scenario.SupplierCalendarRead),
+        new("TEST Trasporti", ExportEnabled: true, MinutesSinceRead: 12, Scenario.SupplierCalendarRead),
+        new("TEST Impianti", ExportEnabled: false, MinutesSinceRead: null, Scenario.SupplierCalendarRead),
+    ];
+
+    public static IReadOnlyList<DemoSupplierInvoicingTemplate> SupplierInvoicingExamples { get; } =
+    [
+        new("TEST Pulizie Lago", "free", SdiChannel.Own, 0, Scenario.SdiChannelChoice),
+        new("TEST Trasporti", "smart", SdiChannel.Own, 0, Scenario.SdiChannelChoice),
+        new("TEST Lavanderia", "business", SdiChannel.CasaZen, 20, Scenario.SdiChannelChoice),
+        new("TEST Impianti", "pro", SdiChannel.CasaZen, 50, Scenario.SdiChannelChoice),
+    ];
+
+    // Templates only. A showcase reset must never create a platform administrator or a live subscription.
+    public static IReadOnlyList<DemoStaffCheck> StaffChecks { get; } =
+    [
+        new("einvoicing", "degraded", "Complete invoice setup in staff settings.", Scenario.StaffIntegrations),
+        new("email", "degraded", "Campaigns are sent from the transactional Resend account.", Scenario.StaffIntegrations),
+        new("database", "healthy", null, Scenario.StaffIntegrations),
+    ];
+
+    public static IReadOnlyList<DemoStaffWorkspaceTemplate> StaffWorkspaces { get; } =
+    [
+        new("TEST Agenzia Lago", PlanTier.Agency, SubscriptionStatus.Active, Scenario.StaffConsole, ActiveMembers: 0),
+        new("TEST Fornitore Lago", PlanTier.Starter, SubscriptionStatus.None, Scenario.StaffConsole),
+    ];
+
+    public static IReadOnlyList<DemoPlatformInvoiceTemplate> PlatformInvoices { get; } =
+    [
+        new("subscription", "TEST Agenzia Lago", "CZ/2026/000001", "delivered", 1, null, Scenario.PlatformFiscalAutomation),
+        new("commission", "TEST Fornitore Lago", "CZ/2026/000002", "rejected", 1, "00311", Scenario.PlatformFiscalAutomation),
+        new("manual", "TEST Agenzia Lago", "", "review", 0, "buyer_incomplete", Scenario.PlatformFiscalAutomation),
+    ];
+
+    public static IReadOnlyList<DemoPlatformChargeInvoiceTemplate> PlatformChargeInvoiceExamples { get; } =
+    [
+        new(PlatformInvoiceOrigins.Subscription, "TEST Agenzia Lago", "TESTCZ-0101", Scenario.PlatformChargeInvoices),
+        new(PlatformInvoiceOrigins.AiCredit, "TEST Agenzia Lago", "TESTCZ-0102", Scenario.PlatformChargeInvoices),
+        new(PlatformInvoiceOrigins.SdiCredit, "TEST Fornitore Lago", "TESTCZ-0103", Scenario.PlatformChargeInvoices),
+        new(PlatformInvoiceOrigins.Concordato, "TEST Agenzia Lago", "TESTCZ-0104", Scenario.PlatformChargeInvoices),
+        new(PlatformInvoiceOrigins.LeaseRegistration, "TEST Agenzia Lago", "TESTCZ-0105", Scenario.PlatformChargeInvoices),
+    ];
+
+    // Stripe's own test card: a payment of the showcase never charges a real card.
+    public static IReadOnlyList<DemoSubscriptionPaymentTemplate> SubscriptionPaymentExamples { get; } =
+    [
+        new("TEST Agenzia Lago", "visa", "4242", "TESTCZ-0201", 4392, true, Scenario.SubscriptionInAppPayments),
+        new("TEST Agenzia Lago", "visa", "4242", "TESTCZ-0202", 4392, false, Scenario.SubscriptionInAppPayments),
+        new("TEST Fornitore Lago", null, null, "TESTCZ-0203", 599, false, Scenario.SubscriptionInAppPayments),
+    ];
+
+    // A code that exists only in Stripe test mode: the showcase shows the partner offer without granting it.
+    public static IReadOnlyList<DemoDesignPartnerTemplate> DesignPartnerExamples { get; } =
+    [
+        new("TEST Agenzia Lago", "TEST-PARTNER", Homes: 3, VatNumbers: 1, ListMonthly: 156.40m, PartnerMonthly: 109.48m, Scenario.DesignPartnerProgram),
+    ];
+
     public static IReadOnlyList<DemoServiceGuaranteeTemplate> ServiceGuaranteeExamples { get; } =
     [
         new("pulizia-marketplace-contestata", "TEST Host Lago", Marketplace: true, 80.00m, 8.00m, 30.00m, DemoServiceGuaranteeOutcome.PartlyRefunded, Scenario.SupplierServiceGuarantee),
         new("vetrina-tutto-a-posto", "TEST Cliente Vetrina", Marketplace: true, 120.00m, 12.00m, 0m, DemoServiceGuaranteeOutcome.ConfirmedOk, Scenario.SupplierServiceGuarantee),
         new("fornitore-invitato-senza-garanzia", "TEST Host Lago", Marketplace: false, 60.00m, 0m, 0m, DemoServiceGuaranteeOutcome.NoGuarantee, Scenario.SupplierServiceGuarantee),
+    ];
+
+    public static IReadOnlyList<DemoServiceWorkProofTemplate> ServiceWorkProofExamples { get; } =
+    [
+        new("pulizia-checkout-provata", "villa-lago", "TEST Pulizie", ServiceCategories.Cleaning, OpenItems: [], BeforePhotos: 1, AfterPhotos: 3, Report: null, Scenario.ServiceWorkProof),
+        new("pulizia-checkout-voce-aperta", "casa-trastevere", "TEST Pulizie", ServiceCategories.Cleaning, OpenItems: ["cleaning.amenities"], BeforePhotos: 1, AfterPhotos: 2,
+            Report: "TEST - kit di cortesia esaurito, da riordinare", Scenario.ServiceWorkProof),
+        new("noleggio-bici-consegnato", "villa-lago", "TEST Noleggio bici", ServiceCategories.Rental, OpenItems: [], BeforePhotos: 0, AfterPhotos: 2, Report: null,
+            Scenario.ServiceWorkProof),
+        new("escursione-svolta", "casa-trastevere", "TEST Escursioni", ServiceCategories.Excursions, OpenItems: [], BeforePhotos: 0, AfterPhotos: 0, Report: null,
+            Scenario.ServiceWorkProof),
+        new("pulizia-con-punti-host", "villa-lago", "TEST Pulizie", ServiceCategories.Cleaning, OpenItems: [], BeforePhotos: 1, AfterPhotos: 2, Report: null,
+            Scenario.ServiceWorkProof, HostPoints: ["TEST - bagna le piante del terrazzo", "TEST - lascia le chiavi nel box"]),
+        new("colazione-consegnata", "casa-trastevere", "TEST Colazioni", ServiceCategories.Breakfast, OpenItems: [], BeforePhotos: 0, AfterPhotos: 1, Report: null,
+            Scenario.ServiceWorkProof),
+    ];
+
+    public static IReadOnlyList<DemoServiceRequestWithoutPropertyTemplate> ServiceRequestWithoutPropertyExamples { get; } =
+    [
+        new("escursione-punto-di-ritrovo", "TEST Escursioni", ServiceCategories.Excursions, "TEST - Piazza del Duomo, davanti alla fontana", Marketplace: true,
+            Scenario.ServiceRequestWithoutProperty),
+        new("bici-consegnate-al-porto", "TEST Noleggio bici", ServiceCategories.Rental, "TEST - Porto turistico, molo 3", Marketplace: false,
+            Scenario.ServiceRequestWithoutProperty),
+        new("evento-senza-luogo", "TEST Eventi", ServiceCategories.Events, Location: null, Marketplace: true, Scenario.ServiceRequestWithoutProperty),
+    ];
+
+    public static IReadOnlyList<DemoPropertyGeneralDetailsTemplate> PropertyGeneralDetailsExamples { get; } =
+    [
+        new("villa-lago", "013250-CNI-TEST01", StandardOccupancy: 4, MinimumOccupancy: 2, new TimeOnly(22, 0), "Arrivo tardi TEST", 20m,
+            DemoPropertySheetAction.None, Scenario.PropertyGeneralDetails),
+        new("villa-lago-copia", RegionalCode: null, StandardOccupancy: 4, MinimumOccupancy: 2, new TimeOnly(22, 0), LateArrivalSupplement: null, LateArrivalFee: null,
+            DemoPropertySheetAction.Duplicated, Scenario.PropertyGeneralDetails),
+        new("casa-archiviata", "015146-CIR-TEST02", StandardOccupancy: 2, MinimumOccupancy: 1, LateArrivalUntil: null, LateArrivalSupplement: null, LateArrivalFee: null,
+            DemoPropertySheetAction.Archived, Scenario.PropertyGeneralDetails),
+    ];
+
+    public static IReadOnlyList<DemoMarketplaceQuoteRequestTemplate> MarketplaceQuoteRequestExamples { get; } =
+    [
+        new("preventivo-idraulico", "villa-lago", "TEST Idraulica", ServiceCategories.Plumbing, "TEST - perdita sotto il lavello della cucina", QuoteCents: 9000,
+            Scenario.MarketplaceQuoteRequest),
+        new("preventivo-giardino-in-attesa", "villa-lago", "TEST Giardini", ServiceCategories.Gardening, "TEST - potatura delle siepi prima dell'estate", QuoteCents: null,
+            Scenario.MarketplaceQuoteRequest),
+    ];
+
+    public static IReadOnlyList<DemoInterventionPayerTemplate> InterventionPayerExamples { get; } =
+    [
+        new("intervento-a-carico-proprietario", "villa-lago", "TEST Idraulica", ServiceCategories.Plumbing, "TEST - sostituzione del miscelatore della doccia",
+            ServiceRequestPayer.Owner, LinkedToStay: false, PreviousSupplierName: null, FinalAmountCents: null, Scenario.InterventionPayer),
+        // Completed with the supplier's final price: an expense line of the owner's statement in the month of the work (never a cleaning, which follows the mandate).
+        new("intervento-proprietario-in-distinta", "villa-lago", "TEST Manutenzioni", ServiceCategories.Maintenance, "TEST - riparazione della tapparella della camera",
+            ServiceRequestPayer.Owner, LinkedToStay: false, PreviousSupplierName: null, FinalAmountCents: 12000, Scenario.InterventionPayer),
+        new("intervento-a-carico-ospite", "villa-lago", "TEST Pulizie", ServiceCategories.Cleaning, "TEST - pulizia straordinaria dopo il soggiorno",
+            ServiceRequestPayer.Guest, LinkedToStay: true, PreviousSupplierName: null, FinalAmountCents: null, Scenario.InterventionPayer),
+        new("intervento-fornitore-cambiato", "villa-lago", "TEST Giardini", ServiceCategories.Gardening, "TEST - taglio dell'erba del giardino",
+            ServiceRequestPayer.Agency, LinkedToStay: false, PreviousSupplierName: "TEST Verde", FinalAmountCents: null, Scenario.InterventionPayer),
+    ];
+
+    public static IReadOnlyList<DemoPrepaidServiceBookingTemplate> PrepaidServiceBookingExamples { get; } =
+    [
+        new("giro-in-barca-prepagato", "TEST Gite in barca", "TEST Giro del lago al tramonto", ServiceCategories.Excursions, PropertyKey: "villa-lago", Location: null,
+            SupplierPrice: 90.00m, Guarantee: 9.00m, Scenario.MarketplaceServicePrepaidBooking),
+        new("corso-di-cucina-prepagato", "TEST Cucina di casa", "TEST Corso di pasta fresca", ServiceCategories.Events, PropertyKey: null,
+            Location: "TEST - Via del Mercato 5, scuola di cucina", SupplierPrice: 65.50m, Guarantee: 6.55m, Scenario.MarketplaceServicePrepaidBooking),
+    ];
+
+    public static IReadOnlyList<DemoServiceDisputeTemplate> ServiceDisputeExamples { get; } =
+    [
+        new("contestazione-decisa-da-ia", "pulizia-checkout-voce-aperta", ServiceDisputeReason.Incomplete, ServiceDisputeAsk.PartialRefund, PayerPhotos: 2,
+            SupplierPhotos: 1, ServiceDisputeSupplierOffer.Redo, ServiceDisputeStatus.ResolvedForSupplier, AiRefundCents: null, AiConfidence: 94,
+            ["TEST - le voci della lista sono spuntate durante l'intervento", "TEST - il fornitore propone di tornare per il kit di cortesia"],
+            DemoServiceDisputeAiPath.AppliedByAi, Scenario.ServiceDisputeEvidence,
+            AiReasonsEn: ["TEST - the checklist items were ticked during the job", "TEST - the supplier offers to come back for the courtesy kit"],
+            RedoAnswer: ServiceDisputeRedoAnswer.Declined),
+        new("contestazione-sotto-soglia", "pulizia-checkout-provata", ServiceDisputeReason.PoorQuality, ServiceDisputeAsk.PartialRefund, PayerPhotos: 3,
+            SupplierPhotos: 0, ServiceDisputeSupplierOffer.None, ServiceDisputeStatus.ResolvedForCustomer, AiRefundCents: 2_000, AiConfidence: 72,
+            ["TEST - le versioni delle parti non coincidono"], DemoServiceDisputeAiPath.StaffDecides, Scenario.ServiceDisputeEvidence,
+            AiReasonsEn: ["TEST - the two sides do not tell the same story"]),
+        new("contestazione-revisione-umana", "pulizia-con-punti-host", ServiceDisputeReason.Incomplete, ServiceDisputeAsk.Redo, PayerPhotos: 1,
+            SupplierPhotos: 2, ServiceDisputeSupplierOffer.Redo, ServiceDisputeStatus.ResolvedForSupplier, AiRefundCents: null, AiConfidence: 91,
+            ["TEST - le foto finali sono successive all'avvio"], DemoServiceDisputeAiPath.PersonAsked, Scenario.ServiceDisputeEvidence,
+            AiReasonsEn: ["TEST - the final photos were taken after the start"], RedoAnswer: ServiceDisputeRedoAnswer.Accepted),
+        new("vetrina-colazione-incompleta", "colazione-consegnata", ServiceDisputeReason.Incomplete, ServiceDisputeAsk.PartialRefund, PayerPhotos: 1,
+            SupplierPhotos: 0, ServiceDisputeSupplierOffer.None, ServiceDisputeStatus.ResolvedForCustomer, AiRefundCents: 1_500, AiConfidence: 80,
+            ["TEST - manca una voce dell'ordine nella foto finale"], DemoServiceDisputeAiPath.StaffDecides, Scenario.ServiceDisputeEvidence,
+            AiReasonsEn: ["TEST - an ordered item is missing from the final photo"], PrivateCustomer: true),
     ];
 
     public static IReadOnlyList<DemoSelfBillingTemplate> SelfBillingExamples { get; } =
@@ -652,6 +1063,19 @@ public static class DemoShowcaseCatalog
     public static IReadOnlyList<DemoSelfBillingClosedTemplate> SelfBillingClosedExamples { get; } =
     [
         new("td17-chiusa-non-piu-dovuta", "TD17-2026/1", "TEST Immobiliare Lago Srl", "TEST Portale B.V.", "portal_credit_note", Scenario.SelfBillingClosedNotDue),
+    ];
+
+    // Illustrative amounts and masked digits only. No live Stripe object or reusable payment credential.
+    public static IReadOnlyList<DemoOnSiteGuaranteeTemplate> OnSiteGuaranteeExamples { get; } =
+    [
+        new("saldo-in-struttura", PaymentOption.OnSite, 202m, 50m, "EUR", "4242", Scenario.OnSiteCardGuarantee),
+    ];
+
+    public static IReadOnlyList<DemoOnSiteRequestTemplate> OnSiteRequestExamples { get; } =
+    [
+        new(CheckoutOutcomeState.AwaitingHostApproval, "TEST1-00011", Scenario.OnSiteRequestInlineLookup),
+        new(CheckoutOutcomeState.Declined, null, Scenario.OnSiteRequestInlineLookup),
+        new(CheckoutOutcomeState.Expired, null, Scenario.OnSiteRequestInlineLookup),
     ];
 
     public static IReadOnlyList<DemoPaymentLedgerTemplate> PaymentLedgerExamples { get; } =
@@ -699,6 +1123,18 @@ public static class DemoShowcaseCatalog
         new("non-lo-so", "TEST Impresa di pulizie", "CH", new DateOnly(2026, 10, 22), 90.00m, CleaningSupplierVat.Unknown, false, Scenario.CleaningVat),
     ];
 
+    public static IReadOnlyList<DemoSettlementStayTemplate> OwnerSettlementExamples { get; } =
+    [
+        new("test-quattro-decimali", "TEST Casa al parco", SettlementChannel.BookingEngine, 1000m, 0m, 19.1037m, 0m, SettlementTaxTreatment.Include,
+            SettlementDocumentTarget.Owner, 191.04m, 808.96m, 1000m, Scenario.OwnerSettlementPolicies),
+        new("booking-percentuale-pm", "TEST Casa Trastevere", SettlementChannel.BookingCom, 1000.00m, 150.00m, 30.5m, 22m, SettlementTaxTreatment.Exclude,
+            SettlementDocumentTarget.PropertyManager, 249.18m, 567.82m, 567.82m, Scenario.OwnerSettlementRules),
+        new("soggiorno-personale-senza-ricavo", "TEST Casa al lago", SettlementChannel.Pms, 0m, 0m, 0m, 0m, SettlementTaxTreatment.Include,
+            SettlementDocumentTarget.None, 0m, 0m, 0m, Scenario.OwnerSettlementRules),
+        new("airbnb-commissioni-fuori-conto", "TEST Appartamento Lugano", SettlementChannel.Airbnb, 432.92m, 70.00m, 0m, 0m, SettlementTaxTreatment.Include,
+            SettlementDocumentTarget.None, 0m, 432.92m, 432.92m, Scenario.OwnerSettlementRules),
+    ];
+
     public static IReadOnlyList<DemoPayoutStayTemplate> PayoutFactsExamples { get; } =
     [
         new("diretta-pagata-in-base", "TEST Mario Rossi", BookingSource.Manual, 900.00m, 18.00m, true, PortalAccountHolder.Owner, Services.PayoutStayReasons.InBase, Scenario.PayoutFacts),
@@ -732,7 +1168,8 @@ public static class DemoShowcaseCatalog
         new("luca-verdi", "Luca", "Verdi", "luca.proprietario@example.com", "+39 335 1122334",
             "VRDLCU80D15F205D", "IT35J0200805017000105432100", OwnerTaxRegime.Private, 50m, 12m, Scenario.OwnerShares),
         new("anna-ferrari", "Anna", "Ferrari", "anna.proprietario@example.com", "+39 336 5544332",
-            "FRRNNA85E50H501A", "IT07X0300203280284975071923", OwnerTaxRegime.VatHolder, 100m, 18m, Scenario.OwnerMandate),
+            "FRRNNA85E50H501A", "IT07X0300203280284975071923", OwnerTaxRegime.VatHolder, 100m, 18m, Scenario.OwnerMandate,
+            Representation: MandateRepresentation.WithRepresentation),
         new("paolo-gialli", "Paolo", "Gialli", "paolo.proprietario@example.com", null,
             "RSSMRA80A01H501U", "IT76Q0542811101000000654321", OwnerTaxRegime.Private, 100m, 15m, Scenario.OwnerOnboarding),
     ];
@@ -772,8 +1209,9 @@ public static class DemoShowcaseCatalog
             true, CampaignStatus.Sent, -10, -7, -7, 42, 3, Scenario.CampaignSent, PropertyKey: "villa-lago"),
     ];
 
-    // Content of the studio: one e-mail written by the AI and reworked by a prompt and by hand, and one post scheduled on the host's page with no
-    // group, because a public post needs none. No photo, because the demo houses have none that a network could fetch.
+    // Content of the studio: one e-mail written by the AI and reworked by a prompt and by hand, one post scheduled on the host's page with no
+    // group, because a public post needs none, and one post about an event that speaks of no house. No photo, because the demo houses have none
+    // that a network could fetch.
     public static IReadOnlyList<DemoMarketingAssetTemplate> MarketingStudioAssets { get; } =
     [
         new("email-autunno", "villa-lago", "ospiti-fedeli", "email", "Autunno sul lago TEST",
@@ -813,6 +1251,60 @@ public static class DemoShowcaseCatalog
                 CallToAction: "Vedi le date"),
             [new("ai", "Invito per le feste a chi è già stato da noi")],
             null, Scenario.CampaignPendingApproval, SubmittedForApproval: true),
+        new("post-evento-borgo", null, null, "facebook", "Festa del borgo TEST",
+            new Marketing.MarketingCreative(
+                Headline: "Sabato si fa festa in piazza",
+                Body: "Musica, banchi del mercato e cena all'aperto nel borgo: ci vediamo in piazza! EVENTO DI TEST, post non pubblicato.",
+                CallToAction: "Scrivici per saperne di più",
+                Hashtags: ["festadelborgo", "casazendemo"]),
+            [new("ai", "Post per la festa del borgo, senza parlare delle case")],
+            null, Scenario.MarketingStudioBrand, SubjectKind: Marketing.MarketingSubjectKinds.Brand),
+    ];
+
+    public static IReadOnlyList<DemoArrivalAccessTemplate> ArrivalAccessExamples { get; } =
+    [
+        new("villa-lago", "arrivo-oggi-test", new TimeOnly(13, 30), GuestHostExtraStatus.Paid, Scenario.ArrivalAccess),
+        new("villa-lago", "arrivo", new TimeOnly(12, 30), GuestHostExtraStatus.Requested, Scenario.ArrivalAccess),
+    ];
+
+    public static IReadOnlyList<DemoGuestExtraPaymentTemplate> GuestExtraPaymentExamples { get; } =
+    [
+        new("villa-lago", "arrivo", "Colazione in camera TEST", 18m, GuestHostExtraStatus.Requested, null, Scenario.GuestExtraPayAfterApproval),
+        new("villa-lago", "arrivo", "Gita in kayak TEST", 45m, GuestHostExtraStatus.ReadyToPay, 30, Scenario.GuestExtraPayAfterApproval),
+        new("villa-lago", "arrivo", "Set asciugamani extra TEST", 12m, GuestHostExtraStatus.Paid, null, Scenario.GuestExtraPayAfterApproval),
+    ];
+
+    public static IReadOnlyList<DemoGuestExtraRequestTemplate> GuestExtraRequestExamples { get; } =
+    [
+        new("villa-lago", "arrivo", "Early check-in TEST", 25m, GuestHostExtraStatus.Requested, GuestHostExtraCalendar.EarlyCheckIn,
+            "Arriviamo con il volo delle 10, possiamo lasciare i bagagli? (TEST)", null, Scenario.GuestExtraRequestInbox),
+        new("villa-lago", "arrivo", "Late check-out TEST", 20m, GuestHostExtraStatus.ReadyToPay, GuestHostExtraCalendar.LateCheckOut,
+            null, null, Scenario.GuestExtraRequestInbox),
+        new("villa-lago", "arrivo", "Cesto di benvenuto TEST", 30m, GuestHostExtraStatus.Paid, null, null, null, Scenario.GuestExtraRequestInbox),
+        new("villa-lago", "arrivo", "Culla TEST", 15m, GuestHostExtraStatus.Declined, null, null, GuestExtraDeclineReason.NotReady,
+            Scenario.GuestExtraRequestInbox),
+    ];
+
+    public static IReadOnlyList<DemoGuestExtraCartTemplate> GuestExtraCartExamples { get; } =
+    [
+        new("villa-lago", "arrivo", "Colazione italiana TEST", 12m, 2, false, Scenario.GuestExtrasCart),
+        new("villa-lago", "arrivo", "Late check-out TEST", 30m, 1, true, Scenario.GuestExtrasCart),
+    ];
+
+    // With Features:BookingFlowAgreedTimes the late check-out paid by the guest moves the departure of the stay to its default time,
+    // and the early check-in waiting for approval comes with its time already filled in.
+    public static IReadOnlyList<DemoGuestExtraDefaultTimeTemplate> GuestExtraDefaultTimeExamples { get; } =
+    [
+        new("villa-lago", "arrivo", "Late check-out fino alle 13:00 TEST", 20m, GuestHostExtraCalendar.LateCheckOut, new TimeOnly(13, 0),
+            GuestHostExtraStatus.Paid, Scenario.GuestExtraDefaultTime),
+        new("villa-lago", "arrivo", "Early check-in dalle 12:00 TEST", 25m, GuestHostExtraCalendar.EarlyCheckIn, new TimeOnly(12, 0),
+            GuestHostExtraStatus.Requested, Scenario.GuestExtraDefaultTime),
+    ];
+
+    public static IReadOnlyList<DemoStayOperationsTemplate> StayOperationsExamples { get; } =
+    [
+        new("villa-lago", "arrivo", new TimeOnly(12, 30), new TimeOnly(13, 0), GuestHostExtraStatus.Paid,
+            "TEST Pulizie", new TimeOnly(14, 0), ServiceRequestStatus.PresoInCarico, Scenario.StayOperations),
     ];
 
     public static IReadOnlyList<DemoPropertyTemplate> Properties { get; } =
@@ -830,7 +1322,7 @@ public static class DemoShowcaseCatalog
             NightlyRate: 180m,
             CleaningFee: 40m,
             Cadastral: null,
-            Scenarios: [Scenario.PublishedLombardia, Scenario.BookingUpcoming, Scenario.BookingPast, Scenario.BookingManualLight, Scenario.PropertyWizardFields, Scenario.PropertySiteProfile, Scenario.ListingChannelStates, Scenario.PropertyRoomsAndDiscounts, Scenario.StaySupplements, Scenario.CalendarDayRules, Scenario.IstatRegionCoverage, Scenario.AskGuideDraft, Scenario.PublicExactPosition],
+            Scenarios: [Scenario.PublishedLombardia, Scenario.BookingUpcoming, Scenario.BookingPast, Scenario.GuidedCheckoutHistory, Scenario.BookingManualLight, Scenario.MenuCounters, Scenario.PropertyWizardFields, Scenario.PropertySiteProfile, Scenario.ListingChannelStates, Scenario.PropertyRoomsAndDiscounts, Scenario.StaySupplements, Scenario.CalendarDayRules, Scenario.IstatRegionCoverage, Scenario.AskGuideDraft, Scenario.PublicExactPosition],
             Position: new DemoPosition(45.813700m, 9.082200m),
             Profile: new DemoPropertyProfile(
                 AccommodationType.HouseOrVilla, 5, 140, "Villa sul lago con giardino (demo)",
@@ -904,7 +1396,13 @@ public static class DemoShowcaseCatalog
             ],
             Bookings:
             [
+                new("saldo-aperto-test", "Ospite", "Demo", "saldo.demo@example.com", 73, 2, BookingStatus.Confirmed,
+                    Scenario.PaymentRecovery, BookingSource.Manual, AgreedTotal: 202m,
+                    Payments: [new(PaymentMethod.BankTransfer, 202m, 0, PaymentStatus.Pending)]),
                 new("arrivo", "Giulia", "Bianchi", "ospite.demo.arrivo@example.com", 14, 4, BookingStatus.Confirmed, Scenario.BookingUpcoming),
+                new("verifica-da-riprendere", "Ada", "Esempio", "verifica.demo@example.com", 2, 1, BookingStatus.Confirmed,
+                    Scenario.CheckInGuestReminder, BookingSource.Direct,
+                    Guests: [new("Ada", "Esempio", StayGuestType.SingleGuest, 39)]),
                 new(
                     "arrivo-oggi-test", "Piet", "Jansen", "test.arrivo.oggi@example.com", 0, 2, BookingStatus.Confirmed,
                     Scenario.TodayArrivalNeedsCheckIn, BookingSource.Manual,
@@ -922,7 +1420,8 @@ public static class DemoShowcaseCatalog
                     4,
                     BookingStatus.CheckedOut,
                     Scenario.BookingPast,
-                    Payments: [new(PaymentMethod.CashOnArrival, 760m, 20)]),
+                    Payments: [new(PaymentMethod.CashOnArrival, 760m, 20)],
+                    GuidedCheckoutStarted: true),
                 new(
                     "a-mano",
                     "Elena",
@@ -934,7 +1433,8 @@ public static class DemoShowcaseCatalog
                     Scenario.BookingManualLight,
                     BookingSource.Manual,
                     AgreedTotal: 500m,
-                    PriceNote: "Concordato al telefono (dimostrazione)"),
+                    PriceNote: "Concordato al telefono (dimostrazione)",
+                    Payments: [new(PaymentMethod.BankTransfer, 500m, 0, PaymentStatus.Processing)]),
                 // The demo guest of the mobile app (the account of the store reviewers, GuestAppEmail): three stays of the public checkout
                 // (Source = Direct) so «Le mie prenotazioni» of the app has an upcoming one, a past one and a cancelled one to show. Paid
                 // at the property (no online payment): nothing here reaches Stripe, and cancelling from the app refunds nothing.
@@ -1244,7 +1744,22 @@ public static class DemoShowcaseCatalog
             NightlyRate: 160m,
             CleaningFee: 35m,
             Cadastral: null,
-            Scenarios: [Scenario.PublishedLazio, Scenario.AlloggiatiRegistered, Scenario.InstitutionalSenderSettings],
+            HouseGuide: new GuestHouseGuide
+            {
+                CheckInHours = "Arrivo dalle 14:00 alle 20:00 (orario di TEST per la dimostrazione).",
+                Content = new GuestGuideContent(
+                    [new GuestGuideSection(Guid.Parse("a3658652-cd04-4051-b513-168b304dd6e7"), "Raccolta differenziata",
+                        "I contenitori per carta, vetro e organico sono nel cortile, accanto alla porta della cucina.")], [])
+                {
+                    Layout = new()
+                    {
+                        ["a3658652-cd04-4051-b513-168b304dd6e7"] = [new("paragraph", [
+                            new(Size: "I contenitori per ".Length), new(Size: "carta, vetro e organico".Length, Style: 1),
+                            new(Size: " sono nel cortile, accanto alla porta della cucina.".Length)])],
+                    },
+                },
+            },
+            Scenarios: [Scenario.GuestGuideSections, Scenario.AssistantSourcesConflict, Scenario.PublishedLazio, Scenario.AlloggiatiRegistered, Scenario.InstitutionalSenderSettings],
             Profile: new DemoPropertyProfile(
                 AccommodationType.Apartment, 3, 70, "Casa nel cuore di Trastevere (demo)",
                 new TimeOnly(15, 0), new TimeOnly(10, 30), SmokingPolicy.No, PetsPolicy.Yes, PartiesPolicy.OnRequest,
@@ -1407,6 +1922,12 @@ public static class DemoShowcaseCatalog
             Bookings:
             [
                 new("airbnb-ical", "Thomas", "Schmidt", "thomas.demo@example.com", 7, 3, BookingStatus.Confirmed, Scenario.BookingOtaIcal, BookingSource.Airbnb),
+                new("verifica-confronto-incerto", "Lorenzo", "Prova", "ospite.demo.verifica-1@example.com", 1, 2, BookingStatus.Confirmed,
+                    Scenario.IdentityVerificationQueue, BookingSource.Direct, Guests: [new("Lorenzo", "Prova", StayGuestType.SingleGuest, 41)]),
+                new("verifica-aiuto-operatore", "Hanna", "Berg", "ospite.demo.verifica-2@example.com", 3, 2, BookingStatus.Confirmed,
+                    Scenario.IdentityVerificationQueue, BookingSource.Direct, Guests: [new("Hanna", "Berg", StayGuestType.SingleGuest, 67)]),
+                new("verifica-consenso-negato", "Diego", "Ramos", "ospite.demo.verifica-3@example.com", 12, 3, BookingStatus.Confirmed,
+                    Scenario.IdentityVerificationQueue, BookingSource.Direct, Guests: [new("Diego", "Ramos", StayGuestType.SingleGuest, 29)]),
                 new("anno-prima-firenze", "Hugo", "Martin", "ospite.demo.anno-prima-5@example.com", -358, 3, BookingStatus.CheckedOut, Scenario.ReportYearOverYear, BookingSource.Airbnb),
                 new(
                     "crm-prenotazione-ota",
@@ -1522,7 +2043,7 @@ public static class DemoShowcaseCatalog
             NightlyRate: 180m,
             CleaningFee: 40m,
             Cadastral: null,
-            Scenarios: [Scenario.SwissGuestRegistration],
+            Scenarios: [Scenario.SwissGuestRegistration, Scenario.CheckInFollowUp],
             Bookings:
             [
                 new(
@@ -1563,6 +2084,8 @@ public static class DemoShowcaseCatalog
                                 "Berlino",
                                 new DemoSwissHome("Bahnhofstrasse 12", "8001", "Zürich", "Svizzera"))),
                     ]),
+                new("ticino-checkin-incompleto", "Ada", "Esempio", "checkin.demo@example.com",
+                    2, 2, BookingStatus.Confirmed, Scenario.CheckInFollowUp, BookingSource.Direct),
             ],
             Swiss: new DemoSwissProperty(SwissFlatStructureId)),
         new(
@@ -1640,6 +2163,28 @@ public static class DemoShowcaseCatalog
                 new("booking-com-ical", "Marie", "Dubois", "marie.demo@example.com", 21, 5, BookingStatus.Confirmed, Scenario.BookingOtaIcal, BookingSource.BookingCom),
                 new("anno-prima-amalfi", "Lucia", "Esposito", "ospite.demo.anno-prima-6@example.com", -344, 5, BookingStatus.CheckedOut, Scenario.ReportYearOverYear, BookingSource.BookingCom),
                 new(
+                    "lista-ospiti-primo-soggiorno",
+                    "Giulia",
+                    "Bassi",
+                    "giulia.bassi.demo@example.com",
+                    -120,
+                    3,
+                    BookingStatus.CheckedOut,
+                    Scenario.GuestListInsights,
+                    BookingSource.Direct,
+                    PaymentOption: PaymentOption.OnSite),
+                new(
+                    "lista-ospiti-ritorno",
+                    "Giulia",
+                    "Bassi",
+                    "giulia.bassi.demo@example.com",
+                    5,
+                    3,
+                    BookingStatus.Confirmed,
+                    Scenario.GuestListInsights,
+                    BookingSource.Direct,
+                    PaymentOption: PaymentOption.OnSite),
+                new(
                     "crm-consenso-checkin",
                     "Marco",
                     "Pellegrini",
@@ -1651,6 +2196,27 @@ public static class DemoShowcaseCatalog
                     BookingSource.Direct,
                     PaymentOption: PaymentOption.OnSite,
                     CheckInMarketingConsent: true),
+                new(
+                    "crm-checkin-soft-opt-in",
+                    "Sara",
+                    "Colombo",
+                    "sara.colombo.demo@example.com",
+                    -60,
+                    3,
+                    BookingStatus.CheckedOut,
+                    Scenario.CrmCheckInSoftOptIn,
+                    CheckInSoftOptIn: true),
+                new(
+                    "crm-checkin-opposizione",
+                    "Luca",
+                    "Ferrari",
+                    "luca.ferrari.demo@example.com",
+                    -55,
+                    2,
+                    BookingStatus.CheckedOut,
+                    Scenario.CrmCheckInSoftOptIn,
+                    CheckInSoftOptIn: true,
+                    CheckInObjection: true),
                 new(
                     "semaforo-affidato",
                     "Greta",
@@ -1721,7 +2287,7 @@ public static class DemoShowcaseCatalog
             Key: "attivazione-attiva",
             Name: "Casa Attiva (demo)",
             Place: new DemoPlace("Como", "013075", "LOM", "22100", "Via Volta 10"),
-            Description: "Casa di dimostrazione dell'attivazione con Octorate: il flusso delle prenotazioni è attivo. Tutto è segnato come test.",
+            Description: "Casa di dimostrazione dell'attivazione con il tuo channel manager: il flusso delle prenotazioni è attivo. Tutto è segnato come test.",
             Mode: RentalMode.Short,
             Publish: false,
             Bedrooms: 1,
@@ -1736,7 +2302,7 @@ public static class DemoShowcaseCatalog
             Key: "attivazione-da-attivare",
             Name: "Casa da attivare (demo)",
             Place: new DemoPlace("Milano", "015146", "LOM", "20121", "Via Solferino 7"),
-            Description: "Casa di dimostrazione dell'attivazione con Octorate: tutto pronto, il flusso delle prenotazioni è da attivare. Tutto è segnato come test.",
+            Description: "Casa di dimostrazione dell'attivazione con il tuo channel manager: tutto pronto, il flusso delle prenotazioni è da attivare. Tutto è segnato come test.",
             Mode: RentalMode.Short,
             Publish: false,
             Bedrooms: 1,
@@ -1751,7 +2317,7 @@ public static class DemoShowcaseCatalog
             Key: "attivazione-da-collegare",
             Name: "Casa da collegare (demo)",
             Place: new DemoPlace("Roma", "058091", "LAZ", "00186", "Via del Governo Vecchio 3"),
-            Description: "Casa di dimostrazione dell'attivazione con Octorate: l'annuncio non è ancora confermato sul channel manager. Tutto è segnato come test.",
+            Description: "Casa di dimostrazione dell'attivazione con il tuo channel manager: l'annuncio non è ancora confermato sul channel manager. Tutto è segnato come test.",
             Mode: RentalMode.Short,
             Publish: false,
             Bedrooms: 1,
@@ -1773,16 +2339,24 @@ public static class DemoShowcaseCatalog
     public static IReadOnlyList<DemoSupplierTemplate> Suppliers { get; } =
     [
         new("pulizie-express", "Pulizie Express DEMO", "Servizio pulizie di fiducia (DEMO)", "info@pulizieexpress.example.com",
-            "+39 342 9988776", true, Scenario.TrustedSupplier),
+            "+39 342 9988776", true, Scenario.TrustedSupplier, AutoAcceptRegulars: true),
+        new("giardini-delega", "TEST Giardini Lario", "Portale gestito dall’agenzia per conto del fornitore (DEMO)", "giardini.delega@example.com",
+            "+39 342 7778899", true, Scenario.SupplierDelegatedAccess, DelegatedAccess: true),
+        new("biancheria-lugano", "TEST Lavanderia Lugano", "Noleggio set lenzuola e asciugamani", "biancheria@example.com",
+            "+41 00 000 0000", true, Scenario.PublicSupplierService),
         new("pulizie-toscana", "TEST Pulizie Toscana", "Pulizie in tutta la Toscana (DEMO)", "toscana@example.com",
             "+39 342 1112233", false, Scenario.SupplierCoverageAreas, CoverageRegions: ["09"]),
         new("manutenzioni-milano", "TEST Manutenzioni Milano", "Manutenzioni entro 20 km da Milano (DEMO)", "milano20@example.com",
             "+39 342 4445566", false, Scenario.SupplierCoverageAreas, CoverageRadius: new SupplierRadiusArea("015146", 20)),
+        new("manutenzioni-lombardia", "TEST Manutenzioni Lombardia", "Manutenzioni in tutta la Lombardia (DEMO)", "lombardia@example.com",
+            "+39 342 4445567", false, Scenario.SupplierCoverageAreas, CoverageRegions: ["03"]),
     ];
 
     public static IReadOnlyList<DemoCheckInTemplate> CheckIns { get; } =
     [
         new("pending-verification", "villa-lago", "arrivo", "Pending", null, false, false, Scenario.CheckInPending),
+        new("reminder-identity", "villa-lago", "verifica-da-riprendere", "Pending", null, true, false,
+            Scenario.CheckInGuestReminder, ConsentVersion: "TEST-biometric-consent-v1"),
         new("biometric-passed", "attico-firenze", "airbnb-ical", "Completed", BiometricOutcome.Accept, true, false, Scenario.CheckInBiometricPassed, Method: VerificationMethod.Biometric, VerifiedGuestPosition: 0),
         new("operator-verified", "villa-amalfi", "booking-com-ical", "Completed", BiometricOutcome.Escalate, true, true, Scenario.CheckInOperatorVerified),
         new("rejected", "loft-torino", "rejected-guest", "Rejected", BiometricOutcome.Reject, false, false, Scenario.CheckInRejected),
@@ -1809,6 +2383,28 @@ public static class DemoShowcaseCatalog
     [
         new("sent-receipt-pending", "villa-lago", "partito", RegistrationStatus.SentToProvider, true, false, Scenario.AlloggiatiSentReceiptPending),
         new("registered", "casa-trastevere", "past-guest-roma", RegistrationStatus.Registered, true, true, Scenario.AlloggiatiRegistered),
+    ];
+
+    // The operator desk: a guest approved by hand after showing the document at the door, a guest still waiting for the new photo they were asked,
+    // and a rejection taken back when a readable document arrived on WhatsApp.
+    public static IReadOnlyList<DemoIdentityRegisterTemplate> IdentityRegisterExamples { get; } =
+    [
+        new("approved-in-person", "villa-amalfi", "booking-com-ical", IdentityRegisterActions.Approved, IdentityVerificationMethods.InPerson,
+            "TEST documento visto alla consegna delle chiavi", [Services.AccessCodeReleaseChannels.OperatorShown], Scenario.IdentityVerificationRegister),
+        new("new-photo-requested", "villa-lago", "arrivo", IdentityRegisterActions.NewPhotoRequested, null,
+            "TEST selfie sfocato, chiesta una nuova foto", ["email"], Scenario.IdentityVerificationRegister),
+        new("reopened-after-rejection", "villa-lago", "arrivo", IdentityRegisterActions.Reopened, null,
+            "TEST l'ospite ha mandato su WhatsApp un documento leggibile", [], Scenario.IdentityVerificationRegister),
+    ];
+
+    // Three verifications waiting for the operator, one for each way a check-in reaches a person: the face comparison was uncertain (selfie and
+    // document to compare), the guest asked for help (nothing to compare: the operator verifies by hand) and the guest refused the biometric consent
+    // (the document only).
+    public static IReadOnlyList<DemoPendingVerificationTemplate> PendingVerifications { get; } =
+    [
+        new("verifica-confronto-incerto", "attico-firenze", DemoPendingVerificationKind.UncertainMatch, Scenario.IdentityVerificationQueue),
+        new("verifica-aiuto-operatore", "attico-firenze", DemoPendingVerificationKind.GuestAskedForHelp, Scenario.IdentityVerificationQueue),
+        new("verifica-consenso-negato", "attico-firenze", DemoPendingVerificationKind.ConsentRefused, Scenario.IdentityVerificationQueue),
     ];
 
     public static IReadOnlyList<DemoStatementTemplate> Statements { get; } =
@@ -1853,13 +2449,11 @@ public static class DemoShowcaseCatalog
             true,
             Scenario.RoutineTestMode),
 
-        // E24/F01/US01/T02: the ready routine «Pulizia al check-out»: an offset of 0 after the check-out is the check-out time of the property on its own clock, even when the
-        // host never registers the departure, and the action creates the cleaning for the default cleaner of the property (a supplier's request or a staff activity), once for each
-        // stay. A property with no cleaner set up is skipped (the action is blocked and says so in the log), so it changes nothing in the demo until a cleaner is set.
+        // Request the departure cleaning when arrival is recorded.
         new(
             "pulizia-al-checkout",
             "Pulizia al check-out (DEMO)",
-            RoutineEventType.AfterCheckout,
+            RoutineEventType.CheckinOccurred,
             0,
             [new DemoRoutineAction(RoutineActionType.CreateCleaningRequest, "{}")],
             false,
@@ -1903,7 +2497,7 @@ public static class DemoShowcaseCatalog
     public static IReadOnlyList<DemoCleaningSetupTemplate> CleaningSetups { get; } =
     [
         new("villa-lago-fornitore", "villa-lago", PropertyCleanerKind.Supplier, "pulizie-express", null, 6500, new TimeOnly(11, 0), 120, Scenario.CleaningAtCheckout),
-        new("casa-trastevere-staff", "casa-trastevere", PropertyCleanerKind.Staff, null, "sofia-conte", 3500, null, null, Scenario.CleaningAtCheckout),
+        new("casa-trastevere-fornitore", "casa-trastevere", PropertyCleanerKind.Supplier, "pulizie-express", null, 3500, null, null, Scenario.CleaningAtCheckout),
     ];
 
     /// <summary>
@@ -2009,7 +2603,8 @@ public static class DemoShowcaseCatalog
     /// The conversations of the hub of messages (E05/F02/US01/T01, NF-61, NF-64), written for the org at reset next to the stays they are about:
     /// the guest of a direct stay of the villa who asks to arrive early and has had no answer (a conversation to answer, one message unread); a guest
     /// of Airbnb about the stay at Casa Borgo di Prova, who got an answer and wrote again (a conversation of a channel, linked to its booking); and a
-    /// request of Booking.com for the villa, with no booking yet. Everything in them is invented and says TEST; the conversations of the channels are
+    /// request of Booking.com for the villa, with no booking yet; and a request of Vrbo that the assistant answered (its row says «Inviato con AI», not «Da rispondere»).
+    /// Everything in them is invented and says TEST; the conversations of the channels are
     /// rows of the copy that the sync would write (<c>OtaMessageThread</c>, <c>OtaMessage</c>), with no connection to a channel manager behind them.
     /// Marked as showcase data (<c>TestDataEntities.OtaMessageThread</c>, <c>GuestThread</c>), deleted by the next reset.
     /// </summary>
@@ -2048,6 +2643,18 @@ public static class DemoShowcaseCatalog
             "Marta R. (TEST)",
             [
                 new(true, 1500, "Buonasera (TEST): la villa è libera dal 3 al 10 agosto? Siamo in quattro."),
+            ],
+            Scenario.MessageHub),
+        new(
+            "vrbo-richiesta-assistente",
+            DemoMessageThreadKind.OtaRequest,
+            "villa-lago",
+            null,
+            OtaChannel.Vrbo,
+            "Lena K. (TEST)",
+            [
+                new(true, 600, "Hello (TEST)! Is there a cot for a baby?", Read: true),
+                new(false, 590, "Hello Lena (TEST), yes: a cot is available on request at no extra cost.", Origin: MessageOrigin.Assistant),
             ],
             Scenario.MessageHub),
     ];
@@ -2242,10 +2849,66 @@ public static class DemoShowcaseCatalog
     public static IReadOnlyList<DemoOctoratePreparationTemplate> OctoratePreparationExamples { get; } =
     [
         new("TEST-ACC-1", null, OctoratePreparationStatus.WaitingForLicense, null, Scenario.OctoratePreparation),
-        new("TEST-ACC-2", "TEST-TICKET-01", OctoratePreparationStatus.WaitingForLicense, "octorate_auth_failed", Scenario.OctorateAgencyConsent,
+        new("TEST-ACC-2", "TEST-TICKET-01", OctoratePreparationStatus.WaitingForLicense, "cm_auth_failed", Scenario.OctorateAgencyConsent,
             OctoratePreparationOperation.ReadAccommodation, 403),
         new("TEST-ACC-3", "TEST-TICKET-01", OctoratePreparationStatus.WaitingForLicense, "octorate_preparation_license_inactive", Scenario.OctoratePreparation),
         new("TEST-ACC-4", "TEST-TICKET-01", OctoratePreparationStatus.Ready, null, Scenario.OctoratePreparation),
+    ];
+
+    // Names of price list 3.8. Pro and Scale stay readable for the workspaces that still hold them, marked as no longer sold.
+    public static IReadOnlyList<DemoPlanNameTemplate> PlanCatalogV38Examples { get; } =
+    [
+        new(PlanTier.Starter, "Host Base", Legacy: false, Scenario.PlanCatalogV38),
+        new(PlanTier.Agency, "Agency Base", Legacy: false, Scenario.PlanCatalogV38),
+        new(PlanTier.Pro, "Pro", Legacy: true, Scenario.PlanCatalogV38),
+    ];
+
+    public static IReadOnlyList<DemoPropertyOwnershipTemplate> OwnerListShareExamples { get; } =
+    [
+        .. PropertyOwnerships.Where(o => o.Scenario == Scenario.OwnerShares).Select(o => o with { Scenario = Scenario.OwnerListShares }),
+    ];
+
+    public static IReadOnlyList<DemoPaymentLedgerTotalTemplate> PaymentLedgerTotalExamples { get; } =
+    [
+        new("EUR", 3, Paid: 950.00m, ToCollect: 0m, Refunded: 0m, PartiallyRefunded: 0m, Scenario.PaymentLedgerTotals),
+    ];
+
+    public static IReadOnlyList<DemoOverviewPropertyTemplate> OrgOverviewDetailExamples { get; } =
+    [
+        new("TEST Casa Monte", ["activation_cin_missing"], Scenario.OrgOverviewDetails),
+        new("TEST Casa Lago", ["activation_cin_missing", "activation_documents_missing"], Scenario.OrgOverviewDetails),
+    ];
+
+    public static IReadOnlyList<DemoMemberLastAccessTemplate> MemberLastAccessExamples { get; } =
+    [
+        new("sofia-conte", DaysAgo: 2, Scenario.MemberLastAccess),
+        new("marco-galli", DaysAgo: null, Scenario.MemberLastAccess),
+    ];
+
+    public static IReadOnlyList<DemoLongRentInternalTemplate> StaffLongRentInternalExamples { get; } =
+    [
+        new("TEST Agenzia Lago", LongRentInternal: true, Scenario.StaffLongRentInternal),
+        new("TEST Fornitore Lago", LongRentInternal: false, Scenario.StaffLongRentInternal),
+    ];
+
+    public static IReadOnlyList<DemoSecretDateTemplate> StaffSecretDateExamples { get; } =
+    [
+        new("openapi-token", DaysAgo: 40, Scenario.StaffSecretDates),
+        new("ai-api-key", DaysAgo: 3, Scenario.StaffSecretDates),
+    ];
+
+    public static DemoStaffNavCountsTemplate StaffNavCountsExample { get; } = new(
+        InvoicesToCheck: PlatformInvoices.Count(i => i.Status is "review" or "rejected"),
+        SupplierDisputes: 1, AssistRequests: 2, FailedJobs: 0,
+        WorkspacesAttention: StaffWorkspaces.Count(w => w.Subscription is SubscriptionStatus.PastDue or SubscriptionStatus.Unpaid or SubscriptionStatus.Incomplete),
+        Scenario.StaffNavCounts);
+
+    public static IReadOnlyList<DemoStaffNewWorkspaceTemplate> StaffDashboardExamples { get; } =
+    [
+        new("TEST Host Nuovo", Properties: 0, WorkspaceActivationStates.NoProperty, Scenario.StaffDashboard),
+        new("TEST Host Canali", Properties: 1, WorkspaceActivationStates.ChannelsToConnect, Scenario.StaffDashboard),
+        new("TEST Agenzia Lago", Properties: 3, WorkspaceActivationStates.ToComplete, Scenario.StaffDashboard),
+        new("TEST Host Attivo", Properties: 2, WorkspaceActivationStates.Active, Scenario.StaffDashboard),
     ];
 }
 
@@ -2291,6 +2954,27 @@ public sealed record DemoCadastral(
     string Category,
     decimal Income);
 
+public sealed record DemoArrivalAccessTemplate(
+    string PropertyKey, string BookingKey, TimeOnly EarlyCheckIn, GuestHostExtraStatus ExtraStatus, string Scenario);
+
+public sealed record DemoGuestExtraPaymentTemplate(
+    string PropertyKey, string BookingKey, string ExtraName, decimal Amount, GuestHostExtraStatus Status, int? PaymentDueInHours, string Scenario);
+
+public sealed record DemoGuestExtraCartTemplate(
+    string PropertyKey, string BookingKey, string ExtraName, decimal UnitPrice, int Quantity, bool Approved, string Scenario);
+
+public sealed record DemoGuestExtraDefaultTimeTemplate(
+    string PropertyKey, string BookingKey, string ExtraName, decimal Amount, GuestHostExtraCalendar Calendar, TimeOnly DefaultTime,
+    GuestHostExtraStatus Status, string Scenario);
+
+public sealed record DemoGuestExtraRequestTemplate(
+    string PropertyKey, string BookingKey, string ExtraName, decimal Amount, GuestHostExtraStatus Status, GuestHostExtraCalendar? Calendar,
+    string? GuestNote, GuestExtraDeclineReason? DeclineReason, string Scenario);
+
+public sealed record DemoStayOperationsTemplate(
+    string PropertyKey, string BookingKey, TimeOnly EarlyCheckIn, TimeOnly LateCheckOut, GuestHostExtraStatus ExtraStatus,
+    string CleaningSupplier, TimeOnly CleaningStart, ServiceRequestStatus CleaningStatus, string Scenario);
+
 public sealed record DemoBookingTemplate(
     string Key,
     string FirstName,
@@ -2316,7 +3000,10 @@ public sealed record DemoBookingTemplate(
     DemoComplianceTemplate? Compliance = null,
     IReadOnlyList<DemoPaymentTemplate>? Payments = null,
     DemoAttributionTemplate? Attribution = null,
-    bool UndeliverableEmail = false);
+    bool UndeliverableEmail = false,
+    bool CheckInSoftOptIn = false,
+    bool CheckInObjection = false,
+    bool GuidedCheckoutStarted = false);
 
 /// <summary>
 /// Where the guest of a demo stay came from (E27/F01/US01/T01, NF-123): the attribution the checkout or the import would have recorded on the booking, invented like
@@ -2520,6 +3207,11 @@ public sealed record DemoTenantSettlementTemplate(
     decimal ExpectedSettlement,
     string Scenario);
 
+public sealed record DemoOnSiteRequestTemplate(CheckoutOutcomeState Outcome, string? BookingCode, string Scenario);
+
+public sealed record DemoOnSiteGuaranteeTemplate(
+    string Key, PaymentOption Option, decimal Authorized, decimal PaidOnSite, string Currency, string LastFour, string Scenario);
+
 public sealed record DemoPaymentLedgerTemplate(
     string Key,
     string Kind,
@@ -2575,6 +3267,103 @@ public enum DemoServiceGuaranteeOutcome
     NoGuarantee,
 }
 
+public sealed record DemoServiceWorkProofTemplate(
+    string Key,
+    string PropertyKey,
+    string SupplierName,
+    string Category,
+    IReadOnlyList<string> OpenItems,
+    int BeforePhotos,
+    int AfterPhotos,
+    string? Report,
+    string Scenario,
+    IReadOnlyList<string>? HostPoints = null);
+
+public sealed record DemoPrepaidServiceBookingTemplate(
+    string Key,
+    string SupplierName,
+    string ServiceName,
+    string Category,
+    string? PropertyKey,
+    string? Location,
+    decimal SupplierPrice,
+    decimal Guarantee,
+    string Scenario);
+
+public enum DemoPropertySheetAction
+{
+    None,
+    Duplicated,
+    Archived,
+}
+
+public sealed record DemoPropertyGeneralDetailsTemplate(
+    string PropertyKey,
+    string? RegionalCode,
+    int StandardOccupancy,
+    int MinimumOccupancy,
+    TimeOnly? LateArrivalUntil,
+    string? LateArrivalSupplement,
+    decimal? LateArrivalFee,
+    DemoPropertySheetAction Action,
+    string Scenario);
+
+public sealed record DemoInterventionPayerTemplate(
+    string Key,
+    string PropertyKey,
+    string SupplierName,
+    string Category,
+    string Notes,
+    ServiceRequestPayer Payer,
+    bool LinkedToStay,
+    string? PreviousSupplierName,
+    int? FinalAmountCents,
+    string Scenario);
+
+public sealed record DemoMarketplaceQuoteRequestTemplate(
+    string Key,
+    string PropertyKey,
+    string SupplierName,
+    string Category,
+    string Notes,
+    int? QuoteCents,
+    string Scenario);
+
+public sealed record DemoServiceRequestWithoutPropertyTemplate(
+    string Key,
+    string SupplierName,
+    string Category,
+    string? Location,
+    bool Marketplace,
+    string Scenario);
+
+public enum DemoServiceDisputeAiPath
+{
+    AppliedByAi,
+
+    StaffDecides,
+
+    PersonAsked,
+}
+
+public sealed record DemoServiceDisputeTemplate(
+    string Key,
+    string WorkProofKey,
+    ServiceDisputeReason Reason,
+    ServiceDisputeAsk Ask,
+    int PayerPhotos,
+    int SupplierPhotos,
+    ServiceDisputeSupplierOffer Offer,
+    ServiceDisputeStatus AiOutcome,
+    int? AiRefundCents,
+    int AiConfidence,
+    IReadOnlyList<string> AiReasons,
+    DemoServiceDisputeAiPath Path,
+    string Scenario,
+    IReadOnlyList<string>? AiReasonsEn = null,
+    ServiceDisputeRedoAnswer RedoAnswer = ServiceDisputeRedoAnswer.None,
+    bool PrivateCustomer = false);
+
 public sealed record DemoServiceGuaranteeTemplate(
     string Key,
     string PayerName,
@@ -2591,6 +3380,17 @@ public sealed record DemoSdiChannelTemplate(
     SdiChannel Channel,
     int Attempts,
     int Accepted,
+    string Scenario);
+
+public sealed record DemoCalendarReadTemplate(string Supplier, bool ExportEnabled, int? MinutesSinceRead, string Scenario);
+
+public sealed record DemoPaidInvoiceTemplate(string Request, string Number, int AmountCents, string Status, string Scenario);
+
+public sealed record DemoSupplierInvoicingTemplate(
+    string OrgName,
+    string Plan,
+    SdiChannel Channel,
+    int MonthlyDocuments,
     string Scenario);
 
 public sealed record DemoSelfBillingTemplate(
@@ -2677,6 +3477,20 @@ public sealed record DemoDeclaredTouristTaxRate(
     int MinimumAge,
     string SourceNote);
 
+public sealed record DemoStaffCheck(string Name, string Status, string? Description, string Scenario);
+
+public sealed record DemoStaffWorkspaceTemplate(string Name, PlanTier Plan, SubscriptionStatus Subscription, string Scenario, int ActiveMembers = 1);
+
+public sealed record DemoPlatformChargeInvoiceTemplate(string Origin, string Customer, string StripeNumber, string Scenario);
+
+public sealed record DemoDesignPartnerTemplate(
+    string Customer, string Code, int Homes, int VatNumbers, decimal ListMonthly, decimal PartnerMonthly, string Scenario);
+
+public sealed record DemoSubscriptionPaymentTemplate(
+    string Customer, string? CardBrand, string? CardLast4, string StripeNumber, long AmountDue, bool Overdue, string Scenario);
+
+public sealed record DemoPlatformInvoiceTemplate(string Kind, string Customer, string Number, string Status, int Revision, string? ErrorCode, string Scenario);
+
 public sealed record DemoChannelCommissionRuleTemplate(string Key, BookingSource Channel, decimal Percent, CommissionBase Base, DateOnly ValidFrom, string Scenario);
 
 public sealed record DemoOwnerUnitsTemplate(string Key, string OwnerName, int ManagedUnits, int ExternalUnits, string Scenario);
@@ -2704,6 +3518,25 @@ public sealed record DemoCleaningVatTemplate(
     decimal Gross,
     CleaningSupplierVat Answer,
     bool RememberForCompany,
+    string Scenario);
+
+/// <summary>
+/// A stay settled by a «Percentuale Property Manager» row: the channel, the gross and the portal commission, the row (its percent, the VAT of the commission, the
+/// withholding on the commissions and where the commissions go) and what <c>OwnerSettlementRules.Split</c> answers for it.
+/// </summary>
+public sealed record DemoSettlementStayTemplate(
+    string Key,
+    string Property,
+    SettlementChannel Channel,
+    decimal Gross,
+    decimal ChannelCommission,
+    decimal ManagerPercent,
+    decimal ChannelCommissionVatPercent,
+    SettlementTaxTreatment WithholdingOnCommissions,
+    SettlementDocumentTarget CommissionsIn,
+    decimal ManagerCommission,
+    decimal OwnerShare,
+    decimal WithholdingBase,
     string Scenario);
 
 public sealed record DemoPayoutStayTemplate(
@@ -2778,7 +3611,8 @@ public sealed record DemoPropertyTemplate(
     DemoComplianceSenderTemplate? ComplianceSender = null,
     IReadOnlyList<DemoDayRule>? DayRules = null,
     DemoSwissProperty? Swiss = null,
-    DemoPosition? Position = null);
+    DemoPosition? Position = null,
+    GuestHouseGuide? HouseGuide = null);
 
 public sealed record DemoPosition(decimal Latitude, decimal Longitude);
 
@@ -2866,7 +3700,8 @@ public sealed record DemoPropertyOwnerTemplate(
     string Scenario,
     OwnerEntityKind? EntityKind = null,
     string? TaxResidenceCountry = null,
-    string? SettlementCurrency = null);
+    string? SettlementCurrency = null,
+    MandateRepresentation? Representation = null);
 
 public sealed record DemoPropertyOwnershipTemplate(string OwnerKey, string PropertyKey, decimal SharePercent, string Scenario);
 
@@ -2892,10 +3727,10 @@ public sealed record DemoCampaignTemplate(
     string? PropertyKey = null);
 
 // A scheduled post of the demo never leaves: the seed queues no job for it. An e-mail submitted for approval waits in the queue as its campaign,
-// so the host can open it in the studio from there.
+// so the host can open it in the studio from there. Without a house the content is about an event or the brand, as SubjectKind says.
 public sealed record DemoMarketingAssetTemplate(
     string Key,
-    string PropertyKey,
+    string? PropertyKey,
     string? SegmentKey,
     string Channel,
     string Subject,
@@ -2904,7 +3739,8 @@ public sealed record DemoMarketingAssetTemplate(
     SocialPostStatus? Post,
     string Scenario,
     int? PostInDays = null,
-    bool SubmittedForApproval = false);
+    bool SubmittedForApproval = false,
+    string? SubjectKind = null);
 
 // A version without its own subject or content is the final one of the asset.
 public sealed record DemoMarketingRevisionTemplate(string Source, string? Instruction, string? Subject = null, Marketing.MarketingCreative? Content = null);
@@ -2938,7 +3774,9 @@ public sealed record DemoSupplierTemplate(
     bool IsTrusted,
     string Scenario,
     IReadOnlyList<string>? CoverageRegions = null,
-    SupplierRadiusArea? CoverageRadius = null);
+    SupplierRadiusArea? CoverageRadius = null,
+    bool AutoAcceptRegulars = false,
+    bool DelegatedAccess = false);
 
 public sealed record DemoCheckInTemplate(
     string Key,
@@ -2953,6 +3791,29 @@ public sealed record DemoCheckInTemplate(
     string? ConsentVersion = null,
     IReadOnlyList<string>? LockCodeChannels = null,
     int VerifiedGuestPosition = 0);
+
+public sealed record DemoIdentityRegisterTemplate(
+    string Key,
+    string PropertyKey,
+    string BookingKey,
+    string Action,
+    string? Method,
+    string Note,
+    IReadOnlyList<string> Channels,
+    string Scenario);
+
+public sealed record DemoPendingVerificationTemplate(
+    string BookingKey,
+    string PropertyKey,
+    DemoPendingVerificationKind Kind,
+    string Scenario);
+
+public enum DemoPendingVerificationKind
+{
+    UncertainMatch,
+    GuestAskedForHelp,
+    ConsentRefused,
+}
 
 /// <summary>An alloggiati report demo: demonstrates report states including SentReceiptPending with fake receipt.</summary>
 public sealed record DemoAlloggiatiTemplate(
@@ -3097,7 +3958,7 @@ public sealed record DemoReviewTemplate(
     string DraftReply,
     string Scenario);
 
-public sealed record DemoMessageTemplate(bool FromGuest, int MinutesAgo, string Text, bool Read = false);
+public sealed record DemoMessageTemplate(bool FromGuest, int MinutesAgo, string Text, bool Read = false, MessageOrigin? Origin = null);
 
 /// <summary>
 /// A message template of the demo host (E05/F02/US02/T02, NF-63): invented like the rest of the demo, written for the org at reset and marked as
@@ -3228,3 +4089,21 @@ public sealed record DemoImportedContactTemplate(
     string Email,
     GuestContactLegalBasis Basis,
     string Scenario);
+
+public sealed record DemoPlanNameTemplate(PlanTier Tier, string DisplayName, bool Legacy, string Scenario);
+
+public sealed record DemoPaymentLedgerTotalTemplate(
+    string Currency, int Lines, decimal Paid, decimal ToCollect, decimal Refunded, decimal PartiallyRefunded, string Scenario);
+
+public sealed record DemoOverviewPropertyTemplate(string PropertyName, IReadOnlyList<string> Missing, string Scenario);
+
+public sealed record DemoMemberLastAccessTemplate(string StaffKey, int? DaysAgo, string Scenario);
+
+public sealed record DemoLongRentInternalTemplate(string Workspace, bool LongRentInternal, string Scenario);
+
+public sealed record DemoSecretDateTemplate(string Secret, int DaysAgo, string Scenario);
+
+public sealed record DemoStaffNavCountsTemplate(
+    int InvoicesToCheck, int SupplierDisputes, int AssistRequests, int FailedJobs, int WorkspacesAttention, string Scenario);
+
+public sealed record DemoStaffNewWorkspaceTemplate(string Name, int Properties, string ActivationState, string Scenario);

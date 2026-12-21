@@ -30,7 +30,7 @@ public static class LongRentDeadlineRules
     /// <summary>
     /// Months before the end of the contract by which notice (disdetta or refusal to renew) must be given: the 6 months of
     /// the 4+4 and 3+2 contracts (L. 431/1998), as in the task LR-01 and the demo (<c>LAW.noticeMonths</c>). It is the
-    /// product value of the wave spec, not a figure verified in <c>.claude/context/regulations</c>: to be confirmed by the
+    /// product value of the wave spec, not a figure verified in the regulations: to be confirmed by the
     /// lawyer together with the contract texts (decision D1 of the gap report 04).
     /// </summary>
     public const int NoticeMonthsBeforeEnd = 6;

@@ -96,6 +96,8 @@ internal sealed record ScenarioOptions
 
     public bool ReviewEvidence { get; init; } = true;
 
+    public bool Workbench { get; init; }
+
     public int? SequenceTimeoutMs { get; init; }
 
     public string PolicyVersion { get; init; } = "identity-policy-scenario-2026.11-1";
@@ -625,10 +627,12 @@ internal sealed class SelfHostedIdentityScenario : IAsyncDisposable
     {
         var configuration = new Dictionary<string, string?>
         {
+            ["Features:MessageAssistant"] = "true",
             ["Features:CheckInIdentityVerification"] = "true",
             ["Features:CheckInIdentitySelfHosted"] = options.SelfHosted ? "true" : "false",
             ["Features:CheckInIdentityAutoApproval"] = options.AutoApproval ? "true" : "false",
             ["Features:CheckInIdentityReviewEvidence"] = options.ReviewEvidence ? "true" : "false",
+            ["Features:IdentityOperatorWorkbench"] = options.Workbench ? "true" : "false",
             // The Testing environment serves the drafts of the legal texts, read from the folder the API ships.
             ["Legal:ContentPath"] = LegalTextFixtures.ShippedRoot(),
             ["IdentityVerification:PolicyFile"] = PolicyPath,

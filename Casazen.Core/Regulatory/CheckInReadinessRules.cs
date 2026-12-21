@@ -46,6 +46,7 @@ public sealed record CheckInIssue(int? Position, string Code, string? Field, boo
 public static class CheckInIssueCodes
 {
     public const string GuestFieldMissing = "guest_field_missing";
+    public const string DocumentNumberInvalid = "document_number_invalid";
 
     /// <summary>The official code of a field is still to complete: it blocks only the record file (a warning here).</summary>
     public const string GuestCodeMissing = "guest_code_missing";
@@ -151,7 +152,12 @@ public static class CheckInReadinessRules
         {
             var guest = guests[index];
             var missing = SwissGuestRecordRules.MissingFieldsOf(guest, input.InSwitzerland);
-            issues.AddRange(missing.Select(field => new CheckInIssue(guest.Position, CheckInIssueCodes.GuestFieldMissing, field, true)));
+            issues.AddRange(missing.Select(field => new CheckInIssue(
+                guest.Position,
+                !input.InSwitzerland && field == AlloggiatiRecordRules.FieldDocumentNumber && AlloggiatiRecordRules.HasInvalidStoredDocumentNumber(guest)
+                    ? CheckInIssueCodes.DocumentNumberInvalid
+                    : CheckInIssueCodes.GuestFieldMissing,
+                field, true)));
 
             if (notified is not null && notified.Contains(guest.Position))
                 issues.AddRange(TicinoDocumentIssues(guest, missing));
@@ -178,14 +184,15 @@ public static class CheckInReadinessRules
     }
 
     /// <summary>
-    /// The error that stops marking the stay as a no-show, or null (NF-45): only a <see cref="BookingStatus.Confirmed"/> booking (409
+    /// Only a confirmed stay or a verified, still reversible automatic arrival on the check-in day (409
     /// <see cref="BookingErrorCodes.NotConfirmed"/>), from its check-in day in Europe/Rome (422 <see cref="NoShowTooEarlyCode"/>), and never once
     /// the police communication went (409 <see cref="NoShowAlloggiatiSentCode"/>: the host corrects it on the portal).
     /// </summary>
-    public static DomainException? NoShowError(Booking booking, DateTime todayInRome, bool alloggiatiSent)
+    public static DomainException? NoShowError(Booking booking, DateTime todayInRome, bool alloggiatiSent, bool reversibleAutomaticArrival = false)
     {
         ArgumentNullException.ThrowIfNull(booking);
-        if (booking.Status != BookingStatus.Confirmed)
+        if (booking.Status != BookingStatus.Confirmed &&
+            !(reversibleAutomaticArrival && booking.Status == BookingStatus.CheckedIn && todayInRome.Date == booking.CheckInDate.Date))
             return new DomainConflictException(BookingErrorCodes.NotConfirmed, "BookingNoShowNotConfirmed");
         if (todayInRome.Date < booking.CheckInDate.Date)
             return new DomainRuleException(NoShowTooEarlyCode, "BookingNoShowTooEarly");

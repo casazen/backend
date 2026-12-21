@@ -124,7 +124,7 @@ internal sealed class AssistantDraftRig : IDisposable
         new(
             Db,
             AssistantTestKit.Rules(Db, Clock),
-            AssistantTestKit.Knowledge(Db, Clock),
+            AssistantTestKit.Knowledge(Db, Clock, Flags),
             AssistantTestKit.Situations(Db, Clock),
             Ai,
             AiSettings.Object,
@@ -137,7 +137,7 @@ internal sealed class AssistantDraftRig : IDisposable
             HostAlerts(),
             Microsoft.Extensions.Options.Options.Create(options ?? new AssistantOptions()),
             NullLogger<AssistantDraftService>.Instance,
-            Clock);
+            Clock, configuration: CommercialTestWorkspace.Configuration);
 
     /// <summary>
     /// The org with the host's name, Giulia Verdi's booking from Airbnb on the given house, its conversation, a conversation on the hidden house, a fact of the parking that names the
@@ -147,6 +147,7 @@ internal sealed class AssistantDraftRig : IDisposable
     {
         World = await HostScopeScenario.SeedAsync(Db);
         var org = await Db.Orgs.FirstAsync(o => o.Id == World.OrgId);
+        CommercialTestWorkspace.Activate(org, "ai", "channels");
         org.HostName = HostName;
 
         Guest = new Guest { OrgId = OrgId, FirstName = GuestFirst, LastName = GuestLast, Email = GuestEmail, Country = "IT" };
@@ -253,6 +254,8 @@ internal sealed class ScriptedAiProvider : IAiProvider
 
     public List<(AiRequest Request, AiModelTier Tier)> Calls { get; } = [];
 
+    public List<Guid?> CreditOrgs { get; } = [];
+
     public string Classification { get; set; } = ParkingClassification;
 
     public string Draft { get; set; } = ParkingDraft;
@@ -270,6 +273,7 @@ internal sealed class ScriptedAiProvider : IAiProvider
 
     public Task<AiGenerationResult> GenerateAsync(AiRequest request, AiModelTier tier, string cacheKey, CancellationToken cancellationToken = default)
     {
+        CreditOrgs.Add(AiCreditScope.Current);
         Calls.Add((request, tier));
         if (Throw is { } failure)
             throw failure;

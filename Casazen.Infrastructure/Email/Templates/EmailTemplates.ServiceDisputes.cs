@@ -21,6 +21,12 @@ public static partial class EmailTemplates
         public const string ServiceDisputeResolvedSupplier = "service-dispute-resolved-supplier";
         public const string ServiceDisputeWithdrawnSupplier = "service-dispute-withdrawn-supplier";
         public const string ServiceDisputeAdminAlert = "service-dispute-admin-alert";
+        public const string ServiceDisputeAiDecisionPayer = "service-dispute-ai-decision-payer";
+        public const string ServiceDisputeAiDecisionSupplier = "service-dispute-ai-decision-supplier";
+
+        public const string ServiceDisputeRedoAnsweredSupplier = "service-dispute-redo-answered-supplier";
+
+        public const string ServiceDisputeHumanReviewSupplier = "service-dispute-human-review-supplier";
     }
 
     public static string ServiceDisputeReasonLabel(CultureInfo culture, ServiceDisputeReason reason) =>
@@ -42,10 +48,10 @@ public static partial class EmailTemplates
         bool noShow,
         int netCents,
         DateTime replyDueUtc,
-        string consoleUrl)
+        string consoleUrl, string? currency = null)
     {
         var builder = new EmailHtmlBuilder(culture);
-        var amount = FormatEuro(netCents, culture);
+        var amount = FormatMoney(netCents, currency, culture);
         if (noShow)
             builder.Paragraph("ServiceDisputeOpenedSupplier_NoShowBody", serviceName, amount);
         else
@@ -92,13 +98,13 @@ public static partial class EmailTemplates
         string supplierName,
         string serviceName,
         bool forCustomer,
-        int refundCents)
+        int refundCents, string? currency = null)
     {
         var builder = new EmailHtmlBuilder(culture);
         if (!forCustomer)
             builder.Paragraph("ServiceDisputeResolvedPayer_ForSupplier", serviceName, supplierName);
         else if (refundCents > 0)
-            builder.Paragraph("ServiceDisputeResolvedPayer_ForCustomer", serviceName, supplierName, FormatEuro(refundCents, culture)).Muted("ServiceDisputeResolvedPayer_Hint");
+            builder.Paragraph("ServiceDisputeResolvedPayer_ForCustomer", serviceName, supplierName, FormatMoney(refundCents, currency, culture)).Muted("ServiceDisputeResolvedPayer_Hint");
         else
             builder.Paragraph("ServiceDisputeResolvedPayer_ForCustomerNoRefund", serviceName, supplierName);
 
@@ -112,19 +118,19 @@ public static partial class EmailTemplates
         int netCents,
         int refundCents,
         int remainingCents,
-        string consoleUrl)
+        string consoleUrl, string? currency = null)
     {
         var builder = new EmailHtmlBuilder(culture);
         if (!forCustomer)
         {
-            builder.Paragraph("ServiceDisputeResolvedSupplier_ForSupplier", serviceName, FormatEuro(netCents, culture));
+            builder.Paragraph("ServiceDisputeResolvedSupplier_ForSupplier", serviceName, FormatMoney(netCents, currency, culture));
         }
         else
         {
-            builder.Paragraph("ServiceDisputeResolvedSupplier_ForCustomer", serviceName, FormatEuro(refundCents, culture));
+            builder.Paragraph("ServiceDisputeResolvedSupplier_ForCustomer", serviceName, FormatMoney(refundCents, currency, culture));
             builder.Paragraph(
                 remainingCents > 0 ? "ServiceDisputeResolvedSupplier_Remaining" : "ServiceDisputeResolvedSupplier_NothingLeft",
-                FormatEuro(remainingCents, culture));
+                FormatMoney(remainingCents, currency, culture));
         }
 
         return builder
@@ -132,9 +138,9 @@ public static partial class EmailTemplates
             .Build("ServiceDisputeResolvedSupplier_Subject", serviceName);
     }
 
-    public static EmailContent ServiceDisputeWithdrawnToSupplier(CultureInfo culture, string serviceName, int netCents) =>
+    public static EmailContent ServiceDisputeWithdrawnToSupplier(CultureInfo culture, string serviceName, int netCents, string? currency = null) =>
         new EmailHtmlBuilder(culture)
-            .Paragraph("ServiceDisputeWithdrawnSupplier_Body", serviceName, FormatEuro(netCents, culture))
+            .Paragraph("ServiceDisputeWithdrawnSupplier_Body", serviceName, FormatMoney(netCents, currency, culture))
             .Build("ServiceDisputeWithdrawnSupplier_Subject", serviceName);
 
     public static EmailContent ServiceDisputeAdminAlert(
@@ -144,12 +150,12 @@ public static partial class EmailTemplates
         Guid requestId,
         string supplierName,
         int amountCents,
-        string? detail)
+        string? detail, string? currency = null)
     {
         var lines = new List<(string Key, object?[] Args)>
         {
             ("ServicePaymentAlert_Supplier", [supplierName]),
-            ("ServicePaymentAlert_Amount", [FormatEuro(amountCents, culture)]),
+            ("ServicePaymentAlert_Amount", [FormatMoney(amountCents, currency, culture)]),
             ("ServiceDisputeAlert_Dispute", [disputeId.ToString("D")]),
             ("ServicePaymentAlert_Payment", [paymentId.ToString("D")]),
             ("ServicePaymentAlert_Request", [requestId.ToString("D")]),
@@ -163,4 +169,61 @@ public static partial class EmailTemplates
             .Muted("ServiceDisputeAlert_Action")
             .Build("ServiceDisputeAlert_Subject", supplierName);
     }
+
+    // GDPR art. 22: the parties are told the AI decided and how to have a person decide instead, before the decision applies.
+    public static EmailContent ServiceDisputeAiDecisionToPayer(
+        CultureInfo culture,
+        string supplierName,
+        string serviceName,
+        bool forCustomer,
+        int refundCents,
+        DateTime appliesAtUtc,
+        string? manageUrl,
+        string? currency = null)
+    {
+        var builder = new EmailHtmlBuilder(culture);
+        if (forCustomer)
+            builder.Paragraph("ServiceDisputeAiDecisionPayer_ForCustomer", serviceName, supplierName, FormatMoney(refundCents, currency, culture));
+        else
+            builder.Paragraph("ServiceDisputeAiDecisionPayer_ForSupplier", serviceName, supplierName);
+
+        builder.Paragraph("ServiceDisputeAiDecision_Review", builder.FormatInstant(appliesAtUtc));
+        if (manageUrl is not null)
+            builder.Button("ServiceDisputeOpenedPayer_Cta", manageUrl);
+
+        return builder.Build("ServiceDisputeAiDecision_Subject", serviceName);
+    }
+
+    public static EmailContent ServiceDisputeAiDecisionToSupplier(
+        CultureInfo culture,
+        string serviceName,
+        bool forCustomer,
+        int refundCents,
+        DateTime appliesAtUtc,
+        string requestUrl,
+        string? currency = null)
+    {
+        var builder = new EmailHtmlBuilder(culture);
+        if (forCustomer)
+            builder.Paragraph("ServiceDisputeAiDecisionSupplier_ForCustomer", serviceName, FormatMoney(refundCents, currency, culture));
+        else
+            builder.Paragraph("ServiceDisputeAiDecisionSupplier_ForSupplier", serviceName);
+
+        return builder
+            .Paragraph("ServiceDisputeAiDecision_Review", builder.FormatInstant(appliesAtUtc))
+            .Button("ServiceDisputeAiDecisionSupplier_Cta", requestUrl)
+            .Build("ServiceDisputeAiDecision_Subject", serviceName);
+    }
+
+    public static EmailContent ServiceDisputeRedoAnsweredToSupplier(CultureInfo culture, string serviceName, bool accepted, string requestUrl) =>
+        new EmailHtmlBuilder(culture)
+            .Paragraph(accepted ? "ServiceDisputeRedoAnsweredSupplier_Accepted" : "ServiceDisputeRedoAnsweredSupplier_Declined", serviceName)
+            .Button("ServiceDisputeRedoAnsweredSupplier_Cta", requestUrl)
+            .Build("ServiceDisputeRedoAnsweredSupplier_Subject", serviceName);
+
+    public static EmailContent ServiceDisputeHumanReviewToSupplier(CultureInfo culture, string serviceName, string requestUrl) =>
+        new EmailHtmlBuilder(culture)
+            .Paragraph("ServiceDisputeHumanReview_Supplier", serviceName)
+            .Button("ServiceDisputeRedoAnsweredSupplier_Cta", requestUrl)
+            .Build("ServiceDisputeAiDecision_Subject", serviceName);
 }

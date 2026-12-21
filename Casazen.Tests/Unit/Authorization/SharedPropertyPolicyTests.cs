@@ -39,6 +39,9 @@ public class SharedPropertyPolicyTests
         "PropertyModeController.Preview",
         "PropertyModeController.Schedule",
         "PropertyResponsibleController.Set",
+        "PropertySheetActionsController.Archive",
+        "PropertySheetActionsController.Duplicate",
+        "PropertySheetActionsController.Unarchive",
         // E29/F01/US01/T01 (NF-124): the official directory of the Swiss localities and municipalities (search by postal code or name, one
         // municipality by its BFS number). It is reference data, the same for every org, with no tenant and no short-stay data, and it is the
         // picker of the municipality of a property: a field of the property core that PropertiesController.Update takes under

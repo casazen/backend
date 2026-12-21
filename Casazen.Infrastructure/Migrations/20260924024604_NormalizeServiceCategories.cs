@@ -23,7 +23,7 @@ namespace Casazen.Infrastructure.Migrations
     /// A value that cannot be mapped is NOT deleted: it stays as it is, is logged with <c>RAISE WARNING</c> (table, row
     /// id, value; WARNING reaches the PostgreSQL server log) and is listed by <c>GET /api/admin/suppliers/unmapped-categories</c>.
     /// Idempotent. Down is a no-op: the labels are not needed and the codes are valid for the old code too.
-    /// Runbook: <c>docs/runbooks/service-categories.md</c>.
+    /// Context: <c>docs/documentazione-tecnica.md#12-marketplace-fornitori-e-interventi</c>.
     /// </para>
     /// </remarks>
     public partial class NormalizeServiceCategories : Migration

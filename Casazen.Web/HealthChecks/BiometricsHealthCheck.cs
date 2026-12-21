@@ -9,7 +9,7 @@ namespace Casazen.Web.HealthChecks;
 /// the flag on, when one cannot be used, the description naming it with the failure code of the model store (<c>hash_not_configured</c>,
 /// <c>file_missing</c>, <c>hash_mismatch</c>, ...). <b>Never <c>Unhealthy</c></b>: without the models every verification is the operator path,
 /// which keeps working, so a missing model must not take the instance out of rotation (503). The description names models and codes, never
-/// a path, a hash or an address. Runbook: <c>docs/runbooks/biometric-models.md</c>.
+/// a path, a hash or an address. Context: <c>docs/documentazione-tecnica.md#7-portale-ospite-check-in-e-accesso</c>.
 /// </summary>
 public sealed class BiometricsHealthCheck(IBiometricModelStatusReader statusReader) : IHealthCheck
 {
@@ -44,6 +44,6 @@ public sealed class BiometricsHealthCheck(IBiometricModelStatusReader statusRead
             .Where(model => model.State == BiometricModelStatusStates.Failed)
             .Select(model => $"{model.Role}: {model.Code}");
         return "Identity verification is on but some models cannot be used (" + string.Join("; ", failures)
-               + "): every verification goes to the operator. Fix: docs/runbooks/biometric-models.md.";
+               + "): every verification goes to the operator. Fix: docs/documentazione-tecnica.md#7-portale-ospite-check-in-e-accesso.";
     }
 }

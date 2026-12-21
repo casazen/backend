@@ -75,6 +75,8 @@ internal static class PostgresAdvisoryLocks
         /// </summary>
         StayAlertsRun = 1_011,
 
+        ArrivalAccessDelivery = 2_104,
+
         OrgConnectAccount = 1_012,
 
         SeasonalPriceSuggestions = 1_019,
@@ -418,6 +420,14 @@ internal static class PostgresAdvisoryLocks
         /// time, so a double click never submits a document twice and two outcomes never apply at once. Taken <b>before</b> the numbering lock (<see cref="FiscalNumbering"/>) when both are needed.
         /// </summary>
         FiscalDocumentSdi = 1_620,
+        SdiDocumentQuota = 1_621,
+        WorkspaceSdiOperation = 2_851,
+        WorkspaceSdiSettings = 2_852,
+        WorkspaceSdiQuota = 2_853,
+        WorkspaceSdiIssuer = 2_854,
+        PlatformFiscalInvoice = 2_810,
+        PlatformFiscalNumber = 2_811,
+        PlatformCommissionMonth = 2_812,
 
         /// <summary>
         /// The push of one calendar change to the channel manager (key: process id, <c>processId.ToString("N")</c>, E08/F05/US02/T01, a session lock held for the whole
@@ -476,6 +486,9 @@ internal static class PostgresAdvisoryLocks
         /// each other's lists away. The values 40_000 to 40_099 are the site integration (epic E40); 40_021 is its F01/US02.
         /// </summary>
         Auth0HostRegistration = 40_021,
+
+        // The register of the verifications is a hash chain per organization (key: org id): two entries appended at once would both link to the same previous one.
+        IdentityVerificationRegister = 70_501,
     }
 
     public static bool IsSupported(DbContext context) => context.Database.IsNpgsql();

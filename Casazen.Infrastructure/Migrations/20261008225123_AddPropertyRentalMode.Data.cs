@@ -25,7 +25,7 @@ namespace Casazen.Infrastructure.Migrations
     /// (they read nothing the migration creates): <see cref="DryRunSummarySql"/> counts the cases per org,
     /// <see cref="DryRunDetailSql"/> lists their ids. They share <see cref="SignalsSql"/> with the backfill, so the list is
     /// exactly what the migration changes. The product owner approves the count of the ambiguous ones with it
-    /// (<c>docs/runbooks/property-rental-mode.md</c>).</para>
+    /// (<c>docs/documentazione-tecnica.md#3-immobili-pms-e-calendario</c>).</para>
     /// <para>Idempotent: only the rows still at <c>0</c> are updated, so running the statement again changes nothing.
     /// <c>UpdatedAt</c> is not touched (a classification, not an edit by the host). The counts are logged with
     /// <c>RAISE NOTICE</c>. Public so that a PostgreSQL test runs exactly these statements.</para>

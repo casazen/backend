@@ -16,7 +16,7 @@ namespace Casazen.Infrastructure.Migrations
     /// with such a latest revision, or with none, goes back to draft with a <c>Withdrawn</c> audit row by
     /// <see cref="MigrationActor"/> that says why; the other published pages keep their latest revision (what the public
     /// saw) as published revision. Down removes the new columns and table: withdrawn pages are not published again.
-    /// Runbook: <c>docs/runbooks/seo-domain.md</c> section 7.
+    /// Context: <c>docs/documentazione-tecnica.md#4-booking-engine-e-siti-pubblici</c>.
     /// </remarks>
     public partial class SeoRevisionReview : Migration
     {

@@ -112,6 +112,18 @@ public class SupplierPickerSearchTests
     }
 
     [Fact]
+    public void Recommended_PrioritizesProximityThenRankWithRegionalCoverageStillListed()
+    {
+        var distances = new Dictionary<Guid, double> { [Alfa] = double.PositiveInfinity, [Beta] = 15, [Gamma] = 15 };
+        var scores = new Dictionary<Guid, int> { [Alfa] = 99, [Beta] = 60, [Gamma] = 80 };
+
+        var found = SupplierPickerSearch.Apply(Suppliers(), null, SupplierPickerSort.Recommended, null, scores, distances);
+
+        Assert.Equal(["Gamma Srl", "Beta Srl", "Alfa Srl"], Names(found));
+        Assert.True(found[0].Recommended);
+    }
+
+    [Fact]
     public void Apply_TheSearchKeepsTheRankingOfWhatItFinds()
     {
         var scores = new Dictionary<Guid, int> { [Alfa] = 70, [Beta] = 85, [Gamma] = 80 };

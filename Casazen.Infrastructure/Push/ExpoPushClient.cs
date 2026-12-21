@@ -11,7 +11,7 @@ namespace Casazen.Infrastructure.Push;
 /// <summary>
 /// Configuration of the Expo push service (section <c>Expo</c>; on Railway <c>Expo__AccessToken</c>). The access token
 /// is optional: Expo requires it only when "Enhanced Security for Push Notifications" is enabled for the project
-/// (runbook <c>docs/runbooks/mobile-release.md</c> § 9.7). It is a secret: never in the repository.
+/// (context <c>docs/documentazione-tecnica.md#15-applicazione-mobile-e-notifiche</c>). It is a secret: never in the repository.
 /// </summary>
 public sealed class ExpoPushOptions
 {

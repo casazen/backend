@@ -213,6 +213,7 @@ public class InAppNotificationJobTests : IDisposable
             [PushAudienceKind.VerificationOperators] = PushAudience.VerificationOperators(world.BookingId),
             [PushAudienceKind.PlatformStaff] = PushAudience.PlatformStaff(Guid.NewGuid()),
             [PushAudienceKind.OrgAdmins] = PushAudience.OrgAdmins(world.OrgId),
+            [PushAudienceKind.OrgHosts] = PushAudience.OrgHosts(world.OrgId),
         };
 
         var withoutNotificationByDesign = new HashSet<PushAudienceKind> { PushAudienceKind.User };
@@ -330,7 +331,7 @@ public class InAppNotificationJobTests : IDisposable
             .ToList();
 
         Assert.Equal(
-            ["CreatedAt", "DeliveryKey", "EntityId", "Id", "OrgId", "ReadAt", "Type", "UserId"],
+            ["ArchivedAt", "CreatedAt", "DeliveryKey", "EntityId", "Id", "OrgId", "ReadAt", "Type", "UserId"],
             columns);
     }
 

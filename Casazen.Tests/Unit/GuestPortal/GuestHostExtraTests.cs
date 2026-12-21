@@ -1,14 +1,19 @@
+using Casazen.Core.Features;
+using Casazen.Tests.Unit.Services;
 using System.ComponentModel.DataAnnotations;
 using System.Globalization;
 using System.Reflection;
+using Casazen.Core.Entities.Enums;
 using Casazen.Core.Exceptions;
 using Casazen.Core.GuestPortal;
 using Casazen.Infrastructure.External;
 using Casazen.Infrastructure.GuestPortal;
 using Casazen.Web.Controllers;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Moq;
 using Stripe;
+using PlanTier = Casazen.Core.Entities.Enums.PlanTier;
 using Xunit;
 
 namespace Casazen.Tests.Unit.GuestPortal;
@@ -59,24 +64,45 @@ public sealed class GuestHostExtraTests
         }
     }
 
-    [Fact]
-    public async Task ApprovalGatesConnectedPaymentAndMatchingWebhookAllowsFulfilment()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ApprovalGatesConnectedPaymentAndMatchingWebhookAllowsFulfilment(bool earlyCheckIn)
     {
         using var world = new GuestPortalTestWorld();
         var portal = await OpenAsync(world);
         var stripe = new Mock<IStripeService>(MockBehavior.Strict);
-        var service = Service(world, stripe);
+        var service = earlyCheckIn
+            ? new GuestHostExtraService(world.Db, stripe.Object,
+                new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["Stripe:PublishableKey"] = "pk_test_mock" }).Build(),
+                [], world.Clock, world.Logs.CreateLogger<GuestHostExtraService>(), new TestFeatureFlags(FeatureFlags.BookingFlowAgreedTimes))
+            : Service(world, stripe);
         var (extra, _) = await service.SaveAsync(portal.OrgId, portal.PropertyId, Guid.Empty, new GuestHostExtra
         {
             Name = "Culla e kit bimbo",
+            Calendar = earlyCheckIn ? GuestHostExtraCalendar.EarlyCheckIn : GuestHostExtraCalendar.None,
             Price = 15m,
             RequiresApproval = true,
             Pricing = GuestHostExtraPricing.PerNight,
             Inventory = 1
         }, true, _ => Task.FromResult(true), default);
 
+        var host = await world.Db.Orgs.SingleAsync(org => org.Id == portal.OrgId);
+        host.SubscriptionStatus = SubscriptionStatus.None;
+        world.Db.Orgs.Add(CommercialTestWorkspace.Create(Guid.NewGuid()));
+        await world.Db.SaveChangesAsync();
         var requestId = Guid.NewGuid();
+        Assert.Empty((await service.ListAsync(portal, default)).Offers);
+        await Assert.ThrowsAsync<DomainConflictException>(() => service.OrderAsync(portal, extra!.Value, 1, requestId, default));
+        Assert.False(await world.Db.GuestHostExtraOrders.AnyAsync());
+
+        host.PlanTier = PlanTier.Starter;
+        host.SubscriptionStatus = SubscriptionStatus.Active;
+        await world.Db.SaveChangesAsync();
+        Assert.Single((await service.ListAsync(portal, default)).Offers);
         var order = await service.OrderAsync(portal, extra!.Value, 1, requestId, default);
+        host.SubscriptionStatus = SubscriptionStatus.Canceled;
+        await world.Db.SaveChangesAsync();
         Assert.Equal(45m, order.Amount);
         Assert.Equal(GuestHostExtraStatus.AwaitingAuthorization, order.Status);
         Assert.Equal(order, await service.OrderAsync(portal, extra.Value, 1, requestId, default));
@@ -103,15 +129,28 @@ public sealed class GuestHostExtraTests
         intent.AmountCapturable = 4500;
         await service.ObserveAsync(intent, "acct_other", default);
         Assert.Equal(GuestHostExtraStatus.AwaitingAuthorization, Assert.Single((await service.ListAsync(portal, default)).Orders).Status);
+        Assert.False(Assert.Single((await service.ListAsync(portal, default)).Orders).CardHeld);
         await service.ObserveAsync(intent, "acct_extra", default);
-        Assert.Equal(GuestHostExtraStatus.Requested, Assert.Single((await service.ListAsync(portal, default)).Orders).Status);
+        var held = Assert.Single((await service.ListAsync(portal, default)).Orders);
+        Assert.Equal(GuestHostExtraStatus.Requested, held.Status);
+        Assert.True(held.CardHeld);
 
         stripe.Setup(x => x.GetPaymentIntentAsync(intent.Id, "acct_extra", default)).ReturnsAsync(intent);
         stripe.Setup(x => x.CaptureConnectedAuthorizationAsync("acct_extra", intent.Id,
                 $"guest-host-extra-capture:{order.Id:N}", default))
             .ReturnsAsync(new PaymentIntent { Id = intent.Id, Currency = "eur", Status = "processing" });
+        if (earlyCheckIn)
+        {
+            var conflict = await Assert.ThrowsAsync<DomainConflictException>(() => service.ChangeStatusAsync(portal.OrgId, portal.BookingId,
+                order.Id, GuestHostExtraStatus.CapturePending, true, default));
+            Assert.Equal("guest_host_extra_time_required", conflict.Code);
+            Assert.Equal(GuestHostExtraStatus.Requested, Assert.Single((await service.ListAsync(portal, default)).Orders).Status);
+            stripe.Verify(x => x.CaptureConnectedAuthorizationAsync("acct_extra", intent.Id,
+                $"guest-host-extra-capture:{order.Id:N}", default), Times.Never);
+        }
         Assert.True(await service.ChangeStatusAsync(portal.OrgId, portal.BookingId, order.Id,
-            GuestHostExtraStatus.CapturePending, true, default));
+            GuestHostExtraStatus.CapturePending, true, default, earlyCheckIn ? "12:30" : null));
+        Assert.Equal(earlyCheckIn ? "12:30" : null, Assert.Single((await service.ListAsync(portal, default)).Orders).AgreedTime);
         Assert.Equal(GuestHostExtraStatus.CapturePending, Assert.Single((await service.ListAsync(portal, default)).Orders).Status);
 
         intent.Status = "succeeded";
@@ -136,6 +175,54 @@ public sealed class GuestHostExtraTests
             new GuestHostExtra { Name = "Kit", Price = 15m }, true, _ => Task.FromResult(true), default);
         Assert.Empty((await service.ListAsync(portal, default)).Offers);
         await Assert.ThrowsAsync<DomainConflictException>(() => service.OrderAsync(portal, extra!.Value, 1, Guid.NewGuid(), default));
+    }
+
+    [Theory]
+    [InlineData(GuestHostExtraCalendar.EarlyCheckIn, "12:30", "17:00")]
+    [InlineData(GuestHostExtraCalendar.LateCheckOut, "15:30", "09:00")]
+    public async Task PaidCalendarExtra_OnlyTheHostCanAgreeAValidLocalTime(
+        GuestHostExtraCalendar calendar, string valid, string wrongSide)
+    {
+        using var world = new GuestPortalTestWorld();
+        var portal = await OpenAsync(world);
+        var flags = new TestFeatureFlags(FeatureFlags.GuestPortal, FeatureFlags.BookingFlowAgreedTimes);
+        var stripe = new Mock<IStripeService>(MockBehavior.Strict);
+        var service = new GuestHostExtraService(world.Db, stripe.Object, CommercialTestWorkspace.Configuration,
+            [], world.Clock, world.Logs.CreateLogger<GuestHostExtraService>(), flags);
+        var (extra, _) = await service.SaveAsync(portal.OrgId, portal.PropertyId, Guid.Empty, new GuestHostExtra
+        {
+            Name = "Orario personalizzato",
+            Price = 15m,
+            Calendar = calendar,
+        }, true, _ => Task.FromResult(true), default);
+        var view = await service.OrderAsync(portal, extra!.Value, 1, Guid.NewGuid(), default);
+        Assert.Equal(calendar, view.AgreedCalendar);
+        Assert.Null(view.AgreedTime);
+        var order = await world.Db.GuestHostExtraOrders.SingleAsync();
+        order.Status = GuestHostExtraStatus.Paid;
+        await world.Db.SaveChangesAsync();
+        Task<bool> Agree(string time, bool host = true) => service.ChangeStatusAsync(
+            portal.OrgId, portal.BookingId, order.Id, GuestHostExtraStatus.Paid, host, default, time);
+        Assert.False(await service.ChangeStatusAsync(Guid.NewGuid(), portal.BookingId, order.Id,
+            GuestHostExtraStatus.Paid, true, default, valid));
+        await Assert.ThrowsAsync<DomainConflictException>(() => Agree(valid, false));
+        await Assert.ThrowsAsync<DomainConflictException>(() => Agree("25:99"));
+        await Assert.ThrowsAsync<DomainConflictException>(() => Agree(wrongSide));
+        Assert.True(await Agree(valid));
+        Assert.True(await Agree(valid));
+        world.Db.ChangeTracker.Clear();
+        Assert.Equal(valid, Assert.Single((await service.ListAsync(portal, default)).Orders).AgreedTime);
+        var stay = (await world.OverviewService(flags: flags).GetAsync(portal))!.Stay;
+        Assert.Equal(calendar == GuestHostExtraCalendar.EarlyCheckIn ? valid : null, stay.AgreedCheckInTime);
+        Assert.Equal(calendar == GuestHostExtraCalendar.LateCheckOut ? valid : null, stay.AgreedCheckOutTime);
+        var ordinary = (await world.OverviewService().GetAsync(portal))!.Stay;
+        Assert.Equal(stay.AgreedCheckInTime, ordinary.AgreedCheckInTime);
+        Assert.Equal(stay.AgreedCheckOutTime, ordinary.AgreedCheckOutTime);
+        var disabled = Service(world, stripe);
+        Assert.Equal(valid, disabled.View(order).AgreedTime);
+        Assert.Equal(calendar, disabled.View(order).AgreedCalendar);
+        await Assert.ThrowsAsync<DomainConflictException>(() => disabled.ChangeStatusAsync(
+            portal.OrgId, portal.BookingId, order.Id, GuestHostExtraStatus.Paid, true, default, wrongSide));
     }
 
     private static async Task<PortalContext> OpenAsync(GuestPortalTestWorld world)

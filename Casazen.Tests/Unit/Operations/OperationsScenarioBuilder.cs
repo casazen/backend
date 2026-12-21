@@ -26,6 +26,7 @@ using Hangfire;
 using Hangfire.Common;
 using Hangfire.States;
 using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Configuration;
@@ -211,7 +212,7 @@ internal sealed partial class OperationsScenarioBuilder : IAsyncDisposable
             .AddInMemoryCollection(_settings)
             .Build();
 
-        var environment = new Mock<IHostEnvironment>();
+        var environment = new Mock<IWebHostEnvironment>();
         environment.SetupGet(e => e.EnvironmentName).Returns("Testing");
         environment.SetupGet(e => e.ApplicationName).Returns("Casazen.Web");
 
@@ -223,6 +224,7 @@ internal sealed partial class OperationsScenarioBuilder : IAsyncDisposable
         services.AddLocalization();
         services.AddSingleton(Configuration);
         services.AddSingleton(environment.Object);
+        services.AddSingleton<IHostEnvironment>(environment.Object);
         services.AddSingleton<TimeProvider>(Clock);
         services.AddSingleton(SharedKeys);
         services.AddDbContext<AppDbContext>(options =>
@@ -417,6 +419,9 @@ internal sealed partial class OperationsScenarioBuilder : IAsyncDisposable
             ContactEmail = "agenzia.como@example.com",
             OrgType = OrgType.Host,
             PlanTier = PlanTier.Agency,
+            SubscriptionStatus = SubscriptionStatus.Active,
+            CommercialPaymentConfirmed = true,
+            CommercialPaidAddonsJson = """["ai","identification"]""",
             DefaultLanguage = "it",
             AutoSendGuestsToOctorate = true,
             TouristTaxOnlinePaymentEnabled = true,
@@ -489,13 +494,6 @@ internal sealed partial class OperationsScenarioBuilder : IAsyncDisposable
         db.Routines.Add(NewRoutine("Pulizia al check-out", RoutineEventType.AfterCheckout, """{"hours":0}""", """[{"type":"CreateCleaningRequest","config":{}}]"""));
         db.Routines.Add(NewRoutine("Richiesta di recensione", RoutineEventType.AfterCheckout, """{"days":1,"hours":0}""", """[{"type":"RequestReview","config":{}}]"""));
         await db.SaveChangesAsync();
-
-        await using var host = Scope();
-        await host.Get<IPropertyCleaningSetupService>().SaveAsync(
-            OrgId,
-            PropertyId,
-            new CleaningSetupInput(PropertyCleanerKind.Staff, null, StaffUser, CleaningPriceCents, "EUR", null, null),
-            HostUser);
     }
 
     private Routine NewRoutine(string name, RoutineEventType eventType, string eventConfig, string actionsJson) => new()
@@ -537,6 +535,7 @@ internal static class OperationsConfiguration
         [
             FeatureFlags.OctorateConnector,
             FeatureFlags.PortalChatCheckInLink,
+            FeatureFlags.CheckInIdentityVerification,
             FeatureFlags.TouristTaxOnlinePayment,
             FeatureFlags.PurgeDocumentsAfterReceipt,
             FeatureFlags.Routines,
@@ -669,6 +668,9 @@ internal sealed class DirectThreadRecorder(TimeProvider clock) : IGuestMessageSe
     public Task<HostThreadView> GetForHostAsync(Guid bookingId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
 
     public Task<SentGuestMessage> ReplyAsHostAsync(Guid bookingId, string? text, string? idempotencyKey, string? userId, CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException();
+
+    public Task<SentGuestMessage> ReplyAsAssistantAsync(Guid bookingId, string? text, string? idempotencyKey, string? userId, CancellationToken cancellationToken = default) =>
         throw new NotSupportedException();
 
     public Task<HostThreadView> MarkReadAsync(Guid bookingId, string? userId, CancellationToken cancellationToken = default) => throw new NotSupportedException();

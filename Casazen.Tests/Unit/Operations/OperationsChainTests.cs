@@ -16,7 +16,7 @@ using World = Casazen.Tests.Unit.Operations.OperationsScenarioBuilder;
 namespace Casazen.Tests.Unit.Operations;
 
 /// <summary>
-/// E28/F01/US01/T01 (NF-41, NF-119, NF-120, NF-121, NF-122, NF-123; the operations steps «O» of <c>pilota-flusso-completo-2026-11-14.md</c>): the end-to-end proof of the
+/// E28/F01/US01/T01 (NF-41, NF-119, NF-120, NF-121, NF-122, NF-123; the operations steps «O» of the pilot scenario): the end-to-end proof of the
 /// operations of the agency of Como for the four ways a stay is booked, one test for each origin. Each test is the stay from the booking to the day after the departure on the
 /// real code (see <see cref="OperationsScenarioBuilder"/>: the application's own registrations, the channel manager, Stripe and the AI planner of the routines replaced, the clock the scenario's), with every
 /// flag of the operations steps and every organization setting on, and asserts <b>states</b>, never texts: the state of the delivery of the link, the status of the stay, the rows
@@ -24,7 +24,7 @@ namespace Casazen.Tests.Unit.Operations;
 /// next step) fails the test at the step that needed it.
 /// </summary>
 /// <remarks>
-/// The trait <c>Scenario</c> of each test lists the steps of the scenario it covers (A and B of <c>pilota-flusso-completo-2026-11-14.md</c>; <c>--filter Scenario~B7</c> selects
+/// The trait <c>Scenario</c> of each test lists the steps of the scenario it covers (A and B of the pilot scenario; <c>--filter Scenario~B7</c> selects
 /// them). No test has a display name of its own: the planner of the test shards of the CI (<c>scripts/ci/test_shards.py</c>) reads the default name,
 /// <c>Namespace.Class.Method</c>. The tests run on the in-memory database (no server): the chain shares its services with the unit classes, and the queries of every step have their
 /// translation proofs on PostgreSQL in the tests of the slice that wrote them. The days are the days of Rome: the stay is from 4 to 7 December 2026 (three nights, winter time).
@@ -76,6 +76,9 @@ public class OperationsChainTests
         Assert.True(submit.Success, string.Join(", ", submit.ValidationErrors.Select(e => $"{e.Index}:{e.Field}:{e.MessageKey}")));
         Assert.Equal(CheckInLinkEndReasons.CheckInCompleted, (await world.DeliveryOfAsync(bookingId)).EndedReason);
 
+        await world.TheIdentityWaitsForTheOperatorAsync(bookingId);
+        world.At(World.InRome(World.Day(12, 2), 13));
+        Assert.True(await world.TheOperatorAcceptsAsync(bookingId));
         await world.DeliverEventsAsync();
         Assert.Equal([0, 1], world.GuestsWritten.Select(g => g.Position));
         Assert.All(world.GuestsWritten, g => Assert.Equal((false, "COMO", "COMO"), (g.Draft, g.BirthCity, g.ResidenceCity)));
@@ -125,6 +128,7 @@ public class OperationsChainTests
         Assert.Empty(await world.PaymentsOfAsync(bookingId));
 
         await world.RunTheTimeTriggersAsync(World.InRome(World.CheckOutDay, 10, 5));
+        await world.AddLegacyStaffCleaningAsync(bookingId);
         var cleaning = Assert.Single(await world.CleaningsOfAsync(bookingId));
         Assert.Equal(PropertyCleanerKind.Staff, cleaning.CleanerKind);
         var work = Assert.Single(await world.ActivitiesOfAsync(bookingId), a => a.ActivityType == InternalActivity.CleaningActivityType);
@@ -288,6 +292,7 @@ public class OperationsChainTests
         Assert.Empty(await world.PaymentsOfAsync(bookingId));
 
         await world.RunTheTimeTriggersAsync(World.InRome(World.CheckOutDay, 10, 5));
+        await world.AddLegacyStaffCleaningAsync(bookingId);
         var work = Assert.Single(await world.ActivitiesOfAsync(bookingId), a => a.ActivityType == InternalActivity.CleaningActivityType);
         Assert.Empty(await world.CompletedCleaningsAsync(World.Day(12, 1), World.Day(12, 31)));
         world.At(World.InRome(World.CheckOutDay, 12));
@@ -418,7 +423,7 @@ public class OperationsChainTests
         await using var world = await World.CreateAsync();
         await world.SeedTheIstatTableAsync();
 
-        // A8: the flat is in Lombardia, with its row as the runbook gives it: its coverage is «to verify», never claimed, and the host is told to ask the support. CasaZen sends
+        // A8: the flat is in Lombardia, with its seeded row: its coverage is «to verify», never claimed, and the host is told to ask the support. CasaZen sends
         // nothing to ISTAT: the sender is the channel manager.
         var unknown = await world.IstatCoverageAsync();
         Assert.Equal((true, true, IstatCoverage.Unknown, IstatNextStep.AskSupport), (unknown.Applies, unknown.RegionKnown, unknown.Coverage, unknown.NextStep));

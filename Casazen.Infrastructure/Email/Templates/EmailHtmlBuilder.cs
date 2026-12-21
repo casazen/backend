@@ -50,6 +50,17 @@ public sealed class EmailHtmlBuilder(CultureInfo culture)
 
     public EmailHtmlBuilder Code(string? value) => Append($"<p><strong style=\"{CodeStyle}\">{Encode(value)}</strong></p>");
 
+    public EmailHtmlBuilder GuestWords(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+            return this;
+
+        var lines = value.Trim().Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n').Select(Encode);
+        return Append(
+            "<p style=\"margin:16px 0;padding:12px 14px;background:#f4f2ee;border-radius:10px;font-style:italic;color:#3f3a33;\">"
+            + $"&ldquo;{string.Join("<br />", lines)}&rdquo;</p>");
+    }
+
     public EmailHtmlBuilder Quote(string labelKey, string? value)
     {
         if (string.IsNullOrWhiteSpace(value))
@@ -99,6 +110,54 @@ public sealed class EmailHtmlBuilder(CultureInfo culture)
         Append(
             $"<p><a href=\"{EncodeUrl(url)}\" style=\"display:inline-block;padding:12px 20px;background:{Accent};"
             + $"color:{AccentText};text-decoration:none;border-radius:6px;font-weight:bold;\">{Text(key)}</a></p>");
+
+    // A remote picture is shown only over https: a plain http one would be blocked or leak the reading of the e-mail.
+    public EmailHtmlBuilder Photo(string? url, string? alt)
+    {
+        if (!Uri.TryCreate(url?.Trim(), UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps)
+            return this;
+        return Append($"<img src=\"{Encode(uri.AbsoluteUri)}\" alt=\"{Encode(alt)}\" width=\"560\" "
+            + "style=\"display:block;width:100%;max-width:560px;height:auto;max-height:220px;object-fit:cover;border:0;border-radius:14px;margin:0 0 18px;\" />");
+    }
+
+    public EmailHtmlBuilder Pill(string key, params object?[] args) =>
+        Append("<p style=\"margin:0 0 12px;\"><span style=\"display:inline-block;padding:5px 12px;border-radius:99px;background:#eaf7ee;"
+            + $"color:#166534;font-size:13px;font-weight:bold;\">{Format(key, args)}</span></p>");
+
+    public EmailHtmlBuilder NoticePill(string key, params object?[] args) =>
+        Append("<p style=\"margin:0 0 12px;\"><span style=\"display:inline-block;padding:5px 12px;border-radius:99px;background:#fef4e2;"
+            + $"color:#8a4b05;font-size:13px;font-weight:bold;\">{Format(key, args)}</span></p>");
+
+    // Two side-by-side choices for one decision: the primary in the action colour, the other outlined.
+    public EmailHtmlBuilder ChoiceButtons(string primaryKey, string primaryUrl, string secondaryKey, string secondaryUrl) =>
+        Append("<table role=\"presentation\" style=\"width:100%;border-collapse:separate;border-spacing:0;margin:18px 0;\"><tr>"
+            + $"<td style=\"width:58%;padding-right:6px;\"><a href=\"{EncodeUrl(primaryUrl)}\" style=\"display:block;text-align:center;padding:15px 20px;background:#c2410c;"
+            + $"color:#ffffff;text-decoration:none;border-radius:12px;font-size:17px;font-weight:bold;\">{Text(primaryKey)}</a></td>"
+            + $"<td style=\"padding-left:6px;\"><a href=\"{EncodeUrl(secondaryUrl)}\" style=\"display:block;text-align:center;padding:14px 20px;border:1.5px solid #cfc9bf;"
+            + $"color:#1c1a17;text-decoration:none;border-radius:12px;font-size:17px;font-weight:600;\">{Text(secondaryKey)}</a></td></tr></table>");
+
+    public EmailHtmlBuilder Title(string key, params object?[] args) =>
+        Append($"<h1 style=\"margin:0 0 12px;font-family:Georgia,'Times New Roman',serif;font-size:26px;line-height:1.2;font-weight:600;\">{Format(key, args)}</h1>");
+
+    public EmailHtmlBuilder Amounts(IEnumerable<(string Label, string Amount)> lines, string totalKey, string total)
+    {
+        const string cell = "padding:10px 0;border-top:1px solid #e4e4e7;";
+        const string sum = "padding:10px 0;border-top:2px solid #18181b;font-weight:bold;";
+        var rows = lines.Select(line =>
+            $"<tr><td style=\"{cell}color:#52525b;\">{Encode(line.Label)}</td><td style=\"{cell}text-align:right;\">{Encode(line.Amount)}</td></tr>");
+        return Append("<table role=\"presentation\" style=\"width:100%;border-collapse:collapse;font-size:15px;margin:16px 0;\">"
+            + string.Concat(rows)
+            + $"<tr><td style=\"{sum}\">{Text(totalKey)}</td><td style=\"{sum}text-align:right;font-size:18px;\">{Encode(total)}</td></tr></table>");
+    }
+
+    // The payment button keeps the portal's pay colour whatever the host brand, so the guest recognises the same action in both places.
+    public EmailHtmlBuilder PayButton(string key, string url, params object?[] args) =>
+        Append($"<p style=\"margin:18px 0;\"><a href=\"{EncodeUrl(url)}\" style=\"display:block;text-align:center;padding:15px 20px;background:#c2410c;"
+            + $"color:#ffffff;text-decoration:none;border-radius:12px;font-size:17px;font-weight:bold;\">{Format(key, args)}</a></p>");
+
+    public EmailHtmlBuilder Panel(string key, string linkKey, string url) =>
+        Append("<p style=\"margin:16px 0;padding:14px;border-radius:12px;background:#f4f4f5;font-size:14px;\">"
+            + $"{Text(key)} <a href=\"{EncodeUrl(url)}\" style=\"font-weight:bold;color:#9a3412;\">{Text(linkKey)}</a></p>");
 
     public EmailHtmlBuilder LinkFallback(string key, string url)
     {

@@ -6,7 +6,7 @@ namespace Casazen.Core.Regulatory;
 
 /// <summary>
 /// Deadline of the RLI registration of a long-term lease (LT-04, A7-04). Single source of the rule, verified by RS-5
-/// (<c>.claude/context/regulations/fiscale.md</c>, rule L1, Agenzia delle Entrate): the contract is registered
+/// (Agenzia delle Entrate): the contract is registered
 /// "entro 30 giorni dalla data di stipula o dalla data di decorrenza, se anteriore", so
 /// <c>deadline = min(stipula, decorrenza) + 30 giorni</c>.
 /// </summary>
@@ -14,7 +14,7 @@ namespace Casazen.Core.Regulatory;
 /// <para>Calendar days on the Europe/Rome calendar. Dates are stored as midnight UTC of the calendar date (FD-06); the
 /// stipula is the Rome day on which the last party signed.</para>
 /// <para>The deadline is the base date. The verified sources do not say whether a deadline falling on a Saturday or a
-/// public holiday moves to the next working day, so no shift is applied (open point in <c>docs/runbooks/rli.md</c>).
+/// public holiday moves to the next working day, so no shift is applied (open point in <c>docs/documentazione-tecnica.md#11-affitti-lunghi-e-inquilini</c>).
 /// </para>
 /// </remarks>
 public static class RliRegistrationDeadline

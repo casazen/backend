@@ -15,7 +15,7 @@ public static partial class EmailTemplates
     /// configured deadline (<paramref name="deadline"/>): days left (never "today" once it has passed), the deadline day,
     /// deadline passed, or no date at all when none is configured. The deadline is shown as a date, never as a legal
     /// term (it is configuration, RS-2); the obligation and the penalties cite art. 13-ter D.L. 145/2023
-    /// (<c>.claude/context/regulations/cin.md</c>). Link to the CIN compliance page of the console when known.
+    /// (the CIN format). Link to the CIN compliance page of the console when known.
     /// </summary>
     public static EmailContent CinDeadlineAlert(
         CultureInfo culture,

@@ -22,6 +22,7 @@ namespace Casazen.Core.Assistant;
 /// <param name="ForbiddenTopics">The topics and situations it never answers: a message about one of them goes to a person.</param>
 /// <param name="ConfidenceThreshold">The score above which a draft may be sent by itself (PO-08: 0.85 to start).</param>
 /// <param name="InstructionVersion">The version of the instructions: it grows with every change that affects drafting, and the decision log keeps the one a draft was written with.</param>
+/// <param name="AutoSend">The assistant may send a draft by itself when its confidence reaches <paramref name="ConfidenceThreshold"/> (the gate decides: <c>ThresholdAutoSendGate</c>).</param>
 public sealed record EffectiveAssistantRules(
     bool Enabled,
     AssistantTone Tone,
@@ -32,7 +33,8 @@ public sealed record EffectiveAssistantRules(
     IReadOnlyList<string> AllowedTopics,
     IReadOnlyList<string> ForbiddenTopics,
     decimal ConfidenceThreshold,
-    int InstructionVersion)
+    int InstructionVersion,
+    bool AutoSend = false)
 {
     public static EffectiveAssistantRules Defaults { get; } = new(
         Enabled: false,
@@ -60,7 +62,8 @@ public sealed record EffectiveAssistantRules(
             [.. rules.AllowedTopics],
             [.. rules.ForbiddenTopics],
             rules.ConfidenceThreshold,
-            rules.InstructionVersion);
+            rules.InstructionVersion,
+            rules.AutoSend);
     }
 
     public EffectiveAssistantRules WithExceptionsOf(PropertyAssistantSettings? property)
@@ -78,6 +81,7 @@ public sealed record EffectiveAssistantRules(
             HoursTo = ownHours ? property.HoursTo : HoursTo,
             ForbiddenTopics = property.ForbiddenTopics is { } forbidden ? [.. forbidden] : ForbiddenTopics,
             ConfidenceThreshold = property.ConfidenceThreshold ?? ConfidenceThreshold,
+            AutoSend = property.AutoSend ?? AutoSend,
         };
     }
 }

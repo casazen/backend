@@ -23,6 +23,84 @@ namespace Casazen.Infrastructure.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("Casazen.Core.Bookings.Entities.BookingNote", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Audience")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<string>("AuthorName")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
+
+                    b.Property<string>("AuthorUserId")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)");
+
+                    b.Property<Guid>("BookingId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("OrgId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Text")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("BookingId");
+
+                    b.HasIndex("OrgId", "BookingId", "CreatedAt");
+
+                    b.ToTable("BookingNotes");
+                });
+
+            modelBuilder.Entity("Casazen.Core.CheckIn.Entities.CheckinQueueAlert", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("BookingId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Event")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<Guid>("OrgId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("RaisedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OrgId");
+
+                    b.HasIndex("BookingId", "Event")
+                        .IsUnique()
+                        .HasDatabaseName("UIX_CheckinQueueAlerts_BookingId_Event");
+
+                    b.ToTable("CheckinQueueAlerts", (string)null);
+                });
+
             modelBuilder.Entity("Casazen.Core.Entities.AccessCodeReleaseLog", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1167,6 +1245,9 @@ namespace Casazen.Infrastructure.Migrations
                     b.Property<DateTime>("CheckInDate")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<DateTime?>("CheckInManualReminderAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<DateTime>("CheckOutDate")
                         .HasColumnType("timestamp with time zone");
 
@@ -1207,6 +1288,9 @@ namespace Casazen.Infrastructure.Migrations
                         .IsRequired()
                         .HasMaxLength(500)
                         .HasColumnType("character varying(500)");
+
+                    b.Property<DateTime?>("FirstCheckInReminderSentAt")
+                        .HasColumnType("timestamp with time zone");
 
                     b.Property<DateTime?>("FreeRefundDeadline")
                         .HasColumnType("timestamp with time zone");
@@ -3745,6 +3829,9 @@ namespace Casazen.Infrastructure.Migrations
                     b.Property<Guid?>("ReplacesDocumentId")
                         .HasColumnType("uuid");
 
+                    b.Property<int?>("RoutedServices")
+                        .HasColumnType("integer");
+
                     b.Property<uint>("RowVersion")
                         .IsConcurrencyToken()
                         .ValueGeneratedOnAddOrUpdate()
@@ -3755,6 +3842,9 @@ namespace Casazen.Infrastructure.Migrations
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)");
 
+                    b.Property<DateTime?>("SdiDelegationGrantedAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<string>("SdiErrorCode")
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)");
@@ -3762,6 +3852,16 @@ namespace Casazen.Infrastructure.Migrations
                     b.Property<string>("SdiErrorDetail")
                         .HasMaxLength(500)
                         .HasColumnType("character varying(500)");
+
+                    b.Property<DateTime?>("SdiPreservationAttemptedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("SdiPreservationReceipt")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<DateTime?>("SdiPreservedAt")
+                        .HasColumnType("timestamp with time zone");
 
                     b.Property<string>("SdiStatus")
                         .IsRequired()
@@ -4703,6 +4803,9 @@ namespace Casazen.Infrastructure.Migrations
                     b.Property<int>("Sender")
                         .HasColumnType("integer");
 
+                    b.Property<Guid?>("TemplateId")
+                        .HasColumnType("uuid");
+
                     b.Property<string>("Text")
                         .IsRequired()
                         .HasMaxLength(2000)
@@ -4991,6 +5094,12 @@ namespace Casazen.Infrastructure.Migrations
                     b.Property<int>("BankLossCents")
                         .HasColumnType("integer");
 
+                    b.Property<string>("BillingJson")
+                        .HasColumnType("jsonb");
+
+                    b.Property<DateTime?>("BillingNextAttemptAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<Guid>("BookingId")
                         .HasColumnType("uuid");
 
@@ -5010,8 +5119,22 @@ namespace Casazen.Infrastructure.Migrations
                     b.Property<DateTime?>("CompletedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<string>("CompletionReport")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Currency")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(3)
+                        .HasColumnType("character varying(3)")
+                        .HasDefaultValue("EUR");
+
+                    b.Property<string>("CustomerBillingJson")
+                        .HasColumnType("text");
 
                     b.Property<string>("Decision")
                         .HasMaxLength(2000)
@@ -5058,6 +5181,9 @@ namespace Casazen.Infrastructure.Migrations
                     b.Property<DateTime>("RequestedFor")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<DateTime?>("ScheduledEndUtc")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<string>("ServiceName")
                         .IsRequired()
                         .HasMaxLength(250)
@@ -5096,6 +5222,9 @@ namespace Casazen.Infrastructure.Migrations
                     b.Property<string>("StripeHostTransferId")
                         .HasMaxLength(255)
                         .HasColumnType("character varying(255)");
+
+                    b.Property<bool>("StripeLive")
+                        .HasColumnType("boolean");
 
                     b.Property<string>("StripePaymentIntentId")
                         .HasMaxLength(255)
@@ -5175,6 +5304,9 @@ namespace Casazen.Infrastructure.Migrations
                         .HasColumnName("xmin");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("BillingNextAttemptAt")
+                        .HasFilter("\"BillingNextAttemptAt\" IS NOT NULL");
 
                     b.HasIndex("PropertyId");
 
@@ -5418,11 +5550,19 @@ namespace Casazen.Infrastructure.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<string>("AddedByUserId")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)");
+
                     b.Property<Guid>("BookingId")
                         .HasColumnType("uuid");
 
                     b.Property<Guid>("CheckInSessionId")
                         .HasColumnType("uuid");
+
+                    b.Property<string>("ContentSha256")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
 
                     b.Property<string>("ContentType")
                         .IsRequired()
@@ -5455,6 +5595,10 @@ namespace Casazen.Infrastructure.Migrations
                         .IsRequired()
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)");
+
+                    b.Property<string>("Source")
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)");
 
                     b.Property<string>("StorageKey")
                         .IsRequired()
@@ -5568,6 +5712,9 @@ namespace Casazen.Infrastructure.Migrations
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("ArchivedAt")
+                        .HasColumnType("timestamp with time zone");
 
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
@@ -6827,6 +6974,10 @@ namespace Casazen.Infrastructure.Migrations
                     b.Property<string>("Subject")
                         .IsRequired()
                         .HasColumnType("text");
+
+                    b.Property<string>("SubjectKind")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
 
                     b.Property<string>("TemplateKey")
                         .HasMaxLength(80)
@@ -8878,6 +9029,9 @@ namespace Casazen.Infrastructure.Migrations
                     b.Property<string>("CommercialSignupJson")
                         .HasColumnType("text");
 
+                    b.Property<int>("CommercialVatAllowance")
+                        .HasColumnType("integer");
+
                     b.Property<bool>("ConnectChargesEnabled")
                         .HasColumnType("boolean");
 
@@ -9016,6 +9170,9 @@ namespace Casazen.Infrastructure.Migrations
                         .HasMaxLength(1000)
                         .HasColumnType("character varying(1000)");
 
+                    b.Property<bool>("LongRentInternal")
+                        .HasColumnType("boolean");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(200)
@@ -9039,6 +9196,10 @@ namespace Casazen.Infrastructure.Migrations
 
                     b.Property<int>("PlanTier")
                         .HasColumnType("integer");
+
+                    b.Property<string>("PublicColorScheme")
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)");
 
                     b.Property<string>("PublicFontId")
                         .HasMaxLength(20)
@@ -9066,6 +9227,18 @@ namespace Casazen.Infrastructure.Migrations
                         .HasColumnType("timestamp with time zone");
 
                     b.Property<string>("SdiChannelChangedByUserId")
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)");
+
+                    b.Property<string>("SearchKey")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("text")
+                        .HasComputedColumnSql("btrim(regexp_replace(lower(replace(replace(replace(replace(replace(replace(translate(coalesce(\"DisplayName\", '') || ' ' || \"Name\", U&'\\00C0\\00C1\\00C2\\00C3\\00C4\\00C5\\00E0\\00E1\\00E2\\00E3\\00E4\\00E5\\0100\\0101\\0102\\0103\\0104\\0105\\01CD\\01CE\\01FA\\01FB\\212B\\00C7\\00E7\\0106\\0107\\0108\\0109\\010A\\010B\\010C\\010D\\00D0\\00F0\\010E\\010F\\0110\\0111\\00C8\\00C9\\00CA\\00CB\\00E8\\00E9\\00EA\\00EB\\0112\\0113\\0114\\0115\\0116\\0117\\0118\\0119\\011A\\011B\\011C\\011D\\011E\\011F\\0120\\0121\\0122\\0123\\0124\\0125\\0126\\0127\\00CC\\00CD\\00CE\\00CF\\00EC\\00ED\\00EE\\00EF\\0128\\0129\\012A\\012B\\012C\\012D\\012E\\012F\\0130\\0131\\01CF\\01D0\\0134\\0135\\0136\\0137\\0138\\212A\\0139\\013A\\013B\\013C\\013D\\013E\\013F\\0140\\0141\\0142\\00D1\\00F1\\0143\\0144\\0145\\0146\\0147\\0148\\0149\\014A\\014B\\00D2\\00D3\\00D4\\00D5\\00D6\\00D8\\00F2\\00F3\\00F4\\00F5\\00F6\\00F8\\014C\\014D\\014E\\014F\\0150\\0151\\01D1\\01D2\\01FE\\01FF\\0154\\0155\\0156\\0157\\0158\\0159\\015A\\015B\\015C\\015D\\015E\\015F\\0160\\0161\\017F\\0218\\0219\\0162\\0163\\0164\\0165\\0166\\0167\\021A\\021B\\00D9\\00DA\\00DB\\00DC\\00F9\\00FA\\00FB\\00FC\\0168\\0169\\016A\\016B\\016C\\016D\\016E\\016F\\0170\\0171\\0172\\0173\\01D3\\01D4\\0174\\0175\\00DD\\00FD\\00FF\\0176\\0177\\0178\\0179\\017A\\017B\\017C\\017D\\017E', 'aaaaaaaaaaaaaaaaaaaaaaaccccccccccddddddeeeeeeeeeeeeeeeeeegggggggghhhhiiiiiiiiiiiiiiiiiiiijjkkkkllllllllllnnnnnnnnnnnoooooooooooooooooooooorrrrrrsssssssssssttttttttuuuuuuuuuuuuuuuuuuuuuuwwyyyyyyzzzzzz'), U&'\\00DF', 'ss'), U&'\\1E9E', 'ss'), U&'\\00C6', 'ae'), U&'\\00E6', 'ae'), U&'\\0152', 'oe'), U&'\\0153', 'oe')), '[^a-z0-9]+', ' ', 'g'))", true);
+
+                    b.Property<DateTime?>("SettingsUpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("SettingsUpdatedByUserId")
                         .HasMaxLength(255)
                         .HasColumnType("character varying(255)");
 
@@ -9101,6 +9274,9 @@ namespace Casazen.Infrastructure.Migrations
                         .HasColumnType("boolean")
                         .HasDefaultValue(true);
 
+                    b.Property<string>("SupplierSiteDomainsJson")
+                        .HasColumnType("text");
+
                     b.Property<string>("Tagline")
                         .HasMaxLength(500)
                         .HasColumnType("character varying(500)");
@@ -9134,6 +9310,12 @@ namespace Casazen.Infrastructure.Migrations
                     b.HasIndex("CustomDomain")
                         .IsUnique()
                         .HasFilter("\"CustomDomain\" IS NOT NULL AND \"DomainVerificationStatus\" = 1");
+
+                    b.HasIndex("SearchKey")
+                        .HasDatabaseName("IX_Orgs_SearchKey_Fts")
+                        .HasAnnotation("Npgsql:TsVectorConfig", "simple");
+
+                    NpgsqlIndexBuilderExtensions.HasMethod(b.HasIndex("SearchKey"), "gin");
 
                     b.HasIndex("Slug")
                         .IsUnique();
@@ -9205,6 +9387,9 @@ namespace Casazen.Infrastructure.Migrations
                     b.PrimitiveCollection<List<string>>("AllowedTopics")
                         .IsRequired()
                         .HasColumnType("text[]");
+
+                    b.Property<bool>("AutoSend")
+                        .HasColumnType("boolean");
 
                     b.Property<decimal>("ConfidenceThreshold")
                         .HasPrecision(4, 3)
@@ -9319,6 +9504,10 @@ namespace Casazen.Infrastructure.Migrations
                     b.Property<bool>("AutoIssueGuestDocuments")
                         .HasColumnType("boolean");
 
+                    b.Property<string>("Bic")
+                        .HasMaxLength(11)
+                        .HasColumnType("character varying(11)");
+
                     b.Property<string>("City")
                         .HasColumnType("text");
 
@@ -9356,6 +9545,9 @@ namespace Casazen.Infrastructure.Migrations
                     b.Property<string>("Iban")
                         .HasColumnType("text");
 
+                    b.Property<bool>("IsAdditionalEntity")
+                        .HasColumnType("boolean");
+
                     b.Property<int>("IssuerMode")
                         .HasColumnType("integer");
 
@@ -9369,12 +9561,22 @@ namespace Casazen.Infrastructure.Migrations
                     b.Property<string>("LegalName")
                         .HasColumnType("text");
 
+                    b.Property<string>("LogoUrl")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
                     b.Property<Guid>("OrgId")
                         .HasColumnType("uuid");
+
+                    b.Property<int>("OwnerInvoiceNumberDigits")
+                        .HasColumnType("integer");
 
                     b.Property<string>("OwnerInvoiceSeries")
                         .HasMaxLength(10)
                         .HasColumnType("character varying(10)");
+
+                    b.Property<int>("OwnerInvoiceSeriesPlacement")
+                        .HasColumnType("integer");
 
                     b.Property<string>("PlatformCollectedTouristTaxChannelsJson")
                         .HasColumnType("jsonb")
@@ -9400,6 +9602,23 @@ namespace Casazen.Infrastructure.Migrations
                     b.Property<bool>("RechargePortalCommissions")
                         .HasColumnType("boolean")
                         .HasDefaultValue(true);
+
+                    b.Property<DateTime?>("SdiDelegationGrantedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("SdiDelegationGrantedBy")
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)");
+
+                    b.Property<DateTime?>("SdiDelegationRevokedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("SdiDelegationRevokedBy")
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)");
+
+                    b.Property<string>("SdiDelegationVatNumber")
+                        .HasColumnType("text");
 
                     b.Property<string>("StampDutyReference")
                         .HasMaxLength(60)
@@ -9436,7 +9655,7 @@ namespace Casazen.Infrastructure.Migrations
                     b.HasIndex("OrgId")
                         .IsUnique()
                         .HasDatabaseName("UIX_OrgFiscalIssuerProfiles_OrgId")
-                        .HasFilter("\"PropertyOwnerId\" IS NULL");
+                        .HasFilter("\"PropertyOwnerId\" IS NULL AND NOT \"IsAdditionalEntity\"");
 
                     b.HasIndex("PropertyOwnerId")
                         .IsUnique()
@@ -9885,6 +10104,9 @@ namespace Casazen.Infrastructure.Migrations
                     b.Property<string>("SentByUserId")
                         .HasMaxLength(255)
                         .HasColumnType("character varying(255)");
+
+                    b.Property<Guid?>("TemplateId")
+                        .HasColumnType("uuid");
 
                     b.Property<string>("Text")
                         .IsRequired()
@@ -10411,6 +10633,9 @@ namespace Casazen.Infrastructure.Migrations
                         .HasMaxLength(500)
                         .HasColumnType("character varying(500)");
 
+                    b.Property<Guid?>("BookingId")
+                        .HasColumnType("uuid");
+
                     b.Property<DateTime?>("CancelledAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -10459,11 +10684,19 @@ namespace Casazen.Infrastructure.Migrations
                     b.Property<int>("Status")
                         .HasColumnType("integer");
 
+                    b.Property<decimal?>("VatPercent")
+                        .HasColumnType("decimal(5,2)");
+
                     b.HasKey("Id");
+
+                    b.HasIndex("BookingId");
 
                     b.HasIndex("PropertyId");
 
                     b.HasIndex("PropertyOwnerId");
+
+                    b.HasIndex("OrgId", "BookingId")
+                        .HasFilter("\"BookingId\" IS NOT NULL");
 
                     b.HasIndex("OrgId", "PropertyId", "Status");
 
@@ -11209,6 +11442,10 @@ namespace Casazen.Infrastructure.Migrations
                         .HasMaxLength(32)
                         .HasColumnType("character varying(32)");
 
+                    b.Property<decimal?>("WithholdingBaseOriginalAmount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
                     b.HasKey("Id");
 
                     b.HasIndex("PropertyId");
@@ -11291,6 +11528,9 @@ namespace Casazen.Infrastructure.Migrations
 
                     b.Property<Guid?>("PropertyOwnershipId")
                         .HasColumnType("uuid");
+
+                    b.Property<int?>("Representation")
+                        .HasColumnType("integer");
 
                     b.Property<DateOnly>("ValidFrom")
                         .HasColumnType("date");
@@ -11456,6 +11696,12 @@ namespace Casazen.Infrastructure.Migrations
                         .HasColumnType("xid")
                         .HasColumnName("xmin");
 
+                    b.Property<Guid?>("SlipIssuerProfileId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int?>("SlipNumber")
+                        .HasColumnType("integer");
+
                     b.Property<int>("Status")
                         .HasColumnType("integer");
 
@@ -11481,6 +11727,89 @@ namespace Casazen.Infrastructure.Migrations
                     b.ToTable("OwnerPayouts", t =>
                         {
                             t.HasCheckConstraint("CK_OwnerPayouts_Amounts", "\"GrossAmount\" > 0 AND \"WithholdingAmount\" >= 0 AND \"NetAmount\" = \"GrossAmount\" - \"WithholdingAmount\"");
+                        });
+                });
+
+            modelBuilder.Entity("Casazen.Core.Entities.OwnerPercentCharge", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Account")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<decimal?>("AmountPerBooking")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<int>("Basis")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Channels")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("DateReference")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<bool>("OnCleaning")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("OnCommissions")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("OnStay")
+                        .HasColumnType("boolean");
+
+                    b.Property<Guid>("OrgId")
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal>("Percent")
+                        .HasColumnType("decimal(8,4)");
+
+                    b.Property<bool>("PercentIncludesVat")
+                        .HasColumnType("boolean");
+
+                    b.Property<Guid>("PropertyId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateOnly>("ValidFrom")
+                        .HasColumnType("date");
+
+                    b.Property<DateOnly?>("ValidTo")
+                        .HasColumnType("date");
+
+                    b.Property<decimal>("VatPercent")
+                        .HasColumnType("decimal(8,4)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PropertyId");
+
+                    b.HasIndex("OrgId", "PropertyId");
+
+                    b.ToTable("OwnerPercentCharges", t =>
+                        {
+                            t.HasCheckConstraint("CK_OwnerPercentCharges_Percent", "\"Percent\" >= 0 AND \"Percent\" <= 100");
+
+                            t.HasCheckConstraint("CK_OwnerPercentCharges_Validity", "\"ValidTo\" IS NULL OR \"ValidTo\" >= \"ValidFrom\"");
                         });
                 });
 
@@ -12093,6 +12422,9 @@ namespace Casazen.Infrastructure.Migrations
                         .HasMaxLength(1000)
                         .HasColumnType("character varying(1000)");
 
+                    b.Property<DateTime?>("LastReminderQueuedAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<int>("Method")
                         .HasColumnType("integer");
 
@@ -12167,6 +12499,17 @@ namespace Casazen.Infrastructure.Migrations
 
                     b.Property<DateTime>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("VoidReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<DateTime?>("VoidedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("VoidedByUserId")
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)");
 
                     b.Property<int>("WithholdingSource")
                         .HasColumnType("integer");
@@ -12369,6 +12712,9 @@ namespace Casazen.Infrastructure.Migrations
                         .HasMaxLength(4000)
                         .HasColumnType("character varying(4000)");
 
+                    b.Property<DateTime?>("ApiKeySetAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<string>("BaseUrl")
                         .HasMaxLength(300)
                         .HasColumnType("character varying(300)");
@@ -12394,6 +12740,56 @@ namespace Casazen.Infrastructure.Migrations
                     b.ToTable("PlatformAiSettings");
                 });
 
+            modelBuilder.Entity("Casazen.Core.Entities.PlatformBillingConfiguration", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("CheckedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Data")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("LastCheck")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)");
+
+                    b.Property<string>("OpenapiToken")
+                        .HasColumnType("text");
+
+                    b.Property<bool>("Sandbox")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("StorageCheck")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<DateOnly?>("StoragePaidUntil")
+                        .HasColumnType("date");
+
+                    b.Property<DateTime?>("TokenSetAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("UpdatedBy")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)");
+
+                    b.Property<Guid>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("PlatformBillingConfigurations");
+                });
+
             modelBuilder.Entity("Casazen.Core.Entities.PlatformInvoice", b =>
                 {
                     b.Property<Guid>("Id")
@@ -12404,8 +12800,40 @@ namespace Casazen.Infrastructure.Migrations
                         .HasPrecision(18, 2)
                         .HasColumnType("decimal(18,2)");
 
+                    b.Property<DateTime?>("ApprovedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("ApprovedBy")
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)");
+
+                    b.Property<bool?>("ApprovedSandbox")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTime?>("AssignedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("AssignedTo")
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)");
+
+                    b.Property<string>("AutomationKind")
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)");
+
+                    b.Property<decimal?>("CommissionAmount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<string>("CommissionKey")
+                        .HasMaxLength(160)
+                        .HasColumnType("character varying(160)");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("CreditForId")
+                        .HasColumnType("uuid");
 
                     b.Property<string>("Currency")
                         .HasMaxLength(3)
@@ -12419,19 +12847,78 @@ namespace Casazen.Infrastructure.Migrations
                         .HasMaxLength(32)
                         .HasColumnType("character varying(32)");
 
+                    b.Property<string>("DispatchState")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<string>("DraftJson")
+                        .HasColumnType("text");
+
+                    b.Property<DateTime?>("DraftUpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("DraftUpdatedBy")
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)");
+
+                    b.Property<Guid>("DraftVersion")
+                        .IsConcurrencyToken()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("EventHistory")
+                        .HasColumnType("text");
+
                     b.Property<string>("FatturaPaXmlUrl")
                         .HasMaxLength(1000)
                         .HasColumnType("character varying(1000)");
 
+                    b.Property<DateOnly?>("FiscalDate")
+                        .HasColumnType("date");
+
+                    b.Property<string>("FiscalNumber")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<int?>("FiscalSequence")
+                        .HasColumnType("integer");
+
                     b.Property<Guid>("OrgId")
                         .HasColumnType("uuid");
+
+                    b.Property<string>("Origin")
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)");
 
                     b.Property<bool>("OssApplied")
                         .HasColumnType("boolean");
 
+                    b.Property<string>("PreservationRecordedBy")
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)");
+
+                    b.Property<byte[]>("Receipt")
+                        .HasColumnType("bytea");
+
+                    b.Property<string>("ReceiptMimeType")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("RecipientSnapshot")
+                        .HasColumnType("text");
+
                     b.Property<string>("SdiError")
                         .HasMaxLength(500)
                         .HasColumnType("character varying(500)");
+
+                    b.Property<DateTime?>("SdiPreservationAttemptedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("SdiPreservationReceipt")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<DateTime?>("SdiPreservedAt")
+                        .HasColumnType("timestamp with time zone");
 
                     b.Property<string>("SdiStatus")
                         .IsRequired()
@@ -12445,8 +12932,10 @@ namespace Casazen.Infrastructure.Migrations
                         .HasMaxLength(255)
                         .HasColumnType("character varying(255)");
 
+                    b.Property<string>("SourceSnapshot")
+                        .HasColumnType("text");
+
                     b.Property<string>("StripeInvoiceId")
-                        .IsRequired()
                         .HasMaxLength(255)
                         .HasColumnType("character varying(255)");
 
@@ -12484,6 +12973,14 @@ namespace Casazen.Infrastructure.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("CommissionKey")
+                        .IsUnique();
+
+                    b.HasIndex("CreditForId");
+
+                    b.HasIndex("FiscalNumber")
+                        .IsUnique();
+
                     b.HasIndex("OrgId");
 
                     b.HasIndex("SdiStatus");
@@ -12492,6 +12989,113 @@ namespace Casazen.Infrastructure.Migrations
                         .IsUnique();
 
                     b.ToTable("PlatformInvoices");
+                });
+
+            modelBuilder.Entity("Casazen.Core.Entities.PlatformInvoiceAttempt", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("CorrectedBy")
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("ErrorCode")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("InputJson")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<Guid>("InvoiceId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("IssuerProfileId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("OrgId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("OutcomeAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<byte[]>("OutcomeReport")
+                        .HasColumnType("bytea");
+
+                    b.Property<int>("Revision")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("SdiFileName")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)");
+
+                    b.Property<string>("SdiId")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<string>("StorageError")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("StorageId")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("StorageReference")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<DateTime?>("StorageStartedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("StorageState")
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)");
+
+                    b.Property<DateTime?>("StoredAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime?>("SubmittedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("TransmissionId")
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)");
+
+                    b.Property<string>("TransmittedXml")
+                        .HasColumnType("text");
+
+                    b.Property<string>("Xml")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("XmlHash")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("StorageId")
+                        .IsUnique()
+                        .HasFilter("\"StorageId\" IS NOT NULL");
+
+                    b.HasIndex("TransmissionId")
+                        .IsUnique();
+
+                    b.HasIndex("InvoiceId", "Revision")
+                        .IsUnique();
+
+                    b.ToTable("PlatformInvoiceAttempts");
                 });
 
             modelBuilder.Entity("Casazen.Core.Entities.PopupAlert", b =>
@@ -12738,6 +13342,9 @@ namespace Casazen.Infrastructure.Migrations
                         .IsRequired()
                         .HasColumnType("integer[]");
 
+                    b.Property<DateTime?>("ArchivedAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<int?>("AreaKind")
                         .HasColumnType("integer");
 
@@ -12909,6 +13516,12 @@ namespace Casazen.Infrastructure.Migrations
                     b.Property<bool>("IsTestData")
                         .HasColumnType("boolean");
 
+                    b.Property<Guid?>("LateArrivalExtraId")
+                        .HasColumnType("uuid");
+
+                    b.Property<TimeOnly?>("LateArrivalUntil")
+                        .HasColumnType("time without time zone");
+
                     b.Property<decimal>("Latitude")
                         .HasPrecision(9, 6)
                         .HasColumnType("numeric(9,6)");
@@ -12925,6 +13538,9 @@ namespace Casazen.Infrastructure.Migrations
                         .HasColumnType("integer");
 
                     b.Property<int?>("MinNights")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("MinimumOccupancy")
                         .HasColumnType("integer");
 
                     b.Property<string>("Name")
@@ -12967,10 +13583,17 @@ namespace Casazen.Infrastructure.Migrations
                         .IsRequired()
                         .HasColumnType("text[]");
 
+                    b.Property<string>("PlannerName")
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)");
+
                     b.Property<string>("PostalCode")
                         .IsRequired()
                         .HasMaxLength(10)
                         .HasColumnType("character varying(10)");
+
+                    b.Property<Guid?>("PropertyGroupId")
+                        .HasColumnType("uuid");
 
                     b.Property<bool>("PublishedOnSite")
                         .HasColumnType("boolean")
@@ -12985,6 +13608,10 @@ namespace Casazen.Infrastructure.Migrations
                     b.Property<string>("RegionCode")
                         .HasMaxLength(10)
                         .HasColumnType("character varying(10)");
+
+                    b.Property<string>("RegionalCode")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
 
                     b.Property<int?>("RenovatedYear")
                         .HasColumnType("integer");
@@ -13004,6 +13631,10 @@ namespace Casazen.Infrastructure.Migrations
                         .HasColumnType("text")
                         .HasComputedColumnSql("btrim(regexp_replace(lower(replace(replace(replace(replace(replace(replace(translate(\"Name\" || ' ' || \"City\" || ' ' || coalesce(\"CinCode\", ''), U&'\\00C0\\00C1\\00C2\\00C3\\00C4\\00C5\\00E0\\00E1\\00E2\\00E3\\00E4\\00E5\\0100\\0101\\0102\\0103\\0104\\0105\\01CD\\01CE\\01FA\\01FB\\212B\\00C7\\00E7\\0106\\0107\\0108\\0109\\010A\\010B\\010C\\010D\\00D0\\00F0\\010E\\010F\\0110\\0111\\00C8\\00C9\\00CA\\00CB\\00E8\\00E9\\00EA\\00EB\\0112\\0113\\0114\\0115\\0116\\0117\\0118\\0119\\011A\\011B\\011C\\011D\\011E\\011F\\0120\\0121\\0122\\0123\\0124\\0125\\0126\\0127\\00CC\\00CD\\00CE\\00CF\\00EC\\00ED\\00EE\\00EF\\0128\\0129\\012A\\012B\\012C\\012D\\012E\\012F\\0130\\0131\\01CF\\01D0\\0134\\0135\\0136\\0137\\0138\\212A\\0139\\013A\\013B\\013C\\013D\\013E\\013F\\0140\\0141\\0142\\00D1\\00F1\\0143\\0144\\0145\\0146\\0147\\0148\\0149\\014A\\014B\\00D2\\00D3\\00D4\\00D5\\00D6\\00D8\\00F2\\00F3\\00F4\\00F5\\00F6\\00F8\\014C\\014D\\014E\\014F\\0150\\0151\\01D1\\01D2\\01FE\\01FF\\0154\\0155\\0156\\0157\\0158\\0159\\015A\\015B\\015C\\015D\\015E\\015F\\0160\\0161\\017F\\0218\\0219\\0162\\0163\\0164\\0165\\0166\\0167\\021A\\021B\\00D9\\00DA\\00DB\\00DC\\00F9\\00FA\\00FB\\00FC\\0168\\0169\\016A\\016B\\016C\\016D\\016E\\016F\\0170\\0171\\0172\\0173\\01D3\\01D4\\0174\\0175\\00DD\\00FD\\00FF\\0176\\0177\\0178\\0179\\017A\\017B\\017C\\017D\\017E', 'aaaaaaaaaaaaaaaaaaaaaaaccccccccccddddddeeeeeeeeeeeeeeeeeegggggggghhhhiiiiiiiiiiiiiiiiiiiijjkkkkllllllllllnnnnnnnnnnnoooooooooooooooooooooorrrrrrsssssssssssttttttttuuuuuuuuuuuuuuuuuuuuuuwwyyyyyyzzzzzz'), U&'\\00DF', 'ss'), U&'\\1E9E', 'ss'), U&'\\00C6', 'ae'), U&'\\00E6', 'ae'), U&'\\0152', 'oe'), U&'\\0153', 'oe')), '[^a-z0-9]+', ' ', 'g'))", true);
 
+                    b.Property<string>("ShortCode")
+                        .HasMaxLength(4)
+                        .HasColumnType("character varying(4)");
+
                     b.Property<string>("SiteProfileJson")
                         .HasColumnType("jsonb");
 
@@ -13012,6 +13643,9 @@ namespace Casazen.Infrastructure.Migrations
                         .HasColumnType("character varying(100)");
 
                     b.Property<int?>("SmokingPolicy")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("StandardOccupancy")
                         .HasColumnType("integer");
 
                     b.Property<string>("SwissMunicipalityCode")
@@ -13061,9 +13695,13 @@ namespace Casazen.Infrastructure.Migrations
                         .HasDatabaseName("UIX_Properties_DoorToken")
                         .HasFilter("\"DoorToken\" IS NOT NULL");
 
+                    b.HasIndex("LateArrivalExtraId");
+
                     b.HasIndex("OrgId");
 
                     b.HasIndex("OwnerId");
+
+                    b.HasIndex("PropertyGroupId");
 
                     b.HasIndex("ResponsibleUserId")
                         .HasDatabaseName("IX_Properties_ResponsibleUserId");
@@ -13080,6 +13718,11 @@ namespace Casazen.Infrastructure.Migrations
                         .HasFilter("\"IsActive\" = true AND \"IsDeleted\" = false");
 
                     b.HasIndex("OrgId", "RentalMode");
+
+                    b.HasIndex("OrgId", "ShortCode")
+                        .IsUnique()
+                        .HasDatabaseName("UIX_Properties_OrgId_ShortCode")
+                        .HasFilter("\"ShortCode\" IS NOT NULL AND \"IsDeleted\" = false");
 
                     b.HasIndex("OrgId", "Slug")
                         .IsUnique()
@@ -13208,6 +13851,9 @@ namespace Casazen.Infrastructure.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<bool?>("AutoSend")
+                        .HasColumnType("boolean");
+
                     b.Property<decimal?>("ConfidenceThreshold")
                         .HasPrecision(4, 3)
                         .HasColumnType("numeric(4,3)");
@@ -13255,6 +13901,79 @@ namespace Casazen.Infrastructure.Migrations
                     b.ToTable("PropertyAssistantSettings");
                 });
 
+            modelBuilder.Entity("Casazen.Core.Entities.PropertyBookingRevenueItem", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<string>("Channels")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("DateReference")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Frequency")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("GuestBasis")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("IncludeIn")
+                        .HasColumnType("integer");
+
+                    b.Property<bool>("IncludeInManagerPercent")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<Guid>("OrgId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("PropertyId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateOnly>("ValidFrom")
+                        .HasColumnType("date");
+
+                    b.Property<DateOnly?>("ValidTo")
+                        .HasColumnType("date");
+
+                    b.Property<decimal>("VatPercent")
+                        .HasColumnType("decimal(8,4)");
+
+                    b.Property<int>("WithholdingTreatment")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PropertyId");
+
+                    b.HasIndex("OrgId", "PropertyId");
+
+                    b.ToTable("PropertyBookingRevenueItems", t =>
+                        {
+                            t.HasCheckConstraint("CK_PropertyBookingRevenueItems_Amount", "\"Amount\" >= 0");
+
+                            t.HasCheckConstraint("CK_PropertyBookingRevenueItems_Validity", "\"ValidTo\" IS NULL OR \"ValidTo\" >= \"ValidFrom\"");
+                        });
+                });
+
             modelBuilder.Entity("Casazen.Core.Entities.PropertyChannelAccountHolder", b =>
                 {
                     b.Property<Guid>("Id")
@@ -13293,6 +14012,48 @@ namespace Casazen.Infrastructure.Migrations
                     b.ToTable("PropertyChannelAccountHolders", t =>
                         {
                             t.HasCheckConstraint("CK_PropertyChannelAccountHolders_Holder", "\"Holder\" IN (1, 2)");
+                        });
+                });
+
+            modelBuilder.Entity("Casazen.Core.Entities.PropertyChannelCommission", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Channel")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("OrgId")
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal>("Percent")
+                        .HasColumnType("decimal(8,4)");
+
+                    b.Property<Guid>("PropertyId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateOnly>("ValidFrom")
+                        .HasColumnType("date");
+
+                    b.Property<DateOnly?>("ValidTo")
+                        .HasColumnType("date");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PropertyId");
+
+                    b.HasIndex("OrgId", "PropertyId", "Channel", "ValidFrom")
+                        .IsUnique();
+
+                    b.ToTable("PropertyChannelCommissions", t =>
+                        {
+                            t.HasCheckConstraint("CK_PropertyChannelCommissions_Percent", "\"Percent\" >= 0 AND \"Percent\" <= 100");
+
+                            t.HasCheckConstraint("CK_PropertyChannelCommissions_Validity", "\"ValidTo\" IS NULL OR \"ValidTo\" >= \"ValidFrom\"");
                         });
                 });
 
@@ -14098,6 +14859,9 @@ namespace Casazen.Infrastructure.Migrations
                         .HasMaxLength(500)
                         .HasColumnType("character varying(500)");
 
+                    b.Property<Guid?>("InvoiceIssuerProfileId")
+                        .HasColumnType("uuid");
+
                     b.Property<string>("LastName")
                         .IsRequired()
                         .HasMaxLength(100)
@@ -14117,6 +14881,9 @@ namespace Casazen.Infrastructure.Migrations
                     b.Property<string>("SettlementCurrency")
                         .HasMaxLength(3)
                         .HasColumnType("character varying(3)");
+
+                    b.Property<Guid?>("SlipIssuerProfileId")
+                        .HasColumnType("uuid");
 
                     b.Property<int>("TaxRegime")
                         .HasColumnType("integer");
@@ -14490,6 +15257,119 @@ namespace Casazen.Infrastructure.Migrations
                         .IsUnique();
 
                     b.ToTable("PropertySafetyChecklistItems");
+                });
+
+            modelBuilder.Entity("Casazen.Core.Entities.PropertySettlementRule", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("ApplyDocumentRouting")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("CedolareSecca")
+                        .HasColumnType("boolean");
+
+                    b.Property<decimal>("ChannelCommissionVatPercent")
+                        .HasColumnType("decimal(8,4)");
+
+                    b.Property<string>("Channels")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<int>("CleaningIn")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("CommissionsBorneBy")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("CommissionsIn")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("DateReference")
+                        .HasColumnType("integer");
+
+                    b.Property<bool>("DeductChannelCommission")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("DeductVat")
+                        .HasColumnType("boolean");
+
+                    b.Property<int>("ExtrasIn")
+                        .HasColumnType("integer");
+
+                    b.Property<decimal>("ManagerPercent")
+                        .HasColumnType("decimal(8,4)");
+
+                    b.Property<int?>("MaxNights")
+                        .HasColumnType("integer");
+
+                    b.Property<decimal?>("MaximumFee")
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<int?>("MinNights")
+                        .HasColumnType("integer");
+
+                    b.Property<decimal?>("MinimumFee")
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<Guid>("OrgId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("PercentBase")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Priority")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("PropertyId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("integer");
+
+                    b.Property<bool>("SplitFeesInReceipt")
+                        .HasColumnType("boolean");
+
+                    b.Property<decimal?>("StayVatPercent")
+                        .HasColumnType("decimal(8,4)");
+
+                    b.Property<int>("TouristTaxIn")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("UpdatedByUserId")
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)");
+
+                    b.Property<DateOnly>("ValidFrom")
+                        .HasColumnType("date");
+
+                    b.Property<DateOnly?>("ValidTo")
+                        .HasColumnType("date");
+
+                    b.Property<int>("WithholdingOnCommissions")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PropertyId");
+
+                    b.HasIndex("OrgId", "PropertyId");
+
+                    b.ToTable("PropertySettlementRules", t =>
+                        {
+                            t.HasCheckConstraint("CK_PropertySettlementRules_Percent", "\"ManagerPercent\" >= 0 AND \"ManagerPercent\" <= 100");
+
+                            t.HasCheckConstraint("CK_PropertySettlementRules_Validity", "\"ValidTo\" IS NULL OR \"ValidTo\" >= \"ValidFrom\"");
+                        });
                 });
 
             modelBuilder.Entity("Casazen.Core.Entities.PropertyStayDiscount", b =>
@@ -16227,9 +17107,40 @@ namespace Casazen.Infrastructure.Migrations
                         .HasColumnType("text")
                         .HasColumnName("AdminNoteEncrypted");
 
+                    b.Property<DateTime?>("AiAppliesAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime?>("AiAssessedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int?>("AiConfidence")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("AiHold")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("AiOutcome")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("AiReadJson")
+                        .HasColumnType("text");
+
+                    b.Property<string>("AiReasons")
+                        .HasColumnType("text")
+                        .HasColumnName("AiReasonsEncrypted");
+
+                    b.Property<int?>("AiRefundCents")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("CustomerAsk")
+                        .HasColumnType("integer");
+
                     b.Property<string>("CustomerText")
                         .HasColumnType("text")
                         .HasColumnName("CustomerTextEncrypted");
+
+                    b.Property<bool>("DecidedByAi")
+                        .HasColumnType("boolean");
 
                     b.Property<int?>("DecidedRefundCents")
                         .HasColumnType("integer");
@@ -16239,6 +17150,18 @@ namespace Casazen.Infrastructure.Migrations
 
                     b.Property<DateTime?>("DecisionOverdueAlertedAt")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("EvidenceJson")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("text")
+                        .HasDefaultValue("[]");
+
+                    b.Property<DateTime?>("HumanReviewRequestedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int?>("HumanReviewRequestedBy")
+                        .HasColumnType("integer");
 
                     b.Property<bool>("NoShow")
                         .HasColumnType("boolean");
@@ -16255,6 +17178,12 @@ namespace Casazen.Infrastructure.Migrations
 
                     b.Property<int>("Reason")
                         .HasColumnType("integer");
+
+                    b.Property<int>("RedoAnswer")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime?>("RedoAnsweredAt")
+                        .HasColumnType("timestamp with time zone");
 
                     b.Property<DateTime?>("RefundAlertedAt")
                         .HasColumnType("timestamp with time zone");
@@ -16281,6 +17210,9 @@ namespace Casazen.Infrastructure.Migrations
                     b.Property<int>("Status")
                         .HasColumnType("integer");
 
+                    b.Property<int>("SupplierOffer")
+                        .HasColumnType("integer");
+
                     b.Property<Guid>("SupplierOrgId")
                         .HasColumnType("uuid");
 
@@ -16299,6 +17231,10 @@ namespace Casazen.Infrastructure.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("AiAppliesAt")
+                        .HasDatabaseName("IX_ServicePaymentDisputes_AiAppliesAt")
+                        .HasFilter("\"AiAppliesAt\" IS NOT NULL");
+
                     b.HasIndex("ServiceRequestId")
                         .HasDatabaseName("IX_ServicePaymentDisputes_ServiceRequestId");
 
@@ -16315,6 +17251,8 @@ namespace Casazen.Infrastructure.Migrations
 
                     b.ToTable("ServicePaymentDisputes", t =>
                         {
+                            t.HasCheckConstraint("CK_ServicePaymentDisputes_AiConfidence", "\"AiConfidence\" IS NULL OR \"AiConfidence\" BETWEEN 0 AND 100");
+
                             t.HasCheckConstraint("CK_ServicePaymentDisputes_Refund", "(\"Status\" = 3 AND \"DecidedRefundCents\" IS NOT NULL AND \"DecidedRefundCents\" >= 0 AND \"RefundTargetCents\" IS NOT NULL AND \"RefundTargetCents\" >= \"DecidedRefundCents\") OR (\"DecidedRefundCents\" IS NULL AND \"RefundTargetCents\" IS NULL AND \"SettledAt\" IS NULL)");
 
                             t.HasCheckConstraint("CK_ServicePaymentDisputes_Resolved", "(\"Status\" IN (0, 1) AND \"ResolvedAt\" IS NULL) OR (\"Status\" IN (2, 3, 4) AND \"ResolvedAt\" IS NOT NULL)");
@@ -16360,6 +17298,10 @@ namespace Casazen.Infrastructure.Migrations
                     b.Property<bool>("ChargeToGuest")
                         .HasColumnType("boolean");
 
+                    b.Property<string>("ChecklistJson")
+                        .IsRequired()
+                        .HasColumnType("jsonb");
+
                     b.Property<DateTime?>("CompletedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -16369,6 +17311,16 @@ namespace Casazen.Infrastructure.Migrations
 
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Currency")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(3)
+                        .HasColumnType("character varying(3)")
+                        .HasDefaultValue("EUR");
+
+                    b.Property<string>("CustomerBillingJson")
+                        .HasColumnType("text");
 
                     b.Property<Guid?>("CustomerId")
                         .HasColumnType("uuid");
@@ -16402,6 +17354,9 @@ namespace Casazen.Infrastructure.Migrations
 
                     b.Property<Guid?>("LeaseContractId")
                         .HasColumnType("uuid");
+
+                    b.Property<string>("Location")
+                        .HasColumnType("text");
 
                     b.Property<string>("LocationAccessNotes")
                         .HasColumnType("text");
@@ -16444,8 +17399,14 @@ namespace Casazen.Infrastructure.Migrations
                     b.Property<int?>("PaidBy")
                         .HasColumnType("integer");
 
+                    b.Property<int>("Payer")
+                        .HasColumnType("integer");
+
                     b.Property<int>("PaymentMode")
                         .HasColumnType("integer");
+
+                    b.Property<Guid?>("PreviousSupplierOrgId")
+                        .HasColumnType("uuid");
 
                     b.Property<string>("PriceLinesJson")
                         .IsRequired()
@@ -16511,6 +17472,13 @@ namespace Casazen.Infrastructure.Migrations
 
                     b.Property<int?>("QuotedAmountCents")
                         .HasColumnType("integer");
+
+                    b.Property<DateTime?>("ReassignedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("ReassignedByUserId")
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)");
 
                     b.Property<string>("RejectionReason")
                         .HasMaxLength(500)
@@ -16651,11 +17619,11 @@ namespace Casazen.Infrastructure.Migrations
                         {
                             t.HasCheckConstraint("CK_ServiceRequests_Amounts", "(\"EstimatedAmountCents\" IS NULL OR \"EstimatedAmountCents\" BETWEEN 1 AND 10000000) AND (\"QuotedAmountCents\" IS NULL OR \"QuotedAmountCents\" BETWEEN 1 AND 10000000) AND (\"FinalAmountCents\" IS NULL OR \"FinalAmountCents\" BETWEEN 1 AND 10000000)");
 
-                            t.HasCheckConstraint("CK_ServiceRequests_Context", "(\"RentalContext\" = 2 AND \"PropertyId\" IS NULL AND \"BookingId\" IS NULL AND \"Source\" = 1 AND \"CustomerId\" IS NOT NULL AND \"PublicCode\" IS NOT NULL AND \"LocationCity\" IS NOT NULL) OR (\"RentalContext\" IN (0, 1) AND \"PropertyId\" IS NOT NULL AND \"Source\" = 0 AND \"CustomerId\" IS NULL AND \"PublicCode\" IS NULL AND \"LocationComuneIstat\" IS NULL AND \"LocationCity\" IS NULL AND \"LocationPostalCode\" IS NULL AND \"LocationAddress\" IS NULL AND \"LocationFloor\" IS NULL AND \"LocationAccessNotes\" IS NULL)");
+                            t.HasCheckConstraint("CK_ServiceRequests_Context", "(\"RentalContext\" = 2 AND \"PropertyId\" IS NULL AND \"BookingId\" IS NULL AND \"Source\" = 1 AND \"CustomerId\" IS NOT NULL AND \"PublicCode\" IS NOT NULL AND \"LocationCity\" IS NOT NULL AND \"Location\" IS NULL) OR (\"RentalContext\" IN (0, 1) AND ((\"PropertyId\" IS NOT NULL AND \"Location\" IS NULL) OR (\"PropertyId\" IS NULL AND \"RentalContext\" = 0 AND \"BookingId\" IS NULL AND \"LeaseContractId\" IS NULL)) AND \"Source\" = 0 AND \"CustomerId\" IS NULL AND \"PublicCode\" IS NULL AND \"LocationComuneIstat\" IS NULL AND \"LocationCity\" IS NULL AND \"LocationPostalCode\" IS NULL AND \"LocationAddress\" IS NULL AND \"LocationFloor\" IS NULL AND \"LocationAccessNotes\" IS NULL)");
 
                             t.HasCheckConstraint("CK_ServiceRequests_GroupRole", "(\"GroupId\" IS NULL AND \"GroupRole\" = 0 AND \"BackupAcceptedAt\" IS NULL AND \"BackupAcceptedByUserId\" IS NULL) OR (\"GroupId\" IS NOT NULL AND \"GroupRole\" BETWEEN 1 AND 4)");
 
-                            t.HasCheckConstraint("CK_ServiceRequests_Kind", "\"Kind\" = 0 OR (\"Kind\" = 1 AND \"RentalContext\" = 2)");
+                            t.HasCheckConstraint("CK_ServiceRequests_Kind", "\"Kind\" = 0 OR (\"Kind\" = 1 AND \"RentalContext\" = 2) OR (\"Kind\" = 2 AND \"RentalContext\" = 0 AND \"ServiceListingId\" IS NULL)");
 
                             t.HasCheckConstraint("CK_ServiceRequests_LeaseContract", "\"LeaseContractId\" IS NULL OR \"RentalContext\" = 1");
 
@@ -16777,6 +17745,13 @@ namespace Casazen.Infrastructure.Migrations
                     b.Property<DateTime?>("AuthorizedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<string>("BillingJson")
+                        .IsConcurrencyToken()
+                        .HasColumnType("jsonb");
+
+                    b.Property<DateTime?>("BillingNextAttemptAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<DateTime?>("CanceledAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -16873,6 +17848,9 @@ namespace Casazen.Infrastructure.Migrations
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)");
 
+                    b.Property<bool>("PrepaidAtAcceptance")
+                        .HasColumnType("boolean");
+
                     b.Property<int>("RefundedCents")
                         .HasColumnType("integer");
 
@@ -16933,6 +17911,9 @@ namespace Casazen.Infrastructure.Migrations
                         .HasColumnType("timestamp with time zone");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("BillingNextAttemptAt")
+                        .HasFilter("\"BillingNextAttemptAt\" IS NOT NULL");
 
                     b.HasIndex("PayerOrgId");
 
@@ -18275,6 +19256,65 @@ namespace Casazen.Infrastructure.Migrations
                     b.ToTable("SupplierFreeCalendarEvents");
                 });
 
+            modelBuilder.Entity("Casazen.Core.Entities.SupplierFreeInvoice", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("CreatedBy")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)");
+
+                    b.Property<Guid?>("CreditForId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateOnly>("IssueDate")
+                        .HasColumnType("date");
+
+                    b.Property<DateTime?>("NextAttemptAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Number")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<Guid>("OrgId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ProtectedData")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<int>("Sequence")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)");
+
+                    b.Property<Guid>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("NextAttemptAt");
+
+                    b.HasIndex("OrgId", "CreditForId");
+
+                    b.HasIndex("OrgId", "Number")
+                        .IsUnique();
+
+                    b.ToTable("SupplierFreeInvoices");
+                });
+
             modelBuilder.Entity("Casazen.Core.Entities.SupplierInviteRecord", b =>
                 {
                     b.Property<Guid>("Id")
@@ -18294,6 +19334,9 @@ namespace Casazen.Infrastructure.Migrations
 
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("DelegatedAccessRequested")
+                        .HasColumnType("boolean");
 
                     b.Property<string>("Email")
                         .IsRequired()
@@ -18349,6 +19392,9 @@ namespace Casazen.Infrastructure.Migrations
                     b.Property<Guid>("OrgId")
                         .HasColumnType("uuid");
 
+                    b.Property<bool>("AcceptsEurAndChfCleaning")
+                        .HasColumnType("boolean");
+
                     b.Property<int?>("ActivationStep")
                         .HasColumnType("integer");
 
@@ -18399,6 +19445,13 @@ namespace Casazen.Infrastructure.Migrations
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<string>("Currency")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(3)
+                        .HasColumnType("character varying(3)")
+                        .HasDefaultValue("EUR");
+
                     b.Property<string>("Email")
                         .IsRequired()
                         .HasMaxLength(255)
@@ -18413,6 +19466,13 @@ namespace Casazen.Infrastructure.Migrations
 
                     b.Property<DateTime?>("GuestPortalMarketplaceFirstPublishedAt")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime?>("IcalExportReadAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("IcalExportTokenHash")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
 
                     b.Property<string>("IcalFeedUrl")
                         .HasMaxLength(2048)
@@ -18482,6 +19542,9 @@ namespace Casazen.Infrastructure.Migrations
                     b.HasIndex("ClaimTokenHash")
                         .IsUnique()
                         .HasDatabaseName("UIX_SupplierProfiles_ClaimTokenHash");
+
+                    b.HasIndex("IcalExportTokenHash")
+                        .IsUnique();
 
                     b.HasIndex("SearchKey")
                         .HasDatabaseName("IX_SupplierProfiles_SearchKey_Fts")
@@ -18576,6 +19639,9 @@ namespace Casazen.Infrastructure.Migrations
                         .IsRequired()
                         .HasColumnType("jsonb");
 
+                    b.Property<bool?>("GuestPortalApproved")
+                        .HasColumnType("boolean");
+
                     b.Property<string>("IncludedJson")
                         .IsRequired()
                         .HasColumnType("jsonb");
@@ -18604,8 +19670,16 @@ namespace Casazen.Infrastructure.Migrations
                     b.Property<bool>("PricesIncludeVat")
                         .HasColumnType("boolean");
 
+                    b.Property<bool?>("PubliclyListed")
+                        .HasColumnType("boolean");
+
                     b.Property<bool>("RequiresQuote")
                         .HasColumnType("boolean");
+
+                    b.Property<string>("SearchKey")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("text")
+                        .HasComputedColumnSql("btrim(regexp_replace(lower(replace(replace(replace(replace(replace(replace(translate(\"Name\", U&'\\00C0\\00C1\\00C2\\00C3\\00C4\\00C5\\00E0\\00E1\\00E2\\00E3\\00E4\\00E5\\0100\\0101\\0102\\0103\\0104\\0105\\01CD\\01CE\\01FA\\01FB\\212B\\00C7\\00E7\\0106\\0107\\0108\\0109\\010A\\010B\\010C\\010D\\00D0\\00F0\\010E\\010F\\0110\\0111\\00C8\\00C9\\00CA\\00CB\\00E8\\00E9\\00EA\\00EB\\0112\\0113\\0114\\0115\\0116\\0117\\0118\\0119\\011A\\011B\\011C\\011D\\011E\\011F\\0120\\0121\\0122\\0123\\0124\\0125\\0126\\0127\\00CC\\00CD\\00CE\\00CF\\00EC\\00ED\\00EE\\00EF\\0128\\0129\\012A\\012B\\012C\\012D\\012E\\012F\\0130\\0131\\01CF\\01D0\\0134\\0135\\0136\\0137\\0138\\212A\\0139\\013A\\013B\\013C\\013D\\013E\\013F\\0140\\0141\\0142\\00D1\\00F1\\0143\\0144\\0145\\0146\\0147\\0148\\0149\\014A\\014B\\00D2\\00D3\\00D4\\00D5\\00D6\\00D8\\00F2\\00F3\\00F4\\00F5\\00F6\\00F8\\014C\\014D\\014E\\014F\\0150\\0151\\01D1\\01D2\\01FE\\01FF\\0154\\0155\\0156\\0157\\0158\\0159\\015A\\015B\\015C\\015D\\015E\\015F\\0160\\0161\\017F\\0218\\0219\\0162\\0163\\0164\\0165\\0166\\0167\\021A\\021B\\00D9\\00DA\\00DB\\00DC\\00F9\\00FA\\00FB\\00FC\\0168\\0169\\016A\\016B\\016C\\016D\\016E\\016F\\0170\\0171\\0172\\0173\\01D3\\01D4\\0174\\0175\\00DD\\00FD\\00FF\\0176\\0177\\0178\\0179\\017A\\017B\\017C\\017D\\017E', 'aaaaaaaaaaaaaaaaaaaaaaaccccccccccddddddeeeeeeeeeeeeeeeeeegggggggghhhhiiiiiiiiiiiiiiiiiiiijjkkkkllllllllllnnnnnnnnnnnoooooooooooooooooooooorrrrrrsssssssssssttttttttuuuuuuuuuuuuuuuuuuuuuuwwyyyyyyzzzzzz'), U&'\\00DF', 'ss'), U&'\\1E9E', 'ss'), U&'\\00C6', 'ae'), U&'\\00E6', 'ae'), U&'\\0152', 'oe'), U&'\\0153', 'oe')), '[^a-z0-9]+', ' ', 'g'))", true);
 
                     b.Property<string>("Slug")
                         .IsRequired()
@@ -18645,6 +19719,12 @@ namespace Casazen.Infrastructure.Migrations
                         .HasColumnType("integer");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("SearchKey")
+                        .HasDatabaseName("IX_SupplierServiceListings_SearchKey_Fts")
+                        .HasAnnotation("Npgsql:TsVectorConfig", "simple");
+
+                    NpgsqlIndexBuilderExtensions.HasMethod(b.HasIndex("SearchKey"), "gin");
 
                     b.HasIndex("OrgId", "Slug")
                         .IsUnique()
@@ -18708,6 +19788,13 @@ namespace Casazen.Infrastructure.Migrations
 
                     b.Property<int>("RespondWithinMinutes")
                         .HasColumnType("integer");
+
+                    b.Property<DateTime?>("SettingsUpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("SettingsUpdatedByUserId")
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)");
 
                     b.Property<int>("SlotStepMinutes")
                         .HasColumnType("integer");
@@ -18932,6 +20019,9 @@ namespace Casazen.Infrastructure.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<int?>("Capacity")
+                        .HasColumnType("integer");
+
                     b.Property<int>("EndMinute")
                         .HasColumnType("integer");
 
@@ -18952,6 +20042,8 @@ namespace Casazen.Infrastructure.Migrations
 
                     b.ToTable("SupplierWorkingHours", t =>
                         {
+                            t.HasCheckConstraint("CK_SupplierWorkingHours_Capacity", "\"Capacity\" BETWEEN 1 AND 10");
+
                             t.HasCheckConstraint("CK_SupplierWorkingHours_Minutes", "\"StartMinute\" >= 0 AND \"StartMinute\" < \"EndMinute\" AND \"EndMinute\" <= 1440");
 
                             t.HasCheckConstraint("CK_SupplierWorkingHours_Weekday", "\"Weekday\" BETWEEN 0 AND 6");
@@ -20291,8 +21383,17 @@ namespace Casazen.Infrastructure.Migrations
                         .IsRequired()
                         .HasColumnType("uuid[]");
 
+                    b.Property<bool?>("AutoAcceptEnabled")
+                        .HasColumnType("boolean");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime?>("DelegatedAccessChangedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("DelegatedAccessEnabled")
+                        .HasColumnType("boolean");
 
                     b.Property<bool?>("HostOrigin")
                         .HasColumnType("boolean");
@@ -20342,6 +21443,9 @@ namespace Casazen.Infrastructure.Migrations
 
                     b.Property<bool>("IsActive")
                         .HasColumnType("boolean");
+
+                    b.Property<DateTime?>("LastAccessAt")
+                        .HasColumnType("timestamp with time zone");
 
                     b.Property<string>("LastName")
                         .IsRequired()
@@ -20956,6 +22060,293 @@ namespace Casazen.Infrastructure.Migrations
                     b.ToTable("WizardDrafts");
                 });
 
+            modelBuilder.Entity("Casazen.Core.Entities.WorkspaceSdiConfiguration", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal>("AnnualCost")
+                        .HasColumnType("numeric");
+
+                    b.Property<Guid>("CredentialVersion")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("Enabled")
+                        .HasColumnType("boolean");
+
+                    b.Property<int>("MonthlyDocuments")
+                        .HasColumnType("integer");
+
+                    b.Property<decimal>("MonthlyPrice")
+                        .HasColumnType("numeric");
+
+                    b.Property<string>("MonthlyPriceId")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)");
+
+                    b.Property<decimal>("OperationCost")
+                        .HasColumnType("numeric");
+
+                    b.Property<bool>("PreservationExternal")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("Sandbox")
+                        .HasColumnType("boolean");
+
+                    b.Property<int>("SupplierBusinessDocuments")
+                        .HasColumnType("integer");
+
+                    b.Property<decimal>("SupplierBusinessPrice")
+                        .HasColumnType("numeric");
+
+                    b.Property<string>("SupplierBusinessPriceId")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)");
+
+                    b.Property<int>("SupplierProDocuments")
+                        .HasColumnType("integer");
+
+                    b.Property<decimal>("SupplierProPrice")
+                        .HasColumnType("numeric");
+
+                    b.Property<string>("SupplierProPriceId")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)");
+
+                    b.Property<string>("Token")
+                        .HasColumnType("text");
+
+                    b.Property<int>("TopUpDocuments")
+                        .HasColumnType("integer");
+
+                    b.Property<decimal>("TopUpPrice")
+                        .HasColumnType("numeric");
+
+                    b.Property<string>("TopUpPriceId")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("UpdatedBy")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)");
+
+                    b.Property<DateTime?>("VerifiedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Sandbox")
+                        .IsUnique();
+
+                    b.ToTable("WorkspaceSdiConfigurations");
+                });
+
+            modelBuilder.Entity("Casazen.Core.Entities.WorkspaceSdiIssuer", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("ActivatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("ActivatedBy")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)");
+
+                    b.Property<Guid>("CredentialVersion")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("GrantedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("IssuerProfileId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("OrgId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("RevokedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("RevokedBy")
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)");
+
+                    b.Property<bool>("Sandbox")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("VatHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Sandbox", "VatHash")
+                        .IsUnique()
+                        .HasFilter("\"RevokedAt\" IS NULL");
+
+                    b.HasIndex("OrgId", "IssuerProfileId", "Sandbox")
+                        .IsUnique()
+                        .HasFilter("\"RevokedAt\" IS NULL");
+
+                    b.ToTable("WorkspaceSdiIssuers");
+                });
+
+            modelBuilder.Entity("Casazen.Core.Entities.WorkspaceSdiOperation", b =>
+                {
+                    b.Property<Guid>("DocumentId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("IssuerProfileId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("OrgId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ProviderId")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)");
+
+                    b.Property<bool>("Sandbox")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("VatHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("XmlHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.HasKey("DocumentId");
+
+                    b.HasIndex("Sandbox", "ProviderId")
+                        .IsUnique()
+                        .HasFilter("\"ProviderId\" IS NOT NULL");
+
+                    b.HasIndex("OrgId", "Sandbox", "VatHash", "CreatedAt");
+
+                    b.ToTable("WorkspaceSdiOperations");
+                });
+
+            modelBuilder.Entity("Casazen.Core.Entities.WorkspaceSdiPurchase", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime?>("CurrentPeriodEnd")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("CustomerId")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)");
+
+                    b.Property<int>("Documents")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("IssuerProfileId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(15)
+                        .HasColumnType("character varying(15)");
+
+                    b.Property<Guid>("OrgId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("PaidAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("PaymentIntentId")
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)");
+
+                    b.Property<string>("Plan")
+                        .HasMaxLength(15)
+                        .HasColumnType("character varying(15)");
+
+                    b.Property<string>("PriceId")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)");
+
+                    b.Property<bool>("Sandbox")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("SessionId")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<string>("SubscriptionId")
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)");
+
+                    b.Property<long>("UnitAmount")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("VatHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PaymentIntentId")
+                        .IsUnique();
+
+                    b.HasIndex("SessionId")
+                        .IsUnique();
+
+                    b.HasIndex("SubscriptionId")
+                        .IsUnique();
+
+                    b.HasIndex("OrgId", "IssuerProfileId", "Sandbox", "Kind", "Status");
+
+                    b.ToTable("WorkspaceSdiPurchases");
+                });
+
             modelBuilder.Entity("Casazen.Core.GuestPortal.GuestHostExtra", b =>
                 {
                     b.Property<Guid>("Id")
@@ -20967,6 +22358,9 @@ namespace Casazen.Infrastructure.Migrations
 
                     b.Property<int>("CutoffHours")
                         .HasColumnType("integer");
+
+                    b.Property<TimeOnly?>("DefaultTime")
+                        .HasColumnType("time without time zone");
 
                     b.Property<string>("Description")
                         .IsRequired()
@@ -21017,12 +22411,27 @@ namespace Casazen.Infrastructure.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<int?>("AgreedCalendar")
+                        .HasColumnType("integer");
+
+                    b.Property<TimeOnly?>("AgreedTime")
+                        .HasColumnType("time without time zone");
+
                     b.Property<decimal>("Amount")
                         .HasPrecision(12, 2)
                         .HasColumnType("numeric(12,2)");
 
+                    b.Property<DateTime?>("ApprovedAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<Guid>("BookingId")
                         .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("ClosedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int?>("ClosedReason")
+                        .HasColumnType("integer");
 
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
@@ -21032,19 +22441,48 @@ namespace Casazen.Infrastructure.Migrations
                         .HasMaxLength(3)
                         .HasColumnType("character varying(3)");
 
+                    b.Property<string>("DeclineMessage")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<int?>("DeclineReason")
+                        .HasColumnType("integer");
+
                     b.Property<Guid>("ExtraId")
                         .HasColumnType("uuid");
+
+                    b.Property<string>("GuestNote")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
+                    b.Property<DateTime?>("HostRemindedAt")
+                        .HasColumnType("timestamp with time zone");
 
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(120)
                         .HasColumnType("character varying(120)");
 
+                    b.Property<bool>("NeedsApproval")
+                        .HasColumnType("boolean");
+
                     b.Property<Guid>("OrgId")
                         .HasColumnType("uuid");
 
+                    b.Property<DateTime?>("PaidAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime?>("PaymentDueAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("PaymentRemindersSent")
+                        .HasColumnType("integer");
+
                     b.Property<int>("Quantity")
                         .HasColumnType("integer");
+
+                    b.Property<DateTime?>("ServiceStartsAt")
+                        .HasColumnType("timestamp with time zone");
 
                     b.Property<int>("Status")
                         .HasColumnType("integer");
@@ -21068,7 +22506,286 @@ namespace Casazen.Infrastructure.Migrations
 
                     b.HasIndex("OrgId", "ExtraId");
 
+                    b.HasIndex("Status", "ServiceStartsAt")
+                        .HasFilter("\"NeedsApproval\"");
+
                     b.ToTable("GuestHostExtraOrders");
+                });
+
+            modelBuilder.Entity("Casazen.Core.Identity.Entities.IdentityVerificationRegisterEntry", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Action")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
+                    b.Property<string>("ActorUserId")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)");
+
+                    b.Property<Guid>("BookingId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("EntryHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("Method")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
+                    b.Property<Guid>("OrgId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("PayloadJson")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("PayloadSha256")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("PreviousHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<Guid>("PropertyId")
+                        .HasColumnType("uuid");
+
+                    b.Property<long>("Sequence")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OrgId", "BookingId");
+
+                    b.HasIndex("OrgId", "CreatedAt");
+
+                    b.HasIndex("OrgId", "Sequence")
+                        .IsUnique();
+
+                    b.ToTable("IdentityVerificationRegisterEntries");
+                });
+
+            modelBuilder.Entity("Casazen.Core.Operations.Entities.StayJourneySettings", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("BlockedThresholdHours")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("DisabledSteps")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<Guid>("OrgId")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("RemindArrivalDayAt10")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("RemindSevenDaysBefore")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("RemindTwoDaysBefore")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("UpdatedByUserId")
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OrgId")
+                        .IsUnique();
+
+                    b.ToTable("StayJourneySettings", (string)null);
+                });
+
+            modelBuilder.Entity("Casazen.Core.Owners.Entities.OwnerDocumentRead", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("OrgId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("OwnerDocumentId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("OwnerDocumentVersionId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("OwnerUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("ReadAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OwnerDocumentId");
+
+                    b.HasIndex("OrgId", "OwnerDocumentId");
+
+                    b.HasIndex("OwnerDocumentVersionId", "OwnerUserId")
+                        .IsUnique();
+
+                    b.ToTable("OwnerDocumentReads");
+                });
+
+            modelBuilder.Entity("Casazen.Core.Properties.Entities.PropertyAccessField", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("EncryptedSecret")
+                        .HasColumnType("text");
+
+                    b.Property<string>("Key")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
+                    b.Property<string>("Label")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
+
+                    b.Property<Guid>("OrgId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("PropertyId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("SecretSetAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("SecretSetByUserId")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("TranslationsJson")
+                        .IsRequired()
+                        .HasColumnType("jsonb");
+
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Value")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)");
+
+                    b.Property<string>("Visibility")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OrgId");
+
+                    b.HasIndex("PropertyId", "Key")
+                        .IsUnique()
+                        .HasDatabaseName("UIX_PropertyAccessFields_PropertyId_Key");
+
+                    b.ToTable("PropertyAccessFields", (string)null);
+                });
+
+            modelBuilder.Entity("Casazen.Core.Properties.Entities.PropertyGroup", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Color")
+                        .IsRequired()
+                        .HasMaxLength(7)
+                        .HasColumnType("character varying(7)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)");
+
+                    b.Property<Guid>("OrgId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OrgId", "Name")
+                        .IsUnique()
+                        .HasDatabaseName("UIX_PropertyGroups_OrgId_Name");
+
+                    b.ToTable("PropertyGroups");
+                });
+
+            modelBuilder.Entity("Casazen.Core.SupplierPayments.Entities.ServiceDisputeAiSettings", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("AutoDecide")
+                        .HasColumnType("boolean");
+
+                    b.Property<int>("ConfidenceThresholdPercent")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("MaxAutoRefundCents")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("UpdatedBy")
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("ServiceDisputeAiSettings");
                 });
 
             modelBuilder.Entity("Microsoft.AspNetCore.DataProtection.EntityFrameworkCore.DataProtectionKey", b =>
@@ -21088,6 +22805,32 @@ namespace Casazen.Infrastructure.Migrations
                     b.HasKey("Id");
 
                     b.ToTable("DataProtectionKeys");
+                });
+
+            modelBuilder.Entity("Casazen.Core.Bookings.Entities.BookingNote", b =>
+                {
+                    b.HasOne("Casazen.Core.Entities.Booking", "Booking")
+                        .WithMany()
+                        .HasForeignKey("BookingId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Booking");
+                });
+
+            modelBuilder.Entity("Casazen.Core.CheckIn.Entities.CheckinQueueAlert", b =>
+                {
+                    b.HasOne("Casazen.Core.Entities.Booking", null)
+                        .WithMany()
+                        .HasForeignKey("BookingId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Casazen.Core.Entities.Org", null)
+                        .WithMany()
+                        .HasForeignKey("OrgId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("Casazen.Core.Entities.AccessCodeReleaseLog", b =>
@@ -23051,6 +24794,11 @@ namespace Casazen.Infrastructure.Migrations
 
             modelBuilder.Entity("Casazen.Core.Entities.OwnerCharge", b =>
                 {
+                    b.HasOne("Casazen.Core.Entities.Booking", null)
+                        .WithMany()
+                        .HasForeignKey("BookingId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.HasOne("Casazen.Core.Entities.Property", null)
                         .WithMany()
                         .HasForeignKey("PropertyId")
@@ -23238,6 +24986,15 @@ namespace Casazen.Infrastructure.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("Casazen.Core.Entities.OwnerPercentCharge", b =>
+                {
+                    b.HasOne("Casazen.Core.Entities.Property", null)
+                        .WithMany()
+                        .HasForeignKey("PropertyId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Casazen.Core.Entities.OwnerPortalContact", b =>
                 {
                     b.HasOne("Casazen.Core.Entities.Org", null)
@@ -23393,6 +25150,11 @@ namespace Casazen.Infrastructure.Migrations
 
             modelBuilder.Entity("Casazen.Core.Entities.PlatformInvoice", b =>
                 {
+                    b.HasOne("Casazen.Core.Entities.PlatformInvoice", null)
+                        .WithMany()
+                        .HasForeignKey("CreditForId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("Casazen.Core.Entities.Org", "Org")
                         .WithMany()
                         .HasForeignKey("OrgId")
@@ -23400,6 +25162,15 @@ namespace Casazen.Infrastructure.Migrations
                         .IsRequired();
 
                     b.Navigation("Org");
+                });
+
+            modelBuilder.Entity("Casazen.Core.Entities.PlatformInvoiceAttempt", b =>
+                {
+                    b.HasOne("Casazen.Core.Entities.PlatformInvoice", null)
+                        .WithMany()
+                        .HasForeignKey("InvoiceId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("Casazen.Core.Entities.PopupAlert", b =>
@@ -23457,11 +25228,21 @@ namespace Casazen.Infrastructure.Migrations
                         .WithMany("Properties")
                         .HasForeignKey("CancellationPolicyId");
 
+                    b.HasOne("Casazen.Core.GuestPortal.GuestHostExtra", null)
+                        .WithMany()
+                        .HasForeignKey("LateArrivalExtraId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.HasOne("Casazen.Core.Entities.Org", "Org")
                         .WithMany()
                         .HasForeignKey("OrgId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.HasOne("Casazen.Core.Properties.Entities.PropertyGroup", "PropertyGroup")
+                        .WithMany()
+                        .HasForeignKey("PropertyGroupId")
+                        .OnDelete(DeleteBehavior.SetNull);
 
                     b.HasOne("Casazen.Core.Entities.User", null)
                         .WithMany()
@@ -23471,6 +25252,8 @@ namespace Casazen.Infrastructure.Migrations
                     b.Navigation("CancellationPolicy");
 
                     b.Navigation("Org");
+
+                    b.Navigation("PropertyGroup");
                 });
 
             modelBuilder.Entity("Casazen.Core.Entities.PropertyAccessCode", b =>
@@ -23522,7 +25305,25 @@ namespace Casazen.Infrastructure.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("Casazen.Core.Entities.PropertyBookingRevenueItem", b =>
+                {
+                    b.HasOne("Casazen.Core.Entities.Property", null)
+                        .WithMany()
+                        .HasForeignKey("PropertyId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Casazen.Core.Entities.PropertyChannelAccountHolder", b =>
+                {
+                    b.HasOne("Casazen.Core.Entities.Property", null)
+                        .WithMany()
+                        .HasForeignKey("PropertyId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Casazen.Core.Entities.PropertyChannelCommission", b =>
                 {
                     b.HasOne("Casazen.Core.Entities.Property", null)
                         .WithMany()
@@ -23912,6 +25713,15 @@ namespace Casazen.Infrastructure.Migrations
                     b.Navigation("Checklist");
 
                     b.Navigation("EvidenceDocument");
+                });
+
+            modelBuilder.Entity("Casazen.Core.Entities.PropertySettlementRule", b =>
+                {
+                    b.HasOne("Casazen.Core.Entities.Property", null)
+                        .WithMany()
+                        .HasForeignKey("PropertyId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("Casazen.Core.Entities.PropertyStayDiscount", b =>
@@ -24652,6 +26462,15 @@ namespace Casazen.Infrastructure.Migrations
                     b.Navigation("SupplierProfile");
                 });
 
+            modelBuilder.Entity("Casazen.Core.Entities.SupplierFreeInvoice", b =>
+                {
+                    b.HasOne("Casazen.Core.Entities.Org", null)
+                        .WithMany()
+                        .HasForeignKey("OrgId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Casazen.Core.Entities.SupplierProfile", b =>
                 {
                     b.HasOne("Casazen.Core.Entities.Org", "Org")
@@ -25217,6 +27036,65 @@ namespace Casazen.Infrastructure.Migrations
                         .WithMany()
                         .HasForeignKey("SupplementToDocumentId")
                         .OnDelete(DeleteBehavior.Restrict);
+                });
+
+            modelBuilder.Entity("Casazen.Core.Identity.Entities.IdentityVerificationRegisterEntry", b =>
+                {
+                    b.HasOne("Casazen.Core.Entities.Org", null)
+                        .WithMany()
+                        .HasForeignKey("OrgId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Casazen.Core.Operations.Entities.StayJourneySettings", b =>
+                {
+                    b.HasOne("Casazen.Core.Entities.Org", null)
+                        .WithMany()
+                        .HasForeignKey("OrgId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Casazen.Core.Owners.Entities.OwnerDocumentRead", b =>
+                {
+                    b.HasOne("Casazen.Core.Entities.OwnerDocument", null)
+                        .WithMany()
+                        .HasForeignKey("OwnerDocumentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Casazen.Core.Entities.OwnerDocumentVersion", null)
+                        .WithMany()
+                        .HasForeignKey("OwnerDocumentVersionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Casazen.Core.Properties.Entities.PropertyAccessField", b =>
+                {
+                    b.HasOne("Casazen.Core.Entities.Org", null)
+                        .WithMany()
+                        .HasForeignKey("OrgId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Casazen.Core.Entities.Property", null)
+                        .WithMany()
+                        .HasForeignKey("PropertyId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Casazen.Core.Properties.Entities.PropertyGroup", b =>
+                {
+                    b.HasOne("Casazen.Core.Entities.Org", "Org")
+                        .WithMany()
+                        .HasForeignKey("OrgId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Org");
                 });
 
             modelBuilder.Entity("Casazen.Core.Entities.AppContext", b =>

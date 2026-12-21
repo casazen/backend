@@ -692,7 +692,7 @@ public sealed class PresenceChallengeEndpointTests : IDisposable
                 Mock.Of<IFileStorage>(),
                 DataProtection,
                 Clock,
-                logger ?? NullLogger<IdentityVerificationFlowService>.Instance,
+                logger ?? NullLogger<IdentityVerificationFlowService>.Instance, new TestCheckInAiAccess(),
                 legalTexts: Registry.Object,
                 featureFlags: Flags,
                 identityPolicy: policy,

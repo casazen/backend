@@ -280,7 +280,15 @@ public sealed class PublicSiteLinks(IOptions<PublicSiteOptions> options)
 
     public string HostLease(Guid leaseId) => Build($"/app/long-rent/leases/{leaseId:D}");
 
+    public string HostServiceRequest(Guid serviceRequestId, bool longRent) =>
+        Build(longRent ? $"/app/long-rent/service-requests/{serviceRequestId:D}" : $"/app/short-rent/interventions/{serviceRequestId:D}");
+
     public string HostBooking(Guid bookingId) => Build($"/app/short-rent/bookings/{bookingId:D}");
+
+    public string HostBookingIdentity(Guid bookingId) =>
+        Build($"/app/short-rent/bookings/{bookingId:D}?task=identity&booking={bookingId:D}&step=identity");
+
+    public string HostCheckinQueue(Guid bookingId) => Build($"/app/short-rent/checkin?booking={bookingId:D}");
 
     public string HostBookingMessages(Guid bookingId) => Build($"/app/short-rent/bookings/{bookingId:D}?tab=messages");
 
@@ -291,6 +299,9 @@ public sealed class PublicSiteLinks(IOptions<PublicSiteOptions> options)
     }
 
     public string HostApprovalQueue() => Build("/app/short-rent/approval-queue");
+
+    public string HostGuestExtraRequest(Guid requestId, string? action = null) =>
+        Build($"/app/short-rent/guest-requests?request={requestId:D}" + (action is null ? string.Empty : $"&action={Uri.EscapeDataString(action)}"));
 
     public string HostProperty(Guid propertyId, Core.Entities.Enums.RentalMode mode) =>
         Build($"/app/{(mode == Core.Entities.Enums.RentalMode.Long ? "long-rent" : "short-rent")}/properties/{propertyId:D}");
@@ -377,6 +388,14 @@ public sealed class PublicSiteLinks(IOptions<PublicSiteOptions> options)
 
         return string.Equals(PublicSiteHosts.Normalize(host), PublicSiteHosts.Normalize(baseUri.IdnHost), StringComparison.Ordinal);
     }
+
+    public string HostSdiReturn(bool success, Guid issuerProfileId) =>
+        Build("/app/short-rent/settings/billing?sdiCheckout=" + (success ? "success" : "cancel") + $"&issuerProfileId={issuerProfileId:D}");
+
+    public string SupplierBillingPortalReturn() => Build("/app/supplier/settings?tab=fatturazione");
+
+    public string SupplierFiscalReturn(bool success) =>
+        Build("/app/supplier/settings?tab=fatturazione&checkout=" + (success ? "success" : "cancel"));
 
     private string Build(string pathAndQuery) => BaseUrl() + pathAndQuery;
 

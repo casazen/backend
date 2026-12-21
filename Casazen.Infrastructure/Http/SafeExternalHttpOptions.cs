@@ -3,7 +3,7 @@ namespace Casazen.Infrastructure.Http;
 /// <summary>
 /// Limits of <see cref="SafeExternalHttpClient"/>, the client for URLs chosen by users (iCal feeds), bound from
 /// the <c>SafeExternalHttp</c> configuration section (Railway: <c>SafeExternalHttp__MaxResponseBytes</c>, ...).
-/// Every value has a safe default: the section is optional. See <c>docs/runbooks/external-fetch.md</c>.
+/// Every value has a safe default: the section is optional. See <c>docs/documentazione-tecnica.md#17-dati-sicurezza-e-infrastruttura</c>.
 /// </summary>
 public sealed class SafeExternalHttpOptions
 {

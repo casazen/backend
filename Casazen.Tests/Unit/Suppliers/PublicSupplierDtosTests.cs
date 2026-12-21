@@ -107,7 +107,7 @@ public class PublicSupplierDtosTests
 
         var names = JsonSerializer.SerializeToElement(showcase, Web).EnumerateObject().Select(p => p.Name).Order(StringComparer.Ordinal).ToArray();
 
-        Assert.Equal(new[] { "availability", "bio", "categories", "comuni", "legalName", "photoUrls", "slug" }, names);
+        Assert.Equal(new[] { "availability", "bio", "categories", "comuni", "currency", "legalName", "photoUrls", "slug" }, names);
     }
 
     [Fact]

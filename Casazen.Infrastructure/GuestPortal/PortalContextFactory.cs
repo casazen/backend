@@ -2,6 +2,7 @@ using Casazen.Core.Entities;
 using Casazen.Core.GuestPortal;
 using Casazen.Core.Services;
 using Casazen.Core.Utilities;
+using Casazen.Infrastructure.CheckIn.Services;
 using Casazen.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
 
@@ -18,7 +19,7 @@ namespace Casazen.Infrastructure.GuestPortal;
 /// stays), because the token is the tenant of a portal request whoever is signed in. A booking that is gone, of another org than the link's, or whose
 /// property was deleted gives no context: the same 404 as a token that does not open.
 /// </remarks>
-public class PortalContextFactory(AppDbContext db)
+public class PortalContextFactory(AppDbContext db, TimeProvider clock)
 {
     public virtual async Task<PortalContext?> CreateAsync(GuestPortalLink link, CancellationToken cancellationToken = default)
     {
@@ -46,6 +47,11 @@ public class PortalContextFactory(AppDbContext db)
             .Select(s => new { s.Status, s.Language })
             .ToListAsync(cancellationToken);
         var checkInCompleted = sessions.Any(s => new GuestCheckInSession { Status = s.Status }.IsCompleted);
+        var now = clock.GetUtcNow().UtcDateTime;
+        var identityRequested = checkInCompleted && await db.GuestCheckInSessions.IgnoreQueryFilters([AppDbContext.TenantQueryFilter])
+            .Where(s => s.BookingId == link.BookingId && s.OrgId == link.OrgId && s.Status != GuestCheckInSessionStatus.Scaduto && s.ExpiresAt >= now)
+            .StillAsking(db)
+            .AnyAsync(cancellationToken);
         var sessionLanguage = sessions.Select(s => s.Language).FirstOrDefault(l => GuestLanguages.Normalize(l) is not null);
 
         return new PortalContext
@@ -60,6 +66,7 @@ public class PortalContextFactory(AppDbContext db)
             IsOta = FiscalCopy.IsOtaBookingSource(booking.Source),
             IsDirect = booking.Source == BookingSource.Direct,
             CheckInCompleted = checkInCompleted,
+            IdentityRequested = identityRequested,
 
             CanSeeReserved = checkInCompleted && GuestPortalRules.IsStayOpenToReservedData(booking.Status, booking.NoShowAt),
             CheckInDate = booking.CheckInDate,

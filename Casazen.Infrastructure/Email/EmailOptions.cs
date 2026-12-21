@@ -6,7 +6,7 @@ namespace Casazen.Infrastructure.Email;
 /// <summary>
 /// Configuration of the transactional email provider (section <c>Email</c>; on Railway <c>Email__Provider</c>,
 /// <c>Email__ApiKey</c>, <c>Email__FromAddress</c>, <c>Email__FromName</c>). There is no default sender in code: the
-/// sender must be an address of a domain verified on the provider (runbook <c>docs/03-documenti-ai/runbook/backend/email.md</c>).
+/// sender must be an address of a domain verified on the provider (context <c>docs/documentazione-tecnica.md#13-inbox-crm-e-marketing</c>).
 /// </summary>
 public sealed class EmailOptions
 {

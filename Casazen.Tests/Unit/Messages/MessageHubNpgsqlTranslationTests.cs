@@ -65,6 +65,8 @@ public class MessageHubNpgsqlTranslationTests
         table.Columns.Add("PropertyId", typeof(Guid));
         table.Columns.Add("PropertyName", typeof(string));
         table.Columns.Add("BookingId", typeof(Guid));
+        table.Columns.Add("BookingSource", typeof(int));
+        table.Columns.Add("AttributionSource", typeof(string));
         table.Columns.Add("BookingCode", typeof(string));
         table.Columns.Add("GuestName", typeof(string));
         table.Columns.Add("CheckInDate", typeof(DateTime));
@@ -76,8 +78,8 @@ public class MessageHubNpgsqlTranslationTests
         table.Columns.Add("NeedsReply", typeof(bool));
         table.Columns.Add("BusinessNumber", typeof(string));
         var at = new DateTime(2026, 10, 9, 8, 0, 0, DateTimeKind.Utc);
-        table.Rows.Add(0, BookingId, 0, 1, PropertyId, "Trullo", BookingId, "7K3M9PQ2XV", "Anna Ross", at, at.AddDays(3), 2, false, at, 1, true);
-        table.Rows.Add(1, Guid.NewGuid(), 1, 2, DBNull.Value, DBNull.Value, DBNull.Value, DBNull.Value, "Marta R.", DBNull.Value, DBNull.Value, DBNull.Value, false, at, 0, false);
+        table.Rows.Add(0, BookingId, 0, 1, PropertyId, "Trullo", BookingId, 0, DBNull.Value, "7K3M9PQ2XV", "Anna Ross", at, at.AddDays(3), 2, false, at, 1, true);
+        table.Rows.Add(1, Guid.NewGuid(), 1, 2, DBNull.Value, DBNull.Value, DBNull.Value, DBNull.Value, DBNull.Value, DBNull.Value, "Marta R.", DBNull.Value, DBNull.Value, DBNull.Value, false, at, 0, false);
         return table;
     }
 

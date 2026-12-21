@@ -52,6 +52,9 @@ public static partial class EmailTemplates
             ServiceCategoryLabel(culture, category),
             comune);
 
+    public static PushText ServiceRequestReassignedAwayPush(CultureInfo culture, string category, string comune) =>
+        Push(culture, "Push_ServiceRequestReassignedAway", ServiceCategoryLabel(culture, category), comune);
+
     public static PushText ServiceRequestReminderPush(CultureInfo culture, string category, string comune) =>
         Push(culture, "Push_ServiceRequestReminder", ServiceCategoryLabel(culture, category), comune);
 

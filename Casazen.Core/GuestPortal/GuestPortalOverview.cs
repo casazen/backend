@@ -16,7 +16,13 @@ public sealed record GuestPortalOverview(
     GuestPortalStep? NextStep,
     bool CanSeeReserved,
     bool CheckInCompleted,
-    GuestPortalFeatures Features);
+    GuestPortalFeatures Features,
+    IReadOnlyList<string>? Photos = null,
+    GuestPortalWelcome? Welcome = null,
+    bool IdentityRequested = false);
+
+/// <summary>The greeting and the usual hours of the house on the first page of the renewed portal; times are <c>HH:mm</c> in the house's zone.</summary>
+public sealed record GuestPortalWelcome(string? GuestFirstName, string? CheckInFrom, string? CheckOutBy);
 
 public sealed record GuestPortalStay(
     string PropertyName,
@@ -28,7 +34,9 @@ public sealed record GuestPortalStay(
     string Status,
     string BookingCode,
     bool IsOta,
-    bool IsDirect);
+    bool IsDirect,
+    string? AgreedCheckInTime = null,
+    string? AgreedCheckOutTime = null);
 
 public sealed record GuestPortalBranding(
     string Name,
@@ -37,7 +45,8 @@ public sealed record GuestPortalBranding(
     string ThemeId,
     string? FontId,
     string? Tagline,
-    string? Phone)
+    string? Phone,
+    string ColorScheme = PublicSiteColorSchemes.Default)
 {
     public static GuestPortalBranding From(Org org)
     {
@@ -49,7 +58,8 @@ public sealed record GuestPortalBranding(
             PublicSiteThemes.Resolve(org.PublicThemeId),
             PublicSiteFonts.Resolve(org.PublicFontId),
             org.Tagline,
-            org.PublicPhone);
+            org.PublicPhone,
+            PublicSiteColorSchemes.Resolve(org.PublicColorScheme));
     }
 }
 

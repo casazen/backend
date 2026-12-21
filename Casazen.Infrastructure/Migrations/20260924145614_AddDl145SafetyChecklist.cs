@@ -21,7 +21,7 @@ namespace Casazen.Infrastructure.Migrations
     /// form could not tell "no" from "not answered". The old acknowledgment is not carried over: the host confirms the
     /// new checklist (SC-08). A malformed JSON gives an empty imported checklist with its text kept. Down puts the old
     /// JSON back and drops the new tables (answers given after this migration are lost).
-    /// Source: <c>.claude/context/regulations/sicurezza.md</c>, «Proposta di checklist per CO-07», principle 5.
+    /// Source: the safety review for CO-07.
     /// </remarks>
     public partial class AddDl145SafetyChecklist : Migration
     {

@@ -10,7 +10,7 @@
 # restore (Directory.Build.props) accept exactly the same temporary suppressions.
 # Run `dotnet restore` first: the command reads obj/project.assets.json without restoring again. NuGet writes that
 # file even when restore fails on NU1903/NU1904, so the full report is still available.
-# Runbook: docs/runbooks/ci-backend.md.
+# Context: docs/documentazione-tecnica.md#18-collaudo-rilascio-e-operatività.
 set -uo pipefail
 
 TARGET="${1:-Casazen.sln}"
@@ -84,7 +84,7 @@ while IFS=$'\t' read -r severity project package kind advisory; do
 done <<<"$FINDINGS"
 
 if [ "$BLOCKING" -gt 0 ]; then
-  echo "$BLOCKING High/Critical advisories: update the package (or the direct dependency that brings it in) to a patched version. See docs/runbooks/ci-backend.md."
+  echo "$BLOCKING High/Critical advisories: update the package (or the direct dependency that brings it in) to a patched version. See docs/documentazione-tecnica.md#18-collaudo-rilascio-e-operatività."
   exit 1
 fi
 echo "No High/Critical advisory left unsuppressed: the gate passes. Plan the remaining updates anyway."

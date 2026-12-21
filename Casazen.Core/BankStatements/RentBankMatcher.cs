@@ -57,7 +57,7 @@ public sealed record RentBankMatching(IReadOnlyList<RentBankSuggestion> Suggesti
 /// Matches the credits of a bank statement to the rent installments still to collect. A pure function (no database, no clock): the amount
 /// must be the installment's to the cent; what tells which installment it is — the tenant's surname, the payer seen on an earlier
 /// confirmation, the name or address of the property, the month — and how close the day is to the due date, decide how sure the matcher is.
-/// An installment is proposed for one credit at most. The rules are in docs/runbooks/rent-bank-import.md.
+/// An installment is proposed for one credit at most. The rules are in docs/documentazione-tecnica.md#11-affitti-lunghi-e-inquilini.
 /// </summary>
 public static class RentBankMatcher
 {

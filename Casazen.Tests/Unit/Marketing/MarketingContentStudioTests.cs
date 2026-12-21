@@ -35,7 +35,7 @@ public class MarketingContentStudioTests
     {
         var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseInMemoryDatabase(Guid.NewGuid().ToString())
             .ConfigureWarnings(w => w.Ignore(InMemoryEventId.TransactionIgnoredWarning)).Options);
-        var org = new OrgEntity { Name = "Host", Slug = "host-" + Guid.NewGuid().ToString("N")[..6] };
+        var org = CommercialTestWorkspace.Activate(new OrgEntity { Name = "Host", Slug = "host-" + Guid.NewGuid().ToString("N")[..6] }, "crm");
         var property = new Property { OrgId = org.Id, OwnerId = "host", Name = "Villa Aurora", City = "Lucca", Country = "IT", PhotoUrls = [Photo1, Photo2, "http://insecure.example.org/3.jpg"] };
         var segment = new GuestSegment { OrgId = org.Id, Name = "Ospiti fedeli", ConditionJson = "{}" };
         db.AddRange(org, property, segment, new MarketingStudioSettings
@@ -52,7 +52,7 @@ public class MarketingContentStudioTests
 
     internal static MarketingStudio Studio(AppDbContext db, IAiProvider ai, IApprovalQueueService? approvals, params string[] flags)
     {
-        var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["App:ApiBaseUrl"] = "https://api.example" }).Build();
+        var config = new ConfigurationBuilder().AddConfiguration(CommercialTestWorkspace.Configuration).AddInMemoryCollection(new Dictionary<string, string?> { ["App:ApiBaseUrl"] = "https://api.example" }).Build();
         var campaigns = Casazen.Tests.Unit.Services.CampaignServiceTests.NewService(db, Mock.Of<Casazen.Infrastructure.External.IEmailService>(),
             Casazen.Tests.Unit.Services.CampaignServiceTests.Links());
         return new MarketingStudio(db, ai, Mock.Of<IWebSearchClient>(), null!, new MarketingAiQuota(db, config, TimeProvider.System), config, campaigns,
@@ -339,19 +339,20 @@ public class MarketingContentStudioTests
     };
 
     [Theory]
-    [InlineData(CampaignStatus.Approved)]
-    [InlineData(CampaignStatus.Scheduled)]
+    [InlineData(CampaignStatus.Sending)]
     [InlineData(CampaignStatus.Sent)]
-    public async Task ContentOfAnApprovedScheduledOrSentCampaign_StaysLocked(CampaignStatus status)
+    [InlineData(CampaignStatus.Failed)]
+    public async Task UpdateContentAsync_CampaignThatStartedSending_SavesTheContentOnly(CampaignStatus status)
     {
         var seed = await SeedAsync();
         await using var _ = seed.Db;
         var studio = Studio(seed.Db, Ai(EmailCopy).Object, Mock.Of<IApprovalQueueService>(), FeatureFlags.MarketingContentStudio);
-        var asset = (await EmailWithCampaignAsync(seed, studio, status)).Asset;
+        var (asset, campaign) = await EmailWithCampaignAsync(seed, studio, status);
 
-        var locked = await Assert.ThrowsAsync<DomainConflictException>(() =>
-            studio.UpdateContentAsync(new HostScope(seed.OrgId), asset.Id, new ContentEdit("Nuovo", MarketingStudio.CreativeOf(asset)), "host", default));
-        Assert.Equal("marketing_asset_locked", locked.Code);
+        await studio.UpdateContentAsync(new HostScope(seed.OrgId), asset.Id, new ContentEdit("Nuovo", MarketingStudio.CreativeOf(asset)), "host", default);
+
+        Assert.Equal((2, "Nuovo"), (asset.Revision, asset.Subject));
+        Assert.Equal((status, "s", "b"), (campaign.Status, campaign.Subject, campaign.Body));
     }
 
     [Fact]

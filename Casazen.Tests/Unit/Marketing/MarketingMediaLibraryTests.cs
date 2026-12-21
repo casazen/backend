@@ -176,6 +176,7 @@ public sealed class MarketingMediaLibraryTests : IDisposable
         Assert.Equal("https://commons.wikimedia.org/wiki/File:Lucca_Mura.png", item.SourceUrl);
         Assert.Equal(item.Id, again.Id);
         Assert.All(requests, uri => Assert.Equal(Uri.UriSchemeHttps, uri.Scheme));
+        Assert.Contains("iiurlwidth=3840", requests[0].Query);
     }
 
     [Fact]
@@ -227,7 +228,39 @@ public sealed class MarketingMediaLibraryTests : IDisposable
 
         Assert.Equal(["File:Ok.jpg", "File:Pd.jpg"], photos.Select(p => p.Title));
         Assert.Equal("Anna & Co / Wikimedia Commons", photos[0].Credit);
-        Assert.Contains("filetype%3Abitmap", sent!.RequestUri!.Query);
+        Assert.Equal((4000, 2667), (photos[0].Width, photos[0].Height));
+        Assert.Equal("https://upload.wikimedia.org/wikipedia/commons/a/ab/Ok.jpg", photos[0].ImageUrl);
+        Assert.Equal("none", photos[0].Quality);
+        Assert.Contains("filetype%3Abitmap%20filew%3A%3E1919", sent!.RequestUri!.Query);
+    }
+
+    [Fact]
+    public async Task SearchPlaces_SearchesTheCommonsCategoryOfTheWikidataPlaceBeforeFreeText()
+    {
+        var seed = await MarketingContentStudioTests.SeedAsync();
+        await using var _ = seed.Db;
+        const string entities = """
+            {"entities":{"Q1":{"labels":{"it":{"value":"Alberobello"}},"claims":{
+              "P373":[{"mainsnak":{"datavalue":{"value":"Alberobello"}}}],
+              "P625":[{"mainsnak":{"datavalue":{"value":{"latitude":40.7833,"longitude":17.2333}}}}]}}}}
+            """;
+        var searches = new List<string>();
+        var library = Library(seed, request =>
+        {
+            var query = Uri.UnescapeDataString(request.RequestUri!.Query);
+            if (request.RequestUri.Host == "www.wikidata.org")
+                return Json(query.Contains("wbsearchentities") ? """{"search":[{"id":"Q1"}]}""" : entities);
+            lock (searches) searches.Add(query);
+            return Json(Pages(Enumerable.Range(1, 10).Select(i => Page(i, $"File:Trulli {i}.jpg", "image/jpeg", "CC BY-SA 4.0", "Anna")).ToArray()));
+        });
+
+        var photos = await library.SearchPlacesAsync("Alberobello", default);
+
+        Assert.Equal(10, photos.Count);
+        Assert.Contains(searches, q => q.Contains("gsrsearch=deepcategory:\"Views of Alberobello\" filetype:bitmap"));
+        Assert.Contains(searches, q => q.Contains("gsrsearch=deepcategory:\"Alberobello\" incategory:Featured_pictures_on_Wikimedia_Commons"));
+        Assert.Contains(searches, q => q.Contains("gsrsearch=\"Alberobello\" nearcoord:5km,40.7833,17.2333"));
+        Assert.DoesNotContain(searches, q => q.Contains("gsrsearch=Alberobello"));
     }
 
     [Theory]

@@ -78,7 +78,7 @@ public static partial class EmailTemplates
         DateTime respondByUtc,
         int? estimatedAmountCents,
         string requestUrl,
-        bool cardBlocked = false)
+        bool cardBlocked = false, string? currency = null)
     {
         var builder = new EmailHtmlBuilder(culture);
         builder
@@ -90,13 +90,13 @@ public static partial class EmailTemplates
         if (cardBlocked && estimatedAmountCents is { } blocked)
         {
             builder
-                .Paragraph("SupplierBookingReceipt_Blocked", FormatEuro(blocked, culture), supplierName)
+                .Paragraph("SupplierBookingReceipt_Blocked", FormatMoney(blocked, currency, culture), supplierName)
                 .Muted("SupplierBookingReceipt_BlockedNote");
         }
         else
         {
             if (estimatedAmountCents is { } amount)
-                builder.Paragraph("SupplierBookingReceipt_Price", FormatEuro(amount, culture));
+                builder.Paragraph("SupplierBookingReceipt_Price", FormatMoney(amount, currency, culture));
 
             builder.Muted("SupplierBookingReceipt_NoPayment");
         }
@@ -116,7 +116,7 @@ public static partial class EmailTemplates
         int? estimatedAmountCents,
         DateTime respondByUtc,
         string inboxUrl,
-        bool cardBlocked = false)
+        bool cardBlocked = false, string? currency = null)
     {
         var builder = new EmailHtmlBuilder(culture);
         builder
@@ -125,7 +125,7 @@ public static partial class EmailTemplates
             .Paragraph("SupplierBookingNewRequest_Customer", customerShortName)
             .Paragraph("SupplierBookingNewRequest_When", builder.FormatInstant(startUtc));
         if (estimatedAmountCents is { } amount)
-            builder.Paragraph(cardBlocked ? "SupplierBookingNewRequest_Blocked" : "SupplierBookingNewRequest_Price", FormatEuro(amount, culture));
+            builder.Paragraph(cardBlocked ? "SupplierBookingNewRequest_Blocked" : "SupplierBookingNewRequest_Price", FormatMoney(amount, currency, culture));
 
         return builder
             .Paragraph("SupplierBookingNewRequest_Deadline", builder.FormatInstant(respondByUtc))
@@ -145,7 +145,7 @@ public static partial class EmailTemplates
         bool reminderWillBeSent,
         string requestUrl,
         bool cardCharged = false,
-        int? chargedAmountCents = null)
+        int? chargedAmountCents = null, string? currency = null)
     {
         var builder = new EmailHtmlBuilder(culture);
         builder
@@ -153,11 +153,11 @@ public static partial class EmailTemplates
             .Paragraph("SupplierBookingAccepted_Body", supplierName, serviceName)
             .Paragraph("SupplierBookingAccepted_When", builder.FormatInstant(startUtc));
         if (cardCharged && (chargedAmountCents ?? quotedAmountCents ?? estimatedAmountCents) is { } charged)
-            builder.Paragraph("SupplierBookingAccepted_Charged", FormatEuro(charged, culture));
+            builder.Paragraph("SupplierBookingAccepted_Charged", FormatMoney(charged, currency, culture));
         else if (quotedAmountCents is { } quoted)
-            builder.Paragraph("SupplierBookingAccepted_Quoted", FormatEuro(quoted, culture));
+            builder.Paragraph("SupplierBookingAccepted_Quoted", FormatMoney(quoted, currency, culture));
         else if (estimatedAmountCents is { } estimated)
-            builder.Paragraph("SupplierBookingAccepted_Estimated", FormatEuro(estimated, culture));
+            builder.Paragraph("SupplierBookingAccepted_Estimated", FormatMoney(estimated, currency, culture));
         if (reminderWillBeSent)
             builder.Muted("SupplierBookingAccepted_Reminder", ServiceRequestReminderRules.ReminderTime.ToString("HH:mm", CultureInfo.InvariantCulture));
 

@@ -10,15 +10,15 @@ public partial class AssistantMessagesTests
     [
         "Casazen.Core/Assistant/AssistantRulesValidator.cs",
         "Casazen.Core/Assistant/AssistantModeRules.cs",
-        "Casazen.Infrastructure/Services/AssistantStore.cs",
-        "Casazen.Infrastructure/Services/AssistantRulesService.cs",
-        "Casazen.Infrastructure/Services/AssistantKnowledgeService.cs",
-        "Casazen.Infrastructure/Services/AssistantSituationService.cs",
-        "Casazen.Infrastructure/Services/AssistantDraftService.cs",
-        "Casazen.Web/Controllers/AssistantKnowledgeController.cs",
-        "Casazen.Web/Controllers/AssistantRulesController.cs",
-        "Casazen.Web/Controllers/AssistantSituationsController.cs",
-        "Casazen.Web/Controllers/AssistantDraftsController.cs",
+        "Casazen.Infrastructure/Assistant/Services/AssistantStore.cs",
+        "Casazen.Infrastructure/Assistant/Services/AssistantRulesService.cs",
+        "Casazen.Infrastructure/Assistant/Services/AssistantKnowledgeService.cs",
+        "Casazen.Infrastructure/Assistant/Services/AssistantSituationService.cs",
+        "Casazen.Infrastructure/Assistant/Services/AssistantDraftService.cs",
+        "Casazen.Web/Assistant/Controllers/AssistantKnowledgeController.cs",
+        "Casazen.Web/Assistant/Controllers/AssistantRulesController.cs",
+        "Casazen.Web/Assistant/Controllers/AssistantSituationsController.cs",
+        "Casazen.Web/Assistant/Controllers/AssistantDraftsController.cs",
     ];
 
     [Fact]
@@ -65,7 +65,7 @@ public partial class AssistantMessagesTests
     public void TheTemplateWithAnUnknownVariable_UsesTheMessageThatNamesTheVariable_AndAnswersWithTheCodeOfTheAssistant()
     {
         var root = FindRepositoryRoot();
-        var service = File.ReadAllText(Path.Combine(root, "Casazen.Infrastructure", "Services", "AssistantSituationService.cs"));
+        var service = File.ReadAllText(Path.Combine(root, "Casazen.Infrastructure", "Assistant", "Services", "AssistantSituationService.cs"));
         var italian = Read(Path.Combine(root, "Casazen.Web", "Resources", "SharedResources.resx"));
         var english = Read(Path.Combine(root, "Casazen.Web", "Resources", "SharedResources.en.resx"));
 

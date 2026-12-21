@@ -15,6 +15,7 @@ public static partial class EmailTemplates
         public const string ServiceRequestStatusChanged = "service-request-status-changed";
         public const string ServiceRequestPaid = "service-request-paid";
         public const string ServiceRequestCancelledToSupplier = "service-request-cancelled-to-supplier";
+        public const string ServiceRequestReassignedAway = "service-request-reassigned-away";
         public const string ServiceRequestReminder = "service-request-reminder";
         public const string ServiceRequestTimeProposed = "service-request-time-proposed";
         public const string ServiceRequestProposalAnswered = "service-request-proposal-answered";
@@ -61,7 +62,7 @@ public static partial class EmailTemplates
         string comune,
         string inboxUrl,
         DateTime? scheduledStartUtc = null,
-        int? amountCents = null)
+        int? amountCents = null, string? currency = null)
     {
         var builder = new EmailHtmlBuilder(culture)
             .Paragraph("ServiceRequestCreated_Greeting", supplierName)
@@ -69,7 +70,7 @@ public static partial class EmailTemplates
         if (scheduledStartUtc is { } scheduledStart)
             builder.Paragraph("ServiceRequestCreated_When", builder.FormatInstant(scheduledStart));
         if (amountCents is { } amount)
-            builder.Paragraph("ServiceRequestCreated_Price", FormatEuro(amount, culture));
+            builder.Paragraph("ServiceRequestCreated_Price", FormatMoney(amount, currency, culture));
 
         return builder
             .Muted("ServiceRequestCreated_Hint")
@@ -84,7 +85,7 @@ public static partial class EmailTemplates
         string comune,
         string inboxUrl,
         DateTime? scheduledStartUtc = null,
-        int? amountCents = null)
+        int? amountCents = null, string? currency = null)
     {
         var builder = new EmailHtmlBuilder(culture)
             .Paragraph("ServiceRequestCreated_Greeting", supplierName)
@@ -92,7 +93,7 @@ public static partial class EmailTemplates
         if (scheduledStartUtc is { } scheduledStart)
             builder.Paragraph("ServiceRequestCreated_When", builder.FormatInstant(scheduledStart));
         if (amountCents is { } amount)
-            builder.Paragraph("ServiceRequestCreated_Price", FormatEuro(amount, culture));
+            builder.Paragraph("ServiceRequestCreated_Price", FormatMoney(amount, currency, culture));
 
         return builder
             .Muted("ServiceRequestAutoAccepted_Hint")
@@ -120,7 +121,7 @@ public static partial class EmailTemplates
         string? reason = null,
         ServiceRequestActorParty? cancelledBy = null,
         ServiceRequestCompletionEmail? completion = null,
-        DateTime? scheduledStartUtc = null)
+        DateTime? scheduledStartUtc = null, string? currency = null)
     {
         var prefix = status switch
         {
@@ -143,7 +144,7 @@ public static partial class EmailTemplates
                 break;
             case ServiceRequestStatus.Completato when completion is not null:
                 if (completion.FinalAmountCents is { } finalAmount)
-                    builder.Paragraph("ServiceRequestCompleted_Amount", FormatEuro(finalAmount, culture));
+                    builder.Paragraph("ServiceRequestCompleted_Amount", FormatMoney(finalAmount, currency, culture));
                 if (completion.AmountNeedsConfirmation)
                     builder.Muted("ServiceRequestCompleted_OverQuote", completion.TolerancePercent);
                 builder.Quote("ServiceRequestCompleted_NotesLabel", completion.Notes);
@@ -185,6 +186,19 @@ public static partial class EmailTemplates
             .Button("ServiceRequestCreated_Cta", inboxUrl)
             .Build($"{prefix}_Subject", comune);
     }
+
+    public static EmailContent ServiceRequestReassignedAway(
+        CultureInfo culture,
+        string supplierName,
+        string category,
+        string comune,
+        string inboxUrl) =>
+        new EmailHtmlBuilder(culture)
+            .Paragraph("ServiceRequestCreated_Greeting", supplierName)
+            .Paragraph("ServiceRequestReassignedAway_Body", ServiceCategoryLabel(culture, category), comune)
+            .Muted("ServiceRequestReassignedAway_Hint")
+            .Button("ServiceRequestCreated_Cta", inboxUrl)
+            .Build("ServiceRequestReassignedAway_Subject", comune);
 
     public static EmailContent ServiceRequestReminder(
         CultureInfo culture,
@@ -239,6 +253,12 @@ public static partial class EmailTemplates
 
     internal static string FormatEuro(int amountCents, CultureInfo culture) =>
         $"{(amountCents / 100m).ToString("N2", culture)} €";
+
+    // An amount of a supplier's request or payment, in the currency of the request: the euro as the texts have always written it, any other with its code.
+    internal static string FormatMoney(int amountCents, string? currency, CultureInfo culture) =>
+        Casazen.Core.Services.StayCurrency.Normalize(currency) == Casazen.Core.Services.StayCurrency.Euro
+            ? FormatEuro(amountCents, culture)
+            : Money(amountCents / 100m, currency, culture);
 
     private static string FormatInterval(EmailHtmlBuilder builder, DateTime startUtc, DateTime endUtc)
     {
@@ -350,12 +370,17 @@ public static partial class EmailTemplates
         DateTime checkInDate,
         string checkInUrl,
         DateTime expiresAtUtc,
-        GuestEmailBranding? branding = null)
+        GuestEmailBranding? branding = null,
+        bool documentCorrection = false,
+        bool identityPending = false)
     {
         var builder = new EmailHtmlBuilder(culture, branding);
+        var body = documentCorrection ? "GuestCheckInReminder_Document"
+            : identityPending ? "GuestCheckInReminder_Identity"
+            : "GuestCheckInReminder_Body";
         return builder
             .Paragraph("GuestCheckInReminder_Greeting", guestName)
-            .Paragraph("GuestCheckInReminder_Body", propertyName, checkInDate)
+            .Paragraph(body, propertyName, checkInDate)
             .Paragraph("Guest_InvoiceRequest")
             .Button("GuestCheckInReminder_Cta", checkInUrl)
             .Button("Guest_InvoiceCta", InvoiceLink(checkInUrl))

@@ -20,7 +20,7 @@ public static class LeaseDraftErrorCodes
 /// <summary>
 /// The closed list of what can be missing in a step of the draft (<c>flow.steps[n].needs[].code</c>) and, with a severity, of the
 /// checks of the review (<c>checks[].code</c>). The interface turns each code into a sentence; the parameters are described
-/// in <c>docs/runbooks/long-rent-lease-draft.md</c>. A code is never renamed: add a new one.
+/// in <c>docs/documentazione-tecnica.md#11-affitti-lunghi-e-inquilini</c>. A code is never renamed: add a new one.
 /// </summary>
 public static class LeaseNeedCodes
 {

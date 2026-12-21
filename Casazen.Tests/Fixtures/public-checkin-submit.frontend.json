@@ -41,5 +41,7 @@
       "documentIssuePlaceCode": null
     }
   ],
-  "marketingConsent": false
+  "marketingConsent": false,
+  "marketingObjection": false,
+  "softOptInEmail": null
 }

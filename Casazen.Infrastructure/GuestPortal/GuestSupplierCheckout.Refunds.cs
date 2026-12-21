@@ -1,4 +1,5 @@
 using Casazen.Core.Entities;
+using Casazen.Core.Services;
 using Microsoft.EntityFrameworkCore;
 using Stripe;
 
@@ -13,12 +14,12 @@ public static class GuestSupplierRefunds
 
 public sealed partial class GuestSupplierCheckout
 {
-    private IStripeClient AdjustmentClient => client ??= new StripeClient(configuration[$"{Section}:SecretKey"]);
+    private IStripeClient AdjustmentClient => client ??= new StripeClient(configuration[$"{ActiveSection(configuration)}:SecretKey"]);
     private RefundService Refunds => new(AdjustmentClient);
 
     public async Task<bool> DecideRefundAsync(GuestSupplierOrder order, int cents, string text, bool retry, CancellationToken ct)
     {
-        if (!Enabled(configuration) || !order.StripeSandbox || string.IsNullOrWhiteSpace(text)) return false;
+        if (!MatchesMode(order, configuration) || string.IsNullOrWhiteSpace(text)) return false;
         await using (var tx = await db.Database.BeginTransactionAsync(ct))
         {
             await LockAsync(order, ct);
@@ -58,7 +59,7 @@ public sealed partial class GuestSupplierCheckout
 
     public async Task ReconcileRefundAsync(GuestSupplierOrder order, CancellationToken ct)
     {
-        if (!Enabled(configuration) || !order.StripeSandbox) return;
+        if (!MatchesMode(order, configuration)) return;
         await using var tx = await db.Database.BeginTransactionAsync(ct);
         await LockAsync(order, ct);
         if (order.StripePaymentIntentId is null || order.StripeRefundAttempt is not { } attempt ||
@@ -73,7 +74,7 @@ public sealed partial class GuestSupplierCheckout
         var otherRefund = false;
         await foreach (var refund in Refunds.ListAutoPagingAsync(new RefundListOptions { PaymentIntent = intent.Id, Limit = 100 }, cancellationToken: ct))
         {
-            if (refund.PaymentIntentId != intent.Id || refund.Currency != "eur") continue;
+            if (refund.PaymentIntentId != intent.Id || refund.Currency != StayCurrency.ForStripe(order.Currency)) continue;
             if (refund.Metadata?.GetValueOrDefault("guestRefund") == marker) matching = refund;
             else if (refund.Status is not ("failed" or "canceled")) otherRefund = true;
         }
@@ -87,7 +88,7 @@ public sealed partial class GuestSupplierCheckout
                 Metadata = new() { ["kind"] = Kind, ["orderId"] = order.Id.ToString("D"), ["guestRefund"] = marker }
             }, Key(order, $"refund:{marker}"), ct);
         }
-        if (matching is not null && matching.PaymentIntentId == intent.Id && matching.Currency == "eur" &&
+        if (matching is not null && matching.PaymentIntentId == intent.Id && matching.Currency == StayCurrency.ForStripe(order.Currency) &&
             matching.Amount == order.RefundRequestedCents && matching.Metadata?.GetValueOrDefault("guestRefund") == marker &&
             !string.IsNullOrWhiteSpace(matching.Id))
         {
@@ -106,6 +107,8 @@ public sealed partial class GuestSupplierCheckout
             }
             if (order.RefundStatus == "succeeded")
             {
+                if (order.RefundCents != order.RefundRequestedCents && order.CustomerBillingJson != null)
+                    order.BillingNextAttemptAt = Now;
                 order.RefundCents = order.RefundRequestedCents;
                 order.State = order.StripeReleasedAt != null && order.StripePayoutClaimedAt != null
                     ? GuestSupplierOrderState.Released : GuestSupplierOrderState.Resolved;

@@ -45,6 +45,12 @@
   <data name="GuestCheckInReminder_Body" xml:space="preserve">
     <value>Votre séjour à &lt;strong&gt;{0}&lt;/strong&gt; commence le &lt;strong&gt;{1}&lt;/strong&gt; et les données de l'enregistrement manquent encore. Veuillez les compléter avant votre arrivée avec le lien ci-dessous : il remplace celui que nous vous avons envoyé auparavant, qui n'est plus valable.</value>
   </data>
+  <data name="GuestCheckInReminder_Document" xml:space="preserve">
+    <value>Pour votre séjour à {0} à partir du {1:d}, utilisez le lien vers le portail d’enregistrement pour corriger le numéro du document.</value>
+  </data>
+  <data name="GuestCheckInReminder_Identity" xml:space="preserve">
+    <value>Pour votre séjour à {0} à partir du {1:d}, utilisez le lien vers le portail d’enregistrement pour terminer la vérification d’identité.</value>
+  </data>
   <data name="GuestCheckInReminder_Cta" xml:space="preserve">
     <value>Effectuer l'enregistrement</value>
   </data>
@@ -301,4 +307,43 @@
   <data name="MarketingFooter_Unsubscribe" xml:space="preserve"><value>Se désabonner</value></data>
   <data name="MarketingEmail_PropertyLink" xml:space="preserve"><value>Découvrir le logement</value></data>
   <data name="MarketingEmail_SiteLink" xml:space="preserve"><value>Découvrir nos logements</value></data>
+  <data name="MarketingEmail_BrandLink" xml:space="preserve"><value>Visiter notre site</value></data>
+  <data name="Guest_Extra_Greeting" xml:space="preserve"><value>Bonjour {0},</value></data>
+  <data name="Guest_Extra_PaymentNote" xml:space="preserve"><value>Vous payez en toute sécurité depuis votre espace voyageur. Le service n’est confirmé qu’une fois payé.</value></data>
+  <data name="Guest_ExtraApproved_Pill" xml:space="preserve"><value>Approuvé par {0}</value></data>
+  <data name="Guest_ExtraApproved_Title" xml:space="preserve"><value>Bonjour {0}, « {1} » vous attend</value></data>
+  <data name="Guest_ExtraReminder_Title" xml:space="preserve"><value>{0}, il ne manque que le paiement de « {1} »</value></data>
+  <data name="Guest_Extra_Total" xml:space="preserve"><value>Total</value></data>
+  <data name="Guest_Extra_PayAmountCta" xml:space="preserve"><value>Payer {0} et confirmer</value></data>
+  <data name="Guest_Extra_PortalPanel" xml:space="preserve"><value>Vous le retrouvez aussi dans votre portail invité, avec l’enregistrement et les autres extras.</value></data>
+  <data name="Guest_Extra_PortalLink" xml:space="preserve"><value>Ouvrir le portail</value></data>
+  <data name="Guest_Extra_FooterBooking" xml:space="preserve"><value>Vous recevez cet e-mail pour la réservation {0} à {1}.</value></data>
+  <data name="Guest_Extra_FooterReminders" xml:space="preserve"><value>Nous vous rappellerons l’échéance 24 heures et 2 heures avant.</value></data>
+  <data name="Guest_Extra_FooterLastReminder" xml:space="preserve"><value>Nous vous rappellerons l’échéance 2 heures avant.</value></data>
+  <data name="Guest_Extra_OtherExtrasCta" xml:space="preserve"><value>Voir les autres extras</value></data>
+  <data name="Guest_ExtraApproved_Subject" xml:space="preserve"><value>« {0} » est accepté : payez pour le confirmer</value></data>
+  <data name="Guest_ExtraApproved_Body" xml:space="preserve"><value>Votre demande pour &lt;strong&gt;{0}&lt;/strong&gt; a été acceptée. Elle vous est réservée jusqu’au &lt;strong&gt;{1}&lt;/strong&gt; : payez avant cette date pour la confirmer. Sans paiement, la demande est annulée sans frais.</value></data>
+  <data name="Guest_ExtraReminder_Subject" xml:space="preserve"><value>Rappel : payez « {0} » avant le {1}</value></data>
+  <data name="Guest_ExtraReminder_Body" xml:space="preserve"><value>Il ne manque que le paiement pour confirmer &lt;strong&gt;{0}&lt;/strong&gt;. L’échéance est le &lt;strong&gt;{1}&lt;/strong&gt; : ensuite la demande est annulée sans frais.</value></data>
+  <data name="Guest_ExtraDeclined_Subject" xml:space="preserve"><value>« {0} » n’est pas disponible</value></data>
+  <data name="Guest_ExtraDeclined_Heading" xml:space="preserve"><value>Pas disponible cette fois</value></data>
+  <data name="Guest_ExtraDeclined_Body" xml:space="preserve"><value>Nous sommes désolés, votre demande pour &lt;strong&gt;{0}&lt;/strong&gt; ne peut pas être acceptée. Rien ne vous a été débité.</value></data>
+  <data name="Guest_ExtraLapsed_Subject" xml:space="preserve"><value>Votre demande pour « {0} » a expiré</value></data>
+  <data name="Guest_ExtraLapsed_Heading" xml:space="preserve"><value>La demande a expiré</value></data>
+  <data name="Guest_ExtraLapsed_Body" xml:space="preserve"><value>Le paiement de &lt;strong&gt;{0}&lt;/strong&gt; n’est pas arrivé avant l’échéance, la demande a donc été annulée. Rien ne vous a été débité : si vous souhaitez toujours ce service, vous pouvez le demander à nouveau.</value></data>
+  <data name="Guest_ExtraConfirmed_Subject" xml:space="preserve"><value>« {0} » est confirmé</value></data>
+  <data name="Guest_ExtraConfirmed_Heading" xml:space="preserve"><value>Extra confirmé</value></data>
+  <data name="Guest_ExtraConfirmed_Body" xml:space="preserve"><value>Nous avons reçu votre paiement de &lt;strong&gt;{1}&lt;/strong&gt; : &lt;strong&gt;{0}&lt;/strong&gt; est confirmé. Vous trouverez tous les détails dans votre espace voyageur.</value></data>
+  <data name="Guest_ExtraDeclined_ReasonDate" xml:space="preserve"><value>La raison : ce n'est pas possible à cette date.</value></data>
+  <data name="Guest_ExtraDeclined_ReasonNotReady" xml:space="preserve"><value>La raison : le logement ne sera pas prêt à temps.</value></data>
+  <data name="Guest_ExtraDeclined_MessageLabel" xml:space="preserve"><value>Le message de votre hôte :</value></data>
+  <data name="Guest_ExtraWithdrawn_Subject" xml:space="preserve"><value>« {0} » : le paiement n'est plus nécessaire</value></data>
+  <data name="Guest_ExtraWithdrawn_Heading" xml:space="preserve"><value>La confirmation a été retirée</value></data>
+  <data name="Guest_ExtraWithdrawn_Body" xml:space="preserve"><value>Votre hôte a retiré la confirmation de &lt;strong&gt;{0}&lt;/strong&gt; : vous n'avez pas à payer et rien ne vous a été débité. La demande est de nouveau en attente : nous vous écrirons dès que l'hôte aura décidé.</value></data>
+  <data name="Guest_ExtraNotConfirmed_Subject" xml:space="preserve"><value>« {0} » n'a pas été confirmé à temps</value></data>
+  <data name="Guest_ExtraNotConfirmed_Heading" xml:space="preserve"><value>Demande non confirmée</value></data>
+  <data name="Guest_ExtraNotConfirmed_Body" xml:space="preserve"><value>Votre hôte n'a pas pu répondre à votre demande de &lt;strong&gt;{0}&lt;/strong&gt; avant l'heure du service, la demande a donc été fermée. Rien ne vous a été débité.</value></data>
+  <data name="BookingPaymentLink_Reason" xml:space="preserve">
+    <value>Motif : {0}</value>
+  </data>
 </root>

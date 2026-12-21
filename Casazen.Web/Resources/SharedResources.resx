@@ -69,6 +69,9 @@
   <data name="UserCannotDeleteLastAdmin" xml:space="preserve">
     <value>Non puoi rimuovere l'ultimo amministratore attivo: nomina prima un altro amministratore.</value>
   </data>
+  <data name="SubscribedOwnerDeleteBlocked" xml:space="preserve">
+    <value>Prima di eliminare questo proprietario, trasferisci la titolarità del workspace o attendi la fine dell’abbonamento.</value>
+  </data>
   <data name="UserDeleteBlocked" xml:space="preserve">
     <value>Questo utente non si può rimuovere: ha ancora dati collegati. Disattivalo.</value>
   </data>
@@ -417,6 +420,21 @@
   <data name="ManagedByStripe" xml:space="preserve">
     <value>Il piano è gestito da Stripe. Usa il portale di fatturazione.</value>
   </data>
+  <data name="CommercialPaymentRequired" xml:space="preserve">
+    <value>Il pagamento richiede un intervento. Controlla il metodo di pagamento nel portale di fatturazione.</value>
+  </data>
+  <data name="CommercialQuoteChanged" xml:space="preserve">
+    <value>Le condizioni dell’offerta sono cambiate. Ricarica il piano e conferma la nuova offerta.</value>
+  </data>
+  <data name="CommercialUpdatePending" xml:space="preserve">
+    <value>Completa il pagamento in sospeso prima di modificare l’abbonamento.</value>
+  </data>
+  <data name="WorkspaceSubscriptionRequired" xml:space="preserve">
+    <value>Per usare il workspace occorre attivare il suo abbonamento.</value>
+  </data>
+  <data name="WorkspaceModuleRequired" xml:space="preserve">
+    <value>Questo modulo non è attivo per il workspace.</value>
+  </data>
   <data name="SubscriptionRequired" xml:space="preserve">
     <value>Per passare a un piano a pagamento serve un abbonamento attivo: attivalo dalla pagina di fatturazione.</value>
   </data>
@@ -454,7 +472,7 @@
     <value>Webhook Stripe non configurato.</value>
   </data>
   <data name="PlanLimitReached" xml:space="preserve">
-    <value>Hai raggiunto il limite del tuo piano</value>
+    <value>Hai raggiunto il numero di immobili compresi nel tuo abbonamento.</value>
   </data>
   <data name="ActivationConsentError" xml:space="preserve">
     <value>Tutti i consensi obbligatori devono essere accettati.</value>
@@ -921,6 +939,9 @@
   <data name="OrgBrandingFontInvalid" xml:space="preserve">
     <value>Questa coppia di caratteri non è disponibile per il sito pubblico.</value>
   </data>
+  <data name="OrgBrandingColorSchemeInvalid" xml:space="preserve">
+    <value>Il sito pubblico può essere solo chiaro o scuro.</value>
+  </data>
   <data name="OrgBrandingTaglineTooLong" xml:space="preserve">
     <value>Lo slogan non può superare i {0} caratteri.</value>
   </data>
@@ -1010,6 +1031,9 @@
   </data>
   <data name="CheckInMarketingEmailInvalid" xml:space="preserve">
     <value>Indirizzo email non valido.</value>
+  </data>
+  <data name="CheckInMarketingObjectionConflict" xml:space="preserve">
+    <value>Hai scelto di non ricevere offerte e novità: togli la spunta al consenso di chi ha prenotato oppure all'opposizione.</value>
   </data>
   <data name="GdprMarketingConsentHostGrantForbidden" xml:space="preserve">
     <value>Il consenso marketing può darlo solo l'ospite, dal portale del check-in. L'host può solo revocarlo su richiesta documentata dell'ospite.</value>
@@ -1720,6 +1744,12 @@
   <data name="BookingAlreadyCheckedIn" xml:space="preserve">
     <value>L'arrivo di questa prenotazione è già registrato: ricarica la pagina.</value>
   </data>
+  <data name="BookingArrivalBeforeTime" xml:space="preserve">
+    <value>Puoi registrare l’arrivo dalle {0} (ora locale dell’immobile).</value>
+  </data>
+  <data name="BookingAccessCodePending" xml:space="preserve">
+    <value>Prima di registrare l’arrivo, consegna all’ospite il codice di accesso aggiornato.</value>
+  </data>
   <data name="BookingArrivalTooEarly" xml:space="preserve">
     <value>L'arrivo si può registrare dal giorno di check-in ({0}).</value>
   </data>
@@ -2110,6 +2140,15 @@
   <data name="GuestDocumentNumberMissing" xml:space="preserve">
     <value>Nessun numero di documento registrato per questo ospite.</value>
   </data>
+  <data name="ServiceRequestBookingRequiresProperty" xml:space="preserve">
+    <value>Una prenotazione si collega solo a una richiesta per un immobile: scegli l'immobile o togli la prenotazione.</value>
+  </data>
+  <data name="ServiceRequestLocationRequired" xml:space="preserve">
+    <value>Indica dove si svolge l'intervento.</value>
+  </data>
+  <data name="ServiceRequestLocationTooLong" xml:space="preserve">
+    <value>Il luogo dell'intervento è troppo lungo: accorcialo.</value>
+  </data>
   <data name="ServiceRequestPropertyRequired" xml:space="preserve">
     <value>Indica l'immobile della richiesta.</value>
   </data>
@@ -2143,6 +2182,9 @@
   <data name="ServiceRequestSupplierOutsideComune" xml:space="preserve">
     <value>Il fornitore non opera nel comune dell'immobile.</value>
   </data>
+  <data name="ServiceRequestSupplierCurrencyMismatch" xml:space="preserve">
+    <value>Il fornitore lavora in {0} e l'immobile in {1}: non si converte nulla, quindi questo fornitore non può ricevere richieste per l'immobile.</value>
+  </data>
   <data name="ServiceRequestChargeToGuestNotAllowed" xml:space="preserve">
     <value>L'addebito all'ospite non è disponibile per le richieste ai fornitori.</value>
   </data>
@@ -2151,6 +2193,33 @@
   </data>
   <data name="ServiceRequestCannotReject" xml:space="preserve">
     <value>La richiesta non può essere rifiutata nello stato attuale: si può rifiutare solo una richiesta nuova.</value>
+  </data>
+  <data name="ServiceRequestOutsideStay" xml:space="preserve">
+    <value>L’intervento deve rientrare tra le date di arrivo e partenza di un soggiorno valido. Scegli un’altra data o crea la richiesta senza collegare un soggiorno.</value>
+  </data>
+  <data name="ServiceRequestChecklistOpen" xml:space="preserve">
+    <value>Spunta tutte le voci della lista o scrivi nel resoconto cosa non hai potuto fare e perché.</value>
+  </data>
+  <data name="ServiceRequestAfterPhotosRequired" xml:space="preserve">
+    <value>Per chiudere servono almeno {0} foto del lavoro finito scattate dopo l’inizio: ne hai caricate {1}.</value>
+  </data>
+  <data name="ServiceRequestBeforePhotosRequired" xml:space="preserve">
+    <value>Per chiudere servono almeno {0} foto di com’era all’arrivo: ne hai caricate {1}.</value>
+  </data>
+  <data name="ServiceRequestChecklistExtrasInvalid" xml:space="preserve">
+    <value>Puoi aggiungere al massimo {0} punti alla lista, ognuno di al massimo {1} caratteri.</value>
+  </data>
+  <data name="ServiceRequestChecklistItemUnknown" xml:space="preserve">
+    <value>Questa voce non fa parte della lista dell’intervento. Aggiorna la pagina e riprova.</value>
+  </data>
+  <data name="ServiceRequestEvidenceRequired" xml:space="preserve">
+    <value>Allega una foto del lavoro scattata e caricata dall’inizio dell’intervento o scrivi un resoconto di almeno 10 lettere o cifre.</value>
+  </data>
+  <data name="ServiceRequestTooEarly" xml:space="preserve">
+    <value>Puoi completare il lavoro solo dopo la fine dell’orario previsto.</value>
+  </data>
+  <data name="ServiceRequestReportRequired" xml:space="preserve">
+    <value>Scrivi un resoconto di almeno 10 lettere o cifre.</value>
   </data>
   <data name="ServiceRequestCannotComplete" xml:space="preserve">
     <value>La richiesta non può essere completata nello stato attuale: prima va presa in carico.</value>
@@ -2515,11 +2584,32 @@
   <data name="PlatformInvoiceSdiStatusUnknown" xml:space="preserve">
     <value>Stato della fattura elettronica non riconosciuto.</value>
   </data>
+  <data name="PlatformInvoiceOriginUnknown" xml:space="preserve">
+    <value>Origine della fattura non riconosciuta.</value>
+  </data>
   <data name="PlatformInvoiceSdiReferenceInvalid" xml:space="preserve">
     <value>Indica il riferimento della fattura elettronica emessa (al massimo 255 caratteri).</value>
   </data>
   <data name="PlatformInvoiceNotFound" xml:space="preserve">
     <value>Fattura non trovata.</value>
+  </data>
+  <data name="PlatformInvoiceSdiUnavailable" xml:space="preserve">
+    <value>Invio allo SdI non disponibile. Verifica il canale, la sua attivazione e la partita IVA di CasaZen.</value>
+  </data>
+  <data name="PlatformInvoiceSdiTaxReview" xml:space="preserve">
+    <value>Questa fattura richiede una verifica fiscale. Dopo la verifica puoi registrare l’emissione manuale.</value>
+  </data>
+  <data name="PlatformInvoiceSdiXmlInvalid" xml:space="preserve">
+    <value>Carica un singolo file FatturaPA FPR12 valido, non firmato, in UTF-8 e di massimo 1 MiB.</value>
+  </data>
+  <data name="PlatformInvoiceSdiXmlMismatch" xml:space="preserve">
+    <value>Verifica che il file TD01 corrisponda alla fattura. Controlla partita IVA di CasaZen, dati fiscali e recapito del cliente, numero Stripe, valuta, imponibile, IVA e totale.</value>
+  </data>
+  <data name="PlatformInvoiceSdiNotSubmitted" xml:space="preserve">
+    <value>È possibile verificare l’esito solo per una fattura inviata tramite il canale SdI.</value>
+  </data>
+  <data name="PlatformInvoiceSdiStatusUnavailable" xml:space="preserve">
+    <value>Esito SdI temporaneamente non disponibile. Riprova più tardi.</value>
   </data>
   <data name="PlatformInvoiceSdiAlreadyIssued" xml:space="preserve">
     <value>La fattura elettronica risulta già inviata o emessa.</value>
@@ -3328,6 +3418,9 @@
   <data name="PostalCodeTooLong" xml:space="preserve">
     <value>Il CAP non può superare 10 caratteri.</value>
   </data>
+  <data name="GuestListLanguageTooLong" xml:space="preserve">
+    <value>La lingua può avere al massimo 10 caratteri.</value>
+  </data>
   <data name="CountryTooLong" xml:space="preserve">
     <value>Il paese non può superare 100 caratteri.</value>
   </data>
@@ -3423,6 +3516,24 @@
   </data>
   <data name="BillingNoStripeCustomer" xml:space="preserve">
     <value>Nessun cliente di fatturazione associato a questa organizzazione.</value>
+  </data>
+  <data name="SubscriptionCardSetupInvalid" xml:space="preserve">
+    <value>Stripe non ha confermato la carta. Riprova a salvarla.</value>
+  </data>
+  <data name="SubscriptionInvoiceNotPayable" xml:space="preserve">
+    <value>Questa fattura non è più da pagare. Aggiorna la pagina.</value>
+  </data>
+  <data name="SubscriptionPaymentMethodMissing" xml:space="preserve">
+    <value>Aggiungi una carta prima di pagare.</value>
+  </data>
+  <data name="SubscriptionPaymentsUnavailable" xml:space="preserve">
+    <value>I pagamenti non sono disponibili in questo momento. Riprova più tardi.</value>
+  </data>
+  <data name="DesignPartnerCodeInvalid" xml:space="preserve">
+    <value>Il codice Design Partner non è valido o non è più attivo.</value>
+  </data>
+  <data name="DesignPartnerChangeUnavailable" xml:space="preserve">
+    <value>I moduli del programma Design Partner si modificano con lo staff CasaZen, per mantenere i prezzi concordati.</value>
   </data>
   <data name="DevicePlatformInvalid" xml:space="preserve">
     <value>La piattaforma deve essere ios o android.</value>
@@ -3521,10 +3632,10 @@
     <value>Si può spostare solo una richiesta nuova che aspetta ancora la risposta del fornitore, senza altri orari o preventivi in sospeso.</value>
   </data>
   <data name="CleaningSetupCleanerRequired" xml:space="preserve">
-    <value>Scegli chi fa la pulizia: un fornitore o una persona dello staff.</value>
+    <value>Scegli il fornitore che fa la pulizia.</value>
   </data>
   <data name="CleaningSetupCleanerMismatch" xml:space="preserve">
-    <value>Il fornitore o la persona dello staff non corrispondono al tipo di addetto scelto: indica solo quello che serve.</value>
+    <value>Indica solo il fornitore che pulisce.</value>
   </data>
   <data name="CleaningSetupPriceInvalid" xml:space="preserve">
     <value>Il prezzo concordato deve essere di almeno 1 centesimo e non superare il massimo ammesso; per un fornitore è obbligatorio.</value>
@@ -3550,8 +3661,8 @@
   <data name="CleaningSetupSupplierOutsideComune" xml:space="preserve">
     <value>Il fornitore scelto non opera nel comune dell'immobile.</value>
   </data>
-  <data name="CleaningSetupStaffInvalid" xml:space="preserve">
-    <value>La persona scelta non è un membro attivo della tua organizzazione con accesso a questo immobile.</value>
+  <data name="CleaningSetupStaffNotSupported" xml:space="preserve">
+    <value>Le pulizie le fa sempre un fornitore: anche un collaboratore dell'agenzia si registra come fornitore (di fiducia o privato). Scegli un fornitore.</value>
   </data>
   <data name="CleaningSetupBulkEmpty" xml:space="preserve">
     <value>Scegli almeno un immobile: un elenco vuoto non vale «tutti».</value>
@@ -3562,14 +3673,20 @@
   <data name="CleaningAutomationSetupInvalid" xml:space="preserve">
     <value>L'impostazione della pulizia di questo immobile non è completa: il fornitore o la persona dello staff e il prezzo non corrispondono al tipo scelto.</value>
   </data>
-  <data name="CleaningAutomationStaffUnavailable" xml:space="preserve">
-    <value>La persona dello staff scelta per la pulizia non è più attiva o non ha più accesso all'immobile.</value>
+  <data name="CleaningAutomationStaffNotSupported" xml:space="preserve">
+    <value>Le pulizie le fa sempre un fornitore: questa impostazione usa una persona dello staff e non viene più eseguita. Scegli un fornitore (anche un collaboratore, registrato come fornitore).</value>
   </data>
-  <data name="CleaningSetupSupplierCurrencyUnsupported" xml:space="preserve">
-    <value>I fornitori del marketplace lavorano in euro e non si converte nulla: un immobile in {0} può avere la pulizia solo a una persona dello staff.</value>
+  <data name="CleaningSetupSupplierCurrencyMismatch" xml:space="preserve">
+    <value>Questo fornitore lavora in {0} e l'immobile in {1}: non si converte nulla. Scegli un fornitore che lavora in {1}.</value>
   </data>
-  <data name="CleaningAutomationSupplierCurrencyUnsupported" xml:space="preserve">
-    <value>L'immobile è in {0} e i fornitori del marketplace lavorano in euro: la pulizia non può essere richiesta al fornitore.</value>
+  <data name="SupplierCurrencyInvalid" xml:space="preserve">
+    <value>Per ora si può lavorare solo in euro (EUR) o in franchi svizzeri (CHF).</value>
+  </data>
+  <data name="SupplierCurrencyLocked" xml:space="preserve">
+    <value>Non puoi cambiare valuta finché hai richieste o ordini non conclusi: nulla viene convertito, quindi la valuta cambia solo tra un lavoro e l'altro.</value>
+  </data>
+  <data name="CleaningAutomationSupplierCurrencyMismatch" xml:space="preserve">
+    <value>Il fornitore scelto lavora in {0} e l'immobile in {1}: non si converte nulla, quindi la pulizia non può essere richiesta a lui. Scegli un fornitore che lavora in {1}.</value>
   </data>
   <data name="InternalActivityCancelled" xml:space="preserve">
     <value>L'attività è stata annullata: il suo stato non può più cambiare.</value>
@@ -3651,6 +3768,12 @@
   </data>
   <data name="ServiceRequestIdsTooMany" xml:space="preserve">
     <value>Puoi accettare al massimo {1} richieste alla volta.</value>
+  </data>
+  <data name="ServiceRequestChecklistItemRequired" xml:space="preserve">
+    <value>Indica la voce della lista da spuntare.</value>
+  </data>
+  <data name="ServiceRequestPhotoPhaseInvalid" xml:space="preserve">
+    <value>Indica se la foto è del prima o del dopo.</value>
   </data>
   <data name="ServiceRequestPhotosRequired" xml:space="preserve">
     <value>Carica almeno una foto (campo photos).</value>
@@ -3972,6 +4095,9 @@
   </data>
   <data name="SeoSupplierCategory_electrical" xml:space="preserve">
     <value>Elettricista</value>
+  </data>
+  <data name="SeoSupplierCategory_breakfast" xml:space="preserve">
+    <value>Colazione</value>
   </data>
   <data name="ReviewLinkInvalid" xml:space="preserve">
     <value>Il link per la recensione non è valido o è scaduto.</value>
@@ -4842,6 +4968,9 @@
   <data name="OctorateWebhookSecretInvalid" xml:space="preserve">
     <value>L'indirizzo del webhook non è valido.</value>
   </data>
+  <data name="OctorateWebhookSignatureInvalid" xml:space="preserve">
+    <value>La firma della notifica del webhook non è valida.</value>
+  </data>
   <data name="OctorateStateInvalid" xml:space="preserve">
     <value>La richiesta di collegamento non è più valida (scaduta, già usata o avviata da un altro account). Ricomincia il collegamento del channel manager.</value>
   </data>
@@ -4984,7 +5113,7 @@
     <value>Prima completa l'accesso ai canali nel pannello del channel manager.</value>
   </data>
   <data name="ExistingInventoryMappingRequired" xml:space="preserve">
-    <value>Collega prima gli immobili selezionati alle rispettive strutture Octorate.</value>
+    <value>Collega prima gli immobili selezionati alle rispettive strutture del tuo channel manager.</value>
   </data>
   <data name="ExistingInventoryMappingPending" xml:space="preserve">
     <value>Prima conferma, importa o rimanda ogni annuncio trovato: ne restano {0} da decidere.</value>
@@ -5074,25 +5203,25 @@
     <value>Il passaggio al Cassetto Compliance non è disponibile in questo momento. Riprova tra qualche minuto.</value>
   </data>
   <data name="OctorateHandoffGuideAlloggiatiDailyMenu" xml:space="preserve">
-    <value>Accedi a Octorate se richiesto, poi apri il menu PMS e vai alla sezione Alloggiati.</value>
+    <value>Accedi al tuo channel manager se richiesto, poi apri il menu PMS e vai alla sezione Alloggiati.</value>
   </data>
   <data name="OctorateHandoffGuideAlloggiatiDailyCheck" xml:space="preserve">
-    <value>Controlla che gli ospiti del soggiorno risultino inviati e non in «invio sospeso»: se lo sono, usa il pulsante per rimandarli. Se il collegamento non risulta «Attivata», completa i dati del portale Alloggiati nel pannello. Octorate invia una volta al giorno.</value>
+    <value>Controlla che gli ospiti del soggiorno risultino inviati e non in «invio sospeso»: se lo sono, usa il pulsante per rimandarli. Se il collegamento non risulta «Attivata», completa i dati del portale Alloggiati nel pannello. Il tuo channel manager invia una volta al giorno.</value>
   </data>
   <data name="OctorateHandoffGuideAlloggiatiShortStayMenu" xml:space="preserve">
-    <value>Accedi a Octorate se richiesto, poi apri il menu PMS e vai alla sezione Alloggiati, dove trovi l'invio manuale immediato.</value>
+    <value>Accedi al tuo channel manager se richiesto, poi apri il menu PMS e vai alla sezione Alloggiati, dove trovi l'invio manuale immediato.</value>
   </data>
   <data name="OctorateHandoffGuideAlloggiatiShortStayCheck" xml:space="preserve">
-    <value>Il soggiorno dura al massimo 24 ore: la comunicazione va fatta entro 6 ore dall'arrivo e l'invio giornaliero di Octorate può arrivare dopo. Fai subito l'invio manuale e controlla che l'esito risulti inviato.</value>
+    <value>Il soggiorno dura al massimo 24 ore: la comunicazione va fatta entro 6 ore dall'arrivo e l'invio giornaliero del tuo channel manager può arrivare dopo. Fai subito l'invio manuale e controlla che l'esito risulti inviato.</value>
   </data>
   <data name="OctorateHandoffGuideAlloggiatiLongStayMenu" xml:space="preserve">
-    <value>Accedi a Octorate se richiesto, poi apri il menu PMS e vai alla sezione Alloggiati per il file dell'invio manuale; il file si invia poi dal portale Alloggiati Web.</value>
+    <value>Accedi al tuo channel manager se richiesto, poi apri il menu PMS e vai alla sezione Alloggiati per il file dell'invio manuale; il file si invia poi dal portale Alloggiati Web.</value>
   </data>
   <data name="OctorateHandoffGuideAlloggiatiLongStayCheck" xml:space="preserve">
-    <value>Il soggiorno supera le 30 notti: l'invio giornaliero di Octorate non lo copre e va fatto a mano. Controlla che sia stato inviato dal portale Alloggiati Web e che l'esito risulti inviato.</value>
+    <value>Il soggiorno supera le 30 notti: l'invio giornaliero del tuo channel manager non lo copre e va fatto a mano. Controlla che sia stato inviato dal portale Alloggiati Web e che l'esito risulti inviato.</value>
   </data>
   <data name="OctorateHandoffGuideIstatPeriodMenu" xml:space="preserve">
-    <value>Accedi a Octorate se richiesto, poi apri il menu PMS e vai alla sezione ISTAT.</value>
+    <value>Accedi al tuo channel manager se richiesto, poi apri il menu PMS e vai alla sezione ISTAT.</value>
   </data>
   <data name="OctorateHandoffGuideIstatPeriodCheck" xml:space="preserve">
     <value>Controlla che il periodo risulti inviato per la regione della struttura. Un avviso rosso significa che la regione non consente l'invio diretto: in quel caso il file va caricato a mano sul portale regionale.</value>
@@ -5534,13 +5663,13 @@ Una volta attiva, la funzione lavora sui dati che il channel manager ha già.</v
     <value>Il check-in non si può ancora confermare: completa i dati indicati.</value>
   </data>
   <data name="BookingNoShowNotConfirmed" xml:space="preserve">
-    <value>Il mancato arrivo si segna solo per una prenotazione confermata il cui arrivo non è stato registrato.</value>
+    <value>Non puoi segnalare il mancato arrivo. Verifica lo stato del soggiorno e le attività registrate all’arrivo.</value>
   </data>
   <data name="BookingNoShowTooEarly" xml:space="preserve">
     <value>Il mancato arrivo si segna dal giorno del check-in.</value>
   </data>
   <data name="BookingNoShowAlloggiatiSent" xml:space="preserve">
-    <value>La comunicazione alla Questura di questo soggiorno è già stata inviata: correggila sul portale Alloggiati Web.</value>
+    <value>La comunicazione alla Questura impedisce di segnalare il mancato arrivo. Controlla lo stato dell’invio su Alloggiati Web.</value>
   </data>
   <data name="OnboardingFlowUnknown" xml:space="preserve">
     <value>Flusso di attivazione sconosciuto.</value>
@@ -5567,7 +5696,7 @@ Una volta attiva, la funzione lavora sui dati che il channel manager ha già.</v
     <value>Puoi scegliere al massimo {0} immobili alla volta.</value>
   </data>
   <data name="OnboardingTestBookingNotFound" xml:space="preserve">
-    <value>Per questo immobile non c'è una prenotazione importata da Octorate su cui fare la prova finale.</value>
+    <value>Per questo immobile non c'è una prenotazione importata dal tuo channel manager su cui fare la prova finale.</value>
   </data>
   <data name="OnboardingSelectionInvalid" xml:space="preserve">
     <value>La selezione degli immobili non è valida: scegli tutti gli immobili, un elenco di immobili o almeno un criterio del filtro.</value>
@@ -5664,6 +5793,9 @@ Una volta attiva, la funzione lavora sui dati che il channel manager ha già.</v
   </data>
   <data name="CrmConfirmationNotRequired" xml:space="preserve">
     <value>Questo contatto non ha bisogno di una conferma: non è un indirizzo email con un consenso oppure è già confermato.</value>
+  </data>
+  <data name="CrmConfirmationNotRequiredStay" xml:space="preserve">
+    <value>Questo contatto non ha bisogno di una conferma: non è un indirizzo email con un consenso, è già confermato oppure l'ospite l'ha dato con una prenotazione o un check-in.</value>
   </data>
   <data name="CrmConfirmationLimitReached" xml:space="preserve">
     <value>Il messaggio di conferma è già stato inviato a questo contatto il numero massimo di volte.</value>
@@ -6569,7 +6701,7 @@ Una volta attiva, la funzione lavora sui dati che il channel manager ha già.</v
     <value>Documento fiscale non trovato.</value>
   </data>
   <data name="OctoratePdfUnavailable" xml:space="preserve">
-    <value>Il PDF di questo documento non è disponibile dal gestionale: aprilo in Octorate.</value>
+    <value>Il PDF di questo documento non è disponibile dal gestionale: aprilo nel tuo channel manager.</value>
   </data>
   <data name="FiscalDocumentConfirmationRequired" xml:space="preserve">
     <value>Conferma l'emissione: un documento emesso non si può più modificare.</value>
@@ -6578,7 +6710,7 @@ Una volta attiva, la funzione lavora sui dati che il channel manager ha già.</v
     <value>Il documento non è una bozza: un documento emesso o scartato non si modifica.</value>
   </data>
   <data name="FiscalDocumentReadOnly" xml:space="preserve">
-    <value>Il documento è stato emesso in Octorate: in CasaZen si può solo consultare.</value>
+    <value>Il documento è stato emesso nel tuo channel manager: in CasaZen si può solo consultare.</value>
   </data>
   <data name="FiscalDocumentAlreadyIssued" xml:space="preserve">
     <value>Per questa prenotazione esiste già un documento emesso: per emetterne un altro serve prima una nota di credito totale.</value>
@@ -7239,6 +7371,12 @@ Una volta attiva, la funzione lavora sui dati che il channel manager ha già.</v
   </data>
   <data name="AssistantEntryInvalid" xml:space="preserve">
     <value>Indica un argomento, un tipo e un testo da 1 a 1000 caratteri; una domanda frequente ha anche la domanda (fino a 200 caratteri) e la lingua, se la indichi, è un codice di due lettere minuscole.</value>
+  </data>
+  <data name="AssistantConflictNotFound" xml:space="preserve">
+    <value>La differenza tra annuncio e guida della casa non c'è più: aggiorna la pagina.</value>
+  </data>
+  <data name="AssistantConflictNotResolvable" xml:space="preserve">
+    <value>Questa correzione va fatta a mano dalla scheda dell'immobile o dalla guida della casa.</value>
   </data>
   <data name="AssistantEntryNotFound" xml:space="preserve">
     <value>Voce non trovata.</value>
@@ -8750,8 +8888,8 @@ Una volta attiva, la funzione lavora sui dati che il channel manager ha già.</v
   <data name="IstatRegionNotFound" xml:space="preserve">
     <value>Questa regione o provincia autonoma non è nella tabella.</value>
   </data>
-  <data name="OrgAgencyRequired" xml:space="preserve">
-    <value>Solo gli amministratori di agenzia possono invitare collaboratori.</value>
+  <data name="OrgActiveHostRequired" xml:space="preserve">
+    <value>Per gestire gli inviti serve un workspace Host o Agency attivo.</value>
   </data>
   <data name="InternalActivityManagedAutomatically" xml:space="preserve">
     <value>Questa attività si aggiorna automaticamente quando completi la procedura collegata.</value>
@@ -9131,6 +9269,7 @@ Una volta attiva, la funzione lavora sui dati che il channel manager ha già.</v
   <data name="GuestStayChangeInvalid" xml:space="preserve"><value>La modifica del soggiorno non è disponibile per queste date o questo numero di ospiti.</value></data>
   <data name="GuestStayChangeStale" xml:space="preserve"><value>Il soggiorno o il preventivo è cambiato. Serve una nuova richiesta.</value></data>
   <data name="GuestStayChangePending" xml:space="preserve"><value>C’è già una richiesta di modifica in attesa.</value></data>
+  <data name="GuestHostExtraTimeRequired" xml:space="preserve"><value>Apri la prenotazione nella versione aggiornata di CasaZen e inserisci l’orario concordato prima di approvare l’extra.</value></data>
   <data name="GuestHostExtraUnavailable" xml:space="preserve"><value>Questo extra non è disponibile per il soggiorno.</value></data>
   <data name="SupplierInviteIdentityInvalid" xml:space="preserve">
     <value>Verifica partita IVA, codice fiscale e numero di telefono.</value>
@@ -9211,7 +9350,7 @@ Una volta attiva, la funzione lavora sui dati che il channel manager ha già.</v
   <data name="marketing_social_unavailable" xml:space="preserve"><value>La pubblicazione sui social non è configurata.</value></data>
   <data name="marketing_social_provider_error" xml:space="preserve"><value>Il servizio di pubblicazione non ha risposto. Riprova tra poco.</value></data>
   <data name="marketing_social_org_only" xml:space="preserve"><value>Solo chi gestisce tutta l’organizzazione può collegare gli account social.</value></data>
-  <data name="marketing_org_wide_only" xml:space="preserve"><value>Solo chi gestisce tutta l’organizzazione può creare o modificare contenuti per tutte le case.</value></data>
+  <data name="marketing_org_wide_only" xml:space="preserve"><value>Solo chi gestisce tutta l’organizzazione può creare o modificare contenuti per tutte le case o per nessuna casa.</value></data>
   <data name="marketing_social_channel_required" xml:space="preserve"><value>Solo i post social si pubblicano sui social.</value></data>
   <data name="marketing_social_platform_invalid" xml:space="preserve"><value>Scegli uno dei social disponibili per questo collegamento.</value></data>
   <data name="marketing_social_not_linked" xml:space="preserve"><value>L’account di questo social non è collegato: collegalo prima di pubblicare.</value></data>
@@ -9255,6 +9394,7 @@ Una volta attiva, la funzione lavora sui dati che il channel manager ha già.</v
   <data name="marketing_brief_invalid" xml:space="preserve"><value>Controlla il canale e il testo della proposta.</value></data>
   <data name="marketing_city_required" xml:space="preserve"><value>Aggiungi il comune della struttura prima di cercare eventi.</value></data>
   <data name="marketing_place_invalid" xml:space="preserve"><value>Scegli un comune dell’elenco ufficiale.</value></data>
+  <data name="marketing_subject_kind_invalid" xml:space="preserve"><value>Scegli una sola casa, «Tutte le case» oppure «Nessuna casa».</value></data>
   <data name="marketing_email_required" xml:space="preserve"><value>Seleziona una proposta email o newsletter.</value></data>
   <data name="marketing_event_period_invalid" xml:space="preserve"><value>Scegli un intervallo valido di massimo 180 giorni.</value></data>
   <data name="marketing_search_unavailable" xml:space="preserve"><value>La ricerca sul web non è disponibile in questo momento: scrivi tu le informazioni che conosci.</value></data>
@@ -9284,8 +9424,8 @@ Una volta attiva, la funzione lavora sui dati che il channel manager ha già.</v
   <data name="CheckInPresenceProcessingFailed" xml:space="preserve"><value>Non è stato possibile elaborare la prova di presenza. Riprova tra poco: puoi sempre chiedere l’aiuto di una persona.</value></data>
   <!-- E73/F01/US02/T02 (NF-195): the evidence of the reviewer of an identity verification. One title for every case, so it never says whether an evidence exists. -->
   <data name="IdentityEvidenceNotFound" xml:space="preserve"><value>Evidenza della verifica non trovata o non più disponibile.</value></data>
-  <data name="OctorateManagedConsentUnavailable" xml:space="preserve"><value>Il consenso Octorate non è disponibile per questa agenzia. Aggiorna la preparazione e verifica gli immobili da autorizzare.</value></data>
-  <data name="OctorateManagedConsentRefused" xml:space="preserve"><value>Octorate ha rifiutato la verifica con la nuova autorizzazione. Controlla quali strutture vede l’utente che ha dato il consenso.</value></data>
+  <data name="OctorateManagedConsentUnavailable" xml:space="preserve"><value>Il consenso del tuo channel manager non è disponibile per questa agenzia. Aggiorna la preparazione e verifica gli immobili da autorizzare.</value></data>
+  <data name="OctorateManagedConsentRefused" xml:space="preserve"><value>Il tuo channel manager ha rifiutato la verifica con la nuova autorizzazione. Controlla quali strutture vede l’utente che ha dato il consenso.</value></data>
   <data name="WhatsAppSetupFailed" xml:space="preserve"><value>Verifica la configurazione WhatsApp Business.</value></data>
   <data name="MessageCampaignNeedsEmail" xml:space="preserve"><value>Un messaggio promozionale parte solo per e-mail, con chi lo invia e il link per annullare l’iscrizione, e solo verso l’indirizzo dell’ospite: questo ospite non ha un indirizzo utilizzabile, o la prenotazione viene da un portale, che dà solo un suo indirizzo di inoltro. Il messaggio non è stato inviato.</value></data>
   <data name="MessageCampaignNeedsConsent" xml:space="preserve"><value>Questo ospite non riceve messaggi promozionali: non ha dato il consenso o ha annullato l’iscrizione.</value></data>
@@ -9299,5 +9439,703 @@ Una volta attiva, la funzione lavora sui dati che il channel manager ha già.</v
   </data>
   <data name="StayChildAgesRequired" xml:space="preserve">
     <value>Il prezzo di questa casa dipende dall'età dei minori: indica l'età di ogni minore al check-in.</value>
+  </data>
+  <data name="OwnerSlipOwnerStay" xml:space="preserve">
+    <value>Proprietario</value>
+  </data>
+  <data name="OwnerSlipTitle" xml:space="preserve">
+    <value>Distinta di pagamento n. {0} del {1}</value>
+  </data>
+  <data name="OwnerSlipColumnBooking" xml:space="preserve">
+    <value>Prenotazione</value>
+  </data>
+  <data name="OwnerSlipColumnCheckIn" xml:space="preserve">
+    <value>Check-in</value>
+  </data>
+  <data name="OwnerSlipColumnCheckOut" xml:space="preserve">
+    <value>Check-out</value>
+  </data>
+  <data name="OwnerSlipColumnProperty" xml:space="preserve">
+    <value>Appartamento</value>
+  </data>
+  <data name="OwnerSlipColumnOwnerTotal" xml:space="preserve">
+    <value>Tot. proprietario</value>
+  </data>
+  <data name="OwnerSlipColumnTax" xml:space="preserve">
+    <value>Imposta</value>
+  </data>
+  <data name="OwnerSlipColumnNet" xml:space="preserve">
+    <value>Netto prop.</value>
+  </data>
+  <data name="OwnerSlipColumnCharges" xml:space="preserve">
+    <value>Addebiti al proprietario</value>
+  </data>
+  <data name="OwnerSlipColumnAmount" xml:space="preserve">
+    <value>Importo</value>
+  </data>
+  <data name="OwnerSlipCleaning" xml:space="preserve">
+    <value>Pulizia del {0}</value>
+  </data>
+  <data name="OwnerSlipVat" xml:space="preserve">
+    <value>IVA della fattura del property manager</value>
+  </data>
+  <data name="OwnerSlipOtherCharge" xml:space="preserve">
+    <value>Altro addebito</value>
+  </data>
+  <data name="OwnerSlipTotalShare" xml:space="preserve">
+    <value>Totale quota proprietario</value>
+  </data>
+  <data name="OwnerSlipTotalCharges" xml:space="preserve">
+    <value>Altri importi trattenuti</value>
+  </data>
+  <data name="OwnerSlipOtherAmounts" xml:space="preserve">
+    <value>Altri importi (saldi di periodi precedenti)</value>
+  </data>
+  <data name="OwnerSlipTotalWithheld" xml:space="preserve">
+    <value>Totale imposta trattenuta</value>
+  </data>
+  <data name="OwnerSlipNetToPay" xml:space="preserve">
+    <value>Netto a pagare</value>
+  </data>
+  <data name="OwnerInvoiceBoxType" xml:space="preserve">
+    <value>TIPO DOCUMENTO</value>
+  </data>
+  <data name="OwnerInvoiceBoxNumber" xml:space="preserve">
+    <value>NUMERO DOCUMENTO</value>
+  </data>
+  <data name="OwnerInvoiceBoxDate" xml:space="preserve">
+    <value>DATA DOCUMENTO</value>
+  </data>
+  <data name="OwnerInvoiceBoxPayment" xml:space="preserve">
+    <value>MODALITÀ DI PAGAMENTO</value>
+  </data>
+  <data name="OwnerInvoicePaymentOffset" xml:space="preserve">
+    <value>Compensazione fatture</value>
+  </data>
+  <data name="OwnerInvoicePaymentTransfer" xml:space="preserve">
+    <value>Bonifico bancario</value>
+  </data>
+  <data name="OwnerInvoiceBoxBooking" xml:space="preserve">
+    <value>RIF. PRENOTAZIONE</value>
+  </data>
+  <data name="OwnerInvoiceBoxPeriod" xml:space="preserve">
+    <value>PERIODO DI RIFERIMENTO</value>
+  </data>
+  <data name="OwnerInvoiceBoxElectronic" xml:space="preserve">
+    <value>FATTURAZIONE ELETTRONICA</value>
+  </data>
+  <data name="OwnerInvoiceBoxBank" xml:space="preserve">
+    <value>RIFERIMENTI BANCARI</value>
+  </data>
+  <data name="OwnerInvoiceRecipientPrefix" xml:space="preserve">
+    <value>Spett.le:</value>
+  </data>
+  <data name="OwnerInvoiceColDescription" xml:space="preserve">
+    <value>Descrizione</value>
+  </data>
+  <data name="OwnerInvoiceColUnitPrice" xml:space="preserve">
+    <value>Prezzo unit.</value>
+  </data>
+  <data name="OwnerInvoiceColQuantity" xml:space="preserve">
+    <value>Qt</value>
+  </data>
+  <data name="OwnerInvoiceColTaxable" xml:space="preserve">
+    <value>Imponibile</value>
+  </data>
+  <data name="OwnerInvoiceColVat" xml:space="preserve">
+    <value>IVA</value>
+  </data>
+  <data name="OwnerInvoiceColTotal" xml:space="preserve">
+    <value>Prezzo tot.</value>
+  </data>
+  <data name="OwnerInvoiceTotalTaxable" xml:space="preserve">
+    <value>IMPONIBILE</value>
+  </data>
+  <data name="OwnerInvoiceTotalVat" xml:space="preserve">
+    <value>IVA</value>
+  </data>
+  <data name="OwnerInvoiceTotalExempt" xml:space="preserve">
+    <value>IMPORTO ESENTE IVA</value>
+  </data>
+  <data name="OwnerInvoiceTotalDocument" xml:space="preserve">
+    <value>TOTALE DOCUMENTO</value>
+  </data>
+  <data name="OwnerInvoiceTotalPaid" xml:space="preserve">
+    <value>PAGATO</value>
+  </data>
+  <data name="OwnerInvoiceTotalDue" xml:space="preserve">
+    <value>TOTALE DA PAGARE</value>
+  </data>
+  <data name="OwnerInvoiceFooterNotes" xml:space="preserve">
+    <value>NOTE</value>
+  </data>
+  <data name="OwnerInvoiceFooterTax" xml:space="preserve">
+    <value>IMPOSTA</value>
+  </data>
+  <data name="OwnerInvoiceFooterRate" xml:space="preserve">
+    <value>IVA %</value>
+  </data>
+  <data name="OwnerInvoiceFooterTaxable" xml:space="preserve">
+    <value>Imponibile</value>
+  </data>
+  <data name="OwnerInvoiceFooterTaxAmount" xml:space="preserve">
+    <value>IVA</value>
+  </data>
+  <data name="OwnerInvoiceFooterTotal" xml:space="preserve">
+    <value>Totale</value>
+  </data>
+  <data name="OwnerInvoiceFooterPage" xml:space="preserve">
+    <value>PAGINA</value>
+  </data>
+  <data name="OwnerSettlementInvalid" xml:space="preserve">
+    <value>La configurazione della rendicontazione non è valida: controlla il campo indicato.</value>
+  </data>
+  <data name="OwnerSettlementCompanyNotFound" xml:space="preserve">
+    <value>Società non trovata.</value>
+  </data>
+  <data name="OwnerSettlementCompanyInUse" xml:space="preserve">
+    <value>La società ha già emesso fatture o distinte: non si può eliminare.</value>
+  </data>
+  <data name="OwnerSettlementCounterBelowUsed" xml:space="preserve">
+    <value>Il numero è già stato usato: il prossimo numero possibile è {0}.</value>
+  </data>
+  <data name="OwnerSettlementLogoInvalid" xml:space="preserve">
+    <value>Il logo deve essere un'immagine PNG o JPEG di al massimo 1 MB.</value>
+  </data>
+  <data name="AddonUnknown" xml:space="preserve">
+    <value>Questo add-on non fa parte dell'offerta della tua organizzazione.</value>
+  </data>
+  <data name="AddonAlreadyActive" xml:space="preserve">
+    <value>Questo add-on è già attivo.</value>
+  </data>
+  <data name="AddonNoSubscription" xml:space="preserve">
+    <value>Per aggiungere un add-on serve un abbonamento attivo: attivalo dalla pagina di fatturazione.</value>
+  </data>
+  <data name="AddonPlanTooLow" xml:space="preserve">
+    <value>Gli add-on richiedono il piano Pro o superiore.</value>
+  </data>
+  <data name="AddonNotSelfService" xml:space="preserve">
+    <value>Gli add-on del piano Agency si gestiscono dal portale di fatturazione o con l'assistenza.</value>
+  </data>
+  <data name="AddonNotOffered" xml:space="preserve">
+    <value>Questo add-on non è ancora acquistabile.</value>
+  </data>
+  <data name="AddonRequiresOther" xml:space="preserve">
+    <value>Per aggiungere questo add-on serve prima: {0}.</value>
+  </data>
+  <data name="OnSiteGuaranteeRequired" xml:space="preserve">
+    <value>Per pagare in struttura serve una carta a garanzia. Aggiorna il preventivo e autorizza il saldo indicato.</value>
+  </data>
+  <data name="PaymentRecoveryChanged" xml:space="preserve">
+    <value>Le condizioni del pagamento sono cambiate. Aggiorna il dettaglio prima di riprovare.</value>
+  </data>
+  <data name="PaymentReminderNotQueued" xml:space="preserve">
+    <value>Il sollecito non è stato messo in coda. Verifica la configurazione email e riprova.</value>
+  </data>
+  <data name="ServicePaymentRequired" xml:space="preserve">
+    <value>Prima di iniziare o completare il lavoro, attendi la conferma del pagamento Stripe in CasaZen.</value>
+  </data>
+  <data name="FiscalDelegationRequired" xml:space="preserve">
+    <value>L’invio tramite CasaZen richiede l’add-on e una delega valida già all’emissione. Puoi inviare il file XML manualmente.</value>
+  </data>
+  <data name="FiscalAddonRequired" xml:space="preserve">
+    <value>Attiva il servizio di fatturazione elettronica prima di conferire la delega.</value>
+  </data>
+  <data name="SdiVatNotLicensed" xml:space="preserve">
+    <value>Per inviare da questa partita IVA serve una licenza SDI attiva e disponibile.</value>
+  </data>
+  <data name="SdiCreditTopUpUnavailable" xml:space="preserve">
+    <value>La ricarica SDI per questa partita IVA non è disponibile.</value>
+  </data>
+  <data name="PlatformDraftInvalid" xml:space="preserve">
+    <value>Controlla i dati della fattura e ricarica la bozza prima di confermare.</value>
+  </data>
+  <data name="SdiQuotaExhausted" xml:space="preserve">
+    <value>Hai esaurito i documenti del mese per questa partita IVA. Puoi esportare il file XML o acquistare una ricarica.</value>
+  </data>
+  <data name="PlatformSettingsInvalid" xml:space="preserve">
+    <value>Controlla i dati di fatturazione e aggiorna le impostazioni.</value>
+  </data>
+  <data name="PlatformDispatchConflict" xml:space="preserve">
+    <value>Operazione non disponibile. Aggiorna la fattura e verifica lo stato del canale Openapi.</value>
+  </data>
+  <data name="SupplierDelegationUnavailable" xml:space="preserve">
+    <value>L’accesso al portale del fornitore per suo conto non è disponibile.</value>
+  </data>
+  <data name="SupplierDelegationNotAgencyRequest" xml:space="preserve">
+    <value>Puoi accettare per conto del fornitore solo le richieste della tua agenzia.</value>
+  </data>
+  <data name="VerificationBookingNotFound" xml:space="preserve"><value>Prenotazione non trovata o fuori dal tuo perimetro.</value></data>
+  <data name="VerificationStayNotActive" xml:space="preserve"><value>La verifica si decide solo per un soggiorno confermato o in corso.</value></data>
+  <data name="VerificationGuestMessageInvalid" xml:space="preserve"><value>Scrivi un messaggio per l’ospite, al massimo 1000 caratteri.</value></data>
+  <data name="VerificationMethodInvalid" xml:space="preserve"><value>Indica come hai verificato l’identità.</value></data>
+  <data name="VerificationDecisionNoteRequired" xml:space="preserve"><value>Scrivi una nota di almeno 3 caratteri (massimo 2000).</value></data>
+  <data name="VerificationDocumentRequired" xml:space="preserve"><value>Per approvare indica nome, cognome, tipo e numero del documento verificato.</value></data>
+  <data name="VerificationAlreadyApproved" xml:space="preserve"><value>La verifica di questa prenotazione è già approvata.</value></data>
+  <data name="VerificationNotRejected" xml:space="preserve"><value>Solo una verifica rifiutata si può riaprire.</value></data>
+  <data name="VerificationWorkbenchUnavailable" xml:space="preserve"><value>La gestione manuale delle verifiche non è attiva.</value></data>
+  <data name="VerificationEvidenceInvalid" xml:space="preserve"><value>Tipo di foto o origine non validi.</value></data>
+  <data name="VerificationEvidenceTooLarge" xml:space="preserve"><value>Il file è vuoto o supera 12 MB.</value></data>
+  <data name="VerificationEvidenceType" xml:space="preserve"><value>Carica una foto JPEG, PNG, WebP o un PDF.</value></data>
+  <data name="VerificationWhatsAppUnavailable" xml:space="preserve"><value>L’allegato WhatsApp non è disponibile.</value></data>
+  <data name="AccessCodeNoCode" xml:space="preserve"><value>L’immobile non ha un codice di accesso: impostalo nella scheda dell’immobile.</value></data>
+  <data name="AccessCodeHold" xml:space="preserve"><value>Il codice è trattenuto finché l’ospite non paga l’imposta di soggiorno.</value></data>
+  <data name="AccessCodeNotVerified" xml:space="preserve"><value>Il codice si rilascia solo dopo una verifica approvata.</value></data>
+  <data name="AccessCodeUnavailableForStay" xml:space="preserve"><value>Il codice non è disponibile per questo soggiorno.</value></data>
+  <data name="ServiceDisputePhotoInvalid" xml:space="preserve">
+    <value>La foto non è valida: usa un'immagine JPEG, PNG o WebP di al massimo 4 MB.</value>
+  </data>
+  <data name="ServiceDisputePhotosFull" xml:space="preserve">
+    <value>Hai già aggiunto {0} foto a questa segnalazione: è il massimo.</value>
+  </data>
+  <data name="ServiceDisputePhotoNotFound" xml:space="preserve">
+    <value>Questa foto non c'è più.</value>
+  </data>
+  <data name="ServiceDisputeReviewNotAvailable" xml:space="preserve">
+    <value>Non c'è una decisione automatica da far rivedere: la segnalazione la decide già una persona dello staff.</value>
+  </data>
+  <data name="ServiceDisputeAiSettingsInvalid" xml:space="preserve">
+    <value>Imposta una soglia di fiducia tra {0}% e {1}% e, se lo indichi, un rimborso massimo maggiore di zero.</value>
+  </data>
+  <data name="PropertyShortCodeInvalid" xml:space="preserve">
+    <value>Il codice breve deve avere da 2 a 4 caratteri tra lettere e cifre.</value>
+  </data>
+  <data name="PropertyShortCodeTaken" xml:space="preserve">
+    <value>Un altro immobile dell'organizzazione usa già questo codice breve.</value>
+  </data>
+  <data name="PropertyPlannerNameTooLong" xml:space="preserve">
+    <value>Il nome sul planner può avere al massimo {0} caratteri.</value>
+  </data>
+  <data name="PropertyGroupNotFound" xml:space="preserve">
+    <value>Gruppo di immobili non trovato.</value>
+  </data>
+  <data name="PropertyGroupInvalid" xml:space="preserve">
+    <value>Indica un nome di al massimo {0} caratteri e un colore nel formato #RRGGBB.</value>
+  </data>
+  <data name="PropertyGroupNameTaken" xml:space="preserve">
+    <value>Esiste già un gruppo con questo nome.</value>
+  </data>
+  <data name="PaymentLinkAmountInvalid" xml:space="preserve">
+    <value>Indica un importo maggiore di zero e non superiore al saldo ({0}).</value>
+  </data>
+  <data name="BookingNoteInvalid" xml:space="preserve">
+    <value>Scegli il destinatario e scrivi una nota di al massimo {0} caratteri.</value>
+  </data>
+  <data name="BookingNoteNotFound" xml:space="preserve">
+    <value>Nota non trovata.</value>
+  </data>
+  <data name="BookingNoteNotAuthor" xml:space="preserve">
+    <value>Solo chi ha scritto la nota o un amministratore può modificarla.</value>
+  </data>
+  <data name="BookingMoneyLineStay" xml:space="preserve">
+    <value>Soggiorno</value>
+  </data>
+  <data name="BookingMoneyLineCleaning" xml:space="preserve">
+    <value>Pulizie</value>
+  </data>
+  <data name="BookingMoneyLineTouristTax" xml:space="preserve">
+    <value>Imposta di soggiorno</value>
+  </data>
+  <data name="BookingMoneyLineExtra" xml:space="preserve">
+    <value>Extra</value>
+  </data>
+  <data name="BookingSummaryTitle" xml:space="preserve">
+    <value>Prenotazione {0}</value>
+  </data>
+  <data name="BookingSummaryCode" xml:space="preserve">
+    <value>Codice</value>
+  </data>
+  <data name="BookingSummaryProperty" xml:space="preserve">
+    <value>Immobile</value>
+  </data>
+  <data name="BookingSummaryDates" xml:space="preserve">
+    <value>Date</value>
+  </data>
+  <data name="BookingSummaryDatesValue" xml:space="preserve">
+    <value>dal {0} al {1} ({2} notti)</value>
+  </data>
+  <data name="BookingSummaryGuests" xml:space="preserve">
+    <value>Ospiti</value>
+  </data>
+  <data name="BookingSummaryGuestsValue" xml:space="preserve">
+    <value>{0} · titolare {1}</value>
+  </data>
+  <data name="BookingSummaryChannel" xml:space="preserve">
+    <value>Canale</value>
+  </data>
+  <data name="BookingSummaryStatus" xml:space="preserve">
+    <value>Stato</value>
+  </data>
+  <data name="BookingSummaryAmounts" xml:space="preserve">
+    <value>Importi</value>
+  </data>
+  <data name="BookingSummaryTotal" xml:space="preserve">
+    <value>Totale</value>
+  </data>
+  <data name="BookingSummaryCollected" xml:space="preserve">
+    <value>Incassato</value>
+  </data>
+  <data name="BookingSummaryToCollect" xml:space="preserve">
+    <value>Da incassare</value>
+  </data>
+  <data name="BookingSummaryCommission" xml:space="preserve">
+    <value>Commissione del canale</value>
+  </data>
+  <data name="BookingSummaryNotes" xml:space="preserve">
+    <value>Note dello staff</value>
+  </data>
+  <data name="OwnerNetLineStay" xml:space="preserve">
+    <value>Soggiorno</value>
+  </data>
+  <data name="OwnerNetLineChannelCommission" xml:space="preserve">
+    <value>Commissioni del canale</value>
+  </data>
+  <data name="OwnerNetLineBase" xml:space="preserve">
+    <value>Base di calcolo</value>
+  </data>
+  <data name="OwnerNetLineAgencyCommission" xml:space="preserve">
+    <value>Commissione dell'agenzia</value>
+  </data>
+  <data name="OwnerNetLineCosts" xml:space="preserve">
+    <value>Costi addebitati</value>
+  </data>
+  <data name="OwnerNetLineNet" xml:space="preserve">
+    <value>Netto proprietario</value>
+  </data>
+  <data name="OwnerPortalMonthInvalid" xml:space="preserve">
+    <value>Il mese non è valido: indica anno e mese insieme, con un mese da 1 a 12.</value>
+  </data>
+  <data name="OwnerPortalPeriodInvalid" xml:space="preserve">
+    <value>Il periodo non è valido: la data finale non può precedere quella iniziale e il periodo non può superare {0} giorni.</value>
+  </data>
+  <data name="OwnerPortalBookingNotFound" xml:space="preserve">
+    <value>Prenotazione non trovata.</value>
+  </data>
+  <data name="StayStep_payment" xml:space="preserve">
+    <value>Pagamento</value>
+  </data>
+  <data name="StayStep_checkin" xml:space="preserve">
+    <value>Check-in online</value>
+  </data>
+  <data name="StayStep_identity" xml:space="preserve">
+    <value>Identità</value>
+  </data>
+  <data name="StayStep_alloggiati" xml:space="preserve">
+    <value>Alloggiati Web</value>
+  </data>
+  <data name="StayStep_alloggiati_ch" xml:space="preserve">
+    <value>Notifica cantonale</value>
+  </data>
+  <data name="StayStep_accessCode" xml:space="preserve">
+    <value>Codice d'accesso</value>
+  </data>
+  <data name="StayStep_arrival" xml:space="preserve">
+    <value>Arrivo</value>
+  </data>
+  <data name="StayStep_cleaning" xml:space="preserve">
+    <value>Pulizia</value>
+  </data>
+  <data name="StayStep_departure" xml:space="preserve">
+    <value>Partenza</value>
+  </data>
+  <data name="StayJourney_payment_by_channel" xml:space="preserve">
+    <value>Incassato dal canale</value>
+  </data>
+  <data name="StayJourney_payment_paid" xml:space="preserve">
+    <value>Pagato</value>
+  </data>
+  <data name="StayJourney_payment_balance_due" xml:space="preserve">
+    <value>Saldo di {0} {1} da incassare</value>
+  </data>
+  <data name="StayJourney_checkin_done" xml:space="preserve">
+    <value>{0} di {1} ospiti completati</value>
+  </data>
+  <data name="StayJourney_checkin_not_sent" xml:space="preserve">
+    <value>Link del check-in non ancora inviato</value>
+  </data>
+  <data name="StayJourney_checkin_expired" xml:space="preserve">
+    <value>Link del check-in scaduto</value>
+  </data>
+  <data name="StayJourney_checkin_progress" xml:space="preserve">
+    <value>{0} di {1} ospiti completati</value>
+  </data>
+  <data name="StayJourney_checkin_link_scheduled" xml:space="preserve">
+    <value>Inviato in automatico prima dell'arrivo</value>
+  </data>
+  <data name="StayJourney_identity_approved" xml:space="preserve">
+    <value>Identità approvata</value>
+  </data>
+  <data name="StayJourney_identity_to_verify" xml:space="preserve">
+    <value>Documento caricato, da verificare</value>
+  </data>
+  <data name="StayJourney_identity_rejected" xml:space="preserve">
+    <value>Identità rifiutata: serve una nuova verifica</value>
+  </data>
+  <data name="StayJourney_identity_photo_requested" xml:space="preserve">
+    <value>Nuova foto chiesta all'ospite</value>
+  </data>
+  <data name="StayJourney_identity_waiting_checkin" xml:space="preserve">
+    <value>In attesa del check-in online</value>
+  </data>
+  <data name="StayJourney_identity_not_started" xml:space="preserve">
+    <value>L'ospite non ha ancora verificato l'identità</value>
+  </data>
+  <data name="StayJourney_alloggiati_sent" xml:space="preserve">
+    <value>Schedine inviate</value>
+  </data>
+  <data name="StayJourney_alloggiati_failed" xml:space="preserve">
+    <value>Invio non riuscito: da ripetere</value>
+  </data>
+  <data name="StayJourney_alloggiati_to_send" xml:space="preserve">
+    <value>Schedine da inviare entro 24 ore dall'arrivo</value>
+  </data>
+  <data name="StayJourney_alloggiati_scheduled" xml:space="preserve">
+    <value>Invio il giorno dell'arrivo</value>
+  </data>
+  <data name="StayJourney_canton_sent" xml:space="preserve">
+    <value>Notifica cantonale dichiarata</value>
+  </data>
+  <data name="StayJourney_canton_failed" xml:space="preserve">
+    <value>Notifica cantonale non riuscita</value>
+  </data>
+  <data name="StayJourney_canton_to_send" xml:space="preserve">
+    <value>Notifica cantonale da dichiarare</value>
+  </data>
+  <data name="StayJourney_canton_scheduled" xml:space="preserve">
+    <value>Notifica il giorno dell'arrivo</value>
+  </data>
+  <data name="StayJourney_access_code_sent" xml:space="preserve">
+    <value>Codice inviato all'ospite</value>
+  </data>
+  <data name="StayJourney_access_code_waiting_identity" xml:space="preserve">
+    <value>In attesa dell'identità approvata</value>
+  </data>
+  <data name="StayJourney_access_code_to_send" xml:space="preserve">
+    <value>Codice da inviare</value>
+  </data>
+  <data name="StayJourney_access_code_scheduled" xml:space="preserve">
+    <value>Invio automatico all'arrivo</value>
+  </data>
+  <data name="StayJourney_arrival_done" xml:space="preserve">
+    <value>Ospite arrivato</value>
+  </data>
+  <data name="StayJourney_arrival_scheduled" xml:space="preserve">
+    <value>Arrivo previsto</value>
+  </data>
+  <data name="StayJourney_arrival_expected_at" xml:space="preserve">
+    <value>Arrivo previsto alle {0}</value>
+  </data>
+  <data name="StayJourney_cleaning_done" xml:space="preserve">
+    <value>Pulizia completata</value>
+  </data>
+  <data name="StayJourney_cleaning_assigned" xml:space="preserve">
+    <value>Pulizia assegnata</value>
+  </data>
+  <data name="StayJourney_cleaning_requested" xml:space="preserve">
+    <value>In attesa del fornitore</value>
+  </data>
+  <data name="StayJourney_cleaning_unassigned" xml:space="preserve">
+    <value>Pulizia da assegnare</value>
+  </data>
+  <data name="StayJourney_cleaning_to_schedule" xml:space="preserve">
+    <value>Pulizia da programmare</value>
+  </data>
+  <data name="StayJourney_cleaning_routine" xml:space="preserve">
+    <value>La crea la routine all'uscita</value>
+  </data>
+  <data name="StayJourney_departure_done" xml:space="preserve">
+    <value>Ospite partito</value>
+  </data>
+  <data name="StayJourney_departure_scheduled" xml:space="preserve">
+    <value>Partenza prevista</value>
+  </data>
+  <data name="StayJourneyBlocked_checkin" xml:space="preserve">
+    <value>Arrivo bloccato: check-in online non completato</value>
+  </data>
+  <data name="StayJourneyBlocked_identity" xml:space="preserve">
+    <value>Arrivo bloccato: identità da verificare</value>
+  </data>
+  <data name="StayJourneyBlocked_payment" xml:space="preserve">
+    <value>Arrivo bloccato: pagamento da incassare</value>
+  </data>
+  <data name="StayJourneyStepRequired" xml:space="preserve">
+    <value>La tappa {0} è obbligatoria e non si può disattivare.</value>
+  </data>
+  <data name="StayJourneyThresholdInvalid" xml:space="preserve">
+    <value>La soglia deve essere uno di questi valori: {0} ore.</value>
+  </data>
+  <data name="StayJourneyStepUnknown" xml:space="preserve">
+    <value>La tappa {0} non esiste.</value>
+  </data>
+  <data name="StayJourney_task_extra_request" xml:space="preserve">
+    <value>Richiesta extra da approvare: {0}</value>
+  </data>
+  <data name="StayJourney_task_conflict" xml:space="preserve">
+    <value>Conflitto con il canale da verificare nel planner</value>
+  </data>
+  <data name="StayTasksPeriodInvalid" xml:space="preserve">
+    <value>Il periodo non è valido: la data finale non può precedere quella iniziale e il periodo non può superare {0} giorni.</value>
+  </data>
+  <data name="StayTasksTypeInvalid" xml:space="preserve">
+    <value>Il tipo di attività {0} non esiste.</value>
+  </data>
+  <data name="CheckInReminderTooSoon" xml:space="preserve">
+    <value>Hai già sollecitato il check-in: puoi farlo di nuovo dopo {0} ore.</value>
+  </data>
+  <data name="CheckinCaseReason_face_match_below_threshold" xml:space="preserve">
+    <value>Il volto non corrisponde abbastanza alla foto del documento</value>
+  </data>
+  <data name="CheckinCaseReason_document_unreadable" xml:space="preserve">
+    <value>Documento non leggibile</value>
+  </data>
+  <data name="CheckinCaseReason_document_expired" xml:space="preserve">
+    <value>Documento scaduto</value>
+  </data>
+  <data name="CheckinCaseReason_liveness_failed" xml:space="preserve">
+    <value>Verifica di presenza non superata</value>
+  </data>
+  <data name="CheckinCaseReason_other" xml:space="preserve">
+    <value>Un controllo automatico non è stato superato</value>
+  </data>
+  <data name="CheckinQueuePeriodInvalid" xml:space="preserve">
+    <value>Il periodo non è valido: al massimo {0} giorni, con la fine dopo l'inizio.</value>
+  </data>
+  <data name="CheckinQueuePageInvalid" xml:space="preserve">
+    <value>La pagina non è valida: pagina da 1 in su, al massimo {0} elementi per pagina.</value>
+  </data>
+  <data name="AccessFieldInvalid" xml:space="preserve">
+    <value>Il campo di accesso non è valido: controlla chiave, etichetta, tipo, visibilità e valore.</value>
+  </data>
+  <data name="AccessFieldKeyTaken" xml:space="preserve">
+    <value>Questo immobile ha già un campo con la stessa chiave.</value>
+  </data>
+  <data name="AccessFieldSecretNotPrivate" xml:space="preserve">
+    <value>Un campo segreto non può essere pubblico: scegli «Solo interno» o «Ospite verificato».</value>
+  </data>
+  <data name="AccessFieldNotReleased" xml:space="preserve">
+    <value>Questa informazione sarà disponibile quando l'identità sarà approvata e il soggiorno sarà iniziato.</value>
+  </data>
+  <data name="AccessFieldNotFound" xml:space="preserve">
+    <value>Il campo di accesso non esiste.</value>
+  </data>
+  <data name="AccessFieldLegacyLabel" xml:space="preserve">
+    <value>Codice d'accesso</value>
+  </data>
+  <data name="OrgNotFound" xml:space="preserve">
+    <value>L'organizzazione non esiste.</value>
+  </data>
+  <data name="ServiceDisputeRedoNotOffered" xml:space="preserve">
+    <value>Il fornitore non ha proposto di tornare, oppure hai già risposto alla sua proposta.</value>
+  </data>
+  <data name="PaymentReminderTooSoon" xml:space="preserve">
+    <value>Hai già inviato un link di pagamento all'ospite: puoi sollecitarlo di nuovo dopo {0} ore.</value>
+  </data>
+  <data name="BookingMoveSameProperty" xml:space="preserve">
+    <value>Il soggiorno è già in questa unità.</value>
+  </data>
+  <data name="BookingMoveNotMovable" xml:space="preserve">
+    <value>Si possono spostare solo soggiorni confermati che non sono ancora iniziati.</value>
+  </data>
+  <data name="BookingMoveOnChannel" xml:space="preserve">
+    <value>Questo soggiorno arriva da un canale o da un calendario esterno: spostalo dal canale, poi aggiorna il calendario.</value>
+  </data>
+  <data name="BookingMoveAlreadyReported" xml:space="preserve">
+    <value>La schedina alloggiati di questo soggiorno è già stata inviata o è in invio: non si può cambiare unità.</value>
+  </data>
+  <data name="BookingMoveTargetInactive" xml:space="preserve">
+    <value>L'unità scelta non è attiva per gli affitti brevi.</value>
+  </data>
+  <data name="BookingMoveCurrencyMismatch" xml:space="preserve">
+    <value>L'unità scelta usa un'altra valuta: il prezzo del soggiorno non può essere spostato.</value>
+  </data>
+  <data name="BookingMoveCapacityExceeded" xml:space="preserve">
+    <value>L'unità scelta non accoglie tutti gli ospiti del soggiorno.</value>
+  </data>
+  <data name="SettingsAdminOnly" xml:space="preserve">
+    <value>Le impostazioni dell'agenzia sono riservate al titolare e agli amministratori.</value>
+  </data>
+  <data name="PlanDescription_HostBase" xml:space="preserve">
+    <value>Per chi gestisce i propri immobili: il primo immobile e ogni immobile in più. Nessun numero massimo di immobili.</value>
+  </data>
+  <data name="PlanDescription_AgencyBase" xml:space="preserve">
+    <value>Per agenzie e property manager: team, portale proprietari e rendicontazione, per appartamento attivo. Nessun numero massimo di immobili.</value>
+  </data>
+  <data name="BillingPlanTierLegacy" xml:space="preserve">
+    <value>Questo piano non è più in vendita: scegli Host Base o Agency Base.</value>
+  </data>
+  <data name="NotificationListReadAndUnread" xml:space="preserve">
+    <value>Scegli lette o da leggere, non entrambe.</value>
+  </data>
+  <data name="NotificationListInvalidDays" xml:space="preserve">
+    <value>Intervallo non valido: indica un numero di giorni da 1 a 90.</value>
+  </data>
+  <data name="PaymentVoidNotManual" xml:space="preserve">
+    <value>Si può annullare solo un incasso registrato a mano (contanti o bonifico).</value>
+  </data>
+  <data name="PaymentVoidNotCompleted" xml:space="preserve">
+    <value>Questo incasso non è riscosso o è già stato rimborsato: non si può annullare.</value>
+  </data>
+  <data name="PaymentVoidChannelManager" xml:space="preserve">
+    <value>L'incasso è già registrato sul channel manager: correggilo lì prima di annullarlo.</value>
+  </data>
+  <data name="PaymentVoidFiscalDocument" xml:space="preserve">
+    <value>Per questa prenotazione è emessa una ricevuta o una fattura: correggila con una nota di credito.</value>
+  </data>
+  <data name="PaymentVoidReasonTooLong" xml:space="preserve">
+    <value>Il motivo dell'annullamento può avere al massimo 500 caratteri.</value>
+  </data>
+  <data name="PropertyRegionalCodeInvalid" xml:space="preserve">
+    <value>Il codice regionale può contenere solo lettere, cifre e i segni . / : _ - e al massimo 40 caratteri.</value>
+  </data>
+  <data name="PropertyStandardOccupancyInvalid" xml:space="preserve">
+    <value>L'occupazione standard deve essere tra 1 e il numero massimo di ospiti ({0}).</value>
+  </data>
+  <data name="PropertyMinimumOccupancyInvalid" xml:space="preserve">
+    <value>L'occupazione minima deve essere tra 1 e l'occupazione standard, e non oltre il numero massimo di ospiti ({0}).</value>
+  </data>
+  <data name="PropertyStandardOccupancyRange" xml:space="preserve">
+    <value>L'occupazione standard deve essere tra 1 e 100 ospiti.</value>
+  </data>
+  <data name="PropertyMinimumOccupancyRange" xml:space="preserve">
+    <value>L'occupazione minima deve essere tra 1 e 100 ospiti.</value>
+  </data>
+  <data name="PropertyLateArrivalInvalid" xml:space="preserve">
+    <value>L'orario dell'arrivo tardi deve essere successivo a «Check-in fino alle».</value>
+  </data>
+  <data name="PropertyLateArrivalSupplementInvalid" xml:space="preserve">
+    <value>Scegli un supplemento dell'agenzia attivo per questo immobile.</value>
+  </data>
+  <data name="PropertyCopyNameSuffix" xml:space="preserve">
+    <value>copia</value>
+  </data>
+  <data name="PropertyArchiveHasUpcomingBookings" xml:space="preserve">
+    <value>Questo immobile non può essere archiviato: ha una prenotazione (in attesa, confermata o con ospiti già in casa) il cui check-out non è ancora passato.</value>
+  </data>
+  <data name="PropertyArchiveHasActiveLeases" xml:space="preserve">
+    <value>Questo immobile non può essere archiviato: ha un contratto di locazione in corso o in preparazione non ancora scaduto.</value>
+  </data>
+  <data name="ServiceRequestQuoteHasService" xml:space="preserve">
+    <value>Una richiesta di preventivo non ha un servizio scelto: togli il servizio oppure invia una richiesta normale.</value>
+  </data>
+  <data name="ServiceRequestPayerRequired" xml:space="preserve">
+    <value>Indica chi paga l'intervento: agenzia, proprietario oppure ospite.</value>
+  </data>
+  <data name="ServiceRequestPayerInvalid" xml:space="preserve">
+    <value>Chi paga può essere solo l'agenzia, il proprietario oppure l'ospite.</value>
+  </data>
+  <data name="ServiceRequestPayerGuestNeedsBooking" xml:space="preserve">
+    <value>L'intervento si può addebitare all'ospite solo se è collegato a una prenotazione.</value>
+  </data>
+  <data name="ServiceRequestPayerOwnerMissing" xml:space="preserve">
+    <value>L'intervento si può addebitare al proprietario solo se l'immobile ha oggi un proprietario.</value>
+  </data>
+  <data name="ServiceRequestPayerLocked" xml:space="preserve">
+    <value>Chi paga non si può più cambiare: l'intervento è già completato, pagato, rifiutato o annullato.</value>
+  </data>
+  <data name="ServiceRequestReassignNotAllowed" xml:space="preserve">
+    <value>Si può cambiare fornitore solo finché la richiesta non è stata accettata e non ha fornitori di riserva.</value>
+  </data>
+  <data name="ServiceRequestReassignSameSupplier" xml:space="preserve">
+    <value>La richiesta è già di questo fornitore: scegline un altro.</value>
   </data>
 </root>

@@ -29,7 +29,7 @@ public class MarketingTemplatesTests
 
     private static MarketingStudio Studio(MarketingContentStudioTests.Seed seed, IAiProvider ai, TimeProvider? clock = null, string[]? flags = null)
     {
-        var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["App:ApiBaseUrl"] = "https://api.example" }).Build();
+        var config = new ConfigurationBuilder().AddConfiguration(CommercialTestWorkspace.Configuration).AddInMemoryCollection(new Dictionary<string, string?> { ["App:ApiBaseUrl"] = "https://api.example" }).Build();
         var campaigns = Casazen.Tests.Unit.Services.CampaignServiceTests.NewService(seed.Db, Mock.Of<Casazen.Infrastructure.External.IEmailService>(),
             Casazen.Tests.Unit.Services.CampaignServiceTests.Links());
         var sites = new PublicOrgSiteUrls(new PublicSiteLinks(Options.Create(new PublicSiteOptions { PublicSiteBaseUrl = PublicSite })),
@@ -262,7 +262,7 @@ public class MarketingTemplatesTests
     }
 
     [Fact]
-    public async Task Apply_OnAnApprovedCampaign_IsRefused()
+    public async Task ApplyTemplateAsync_ApprovedCampaign_TheCampaignTakesTheNewVersion()
     {
         var seed = await MarketingContentStudioTests.SeedAsync();
         await using var _ = seed.Db;
@@ -274,10 +274,11 @@ public class MarketingTemplatesTests
         (await seed.Db.MarketingAssets.SingleAsync(a => a.Id == first.AssetId)).CampaignId = campaign.Id;
         await seed.Db.SaveChangesAsync();
 
-        var locked = await Assert.ThrowsAsync<DomainConflictException>(() => studio.ApplyTemplateAsync(scope,
-            new TemplateApply("winter", "it", AssetId: first.AssetId), "host", default));
+        var applied = await studio.ApplyTemplateAsync(scope, new TemplateApply("winter", "it", AssetId: first.AssetId), "host", default);
 
-        Assert.Equal("marketing_asset_locked", locked.Code);
+        Assert.Equal(campaign.Id, applied.CampaignId);
+        Assert.Equal((CampaignStatus.Approved, applied.Subject), (campaign.Status, campaign.Subject));
+        Assert.NotEqual("b", campaign.Body);
     }
 
     [Fact]

@@ -1,21 +1,34 @@
-# docs/ — indirizzamento
+# Documentazione CasaZen
 
-> Verificato il 2026-11-27 su `develop@82cb00ac`. Questa cartella contiene **solo questo file**: non aggiungere altri `.md` in `docs/` (vedi `AGENTS.md`, sezione «Documentazione»).
+**Versione 1.5 · Indice della documentazione di progetto**
 
-Tutta la documentazione di progetto sta nella cartella **`docs/` del workspace CasaZen** (`<workspace>/docs/`) (la cartella che contiene `backend/`, `frontend/` e `mobile/`), **fuori dai repository**: unica fonte di verità. Dal 2026-11-27 ci sono anche i runbook, il riferimento esteso e le guide di infrastruttura; nessun test C# li legge più.
+## Percorsi di lettura
 
-| Cercavi | Ora è nel workspace, sotto `<workspace>/docs/` |
-|---|---|
-| `docs/runbooks/*.md` (89 runbook; l'indice `index.md` era obsoleto) | `03-documenti-ai/runbook/backend/` (indice con argomento e dimensione in `03-documenti-ai/runbook/README.md`) |
-| `docs/TECHNICAL.md`, `docs/INFRA.md`, `docs/AUTH0_SETUP.md` | `03-documenti-ai/runbook/backend/` |
-| `docs/compliance/guest-registration-switzerland.md` | `03-documenti-ai/integrazioni/fonti/svizzera/` |
-| `docs/legal-drafts/leases/` | `03-documenti-ai/revisioni/bozze-legali/contratti/` |
-| `docs/adr/` | `03-documenti-ai/adr/` |
-| `docs/requirements/`, `docs/BUSINESS.md`, `docs/AI-STRATEGY.md`, `Sessions/specs`, … | `03-documenti-ai/requisiti/specifiche/` (e lo stato verificato per area in `03-documenti-ai/requisiti/`) |
-| `.claude/context/regulations/`, `Sessions/research-canone-concordato-mb.md` | `03-documenti-ai/revisioni/normativa/` |
-| `docs/legal/` (bozze DPA, privacy, ToS) | `03-documenti-ai/revisioni/bozze-legali/` |
-| `docs/integrations/`, `docs/implementation/` | `03-documenti-ai/integrazioni/` |
-| `docs/PROJECT.md`, `docs/index.md`, `docs/technical/`, `docs/FRONTEND-*.md` | `AGENTS.md` e `README.md` del repository |
-| `Sessions/` e `councils/` | rimossi: sintesi in `03-documenti-ai/{punti-aperti.md,decisioni.md,consegne/,requisiti/}` |
+- Per avviare l’API consulta il [README del backend](../README.md). Per trovare servizi, controller e test usa la [mappa del codice](documentazione-tecnica.md#appendice--mappa-del-codice-per-area).
+- Per seguire una richiesta parti dalla [pipeline HTTP](documentazione-tecnica.md#2-pipeline-http-e-isolamento-dei-tenant) e dai [contratti applicativi](documentazione-tecnica.md#4-contratti-http-e-automi-principali).
+- Per verificare i diritti del piano consulta l’[accesso commerciale del workspace](documentazione-tecnica.md#accesso-commerciale-del-workspace). Per la gestione dei comproprietari consulta [mandati e provvigioni per quota](documentazione-tecnica.md#mandati-agency-e-provvigioni-per-quota).
+- Per la fatturazione distingui l’[emissione CasaZen](documentazione-tecnica.md#fatturazione-della-piattaforma-e-invio-allo-sdi) dall’[attivazione Openapi per partita IVA](documentazione-tecnica.md#openapi-per-host-property-manager-e-fornitori).
+- Per il rilascio verifica [ambienti e configurazione](documentazione-tecnica.md#5-infrastruttura-e-ambienti) e [deploy e recupero](documentazione-tecnica.md#6-deploy-osservabilità-e-recupero).
 
-Mappa completa, file per file: `<workspace>/docs/99-archivio/MAPPA-SPOSTAMENTI.md`. I messaggi di errore e i commenti del codice che citano `docs/runbooks/<nome>.md` indicano il vecchio percorso: il file è ora in `<workspace>/docs/03-documenti-ai/runbook/backend/<nome>.md`.
+## Edizioni pubblicate
+
+Il repository è pubblico. Il preaccordo di design partnership è un modello da compilare e sottoporre a revisione legale. Le condizioni individuali sono negli accordi delle parti.
+
+| Documento | Sorgente | PDF |
+|---|---|---|
+| Documentazione di business CasaZen | [Markdown](documentazione-business.md) | [PDF](documentazione-business.pdf) |
+| Business plan CasaZen | [Markdown](business-plan.md) | [PDF](business-plan.pdf) |
+| Listino prezzi CasaZen | [Markdown](listino-prezzi.md) | [PDF](listino-prezzi.pdf) |
+| Costi dei servizi esterni CasaZen | [Markdown](costi-servizi-esterni.md) | [PDF](costi-servizi-esterni.pdf) |
+| Documentazione tecnica CasaZen | [Markdown](documentazione-tecnica.md) | [PDF](documentazione-tecnica.pdf) |
+| Preaccordo di design partnership | [Markdown](partnership-design-partner.md) | [PDF](partnership-design-partner.pdf) |
+| CasaZen Questionario per il commercialista | [Markdown](questionario-commercialista.md) | [PDF](questionario-commercialista.pdf) |
+| CasaZen Questionario per l’avvocato | [Markdown](questionario-avvocato.md) | [PDF](questionario-avvocato.pdf) |
+
+La documentazione di business descrive ruoli, regole e processi. Il Business plan presenta strategia e proiezioni aggregate. La documentazione tecnica descrive architettura, contratti applicativi, infrastruttura e operatività. Il prospetto dei costi distingue spese documentate e stime. I questionari raccolgono le verifiche da sottoporre ai professionisti.
+
+Per i fornitori, il [listino](listino-prezzi.md) include in Free galleria fotografica, catalogo personalizzabile, vendita su CasaZen e richieste dirette dal sito. L’AI è opzionale da Smart. Il [flusso operativo](documentazione-business.md) e i [contratti tecnici](documentazione-tecnica.md) descrivono il sito autonomo e il Booking Engine integrabile da Smart in poi.
+
+## Aggiornamenti
+
+Modifica la sorgente Markdown indicizzata qui e aggiorna la relativa edizione PDF con la stessa versione. Segui le [istruzioni per la documentazione](../AGENTS.md#documentazione-di-progetto). Mantieni nei README locali solo le indicazioni specifiche del modulo e un rimando a questo indice.

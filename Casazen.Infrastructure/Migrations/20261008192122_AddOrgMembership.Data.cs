@@ -17,7 +17,7 @@ namespace Casazen.Infrastructure.Migrations
     /// <para><b>Nothing is guessed.</b> An org with several candidates (it should not exist: one org per user, created at the
     /// onboarding) is logged with a warning and left without an org member; so are the users of an org that are not its
     /// owner. Supplier orgs (<c>OrgType</c> 1) are not org teams. The read-only queries below list all of that before the
-    /// deploy (<c>docs/runbooks/org-team.md</c>); after it the reconcile command
+    /// deploy (<c>docs/documentazione-tecnica.md#2-workspace-identità-e-onboarding</c>); after it the reconcile command
     /// (<c>POST /api/admin/org-members/reconcile</c>) reports the same, with the same rule.</para>
     /// <para>Idempotent: <c>ON CONFLICT DO NOTHING</c> on the unique keys, so running the statements again changes nothing.
     /// Public so that a PostgreSQL test runs exactly these statements.</para>
@@ -81,7 +81,7 @@ namespace Casazen.Infrastructure.Migrations
                     GROUP BY d."OrgId"
                     HAVING COUNT(*) > 1
                 LOOP
-                    RAISE WARNING 'AddOrgMembership: org % has % owner candidates (%): no org member created, see docs/runbooks/org-team.md',
+                    RAISE WARNING 'AddOrgMembership: org % has % owner candidates (%): no org member created, see docs/documentazione-tecnica.md#2-workspace-identità-e-onboarding',
                         v_org.org_id, v_org.candidates, v_org.users;
                 END LOOP;
 

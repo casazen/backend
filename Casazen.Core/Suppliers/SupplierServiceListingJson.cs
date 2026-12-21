@@ -17,6 +17,9 @@ public static class SupplierServiceListingJson
 
     public static IReadOnlyList<string> ReadStrings(string? json) => Read<string>(json);
 
+    public static string? CoverPhoto(string? json) =>
+        ReadStrings(json).FirstOrDefault(value => Uri.TryCreate(value, UriKind.Absolute, out var uri) && uri.Scheme == Uri.UriSchemeHttps);
+
     private static List<T> Read<T>(string? json)
     {
         if (string.IsNullOrWhiteSpace(json))

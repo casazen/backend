@@ -1,4 +1,5 @@
 using Casazen.Core.Entities;
+using Casazen.Core.Services;
 using Microsoft.EntityFrameworkCore;
 using Stripe;
 
@@ -7,8 +8,8 @@ namespace Casazen.Infrastructure.GuestPortal;
 public sealed partial class GuestSupplierCheckout
 {
     public const string ConsentVersion = "guest-service-order-off-session-v1";
-    private SetupIntentService Setups => new(client ??= new StripeClient(configuration[$"{Section}:SecretKey"]));
-    private CustomerService Customers => new(client ??= new StripeClient(configuration[$"{Section}:SecretKey"]));
+    private SetupIntentService Setups => new(client ??= new StripeClient(configuration[$"{ActiveSection(configuration)}:SecretKey"]));
+    private CustomerService Customers => new(client ??= new StripeClient(configuration[$"{ActiveSection(configuration)}:SecretKey"]));
 
     public static DateTime? ExpectedConfirmation(DateTime orderedAt, DateTime serviceAt, int? responseMinutes)
     {
@@ -41,7 +42,7 @@ public sealed partial class GuestSupplierCheckout
         new() { ["kind"] = Kind, ["orderId"] = order.Id.ToString("D") };
 
     private static bool MatchesSetup(GuestSupplierOrder order, SetupIntent setup) =>
-        !setup.Livemode && !string.IsNullOrEmpty(setup.Id) &&
+        order.StripeLive == setup.Livemode && !string.IsNullOrEmpty(setup.Id) &&
         (order.StripeSetupIntentId is null || setup.Id == order.StripeSetupIntentId) &&
         !string.IsNullOrEmpty(order.StripeCustomerId) && setup.CustomerId == order.StripeCustomerId &&
         setup.Usage == "off_session" && setup.Metadata?.GetValueOrDefault("kind") == Kind &&
@@ -54,7 +55,7 @@ public sealed partial class GuestSupplierCheckout
         if (!order.StripeDeferred || order.RequestedFor <= Now || total < MinTotalCents ||
             total != order.SupplierPriceCents + order.CommissionCents) return null;
 
-        var key = configuration[$"{Section}:PublishableKey"]!;
+        var key = configuration[$"{ActiveSection(configuration)}:PublishableKey"]!;
         Session? session = null;
         if (order.State == GuestSupplierOrderState.Quoted)
         {
@@ -64,7 +65,7 @@ public sealed partial class GuestSupplierCheckout
             if (order.StripeCustomerId is null)
             {
                 var customer = await Customers.CreateAsync(new CustomerCreateOptions { Metadata = Metadata(order) }, Key(order, "customer"), ct);
-                if (customer.Livemode || string.IsNullOrEmpty(customer.Id) ||
+                if (customer.Livemode != order.StripeLive || string.IsNullOrEmpty(customer.Id) ||
                     customer.Metadata?.GetValueOrDefault("orderId") != order.Id.ToString("D")) return null;
                 order.StripeCustomerId = customer.Id;
             }
@@ -131,7 +132,7 @@ public sealed partial class GuestSupplierCheckout
         var charge = await Intents.CreateAsync(new PaymentIntentCreateOptions
         {
             Amount = order.SupplierPriceCents + order.CommissionCents,
-            Currency = "eur",
+            Currency = StayCurrency.ForStripe(order.Currency),
             Customer = order.StripeCustomerId,
             PaymentMethod = saved.PaymentMethodId,
             PaymentMethodTypes = ["card"],

@@ -3,7 +3,9 @@ using Casazen.Infrastructure.Data.Configurations;
 using System.Reflection;
 using Casazen.Core.Entities;
 using Casazen.Core.Multitenancy;
+using Casazen.Core.Owners.Entities;
 using Casazen.Infrastructure.Data.Encryption;
+using Casazen.Infrastructure.Owners.Configurations;
 using Casazen.Infrastructure.Search;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.DataProtection.EntityFrameworkCore;
@@ -130,6 +132,13 @@ public class AppDbContext(
     public DbSet<PhotoUploadTask> PhotoUploadTasks { get; set; } = null!;
 
     public DbSet<PropertyRoom> PropertyRooms { get; set; } = null!;
+    public DbSet<Casazen.Core.Properties.Entities.PropertyGroup> PropertyGroups { get; set; } = null!;
+    public DbSet<Casazen.Core.Bookings.Entities.BookingNote> BookingNotes { get; set; } = null!;
+    public DbSet<Casazen.Core.Operations.Entities.StayJourneySettings> StayJourneySettings { get; set; } = null!;
+
+    public DbSet<Casazen.Core.CheckIn.Entities.CheckinQueueAlert> CheckinQueueAlerts { get; set; } = null!;
+
+    public DbSet<Casazen.Core.Properties.Entities.PropertyAccessField> PropertyAccessFields { get; set; } = null!;
     public DbSet<PropertyStayDiscount> PropertyStayDiscounts { get; set; } = null!;
     public DbSet<TestDataMarker> TestDataMarkers { get; set; } = null!;
     public DbSet<DemoEnvironmentSetting> DemoEnvironmentSettings { get; set; } = null!;
@@ -139,6 +148,14 @@ public class AppDbContext(
     public DbSet<PlatformAiBudget> PlatformAiBudgets { get; set; } = null!;
     public DbSet<PresetAgentTraining> PresetAgentTraining { get; set; } = null!;
     public DbSet<PlatformAiSettings> PlatformAiSettings { get; set; } = null!;
+    public DbSet<WorkspaceSdiConfiguration> WorkspaceSdiConfigurations => Set<WorkspaceSdiConfiguration>();
+    public DbSet<WorkspaceSdiIssuer> WorkspaceSdiIssuers => Set<WorkspaceSdiIssuer>();
+    public DbSet<WorkspaceSdiOperation> WorkspaceSdiOperations => Set<WorkspaceSdiOperation>();
+    public DbSet<WorkspaceSdiPurchase> WorkspaceSdiPurchases => Set<WorkspaceSdiPurchase>();
+    public DbSet<SupplierFreeInvoice> SupplierFreeInvoices => Set<SupplierFreeInvoice>();
+    public DbSet<PlatformBillingConfiguration> PlatformBillingConfigurations => Set<PlatformBillingConfiguration>();
+    public DbSet<PlatformInvoiceAttempt> PlatformInvoiceAttempts => Set<PlatformInvoiceAttempt>();
+
     public DbSet<PlatformInvoice> PlatformInvoices { get; set; } = null!;
     public DbSet<ProcessedStripeEvent> ProcessedStripeEvents { get; set; } = null!;
 
@@ -221,6 +238,8 @@ public class AppDbContext(
 
     public DbSet<ServicePaymentDispute> ServicePaymentDisputes { get; set; } = null!;
 
+    public DbSet<Casazen.Core.SupplierPayments.Entities.ServiceDisputeAiSettings> ServiceDisputeAiSettings { get; set; } = null!;
+
     /// <summary>
     /// The groups of backup suppliers (SP-BKP): a request and the backups it was sent to with it. Two parties and more (the host and
     /// the suppliers of the backups) and a system job, so <b>not</b> tenant-filtered (see the TN-2 allow-list); only the code listed in
@@ -249,6 +268,8 @@ public class AppDbContext(
 
     public DbSet<IdentitySegmentSetting> IdentitySegmentSettings { get; set; } = null!;
     public DbSet<IdentityReviewEvidence> IdentityReviewEvidences { get; set; } = null!;
+
+    public DbSet<Casazen.Core.Identity.Entities.IdentityVerificationRegisterEntry> IdentityVerificationRegisterEntries { get; set; } = null!;
 
     public DbSet<PropertyAccessCode> PropertyAccessCodes { get; set; } = null!;
     public DbSet<AccessCodeReleaseLog> AccessCodeReleaseLogs { get; set; } = null!;
@@ -385,6 +406,14 @@ public class AppDbContext(
     public DbSet<OwnerStatementVersion> OwnerStatementVersions { get; set; } = null!;
     public DbSet<OwnerClosePeriod> OwnerClosePeriods { get; set; } = null!;
     public DbSet<OwnerCharge> OwnerCharges { get; set; } = null!;
+
+    public DbSet<PropertySettlementRule> PropertySettlementRules { get; set; } = null!;
+
+    public DbSet<PropertyBookingRevenueItem> PropertyBookingRevenueItems { get; set; } = null!;
+
+    public DbSet<OwnerPercentCharge> OwnerPercentCharges { get; set; } = null!;
+
+    public DbSet<PropertyChannelCommission> PropertyChannelCommissions { get; set; } = null!;
     public DbSet<OwnerFxRate> OwnerFxRates { get; set; } = null!;
 
     public DbSet<OrgChannelCommissionRule> OrgChannelCommissionRules { get; set; } = null!;
@@ -400,6 +429,8 @@ public class AppDbContext(
     public DbSet<OwnerDocument> OwnerDocuments { get; set; } = null!;
     public DbSet<OwnerDocumentVersion> OwnerDocumentVersions { get; set; } = null!;
     public DbSet<OwnerDocumentDownload> OwnerDocumentDownloads { get; set; } = null!;
+
+    public DbSet<OwnerDocumentRead> OwnerDocumentReads { get; set; } = null!;
     public DbSet<OwnerPortalContact> OwnerPortalContacts { get; set; } = null!;
     public DbSet<OwnerConversation> OwnerConversations { get; set; } = null!;
     public DbSet<OwnerMessage> OwnerMessages { get; set; } = null!;
@@ -531,6 +562,11 @@ public class AppDbContext(
         modelBuilder.ApplyConfiguration(new OctoratePreparationConfiguration());
         modelBuilder.ApplyConfiguration(new PropertyImportReviewConfiguration());
         modelBuilder.ApplyConfiguration(new PropertyConfiguration());
+        modelBuilder.ApplyConfiguration(new Casazen.Infrastructure.Properties.Configurations.PropertyGroupConfiguration());
+        modelBuilder.ApplyConfiguration(new Casazen.Infrastructure.Bookings.Configurations.BookingNoteConfiguration());
+        modelBuilder.ApplyConfiguration(new Casazen.Infrastructure.Operations.Configurations.StayJourneySettingsConfiguration());
+        modelBuilder.ApplyConfiguration(new Casazen.Infrastructure.CheckIn.Configurations.CheckinQueueAlertConfiguration());
+        modelBuilder.ApplyConfiguration(new Casazen.Infrastructure.Properties.Configurations.PropertyAccessFieldConfiguration());
         modelBuilder.ApplyConfiguration(new BookingConfiguration());
         modelBuilder.ApplyConfiguration(new GuestConfiguration());
         modelBuilder.ApplyConfiguration(new MarketingSocialPostConfiguration());
@@ -612,7 +648,7 @@ public class AppDbContext(
 
         // Every encrypted column (OTA secrets, iCal import URLs, guest identity documents, Questura credentials) is
         // declared and configured in one place, EncryptedColumns, with the Data Protection value converter
-        // (PC-11, CO-14, docs/runbooks/encryption.md).
+        // (PC-11, CO-14, docs/documentazione-tecnica.md#17-dati-sicurezza-e-infrastruttura).
         if (EncryptionProvider is not null)
             EncryptedColumns.Configure(modelBuilder, EncryptionProvider);
 
@@ -674,7 +710,33 @@ public class AppDbContext(
         // index is the guarantee of the numbering under concurrent publishes (23505, the loser takes the next number).
         modelBuilder.ApplyConfiguration(new OrgSiteDocumentConfiguration());
         modelBuilder.Entity<Org>(OrgConfiguration.ConfigureCustomDomainIndex);
+        modelBuilder.Entity<WorkspaceSdiConfiguration>().HasIndex(x => x.Sandbox).IsUnique();
+        modelBuilder.Entity<WorkspaceSdiIssuer>(b =>
+        {
+            b.HasIndex(x => new { x.Sandbox, x.VatHash }).IsUnique().HasFilter("\"RevokedAt\" IS NULL");
+            b.HasIndex(x => new { x.OrgId, x.IssuerProfileId, x.Sandbox }).IsUnique().HasFilter("\"RevokedAt\" IS NULL");
+        });
+        modelBuilder.Entity<WorkspaceSdiOperation>(b =>
+        {
+            b.HasIndex(x => new { x.Sandbox, x.ProviderId }).IsUnique().HasFilter("\"ProviderId\" IS NOT NULL");
+            b.HasIndex(x => new { x.OrgId, x.Sandbox, x.VatHash, x.CreatedAt });
+        });
+        modelBuilder.Entity<WorkspaceSdiPurchase>(b =>
+        {
+            b.HasIndex(x => x.SessionId).IsUnique();
+            b.HasIndex(x => x.SubscriptionId).IsUnique();
+            b.HasIndex(x => x.PaymentIntentId).IsUnique();
+            b.HasIndex(x => new { x.OrgId, x.IssuerProfileId, x.Sandbox, x.Kind, x.Status });
+        });
+        modelBuilder.Entity<SupplierFreeInvoice>(b =>
+        {
+            b.HasOne<Org>().WithMany().HasForeignKey(x => x.OrgId).OnDelete(DeleteBehavior.Restrict);
+            b.HasIndex(x => new { x.OrgId, x.Number }).IsUnique();
+            b.HasIndex(x => new { x.OrgId, x.CreditForId });
+            b.HasIndex(x => x.NextAttemptAt);
+        });
         modelBuilder.ApplyConfiguration(new PlatformInvoiceConfiguration());
+        modelBuilder.ApplyConfiguration(new PlatformInvoiceAttemptConfiguration());
         modelBuilder.Entity<Property>(PropertyConfiguration.ConfigureOrgIdIndex);
         modelBuilder.Entity<Booking>(BookingConfiguration.ConfigureOrgIdIndex);
         modelBuilder.Entity<LeaseContract>(LeaseContractConfiguration.ConfigureOrgIdIndex);
@@ -819,6 +881,7 @@ public class AppDbContext(
 
         modelBuilder.ApplyConfiguration(new IdentitySegmentSettingConfiguration());
         modelBuilder.ApplyConfiguration(new IdentityReviewEvidenceConfiguration());
+        modelBuilder.ApplyConfiguration(new Casazen.Infrastructure.Identity.Configurations.IdentityVerificationRegisterEntryConfiguration());
 
         modelBuilder.ApplyConfiguration(new TerritorialRentAgreementConfiguration());
         modelBuilder.ApplyConfiguration(new HighTensionAreaComuneConfiguration());
@@ -917,6 +980,10 @@ public class AppDbContext(
         modelBuilder.ApplyConfiguration(new OwnerStatementVersionConfiguration());
         modelBuilder.ApplyConfiguration(new OwnerClosePeriodConfiguration());
         modelBuilder.ApplyConfiguration(new OwnerChargeConfiguration());
+        modelBuilder.ApplyConfiguration(new PropertySettlementRuleConfiguration());
+        modelBuilder.ApplyConfiguration(new PropertyBookingRevenueItemConfiguration());
+        modelBuilder.ApplyConfiguration(new OwnerPercentChargeConfiguration());
+        modelBuilder.ApplyConfiguration(new PropertyChannelCommissionConfiguration());
         modelBuilder.ApplyConfiguration(new OwnerFxRateConfiguration());
         modelBuilder.ApplyConfiguration(new OwnerExternalDocumentReferenceConfiguration());
         modelBuilder.ApplyConfiguration(new OwnerPayoutConfiguration());
@@ -928,6 +995,7 @@ public class AppDbContext(
         modelBuilder.ApplyConfiguration(new OwnerDocumentConfiguration());
         modelBuilder.ApplyConfiguration(new OwnerDocumentVersionConfiguration());
         modelBuilder.ApplyConfiguration(new OwnerDocumentDownloadConfiguration());
+        modelBuilder.ApplyConfiguration(new OwnerDocumentReadConfiguration());
         modelBuilder.ApplyConfiguration(new OwnerPortalContactConfiguration());
         modelBuilder.ApplyConfiguration(new OwnerConversationConfiguration());
         modelBuilder.ApplyConfiguration(new OwnerMessageConfiguration());

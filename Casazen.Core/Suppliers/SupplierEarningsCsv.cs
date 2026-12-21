@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using Casazen.Core.Services;
 using Casazen.Core.Utilities;
 
 namespace Casazen.Core.Suppliers;
@@ -46,7 +47,7 @@ public static class SupplierEarningsCsv
                 row.State,
                 row.PaymentMode.ToString(),
                 row.PaidVia?.ToString() ?? string.Empty,
-                "EUR",
+                StayCurrency.Normalize(row.Currency),
                 Cents(row.GrossCents),
                 row.CommissionPercent is { } percent ? CommissionExportCsv.Number(percent) : string.Empty,
                 Cents(row.CommissionCents),
