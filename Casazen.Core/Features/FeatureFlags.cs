@@ -821,6 +821,11 @@ public static class FeatureFlags
 
     // Off, the host assigns the cleaning of a departure only from the interventions page, and the dashboard cleaning endpoints answer 404.
     public const string DashboardCleaningAssign = nameof(DashboardCleaningAssign);
+    // Off, the monthly statement of an owner across its properties, the schedule of the transfers and the balance per property answer 404.
+    public const string OwnerMonthlyStatement = nameof(OwnerMonthlyStatement);
+
+    // Client only, no endpoint: on, the web dashboard shows the week of the planner with each task on its booking.
+    public const string DashboardPlanner = nameof(DashboardPlanner);
 
     public static IReadOnlyList<string> All { get; } =
     [
@@ -952,5 +957,7 @@ public static class FeatureFlags
         InterventionPayer,
         PaymentReceivables,
         DashboardCleaningAssign,
+        OwnerMonthlyStatement,
+        DashboardPlanner,
     ];
 }

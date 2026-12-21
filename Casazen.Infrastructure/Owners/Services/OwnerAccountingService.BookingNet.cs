@@ -171,9 +171,7 @@ public sealed partial class OwnerAccountingService : IOwnerBookingNetService
             .ToList();
 
         var ownerIds = entries.Select(e => e.Entry.PropertyOwnerId).Distinct().ToList();
-        var names = await db.PropertyOwners.AsNoTracking().Where(o => o.OrgId == orgId && ownerIds.Contains(o.Id))
-            .Select(o => new { o.Id, o.LegalName, o.FirstName, o.LastName })
-            .ToDictionaryAsync(o => o.Id, o => string.IsNullOrWhiteSpace(o.LegalName) ? $"{o.FirstName} {o.LastName}".Trim() : o.LegalName, ct);
+        var names = await OwnerNamesAsync(orgId, ownerIds, ct);
 
         var shares = entries
             .GroupBy(e => (Booking: sourceToBooking[(e.Entry.SourceType, e.Entry.SourceId!.Value)], Owner: e.Entry.PropertyOwnerId, e.Entry.StatementCurrency, e.Status))

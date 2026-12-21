@@ -8,6 +8,14 @@ public sealed class SearchConsoleOptions
     public string? PrivateKey { get; set; }
     public int DailyInspections { get; set; } = 100;
 
-    public bool Configured => !string.IsNullOrWhiteSpace(Property)
-        && !string.IsNullOrWhiteSpace(ClientEmail) && !string.IsNullOrWhiteSpace(PrivateKey);
+    public string? OAuthClientId { get; set; }
+    public string? OAuthClientSecret { get; set; }
+    public string? OAuthRefreshToken { get; set; }
+
+    public bool UsesOAuth => OAuthClientId != null || OAuthClientSecret != null || OAuthRefreshToken != null;
+
+    public bool Configured => !string.IsNullOrWhiteSpace(Property) && (UsesOAuth
+        ? !string.IsNullOrWhiteSpace(OAuthClientId) && !string.IsNullOrWhiteSpace(OAuthClientSecret)
+            && !string.IsNullOrWhiteSpace(OAuthRefreshToken)
+        : !string.IsNullOrWhiteSpace(ClientEmail) && !string.IsNullOrWhiteSpace(PrivateKey));
 }

@@ -207,6 +207,11 @@ builder.Services.AddScoped<LeaseSignStatusPollingJob>();
 builder.Services.AddScoped<LeaseRegistrationStatusPollingJob>();
 builder.Services.AddScoped<RliDeadlineReminderJob>();
 builder.Services.Configure<SearchConsoleOptions>(builder.Configuration.GetSection(SearchConsoleOptions.Section));
+builder.Services.AddHttpClient(nameof(SearchConsoleAccess), client =>
+{
+    client.Timeout = TimeSpan.FromSeconds(20);
+    client.MaxResponseContentBufferSize = 32_768;
+}).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
 builder.Services.AddSingleton<ISearchConsoleAccess, SearchConsoleAccess>();
 builder.Services.AddHttpClient<SearchConsoleClient>(client =>
 {

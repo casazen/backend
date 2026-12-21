@@ -10141,6 +10141,33 @@ Once active, the function works on the data the channel manager already holds.</
   <data name="PaymentReceivablesInvalidFilter" xml:space="preserve">
     <value>Invalid filter: use all, overdue, due_soon, link_sent, from_guest or from_channel.</value>
   </data>
+  <data name="OwnerMonthlyLineIntervention" xml:space="preserve">
+    <value>Intervention</value>
+  </data>
+  <data name="OwnerMonthlyLineCleaning" xml:space="preserve">
+    <value>Cleaning</value>
+  </data>
+  <data name="OwnerMonthlyLineFlatFee" xml:space="preserve">
+    <value>Mandate flat fee</value>
+  </data>
+  <data name="OwnerMonthlyLineCharge" xml:space="preserve">
+    <value>Charge</value>
+  </data>
+  <data name="OwnerMonthlyLineExpense" xml:space="preserve">
+    <value>Expense</value>
+  </data>
+  <data name="OwnerMonthlyLineAgencyVat" xml:space="preserve">
+    <value>VAT on the agency fee</value>
+  </data>
+  <data name="OwnerMonthlyLineCorrection" xml:space="preserve">
+    <value>Correction</value>
+  </data>
+  <data name="OwnerMonthlyLineOther" xml:space="preserve">
+    <value>Other item</value>
+  </data>
+  <data name="OwnerPayoutScheduleInvalid" xml:space="preserve">
+    <value>The transfer period is not valid: the end date cannot precede the start date and the period cannot exceed {0} days.</value>
+  </data>
   <data name="SeoNoCurrentRates" xml:space="preserve"><value>Current rates unavailable. Check the municipal rules before calculating the tax.</value></data>
   <data name="BookingCleaningAlreadyAssigned" xml:space="preserve">
     <value>The cleaning of this departure was already sent to another supplier. Change supplier from the intervention page.</value>

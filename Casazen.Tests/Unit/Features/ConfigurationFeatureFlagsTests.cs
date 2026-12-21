@@ -191,6 +191,8 @@ public class ConfigurationFeatureFlagsTests
                 "InterventionPayer",
                 "PaymentReceivables",
                 "DashboardCleaningAssign",
+                "OwnerMonthlyStatement",
+                "DashboardPlanner",
             },
             FeatureFlags.All);
     }

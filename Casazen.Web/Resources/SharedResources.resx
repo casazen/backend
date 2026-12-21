@@ -10141,6 +10141,33 @@ Una volta attiva, la funzione lavora sui dati che il channel manager ha già.</v
   <data name="PaymentReceivablesInvalidFilter" xml:space="preserve">
     <value>Filtro non valido: usa all, overdue, due_soon, link_sent, from_guest o from_channel.</value>
   </data>
+  <data name="OwnerMonthlyLineIntervention" xml:space="preserve">
+    <value>Intervento</value>
+  </data>
+  <data name="OwnerMonthlyLineCleaning" xml:space="preserve">
+    <value>Pulizia</value>
+  </data>
+  <data name="OwnerMonthlyLineFlatFee" xml:space="preserve">
+    <value>Forfait del mandato</value>
+  </data>
+  <data name="OwnerMonthlyLineCharge" xml:space="preserve">
+    <value>Addebito</value>
+  </data>
+  <data name="OwnerMonthlyLineExpense" xml:space="preserve">
+    <value>Spesa</value>
+  </data>
+  <data name="OwnerMonthlyLineAgencyVat" xml:space="preserve">
+    <value>IVA sul compenso dell'agenzia</value>
+  </data>
+  <data name="OwnerMonthlyLineCorrection" xml:space="preserve">
+    <value>Rettifica</value>
+  </data>
+  <data name="OwnerMonthlyLineOther" xml:space="preserve">
+    <value>Altra voce</value>
+  </data>
+  <data name="OwnerPayoutScheduleInvalid" xml:space="preserve">
+    <value>Il periodo dei bonifici non è valido: la data finale non può precedere quella iniziale e il periodo non può superare {0} giorni.</value>
+  </data>
   <data name="SeoNoCurrentRates" xml:space="preserve"><value>Tariffe aggiornate non disponibili. Verifica il regolamento del Comune prima di calcolare l’imposta.</value></data>
   <data name="BookingCleaningAlreadyAssigned" xml:space="preserve">
     <value>La pulizia di questa partenza è già stata chiesta a un altro fornitore. Cambia fornitore dalla pagina dell’intervento.</value>

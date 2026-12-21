@@ -25,7 +25,7 @@ namespace Casazen.Core.Demo;
 /// </remarks>
 public static partial class DemoShowcaseCatalog
 {
-    public const string Version = "2026-12-19.1";
+    public const string Version = "2026-12-21.1";
 
     public const string ResetConfirmation = "RESET";
 
@@ -52,6 +52,7 @@ public static partial class DemoShowcaseCatalog
 
     public static class Scenario
     {
+        public const string SubscriptionHistory = "subscription-paid-invoices";
         public const string WorkspaceAddons = "workspace-optional-ai-sdi";
         public const string SearchVisibility = "staff-search-visibility";
         public const string WorkspacePlans = "workspace-base-plans";
@@ -500,6 +501,7 @@ public static partial class DemoShowcaseCatalog
         public const string StaffSecretDates = "staff-secret-dates";
         public const string StaffNavCounts = "staff-nav-counts";
         public const string StaffDashboard = "staff-dashboard";
+        public const string StaffSupplierCrm = "staff-supplier-crm";
         public const string StaffCrm = "staff-crm";
         public const string OwnerPortalSummary = "owner-portal-summary";
         public const string OwnerPortalOwnStays = "owner-portal-own-stays";
@@ -586,6 +588,11 @@ public static partial class DemoShowcaseCatalog
 
         // Template only (Features:DashboardCleaningAssign): a departure of the dashboard whose cleaning the host assigns in one step, and one already assigned.
         public const string DashboardCleaningAssign = "dashboard-cleaning-assign";
+        // Template only (Features:OwnerMonthlyStatement): the statement of an owner for a month across all its houses, the transfers and the balances.
+        public const string OwnerMonthlyStatement = "owner-monthly-statement";
+
+        // Features:DashboardPlanner: the week of the planner on the Cruscotto, each task on the stay or the intervention it is about.
+        public const string DashboardPlanner = "dashboard-planner";
 
         // Template only (Features:GuestListInsights): the guest list narrowed to the guests of one marketing group.
         public const string GuestListGroupFilter = "guest-list-group-filter";
@@ -593,6 +600,12 @@ public static partial class DemoShowcaseCatalog
         // Template only (Features:PropertyGeneralDetails): the late arrival time of the agency, inherited by a house without its own, and the CSV of the houses.
         public const string AgencyLateArrival = "agency-late-arrival";
     }
+
+    public static IReadOnlyList<Billing.Models.PaidSubscriptionInvoice> SubscriptionHistory { get; } =
+    [
+        new("TEST-002", 1200, "eur", new DateTime(2026, 12, 1, 0, 0, 0, DateTimeKind.Utc), null),
+        new("TEST-001", 1200, "eur", new DateTime(2026, 11, 1, 0, 0, 0, DateTimeKind.Utc), null),
+    ];
 
     public static IReadOnlyList<CommercialSignup> WorkspacePlans { get; } =
     [
@@ -615,6 +628,7 @@ public static partial class DemoShowcaseCatalog
 
     public static IReadOnlyList<string> Scenarios { get; } =
     [
+        Scenario.SubscriptionHistory,
         Scenario.SearchVisibility,
         Scenario.WorkspacePlans,
         Scenario.WorkspaceAddons,
@@ -792,6 +806,8 @@ public static partial class DemoShowcaseCatalog
         Scenario.InterventionPayer,
         Scenario.PaymentReceivables,
         Scenario.DashboardCleaningAssign,
+        Scenario.OwnerMonthlyStatement,
+        Scenario.DashboardPlanner,
         Scenario.GuestListGroupFilter,
         Scenario.AgencyLateArrival,
         Scenario.PlanCatalogV38,
@@ -804,6 +820,7 @@ public static partial class DemoShowcaseCatalog
         Scenario.StaffNavCounts,
         Scenario.StaffDashboard,
         Scenario.StaffCrm,
+        Scenario.StaffSupplierCrm,
         Scenario.OwnerPortalSummary,
         Scenario.OwnerPortalOwnStays,
         Scenario.OwnerDocumentReads,
@@ -1459,6 +1476,10 @@ public static partial class DemoShowcaseCatalog
                     Scenario.CheckInGuestReminder, BookingSource.Direct,
                     Guests: [new("Ada", "Esempio", StayGuestType.SingleGuest, 39)]),
                 new(
+                    "partenza-oggi-test", "Lena", "Prova", "test.partenza.oggi@example.com", -3, 3, BookingStatus.CheckedIn,
+                    Scenario.DashboardPlanner, BookingSource.Manual,
+                    Guests: [new("Lena", "Prova", StayGuestType.SingleGuest, 41)]),
+                new(
                     "arrivo-oggi-test", "Piet", "Jansen", "test.arrivo.oggi@example.com", 0, 2, BookingStatus.Confirmed,
                     Scenario.TodayArrivalNeedsCheckIn, BookingSource.Manual,
                     Guests:
@@ -1723,6 +1744,9 @@ public static partial class DemoShowcaseCatalog
                         "ABC1234",
                         "fatture.demo@pec.example.com",
                         InvoiceDataSource.Host)),
+                new(
+                    "richiesta-da-approvare-test", "Tomas", "Prova", "test.richiesta.approvare@example.com", 2, 2, BookingStatus.Pending,
+                    Scenario.DashboardPlanner, BookingSource.Direct, PaymentOption: PaymentOption.OnSite),
                 // E27/F01/US01/T01 (Scenario.BookingFourOrigins, NF-123): one stay for each origin the host reads on the booking list, in the nights ahead of the reset. A
                 // portal (Airbnb, with its reservation on the channel manager), the site of the agency by a link of the agency (the attribution of the link) and by a
                 // reservation of its booking engine (the attribution the import writes), CasaZen's own site (no attribution) and a stay the host entered. Invented, like the rest.
@@ -2957,6 +2981,9 @@ public static partial class DemoShowcaseCatalog
         SupplierDisputes: 1, AssistRequests: 2, FailedJobs: 0,
         WorkspacesAttention: StaffWorkspaces.Count(w => w.Subscription is SubscriptionStatus.PastDue or SubscriptionStatus.Unpaid or SubscriptionStatus.Incomplete),
         Scenario.StaffNavCounts);
+
+    public static readonly (string Name, string ComuneCode, string Category, string ScenarioId) StaffSupplierCrmExample =
+        ("TEST Pulizie Lago", "013075", ServiceCategories.Cleaning, Scenario.StaffSupplierCrm);
 
     public static readonly (string Name, string Area, string Email, string ScenarioId) StaffCrmExample =
         ("TEST Agenzia Lago", "Como", "demo-crm@example.org", Scenario.StaffCrm);

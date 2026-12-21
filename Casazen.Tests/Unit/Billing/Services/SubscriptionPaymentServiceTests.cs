@@ -37,7 +37,12 @@ public class SubscriptionPaymentServiceTests
         var state = new SubscriptionPaymentState(Visa, true, []);
         _stripe.Setup(s => s.ReadAsync(Customer, It.IsAny<CancellationToken>())).ReturnsAsync(state);
 
+        var paid = new PaidSubscriptionInvoice("CZ-01", 1200, "eur", DateTime.UtcNow, null);
+        _stripe.Setup(s => s.ListPaidAsync(Customer, It.IsAny<CancellationToken>())).ReturnsAsync([paid]);
+
         var summary = await Service().SummaryAsync(org.Id, default);
+
+        Assert.Equal(paid, Assert.Single(summary.PaidInvoices!));
 
         Assert.Same(state, summary.State);
         Assert.Equal("pk_test_fake", summary.PublishableKey);

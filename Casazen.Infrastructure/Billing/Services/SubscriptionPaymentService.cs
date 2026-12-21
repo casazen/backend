@@ -25,7 +25,16 @@ public sealed class SubscriptionPaymentService(
     {
         var key = PublishableKey();
         var customer = await CustomerAsync(orgId, ct);
-        return new SubscriptionPaymentSummary(await stripe.ReadAsync(customer, ct), key);
+        var state = await stripe.ReadAsync(customer, ct);
+        try
+        {
+            return new SubscriptionPaymentSummary(state, key, await stripe.ListPaidAsync(customer, ct));
+        }
+        catch (Stripe.StripeException ex)
+        {
+            logger.LogWarning("Stripe payment history unavailable for org {OrgId} ({Status})", orgId, ex.HttpStatusCode);
+            return new SubscriptionPaymentSummary(state, key);
+        }
     }
 
     public async Task<CardSetup> StartCardSetupAsync(Guid orgId, CancellationToken ct)
