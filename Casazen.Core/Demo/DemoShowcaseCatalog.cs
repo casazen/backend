@@ -1017,14 +1017,12 @@ public static partial class DemoShowcaseCatalog
     public static IReadOnlyList<DemoInterventionPayerTemplate> InterventionPayerExamples { get; } =
     [
         new("intervento-a-carico-proprietario", "villa-lago", "TEST Idraulica", ServiceCategories.Plumbing, "TEST - sostituzione del miscelatore della doccia",
-            ServiceRequestPayer.Owner, LinkedToStay: false, PreviousSupplierName: null, FinalAmountCents: null, Scenario.InterventionPayer),
+            ServiceRequestPayer.Owner, PreviousSupplierName: null, FinalAmountCents: null, Scenario.InterventionPayer),
         // Completed with the supplier's final price: an expense line of the owner's statement in the month of the work (never a cleaning, which follows the mandate).
         new("intervento-proprietario-in-distinta", "villa-lago", "TEST Manutenzioni", ServiceCategories.Maintenance, "TEST - riparazione della tapparella della camera",
-            ServiceRequestPayer.Owner, LinkedToStay: false, PreviousSupplierName: null, FinalAmountCents: 12000, Scenario.InterventionPayer),
-        new("intervento-a-carico-ospite", "villa-lago", "TEST Pulizie", ServiceCategories.Cleaning, "TEST - pulizia straordinaria dopo il soggiorno",
-            ServiceRequestPayer.Guest, LinkedToStay: true, PreviousSupplierName: null, FinalAmountCents: null, Scenario.InterventionPayer),
+            ServiceRequestPayer.Owner, PreviousSupplierName: null, FinalAmountCents: 12000, Scenario.InterventionPayer),
         new("intervento-fornitore-cambiato", "villa-lago", "TEST Giardini", ServiceCategories.Gardening, "TEST - taglio dell'erba del giardino",
-            ServiceRequestPayer.Agency, LinkedToStay: false, PreviousSupplierName: "TEST Verde", FinalAmountCents: null, Scenario.InterventionPayer),
+            ServiceRequestPayer.Agency, PreviousSupplierName: "TEST Verde", FinalAmountCents: null, Scenario.InterventionPayer),
     ];
 
     public static IReadOnlyList<DemoPaymentReceivableTemplate> PaymentReceivableExamples { get; } =
@@ -3348,7 +3346,6 @@ public sealed record DemoInterventionPayerTemplate(
     string Category,
     string Notes,
     ServiceRequestPayer Payer,
-    bool LinkedToStay,
     string? PreviousSupplierName,
     int? FinalAmountCents,
     string Scenario);

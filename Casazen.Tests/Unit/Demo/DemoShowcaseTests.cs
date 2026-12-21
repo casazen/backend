@@ -3046,7 +3046,7 @@ public class DemoShowcaseTests
             Assert.Contains("TEST", example.SupplierName, StringComparison.Ordinal);
             Assert.StartsWith("TEST", example.Notes, StringComparison.Ordinal);
             Assert.Null(Casazen.Core.ServiceRequests.InterventionPayerRules.RefusalOf(
-                example.Payer, example.LinkedToStay, ownedProperties.Contains(example.PropertyKey)));
+                example.Payer, ownedProperties.Contains(example.PropertyKey)));
             if (example.PreviousSupplierName is { } previous)
             {
                 Assert.Contains("TEST", previous, StringComparison.Ordinal);

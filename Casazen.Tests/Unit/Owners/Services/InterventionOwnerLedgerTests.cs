@@ -175,12 +175,6 @@ public class InterventionOwnerLedgerTests
         });
         await world.RequestAsync(property, r =>
         {
-            r.Payer = ServiceRequestPayer.Guest;
-            r.CompletedAt = At(10, 12);
-            r.FinalAmountCents = 5000;
-        });
-        await world.RequestAsync(property, r =>
-        {
             r.Status = ServiceRequestStatus.InCorso;
             r.ScheduledStartUtc = At(10, 13);
             r.QuotedAmountCents = 5000;

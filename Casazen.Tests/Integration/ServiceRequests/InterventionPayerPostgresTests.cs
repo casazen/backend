@@ -12,6 +12,9 @@ using Casazen.Infrastructure.Email;
 using Casazen.Infrastructure.Email.Templates;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.TestHost;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -99,21 +102,39 @@ public class InterventionPayerPostgresTests(InterventionPayerFactory factory, Ca
         Assert.Equal(ServiceRequestPayer.Owner, (await factory.LoadRequestAsync(id)).Payer);
     }
 
-    [PostgresFact]
-    public async Task Create_WithGuestPayerAndAStay_IsSaved_ButWithoutAStayIsRefused()
+    [PostgresTheory]
+    [InlineData("Guest")]
+    [InlineData("Tenant")]
+    public async Task CreateAndSetPayer_AnyPayerButAgencyOrOwner_IsAValidationError(string payer)
     {
         var world = await ServiceRequestWorlds.SeedAsync(factory);
+        var id = await factory.CreateRequestAsync(world, ServiceRequestWorlds.Slot());
         using var host = factory.Host(world);
 
-        var created = await host.PostAsJsonAsync("/api/service-requests", Body(world, "Guest", world.BookingId));
-        var text = await created.Content.ReadAsStringAsync();
-        Assert.True(created.StatusCode == HttpStatusCode.Created, text);
-        var id = JsonSerializer.Deserialize<JsonElement>(text).GetProperty("id").GetGuid();
-        Assert.Equal(ServiceRequestPayer.Guest, (await factory.LoadRequestAsync(id)).Payer);
+        var created = await host.PostAsJsonAsync("/api/service-requests", Body(world, payer, world.BookingId));
+        var changed = await host.PatchAsJsonAsync($"/api/service-requests/{id}/payer", new { payer });
 
-        var refused = await host.PostAsJsonAsync("/api/service-requests", Body(world, "Guest", bookingId: null));
-        Assert.Equal(HttpStatusCode.UnprocessableEntity, refused.StatusCode);
-        Assert.Contains(ServiceRequestInterventionErrors.PayerGuestNeedsBooking, await refused.Content.ReadAsStringAsync());
+        Assert.Equal(HttpStatusCode.BadRequest, created.StatusCode);
+        Assert.Contains("validation_error", await created.Content.ReadAsStringAsync());
+        Assert.Equal(HttpStatusCode.BadRequest, changed.StatusCode);
+        Assert.Contains("validation_error", await changed.Content.ReadAsStringAsync());
+        Assert.Equal(ServiceRequestPayer.Agency, (await factory.LoadRequestAsync(id)).Payer);
+    }
+
+    [PostgresFact]
+    public async Task Migration_TurnsAGuestPayerOfAnExistingRequestIntoTheAgency()
+    {
+        var world = await ServiceRequestWorlds.SeedAsync(factory);
+        var id = await factory.CreateRequestAsync(world, ServiceRequestWorlds.Slot());
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        await db.Database.ExecuteSqlInterpolatedAsync($"UPDATE \"ServiceRequests\" SET \"Payer\" = 2 WHERE \"Id\" = {id}");
+        var migrator = db.GetService<IMigrator>();
+
+        await migrator.MigrateAsync("20261221092320_AddOrgDefaultLateArrival");
+        await migrator.MigrateAsync();
+
+        Assert.Equal(ServiceRequestPayer.Agency, (await factory.LoadRequestAsync(id)).Payer);
     }
 
     [PostgresFact]
@@ -128,7 +149,7 @@ public class InterventionPayerPostgresTests(InterventionPayerFactory factory, Ca
         });
         using var host = factory.Host(world);
 
-        var response = await host.PatchAsJsonAsync($"/api/service-requests/{id}/payer", new { payer = "Guest" });
+        var response = await host.PatchAsJsonAsync($"/api/service-requests/{id}/payer", new { payer = "Owner" });
 
         Assert.Equal(HttpStatusCode.UnprocessableEntity, response.StatusCode);
         Assert.Contains(ServiceRequestInterventionErrors.PayerLocked, await response.Content.ReadAsStringAsync());
@@ -145,7 +166,7 @@ public class InterventionPayerPostgresTests(InterventionPayerFactory factory, Ca
         await factory.SeedOrgForOwnerAsync(strangerId);
         using var stranger = factory.CreateAuthenticatedClient(strangerId, "PropertyOwner");
 
-        var payer = await stranger.PatchAsJsonAsync($"/api/service-requests/{id}/payer", new { payer = "Guest" });
+        var payer = await stranger.PatchAsJsonAsync($"/api/service-requests/{id}/payer", new { payer = "Owner" });
         var reassign = await stranger.PostAsJsonAsync($"/api/service-requests/{id}/reassign", new { supplierOrgId = other.OrgId });
 
         Assert.Equal(HttpStatusCode.NotFound, payer.StatusCode);
@@ -280,12 +301,12 @@ public class InterventionPayerPostgresTests(InterventionPayerFactory factory, Ca
         var id = await flagOff.CreateRequestAsync(world, ServiceRequestWorlds.Slot());
         using var host = flagOff.Host(world);
 
-        Assert.Equal(HttpStatusCode.NotFound, (await host.PatchAsJsonAsync($"/api/service-requests/{id}/payer", new { payer = "Guest" })).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await host.PatchAsJsonAsync($"/api/service-requests/{id}/payer", new { payer = "Owner" })).StatusCode);
         Assert.Equal(
             HttpStatusCode.NotFound,
             (await host.PostAsJsonAsync($"/api/service-requests/{id}/reassign", new { supplierOrgId = Guid.NewGuid() })).StatusCode);
 
-        var created = await host.PostAsJsonAsync("/api/service-requests", Body(world, "Guest", world.BookingId));
+        var created = await host.PostAsJsonAsync("/api/service-requests", Body(world, "Owner", world.BookingId));
         var text = await created.Content.ReadAsStringAsync();
         Assert.True(created.StatusCode == HttpStatusCode.Created, text);
         var createdId = JsonSerializer.Deserialize<JsonElement>(text).GetProperty("id").GetGuid();

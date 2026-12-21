@@ -25,7 +25,7 @@ public partial class ServiceRequestService : IServiceRequestInterventionActions
         if (request.Payer == payer)
             return request;
 
-        await EnsurePayerAllowedAsync(request.OrgId, request.PropertyId, request.BookingId, payer, cancellationToken);
+        await EnsurePayerAllowedAsync(request.OrgId, request.PropertyId, payer, cancellationToken);
 
         var now = Now();
         request.Payer = payer;
@@ -119,7 +119,7 @@ public partial class ServiceRequestService : IServiceRequestInterventionActions
     }
 
     private async Task EnsurePayerAllowedAsync(
-        Guid hostOrgId, Guid? propertyId, Guid? bookingId, ServiceRequestPayer payer, CancellationToken cancellationToken)
+        Guid hostOrgId, Guid? propertyId, ServiceRequestPayer payer, CancellationToken cancellationToken)
     {
         if (!Enum.IsDefined(payer))
             throw Refused(ServiceRequestInterventionErrors.PayerInvalid);
@@ -127,7 +127,7 @@ public partial class ServiceRequestService : IServiceRequestInterventionActions
         var propertyHasOwner = payer == ServiceRequestPayer.Owner
             && propertyId is { } property
             && await PropertyHasOwnerAsync(hostOrgId, property, cancellationToken);
-        if (InterventionPayerRules.RefusalOf(payer, bookingId is not null, propertyHasOwner) is { } refusal)
+        if (InterventionPayerRules.RefusalOf(payer, propertyHasOwner) is { } refusal)
             throw Refused(refusal);
     }
 

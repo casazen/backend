@@ -107,7 +107,7 @@ public partial class ServiceRequestService(
         var stay = await StayForRequestAsync(command.OrgId, command.PropertyId, command.BookingId, command.RentalContext, cancellationToken);
         await EnsureLeaseRuleAsync(command, cancellationToken);
         if (command.Payer is { } payer)
-            await EnsurePayerAllowedAsync(command.OrgId, command.PropertyId, command.BookingId, payer, cancellationToken);
+            await EnsurePayerAllowedAsync(command.OrgId, command.PropertyId, payer, cancellationToken);
 
         if (command.ChargeToGuest)
         {

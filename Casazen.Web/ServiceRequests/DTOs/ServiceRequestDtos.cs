@@ -70,7 +70,7 @@ public class CreateServiceRequestRequest
     // Standard (the default) or Quote, with Features:MarketplaceQuoteRequest on: a price asked of the supplier, with no service chosen.
     public ServiceRequestKind? Kind { get; set; }
 
-    // Agency (the default), Owner or Guest, read only with Features:InterventionPayer on.
+    // Agency (the default) or Owner, read only with Features:InterventionPayer on.
     public Casazen.Core.ServiceRequests.Enums.ServiceRequestPayer? Payer { get; set; }
 }
 

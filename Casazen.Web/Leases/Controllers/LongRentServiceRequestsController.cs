@@ -428,8 +428,7 @@ public class LongRentServiceRequestsController(
 
     /// <summary>
     /// Who pays a long-rent intervention, as <c>PATCH api/service-requests/{id}/payer</c> (<c>Features:InterventionPayer</c>): <c>property.write</c>
-    /// in long-rent on the request's property. A long-rent request has no stay, so <c>Guest</c> is always 422
-    /// <c>service_request_payer_guest_needs_booking</c>.
+    /// in long-rent on the request's property.
     /// </summary>
     [HttpPatch("{id:guid}/payer")]
     [FeatureGate(FeatureFlags.InterventionPayer)]

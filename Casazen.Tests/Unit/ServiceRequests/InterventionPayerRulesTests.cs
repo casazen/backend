@@ -23,14 +23,17 @@ public class InterventionPayerRulesTests
         Assert.Equal(expected, InterventionPayerRules.CanChange(status));
 
     [Theory]
-    [InlineData(ServiceRequestPayer.Agency, false, false, null)]
-    [InlineData(ServiceRequestPayer.Guest, true, false, null)]
-    [InlineData(ServiceRequestPayer.Guest, false, true, ServiceRequestInterventionErrors.PayerGuestNeedsBooking)]
-    [InlineData(ServiceRequestPayer.Owner, false, true, null)]
-    [InlineData(ServiceRequestPayer.Owner, true, false, ServiceRequestInterventionErrors.PayerOwnerMissing)]
-    [InlineData((ServiceRequestPayer)9, true, true, ServiceRequestInterventionErrors.PayerInvalid)]
-    public void RefusalOf_GuestNeedsAStay_AndOwnerNeedsAnOwner(ServiceRequestPayer payer, bool hasBooking, bool hasOwner, string? expected) =>
-        Assert.Equal(expected, InterventionPayerRules.RefusalOf(payer, hasBooking, hasOwner));
+    [InlineData(ServiceRequestPayer.Agency, false, null)]
+    [InlineData(ServiceRequestPayer.Owner, true, null)]
+    [InlineData(ServiceRequestPayer.Owner, false, ServiceRequestInterventionErrors.PayerOwnerMissing)]
+    [InlineData((ServiceRequestPayer)2, true, ServiceRequestInterventionErrors.PayerInvalid)]
+    [InlineData((ServiceRequestPayer)9, true, ServiceRequestInterventionErrors.PayerInvalid)]
+    public void RefusalOf_OnlyAgencyOrAnOwnerOfTheProperty_NeverTheGuest(ServiceRequestPayer payer, bool hasOwner, string? expected) =>
+        Assert.Equal(expected, InterventionPayerRules.RefusalOf(payer, hasOwner));
+
+    [Fact]
+    public void Payer_IsOnlyAgencyOrOwner() =>
+        Assert.Equal([ServiceRequestPayer.Agency, ServiceRequestPayer.Owner], Enum.GetValues<ServiceRequestPayer>());
 
     [Fact]
     public void ReassignRefusal_OnlyANewRequestWithoutBackups_ToAnotherSupplier()
