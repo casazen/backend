@@ -417,6 +417,7 @@ public class ServiceRequestsController(
     /// <see cref="Take"/>; 422 <c>service_request_invalid_transition</c> unless the request is taken and not started.
     /// </summary>
     [HttpPost("{id:guid}/start")]
+    [SupplierDelegable(AgencyRequest = true)]
     [Authorize(Policy = CasazenPolicies.Supplier)]
     [ProducesResponseType(typeof(ServiceRequestDto), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
@@ -440,6 +441,7 @@ public class ServiceRequestsController(
     /// <c>service_request_report_required</c> or <c>service_request_evidence_required</c> on a missing prerequisite.
     /// </summary>
     [HttpPost("{id:guid}/complete")]
+    [SupplierDelegable(AgencyRequest = true)]
     [Authorize(Policy = CasazenPolicies.Supplier)]
     [ProducesResponseType(typeof(ServiceRequestDto), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
@@ -466,6 +468,7 @@ public class ServiceRequestsController(
     }
 
     [HttpPost("{id:guid}/photos")]
+    [SupplierDelegable(AgencyRequest = true)]
     [Authorize(Policy = CasazenPolicies.Supplier)]
     [Consumes("multipart/form-data")]
     [RequestSizeLimit(ServiceRequestLimits.MaxUploadRequestBytes)]
@@ -500,6 +503,7 @@ public class ServiceRequestsController(
     /// for an id the job does not have, <c>service_request_invalid_transition</c> outside taken and under way; 409 when the job changed meanwhile.
     /// </summary>
     [HttpPost("{id:guid}/checklist")]
+    [SupplierDelegable(AgencyRequest = true)]
     [Authorize(Policy = CasazenPolicies.Supplier)]
     [ProducesResponseType(typeof(ServiceRequestDto), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
