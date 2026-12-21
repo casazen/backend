@@ -6,7 +6,7 @@ import { start } from './search-console-oauth.mjs';
 const client = {client_id:'example.apps.googleusercontent.com',client_secret:'fixture'};
 const scope = 'https://www.googleapis.com/auth/webmasters.readonly';
 test('rejects web client JSON', async () => assert.rejects(start(undefined)));
-for (const mode of ['ok','denied','extra-scope','failed-renewal','wrong-property','inspection-denied']) {
+for (const mode of ['ok','denied','extra-scope','failed-renewal','wrong-property','disabled','prefix','inspection-denied']) {
   test(mode, async t => {
     const calls = [];
     const mock = async (url, opts) => {
@@ -18,7 +18,8 @@ for (const mode of ['ok','denied','extra-scope','failed-renewal','wrong-property
       }
       if (calls.length === 2) return Response.json({scope,access_token:'test-access',token_type:'Bearer',expires_in:3600},{status:mode==='failed-renewal'?400:200});
       assert.equal(opts.headers.Authorization,'Bearer test-access');
-      if (calls.length === 3) return Response.json({siteUrl:mode==='wrong-property'?'wrong':'sc-domain:casazen.space',permissionLevel:'siteOwner'});
+      if (calls.length === 3 && mode==='disabled') return Response.json({error:{message:'confidential',details:[{reason:'SERVICE_DISABLED'}]}},{status:403});
+      if (calls.length === 3) return Response.json({siteEntry:[{siteUrl:mode==='wrong-property'?'wrong':mode==='prefix'?'https://www.casazen.space/':'sc-domain:casazen.space',permissionLevel:'siteOwner'}]});
       if (calls.length === 4) return Response.json({});
       return Response.json({inspectionResult:{indexStatusResult:{verdict:'PASS'}}},{status:mode==='inspection-denied'?403:200});
     };
@@ -35,6 +36,10 @@ for (const mode of ['ok','denied','extra-scope','failed-renewal','wrong-property
     const body = await response.text();
     assert.equal(body.includes('test-refresh'),mode==='ok');
     assert.equal(body.includes('test-access'),false);
-    assert.equal(calls.length,{'ok':5,'denied':0,'extra-scope':1,'failed-renewal':2,'wrong-property':3,'inspection-denied':5}[mode]);
+    assert.equal(body.includes('confidential'),false);
+    assert.ok(body.includes('history.replaceState'));
+    if (mode==='disabled') assert.match(body,/HTTP 403 · API Search Console disattivata/);
+    if (mode==='prefix') assert.match(body,/solo al prefisso/);
+    assert.equal(calls.length,{'ok':5,'denied':0,'extra-scope':1,'failed-renewal':2,'wrong-property':3,disabled:3,prefix:3,'inspection-denied':5}[mode]);
   });
 }
