@@ -30,6 +30,15 @@ namespace Casazen.Tests.Unit.Demo;
 public class DemoShowcaseTests
 {
     [Fact]
+    public void SearchVisibility_Catalog_DistinguishesZeroAndMissingClicks()
+    {
+        Assert.Contains(DemoShowcaseCatalog.Scenario.SearchVisibility, DemoShowcaseCatalog.Scenarios);
+        Assert.Contains(DemoShowcaseCatalog.SearchVisibility, page => page.Clicks == null);
+        Assert.Contains(DemoShowcaseCatalog.SearchVisibility, page => page.Clicks == 0);
+        Assert.Contains(DemoShowcaseCatalog.SearchVisibility, page => page.Status == "indexed" && page.Clicks > 0);
+    }
+
+    [Fact]
     public void SupplierCalendarReads_DistinguishDisabledWaitingAndReadSubscriptions()
     {
         var samples = DemoShowcaseCatalog.SupplierCalendarReads;
@@ -819,6 +828,7 @@ public class DemoShowcaseTests
 
         var covered = DemoShowcaseCatalog.Properties
             .SelectMany(p => p.Scenarios.Concat(p.Bookings.Select(b => b.Scenario)))
+            .Concat(DemoShowcaseCatalog.SearchVisibility.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.StayOperationsExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.ArrivalAccessExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.GuestExtraPaymentExamples.Select(example => example.Scenario))
