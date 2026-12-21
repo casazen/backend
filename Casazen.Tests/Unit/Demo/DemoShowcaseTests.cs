@@ -945,6 +945,7 @@ public class DemoShowcaseTests
             .Concat(DemoShowcaseCatalog.StaffSecretDateExamples.Select(example => example.Scenario))
             .Append(DemoShowcaseCatalog.StaffNavCountsExample.Scenario)
             .Append(DemoShowcaseCatalog.StaffCrmExample.ScenarioId)
+            .Append(DemoShowcaseCatalog.StaffSupplierCrmExample.ScenarioId)
             .Concat(DemoShowcaseCatalog.StaffDashboardExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.ChannelCommissionRules.Select(rule => rule.Scenario))
             .Concat(DemoShowcaseCatalog.CleaningSetups.Select(setup => setup.Scenario))
@@ -2335,6 +2336,7 @@ public class DemoShowcaseTests
         Assert.Contains(DemoShowcaseCatalog.StaffLongRentInternalExamples, e => e.LongRentInternal);
         Assert.Equal(["ai-api-key", "openapi-token"], DemoShowcaseCatalog.StaffSecretDateExamples.Select(e => e.Secret).Order(StringComparer.Ordinal));
         Assert.Equal(2, DemoShowcaseCatalog.StaffNavCountsExample.InvoicesToCheck);
+        Assert.Equal("cleaning", DemoShowcaseCatalog.StaffSupplierCrmExample.Category);
         Assert.StartsWith("TEST", DemoShowcaseCatalog.StaffCrmExample.Name, StringComparison.Ordinal);
         Assert.EndsWith("@example.org", DemoShowcaseCatalog.StaffCrmExample.Email, StringComparison.Ordinal);
         Assert.Equal(

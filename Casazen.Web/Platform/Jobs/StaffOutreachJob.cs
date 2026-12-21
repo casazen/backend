@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text.Json;
 using Casazen.Core.Services;
+using Casazen.Core.Exceptions;
 using Casazen.Infrastructure.Data;
 using Casazen.Infrastructure.External;
 using Casazen.Web.StaffCrm;
@@ -10,7 +11,7 @@ using Microsoft.EntityFrameworkCore;
 namespace Casazen.Web.BackgroundJobs;
 
 public sealed class StaffOutreachJob(AppDbContext db, StaffCrmStore store, IEmailService email,
-    IWhatsAppSender whatsapp, ILogger<StaffOutreachJob> logger)
+    IWhatsAppSender whatsapp, ILogger<StaffOutreachJob> logger, ISupplierService suppliers)
 {
     // Commit the claim before calling a provider. Never automatically replay an ambiguous delivery.
     [DisableConcurrentExecution(JobLockTimeouts.DefaultSeconds)]
@@ -37,7 +38,7 @@ public sealed class StaffOutreachJob(AppDbContext db, StaffCrmStore store, IEmai
             try
             {
                 var claim = JsonSerializer.Deserialize<Claim>(claims[0], Prospect.Json)!;
-                state = await DeliverAsync(claim, ct);
+                state = await DeliverAsync(id, claim, ct);
             }
             catch (Exception ex) when (!ct.IsCancellationRequested)
             {
@@ -51,13 +52,28 @@ public sealed class StaffOutreachJob(AppDbContext db, StaffCrmStore store, IEmai
 
     private sealed record Claim(string Channel, Prospect Profile, Guid Token, Delivery Delivery);
 
-    private async Task<string> DeliverAsync(Claim claim, CancellationToken ct)
+    private async Task<string> DeliverAsync(Guid id, Claim claim, CancellationToken ct)
     {
         var p = claim.Profile;
         var d = claim.Delivery;
         if (!store.Ready(claim.Channel) || !p.Eligible(claim.Channel) ||
             p.Address(claim.Channel) != d.To || p.Revision != d.Revision)
             return "excluded";
+
+        if (claim.Channel == "invite")
+        {
+            try
+            {
+                var invite = await suppliers.CreateInviteAsync(p.Email, p.ComuneCode, [p.Segment], d.Body, ct);
+                await db.Database.ExecuteSqlInterpolatedAsync($"""
+                    UPDATE staff_outreach SET payload=payload || jsonb_build_object('inviteId', {invite.InviteId})
+                    WHERE id={id}
+                    """, ct);
+                return "created";
+            }
+            catch (DomainConflictException) { return "duplicate"; }
+            catch (DomainRuleException) { return "failed"; }
+        }
 
         if (claim.Channel == "whatsapp")
         {
