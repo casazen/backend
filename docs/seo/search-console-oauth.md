@@ -1,0 +1,11 @@
+# Search Console con OAuth in sola lettura
+
+Per il pannello staff CasaZen. Non richiede chiavi di account di servizio. GSC Wizard è indipendente.
+
+1. Abilitare Search Console API nel progetto Google Cloud. Configurare il consenso con lo scope esclusivo `https://www.googleapis.com/auth/webmasters.readonly`. Usare un client dedicato di tipo **Applicazione desktop**. Scegliere un pubblico interno se l’account appartiene all’organizzazione. Per pubblico esterno in test aggiungere l’utente di prova e considerare che il refresh token può scadere dopo sette giorni. Completare gli eventuali requisiti Google prima dell’uso continuativo.
+2. Scaricare il JSON sul PC fuori dal repository. In una cartella privata mettere una copia di `scripts/search-console-oauth.mjs` accanto al JSON rinominato `client.json`. Con Node.js 20 o successivo eseguire `node search-console-oauth.mjs client.json`. Aprire il link sullo stesso PC con un utente autorizzato sulla proprietà di dominio casazen.space. Il processo locale ascolta solo su 127.0.0.1 e accetta una sola autorizzazione entro dieci minuti.
+3. Il programma prova rinnovo, proprietà, rendimento e una ispezione della home. La pagina locale permette di copiare singolarmente i tre valori. Inserirli solo in Railway, servizio backend, variabili di produzione. Non allegare valori, link di consenso o JSON ai ticket. Chiudere la scheda ed eliminare i valori dagli appunti e dalla relativa cronologia.
+4. Impostare `Seo__SearchConsole__Property=sc-domain:casazen.space` e i tre valori `Seo__SearchConsole__OAuthClientId`, `Seo__SearchConsole__OAuthClientSecret`, `Seo__SearchConsole__OAuthRefreshToken`. Evitare credenziali concorrenti. Una configurazione OAuth parziale disabilita la lettura. In assenza di tutte e tre le variabili rimane compatibile il precedente account di servizio.
+5. Dopo il rilascio verificare aggiornamento e data nel pannello staff dopo il job delle 09:15 UTC. In caso di revoca o scadenza ripetere il consenso e sostituire i valori. Per dismettere il collegamento revocare l’accesso dall’account Google, rimuovere i tre valori e riavviare il servizio. Il backend conserva l’access token solo in memoria.
+
+Test offline con `node --test scripts/search-console-oauth.test.mjs` e `dotnet test Casazen.Tests --filter FullyQualifiedName~SearchConsole`.
