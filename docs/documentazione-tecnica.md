@@ -646,6 +646,9 @@ GuestPortal gestisce l’accesso dell’ospite, CheckIn la procedura e Identity 
 
 ### 8. Adempimenti, imposta e archivio
 
+**Incassi → Imposta di soggiorno.** Con il modulo Adempimenti e `TouristTaxOnlinePayment`, `GET /api/payments/tourist-tax?offset=0` richiede `payment.read` e `booking.read`. Ogni pagina verifica fino a 25 prenotazioni accessibili, in ordine di arrivo decrescente. Seguire `nextOffset` finché è nullo, anche se la pagina è vuota. La lista include solo residui positivi a carico della struttura, esclude calcoli obsoleti e soggetti da determinare e segnala le OTA per cui verificare la riscossione. Prima della registrazione in struttura (`payment.write`), la pagina rilegge saldo e valuta. La scheda e lo storico leggono il calcolo e lo stato dell’incasso dalla prenotazione. Quando il portale non fornisce la data, la voce rimane senza data. L’importo calcolato è distinto dalle somme registrate online e dai rimborsi.
+
+
 Regulatory raccoglie gli adempimenti, TouristTax le regole di imposta e OfficialData i dati di riferimento. Le [istruzioni di aggiornamento](../Casazen.Infrastructure/Data/Seeds/README.md) distinguono i dati incorporati dagli aggiornamenti periodici.
 
 ### 9. Pagamenti, fiscalità e abbonamenti

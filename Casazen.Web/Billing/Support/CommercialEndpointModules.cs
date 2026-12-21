@@ -56,7 +56,7 @@ internal static class CommercialEndpointModules
             "Istat" or "Compliance" or "ComplianceAutopilot" or "ComplianceArchive" or "ComplianceConnectionHealth" or "PropertySender" or
             "OrgComplianceSender" or "PropertyIstatCredentials" or "PropertyIstatCoverage" or "Alloggiati" or
             "SwissCompliance" or "QuesturaCredentials" or "OctorateComplianceHandoff" or "TouristTaxSummary" or
-            "StayTouristTax" or "OnboardingBulkImport" or "ComoStayTour" or "Ross1000" or "DirectPortalRoutes" or
+            "StayTouristTax" or "TouristTaxReceivables" or "OnboardingBulkImport" or "ComoStayTour" or "Ross1000" or "DirectPortalRoutes" or
             "PropertyGuestRegistration" or "SwissNotification" => "compliance",
             "OnboardingBulk" when action == "Apply" => "compliance",
             "Booking" when action == "GetAlloggiatiStatus" => "compliance",
