@@ -23,6 +23,7 @@ public sealed class StaffCrmStore(AppDbContext db, IConfiguration config, IOptio
         var wa = whatsapp.Value;
         return channel switch
         {
+            "invite" => email.Value.IsConfigured,
             "email" => email.Value.IsConfigured && Uri.TryCreate(ApiRoot, UriKind.Absolute, out var uri)
                 && uri.Scheme == "https",
             "whatsapp" => wa.Enabled && !string.IsNullOrWhiteSpace(wa.PhoneNumberId)
