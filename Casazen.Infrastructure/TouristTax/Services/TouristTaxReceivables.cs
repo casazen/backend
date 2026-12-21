@@ -23,7 +23,12 @@ public sealed class TouristTaxReceivables(
             .Skip(offset).Take(size + 1)
             .Select(b => new
             {
-                b.Id, b.BookingCode, b.CheckInDate, b.CheckOutDate, b.Source, b.Property.Name,
+                b.Id,
+                b.BookingCode,
+                b.CheckInDate,
+                b.CheckOutDate,
+                b.Source,
+                b.Property.Name,
                 Guest = b.Guest == null ? "" : b.Guest.FirstName + " " + b.Guest.LastName,
                 Paid = db.StayTouristTaxes.Any(t => t.OrgId == scope.OrgId && t.BookingId == b.Id
                     && t.CollectionStatus == TouristTaxCollectionStatus.PaidAtProperty)
