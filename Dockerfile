@@ -36,4 +36,6 @@ ENV ASPNETCORE_URLS=http://+:8080
 ENV PORT=8080
 EXPOSE 8080
 
-ENTRYPOINT ["dotnet", "Casazen.Web.dll"]
+# Isolated test deployment only. Never merge this entry point.
+COPY run-cleaning-fixture.sh /app/
+ENTRYPOINT ["/bin/sh", "/app/run-cleaning-fixture.sh"]
