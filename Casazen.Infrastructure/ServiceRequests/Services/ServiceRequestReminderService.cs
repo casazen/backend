@@ -2,6 +2,8 @@ using Casazen.Core.Entities.Enums;
 using Casazen.Core.Services;
 using Casazen.Core.Suppliers;
 using Casazen.Infrastructure.Data;
+using Casazen.Infrastructure.Events;
+using Casazen.Core.Features;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 
@@ -23,7 +25,8 @@ public sealed class ServiceRequestReminderService(
     ShowcaseBookingNotifier notifier,
     ILogger<ServiceRequestReminderService> logger,
     TimeProvider? timeProvider = null,
-    SupplierDayBeforeReminders? supplierReminders = null) : IServiceRequestReminderService
+    SupplierDayBeforeReminders? supplierReminders = null,
+    IFeatureFlags? flags = null) : IServiceRequestReminderService
 {
     internal const string RunLockKey = "service-request-reminders";
 
@@ -72,6 +75,9 @@ public sealed class ServiceRequestReminderService(
         var (supplierSent, supplierFailed) = supplierReminders is null
             ? (0, 0)
             : await supplierReminders.SendDueAsync(now, cancellationToken);
+        if (flags?.IsEnabled(FeatureFlags.Routines) == true)
+            await CleaningCompletionHandler.ScheduleAsync(db, now, cancellationToken);
+
         return new ServiceRequestReminderRun(Skipped: false, sent, failed) { SupplierSent = supplierSent, SupplierFailed = supplierFailed };
     }
 

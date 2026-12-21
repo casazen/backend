@@ -200,6 +200,18 @@ public static partial class EmailTemplates
             .Button("ServiceRequestCreated_Cta", inboxUrl)
             .Build("ServiceRequestReassignedAway_Subject", comune);
 
+    public static EmailContent OpenCleaning(string place, bool host) =>
+        new EmailHtmlBuilder(DefaultCulture)
+            .Paragraph(host ? "CleaningOpen_Host" : "CleaningOpen_Supplier", place)
+            .Build("CleaningOpen_Subject", place);
+
+    public static EmailContent CleaningTime(string supplierName, string comune, string when, string inboxUrl) =>
+        new EmailHtmlBuilder(DefaultCulture)
+            .Paragraph("ServiceRequestReminder_Greeting", supplierName)
+            .Paragraph("CleaningTime_Body", comune, when)
+            .Button("ServiceRequestReminder_Cta", inboxUrl)
+            .Build("CleaningTime_Subject", comune);
+
     public static EmailContent ServiceRequestReminder(
         CultureInfo culture,
         string supplierName,

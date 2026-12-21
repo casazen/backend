@@ -135,11 +135,17 @@ public partial class ServiceRequestService
         Guid hostOrgId,
         DateTime startUtc,
         DateTime endUtc,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        bool lateCheckout = false)
     {
         var request = await GetRequestOfHostOrThrow(id, hostOrgId, cancellationToken);
 
-        if (request is not { Status: ServiceRequestStatus.Richiesto, GroupId: null, ProposedStartUtc: null, QuoteSentAt: null })
+        var acceptedCleaning = lateCheckout && request.Status == ServiceRequestStatus.PresoInCarico
+            && request.Category == ServiceCategories.Cleaning && request.ScheduledStartUtc < startUtc
+            && await db.StayCleanings.AnyAsync(c => c.OrgId == hostOrgId && c.ServiceRequestId == id
+                && c.ScheduledStartUtc == request.ScheduledStartUtc, cancellationToken);
+        if ((!acceptedCleaning && request.Status != ServiceRequestStatus.Richiesto)
+            || request is not { StartedAt: null, GroupId: null, ProposedStartUtc: null, QuoteSentAt: null })
         {
             throw new DomainRuleException(
                 ServiceRequestErrorCodes.InvalidTransition, ServiceRequestErrorCodes.CannotRescheduleMessageKey);

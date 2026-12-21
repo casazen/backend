@@ -1,6 +1,6 @@
 # Documentazione CasaZen
 
-**Versione 1.5 · Indice della documentazione di progetto**
+**Versione 1.6 · Indice della documentazione di progetto**
 
 ## Percorsi di lettura
 
@@ -28,6 +28,8 @@ Il repository è pubblico. Il preaccordo di design partnership è un modello da 
 La documentazione di business descrive ruoli, regole e processi. Il Business plan presenta strategia e proiezioni aggregate. La documentazione tecnica descrive architettura, contratti applicativi, infrastruttura e operatività. Il prospetto dei costi distingue spese documentate e stime. I questionari raccolgono le verifiche da sottoporre ai professionisti.
 
 Per i fornitori, il [listino](listino-prezzi.md) include in Free galleria fotografica, catalogo personalizzabile, vendita su CasaZen e richieste dirette dal sito. L’AI è opzionale da Smart. Il [flusso operativo](documentazione-business.md) e i [contratti tecnici](documentazione-tecnica.md) descrivono il sito autonomo e il Booking Engine integrabile da Smart in poi.
+
+Per verificare le [routine AI](documentazione-tecnica.md#routine-ai-e-adapter-generativi) di pulizia, registra l’orario concordato sull’extra di late check-out pagato o già erogato. La routine mantiene la durata della pulizia e verifica la disponibilità del fornitore. Il controllo orario sollecita il fornitore dopo la fine prevista e avvisa il gestore se il lavoro è ancora aperto almeno un’ora dopo il sollecito. La chiusura resta al fornitore.
 
 ## Aggiornamenti
 
