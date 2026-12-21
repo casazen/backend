@@ -149,16 +149,20 @@ public sealed record OwnerPropertyBalance(
     string Currency,
     decimal Balance);
 
+// What an owner-portal caller may see: the properties its accounting grants name, and those of them where it may also see the stays.
+public sealed record OwnerStatementView(IReadOnlyCollection<Guid> PropertyIds, IReadOnlyCollection<Guid> StayPropertyIds);
+
 public interface IOwnerMonthlyStatementService
 {
-    // One statement for the owner and the month, across all its properties; propertyIds narrows the properties shown (an owner-portal grant).
+    // One statement for the owner and the month, across all its properties. A view that leaves out some of them hides the lines of the owner, the transfers and
+    // the saldo too: they are not split by property, so they would show amounts of the hidden ones.
     Task<OwnerMonthlyStatement> GetStatementAsync(
         Guid orgId,
         Guid ownerId,
         int year,
         int month,
         OwnerStatementAudience audience,
-        IReadOnlyCollection<Guid>? propertyIds = null,
+        OwnerStatementView? view = null,
         CancellationToken ct = default);
 
     Task<OwnerPayoutSchedule> GetPayoutScheduleAsync(Guid orgId, DateOnly? from, DateOnly? to, Guid? ownerId, CancellationToken ct = default);

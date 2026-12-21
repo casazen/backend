@@ -23,7 +23,8 @@ public sealed record OwnerMonthlyStatementInput(
     IReadOnlyDictionary<Guid, OwnerMonthlyBookingFacts> BookingOfEntry,
     IReadOnlyList<OwnerMonthlyPropertyFacts> Properties,
     IReadOnlyList<OwnerPortalOwnStay> OwnStays,
-    IReadOnlyList<OwnerMonthlyTransfer> Transfers);
+    IReadOnlyList<OwnerMonthlyTransfer> Transfers,
+    bool OwnerLevelVisible = true);
 
 public static class OwnerMonthlyStatementRules
 {
@@ -104,7 +105,7 @@ public static class OwnerMonthlyStatementRules
                 if (visible.Contains(booking.PropertyId))
                     bookingEntries.Add((entry, booking));
             }
-            else if (entry.PropertyId is null || visible.Contains(entry.PropertyId.Value))
+            else if (entry.PropertyId is { } property ? visible.Contains(property) : input.OwnerLevelVisible)
             {
                 lineEntries.Add(entry);
             }
@@ -144,7 +145,7 @@ public static class OwnerMonthlyStatementRules
             .ToList();
 
         var ownerLines = lineRows.Where(l => l.PropertyId is null).Select(l => l.Row).OrderBy(l => l.Date).ThenBy(l => l.Kind).ToList();
-        var transfers = input.Transfers.OrderBy(t => t.PaidOn).ThenBy(t => t.PayoutId).ToList();
+        var transfers = (input.OwnerLevelVisible ? input.Transfers : []).OrderBy(t => t.PaidOn).ThenBy(t => t.PayoutId).ToList();
         var booked = input.Properties.Sum(p => p.BookedNights);
         var available = input.Properties.Sum(p => p.AvailableNights);
 

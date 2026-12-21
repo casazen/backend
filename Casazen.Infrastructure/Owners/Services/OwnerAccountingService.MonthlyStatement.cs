@@ -22,7 +22,7 @@ public sealed partial class OwnerAccountingService : IOwnerMonthlyStatementServi
         int year,
         int month,
         OwnerStatementAudience audience,
-        IReadOnlyCollection<Guid>? propertyIds = null,
+        OwnerStatementView? view = null,
         CancellationToken ct = default)
     {
         var period = Period.Of(year, month);
@@ -50,8 +50,10 @@ public sealed partial class OwnerAccountingService : IOwnerMonthlyStatementServi
                 .ToList();
         }
 
-        var properties = await StatementPropertiesAsync(orgId, ownerId, period, entries, propertyIds, ct);
+        var owned = await StatementPropertiesAsync(orgId, ownerId, period, entries, ct);
+        var properties = view is null ? owned : owned.Where(p => view.PropertyIds.Contains(p.Id)).ToList();
         var ids = properties.Select(p => p.Id).ToList();
+        var stayIds = view is null ? ids : ids.Where(view.StayPropertyIds.Contains).ToList();
         var bookingOfEntry = await BookingsOfEntriesAsync(orgId, entries, ct);
 
         var start = period.StartUtc;
@@ -59,7 +61,7 @@ public sealed partial class OwnerAccountingService : IOwnerMonthlyStatementServi
         var occupied = ids.Count == 0
             ? []
             : await NetBookingsAsync(orgId, b => ids.Contains(b.PropertyId) && b.CheckInDate < end && b.CheckOutDate > start, ct);
-        var ownStays = ids.Count == 0 ? [] : await new OwnerPortalReach(orgId, ownerId, ids, ids).OwnStaysAsync(db, period.First, period.Last, ct);
+        var ownStays = await new OwnerPortalReach(orgId, ownerId, ids, stayIds).OwnStaysAsync(db, period.First, period.Last, ct);
         var days = period.Last.Day;
         var facts = properties
             .Select(p => new OwnerMonthlyPropertyFacts(
@@ -89,7 +91,8 @@ public sealed partial class OwnerAccountingService : IOwnerMonthlyStatementServi
             bookingOfEntry,
             facts,
             ownStays,
-            transfers));
+            transfers,
+            OwnerLevelVisible: properties.Count == owned.Count));
     }
 
     public async Task<OwnerPayoutSchedule> GetPayoutScheduleAsync(Guid orgId, DateOnly? from, DateOnly? to, Guid? ownerId, CancellationToken ct = default)
@@ -165,7 +168,7 @@ public sealed partial class OwnerAccountingService : IOwnerMonthlyStatementServi
     private sealed record StatementPropertyRow(Guid Id, string Name, string? ShortCode);
 
     private async Task<List<StatementPropertyRow>> StatementPropertiesAsync(
-        Guid orgId, Guid ownerId, Period period, IReadOnlyList<OwnerLedgerEntry> entries, IReadOnlyCollection<Guid>? only, CancellationToken ct)
+        Guid orgId, Guid ownerId, Period period, IReadOnlyList<OwnerLedgerEntry> entries, CancellationToken ct)
     {
         var start = period.StartUtc;
         var end = period.EndUtc;
@@ -175,7 +178,6 @@ public sealed partial class OwnerAccountingService : IOwnerMonthlyStatementServi
             .ToListAsync(ct);
         var ids = owned
             .Concat(entries.Where(e => e.PropertyId != null).Select(e => e.PropertyId!.Value))
-            .Where(id => only is null || only.Contains(id))
             .Distinct()
             .ToList();
         return await db.Properties

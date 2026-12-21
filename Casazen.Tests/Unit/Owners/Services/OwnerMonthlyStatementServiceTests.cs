@@ -128,7 +128,7 @@ public class OwnerMonthlyStatementServiceTests
         var hill = await world.PropertyAsync("CHF", (owner, 100m));
         await world.StayAsync(hill, BookingSource.Direct, 300m, Day(10, 20), Day(10, 22));
 
-        var statement = await world.Service.GetStatementAsync(world.OrgId, owner, 2026, 10, OwnerStatementAudience.Owner, [lake]);
+        var statement = await world.Service.GetStatementAsync(world.OrgId, owner, 2026, 10, OwnerStatementAudience.Owner, new OwnerStatementView([lake], [lake]));
 
         Assert.Equal(lake, Assert.Single(statement.Properties).PropertyId);
         Assert.Equal(500m, Assert.Single(statement.Totals).Stay);
@@ -231,6 +231,105 @@ public class OwnerMonthlyStatementServiceTests
         await Assert.ThrowsAsync<DomainForbiddenException>(() => portal.GetAsync(
             new OwnerPortalAccess(Guid.NewGuid(), [new OwnerPortalGrant(world.OrgId, owner, property, new DateTime(2026, 1, 1), null, OwnerPortalPermission.CalendarRead, null)]),
             2026, 10));
+    }
+
+    [Fact]
+    public async Task PortalGetAsync_PartialGrant_NoAmountOfTheHiddenPropertyOrOfTheOwnerLevelIsShown()
+    {
+        var world = await OwnerMonthEndWorld.CreateAsync();
+        var (owner, lake) = await OwnerWithAStayAsync(world);
+        var hill = await world.PropertyAsync("CHF", (owner, 100m));
+        var hidden = await world.StayAsync(hill, BookingSource.Direct, 377.77m, Day(10, 20), Day(10, 22));
+        await world.Service.PostCorrectionAsync(world.OrgId, new OwnerCorrectionCommand
+        {
+            OwnerId = owner,
+            Amount = -25m,
+            Currency = "CHF",
+            Date = new DateOnly(2026, 10, 28),
+            Description = "Nota interna TEST",
+        }, "auth0|agency");
+        var version = await VersionRowAsync(world, owner, 10, "CHF");
+        await PayoutAsync(world, owner, version, new DateOnly(2026, 11, 2), "CHF", 433.33m, 11m);
+        var hiddenRef = BookingCodes.Format(world.Db.Bookings.Single(b => b.Id == hidden).BookingCode);
+        var full = await world.Service.GetStatementAsync(world.OrgId, owner, 2026, 10, OwnerStatementAudience.Agency);
+        Assert.NotEmpty(full.OwnerLines);
+        Assert.NotEmpty(full.Transfers);
+
+        var page = await PortalOver(world).GetAsync(Grant(world, owner, OwnerPortalPermission.AccountingRead, lake), 2026, 10);
+
+        var statement = Assert.Single(page.Statements).Statement;
+        Assert.Equal(lake, Assert.Single(statement.Properties).PropertyId);
+        Assert.Empty(statement.OwnerLines);
+        Assert.Empty(statement.Transfers);
+        Assert.Empty(statement.Saldo);
+        var totals = Assert.Single(statement.Totals);
+        Assert.Equal(500m, totals.Stay);
+        Assert.Equal((0m, 0m), (totals.Adjustments, totals.Withholding));
+        Assert.Equal(statement.Properties.Single().Totals.Single().OwnerNet, totals.OwnerNet);
+        Assert.Equal((3, 31), (statement.Nights.Booked, statement.Nights.Available));
+        var json = System.Text.Json.JsonSerializer.Serialize(statement);
+        Assert.DoesNotContain(hill.ToString(), json, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain(hiddenRef, json, StringComparison.Ordinal);
+        Assert.DoesNotContain("377.77", json, StringComparison.Ordinal);
+        Assert.DoesNotContain("433.33", json, StringComparison.Ordinal);
+        Assert.DoesNotContain("422.33", json, StringComparison.Ordinal);
+        Assert.DoesNotContain("Nota interna", json, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task PortalGetAsync_EveryPropertyGranted_KeepsTheOwnerLinesAndTheSaldo()
+    {
+        var world = await OwnerMonthEndWorld.CreateAsync();
+        var (owner, lake) = await OwnerWithAStayAsync(world);
+        await PayoutAsync(world, owner, await VersionRowAsync(world, owner, 10, "CHF"), new DateOnly(2026, 11, 2), "CHF", 100m, 0m);
+
+        var page = await PortalOver(world).GetAsync(Grant(world, owner, OwnerPortalPermission.AccountingRead, lake), 2026, 10);
+
+        var statement = Assert.Single(page.Statements).Statement;
+        Assert.Single(statement.Transfers);
+        Assert.Equal(new OwnerMonthlyAmount("CHF", 100m), Assert.Single(statement.Saldo));
+    }
+
+    [Theory]
+    [InlineData(OwnerPortalPermission.AccountingRead, false)]
+    [InlineData(OwnerPortalPermission.AccountingRead | OwnerPortalPermission.CalendarRead, true)]
+    [InlineData(OwnerPortalPermission.AccountingRead | OwnerPortalPermission.StaysRequest, true)]
+    public async Task PortalGetAsync_OwnStays_OnlyWithTheCalendarOrStaysPermission(OwnerPortalPermission permissions, bool shown)
+    {
+        var world = await OwnerMonthEndWorld.CreateAsync();
+        var (owner, lake) = await OwnerWithAStayAsync(world);
+        world.Db.OwnerStayRequests.Add(new OwnerStayRequest
+        {
+            OrgId = world.OrgId,
+            PropertyId = lake,
+            PropertyOwnerId = owner,
+            RequestedByOwnerUserId = Guid.NewGuid(),
+            StartDate = new DateOnly(2026, 10, 20),
+            EndDate = new DateOnly(2026, 10, 24),
+            Nights = 4,
+            Status = OwnerStayStatus.Approved,
+            CreatedAt = Day(10, 1),
+            UpdatedAt = Day(10, 1),
+        });
+        await world.Db.SaveChangesAsync();
+
+        var statement = Assert.Single((await PortalOver(world).GetAsync(Grant(world, owner, permissions, lake), 2026, 10)).Statements).Statement;
+
+        Assert.Equal(shown ? 1 : 0, statement.OwnStays.Count);
+        Assert.Equal(shown ? 4 : 0, statement.Nights.OwnStays);
+        Assert.Equal(shown ? 4 : 0, statement.Properties.Single().Nights.OwnStays);
+    }
+
+    private static OwnerPortalAccess Grant(OwnerMonthEndWorld world, Guid owner, OwnerPortalPermission permissions, params Guid[] properties) =>
+        new(Guid.NewGuid(), properties.Select(p => new OwnerPortalGrant(world.OrgId, owner, p, new DateTime(2026, 1, 1), null, permissions, null)).ToList());
+
+    private static OwnerPortalMonthlyStatementService PortalOver(OwnerMonthEndWorld world)
+    {
+        var services = new ServiceCollection();
+        services.AddScoped<IBackgroundTenantScope, NoTenantScope>();
+        services.AddSingleton<IOwnerMonthlyStatementService>(world.Service);
+        services.AddSingleton<Casazen.Infrastructure.Data.AppDbContext>(world.Db);
+        return new OwnerPortalMonthlyStatementService(services.BuildServiceProvider().GetRequiredService<IServiceScopeFactory>());
     }
 
     private static async Task<(Guid Owner, Guid Property)> OwnerWithAStayAsync(OwnerMonthEndWorld world)
