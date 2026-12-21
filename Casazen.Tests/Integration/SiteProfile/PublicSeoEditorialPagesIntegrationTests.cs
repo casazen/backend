@@ -73,6 +73,7 @@ public class PublicSeoEditorialPagesIntegrationTests : IClassFixture<CasazenWebA
 
         Assert.Contains($"<a href=\"{PublicSite}/\">CasaZen</a>", html);
         Assert.Contains($"<a href=\"{PublicSite}/funzionalita\">Funzionalità</a>", html);
+        Assert.Contains($"<a href=\"{PublicSite}/affitti-brevi\">Scopri il PMS per case vacanze e affitti brevi</a>", html);
         Assert.Contains($"<a href=\"{PublicSite}/per-i-fornitori\">Per i fornitori</a>", html);
         Assert.Contains($"<a href=\"{PublicSite}/chi-siamo\">Chi siamo</a>", html);
         Assert.Contains($"<a href=\"{PublicSite}/p/affitti-brevi\">Guide</a>", html);
@@ -169,6 +170,7 @@ public class PublicSeoEditorialPagesIntegrationTests : IClassFixture<CasazenWebA
         Assert.StartsWith("Como", description[(description.IndexOf("Ad esempio: ", StringComparison.Ordinal) + "Ad esempio: ".Length)..]);
 
         Assert.Contains($"<a href=\"{PublicSite}/funzionalita\">Funzionalità</a>", html);
+        Assert.Contains($"<a href=\"{PublicSite}/affitti-brevi\">Scopri il PMS per case vacanze e affitti brevi</a>", html);
         Assert.Contains("<li aria-current=\"page\">Guide per gli affitti brevi</li>", html);
         var blocks = JsonLdBlocks(html);
         Assert.Contains(blocks, b => b.GetProperty("@type").GetString() == "WebSite");

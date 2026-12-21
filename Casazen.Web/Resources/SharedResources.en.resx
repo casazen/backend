@@ -2722,6 +2722,9 @@
   <data name="SeoGuideCta" xml:space="preserve">
     <value>List your home</value>
   </data>
+  <data name="SeoPmsLink" xml:space="preserve">
+    <value>Explore the PMS for vacation rentals and short stays</value>
+  </data>
   <data name="SeoNavFeatures" xml:space="preserve">
     <value>Features</value>
   </data>
@@ -10138,4 +10141,5 @@ Once active, the function works on the data the channel manager already holds.</
   <data name="ServiceRequestReassignSameSupplier" xml:space="preserve">
     <value>The request already belongs to this supplier: choose another one.</value>
   </data>
+  <data name="SeoNoCurrentRates" xml:space="preserve"><value>Current rates unavailable. Check the municipal rules before calculating the tax.</value></data>
 </root>

@@ -359,7 +359,10 @@ public sealed class PublicSeoService(
         });
     }
 
-    public async Task<string> BuildSupplierSitemapAsync(CancellationToken cancellationToken = default)
+    public async Task<string> BuildSupplierSitemapAsync(CancellationToken cancellationToken = default) =>
+        SeoSitemaps.UrlSet((await SupplierInventoryAsync(cancellationToken)).Entries);
+
+    public async Task<SitemapInventory> SupplierInventoryAsync(CancellationToken cancellationToken)
     {
         links.EnsureConfigured();
 
@@ -369,10 +372,9 @@ public sealed class PublicSeoService(
                               && org.IsActive && org.CommercialPaymentConfirmed && org.SupplierSiteDomainsJson != null
                           orderby p.ShowcaseSlug
                           select new { p.ShowcaseSlug, p.CategoriesJson, p.Bio, p.UpdatedAt, Org = org })
-            .Take(SeoSitemaps.MaxEntries)
             .ToListAsync(cancellationToken);
 
-        return SeoSitemaps.UrlSet(rows
+        return SitemapInventory.Build(rows.Count, 0, rows
             .Where(r => SupplierSite.Read(r.Org).Enabled && (ReadStrings(r.CategoriesJson).Count > 0 || !string.IsNullOrWhiteSpace(r.Bio)))
             .Select(r => (links.PublicPage(PublicSitePaths.SupplierShowcase(r.ShowcaseSlug!) + "/sito"), r.UpdatedAt)));
     }
@@ -440,6 +442,8 @@ public sealed class PublicSeoService(
         else
             body.Append("<p>").Append(SeoHtml.Encode(T("SeoHubIntro", guides.Count, calculators.Count))).Append("</p>\n");
 
+        if (entries.Count > 0)
+            AppendProductLink(body);
         AppendHubSection(body, T("SeoHubGuides"), guides);
         AppendHubSection(body, T("SeoHubCalculators"), calculators);
         body.Append("</main>\n");
@@ -522,7 +526,10 @@ public sealed class PublicSeoService(
         return SeoSitemaps.UrlSet(entries);
     }
 
-    public async Task<string> BuildOrgSitemapIndexAsync(CancellationToken cancellationToken = default)
+    public async Task<string> BuildOrgSitemapIndexAsync(CancellationToken cancellationToken = default) =>
+        SeoSitemaps.Index((await BookingInventoryAsync(cancellationToken)).Entries);
+
+    public async Task<SitemapInventory> BookingInventoryAsync(CancellationToken cancellationToken)
     {
         links.EnsureConfigured();
 
@@ -538,12 +545,11 @@ public sealed class PublicSeoService(
         var orgs = await db.Orgs.AsNoTracking()
             .Where(o => o.IsActive && orgIds.Contains(o.Id))
             .OrderBy(o => o.Slug)
-            .Take(SeoSitemaps.MaxEntries)
             .ToListAsync(cancellationToken);
         var lastModifiedByOrg = published.ToDictionary(p => p.OrgId, p => p.LastModified);
 
-        return SeoSitemaps.Index(orgs
-            .Where(o => urls.OwnHost(o) is null)
+        var platform = orgs.Where(o => urls.OwnHost(o) is null).ToList();
+        return SitemapInventory.Build(published.Count, orgs.Count - platform.Count, platform
             .Select(o => (links.PublicPage(PublicSitePaths.OrgSitemap(o.Slug)),
                 lastModifiedByOrg[o.Id] > o.UpdatedAt ? lastModifiedByOrg[o.Id] : o.UpdatedAt)));
     }
@@ -579,8 +585,11 @@ public sealed class PublicSeoService(
             .Append("</p>\n<h1>").Append(SeoHtml.Encode(page.Title)).Append("</h1>\n</header>\n");
         if (facts is not null)
             AppendFactsBlock(body, page, facts, culture);
+        if (page.PageType == SeoPageType.TouristTaxCalc && page.TouristTaxRates.Count == 0)
+            body.Append("<p>").Append(SeoHtml.Encode(T("SeoNoCurrentRates"))).Append("</p>");
         body.Append(SeoHtmlSanitizer.Sanitize(page.BodyHtml)).Append('\n');
         AppendFaqBlock(body, faq);
+        AppendProductLink(body);
         if (page.Cta is not null && featureFlags.IsEnabled(FeatureFlags.SeoSignupCta))
         {
             body.Append("<p><a href=\"").Append(SeoHtml.Encode(page.Cta.SignupUrl)).Append("\">")
@@ -772,6 +781,13 @@ public sealed class PublicSeoService(
 
         var slash = name.IndexOf('/', StringComparison.Ordinal);
         return slash > 0 ? name[..slash].Trim() : name.Trim();
+    }
+
+    private void AppendProductLink(StringBuilder body)
+    {
+        var url = links.TryPublicPage(SeoPagePaths.SiteShortRent) ?? SeoPagePaths.SiteShortRent;
+        body.Append("<p><a href=\"").Append(SeoHtml.Encode(url)).Append("\">")
+            .Append(SeoHtml.Encode(T("SeoPmsLink"))).Append("</a></p>\n");
     }
 
     private string HomeUrl() => links.TryPublicPage(SeoPagePaths.SiteHome) ?? SeoPagePaths.SiteHome;
