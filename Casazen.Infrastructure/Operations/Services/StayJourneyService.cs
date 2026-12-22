@@ -259,7 +259,8 @@ public sealed class StayJourneyService(
                 cleaningFacts[row.Id],
                 row.ExpectedArrivalTime,
                 byRoutine.Contains(row.Id),
-                row.Status == BookingStatus.Confirmed && linkScheduledUntil is { } until && arrival > until);
+                row.Status == BookingStatus.Confirmed && linkScheduledUntil is { } until && arrival > until,
+                IdentityAvailable: identification);
             var journey = StayJourneyRules.Compute(facts, policy, now);
             if (cancelled)
                 journey = journey with { ArrivalBlocked = false, BlockedReason = null, NextAction = null, PendingDecisions = 0 };
