@@ -52,6 +52,8 @@ public class PublicOrgDto
     /// </summary>
     public bool AcceptsBookings { get; set; }
 
+    public bool DemoCheckout { get; set; }
+
     /// <summary>
     /// Version of the text of the optional "send me offers" consent (<c>Gdpr:MarketingConsentVersion</c>, CO-15), or null: the
     /// text has no version yet, so the checkout does not show the box and the API refuses a <c>marketingConsent: true</c>

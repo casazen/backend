@@ -741,3 +741,9 @@ Il §4 descrive i contratti principali. Per verificare le rotte della build loca
 ### 20. Mappa della guida operativa
 
 Per passare dai contratti tecnici ai flussi per ruolo consulta la [documentazione di business](documentazione-business.md). L’[indice](README.md) raccoglie le edizioni disponibili.
+
+### Sito dimostrativo con prenotazioni di prova
+
+Solo in Railway test, con schema casazen_test e ambiente demo abilitato, `Features__DemoBookingSite` e `DemoSite__OrgId` selezionano un’organizzazione attiva con profilo demo, soltanto case di prova e nessun incasso diretto attivo. Al riavvio il servizio allega i PDF demo mancanti e importa tramite EF le conversazioni configurate in `DemoSite__Conversations`. Ogni elemento del vettore JSON richiede BookingId, Channel numerico, Question, Reply e FollowUp. Gli ospiti delle conversazioni devono avere indirizzi @example.invalid. Gli identificativi dei thread impediscono duplicati al riavvio.
+
+Il sito restituisce demoCheckout. Il checkout accetta il solo ospite sintetico ospite@example.com, modalità OnSite, senza extra o marketing. Prezzo e disponibilità sono verificati normalmente. La prenotazione confermata occupa il calendario senza passare da Stripe, generare un pagamento o accodare il messaggio di conferma. Disattivare il flag e riavviare per tornare al comportamento standard. Le prenotazioni restano nel calendario finché vengono annullate.

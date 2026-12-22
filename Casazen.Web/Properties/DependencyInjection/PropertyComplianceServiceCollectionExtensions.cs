@@ -16,6 +16,8 @@ public static class PropertyComplianceServiceCollectionExtensions
         services.AddScoped<IPropertyOverviewService, PropertyOverviewService>();
         services.AddSingleton<IDemoEnvironmentGate, Casazen.Web.Demo.HostDemoEnvironmentGate>();
         services.AddScoped<IDemoEnvironmentService, DemoEnvironmentService>();
+        services.AddSingleton<DemoBookingSite>();
+        services.AddHostedService<DemoBookingSiteWorker>();
         services.AddScoped<ICanoneConcordatoEligibilityService, CanoneConcordatoEligibilityService>();
         services.AddScoped<IAttestationGuidanceService, AttestationGuidanceService>();
         services.AddSingleton<IPdfDocumentRenderer, MigraDocPdfDocumentRenderer>();

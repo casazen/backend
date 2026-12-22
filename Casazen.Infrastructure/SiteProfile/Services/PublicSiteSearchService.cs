@@ -34,10 +34,13 @@ public sealed class PublicSiteSearchService(
     PublicReadCache cache,
     IPropertyDayRuleService dayRules,
     TimeProvider? timeProvider = null,
-    IOptions<SwissTouristTaxOptions>? swissTouristTax = null) : IPublicSiteSearchService
+    IOptions<SwissTouristTaxOptions>? swissTouristTax = null,
+    DemoBookingSite? demoSite = null) : IPublicSiteSearchService
 {
     private readonly TimeProvider _clock = timeProvider ?? TimeProvider.System;
     private readonly PublicOccupancyReader _occupancy = new(db, configuration, timeProvider);
+
+    private bool Bookable(Org? org) => org is null || org.CanTakeDirectPayments || demoSite?.Includes(org) == true;
 
     private const int AlternativeLookBehindDays = 21;
 
@@ -49,7 +52,7 @@ public sealed class PublicSiteSearchService(
         var today = _clock.TodayInRomeAsDateOnly();
         ValidateStay(criteria);
 
-        var key = string.Join('|', "stays", org.Id.ToString("N"), today.DayNumber, org.CanTakeDirectPayments, CriteriaKey(criteria));
+        var key = string.Join('|', "stays", org.Id.ToString("N"), today.DayNumber, Bookable(org), CriteriaKey(criteria));
         return await cache.GetOrCreateAsync(key, () => BuildStaysAsync(org, criteria, today));
     }
 
@@ -73,7 +76,7 @@ public sealed class PublicSiteSearchService(
         }
 
         var key = string.Join(
-            '|', "site-calendar", org.Id.ToString("N"), today.DayNumber, org.CanTakeDirectPayments, start.DayNumber, end.DayNumber, adults, children);
+            '|', "site-calendar", org.Id.ToString("N"), today.DayNumber, Bookable(org), start.DayNumber, end.DayNumber, adults, children);
         return await cache.GetOrCreateAsync(key, () => BuildSiteCalendarAsync(org, null, start, end, adults, children, today));
     }
 
@@ -213,7 +216,7 @@ public sealed class PublicSiteSearchService(
             : await LoadTakenAsync(ids, from, to);
         var data = new PublicStayData(
             today,
-            org?.CanTakeDirectPayments ?? true,
+            Bookable(org),
             taken,
             await LoadHostPricesAsync(ids, from, to, rules, CancellationToken.None),
             taxRatesOfPeriod,
@@ -265,7 +268,7 @@ public sealed class PublicSiteSearchService(
             var rules = await LoadDayRulesAsync(ids, first, end, CancellationToken.None);
             var data = new PublicStayData(
                 today,
-                org?.CanTakeDirectPayments ?? true,
+                Bookable(org),
                 await LoadTakenAsync(ids, first, end),
                 await LoadHostPricesAsync(ids, first, end, rules, CancellationToken.None),
                 TaxRates: [],

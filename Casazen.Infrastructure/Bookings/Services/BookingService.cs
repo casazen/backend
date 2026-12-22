@@ -43,7 +43,8 @@ public class BookingService(
     IMarketingConfirmationService? marketingConfirmation = null,
     ICrmContactIndex? contactIndex = null,
     GuestHostExtraService? hostExtras = null,
-    IFeatureFlags? featureFlags = null) : IBookingService
+    IFeatureFlags? featureFlags = null,
+    DemoBookingSite? demoSite = null) : IBookingService
 {
     private readonly TimeProvider _clock = timeProvider ?? TimeProvider.System;
 
@@ -153,7 +154,8 @@ public class BookingService(
             throw new DomainRuleException(DirectBookingErrorCodes.ArrivalTimeInvalid, "DirectBookingArrivalTimeInvalid");
 
         var (property, org) = await GetBookablePropertyAsync(input.PropertyId);
-        if (!org.CanTakeDirectPayments)
+        var demo = demoSite?.Includes(org) == true && property.IsTestData && demoSite.Includes(property.OrgId, property.Id);
+        if (!org.CanTakeDirectPayments && !(demo && DemoBookingSite.IsSample(input)))
         {
             throw new DomainConflictException(DirectBookingErrorCodes.PaymentsNotReady, "DirectBookingPaymentsNotReady");
         }
@@ -190,10 +192,10 @@ public class BookingService(
         // the booking, in the same insert under the property lock, once the stay is validated and the dates are free: a
         // rejected checkout leaves no guest behind.
         var guest = NewGuestSnapshotWithConsent(
-            property.OrgId, input.Guest, input.ConsentVersion, input.ConsentIpAddress);
+            property.OrgId, demo ? DemoBookingSite.SampleGuest : input.Guest, input.ConsentVersion, demo ? string.Empty : input.ConsentIpAddress);
 
         var consentAt = _clock.GetUtcNow().UtcDateTime;
-        var consentRecords = RecordCheckoutConsents(
+        var consentRecords = demo ? [] : RecordCheckoutConsents(
             guest, emailConsent, whatsAppConsent, marketingVersion, softOptInNoticeVersion, input.ConsentIpAddress, consentAt);
 
         var basePrice = price.BasePrice;
@@ -220,9 +222,10 @@ public class BookingService(
             NumberOfChildren = input.NumberOfChildren,
             NumberOfGuests = totalGuests,
             TravelsWithPets = input.Pets,
-            SpecialRequests = input.SpecialRequests ?? string.Empty,
+            SpecialRequests = demo ? "TEST" : input.SpecialRequests ?? string.Empty,
             ExpectedArrivalTime = expectedArrivalTime,
-            Status = BookingStatus.Pending,
+            Status = demo ? BookingStatus.Confirmed : BookingStatus.Pending,
+            ConfirmedAt = demo ? consentAt : null,
             Source = BookingSource.Direct,
             AttributionSource = attribution.Source,
             AttributionMedium = attribution.Medium,
@@ -241,7 +244,7 @@ public class BookingService(
         };
 
         string? onSiteEmailToken = null;
-        if (input.PaymentOption == PaymentOption.OnSite)
+        if (!demo && input.PaymentOption == PaymentOption.OnSite)
         {
             if (!requireCard)
             {
@@ -284,7 +287,8 @@ public class BookingService(
             }
             if (requireCard && booking.TotalPrice != input.OnSiteGuaranteeAmount)
                 throw new DomainRuleException("onsite_guarantee_required", "OnSiteGuaranteeRequired");
-            BookingEvents.RecordCreated(domainEvents, booking, BookingEventOrigin.Guest);
+            if (!demo)
+                BookingEvents.RecordCreated(domainEvents, booking, BookingEventOrigin.Guest);
 
             // Booking and guest snapshot (and the privacy history of the checkout, when there is some) in one insert: a concurrent
             // checkout that takes the dates first leaves none of them.
@@ -298,6 +302,12 @@ public class BookingService(
         {
             throw new DomainConflictException(BookingErrorCodes.DatesUnavailable, "BookingDatesUnavailable");
         }
+
+        // A simulated stay occupies the calendar without a payment, charge job, CRM action or external delivery.
+        if (demo)
+            return new DirectBookingCreateResult(createdBooking.Id, "", "", "", totalPrice, currency,
+                touristTaxAmount, basePrice, PaymentOption: PaymentOption.OnSite,
+                TouristTaxStatus: price.TouristTax.Status, CheckoutToken: checkoutToken);
 
         var amountCents = (long)Math.Round(totalPrice * 100m, MidpointRounding.AwayFromZero);
         var metadata = new Dictionary<string, string>
@@ -562,7 +572,8 @@ public class BookingService(
             freeRefundDeadline,
             DirectBookingPaymentRules.OptionsFor(freeRefundDeadline, _clock.TodayInRome(), effectivePolicy) with
             {
-                OnSiteCardRequired = featureFlags?.IsEnabled(FeatureFlags.PaymentRecovery) == true,
+                OnSiteCardRequired = featureFlags?.IsEnabled(FeatureFlags.PaymentRecovery) == true
+                    && !(property.IsTestData && demoSite?.Includes(property.OrgId, property.Id) == true),
             },
             lodging,
             PublicCancellation.StayOf(effectivePolicy, checkIn, _clock.TodayInRomeAsDateOnly()))

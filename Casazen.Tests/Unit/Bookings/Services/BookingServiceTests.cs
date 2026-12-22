@@ -35,6 +35,7 @@ public class BookingServiceTests
         .UseInMemoryDatabase(Guid.NewGuid().ToString())
         .Options);
     private readonly BookingService _service;
+    private readonly DemoBookingSite _site = new();
 
     public BookingServiceTests()
     {
@@ -65,7 +66,7 @@ public class BookingServiceTests
                 _db, _emails, EmailTestHelpers.Links(), Mock.Of<ILogger<OnSiteRequestNotifier>>()),
             _mockPricing.Object,
             NoChannelManager.Instance,
-            NoDayRules.Instance);
+            NoDayRules.Instance, demoSite: _site);
         _mockPricing
             .Setup(s => s.GetAppliedNightlyPricesAsync(It.IsAny<Guid>(), It.IsAny<DateOnly>(), It.IsAny<DateOnly>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new Dictionary<DateOnly, decimal>());
@@ -880,6 +881,32 @@ public class BookingServiceTests
             _mockPricing.Object,
             NoChannelManager.Instance,
             NoDayRules.Instance);
+    }
+
+    [Fact]
+    public async Task CreateDirectBookingAsync_DemoOnly_ConfirmsWithoutPaymentsOrEmail()
+    {
+        var property = ConnectReadyProperty();
+        var org = await _mockOrgService.Object.GetByIdAsync(property.OrgId);
+        org!.IsActive = true;
+        org.StripeConnectedAccountId = null;
+        org.ConnectChargesEnabled = false;
+        _site.Enable(org.Id, [property.Id]);
+        var start = TimeProvider.System.TodayInRome().AddDays(30);
+        var input = OnSiteInput(property.Id, start, start.AddDays(2)) with { Guest = DemoBookingSite.SampleGuest };
+        await Assert.ThrowsAsync<DomainConflictException>(() => _service.CreateDirectBookingAsync(input));
+        property.IsTestData = true;
+        await Assert.ThrowsAsync<DomainConflictException>(() =>
+            _service.CreateDirectBookingAsync(input with { PaymentOption = PaymentOption.Immediate }));
+        Booking? saved = null;
+        _mockRepository.Setup(x => x.AddAsync(It.IsAny<Booking>())).ReturnsAsync((Booking b) => saved = b);
+        var result = await _service.CreateDirectBookingAsync(input);
+        Assert.Equal(BookingStatus.Confirmed, saved!.Status);
+        Assert.NotNull(saved.ConfirmedAt);
+        Assert.Empty(result.ClientSecret);
+        Assert.Null(result.SetupIntentClientSecret);
+        Assert.Empty(_emails.Queued);
+        _mockStripe.VerifyNoOtherCalls();
     }
 
     private Property ConnectReadyProperty()

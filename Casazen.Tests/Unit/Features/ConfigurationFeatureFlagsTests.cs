@@ -62,6 +62,7 @@ public class ConfigurationFeatureFlagsTests
             {
                 "OtaPartnerApi",
                 "DemoWorkspaces",
+                "DemoBookingSite",
                 "AiSupplierDiscovery",
                 "RliProvider",
                 "ESignProvider",

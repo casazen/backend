@@ -29,7 +29,8 @@ public class PropertyService(
     ILogger<PropertyService> logger,
     TimeProvider? timeProvider = null,
     IPropertyImportReviewService? importReviews = null,
-    IFeatureFlags? featureFlags = null) : IPropertyService
+    IFeatureFlags? featureFlags = null,
+    DemoBookingSite? demoSite = null) : IPropertyService
 {
     private readonly TimeProvider _clock = timeProvider ?? TimeProvider.System;
 
@@ -310,6 +311,8 @@ public class PropertyService(
 
     private PublicPropertyDetailDto WithExactPosition(PublicPropertyDetailDto page, PublicPropertyDetailRow row)
     {
+        if (row.IsTestData && demoSite?.Includes(row.OrgId, row.Id) == true)
+            page.AcceptsBookings = true;
         if (featureFlags?.IsEnabled(FeatureFlags.PublicExactPosition) == true)
             page.ExactPosition = PublicPropertyPosition.Exact(row.Latitude, row.Longitude);
         return page;
@@ -651,6 +654,8 @@ public class PropertyService(
         CancellationPolicySummary = p.CancellationPolicy != null ? p.CancellationPolicy.Description : string.Empty,
         MinNights = p.MinNights,
         WeekendSurchargePercent = p.WeekendSurchargePercent,
+        OrgId = p.OrgId,
+        IsTestData = p.IsTestData,
         OrgStripeConnectedAccountId = p.Org.StripeConnectedAccountId,
         OrgConnectChargesEnabled = p.Org.ConnectChargesEnabled,
         OrgHostName = p.Org.HostName,
@@ -738,6 +743,8 @@ public class PropertyService(
 
     private sealed class PublicPropertyDetailRow : PublicPropertyRow
     {
+        public Guid OrgId { get; init; }
+        public bool IsTestData { get; init; }
         public string HouseRules { get; init; } = string.Empty;
         public string CancellationPolicySummary { get; init; } = string.Empty;
         public int? MinNights { get; init; }
