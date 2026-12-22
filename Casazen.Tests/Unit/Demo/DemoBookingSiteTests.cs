@@ -22,7 +22,7 @@ public class DemoBookingSiteTests
     public void Includes_UnconfiguredSite_AlwaysDisabled()
     {
         var site = new DemoBookingSite();
-        Assert.False(site.Includes(new Org { Id = Guid.NewGuid(), IsActive = true }));
+        Assert.False(site.Includes(new Casazen.Core.Entities.Org { Id = Guid.NewGuid(), IsActive = true }));
         Assert.False(site.Includes(Guid.NewGuid(), Guid.NewGuid()));
     }
 }
