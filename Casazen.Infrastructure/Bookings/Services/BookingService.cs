@@ -155,7 +155,7 @@ public class BookingService(
 
         var (property, org) = await GetBookablePropertyAsync(input.PropertyId);
         var demo = demoSite?.Includes(org) == true && property.IsTestData && demoSite.Includes(property.OrgId, property.Id);
-        if (!org.CanTakeDirectPayments && !(demo && DemoBookingSite.IsSample(input)))
+        if (demo ? !DemoBookingSite.IsSample(input) : !org.CanTakeDirectPayments)
         {
             throw new DomainConflictException(DirectBookingErrorCodes.PaymentsNotReady, "DirectBookingPaymentsNotReady");
         }
@@ -305,9 +305,13 @@ public class BookingService(
 
         // A simulated stay occupies the calendar without a payment, charge job, CRM action or external delivery.
         if (demo)
+        {
+            if (!demoSite!.Confirmations.Writer.TryWrite(createdBooking.Id))
+                logger.LogWarning("Demo cleaning queued for replay at next startup for {BookingId}", createdBooking.Id);
             return new DirectBookingCreateResult(createdBooking.Id, "", "", "", totalPrice, currency,
                 touristTaxAmount, basePrice, PaymentOption: PaymentOption.OnSite,
                 TouristTaxStatus: price.TouristTax.Status, CheckoutToken: checkoutToken);
+        }
 
         var amountCents = (long)Math.Round(totalPrice * 100m, MidpointRounding.AwayFromZero);
         var metadata = new Dictionary<string, string>
