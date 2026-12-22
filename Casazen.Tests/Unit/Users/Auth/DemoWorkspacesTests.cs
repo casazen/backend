@@ -20,8 +20,8 @@ public class DemoWorkspacesTests
         await using var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>()
             .UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
         const string sub = "auth0|test";
-        var primary = new Org { Name = "Primary", Slug = "primary" };
-        var demo = new Org { Name = "Demo", Slug = "demo" };
+        var primary = new Casazen.Core.Entities.Org { Name = "Primary", Slug = "primary" };
+        var demo = new Casazen.Core.Entities.Org { Name = "Demo", Slug = "demo" };
         var local = $"demo:{sub}:{demo.Id}";
         foreach (var (org, id) in new[] { (primary, sub), (demo, local) })
         {
