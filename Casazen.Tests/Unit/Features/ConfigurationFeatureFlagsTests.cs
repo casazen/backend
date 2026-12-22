@@ -193,6 +193,7 @@ public class ConfigurationFeatureFlagsTests
                 "DashboardCleaningAssign",
                 "OwnerMonthlyStatement",
                 "DashboardPlanner",
+                "AgencyBaseCrm",
             },
             FeatureFlags.All);
     }

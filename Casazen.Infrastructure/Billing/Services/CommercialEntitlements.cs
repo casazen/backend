@@ -29,6 +29,9 @@ public sealed record CommercialEntitlements(bool Active, string[] Modules)
             enabled = enabled.Where(module => module != CommercialAddon.Sdi).ToArray();
         if (org.CommercialCatalog == CommercialCatalogs.Base31 && Base31Offer.Enabled(configuration, "social"))
             enabled = [.. enabled, "social"];
+        if (org.CommercialCatalog == CommercialCatalogs.Base31 && org.PlanTier == PlanTier.Agency &&
+            configuration.GetValue<bool>("Features:AgencyBaseCrm") && Base31Offer.Enabled(configuration, "crm") && !enabled.Contains("crm"))
+            enabled = [.. enabled, "crm"];
         // The base offer includes preparation and XML export. Append it after resolving old bundles:
         // a free fiscal module must never imply a paid SDI entitlement.
         if (CommercialPricing.SeparateSdi(configuration) && CommercialPricing.IsEnabled(configuration, CommercialAddon.Fiscal) &&

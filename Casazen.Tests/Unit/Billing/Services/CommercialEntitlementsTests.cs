@@ -83,4 +83,24 @@ public class CommercialEntitlementsTests
         Assert.Equal(expected, access.Modules.Contains("ai"));
         Assert.Equal(expected, access.Modules.Contains("operations"));
     }
+
+    [Theory]
+    [InlineData(PlanTier.Agency, true, true, true)]
+    [InlineData(PlanTier.Agency, false, true, false)]
+    [InlineData(PlanTier.Agency, true, false, false)]
+    [InlineData(PlanTier.Starter, true, true, false)]
+    public void Resolve_AgencyBase_IncludesTheCrmOnlyWithTheFlag(PlanTier tier, bool agencyBaseCrm, bool crmMarketing, bool expected)
+    {
+        var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["Features:AgencyBaseCrm"] = agencyBaseCrm.ToString(),
+            ["Features:CrmMarketing"] = crmMarketing.ToString(),
+        }).Build();
+        var org = new OrgEntity { CommercialCatalog = CommercialCatalogs.Base31, PlanTier = tier, CommercialPaymentConfirmed = true, CommercialRoomAllowance = 1, IsActive = true, OrgType = OrgType.Host, SubscriptionId = "sub_base", SubscriptionStatus = SubscriptionStatus.Active };
+
+        var access = CommercialEntitlements.Resolve(org, config);
+
+        Assert.True(access.Active);
+        Assert.Equal(expected, access.Modules.Contains("crm"));
+    }
 }

@@ -827,6 +827,10 @@ public static class FeatureFlags
     // Client only, no endpoint: on, the web dashboard shows the week of the planner with each task on its booking.
     public const string DashboardPlanner = nameof(DashboardPlanner);
 
+    // The user decided on 2026-12-21 that Agency Base includes the CRM with the e-mail and WhatsApp campaigns. On, an Agency workspace on the
+    // Base 3.1 catalog gets the `crm` module without buying it (it still needs CrmMarketing). Off, the CRM stays a module to buy as before.
+    public const string AgencyBaseCrm = nameof(AgencyBaseCrm);
+
     public static IReadOnlyList<string> All { get; } =
     [
         OtaPartnerApi,
@@ -959,5 +963,6 @@ public static class FeatureFlags
         DashboardCleaningAssign,
         OwnerMonthlyStatement,
         DashboardPlanner,
+        AgencyBaseCrm,
     ];
 }
