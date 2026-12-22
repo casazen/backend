@@ -1,6 +1,6 @@
 # Listino prezzi CasaZen
 
-**Versione 3.9 · Uso interno**
+**Versione 3.10 · Uso interno**
 
 Il listino separa **il canone pagato dal cliente** dai costi dei fornitori di CasaZen. Tutti gli importi sono IVA esclusa, salvo le pratiche RLI e a canone concordato indicate negli extra. Oggi il listino è il riferimento commerciale. Dal go-live si applica quando catalogo, checkout e moduli sono pronti. Il piano a 36 mesi usa gli stessi prezzi, senza aumenti automatici.
 
@@ -21,9 +21,9 @@ Per Agency il prezzo è **per appartamento attivo**. I prezzi dei moduli sono pe
 | Piano | Comprende |
 |---|---|
 | **Host** | Calendario e iCal, Channel Manager, Booking Engine, check-in e identificazione locale, adempimenti supportati, operatività degli affitti brevi e lunghi. Include la preparazione dei documenti fiscali. |
-| **Agency** | Le funzioni Base più gestione del team, portale proprietari e rendicontazione su più immobili. |
+| **Agency** | Le funzioni Base più gestione del team, portale proprietari e rendicontazione su più immobili. Comprende il CRM: profilazione degli ospiti e dei contatti, gruppi, consensi e campagne e-mail e WhatsApp. |
 
-WhatsApp usa il numero del cliente e il relativo costo è pagato direttamente dal cliente a Meta o al suo fornitore. La pubblicazione diretta su Facebook e Instagram è inclusa dove supportata. Le funzioni legate a credenziali, deleghe e abilitazioni diventano disponibili quando questi requisiti sono soddisfatti.
+Il CRM non è compreso in Host Base. WhatsApp usa il numero del cliente e il relativo costo è pagato direttamente dal cliente a Meta o al suo fornitore. La pubblicazione diretta su Facebook e Instagram è inclusa dove supportata. Le funzioni legate a credenziali, deleghe e abilitazioni diventano disponibili quando questi requisiti sono soddisfatti.
 
 ## Fornitori · Sito vetrina e Booking Engine
 
