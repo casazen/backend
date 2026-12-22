@@ -30,6 +30,15 @@ namespace Casazen.Tests.Unit.Demo;
 public class DemoShowcaseTests
 {
     [Fact]
+    public void WorkspaceChoice_Catalog_ContainsPrimaryAndDemo()
+    {
+        Assert.Contains(DemoShowcaseCatalog.Scenario.WorkspaceChoice, DemoShowcaseCatalog.Scenarios);
+        var choices = DemoShowcaseCatalog.WorkspaceChoices;
+        Assert.Single(choices, c => c.Primary);
+        Assert.Contains(choices, c => !c.Primary);
+    }
+
+    [Fact]
     public void SearchVisibility_Catalog_DistinguishesZeroAndMissingClicks()
     {
         Assert.Contains(DemoShowcaseCatalog.Scenario.SearchVisibility, DemoShowcaseCatalog.Scenarios);
@@ -828,6 +837,7 @@ public class DemoShowcaseTests
 
         var covered = DemoShowcaseCatalog.Properties
             .SelectMany(p => p.Scenarios.Concat(p.Bookings.Select(b => b.Scenario)))
+            .Concat(DemoShowcaseCatalog.WorkspaceChoices.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.SearchVisibility.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.StayOperationsExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.ArrivalAccessExamples.Select(example => example.Scenario))

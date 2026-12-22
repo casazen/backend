@@ -85,6 +85,14 @@ public static class AuthenticationServiceCollectionExtensions
                     },
                     OnTokenValidated = async context =>
                     {
+                        if (context.Principal is null) return;
+                        var resolved = await DemoWorkspaces.ResolveAsync(context.HttpContext, context.Principal);
+                        if (resolved is null)
+                        {
+                            context.Fail("Workspace unavailable");
+                            return;
+                        }
+                        context.Principal = resolved;
                         if (context.Principal?.Identity is ClaimsIdentity identity)
                         {
                             var roles = Auth0RolesClaimParser.Parse(

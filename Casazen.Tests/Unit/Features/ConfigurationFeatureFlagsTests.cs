@@ -61,6 +61,7 @@ public class ConfigurationFeatureFlagsTests
             new[]
             {
                 "OtaPartnerApi",
+                "DemoWorkspaces",
                 "AiSupplierDiscovery",
                 "RliProvider",
                 "ESignProvider",
