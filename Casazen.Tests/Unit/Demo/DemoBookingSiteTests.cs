@@ -10,7 +10,8 @@ public class DemoBookingSiteTests
     [Fact]
     public void IsSample_OnlyAllowsFictitiousOnSiteStays()
     {
-        var stay = new DirectBookingCreateInput(Guid.NewGuid(), DateTime.Today, DateTime.Today.AddDays(2),
+        var arrival = new DateTime(2027, 6, 12);
+        var stay = new DirectBookingCreateInput(Guid.NewGuid(), arrival, arrival.AddDays(2),
             2, 0, DemoBookingSite.SampleGuest, "TEST", "", null, PaymentOption.OnSite);
         Assert.True(DemoBookingSite.IsSample(stay));
         Assert.False(DemoBookingSite.IsSample(stay with { PaymentOption = PaymentOption.Immediate }));
