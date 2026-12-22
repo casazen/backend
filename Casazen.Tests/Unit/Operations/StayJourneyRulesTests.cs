@@ -91,6 +91,19 @@ public class StayJourneyRulesTests
     }
 
     [Fact]
+    public void Compute_ManualIdentityAfterCheckIn_IsVisibleWithoutBlockingArrivalOrAccess()
+    {
+        var facts = Facts(StayCheckInFact.Completed, identityRequired: false, paid: 500m, cleaning: false) with { IdentityAvailable = true };
+        var journey = StayJourneyRules.Compute(facts, StayJourneyPolicy.Default, Arrival.AddHours(-5));
+
+        Assert.Equal(StayStepState.Done, journey.Step(StayStepKeys.CheckIn)!.State);
+        Assert.Equal(StayStepState.Waiting, journey.Step(StayStepKeys.Identity)!.State);
+        Assert.False(journey.ArrivalBlocked);
+        Assert.Equal(StayStepState.Scheduled, journey.Step(StayStepKeys.AccessCode)!.State);
+        Assert.Null(journey.NextAction);
+    }
+
+    [Fact]
     public void Compute_WithoutIdentity_LeavesTheStepOut_AndOnlyTheCheckInBlocks()
     {
         var journey = StayJourneyRules.Compute(Facts(identityRequired: false), StayJourneyPolicy.Default, Arrival.AddHours(-5));

@@ -53,6 +53,16 @@ public class StayJourneyAutomationPostgresTests : IAsyncLifetime
     }
 
     [PostgresFact]
+    public async Task Identity_WithIdentificationAndNoBiometrics_IsVisibleAlongsideCheckIn()
+    {
+        await using var db = _database!.CreateContext();
+        var entry = await Service(db, Now, true).GetAsync(_world.OrgId, _bookingId);
+
+        Assert.NotNull(entry!.Journey.Step(StayStepKeys.CheckIn));
+        Assert.Equal(StayStepState.Waiting, entry.Journey.Step(StayStepKeys.Identity)!.State);
+    }
+
+    [PostgresFact]
     public async Task Cleaning_ARoutineWillCreate_IsNotATaskOfTheHost()
     {
         await AddRoutineAsync(RoutineEventType.AfterCheckout);

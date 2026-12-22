@@ -112,7 +112,8 @@ public sealed record StayJourneyFacts(
     StayCleaningFact Cleaning,
     string? ExpectedArrivalTime,
     bool CleaningByRoutine = false,
-    bool CheckInLinkScheduled = false);
+    bool CheckInLinkScheduled = false,
+    bool IdentityAvailable = false);
 
 public sealed record StayJourneyPolicy(int BlockedThresholdHours, IReadOnlySet<string> DisabledSteps)
 {
@@ -163,7 +164,8 @@ public static class StayJourneyRules
         var checkIn = CheckIn(facts, blockFrom, inBlockWindow);
         Add(checkIn);
         var identity = facts.IdentityRequired ? Identity(facts, checkIn.State == StayStepState.Done, inBlockWindow) : null;
-        Add(identity);
+        // A visible manual check must not introduce a new arrival or access-code requirement.
+        Add(identity ?? (facts.IdentityAvailable ? Identity(facts, checkIn.State == StayStepState.Done, false) : null));
         Add(Alloggiati(facts));
         Add(AccessCode(facts, identity));
         Add(Arrival(facts));
@@ -229,6 +231,7 @@ public static class StayJourneyRules
             StayIdentityFact.AwaitingOperator => (StayStepState.YourTurn, StayActor.Host, Text("identity_to_verify"), StayStepKeys.Identity),
             StayIdentityFact.Rejected => (StayStepState.YourTurn, StayActor.Host, Text("identity_rejected"), StayStepKeys.Identity),
             StayIdentityFact.AwaitingPhoto => (StayStepState.GuestTurn, StayActor.Guest, Text("identity_photo_requested"), (string?)null),
+            _ when !f.IdentityRequired => (StayStepState.Waiting, (StayActor?)null, Text("identity_not_started"), (string?)null),
             _ when !checkInDone => (StayStepState.Waiting, StayActor.Guest, Text("identity_waiting_checkin"), (string?)null),
             _ => (StayStepState.GuestTurn, StayActor.Guest, Text("identity_not_started"), (string?)null),
         };
