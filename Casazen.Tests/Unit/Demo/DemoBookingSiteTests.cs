@@ -1,6 +1,7 @@
 using Casazen.Core.Entities;
 using Casazen.Core.Services;
 using Casazen.Infrastructure.Services;
+using Microsoft.Extensions.Configuration;
 using Xunit;
 
 namespace Casazen.Tests.Unit.Demo;
@@ -26,4 +27,24 @@ public class DemoBookingSiteTests
         Assert.False(site.Includes(new Casazen.Core.Entities.Org { Id = Guid.NewGuid(), IsActive = true }));
         Assert.False(site.Includes(Guid.NewGuid(), Guid.NewGuid()));
     }
+
+    [Fact]
+    public void Sandbox_RequiresExplicitOptInAndBothTestKeys()
+    {
+        var config = new ConfigurationBuilder().AddInMemoryCollection().Build();
+        config["Stripe:PublishableKey"] = "pk_test_example";
+        config["Stripe:SecretKey"] = "sk_test_example";
+        Assert.False(DemoBookingSite.SandboxEnabled(config));
+        config["DemoSite:AllowSandbox"] = "true";
+        Assert.True(DemoBookingSite.SandboxEnabled(config));
+        config["Stripe:SecretKey"] = "invalid";
+        Assert.False(DemoBookingSite.SandboxEnabled(config));
+    }
+
+    [Theory]
+    [InlineData("""[{"type":"CreateCleaningRequest","config":{}}]""", true)]
+    [InlineData("""[{"type":"CreateCleaningRequest"},{"type":"MessageToGuest"}]""", false)]
+    [InlineData("[]", false)]
+    public void Replay_OnlyInvokesTheCleaningAction(string actions, bool expected) =>
+        Assert.Equal(expected, DemoBookingSite.CleaningOnly(new Routine { ActionsJson = actions }));
 }

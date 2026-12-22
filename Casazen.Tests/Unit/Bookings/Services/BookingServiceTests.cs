@@ -883,25 +883,33 @@ public class BookingServiceTests
             NoDayRules.Instance);
     }
 
-    [Fact]
-    public async Task CreateDirectBookingAsync_DemoOnly_ConfirmsWithoutPaymentsOrEmail()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task CreateDirectBookingAsync_DemoOnly_ConfirmsWithoutPaymentsOrEmail(bool sandbox)
     {
         var property = ConnectReadyProperty();
         var org = await _mockOrgService.Object.GetByIdAsync(property.OrgId);
         org!.IsActive = true;
-        org.StripeConnectedAccountId = null;
-        org.ConnectChargesEnabled = false;
-        _site.Enable(org.Id, [property.Id]);
+        if (!sandbox)
+        {
+            org.StripeConnectedAccountId = null;
+            org.ConnectChargesEnabled = false;
+        }
+        _site.Enable(org.Id, [property.Id], sandbox);
         var start = TimeProvider.System.TodayInRome().AddDays(30);
         var input = OnSiteInput(property.Id, start, start.AddDays(2)) with { Guest = DemoBookingSite.SampleGuest };
-        await Assert.ThrowsAsync<DomainConflictException>(() => _service.CreateDirectBookingAsync(input));
+        if (!sandbox)
+            await Assert.ThrowsAsync<DomainConflictException>(() => _service.CreateDirectBookingAsync(input));
         property.IsTestData = true;
         await Assert.ThrowsAsync<DomainConflictException>(() =>
             _service.CreateDirectBookingAsync(input with { PaymentOption = PaymentOption.Immediate }));
         Booking? saved = null;
         _mockRepository.Setup(x => x.AddAsync(It.IsAny<Booking>())).ReturnsAsync((Booking b) => saved = b);
         var result = await _service.CreateDirectBookingAsync(input);
-        Assert.Equal(BookingStatus.Confirmed, saved!.Status);
+        Assert.True(_site.Confirmations.Reader.TryRead(out var bookingId));
+        Assert.Equal(saved!.Id, bookingId);
+        Assert.Equal(BookingStatus.Confirmed, saved.Status);
         Assert.NotNull(saved.ConfirmedAt);
         Assert.Empty(result.ClientSecret);
         Assert.Null(result.SetupIntentClientSecret);

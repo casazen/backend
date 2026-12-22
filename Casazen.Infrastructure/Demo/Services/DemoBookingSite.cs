@@ -1,8 +1,10 @@
 using System.Text.Json;
+using System.Threading.Channels;
 using Casazen.Core.Demo;
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Features;
+using Casazen.Core.Models;
 using Casazen.Core.Multitenancy;
 using Casazen.Core.Services;
 using Casazen.Infrastructure.Data;
@@ -17,12 +19,26 @@ namespace Casazen.Infrastructure.Services;
 /// <summary>Read-only demo scope once the test installation and its fixtures have been verified.</summary>
 public sealed class DemoBookingSite
 {
-    private sealed record Target(Guid OrgId, HashSet<Guid> Properties);
+    private sealed record Target(Guid OrgId, HashSet<Guid> Properties, bool Sandbox);
     private volatile Target? _target;
 
-    internal void Enable(Guid orgId, IEnumerable<Guid> properties) => _target = new(orgId, [.. properties]);
+    internal Channel<Guid> Confirmations { get; } = Channel.CreateBounded<Guid>(128);
 
-    public bool Includes(Org org) => org.IsActive && !org.CanTakeDirectPayments && _target?.OrgId == org.Id;
+    internal void Enable(Guid orgId, IEnumerable<Guid> properties, bool sandbox = false) =>
+        _target = new(orgId, [.. properties], sandbox);
+
+    internal static bool SandboxEnabled(IConfiguration config) =>
+        config.GetValue<bool>("DemoSite:AllowSandbox") &&
+        config["Stripe:PublishableKey"]?.StartsWith("pk_test_", StringComparison.Ordinal) == true &&
+        (config["Stripe:SecretKey"]?.StartsWith("sk_test_", StringComparison.Ordinal) == true ||
+         config["Stripe:SecretKey"]?.StartsWith("rk_test_", StringComparison.Ordinal) == true);
+
+    internal static bool CleaningOnly(Routine routine) =>
+        RoutineAction.TryParseList(routine.ActionsJson, out var actions)
+        && actions is [{ Type: RoutineActionType.CreateCleaningRequest }];
+
+    public bool Includes(Org org) => org.IsActive && _target is { } target &&
+        target.OrgId == org.Id && (!org.CanTakeDirectPayments || target.Sandbox);
 
     public bool Includes(Guid orgId, Guid propertyId) =>
         _target is { } target && target.OrgId == orgId && target.Properties.Contains(propertyId);
@@ -46,6 +62,7 @@ public sealed class DemoBookingSiteWorker(IServiceScopeFactory scopes, IConfigur
             !Guid.TryParse(config["DemoSite:OrgId"], out var orgId) || orgId == Guid.Empty)
             return;
 
+        List<Guid> existing;
         try
         {
             await using var scope = scopes.CreateAsyncScope();
@@ -58,7 +75,8 @@ public sealed class DemoBookingSiteWorker(IServiceScopeFactory scopes, IConfigur
             if (schema != "casazen_test" || !await db.DemoEnvironmentSettings.AnyAsync(s => s.Enabled, stoppingToken))
                 return;
             var org = await db.Orgs.AsNoTracking().SingleAsync(o => o.Id == orgId, stoppingToken);
-            if (!org.IsActive || org.CanTakeDirectPayments ||
+            var sandbox = DemoBookingSite.SandboxEnabled(config);
+            if (!org.IsActive || (org.CanTakeDirectPayments && !sandbox) ||
                 !await db.Users.AnyAsync(u => u.OrgId == orgId && u.IsActive && u.Id.StartsWith("demo:"), stoppingToken))
                 return;
             var properties = await db.Properties.Where(p => p.OrgId == orgId).ToListAsync(stoppingToken);
@@ -67,12 +85,52 @@ public sealed class DemoBookingSiteWorker(IServiceScopeFactory scopes, IConfigur
             var conversations = JsonSerializer.Deserialize<DemoSiteConversation[]>(config["DemoSite:Conversations"] ?? "[]") ?? [];
             var seed = (DemoEnvironmentService)services.GetRequiredService<IDemoEnvironmentService>();
             await seed.PrepareSiteAsync(orgId, properties, conversations, stoppingToken);
-            site.Enable(orgId, properties.Select(p => p.Id));
+            // Replay only simulated confirmations. The event key is stable across restarts.
+            existing = await db.Bookings.AsNoTracking()
+                .Where(b => b.OrgId == orgId && (b.Status == BookingStatus.Confirmed || b.Status == BookingStatus.CheckedIn)
+                    && (b.Guest.Email.EndsWith("@example.invalid") ||
+                        (b.SpecialRequests == "TEST" && b.Guest.Email == DemoBookingSite.SampleGuest.Email)))
+                .Select(b => b.Id).ToListAsync(stoppingToken);
+            site.Enable(orgId, properties.Select(p => p.Id), sandbox);
             logger.LogInformation("Test booking site ready for {OrgId}, {Count} test properties", orgId, properties.Count);
         }
         catch (Exception ex) when (!stoppingToken.IsCancellationRequested)
         {
             logger.LogError(ex, "Test booking site disabled after provisioning failure for {OrgId}", orgId);
+            return;
+        }
+
+        foreach (var id in existing)
+            await PlanCleaningAsync(orgId, id, stoppingToken);
+
+        await foreach (var id in site.Confirmations.Reader.ReadAllAsync(stoppingToken))
+            await PlanCleaningAsync(orgId, id, stoppingToken);
+    }
+
+    private async Task PlanCleaningAsync(Guid orgId, Guid bookingId, CancellationToken ct)
+    {
+        try
+        {
+            await using var scope = scopes.CreateAsyncScope();
+            var services = scope.ServiceProvider;
+            services.GetRequiredService<IBackgroundTenantScope>().EnterOrg(orgId);
+            var db = services.GetRequiredService<AppDbContext>();
+            var propertyId = await (
+                from b in db.Bookings
+                join p in db.Properties on b.PropertyId equals p.Id
+                join setup in db.PropertyCleaningSetups on p.Id equals setup.PropertyId
+                join supplier in db.SupplierProfiles on setup.SupplierOrgId equals supplier.OrgId
+                where b.Id == bookingId && b.OrgId == orgId && p.OrgId == orgId && p.IsTestData
+                    && setup.OrgId == orgId && setup.Active && supplier.Email.EndsWith("@example.invalid")
+                select p.Id).SingleOrDefaultAsync(ct);
+            if (!site.Includes(orgId, propertyId)) return;
+
+            await services.GetRequiredService<IRoutineService>().TriggerAsync(orgId, RoutineEventType.BookingConfirmed,
+                $"demo-confirmed-{bookingId:N}", new { bookingId, propertyId }, DemoBookingSite.CleaningOnly, ct);
+        }
+        catch (Exception ex) when (!ct.IsCancellationRequested)
+        {
+            logger.LogWarning(ex, "Unable to schedule test cleaning for {BookingId}", bookingId);
         }
     }
 }
