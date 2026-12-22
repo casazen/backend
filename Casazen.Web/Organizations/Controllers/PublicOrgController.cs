@@ -26,7 +26,8 @@ public class PublicOrgController(
     IOrgSiteDocumentService siteDocumentService,
     IOptions<GdprOptions> gdprOptions,
     IPublicReviewService reviews,
-    IFeatureFlags? featureFlags = null) : ControllerBase
+    IFeatureFlags? featureFlags = null,
+    DemoBookingSite? demoSite = null) : ControllerBase
 {
     [HttpGet("{slug}")]
     [ProducesResponseType(typeof(PublicOrgDto), StatusCodes.Status200OK)]
@@ -43,6 +44,7 @@ public class PublicOrgController(
         dto.CanonicalUrl = siteUrls.TryLandingUrl(org);
         dto.MarketingConsentVersion = GdprOptions.Normalize(gdprOptions.Value.MarketingConsentVersion);
         // E07/F04/US01/T02: the soft opt-in notice (art. 130 c. 4), shown only when its text has a version; null while the product owner has not set one.
+        dto.DemoCheckout = demoSite?.Includes(org) == true;
         dto.SoftOptInNoticeVersion = GdprOptions.Normalize(gdprOptions.Value.SoftOptInNoticeVersion);
         dto.EmbedEnabled = HostSurfaceRules.Evaluate(
             org,

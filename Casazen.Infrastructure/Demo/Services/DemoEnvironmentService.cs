@@ -1228,6 +1228,12 @@ public partial class DemoEnvironmentService(
             return;
         }
 
+        await WriteThreadAsync(orgId, ownerId, template, propertyId.Value, bookingId, cancellationToken);
+    }
+
+    private async Task WriteThreadAsync(Guid orgId, string ownerId, DemoMessageThreadTemplate template,
+        Guid propertyId, Guid? bookingId, CancellationToken cancellationToken)
+    {
         var now = UtcNow();
         var messages = template.Messages
             .OrderByDescending(m => m.MinutesAgo)
@@ -1240,7 +1246,7 @@ public partial class DemoEnvironmentService(
             var thread = new GuestThread
             {
                 OrgId = orgId,
-                PropertyId = propertyId.Value,
+                PropertyId = propertyId,
                 BookingId = bookingId!.Value,
                 CreatedAt = messages[0].At,
                 LastMessageAt = last.At,
