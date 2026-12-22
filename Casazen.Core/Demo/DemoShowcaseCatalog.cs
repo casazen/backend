@@ -25,7 +25,7 @@ namespace Casazen.Core.Demo;
 /// </remarks>
 public static partial class DemoShowcaseCatalog
 {
-    public const string Version = "2026-12-21.1";
+    public const string Version = "2026-12-22.1";
 
     public const string ResetConfirmation = "RESET";
 
@@ -54,6 +54,7 @@ public static partial class DemoShowcaseCatalog
     {
         public const string SubscriptionHistory = "subscription-paid-invoices";
         public const string WorkspaceAddons = "workspace-optional-ai-sdi";
+        public const string WorkspaceChoice = "login-workspace-choice";
         public const string SearchVisibility = "staff-search-visibility";
         public const string WorkspacePlans = "workspace-base-plans";
         public const string PublishedLombardia = "short-stay-published-lombardia";
@@ -626,9 +627,16 @@ public static partial class DemoShowcaseCatalog
         (Scenario.SearchVisibility, "/pms-ai", "indexed", 24),
     ];
 
+    public static IReadOnlyList<(string Scenario, string Name, bool Primary)> WorkspaceChoices { get; } =
+    [
+        (Scenario.WorkspaceChoice, "Casa sul lago", true),
+        (Scenario.WorkspaceChoice, "Case al mare", false),
+    ];
+
     public static IReadOnlyList<string> Scenarios { get; } =
     [
         Scenario.SubscriptionHistory,
+        Scenario.WorkspaceChoice,
         Scenario.SearchVisibility,
         Scenario.WorkspacePlans,
         Scenario.WorkspaceAddons,

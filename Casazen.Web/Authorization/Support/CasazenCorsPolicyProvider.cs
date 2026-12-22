@@ -48,7 +48,7 @@ public sealed class CasazenCorsPolicyProvider(
             // Idempotency-Key: the key of a payment the host records (SR-06b); without it the browser's preflight refuses the call.
             // X-SignalR-User-Agent: sent by the SignalR browser client on its negotiate request (the hubs only use it).
             // X-Casazen-Delegated-Supplier: the agency working in a trusted supplier's portal on its behalf (SupplierDelegation).
-            .WithHeaders("Authorization", "Content-Type", "Accept", "X-Requested-With", "Idempotency-Key", "X-SignalR-User-Agent", "X-Storefront-Chat", SupplierDelegation.HeaderName)
+            .WithHeaders("Authorization", "X-Demo-Workspace", "Content-Type", "Accept", "X-Requested-With", "Idempotency-Key", "X-SignalR-User-Agent", "X-Storefront-Chat", SupplierDelegation.HeaderName)
             .WithExposedHeaders(CalendarChangesController.TruncatedHeader, HeaderNames.ContentDisposition, SwissComplianceController.RetentionYearsHeader);
 
         // The SignalR client negotiates with credentials included by default: the hubs answer Access-Control-Allow-Credentials for the

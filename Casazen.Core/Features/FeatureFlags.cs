@@ -19,6 +19,8 @@ public static class FeatureFlags
     /// <c>api/properties/{id}/ota-integrations</c>, <c>webhooks/ota/{platform}</c>, the OTA adapters and the
     /// <c>ota-sync-all</c> / <c>booking-pull-all</c> recurring jobs. iCal import/export is not behind this flag.
     /// </summary>
+    public const string DemoWorkspaces = nameof(DemoWorkspaces);
+
     public const string OtaPartnerApi = "OtaPartnerApi";
 
     public const string BookingTimelineOperations = "BookingTimelineOperations";
@@ -834,6 +836,7 @@ public static class FeatureFlags
     public static IReadOnlyList<string> All { get; } =
     [
         OtaPartnerApi,
+        DemoWorkspaces,
         AiSupplierDiscovery,
         RliProvider,
         ESignProvider,
