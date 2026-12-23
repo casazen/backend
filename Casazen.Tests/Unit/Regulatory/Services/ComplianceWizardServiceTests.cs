@@ -45,7 +45,8 @@ public class ComplianceWizardServiceTests
         AppDbContext db,
         TimeProvider? timeProvider = null,
         IConfiguration? configuration = null,
-        bool trafficLights = false)
+        bool trafficLights = false,
+        Casazen.Core.Platform.OutsideDelivery? delivery = null)
     {
         var alloggiati = new Mock<IAlloggiatiWebService>();
         alloggiati.Setup(a => a.IsStayDataCompleteAsync(It.IsAny<Guid>())).ReturnsAsync(false);
@@ -85,7 +86,8 @@ public class ComplianceWizardServiceTests
             timeProvider,
             status.Object,
             featureFlags: flags.Object,
-            swissTouristTax: Options.Create(SwissRules));
+            swissTouristTax: Options.Create(SwissRules),
+            delivery: delivery);
     }
 
     private static readonly SwissTouristTaxOptions SwissRules = new()
@@ -616,6 +618,12 @@ public class ComplianceWizardServiceTests
         Assert.Equal(ComplianceCockpitAction.SendAlloggiati, manualItem.Action);
         Assert.Equal(manual.Id, manualItem.BookingId);
         Assert.Equal(ComplianceCockpitAction.ResolveAlloggiatiFailure, summary.AlloggiatiFailures.Items.Single().Action);
+
+        var whereNothingIsSent = await CreateService(db, clock, delivery: new Casazen.Core.Platform.OutsideDelivery(false)).GetSummaryAsync(new HostScope(property.OrgId));
+        Assert.Equal(0, whereNothingIsSent.AlloggiatiManualRequired.Count);
+        Assert.Equal(0, whereNothingIsSent.AlloggiatiFailures.Count);
+        Assert.DoesNotContain(whereNothingIsSent.GuestCheckInsIncomplete.Items, i => i.BookingId == manual.Id);
+        Assert.Equal(summary.CheckoutsDue.Count, whereNothingIsSent.CheckoutsDue.Count);
     }
 
     [Theory]

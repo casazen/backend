@@ -78,6 +78,24 @@ public class ActivityTodoListTests : IAsyncLifetime
         Assert.Equal(0, await service.CountUrgentAsync(_world.OrgWide, Ct));
     }
 
+    [Theory]
+    [InlineData(true, 2)]
+    [InlineData(false, 1)]
+    public async Task List_WhereNothingReachesAlloggiatiWeb_LeavesOutItsWork(bool real, int expected)
+    {
+        await Service().CreateAsync(CheckIn(_world.Granted.Id, Guid.NewGuid()), Ct);
+        await Service().CreateAsync(CheckIn(_world.Granted.Id, Guid.NewGuid()) with
+        {
+            Type = ActivityType.AlloggiatiDeadline,
+            Action = ActivityAction.UploadAlloggiatiProof,
+        }, Ct);
+        var controller = Controller(_world.OwnerUserId, _world.OrgWide, delivery: new Casazen.Core.Platform.OutsideDelivery(real));
+
+        Assert.Equal(expected, Items(await controller.List(Ct)).Count);
+        var count = Assert.IsType<OkObjectResult>((await controller.UrgentCount(Ct)).Result);
+        Assert.Equal(expected, Assert.IsType<TodoCountDto>(count.Value).Count);
+    }
+
     [Fact]
     public void TodoDto_KeepsTheScheduledTimeSeparateFromTheDeadline()
     {
@@ -309,7 +327,8 @@ public class ActivityTodoListTests : IAsyncLifetime
         string userId,
         HostScope scope,
         OnboardingTodoReconciler? onboarding = null,
-        ImportedListingTodoReconciler? importedListings = null)
+        ImportedListingTodoReconciler? importedListings = null,
+        Casazen.Core.Platform.OutsideDelivery? delivery = null)
     {
         var orgContext = new Mock<IOrgContextResolver>();
         orgContext.Setup(o => o.GetOrProvisionOrgIdAsync(It.IsAny<CancellationToken>())).ReturnsAsync(_world.OrgId);
@@ -321,7 +340,7 @@ public class ActivityTodoListTests : IAsyncLifetime
         {
             User = new ClaimsPrincipal(new ClaimsIdentity([new Claim("sub", userId)], "test")),
         };
-        return new ActivitiesController(Service(), scopes.Object, orgContext.Object, onboarding, importedListings)
+        return new ActivitiesController(Service(), scopes.Object, orgContext.Object, onboarding, importedListings, delivery: delivery)
         {
             ControllerContext = new ControllerContext { HttpContext = http },
         };

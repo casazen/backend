@@ -44,6 +44,10 @@ public static class StayTaskRules
     public const int DefaultDays = 14;
     public const int MaxDays = 62;
 
+    /// <summary>The send to Alloggiati Web, not the notice to a Swiss canton that shares its type.</summary>
+    public static bool IsAlloggiatiSend(StayTask task) =>
+        task.Type == StayTaskTypes.Alloggiati && task.Text.Code.StartsWith("alloggiati_", StringComparison.Ordinal);
+
     public static IEnumerable<StayTask> FromJourney(StayJourneyEntry entry)
     {
         ArgumentNullException.ThrowIfNull(entry);
