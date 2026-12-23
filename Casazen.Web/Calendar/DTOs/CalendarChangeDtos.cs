@@ -168,6 +168,8 @@ public sealed class CalendarChangeRequestDto
 
     public FieldPatchDto<bool>? ClosedToDeparture { get; init; }
 
+    public FieldPatchDto<bool>? ClosedToSale { get; init; }
+
     public FieldPatchDto<int>? MinAdvanceDays { get; init; }
 
     public FieldPatchDto<int>? MaxAdvanceDays { get; init; }
@@ -180,6 +182,7 @@ public sealed class CalendarChangeRequestDto
             || !TryPatch(MaxNights, out var maxNights)
             || !TryPatch(ClosedToArrival, out var closedToArrival)
             || !TryPatch(ClosedToDeparture, out var closedToDeparture)
+            || !TryPatch(ClosedToSale, out var closedToSale)
             || !TryPatch(MinAdvanceDays, out var minAdvanceDays)
             || !TryPatch(MaxAdvanceDays, out var maxAdvanceDays))
         {
@@ -191,7 +194,7 @@ public sealed class CalendarChangeRequestDto
             From!.Value,
             To!.Value,
             DaysOfWeek is null ? null : new HashSet<DayOfWeek>(DaysOfWeek),
-            new DayRulePatch(price, minNights, maxNights, closedToArrival, closedToDeparture, minAdvanceDays, maxAdvanceDays));
+            new DayRulePatch(price, minNights, maxNights, closedToArrival, closedToDeparture, minAdvanceDays, maxAdvanceDays, closedToSale));
         return true;
     }
 
@@ -221,6 +224,8 @@ public sealed class CalendarChangeValuesDto
 
     public bool ClosedToDeparture { get; init; }
 
+    public bool ClosedToSale { get; init; }
+
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public int? MinAdvanceDays { get; init; }
 
@@ -238,6 +243,7 @@ public sealed class CalendarChangeValuesDto
             MaxNights = values.MaxNights,
             ClosedToArrival = values.ClosedToArrival,
             ClosedToDeparture = values.ClosedToDeparture,
+            ClosedToSale = values.ClosedToSale,
             MinAdvanceDays = values.MinAdvanceDays,
             MaxAdvanceDays = values.MaxAdvanceDays,
         };

@@ -14193,6 +14193,9 @@ namespace Casazen.Infrastructure.Migrations
                     b.Property<bool>("ClosedToDeparture")
                         .HasColumnType("boolean");
 
+                    b.Property<bool>("ClosedToSale")
+                        .HasColumnType("boolean");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 

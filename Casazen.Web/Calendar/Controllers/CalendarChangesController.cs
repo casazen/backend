@@ -1,5 +1,6 @@
 using Casazen.Core.Authorization;
 using Casazen.Core.Entities.Enums;
+using Casazen.Core.Features;
 using Casazen.Core.Services;
 using Casazen.Web.Authorization;
 using Casazen.Web.DTOs;
@@ -35,6 +36,7 @@ public class CalendarChangesController(
     IHostResourceLookup hostResources,
     IAuthorizationService authorizationService,
     IStringLocalizer<SharedResources> localizer,
+    IFeatureFlags features,
     ILogger<CalendarChangesController> logger) : ControllerBase
 {
     /// <summary>The header that says the list of a caller limited to some properties may leave out older changes of its own (<c>true</c>); absent otherwise.</summary>
@@ -156,6 +158,9 @@ public class CalendarChangesController(
     {
         if (!ModelState.IsValid || !body.TryToRequest(out var request))
             return new Prepared(null, null, this.ApiProblem(StatusCodes.Status400BadRequest, ProblemCodes.BadRequest, "CalendarInvalidRequest"));
+
+        if (request.Patch.ClosedToSale.Kind != FieldPatchKind.Keep && !features.IsEnabled(FeatureFlags.PlannerCompact))
+            return new Prepared(null, null, this.ApiProblem(StatusCodes.Status404NotFound, ProblemCodes.NotFound, "NotFound"));
 
         if (await ScopeAsync(cancellationToken) is not { } scope)
             return new Prepared(null, null, this.ApiProblem(StatusCodes.Status403Forbidden, ProblemCodes.Forbidden, "Forbidden"));

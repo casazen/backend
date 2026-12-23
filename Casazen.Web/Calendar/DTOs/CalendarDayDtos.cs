@@ -70,6 +70,8 @@ public sealed class CalendarDayDto
 
     public bool ClosedToDeparture { get; init; }
 
+    public bool ClosedToSale { get; init; }
+
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public int? MinAdvanceDays { get; init; }
 
@@ -93,6 +95,7 @@ public sealed class CalendarDayDto
             MaxNights = day.MaxNights,
             ClosedToArrival = day.ClosedToArrival,
             ClosedToDeparture = day.ClosedToDeparture,
+            ClosedToSale = day.ClosedToSale,
             MinAdvanceDays = day.MinAdvanceDays,
             MaxAdvanceDays = day.MaxAdvanceDays,
             HasRule = day.HasRule,

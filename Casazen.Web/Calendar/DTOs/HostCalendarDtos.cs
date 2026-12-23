@@ -68,6 +68,8 @@ public sealed class HostCalendarPropertyDto
 
     public string Currency { get; init; } = "EUR";
 
+    public string Country { get; init; } = "IT";
+
     public static HostCalendarPropertyDto From(CalendarProperty property) => new()
     {
         Id = property.Id,
@@ -83,6 +85,7 @@ public sealed class HostCalendarPropertyDto
         PlannerName = property.PlannerName,
         GroupId = property.GroupId,
         Currency = property.Currency,
+        Country = property.Country,
     };
 }
 

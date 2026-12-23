@@ -103,7 +103,7 @@ public sealed class PublicCalendarService(
                 var price = StayPricing.NightPrice(day, property.NightlyRate, property.WeekendSurchargePercent, hostPrices);
                 days.Add(new PublicCalendarDay(
                     day,
-                    !takenDates.Contains(day),
+                    !takenDates.Contains(day) && rule is not { ClosedToSale: true },
                     StayPricing.ToCents(price),
                     DayRuleDefaults.MinNightsOf(rule, property.MinNights),
                     rule?.MaxNights,

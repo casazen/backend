@@ -716,7 +716,16 @@ public partial class PropertyICalSyncService
             .Where(ICalExportService.ExportsBlock)
             .ToListAsync(ct);
 
-        return _exportService.BuildPropertyFeed(bookings, blocks, busySummary, propertyCurrency);
+        var today = RomeCalendar.TodayAt(_clock.GetUtcNow());
+        var firstNight = DateOnly.FromDateTime(today);
+        var nightsClosedToSale = await _db.PropertyDayRules
+            .IgnoreQueryFilters([AppDbContext.TenantQueryFilter])
+            .AsNoTracking()
+            .Where(r => r.PropertyId == export.PropertyId && r.ClosedToSale && r.StayDate >= firstNight)
+            .Select(r => r.StayDate)
+            .ToListAsync(ct);
+
+        return _exportService.BuildPropertyFeed(bookings, blocks, busySummary, propertyCurrency, nightsClosedToSale);
     }
 
     /// <summary>
