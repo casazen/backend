@@ -14,12 +14,14 @@ public static partial class EmailTemplates
 {
     public static partial class Names
     {
+        public const string ServiceCompletionReminder = "service-completion-reminder";
         public const string ServiceDisputeOpenedSupplier = "service-dispute-opened-supplier";
         public const string ServiceDisputeOpenedPayer = "service-dispute-opened-payer";
         public const string ServiceDisputeRepliedPayer = "service-dispute-replied-payer";
         public const string ServiceDisputeResolvedPayer = "service-dispute-resolved-payer";
         public const string ServiceDisputeResolvedSupplier = "service-dispute-resolved-supplier";
         public const string ServiceDisputeWithdrawnSupplier = "service-dispute-withdrawn-supplier";
+        public const string ServiceDisputeAdminUpdate = "service-dispute-admin-update";
         public const string ServiceDisputeAdminAlert = "service-dispute-admin-alert";
         public const string ServiceDisputeAiDecisionPayer = "service-dispute-ai-decision-payer";
         public const string ServiceDisputeAiDecisionSupplier = "service-dispute-ai-decision-supplier";
@@ -40,6 +42,17 @@ public static partial class EmailTemplates
                 _ => "ServiceDisputeReason_Other",
             },
             culture);
+
+    public static EmailContent ServiceCompletionReminder(CultureInfo culture, string service, DateTime due, string url)
+    {
+        var builder = new EmailHtmlBuilder(culture);
+        return builder.Paragraph("CompletionReminder_Body", service, builder.FormatInstant(due))
+            .Button("ServiceRequestDayBefore_Cta", url)
+            .Build("CompletionReminder_Subject", service);
+    }
+
+    public static PushText ServiceCompletionReminderPush(CultureInfo culture, string service) =>
+        Push(culture, "Push_CompletionReminder", service);
 
     public static EmailContent ServiceDisputeOpenedToSupplier(
         CultureInfo culture,
@@ -98,7 +111,7 @@ public static partial class EmailTemplates
         string supplierName,
         string serviceName,
         bool forCustomer,
-        int refundCents, string? currency = null)
+        int refundCents, string? currency = null, string? pageUrl = null, bool noShow = false)
     {
         var builder = new EmailHtmlBuilder(culture);
         if (!forCustomer)
@@ -108,6 +121,10 @@ public static partial class EmailTemplates
         else
             builder.Paragraph("ServiceDisputeResolvedPayer_ForCustomerNoRefund", serviceName, supplierName);
 
+        if (forCustomer && noShow)
+            builder.Paragraph("ServiceDisputeResolved_NoShow");
+        if (!string.IsNullOrWhiteSpace(pageUrl))
+            builder.Button("ServiceDisputeResolvedSupplier_Cta", pageUrl);
         return builder.Build("ServiceDisputeResolvedPayer_Subject", serviceName);
     }
 
@@ -118,7 +135,7 @@ public static partial class EmailTemplates
         int netCents,
         int refundCents,
         int remainingCents,
-        string consoleUrl, string? currency = null)
+        string consoleUrl, string? currency = null, bool noShow = false)
     {
         var builder = new EmailHtmlBuilder(culture);
         if (!forCustomer)
@@ -127,6 +144,8 @@ public static partial class EmailTemplates
         }
         else
         {
+            if (noShow)
+                builder.Paragraph("ServiceDisputeResolved_NoShow").Paragraph("Completion_Ranking");
             builder.Paragraph("ServiceDisputeResolvedSupplier_ForCustomer", serviceName, FormatMoney(refundCents, currency, culture));
             builder.Paragraph(
                 remainingCents > 0 ? "ServiceDisputeResolvedSupplier_Remaining" : "ServiceDisputeResolvedSupplier_NothingLeft",
@@ -143,6 +162,14 @@ public static partial class EmailTemplates
             .Paragraph("ServiceDisputeWithdrawnSupplier_Body", serviceName, FormatMoney(netCents, currency, culture))
             .Build("ServiceDisputeWithdrawnSupplier_Subject", serviceName);
 
+    public static EmailContent ServiceDisputeAdminUpdate(
+        CultureInfo culture, string serviceName, string url, bool opened, bool forCustomer, int refund, string currency) =>
+        new EmailHtmlBuilder(culture)
+            .Paragraph(opened ? "ServiceDisputeUpdate_Opened" : forCustomer ? "ServiceDisputeUpdate_Customer" : "ServiceDisputeUpdate_Supplier",
+                serviceName, FormatMoney(refund, currency, culture))
+            .Button("ServiceDisputeResolvedSupplier_Cta", url)
+            .Build(opened ? "ServiceDisputeUpdate_Subject" : "ServiceDisputeResolvedSupplier_Subject", serviceName);
+
     public static EmailContent ServiceDisputeAdminAlert(
         CultureInfo culture,
         Guid disputeId,
@@ -150,7 +177,7 @@ public static partial class EmailTemplates
         Guid requestId,
         string supplierName,
         int amountCents,
-        string? detail, string? currency = null)
+        string? detail, string url, string? currency = null)
     {
         var lines = new List<(string Key, object?[] Args)>
         {
@@ -167,6 +194,7 @@ public static partial class EmailTemplates
             .Paragraph("ServiceDisputeAlert_Body")
             .List(lines)
             .Muted("ServiceDisputeAlert_Action")
+            .Button("ServiceDisputeResolvedSupplier_Cta", url)
             .Build("ServiceDisputeAlert_Subject", supplierName);
     }
 

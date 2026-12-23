@@ -256,6 +256,7 @@ public sealed partial class SupplierPaymentService
             .Select(r => new
             {
                 r.Status,
+                r.ScheduledStartUtc,
                 r.ScheduledEndUtc,
                 r.ServiceNameSnapshot,
                 r.Category,
@@ -317,7 +318,8 @@ public sealed partial class SupplierPaymentService
             ServiceDisputeEvidence.Read(dispute.EvidenceJson),
             workProof,
             dispute.RedoAnswer,
-            dispute.RedoAnsweredAt);
+            dispute.RedoAnsweredAt,
+            request?.ScheduledStartUtc);
         return detail with { Summary = (await WithPartiesAsync([detail.Summary], cancellationToken))[0] };
     }
 
@@ -523,6 +525,8 @@ public sealed partial class SupplierPaymentService
         var amount = decision.Kind == DisputeRefundKind.Refund ? decision.AmountCents : 0;
         dispute.DecidedRefundCents = amount;
         dispute.RefundTargetCents = ServiceDisputeRules.RefundTarget(refunded, inProgress, amount);
+        if (dispute.NoShow && dispute.RefundTargetCents >= payment.AmountCents)
+            await CloseDisputedJobAsync(payment.ServiceRequestId, now, cancellationToken);
 
         if (amount == 0 && payment.Status != ServicePaymentStatus.Disputed)
             dispute.SettledAt = now;
@@ -544,7 +548,7 @@ public sealed partial class SupplierPaymentService
         if (penalties is null)
         {
             logger.LogInformation(
-                "Dispute {DisputeId}: supplier {SupplierOrgId} lost it ({Kind}); no ranking is connected yet, the dispute row is the record",
+                "Dispute {DisputeId}: supplier {SupplierOrgId} lost it ({Kind}); the dispute row is the record",
                 dispute.Id, dispute.SupplierOrgId, kind);
             return;
         }

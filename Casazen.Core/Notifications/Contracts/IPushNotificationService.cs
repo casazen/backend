@@ -133,6 +133,11 @@ public static class PushDeliveryKeys
 
     public static string ServicePaymentReceived(Guid paymentId) => $"service-payment:{paymentId:N}:received";
 
+    public static string HostDisputeOpened(Guid id) => $"service-dispute:{id:N}:opened:host";
+
+    public static string ServiceRefundIssued(Guid id, bool toHost) => $"service-refund:{id:N}:{(toHost ? "host" : "supplier")}";
+
+    public static string ServiceCompletionReminder(Guid requestId, DateTime end) => $"service-request:{requestId:N}:complete:{end.Ticks}";
     public static string ServiceDisputeOpened(Guid disputeId) => $"service-dispute:{disputeId:N}:opened";
 
     public static string ServiceDisputeAiDecision(Guid disputeId) => $"service-dispute:{disputeId:N}:ai-decision";
@@ -435,6 +440,10 @@ public static class PushTypes
 
     public const string ServicePaymentReceived = "service-payment-received";
 
+    public const string HostDisputeOpened = "host-dispute-opened";
+    public const string ServiceRefundIssued = "service-refund-issued";
+
+    public const string ServiceCompletionReminder = "service-completion-reminder";
     public const string ServiceDisputeOpened = "service-dispute-opened";
 
     public const string ServiceDisputeAiDecision = "service-dispute-ai-decision";

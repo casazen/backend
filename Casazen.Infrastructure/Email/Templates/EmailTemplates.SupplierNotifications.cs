@@ -56,6 +56,12 @@ public static partial class EmailTemplates
     public static PushText ServicePaymentReceivedPush(CultureInfo culture, string serviceName, int netCents, string? currency = null) =>
         Push(culture, "Push_ServicePaymentReceived", serviceName, FormatMoney(netCents, currency, culture));
 
+    public static PushText HostDisputeOpenedPush(CultureInfo culture, string serviceName) =>
+        Push(culture, "Push_HostDisputeOpened", serviceName);
+
+    public static PushText ServiceRefundIssuedPush(CultureInfo culture, string serviceName, int cents, string currency) =>
+        Push(culture, "Push_ServiceRefundIssued", serviceName, FormatMoney(cents, currency, culture));
+
     public static PushText ServiceDisputeOpenedPush(CultureInfo culture, string serviceName) =>
         Push(culture, "Push_ServiceDisputeOpened", serviceName);
 

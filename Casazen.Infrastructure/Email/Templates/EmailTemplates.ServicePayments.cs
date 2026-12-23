@@ -119,13 +119,15 @@ public static partial class EmailTemplates
         string supplierName,
         string serviceName,
         string propertyName,
-        int refundedCents, string? currency = null)
+        int refundedCents, string? currency = null, string? pageUrl = null)
     {
         var bodyKey = string.IsNullOrWhiteSpace(propertyName) ? "ServicePaymentRefundedCustomer_Body" : "ServicePaymentRefundedPayer_Body";
-        return new EmailHtmlBuilder(culture)
+        var builder = new EmailHtmlBuilder(culture)
             .Paragraph(bodyKey, supplierName, serviceName, propertyName, FormatMoney(refundedCents, currency, culture))
-            .Muted("ServicePaymentRefundedPayer_Hint")
-            .Build("ServicePaymentRefundedPayer_Subject", serviceName);
+            .Muted("ServicePaymentRefundedPayer_Hint");
+        if (!string.IsNullOrWhiteSpace(pageUrl))
+            builder.Button("ServicePaymentRefundedPayer_Cta", pageUrl);
+        return builder.Build("ServicePaymentRefundedPayer_Subject", serviceName);
     }
 
     public static EmailContent ServicePaymentRefundedToSupplier(

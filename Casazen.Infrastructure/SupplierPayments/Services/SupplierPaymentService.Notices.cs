@@ -235,11 +235,25 @@ public sealed partial class SupplierPaymentService
         var payer = await ReadPayerContactAsync(payment, cancellationToken);
         if (payer is { } contact)
         {
-            emailQueue.Enqueue(
-                contact.Email,
-                EmailTemplates.ServicePaymentRefundedToPayer(
-                    contact.Culture, context.SupplierName, context.ServiceName, context.PropertyName, refund.AmountCents, currency: payment.Currency),
-                EmailTemplates.Names.ServicePaymentRefundedPayer);
+            var content = EmailTemplates.ServicePaymentRefundedToPayer(
+                contact.Culture, context.SupplierName, context.ServiceName, context.PropertyName, refund.AmountCents,
+                payment.Currency, PayerPageUrl(payment, context, null));
+            if (!emailQueue.Enqueue(contact.Email, content, EmailTemplates.Names.ServicePaymentRefundedPayer))
+                logger.LogWarning("The payer receipt for refund {RefundId} was not queued", refundId);
+        }
+        else
+        {
+            logger.LogWarning("No payer contact for refund {RefundId}", refundId);
+        }
+
+        if (refund.Origin == ServicePaymentRefundOrigin.System && refund.Reason?.StartsWith("dispute:", StringComparison.Ordinal) == true)
+        {
+            if (Guid.TryParse(refund.Reason["dispute:".Length..], out var disputeId))
+                NotifyDisputeStaff(disputeId, "staff-dispute-refunded", refundId.ToString("N"));
+            PushText Receipt(System.Globalization.CultureInfo culture) =>
+                EmailTemplates.ServiceRefundIssuedPush(culture, context.ServiceName, refund.AmountCents, payment.Currency);
+            await PushToHostAsync(payment, context, PushDeliveryKeys.ServiceRefundIssued(refundId, true), PushTypes.ServiceRefundIssued, Receipt, cancellationToken);
+            await PushToSupplierAsync(payment, PushDeliveryKeys.ServiceRefundIssued(refundId, false), PushTypes.ServiceRefundIssued, Receipt, cancellationToken);
         }
 
         // A refund CasaZen made itself because the request closed is not news for the supplier, who closed or lost it: only a refund an

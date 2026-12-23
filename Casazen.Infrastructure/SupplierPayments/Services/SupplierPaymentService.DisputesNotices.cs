@@ -36,6 +36,7 @@ public sealed partial class SupplierPaymentService
         switch (notice.Kind)
         {
             case ServicePaymentNoticeKind.DisputeOpened:
+                await SendAdminUpdateAsync(dispute, context, payment.Currency, opened: true, cancellationToken);
                 await SendDisputeOpenedAsync(payment, dispute, context, cancellationToken);
                 break;
             case ServicePaymentNoticeKind.DisputeReplied:
@@ -45,6 +46,7 @@ public sealed partial class SupplierPaymentService
                 await SendDisputeRedoAnsweredAsync(payment, dispute, context, cancellationToken);
                 break;
             case ServicePaymentNoticeKind.DisputeResolved:
+                await SendAdminUpdateAsync(dispute, context, payment.Currency, opened: false, cancellationToken);
                 await SendDisputeResolvedAsync(payment, dispute, context, cancellationToken);
                 break;
             case ServicePaymentNoticeKind.DisputeWithdrawn:
@@ -79,20 +81,15 @@ public sealed partial class SupplierPaymentService
                 dispute.NoShow,
                 PayableToSupplier(payment),
                 dispute.SupplierReplyDueAt,
-                links.SupplierRequest(payment.ServiceRequestId), currency: payment.Currency);
+                links.SupplierRequest(payment.ServiceRequestId) + "?section=dispute", currency: payment.Currency);
             if (!emailQueue.Enqueue(supplier, content, EmailTemplates.Names.ServiceDisputeOpenedSupplier))
                 logger.LogWarning("The notice of dispute {DisputeId} to the supplier was not queued", dispute.Id);
         }
 
-        if (EvidenceOn)
-        {
-            var push = EmailTemplates.ServiceDisputeOpenedPush(await ReadOrgCultureAsync(payment.SupplierOrgId, cancellationToken), context.ServiceName);
-            pushNotifications.Enqueue(
-                PushDeliveryKeys.ServiceDisputeOpened(dispute.Id),
-                PushAudience.SupplierOrg(payment.SupplierOrgId),
-                new PushNotificationPayload(
-                    push.Title, push.Body, PushTypes.ServiceDisputeOpened, BookingId: null, PushRoutes.SupplierRequest(payment.ServiceRequestId), payment.ServiceRequestId));
-        }
+        await PushToSupplierAsync(payment, PushDeliveryKeys.ServiceDisputeOpened(dispute.Id), PushTypes.ServiceDisputeOpened,
+            culture => EmailTemplates.ServiceDisputeOpenedPush(culture, context.ServiceName), cancellationToken);
+        await PushToHostAsync(payment, context, PushDeliveryKeys.HostDisputeOpened(dispute.Id), PushTypes.HostDisputeOpened,
+            culture => EmailTemplates.HostDisputeOpenedPush(culture, context.ServiceName), cancellationToken);
 
         var payer = await ReadPayerContactAsync(payment, cancellationToken);
         if (payer is not { } contact)
@@ -162,7 +159,8 @@ public sealed partial class SupplierPaymentService
         {
             emailQueue.Enqueue(
                 contact.Email,
-                EmailTemplates.ServiceDisputeResolvedToPayer(contact.Culture, context.SupplierName, context.ServiceName, forCustomer, refund, currency: payment.Currency),
+                EmailTemplates.ServiceDisputeResolvedToPayer(contact.Culture, context.SupplierName, context.ServiceName, forCustomer, refund, payment.Currency,
+                    PayerPageUrl(payment, context, await ReadBookingManageUrlAsync(payment, cancellationToken)), dispute.NoShow),
                 EmailTemplates.Names.ServiceDisputeResolvedPayer);
         }
 
@@ -180,7 +178,7 @@ public sealed partial class SupplierPaymentService
                 PayableToSupplier(payment),
                 refund,
                 remaining,
-                links.SupplierRequest(payment.ServiceRequestId), currency: payment.Currency),
+                links.SupplierRequest(payment.ServiceRequestId) + "?section=dispute", currency: payment.Currency, noShow: dispute.NoShow),
             EmailTemplates.Names.ServiceDisputeResolvedSupplier);
     }
 
@@ -197,6 +195,41 @@ public sealed partial class SupplierPaymentService
             EmailTemplates.Names.ServiceDisputeWithdrawnSupplier);
     }
 
+    private Task<List<string>> DisputeAdminsAsync(CancellationToken cancellationToken) =>
+        PlatformAdministrators.Of(db)
+            .AsNoTracking()
+            .Where(u => u.IsActive && u.Email != string.Empty)
+            .Select(u => u.Email)
+            .Distinct()
+            .ToListAsync(cancellationToken);
+
+    private async Task SendAdminUpdateAsync(ServicePaymentDispute dispute, PaymentContext context, string currency, bool opened, CancellationToken cancellationToken)
+    {
+        NotifyDisputeStaff(dispute.Id, opened ? "staff-dispute-opened" : "staff-dispute-resolved");
+        var content = EmailTemplates.ServiceDisputeAdminUpdate(
+            EmailTemplates.DefaultCulture, context.ServiceName, links.AdminServiceDispute(dispute.Id), opened,
+            dispute.Status == ServiceDisputeStatus.ResolvedForCustomer, dispute.DecidedRefundCents ?? 0, currency);
+        foreach (var admin in await DisputeAdminsAsync(cancellationToken))
+        {
+            if (!emailQueue.Enqueue(admin, content, EmailTemplates.Names.ServiceDisputeAdminUpdate))
+                logger.LogWarning("Admin update for dispute {DisputeId} was not queued", dispute.Id);
+        }
+    }
+
+    private void NotifyDisputeStaff(Guid disputeId, string type, string? eventCode = null)
+    {
+        try
+        {
+            pushNotifications.Enqueue(
+                $"dispute:{disputeId:N}:{type}:{eventCode}", PushAudience.PlatformStaff(disputeId),
+                new PushNotificationPayload(string.Empty, string.Empty, type, BookingId: null, Route: string.Empty));
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "Could not notify staff about dispute {DisputeId}", disputeId);
+        }
+    }
+
     private async Task SendDisputeAdminAlertAsync(
         ServiceRequestPayment payment,
         ServicePaymentDispute dispute,
@@ -204,12 +237,8 @@ public sealed partial class SupplierPaymentService
         string? detail,
         CancellationToken cancellationToken)
     {
-        var admins = await db.Users
-            .AsNoTracking()
-            .Where(u => u.IsActive && u.Role == UserRole.Admin && u.Email != string.Empty)
-            .Select(u => u.Email)
-            .Distinct()
-            .ToListAsync(cancellationToken);
+        NotifyDisputeStaff(dispute.Id, "staff-dispute-action", detail);
+        var admins = await DisputeAdminsAsync(cancellationToken);
         if (admins.Count == 0)
         {
             logger.LogError("No active platform admin has an email: the alert of dispute {DisputeId} could not be sent", dispute.Id);
@@ -220,7 +249,7 @@ public sealed partial class SupplierPaymentService
             await SendHumanReviewToSupplierAsync(payment, dispute, context, cancellationToken);
 
         var content = EmailTemplates.ServiceDisputeAdminAlert(
-            EmailTemplates.DefaultCulture, dispute.Id, payment.Id, payment.ServiceRequestId, context.SupplierName, payment.AmountCents, detail, currency: payment.Currency);
+            EmailTemplates.DefaultCulture, dispute.Id, payment.Id, payment.ServiceRequestId, context.SupplierName, payment.AmountCents, detail, links.AdminServiceDispute(dispute.Id), currency: payment.Currency);
         foreach (var admin in admins)
         {
             if (!emailQueue.Enqueue(admin, content, EmailTemplates.Names.ServiceDisputeAdminAlert))

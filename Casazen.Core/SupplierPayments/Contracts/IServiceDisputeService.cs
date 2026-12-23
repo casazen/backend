@@ -213,6 +213,7 @@ public sealed record AdminServiceDisputeSummary(
 /// <param name="SupplierReply">The supplier's reply.</param>
 /// <param name="AdminNote">The note of the admin who decided.</param>
 /// <param name="ResolvedByUserId">The admin who decided.</param>
+/// <param name="ScheduledStartUtc">The agreed appointment, separate from the scheduled end.</param>
 public sealed record AdminServiceDisputeDetail(
     AdminServiceDisputeSummary Summary,
     ServicePaymentStatus PaymentStatus,
@@ -229,7 +230,8 @@ public sealed record AdminServiceDisputeDetail(
     IReadOnlyList<ServiceDisputePhoto>? Photos = null,
     ServiceDisputeWorkProof? WorkProof = null,
     ServiceDisputeRedoAnswer RedoAnswer = ServiceDisputeRedoAnswer.None,
-    DateTime? RedoAnsweredAt = null);
+    DateTime? RedoAnsweredAt = null,
+    DateTime? ScheduledStartUtc = null);
 
 /// <summary>What one run of the dispute step of the funds job did.</summary>
 /// <param name="ReachedAdmins">Disputes whose supplier did not reply in time: they went to the admins.</param>

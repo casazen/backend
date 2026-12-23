@@ -136,6 +136,26 @@ public sealed class SupplierReliabilityService(
             .Select(e => new { e.SupplierOrgId, e.Kind, e.RequestId, e.AsBackup })
             .ToListAsync(cancellationToken);
 
+        // Include earlier decisions too. A chargeback on the same job must not double its penalty.
+        var missed = await db.ServicePaymentDisputes.AsNoTracking()
+            .Where(d => ids.Contains(d.SupplierOrgId) && d.Status == ServiceDisputeStatus.ResolvedForCustomer
+                        && d.NoShow && d.ResolvedAt >= since)
+            .Select(d => new { d.SupplierOrgId, d.ServiceRequestId })
+            .ToListAsync(cancellationToken);
+        var counted = rows.Where(e => e.Kind == SupplierReliabilityEventKind.DisputeOpened)
+            .Select(e => (e.SupplierOrgId, e.RequestId)).ToHashSet();
+        foreach (var job in missed)
+        {
+            if (counted.Add((job.SupplierOrgId, job.ServiceRequestId)))
+                rows.Add(new
+                {
+                    job.SupplierOrgId,
+                    Kind = SupplierReliabilityEventKind.DisputeOpened,
+                    RequestId = (Guid?)job.ServiceRequestId,
+                    AsBackup = false
+                });
+        }
+
         return rows
             .GroupBy(row => row.SupplierOrgId)
             .ToDictionary(

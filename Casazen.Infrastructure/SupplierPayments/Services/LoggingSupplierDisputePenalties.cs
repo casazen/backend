@@ -9,7 +9,7 @@ public sealed class LoggingSupplierDisputePenalties(ILogger<LoggingSupplierDispu
     {
         ArgumentNullException.ThrowIfNull(penalty);
         logger.LogInformation(
-            "Supplier {SupplierOrgId}: penalty {Kind} for dispute {DisputeId} of request {RequestId} at {At:O}; the ranking does not use it yet",
+            "Supplier {SupplierOrgId}: penalty {Kind} for dispute {DisputeId} of request {RequestId} at {At:O}",
             penalty.SupplierOrgId, penalty.Kind, penalty.DisputeId, penalty.ServiceRequestId, penalty.At);
         return Task.CompletedTask;
     }
