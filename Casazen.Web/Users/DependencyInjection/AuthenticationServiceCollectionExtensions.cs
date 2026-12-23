@@ -85,6 +85,20 @@ public static class AuthenticationServiceCollectionExtensions
                     },
                     OnTokenValidated = async context =>
                     {
+                        if (context.Principal is null) return;
+                        var resolved = await DemoWorkspaces.ResolveAsync(context.HttpContext, context.Principal);
+                        if (resolved is null)
+                        {
+                            context.Fail("Workspace unavailable");
+                            return;
+                        }
+                        // A local identity is complete. Never enrich it from provider claims or a cached supplier link.
+                        if (!ReferenceEquals(context.Principal, resolved))
+                        {
+                            context.Principal = resolved;
+                            return;
+                        }
+
                         if (context.Principal?.Identity is ClaimsIdentity identity)
                         {
                             var roles = Auth0RolesClaimParser.Parse(

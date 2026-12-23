@@ -48,6 +48,7 @@ public class EndpointAuthorizationArchitectureTests
         ["SearchController.Search"] = "UI-13a: the palette searches every area of the caller, so no single context policy fits; each group is returned only when the caller holds the permission of that group in its context (the policies of the endpoints that list the same objects, SearchAccessResolver), in the caller's org and, for a collaborator limited to some properties, only in those (HostScope, in SQL). Behind the GlobalSearch flag and rate limited per user.",
         ["OnboardingController.GetStatus"] = "Onboarding state of the caller, needed before any context exists.",
         ["UsersController.GetMe"] = "Profile of the caller.",
+        ["UsersController.Workspaces"] = "Lists only the authenticated caller’s active owner profiles before a workspace is selected. The subject comes from the validated token.",
         ["UsersController.UpdateMe"] = "Updates the caller's own profile.",
         ["UsersController.PostOnboarding"] = "First onboarding: creates the caller's org and memberships, so no context permission exists yet.",
         ["UsersController.PutOnboarding"] = "Onboarding update of the caller's own account (same reason as PostOnboarding).",

@@ -14,10 +14,10 @@ using Xunit;
 namespace Casazen.Tests.Unit.Services;
 
 /// <summary>
-/// LEGAL-TEXTS: the drafts of the Terms of Service, Privacy notice and DPA shipped with the API load, their
+/// LEGAL-TEXTS: the Terms of Service, Privacy notice and DPA shipped with the API load, their
 /// placeholders are replaced from the configuration, a missing mandatory value keeps a document unpublished
 /// (fail-closed, decision D9), Italian and English have the same sections, and the re-acceptance (PL-02) follows the
-/// version only. The texts are drafts written by an AI agent: they still need a lawyer's review.
+/// version only.
 /// </summary>
 public class LegalDocumentTextsTests
 {
@@ -484,15 +484,15 @@ public class LegalDocumentTextsTests
     [InlineData("tos")]
     [InlineData("privacy")]
     [InlineData("dpa")]
-    public void Documents_EveryFile_CarriesTheDraftNoticeAsMetadata(string folder)
+    public void Documents_EveryFile_HasNoPendingReviewNotice(string folder)
     {
         var italian = ReadRaw(folder, "it").TrimStart();
         var english = ReadRaw(folder, "en").TrimStart();
 
         Assert.StartsWith("<!--", italian);
-        Assert.Contains("Bozza redatta da un agente AI su incarico del PO: richiede revisione di un legale prima dell'uso in produzione.", italian);
+        Assert.DoesNotContain("Bozza redatta", italian);
         Assert.StartsWith("<!--", english);
-        Assert.Contains("Draft written by an AI agent on behalf of the product owner: it requires review by a lawyer before use in production.", english);
+        Assert.DoesNotContain("Draft written", english);
         Assert.Contains(LegalTextFixtures.DraftVersion, italian);
         Assert.Contains(LegalTextFixtures.DraftVersion, english);
     }

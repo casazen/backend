@@ -29,6 +29,7 @@ public sealed class SignalRInAppNotificationPublisher(
                     .CountUnreadAsync(userId, cancellationToken);
             }
 
+            if (!await DemoWorkspaces.CanPublishAsync(scopeFactory, userId, cancellationToken)) return;
             await hub.Clients.Group(NotificationsHub.GroupFor(userId))
                 .SendAsync(NotificationsHub.ChangedMethod, new NotificationsChangedMessage(unread, type, entityId), cancellationToken);
         }

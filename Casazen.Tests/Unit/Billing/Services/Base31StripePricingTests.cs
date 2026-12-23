@@ -79,6 +79,22 @@ public sealed class Base31StripePricingTests
     }
 
     [Fact]
+    public void Pilot_OnlySelectedAgencyGetsTheZeroCheckoutAndANewSessionKey()
+    {
+        var org = Workspace();
+        var original = StripeBillingService.Quote(_config, org, PlanTier.Agency, "success", "cancel", Agency);
+        _config["Billing:Base31:Pilot:OrgId"] = org.Id.ToString();
+        var pilot = StripeBillingService.Quote(_config, org, PlanTier.Agency, "success", "cancel", Agency);
+        Assert.Equal(AgencyPilot.CouponId, Assert.Single(pilot.Discounts).Coupon);
+        Assert.Equal("if_required", pilot.PaymentMethodCollection);
+        Assert.Equal(AgencyPilot.CouponId, pilot.SubscriptionData.Metadata[AgencyPilot.Marker]);
+        Assert.NotEqual(original.Metadata[StripeBillingService.QuoteKey], pilot.Metadata[StripeBillingService.QuoteKey]);
+        var other = StripeBillingService.Quote(_config, Workspace(), PlanTier.Agency, "success", "cancel", Agency);
+        Assert.Null(other.Discounts);
+        Assert.DoesNotContain(AgencyPilot.Marker, other.Metadata.Keys);
+    }
+
+    [Fact]
     public void Quote_Agency_PricesExtrasByOrganizationAndVat()
     {
         var signup = Agency with { Addons = ["ai", "sdi"], VatCount = 3 };
