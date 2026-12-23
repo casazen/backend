@@ -271,6 +271,28 @@ public class CalendarChangeProofTests
     }
 
     [Fact]
+    public async Task Preview_ClosedToSaleWithThePlannerOff_IsNotFoundAndNothingRuns()
+    {
+        await using var db = HostScopeScenario.NewInMemoryDb();
+        var world = await HostScopeScenario.SeedAsync(db);
+        var service = new Mock<ICalendarChangeService>();
+        var body = new CalendarChangeRequestDto
+        {
+            PropertyIds = [world.Granted.Id],
+            From = Today,
+            To = Today,
+            ClosedToSale = new FieldPatchDto<bool> { Action = FieldPatchKind.Set, Value = true },
+        };
+        var controller = Controller(
+            db, new Mock<ICalendarChangeRunner>(), world.OrgWide, world, deniedProperty: null, service.Object, plannerCompact: false);
+
+        var refused = Assert.IsType<ObjectResult>((await controller.Preview(body, CancellationToken.None)).Result);
+
+        Assert.Equal(StatusCodes.Status404NotFound, refused.StatusCode);
+        service.VerifyNoOtherCalls();
+    }
+
+    [Fact]
     public async Task CalendarChangeApply_RulesAndProcessAreOneTransaction_Test()
     {
         var h = new Change();
@@ -516,7 +538,8 @@ public class CalendarChangeProofTests
         HostScope scope,
         HostScopeWorld world,
         Guid? deniedProperty,
-        ICalendarChangeService? changes = null)
+        ICalendarChangeService? changes = null,
+        bool plannerCompact = true)
     {
         var orgContext = new Mock<IOrgContextResolver>();
         orgContext.Setup(o => o.GetOrProvisionOrgIdAsync(It.IsAny<CancellationToken>())).ReturnsAsync(world.OrgId);
@@ -542,6 +565,7 @@ public class CalendarChangeProofTests
             resources.Object,
             authorization.Object,
             provider.GetRequiredService<IStringLocalizer<SharedResources>>(),
+            Mock.Of<IFeatureFlags>(f => f.IsEnabled(FeatureFlags.PlannerCompact) == plannerCompact),
             NullLogger<CalendarChangesController>.Instance)
         {
             ControllerContext = new ControllerContext

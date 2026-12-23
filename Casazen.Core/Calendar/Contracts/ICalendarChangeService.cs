@@ -56,6 +56,7 @@ public sealed record CalendarChangeRequest(
 /// <param name="ClosedToDeparture">A stay cannot end on the day.</param>
 /// <param name="MinAdvanceDays">The fewest days ahead a stay may be booked; <c>null</c> for no minimum.</param>
 /// <param name="MaxAdvanceDays">The most days ahead a stay may be booked; <c>null</c> for no maximum.</param>
+/// <param name="ClosedToSale">The night cannot be sold.</param>
 public sealed record CalendarChangeValues(
     long PriceCents,
     int MinNights,
@@ -63,7 +64,8 @@ public sealed record CalendarChangeValues(
     bool ClosedToArrival,
     bool ClosedToDeparture,
     int? MinAdvanceDays,
-    int? MaxAdvanceDays);
+    int? MaxAdvanceDays,
+    bool ClosedToSale = false);
 
 public sealed record CalendarChangeSample(DateOnly Date, CalendarChangeValues Before, CalendarChangeValues After);
 

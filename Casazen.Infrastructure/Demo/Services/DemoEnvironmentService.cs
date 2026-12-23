@@ -2532,6 +2532,7 @@ public partial class DemoEnvironmentService(
                 ClosedToDeparture = demoRule.ClosedToDeparture,
                 MinAdvanceDays = demoRule.MinAdvanceDays,
                 MaxAdvanceDays = demoRule.MaxAdvanceDays,
+                ClosedToSale = demoRule.ClosedToSale,
                 CreatedAt = now,
                 UpdatedAt = now,
                 UpdatedByUserId = ownerId,

@@ -113,6 +113,24 @@ public class OctorateCalendarEntriesTests
         Assert.Equal(999, one.Values.MaxStay);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Build_NightClosedToSale_IsClosedOnTheChannels_EvenWhileABookingHoldsIt(bool taken)
+    {
+        var property = new OctorateCalendarProperty(100m, 0m, null);
+        var rules = new Dictionary<DateOnly, DayRuleValues> { [First.AddDays(1)] = new(ClosedToSale: true) };
+        var held = taken ? new HashSet<DateOnly> { First.AddDays(1) } : [];
+
+        var byStop = OctorateCalendarEntries.Build(property, Target, First, First.AddDays(2), rules, NoPrices, None, held, new OctorateCalendarOptions());
+        var byAvailability = OctorateCalendarEntries.Build(
+            property, Target, First, First.AddDays(2), rules, NoPrices, None, held,
+            new OctorateCalendarOptions { CloseNightsWith = OctorateCloseNightsWith.Availability });
+
+        Assert.Equal([false, true, false], byStop.Select(e => e.Values.StopSells));
+        Assert.Equal([1, 0, 1], byAvailability.Select(e => e.Values.Availability));
+    }
+
     [Fact]
     public void Build_ClosesTheNightsOfAManualBlock_WithStopSellsOrWithAvailability_AndLeavesAloneWhatSomethingElseHolds()
     {

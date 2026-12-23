@@ -140,7 +140,8 @@ public static class CalendarChangeRules
             rule.ClosedToArrival,
             rule.ClosedToDeparture,
             rule.MinAdvanceDays,
-            rule.MaxAdvanceDays);
+            rule.MaxAdvanceDays,
+            rule.ClosedToSale);
     }
 
     public static (DateOnly From, DateOnly To)? PushWindow(DateOnly today, DateOnly from, DateOnly to)

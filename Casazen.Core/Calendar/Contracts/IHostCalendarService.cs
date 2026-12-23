@@ -77,7 +77,8 @@ public sealed record CalendarProperty(
     string? ShortCode = null,
     string? PlannerName = null,
     Guid? GroupId = null,
-    string Currency = "EUR");
+    string Currency = "EUR",
+    string Country = "IT");
 
 public enum CalendarItemType
 {
