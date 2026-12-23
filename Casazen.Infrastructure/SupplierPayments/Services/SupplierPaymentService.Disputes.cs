@@ -483,7 +483,9 @@ public sealed partial class SupplierPaymentService
 
     private async Task<HostStripeHistory?> HostStripeHistoryAsync(ServiceRequestPayment payment, CancellationToken cancellationToken)
     {
-        if (payment.PaidVia != ServicePaymentChannel.Stripe || (payment.CapturedAt ?? payment.PaidAt) is not { } paidAt)
+        var paidAt = payment.CapturedAt ?? payment.PaidAt;
+        var paid = payment.PaidVia == ServicePaymentChannel.Stripe && paidAt is not null;
+        if (!paid && payment is not { Status: ServicePaymentStatus.Authorized, AuthorizedAt: not null })
             return null;
 
         var billing = ServiceBilling.Read(payment.BillingJson);
@@ -495,7 +497,7 @@ public sealed partial class SupplierPaymentService
             .Select(r => new { r.Id, r.StripeRefundId, r.Status, r.AmountCents, r.CreatedAt, r.CompletedAt })
             .ToListAsync(cancellationToken);
 
-        return new HostStripeHistory(paidAt, payment.StripePaymentIntentId, payment.StripeChargeId, invoice,
+        return new HostStripeHistory(paid ? paidAt : null, payment.StripePaymentIntentId, payment.StripeChargeId, invoice,
             refunds.Select(r =>
             {
                 HostServiceDocument? credit = null;
@@ -506,7 +508,16 @@ public sealed partial class SupplierPaymentService
                     credit = new HostServiceDocument(creditId, doc?.Number, doc?.IssuedAt);
                 }
                 return new HostStripeRefund(r.StripeRefundId, r.AmountCents, r.Status.ToString(), r.CompletedAt ?? r.CreatedAt, credit);
-            }).ToArray(), await GuaranteeCorrectionAsync(payment, billing, cancellationToken));
+            }).ToArray(), await GuaranteeCorrectionAsync(payment, billing, cancellationToken),
+            payment is { StripeTransferId: { Length: > 0 } transferId, ReleasedAt: { } releasedAt }
+                ? new HostStripeTransfer(
+                    transferId,
+                    HeldPaymentRules.ReleasableCents(payment.NetCents, SupplierRefundShare(payment, payment.RefundedCents), 0),
+                    releasedAt)
+                : null)
+        {
+            AuthorizedAt = payment.AuthorizedAt,
+        };
     }
 
     public async Task<ServiceDisputeSupplierView?> FindDisputeForSupplierAsync(
@@ -614,7 +625,7 @@ public sealed partial class SupplierPaymentService
         var rows = await db.ServicePaymentDisputes.AsNoTracking().Where(d => d.ServiceRequestPayment.PayerOrgId == hostOrgId
                         && d.ServiceRequestPayment.PayerKind == ServicePayerKind.Host
                         && requestIds.Contains(d.ServiceRequestId))
-            .Select(d => new { d.ServiceRequestId, d.OpenedAt, Badge = new ServiceDisputeBadge(d.Status, d.SupplierReplyDueAt, d.RedoAnswer, d.AiAppliesAt) })
+            .Select(d => new { d.ServiceRequestId, d.OpenedAt, Badge = new ServiceDisputeBadge(d.Status, d.SupplierReplyDueAt, d.RedoAnswer, d.AiAppliesAt) { Reason = d.Reason } })
             .ToListAsync(cancellationToken);
         return rows.GroupBy(r => r.ServiceRequestId).ToDictionary(g => g.Key, g => g.OrderByDescending(r => r.OpenedAt).First().Badge);
     }
@@ -630,7 +641,7 @@ public sealed partial class SupplierPaymentService
         var requestIds = serviceRequestIds.Distinct().ToList();
         var rows = await db.ServicePaymentDisputes.AsNoTracking().Where(d => d.SupplierOrgId == supplierOrgId
                         && requestIds.Contains(d.ServiceRequestId))
-            .Select(d => new { d.ServiceRequestId, d.OpenedAt, Badge = new ServiceDisputeBadge(d.Status, d.SupplierReplyDueAt, d.RedoAnswer, d.AiAppliesAt) })
+            .Select(d => new { d.ServiceRequestId, d.OpenedAt, Badge = new ServiceDisputeBadge(d.Status, d.SupplierReplyDueAt, d.RedoAnswer, d.AiAppliesAt) { Reason = d.Reason } })
             .ToListAsync(cancellationToken);
         return rows.GroupBy(r => r.ServiceRequestId).ToDictionary(g => g.Key, g => g.OrderByDescending(r => r.OpenedAt).First().Badge);
     }
@@ -721,7 +732,11 @@ public sealed partial class SupplierPaymentService
         d.RedoAnswer,
         d.RedoAnsweredAt,
         ServiceDisputeRules.CanAnswerRedo(d.Status, d.SupplierOffer, d.RedoAnswer),
-        currency);
+        currency)
+    {
+        SupplierRepliedAt = d.SupplierRepliedAt,
+        DecideBy = ServiceDisputeRules.IsOpen(d.Status) ? d.OpenedAt + options.Value.DisputeClose : null,
+    };
 
     private ServiceDisputeSupplierView ToSupplierView(ServicePaymentDispute d, string currency) => new(
         d.Id,

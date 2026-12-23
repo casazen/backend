@@ -23,6 +23,7 @@ public class ServicePaymentDisputeTenancyTests
     private static readonly IReadOnlyDictionary<string, string> AllowedFiles = new Dictionary<string, string>
     {
         ["Casazen.Infrastructure/Suppliers/Services/SupplierReliabilityService.cs"] = "Only request and supplier ids of confirmed no-shows for the suppliers being ranked.",
+        ["Casazen.Infrastructure/Suppliers/Services/SupplierServiceRequestReader.cs"] = "The disputes page and its counts in the supplier's portal: the disputes of its own org only, to pick and count its requests.",
         ["Casazen.Infrastructure/Data/AppDbContext.cs"] = "Declares the DbSet and the model.",
         ["Casazen.Infrastructure/SupplierPayments/Services/SupplierPaymentService.Disputes.cs"] = "The payer's complaint, the supplier's reply and the payer's withdrawal: by payment id or request id, under the payment lock; the supplier's read adds its own supplier org. The list badges read the requests of a page the caller already scoped, with its own payer or supplier org.",
         ["Casazen.Infrastructure/SupplierPayments/Services/SupplierPaymentService.DisputesAdmin.cs"] = "The platform admin's queue, detail and decision (AdminOnly): the queue is a read-only projection across the suppliers, on purpose; the decision is by dispute id, under the payment lock.",
@@ -47,6 +48,7 @@ public class ServicePaymentDisputeTenancyTests
     private static readonly IReadOnlyDictionary<string, string[]> ExtraContinuations = new Dictionary<string, string[]>
     {
         ["Casazen.Infrastructure/Suppliers/Services/SupplierReliabilityService.cs"] = [".AsNoTracking().Where(d=>ids.Contains(d.SupplierOrgId)"],
+        ["Casazen.Infrastructure/Suppliers/Services/SupplierServiceRequestReader.cs"] = [".AsNoTracking().Where(d=>d.SupplierOrgId==supplierOrgId"],
         ["Casazen.Infrastructure/SupplierPayments/Services/SupplierPaymentService.DisputesJobs.cs"] = [".AsNoTracking().Where(d=>d.Status=="],
         ["Casazen.Infrastructure/SupplierPayments/Services/SupplierPaymentService.DisputesAdmin.cs"] = [".AsNoTracking()"],
         ["Casazen.Infrastructure/SupplierPayments/Services/SupplierPaymentService.DisputesAi.cs"] = [".AsNoTracking().Where(d=>d.Status=="],

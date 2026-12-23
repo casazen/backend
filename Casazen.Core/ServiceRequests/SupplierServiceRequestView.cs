@@ -99,6 +99,8 @@ public sealed record SupplierServiceRequestView(
 
     public IReadOnlyList<WorkChecklistEntry> Checklist { get; init; } = [];
 
+    public IReadOnlyList<RequestPhoto> RequestPhotos { get; init; } = [];
+
     public string Phase => SupplierRequestPhases.Of(Status, hasPendingProposal: Proposal is not null, hasPendingQuote: Quote is not null);
 }
 
@@ -149,8 +151,17 @@ public sealed record SupplierJobPayment(
 {
     public ServiceBilling? Billing { get; init; }
     public int? ServiceRefundedCents { get; init; }
+    public string? TransferId { get; init; }
+    public DateTime? ReleaseAt { get; init; }
+    public DateTime? ReleasedAt { get; init; }
+    public DateTime? AuthorizedAt { get; init; }
+    public DateTime? CapturedAt { get; init; }
+    public IReadOnlyList<SupplierJobRefund> Refunds { get; init; } = [];
     public HostServiceDocumentPlan? HostDocuments { get; init; }
 }
+
+/// <summary>What went back to the customer out of the supplier's price: never the ids of the customer's payment.</summary>
+public sealed record SupplierJobRefund(int AmountCents, string Status, DateTime At);
 
 public sealed record HostServiceDocumentPlan(int GrossCents, int RefundedCents, int CommissionCents, int CommissionRefundedCents);
 

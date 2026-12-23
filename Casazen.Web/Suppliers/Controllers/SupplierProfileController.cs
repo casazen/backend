@@ -260,7 +260,8 @@ public class SupplierProfileController(
     /// <c>archivio</c> (paid, rejected, cancelled); since SP-04e also <c>da-rispondere</c> (<c>nuove</c> with no proposed time
     /// waiting: the supplier still has to answer) and <c>in-attesa</c> (<c>nuove</c> with a proposed time the customer has not
     /// answered), both the one to answer first on top, while <c>nuove</c> is what it was; when it is sent, <c>status</c> is
-    /// ignored. <c>status</c>: <c>open</c>
+    /// ignored. <c>dispute</c>: only the requests with a complaint (<c>tutte</c>, <c>da-rispondere</c>, <c>in-valutazione</c>, <c>chiuse</c>),
+    /// whatever their status. <c>status</c>: <c>open</c>
     /// (default: waiting, taken, in progress), <c>history</c> (completed, paid, rejected, cancelled), <c>all</c>, or one status
     /// name. Filters: <c>service</c> (a service of the catalog by id, or a category code), <c>comune</c> (ISTAT code or name),
     /// <c>when</c> (<c>oggi</c>, <c>settimana</c> = the next 7 days, <c>mese</c> = this month: the day of the job), <c>clientId</c>
@@ -292,6 +293,7 @@ public class SupplierProfileController(
         [FromQuery] Guid? clientId = null,
         [FromQuery] string? source = null,
         [FromQuery] string? q = null,
+        [FromQuery] string? dispute = null,
         [FromServices] ISupplierDelegationContext? delegation = null,
         [FromServices] IServiceDisputeService? disputes = null,
         CancellationToken cancellationToken = default)
@@ -299,6 +301,15 @@ public class SupplierProfileController(
         IReadOnlyCollection<ServiceRequestStatus> statuses;
         var sort = SupplierInboxSort.Activity;
         bool? awaitingCustomer = null;
+        SupplierInboxDispute? inboxDispute = null;
+        if (!string.IsNullOrWhiteSpace(dispute))
+        {
+            if (!SupplierInboxDisputes.TryParse(dispute, out var parsedDispute))
+                return this.ApiProblem(StatusCodes.Status400BadRequest, ProblemCodes.ValidationError, "SupplierInboxDisputeInvalid");
+
+            inboxDispute = parsedDispute;
+        }
+
         if (!string.IsNullOrWhiteSpace(tab))
         {
             if (!SupplierInboxTabs.TryParse(tab, out var inboxTab))
@@ -307,6 +318,10 @@ public class SupplierProfileController(
             statuses = SupplierInboxTabs.StatusesOf(inboxTab);
             sort = SupplierInboxTabs.SortOf(inboxTab);
             awaitingCustomer = SupplierInboxTabs.AwaitingCustomerOf(inboxTab);
+        }
+        else if (inboxDispute is not null)
+        {
+            statuses = [];
         }
         else if (!SupplierInboxStatusFilter.TryParse(status, out statuses))
         {
@@ -368,7 +383,8 @@ public class SupplierProfileController(
                 clientId,
                 inboxSource,
                 text,
-                awaitingCustomer),
+                awaitingCustomer,
+                Dispute: inboxDispute),
             cancellationToken);
 
         logger.LogDebug("Supplier inbox: tab={Tab}, status={Status}, page={Page}, total={Total}", tab, status, page, total);

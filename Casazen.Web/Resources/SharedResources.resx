@@ -3730,6 +3730,9 @@
   <data name="ServiceRequestNoProposal" xml:space="preserve">
     <value>Non c'è nessuna proposta di orario a cui rispondere per questa richiesta.</value>
   </data>
+  <data name="ServiceRequestCannotAddRequestPhotos" xml:space="preserve">
+    <value>Le foto della richiesta si aggiungono finché il fornitore non ha risposto.</value>
+  </data>
   <data name="ServiceRequestPhotoInvalid" xml:space="preserve">
     <value>Foto non valida: {0}. Formati accettati: JPEG, PNG, WebP. Dimensione massima: 10 MB.</value>
   </data>
@@ -3780,6 +3783,9 @@
   </data>
   <data name="ServiceRequestPhotosRequired" xml:space="preserve">
     <value>Carica almeno una foto (campo photos).</value>
+  </data>
+  <data name="SupplierInboxDisputeInvalid" xml:space="preserve">
+    <value>Contestazioni non valide: usa tutte, da-rispondere, in-valutazione oppure chiuse.</value>
   </data>
   <data name="SupplierInboxTabInvalid" xml:space="preserve">
     <value>Scheda non valida: usa nuove, da-rispondere, in-attesa, programmate, da-incassare oppure archivio.</value>

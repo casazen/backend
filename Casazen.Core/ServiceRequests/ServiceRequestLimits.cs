@@ -24,6 +24,8 @@ public static class ServiceRequestLimits
 
     public const long MaxUploadRequestBytes = MaxFilesPerRequest * MaxPhotoFileSizeBytes + 1024 * 1024;
 
+    public const long MaxPhotoRequestBytes = MaxPhotoFileSizeBytes + 1024 * 1024;
+
     public const int MaxBatchAccept = 20;
 
     public const int MaxQuoteLines = 20;

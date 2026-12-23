@@ -26,6 +26,7 @@ namespace Casazen.Core.Suppliers;
 /// (and, from SP-04b, a quote) waiting; <c>false</c> keeps the ones with none, which the supplier still has to answer. <c>null</c> does not
 /// look at it.
 /// </param>
+/// <param name="Dispute">Only the requests the customer complained about, by where the complaint stands.</param>
 /// <param name="WorkDays">
 /// The days of the job (SP-04e, <c>today?days=</c>): like <paramref name="When"/> but for any run of Europe/Rome days (both ends
 /// included); it takes the place of <paramref name="When"/> when both are given.
@@ -44,7 +45,41 @@ public sealed record SupplierInboxQuery(
     ServiceRequestSource? Source = null,
     string? Text = null,
     bool? AwaitingCustomer = null,
-    SupplierDateRange? WorkDays = null);
+    SupplierDateRange? WorkDays = null,
+    SupplierInboxDispute? Dispute = null);
+
+public enum SupplierInboxDispute
+{
+    All,
+
+    ToAnswer,
+
+    InReview,
+
+    Closed,
+}
+
+public static class SupplierInboxDisputes
+{
+    public const string AllValue = "tutte";
+    public const string ToAnswerValue = "da-rispondere";
+    public const string InReviewValue = "in-valutazione";
+    public const string ClosedValue = "chiuse";
+
+    public static bool TryParse(string? value, out SupplierInboxDispute dispute)
+    {
+        SupplierInboxDispute? parsed = value?.Trim().ToLowerInvariant() switch
+        {
+            AllValue => SupplierInboxDispute.All,
+            ToAnswerValue => SupplierInboxDispute.ToAnswer,
+            InReviewValue => SupplierInboxDispute.InReview,
+            ClosedValue => SupplierInboxDispute.Closed,
+            _ => null,
+        };
+        dispute = parsed ?? default;
+        return parsed is not null;
+    }
+}
 
 public static class SupplierInboxSearch
 {

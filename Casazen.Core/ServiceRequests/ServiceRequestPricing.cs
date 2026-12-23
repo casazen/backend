@@ -202,6 +202,8 @@ public static class ServiceRequestJson
 
     public static IReadOnlyList<ServiceRequestPhoto> ReadPhotos(string? json) => Read<ServiceRequestPhoto>(json);
 
+    public static IReadOnlyList<ServiceRequests.RequestPhoto> ReadRequestPhotos(string? json) => Read<ServiceRequests.RequestPhoto>(json);
+
     public static IReadOnlyList<WorkChecklistEntry> ReadChecklist(string? json) => Read<WorkChecklistEntry>(json);
 
     public static IReadOnlyList<ServiceRequestQuoteLine> ReadQuoteLines(string? json) => Read<ServiceRequestQuoteLine>(json);

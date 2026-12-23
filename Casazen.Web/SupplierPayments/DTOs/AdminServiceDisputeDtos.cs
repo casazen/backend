@@ -71,6 +71,12 @@ public class AdminServiceDisputeDto
 
     public string Currency { get; set; } = "EUR";
 
+    public DateTime? AutoRefundAt { get; set; }
+
+    public string? ServiceName { get; set; }
+
+    public string? Category { get; set; }
+
     public static AdminServiceDisputeDto From(AdminServiceDisputeSummary summary) => Fill(new AdminServiceDisputeDto(), summary);
 
     protected static T Fill<T>(T dto, AdminServiceDisputeSummary summary)
@@ -106,6 +112,9 @@ public class AdminServiceDisputeDto
         dto.PayerKind = summary.PayerKind == ServicePayerKind.Private ? "private" : "host";
         dto.PayerName = summary.PayerName;
         dto.Currency = summary.Currency;
+        dto.AutoRefundAt = summary.AutoRefundAt is { } refundAt ? AsUtc(refundAt) : null;
+        dto.ServiceName = summary.ServiceName;
+        dto.Category = summary.Category;
         return dto;
     }
 
@@ -117,8 +126,6 @@ public sealed class AdminServiceDisputeDetailDto : AdminServiceDisputeDto
     public string PaymentStatus { get; set; } = string.Empty;
 
     public int CommissionCents { get; set; }
-
-    public string ServiceName { get; set; } = string.Empty;
 
     public string RequestStatus { get; set; } = string.Empty;
 
@@ -133,7 +140,7 @@ public sealed class AdminServiceDisputeDetailDto : AdminServiceDisputeDto
 
     public string? ResolvedByUserId { get; set; }
 
-    public string? Category { get; set; }
+    public string? ResolvedByName { get; set; }
 
     public string SupplierOffer { get; set; } = "none";
 
@@ -158,6 +165,7 @@ public sealed class AdminServiceDisputeDetailDto : AdminServiceDisputeDto
         dto.SupplierReply = detail.SupplierReply;
         dto.AdminNote = detail.AdminNote;
         dto.ResolvedByUserId = detail.ResolvedByUserId;
+        dto.ResolvedByName = detail.ResolvedByName;
         dto.Category = detail.Category;
         dto.SupplierOffer = ServiceDisputeAiRules.OfferName(detail.SupplierOffer);
         dto.Photos = ServiceDisputePhotoDto.From(detail.Photos, $"/api/admin/service-payment-disputes/{dto.Id}/photos");
