@@ -366,7 +366,8 @@ public class ComplianceWizardService(
         IReadOnlyList<ComplianceMissing> missing = item.Verdict.NeedsAttention
             ? [new ComplianceMissing(item.Verdict.Reason, MissingFieldOf(item.Kind))]
             : [];
-        return WithVerdict(summaryItem with { DueAt = item.DueAt, Missing = missing }, item.Verdict, item.Period);
+        var automatic = item is { Kind: ComplianceItemKind.Alloggiati or ComplianceItemKind.Istat, Verdict: { Light: ComplianceLight.Yellow, NeedsAttention: false } };
+        return WithVerdict(summaryItem with { DueAt = automatic ? null : item.DueAt, Missing = missing, Automatic = automatic }, item.Verdict, item.Period);
     }
 
     private static string MissingFieldOf(ComplianceItemKind kind) => kind switch

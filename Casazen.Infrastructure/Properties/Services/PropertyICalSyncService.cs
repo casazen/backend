@@ -457,6 +457,7 @@ public partial class PropertyICalSyncService
 
         feed.LastImportStatus = PropertyICalImportStatus.Success;
         feed.LastError = null;
+        feed.FailingSince = null;
         feed.LastImportAt = now;
         await _db.SaveChangesAsync(ct);
 
@@ -580,6 +581,7 @@ public partial class PropertyICalSyncService
         feed.LastImportStatus = PropertyICalImportStatus.Failure;
         feed.LastError = errorCode;
         feed.LastImportAt = DateTime.UtcNow;
+        feed.FailingSince ??= feed.LastImportAt;
         await _db.SaveChangesAsync(ct);
     }
 

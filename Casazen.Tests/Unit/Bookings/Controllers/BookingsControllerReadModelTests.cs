@@ -368,6 +368,15 @@ public class BookingsControllerReadModelTests
         Assert.Null((await DetailAsync(booking, reader: reader)).OctorateSync);
     }
 
+    [Fact]
+    public async Task BookingDetail_NamesTheGuest_SoThatTheirPrivacyRequestsCanBeOpened()
+    {
+        var booking = ChannelBooking(BookingSource.Manual, reservationId: "7008");
+        booking.GuestId = Guid.NewGuid();
+
+        Assert.Equal(booking.GuestId, (await DetailAsync(booking)).GuestId);
+    }
+
     private static async Task<BookingDetailDto> DetailAsync(
         Booking booking,
         bool canReadPayments = true,

@@ -2,6 +2,7 @@ using Hangfire;
 using Casazen.Web.BackgroundJobs;
 using Casazen.Core.Services;
 using Casazen.Infrastructure.External;
+using Casazen.Infrastructure.Regulatory.External;
 
 namespace Casazen.Web.Extensions;
 
@@ -23,7 +24,7 @@ public static class DirectAlloggiatiExtensions
         }
     }
 
-    public static IServiceCollection AddDirectAlloggiati(this IServiceCollection services, bool live)
+    public static IServiceCollection AddDirectAlloggiati(this IServiceCollection services, bool live, bool receiptDownloads)
     {
         services.AddSingleton(new AlloggiatiTransportEnvironment(live));
         services.AddHttpClient<DirectAlloggiatiSoap>(client =>
@@ -34,6 +35,8 @@ public static class DirectAlloggiatiExtensions
         services.AddScoped<IDirectAlloggiatiAccount, DirectAlloggiatiAccount>();
         services.AddScoped<DirectAlloggiatiDispatch>();
         services.AddScoped<DirectAlloggiatiReceipts>();
+        services.AddSingleton(new AlloggiatiReceiptDownloads(receiptDownloads));
+        services.AddScoped<AlloggiatiAccountReceipts>();
         return services;
     }
 }

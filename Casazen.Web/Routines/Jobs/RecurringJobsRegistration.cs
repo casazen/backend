@@ -32,5 +32,6 @@ public static partial class RecurringJobsRegistration
         RegisterBookingJobs(recurringJobManager);
         RegisterGuestCheckInJobs(recurringJobManager, featureFlags);
         RegisterMaintenanceJobs(recurringJobManager);
+        ConfigureHostTaskAutomation(recurringJobManager, featureFlags.IsEnabled(FeatureFlags.HostTaskAutomation));
     }
 }

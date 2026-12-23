@@ -162,6 +162,9 @@ public class ComplianceSummaryItemDto
     /// </summary>
     public OctorateHandoffTopic? HandoffTopic { get; set; }
 
+    /// <summary>In progress without anything to do for the host: the client tells it and offers no action.</summary>
+    public bool Automatic { get; set; }
+
     // The property of the item, also for a stay: its name and the short code the host gave it (null when none).
     public string? PropertyName { get; set; }
 

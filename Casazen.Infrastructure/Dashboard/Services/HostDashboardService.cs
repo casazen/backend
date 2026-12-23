@@ -151,7 +151,8 @@ public sealed partial class HostDashboardService(
                 f.LastImportAt,
                 f.LastImportStatus,
                 f.LastError,
-                f.Deprecated))
+                f.Deprecated,
+                f.FailingSince))
             .ToListAsync(cancellationToken);
     }
 
