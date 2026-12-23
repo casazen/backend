@@ -259,6 +259,8 @@ public static class DirectBookingErrorCodes
 
     public const string DepartureClosed = "direct_booking_departure_closed";
 
+    public const string SaleClosed = "direct_booking_sale_closed";
+
     public const string MaxNightsExceeded = "direct_booking_max_nights_exceeded";
 
     public const string AdvanceTooShort = "direct_booking_advance_too_short";

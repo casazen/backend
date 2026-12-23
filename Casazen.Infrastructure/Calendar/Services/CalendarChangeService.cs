@@ -330,6 +330,7 @@ public sealed class CalendarChangeService(
             Write(writer, "maxNights", patch.MaxNights, (w, value) => w.WriteNumberValue(value));
             Write(writer, "closedToArrival", patch.ClosedToArrival, (w, value) => w.WriteBooleanValue(value));
             Write(writer, "closedToDeparture", patch.ClosedToDeparture, (w, value) => w.WriteBooleanValue(value));
+            Write(writer, "closedToSale", patch.ClosedToSale, (w, value) => w.WriteBooleanValue(value));
             Write(writer, "minAdvanceDays", patch.MinAdvanceDays, (w, value) => w.WriteNumberValue(value));
             Write(writer, "maxAdvanceDays", patch.MaxAdvanceDays, (w, value) => w.WriteNumberValue(value));
             writer.WriteEndObject();

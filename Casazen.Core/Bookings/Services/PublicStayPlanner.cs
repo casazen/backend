@@ -386,6 +386,7 @@ public static class PublicStayPlanner
     {
         DayRuleViolationKind.ArrivalClosed => PublicStayReasons.ArrivalClosed,
         DayRuleViolationKind.DepartureClosed => PublicStayReasons.DepartureClosed,
+        DayRuleViolationKind.SaleClosed => PublicStayReasons.Busy,
         DayRuleViolationKind.MinNights => PublicStayReasons.MinNights,
         DayRuleViolationKind.MaxNights => PublicStayReasons.MaxNights,
         _ => PublicStayReasons.Advance,

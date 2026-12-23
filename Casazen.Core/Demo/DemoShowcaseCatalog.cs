@@ -293,6 +293,8 @@ public static partial class DemoShowcaseCatalog
 
         public const string CalendarDayRules = "calendar-day-rules";
 
+        public const string CalendarClosedToSale = "calendar-closed-to-sale";
+
         /// <summary>
         /// The compliance traffic light on two stays (E03/F02/US01/T03, NF-52): a stay whose guests the host entrusted to the channel manager (yellow: the
         /// channel manager sends them and only the host can upload the receipt, which is awaited; it needs <c>Features:OctorateConnector</c> on, otherwise
@@ -764,6 +766,7 @@ public static partial class DemoShowcaseCatalog
         Scenario.OctoratePreparation,
         Scenario.OctorateAgencyConsent,
         Scenario.CalendarDayRules,
+        Scenario.CalendarClosedToSale,
         Scenario.ComplianceTrafficLight,
         Scenario.DocumentArchive,
         Scenario.RentLedgerComponents,
@@ -1416,7 +1419,7 @@ public static partial class DemoShowcaseCatalog
             NightlyRate: 180m,
             CleaningFee: 40m,
             Cadastral: null,
-            Scenarios: [Scenario.PublishedLombardia, Scenario.BookingUpcoming, Scenario.BookingPast, Scenario.GuidedCheckoutHistory, Scenario.BookingManualLight, Scenario.MenuCounters, Scenario.PropertyWizardFields, Scenario.PropertySiteProfile, Scenario.ListingChannelStates, Scenario.PropertyRoomsAndDiscounts, Scenario.StaySupplements, Scenario.CalendarDayRules, Scenario.IstatRegionCoverage, Scenario.AskGuideDraft, Scenario.PublicExactPosition],
+            Scenarios: [Scenario.PublishedLombardia, Scenario.BookingUpcoming, Scenario.BookingPast, Scenario.GuidedCheckoutHistory, Scenario.BookingManualLight, Scenario.MenuCounters, Scenario.PropertyWizardFields, Scenario.PropertySiteProfile, Scenario.ListingChannelStates, Scenario.PropertyRoomsAndDiscounts, Scenario.StaySupplements, Scenario.CalendarDayRules, Scenario.CalendarClosedToSale, Scenario.IstatRegionCoverage, Scenario.AskGuideDraft, Scenario.PublicExactPosition],
             Position: new DemoPosition(45.813700m, 9.082200m),
             Profile: new DemoPropertyProfile(
                 AccommodationType.HouseOrVilla, 5, 140, "Villa sul lago con giardino (demo)",
@@ -1487,6 +1490,8 @@ public static partial class DemoShowcaseCatalog
                 new(52, ClosedToArrival: true),
                 new(55, MaxNights: 5, MinAdvanceDays: 2),
                 new(58, ClosedToDeparture: true),
+                new(66, ClosedToSale: true),
+                new(67, ClosedToSale: true),
             ],
             Bookings:
             [
@@ -3765,7 +3770,8 @@ public sealed record DemoDayRule(
     bool ClosedToArrival = false,
     bool ClosedToDeparture = false,
     int? MinAdvanceDays = null,
-    int? MaxAdvanceDays = null);
+    int? MaxAdvanceDays = null,
+    bool ClosedToSale = false);
 
 /// <summary>
 /// The state of a demo property on one channel of the channel manager (NF-27, NF-38): invented like the rest of the demo. It exists so the list

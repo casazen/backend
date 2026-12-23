@@ -117,6 +117,7 @@ public sealed record CalendarDaysProperty(
 /// <param name="MaxAdvanceDays">The most days ahead a stay may be booked; <c>null</c> = no maximum.</param>
 /// <param name="HasRule">The night has a rule of its own (a row).</param>
 /// <param name="Taken">A booking, a hold, a request or a block takes the night (what the public calendar calls not available).</param>
+/// <param name="ClosedToSale">The host does not sell the night: it is not available either, whether or not it is taken.</param>
 public sealed record CalendarDay(
     DateOnly Date,
     long PriceCents,
@@ -128,6 +129,7 @@ public sealed record CalendarDay(
     int? MinAdvanceDays,
     int? MaxAdvanceDays,
     bool HasRule,
-    bool Taken);
+    bool Taken,
+    bool ClosedToSale = false);
 
 public sealed record DayRuleApplyResult(int Changed, int Unchanged, int SkippedPast);

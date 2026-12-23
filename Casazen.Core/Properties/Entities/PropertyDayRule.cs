@@ -66,6 +66,8 @@ public class PropertyDayRule : ITenantOwned
 
     public int? MaxAdvanceDays { get; set; }
 
+    public bool ClosedToSale { get; set; }
+
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 
     public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;

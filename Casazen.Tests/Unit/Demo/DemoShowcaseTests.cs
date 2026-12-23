@@ -2040,7 +2040,7 @@ public class DemoShowcaseTests
         foreach (var rule in rules)
         {
             var values = new DayRuleValues(
-                rule.Price, rule.MinNights, rule.MaxNights, rule.ClosedToArrival, rule.ClosedToDeparture, rule.MinAdvanceDays, rule.MaxAdvanceDays);
+                rule.Price, rule.MinNights, rule.MaxNights, rule.ClosedToArrival, rule.ClosedToDeparture, rule.MinAdvanceDays, rule.MaxAdvanceDays, rule.ClosedToSale);
             Assert.True(values.HasAny, $"The rule of night +{rule.OffsetDays} has no value: a row exists only while a value is set.");
             Assert.Null(DayRuleRules.Validate(values));
             Assert.True(rule.Price is not { } price || price == DayRuleRules.RoundPrice(price));
@@ -2056,6 +2056,8 @@ public class DemoShowcaseTests
         Assert.Contains(rules, rule => rule.MinNights is > 1);
         Assert.Contains(rules, rule => rule.ClosedToArrival);
         Assert.Contains(rules, rule => rule.ClosedToDeparture);
+        Assert.Contains(DemoShowcaseCatalog.Scenario.CalendarClosedToSale, house.Scenarios);
+        Assert.Contains(rules, rule => rule.ClosedToSale);
         Assert.Contains(rules, rule => rule.MaxNights is not null);
         Assert.Contains(rules, rule => rule.MinAdvanceDays is not null || rule.MaxAdvanceDays is not null);
     }
