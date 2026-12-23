@@ -123,6 +123,29 @@ public class OwnerPortalStatementsTests
     }
 
     [Fact]
+    public async Task StatementListNamesTheHomesOfItsLinesUpToItsCutoff()
+    {
+        var world = await World.CreateAsync();
+        var home = await world.Db.Properties.SingleAsync(p => p.Name == "TEST Casa");
+        var other = await world.Db.Properties.SingleAsync(p => p.Name == "TEST Villa");
+        home.ShortCode = "TCA";
+        var line = await world.Db.OwnerLedgerEntries.AsNoTracking().FirstAsync(e => e.PropertyId == home.Id);
+        line.Id = Guid.NewGuid();
+        line.IdempotencyKey = "test:after-cutoff";
+        line.PropertyId = other.Id;
+        line.PostedAt = world.SecondVersion.CutoffAt.AddMinutes(1);
+        world.Db.OwnerLedgerEntries.Add(line);
+        await world.Db.SaveChangesAsync();
+        world.Db.ChangeTracker.Clear();
+
+        var mine = await world.Portal.GetOwnerStatementsAsync(world.OwnerUserA);
+
+        Assert.All(mine, statement => Assert.Equal([new OwnerPortalStatementProperty(home.Id, "TEST Casa", "TCA")], statement.Properties));
+        Assert.Equal("TCA", Assert.Single(OwnerPortalStatementDto.From(mine[0]).Properties).ShortCode);
+        Assert.Empty(Assert.Single(await world.Portal.GetOwnerStatementsAsync(world.OwnerUserB)).Properties);
+    }
+
+    [Fact]
     public async Task OwnerPortal_ContactWithoutAccountingRead403_Test()
     {
         var world = await World.CreateAsync();
