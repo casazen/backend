@@ -30,7 +30,10 @@ public record CinComplianceItem(
     string OwnerEmail,
     string? CinCode,
     string CinStatus,
-    string City);
+    string City,
+    string? OwnerName = null,
+    Guid? OrgId = null,
+    string? OrgName = null);
 
 public record OtaSyncItem(Guid Id, string PropertyName, string Platform, DateTime? LastSyncAt);
 

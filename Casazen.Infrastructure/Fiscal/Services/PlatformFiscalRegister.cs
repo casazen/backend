@@ -3,6 +3,7 @@ using Casazen.Core.Entities;
 using Casazen.Core.Fiscal;
 using Casazen.Core.Services;
 using Casazen.Infrastructure.Data;
+using Casazen.Infrastructure.Fiscal.Services;
 using Microsoft.EntityFrameworkCore;
 
 namespace Casazen.Infrastructure.Services;
@@ -13,6 +14,10 @@ public sealed record PlatformFiscalRow(Guid Id, string Kind, string Party, strin
     bool HasDraft, Guid? CreditForId, string? DispatchState, bool HasReceipt, bool? ApprovedSandbox)
 {
     public decimal? PilotListAmount { get; init; }
+
+    // Where the charge comes from (PlatformInvoiceOrigins): only for staff, a customer reads its own kind.
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? Source { get; init; }
 }
 public sealed record PlatformFiscalPage(List<PlatformFiscalRow> Items, int Total);
 public sealed record PlatformAttemptRow(Guid Id, int Revision, string Status, string? TransmissionId, string? ErrorCode, DateTime CreatedAt, DateTime? SubmittedAt, DateTime? OutcomeAt);
@@ -46,7 +51,8 @@ public sealed class PlatformFiscalRegister(AppDbContext db)
             x.SdiStatus, x.SdiError ?? x.TaxReviewReason, x.AssignedTo != null, x.AutomationKind != null, x.SdiPreservedAt, x.SdiPreservationReceipt,
             x.DraftJson != null, x.CreditForId, x.DispatchState, x.Receipt != null, x.ApprovedSandbox)
         {
-            PilotListAmount = x.AutomationKind == AgencyPilot.Preview ? PilotAmount(x.SourceSnapshot) : null
+            PilotListAmount = x.AutomationKind == AgencyPilot.Preview ? PilotAmount(x.SourceSnapshot) : null,
+            Source = x.Origin ?? x.AutomationKind ?? PlatformInvoiceOrigins.Subscription,
         });
 
     private static decimal? PilotAmount(string? snapshot)
@@ -56,9 +62,10 @@ public sealed class PlatformFiscalRegister(AppDbContext db)
         return json.RootElement.GetProperty("ListAmount").GetDecimal();
     }
 
-    public async Task<PlatformFiscalPage> ListAsync(Guid? customer, string? kind, string? status, int page, CancellationToken ct, bool supplier = false)
+    public async Task<PlatformFiscalPage> ListAsync(Guid? customer, string? kind, string? status, int page, CancellationToken ct, bool supplier = false, string? origin = null, string? state = null)
     {
-        var q = Bills(customer, supplier);
+        var q = Bills(customer, supplier).In(state);
+        if (!string.IsNullOrWhiteSpace(origin)) q = q.FromOrigin(origin);
         if (kind == "subscription") q = q.Where(i => i.AutomationKind == null || i.AutomationKind == "subscription" || i.AutomationKind == AgencyPilot.Preview);
         if (kind is "commission" or "manual" or "credit") q = q.Where(i => i.AutomationKind == kind);
         if (status is not null) q = q.Where(i => i.SdiStatus == status);
@@ -68,6 +75,7 @@ public sealed class PlatformFiscalRegister(AppDbContext db)
             result = result.Select(x => x with
             {
                 Origin = supplier ? x.Origin?[..7] : null,
+                Source = null,
                 Problem = null,
                 Assigned = false,
             }).ToList();

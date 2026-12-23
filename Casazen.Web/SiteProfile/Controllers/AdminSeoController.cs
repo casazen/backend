@@ -77,7 +77,7 @@ public class AdminSeoController(
         CancellationToken cancellationToken)
     {
         var updated = await seoContentService.ApproveRevisionAsync(
-            new SeoApproveRevisionCommand(id, body.RevisionId!.Value, body.CounselApproved, body.Note, ActorUserId()),
+            new SeoApproveRevisionCommand(id, body.RevisionId!.Value, body.CounselApproved, body.Note, ActorUserId(), body.ReadConfirmed),
             cancellationToken);
         return Ok(updated);
     }
@@ -212,7 +212,8 @@ public class AdminSeoController(
 public record ApproveSeoRevisionRequest(
     [param: Required] Guid? RevisionId,
     bool CounselApproved = false,
-    [param: MaxLength(1000)] string? Note = null);
+    [param: MaxLength(1000)] string? Note = null,
+    bool ReadConfirmed = false);
 
 public record WithdrawSeoPageRequest([param: MaxLength(1000)] string? Note = null);
 

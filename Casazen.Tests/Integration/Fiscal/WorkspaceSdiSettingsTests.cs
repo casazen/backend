@@ -29,6 +29,8 @@ public sealed class WorkspaceSdiSettingsTests(StaffConsoleFactory factory) : ICl
         var invalid = update with { Version = setup.Version, Token = null, SupplierBusinessPriceId = "price_same", SupplierProPriceId = "price_same" };
         Assert.Equal(HttpStatusCode.UnprocessableEntity, (await admin.PutAsJsonAsync(Api + "/settings", invalid)).StatusCode);
         Assert.True(setup.HasToken);
+        Assert.NotNull(setup.TokenSetAt);
+        Assert.NotNull(setup.UpdatedAt);
         Assert.False(setup.Checked);
         Assert.False(setup.Enabled);
         Assert.Equal(0, setup.ActiveIssuers);
@@ -39,6 +41,8 @@ public sealed class WorkspaceSdiSettingsTests(StaffConsoleFactory factory) : ICl
         Assert.False(platform!.HasToken);
         var clear = await admin.PutAsJsonAsync(Api + "/settings", update with { Version = setup.Version, Token = null, ClearToken = true });
         clear.EnsureSuccessStatusCode();
-        Assert.False((await clear.Content.ReadFromJsonAsync<WorkspaceSdiSettings>())!.HasToken);
+        var cleared = (await clear.Content.ReadFromJsonAsync<WorkspaceSdiSettings>())!;
+        Assert.False(cleared.HasToken);
+        Assert.Null(cleared.TokenSetAt);
     }
 }

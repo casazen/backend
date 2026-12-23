@@ -18,8 +18,9 @@ namespace Casazen.Web.Controllers;
 public sealed class PlatformFiscalController(PlatformFiscalRegister register, PlatformFiscalAutomation automation, PlatformCommissionClosing closing, TimeProvider clock) : ControllerBase
 {
     [HttpGet]
-    public Task<PlatformFiscalPage> List([FromQuery] string? kind, [FromQuery] string? status, [FromQuery] int page = 1, CancellationToken ct = default) =>
-        register.ListAsync(null, kind, status, page, ct);
+    public Task<PlatformFiscalPage> List([FromQuery] string? kind, [FromQuery] string? status, [FromQuery] int page = 1,
+        [FromQuery] string? origin = null, [FromQuery] string? state = null, CancellationToken ct = default) =>
+        register.ListAsync(null, kind, status, page, ct, origin: origin, state: state);
 
     [HttpGet("{id:guid}")]
     public async Task<IActionResult> Detail(Guid id, CancellationToken ct) =>

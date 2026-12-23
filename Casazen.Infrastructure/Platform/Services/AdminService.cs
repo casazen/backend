@@ -168,24 +168,33 @@ public partial class AdminService(
             .ThenBy(p => p.Id)
             .Skip((page - 1) * pageSize)
             .Take(pageSize)
-            .Select(p => new { p.Id, p.Name, p.OwnerId, p.CinCode, p.City })
+            .Select(p => new { p.Id, p.Name, p.OwnerId, p.CinCode, p.City, p.OrgId })
             .ToListAsync();
 
         var ownerIds = pageItems.Select(p => p.OwnerId).Distinct().ToList();
         var userMap = (await dbContext.Users
                 .Where(u => ownerIds.Contains(u.Id))
                 .ToListAsync())
-            .ToDictionary(u => u.Id, u => u.Email);
+            .ToDictionary(u => u.Id);
+        var orgIds = pageItems.Select(p => p.OrgId).Distinct().ToList();
+        var orgNames = await dbContext.Orgs
+            .Where(o => orgIds.Contains(o.Id))
+            .ToDictionaryAsync(o => o.Id, o => o.Name);
 
         var items = pageItems
             .Select(p => new CinComplianceItem(
                 PropertyId: p.Id,
                 PropertyName: p.Name,
                 OwnerId: p.OwnerId,
-                OwnerEmail: userMap.GetValueOrDefault(p.OwnerId, "unknown"),
+                OwnerEmail: userMap.GetValueOrDefault(p.OwnerId)?.Email ?? "unknown",
                 CinCode: p.CinCode,
                 CinStatus: CinComplianceRules.ResolveStatus(p.CinCode),
-                City: p.City))
+                City: p.City,
+                OwnerName: userMap.GetValueOrDefault(p.OwnerId) is { } owner && $"{owner.FirstName} {owner.LastName}".Trim() is { Length: > 0 } name
+                    ? name
+                    : null,
+                OrgId: p.OrgId,
+                OrgName: orgNames.GetValueOrDefault(p.OrgId)))
             .ToList();
 
         return (items, totalCount);

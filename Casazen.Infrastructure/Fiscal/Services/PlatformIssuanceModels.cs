@@ -34,7 +34,9 @@ public sealed record PlatformSetup(
     string[] Problems,
     DateOnly? StoragePaidUntil = null,
     string? StorageCheck = null,
-    DateTime? TokenSetAt = null)
+    DateTime? TokenSetAt = null,
+    DateTime? UpdatedAt = null,
+    string? UpdatedByName = null)
 {
     public bool PreservationReady => Settings.Preservation == "external" ||
         Settings.Preservation == "openapi" && ChannelReady && StorageCheck == "ok";

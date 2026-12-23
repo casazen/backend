@@ -304,13 +304,14 @@ public class SeoContentServiceTests
         var service = CreateService(seoRepo.Object);
 
         await service.ApproveRevisionAsync(
-            new SeoApproveRevisionCommand(pageId, revisionId, CounselApproved: true, Note: "  Revisionato  ", "auth0|admin"));
+            new SeoApproveRevisionCommand(pageId, revisionId, CounselApproved: true, Note: "  Revisionato  ", "auth0|admin", ReadConfirmed: true));
 
         Assert.NotNull(audit);
         Assert.Equal(SeoReviewAction.Approved, audit!.Action);
         Assert.Equal(revisionId, audit.RevisionId);
         Assert.Equal("auth0|admin", audit.ActorUserId);
         Assert.True(audit.CounselApproved);
+        Assert.True(audit.ReadConfirmed);
         Assert.Equal("Revisionato", audit.Note);
         Assert.Equal(Today.GetUtcNow().UtcDateTime, audit.OccurredAt);
     }

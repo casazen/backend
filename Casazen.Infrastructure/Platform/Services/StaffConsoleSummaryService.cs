@@ -36,6 +36,7 @@ public sealed class StaffConsoleSummaryService(AppDbContext db) : IStaffConsoleS
             {
                 o.Id,
                 o.Name,
+                o.ContactEmail,
                 o.CreatedAt,
                 Properties = db.Properties.IgnoreQueryFilters(Tenant).Count(p => p.OrgId == o.Id),
                 Pending = db.Properties.IgnoreQueryFilters(Tenant)
@@ -49,7 +50,7 @@ public sealed class StaffConsoleSummaryService(AppDbContext db) : IStaffConsoleS
             .ToListAsync(cancellationToken);
 
         return [.. rows.Select(r => new StaffNewWorkspace(
-            r.Id, r.Name, r.CreatedAt, r.Properties, WorkspaceActivationStates.Of(r.Properties, r.Channel, r.Pending == 0)))];
+            r.Id, r.Name, r.ContactEmail, r.CreatedAt, r.Properties, WorkspaceActivationStates.Of(r.Properties, r.Channel, r.Pending == 0)))];
     }
 
     public async Task<StaffPlatformInvoicing> GetPlatformInvoicingAsync(CancellationToken cancellationToken)

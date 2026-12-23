@@ -422,6 +422,7 @@ public sealed partial class SupplierPaymentService
         payment.CardDisputeId = Truncate(dispute.DisputeId, 255);
         payment.CardDisputeStatus = Truncate(dispute.Status, 50);
         payment.CardDisputeAt = now;
+        payment.CardDisputeDueBy = dispute.EvidenceDueBy;
         payment.UpdatedAt = now;
 
         var lost = dispute.EventType == "charge.dispute.funds_withdrawn"

@@ -5,6 +5,7 @@ using Casazen.Core.Exceptions;
 using Casazen.Core.Services;
 using Casazen.Core.Suppliers;
 using Casazen.Core.Validation;
+using Casazen.Infrastructure.Payments;
 using Casazen.Web.Authorization;
 using Casazen.Web.DTOs;
 using Casazen.Web.DTOs.Admin;
@@ -28,8 +29,11 @@ namespace Casazen.Web.Controllers;
 [Authorize(Policy = CasazenPolicies.AdminOnly)]
 public class AdminSupplierPaymentsController(
     ISupplierPaymentAdminService adminPayments,
-    ISupplierPaymentRefundService refunds) : ControllerBase
+    ISupplierPaymentRefundService refunds,
+    IConfiguration configuration) : ControllerBase
 {
+    private bool StripeTestMode => StripeKeyModes.Of(configuration["Stripe:SecretKey"]) == StripeKeyMode.Test;
+
     [HttpGet("supplier-payments")]
     [ProducesResponseType(typeof(PagedResultDto<AdminServicePaymentDto>), StatusCodes.Status200OK)]
     public async Task<ActionResult<PagedResultDto<AdminServicePaymentDto>>> List(
@@ -56,7 +60,7 @@ public class AdminSupplierPaymentsController(
         SetNoStore();
         return Ok(new PagedResultDto<AdminServicePaymentDto>
         {
-            Items = items.Select(AdminServicePaymentDto.From).ToList(),
+            Items = items.Select(i => AdminServicePaymentDto.From(i, StripeTestMode)).ToList(),
             TotalCount = total,
             Page = page,
             PageSize = pageSize,
@@ -77,7 +81,7 @@ public class AdminSupplierPaymentsController(
     public async Task<ActionResult<AdminServicePaymentDetailDto>> Get(Guid paymentId, CancellationToken cancellationToken)
     {
         SetNoStore();
-        return Ok(AdminServicePaymentDetailDto.From(await adminPayments.GetAsync(paymentId, cancellationToken)));
+        return Ok(AdminServicePaymentDetailDto.From(await adminPayments.GetAsync(paymentId, cancellationToken), StripeTestMode));
     }
 
     /// <summary>

@@ -326,24 +326,6 @@ public sealed partial class SupplierPaymentService
         };
     }
 
-    private async Task<string?> StaffNameAsync(string? userId, CancellationToken cancellationToken)
-    {
-        if (string.IsNullOrEmpty(userId))
-            return null;
-
-        var person = await db.Users
-            .IgnoreQueryFilters()
-            .AsNoTracking()
-            .Where(u => u.Id == userId)
-            .Select(u => new { u.FirstName, u.LastName })
-            .FirstOrDefaultAsync(cancellationToken);
-        if (string.IsNullOrWhiteSpace(person?.FirstName))
-            return null;
-
-        var last = person.LastName?.Trim();
-        return string.IsNullOrEmpty(last) ? person.FirstName.Trim() : $"{person.FirstName.Trim()} {char.ToUpperInvariant(last[0])}.";
-    }
-
     private static AdminServiceDisputeSummary ToAdminSummary(DisputeRow r, string supplierName, int refundableCents, DateTime now) => new(
         r.Id,
         r.ServiceRequestId,
