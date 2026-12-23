@@ -34,7 +34,7 @@ public class PropertyStartingValuesPostgresTests(OrgSettingsPanelsFactory factor
         Assert.Equal(60m, pricing.GetProperty("cleaningFee").GetDecimal());
         Assert.Equal(5m, pricing.GetProperty("weeklyDiscountPercent").GetDecimal());
         Assert.NotEqual(JsonValueKind.Null, pricing.GetProperty("updatedAt").ValueKind);
-        Assert.Equal("Test Owner", pricing.GetProperty("updatedBy").GetProperty("displayName").GetString());
+        Assert.Equal("Test O.", pricing.GetProperty("updatedBy").GetProperty("displayName").GetString());
         var settings = await host.GetFromJsonAsync<JsonElement>("/api/orgs/me/settings");
         Assert.Contains("22:00", settings.GetRawText(), StringComparison.Ordinal);
         Assert.Equal(JsonValueKind.Null, (await other.GetFromJsonAsync<JsonElement>(Defaults)).GetProperty("cleaningFee").ValueKind);

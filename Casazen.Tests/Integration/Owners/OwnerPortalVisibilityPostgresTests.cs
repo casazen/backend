@@ -41,7 +41,7 @@ public class OwnerPortalVisibilityPostgresTests(OrgSettingsPanelsFactory factory
         var saved = await SaveAsync(agency.Client, bookings: false, language: "en");
         AssertSwitches("0111", saved);
         Assert.Equal("en", saved.GetProperty("defaultLanguage").GetString());
-        Assert.Equal("Test Owner", saved.GetProperty("updatedBy").GetProperty("displayName").GetString());
+        Assert.Equal("Test O.", saved.GetProperty("updatedBy").GetProperty("displayName").GetString());
         AssertSwitches("1111", await other.Client.GetFromJsonAsync<JsonElement>(Settings));
     }
 
@@ -49,16 +49,15 @@ public class OwnerPortalVisibilityPostgresTests(OrgSettingsPanelsFactory factory
     public async Task Settings_MissingSwitchUnknownLanguageOrMemberWithoutPermission_AreRefused()
     {
         var agency = await AgencyAsync("refused");
-        var colleagueId = $"auth0|portal-colleague-{Guid.NewGuid():N}";
-        await factory.SeedMemberAsync(agency.Property.OrgId, colleagueId);
-        using var colleague = factory.CreateAuthenticatedClient(colleagueId, "PropertyOwner");
+        using var accountant = factory.CreateAuthenticatedClient(
+            await OrgTeamHttp.AddMemberAsync(factory, agency.Property.OrgId, OrgRole.Accountant, ["short-rent"]));
 
         var missing = await agency.Client.PutAsJsonAsync(Settings, new { showBookings = false, defaultLanguage = "it" });
         var language = await agency.Client.PutAsJsonAsync(Settings, Body(language: "de"));
 
         Assert.Equal(HttpStatusCode.BadRequest, missing.StatusCode);
         Assert.Equal(HttpStatusCode.UnprocessableEntity, language.StatusCode);
-        Assert.Equal(HttpStatusCode.Forbidden, (await colleague.PutAsJsonAsync(Settings, Body())).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await accountant.PutAsJsonAsync(Settings, Body())).StatusCode);
         AssertSwitches("1111", await agency.Client.GetFromJsonAsync<JsonElement>(Settings));
     }
 
@@ -172,7 +171,7 @@ public class OwnerPortalVisibilityPostgresTests(OrgSettingsPanelsFactory factory
     private async Task<Agency> AgencyAsync(string name, Guid? ownerUserId = null)
     {
         var hostId = $"auth0|portal-{name}-{Guid.NewGuid():N}";
-        var property = await factory.SeedPropertyAsync(hostId);
+        var property = await factory.SeedPropertyAsync(hostId, paidTier: PlanTier.Agency);
         using var scope = factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         var user = NewOwnerUser();

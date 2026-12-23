@@ -3,6 +3,7 @@ using System.Text.Json;
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Enums;
+using Casazen.Core.Services;
 using Casazen.Infrastructure.Data;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.Configuration;
@@ -31,7 +32,7 @@ public class OrgSettingsPanelsFactory : WorkspaceFeaturesFactory
     {
         using var scope = Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-        db.Users.Add(new User
+        var user = new User
         {
             Id = userId,
             Email = $"{Guid.NewGuid():N}@example.com",
@@ -40,7 +41,9 @@ public class OrgSettingsPanelsFactory : WorkspaceFeaturesFactory
             OrgId = orgId,
             Role = UserRole.PropertyOwner,
             IsActive = true,
-        });
+        };
+        db.Users.Add(user);
+        await HostOnboardingSeed.MarkOnboardedAsync(db, user, orgId, scope.ServiceProvider.GetRequiredService<ILegalDocumentService>());
         await db.SaveChangesAsync();
     }
 
