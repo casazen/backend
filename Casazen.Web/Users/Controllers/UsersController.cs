@@ -79,6 +79,15 @@ public class UsersController(
         return Ok(ToDetail(user, await ResolveOrgAsync(user)));
     }
 
+    [HttpGet("me/workspaces")]
+    [FeatureGate(Casazen.Core.Features.FeatureFlags.DemoWorkspaces)]
+    public async Task<IActionResult> Workspaces(CancellationToken ct)
+    {
+        var sub = GetSub();
+        if (sub is null) return Unauthorized();
+        return Ok(await DemoWorkspaces.ListAsync(HttpContext.RequestServices, sub, ct));
+    }
+
     [HttpGet("me")]
     public async Task<ActionResult<UserDetailDto>> GetMe(
         [FromServices] IAccountEmailResolver accountEmails,

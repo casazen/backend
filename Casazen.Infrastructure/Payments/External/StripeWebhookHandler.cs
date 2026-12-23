@@ -758,7 +758,8 @@ public class StripeWebhookHandler(
         if (await dbContext.PlatformInvoices.AnyAsync(i => i.StripeInvoiceId == invoice.Id))
             return null;
 
-        if (!await PaidStripeInvoices.FullyCollectedAsync(invoice, stripeBillingService))
+        var preview = AgencyPilot.IsPreview(invoice);
+        if (!preview && !await PaidStripeInvoices.FullyCollectedAsync(invoice, stripeBillingService))
         {
             logger.LogWarning("Invoice {InvoiceId} without full Stripe collection, reconcile before issuance (event {EventId})", invoice.Id, eventId);
             return null;
@@ -771,8 +772,11 @@ public class StripeWebhookHandler(
             return null;
         }
 
+        if (preview && !AgencyPilot.Matches(invoice, org))
+            return null;
+
         var subscriptionId = invoice.Parent?.SubscriptionDetails?.SubscriptionId;
-        if (!string.IsNullOrWhiteSpace(subscriptionId))
+        if (!preview && !string.IsNullOrWhiteSpace(subscriptionId))
         {
             if (subscriptionSnapshots is not null)
                 await ApplySubscriptionAsync(org, subscriptionId, "invoice.paid", eventId);
@@ -782,7 +786,8 @@ public class StripeWebhookHandler(
 
         var platformInvoice = await platformInvoices.RecordPaidInvoiceAsync(invoice, org);
         await dbContext.SaveChangesAsync();
-        await entitlementService.SyncFromSubscriptionAsync(org.Id);
+        if (!preview)
+            await entitlementService.SyncFromSubscriptionAsync(org.Id);
 
         return platformInvoice.SdiStatus == PlatformInvoiceSdiStatuses.Pending ? platformInvoice.Id : null;
     }

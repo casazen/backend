@@ -110,7 +110,8 @@ public sealed class PlatformInvoiceService(
             SdiStatusUpdatedAt = now,
             CreatedAt = now,
         };
-        if (flags?.IsEnabled(FeatureFlags.PlatformFiscalAutomation) == true)
+        var preview = AgencyPilot.Matches(invoice, org);
+        if (preview || flags?.IsEnabled(FeatureFlags.PlatformFiscalAutomation) == true)
         {
             platformInvoice.AutomationKind = "subscription";
             platformInvoice.SdiStatus = PlatformInvoiceSdiStatuses.Queued;
@@ -119,6 +120,22 @@ public sealed class PlatformInvoiceService(
                 invoice.CustomerName, org.VatId, org.BillingFiscalCode, address?.Line1, null,
                 address?.PostalCode, address?.City, address?.State, address?.Country ?? org.BillingCountry,
                 org.BillingSdiRecipientCode, org.BillingPecEmail));
+        }
+        if (preview)
+        {
+            // Keep the buyer and Stripe Tax snapshot, but never allocate a fiscal number or enqueue a transmission.
+            platformInvoice.AutomationKind = AgencyPilot.Preview;
+            platformInvoice.SdiStatus = AgencyPilot.Preview;
+            platformInvoice.SourceSnapshot = JsonSerializer.Serialize(new
+            {
+                ListAmount = invoice.Subtotal / 100m,
+                Discount = invoice.Subtotal / 100m,
+                Coupon = AgencyPilot.CouponId,
+                invoice.PeriodStart,
+                invoice.PeriodEnd,
+                invoice.Currency,
+                invoice.AmountPaid
+            });
         }
         dbContext.PlatformInvoices.Add(platformInvoice);
 
