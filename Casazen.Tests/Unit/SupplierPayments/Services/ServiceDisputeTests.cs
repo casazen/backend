@@ -1233,6 +1233,21 @@ public partial class ServiceDisputeTests
         Assert.Equal(ServicePaymentStatus.PartiallyRefunded, settled.Status);
         Assert.Equal(Commission, settled.AmountCents - settled.RefundedCents);
         Assert.Null(settled.StripeTransferId);
+
+        // Historical full Stripe refunds also included the platform guarantee.
+        w.S.Db.ChangeTracker.Clear();
+        var historical = await w.S.Db.ServicePaymentDisputes.SingleAsync();
+        historical.DecidedRefundCents = Amount;
+        var original = await w.S.Db.ServiceRequestPayments.SingleAsync();
+        original.RefundedCents = Amount;
+        original.Status = ServicePaymentStatus.Refunded;
+        await w.S.Db.SaveChangesAsync();
+        var supplier = await w.Service.FindDisputeForSupplierAsync(w.RequestId, w.S.SupplierOrgId);
+        Assert.Equal(Net, supplier!.RefundCents);
+        var summary = (await w.S.Reader.GetAsync(w.RequestId, w.S.SupplierOrgId))!.Payment!;
+        Assert.Equal(Net, summary.ServiceRefundedCents);
+        Assert.Equal(new HostServiceDocumentPlan(Net, Net, 0, 0), summary.HostDocuments);
+        Assert.Equal(Amount, (await w.PaymentAsync()).RefundedCents);
     }
 
     [Fact]

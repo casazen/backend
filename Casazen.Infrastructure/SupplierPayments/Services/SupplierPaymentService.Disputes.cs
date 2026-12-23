@@ -686,8 +686,17 @@ public sealed partial class SupplierPaymentService
     private async Task<ServiceDisputePayerView> PayerViewAsync(ServicePaymentDispute d, CancellationToken cancellationToken) =>
         ToPayerView(d, await CurrencyOfDisputeAsync(d, cancellationToken));
 
-    private async Task<ServiceDisputeSupplierView> SupplierViewAsync(ServicePaymentDispute d, CancellationToken cancellationToken) =>
-        ToSupplierView(d, await CurrencyOfDisputeAsync(d, cancellationToken));
+    private async Task<ServiceDisputeSupplierView> SupplierViewAsync(ServicePaymentDispute d, CancellationToken cancellationToken)
+    {
+        var payment = await db.ServiceRequestPayments.AsNoTracking()
+            .Where(p => p.Id == d.ServiceRequestPaymentId)
+            .Select(p => new { p.Currency, p.Guaranteed, p.NetCents })
+            .SingleAsync(cancellationToken);
+        var view = ToSupplierView(d, payment.Currency.ToUpperInvariant());
+        return payment.Guaranteed && view.RefundCents is { } refund
+            ? view with { RefundCents = ServiceGuarantee.SupplierRefundShare(payment.NetCents, refund) }
+            : view;
+    }
 
     private ServiceDisputePayerView ToPayerView(ServicePaymentDispute d, string currency) => new(
         d.Id,
