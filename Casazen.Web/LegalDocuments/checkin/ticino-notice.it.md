@@ -1,5 +1,3 @@
-**BOZZA - da approvare dal legale**
-
 # Il check-in in Ticino: come trattiamo i tuoi dati
 
 L'alloggio si trova in Svizzera, nel Canton Ticino. Questa informativa spiega come trattiamo i tuoi dati nel check-in e nella verifica dell'identità, ai sensi della legge federale svizzera sulla protezione dei dati (LPD, in vigore dal 1° settembre 2023).
