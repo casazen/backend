@@ -53,4 +53,9 @@ public interface ISupplierServiceRequestReader
 /// <param name="ToCollect">Requests completed and not paid yet (tab <c>da-incassare</c>).</param>
 /// <param name="Archive">Requests that are over for the supplier: paid, rejected or cancelled (tab <c>archivio</c>).</param>
 /// <param name="PaymentsLate">Payments asked for that are late and still owed.</param>
-public sealed record SupplierInboxCounts(int ToAnswer, int AwaitingCustomer, int Scheduled, int ToCollect, int Archive, int PaymentsLate);
+public sealed record SupplierInboxCounts(int ToAnswer, int AwaitingCustomer, int Scheduled, int ToCollect, int Archive, int PaymentsLate)
+{
+    public int DisputesToAnswer { get; init; }
+    public int DisputesInReview { get; init; }
+    public int DisputesClosed { get; init; }
+}

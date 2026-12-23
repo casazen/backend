@@ -160,7 +160,7 @@ public sealed partial class SupplierPaymentService
             .IgnoreQueryFilters()
             .AsNoTracking()
             .Where(r => requestIds.Contains(r.Id))
-            .Select(r => new { RequestId = r.Id, r.PropertyId, r.Location })
+            .Select(r => new { RequestId = r.Id, r.PropertyId, r.Location, r.ServiceNameSnapshot, r.Category })
             .ToListAsync(cancellationToken);
         var propertyIds = places.Where(p => p.PropertyId != null).Select(p => p.PropertyId!.Value).Distinct().ToList();
         var propertyNames = await db.Properties
@@ -191,6 +191,9 @@ public sealed partial class SupplierPaymentService
                     PayerKind = payer?.PayerKind ?? ServicePayerKind.Host,
                     PayerName = org is null ? null : string.IsNullOrWhiteSpace(org.DisplayName) ? org.Name : org.DisplayName,
                     Currency = (payer?.Currency ?? "eur").ToUpperInvariant(),
+                    ServiceName = place?.ServiceNameSnapshot,
+                    Category = place?.Category,
+                    AutoRefundAt = ServiceDisputeRules.IsOpen(s.Status) ? s.OpenedAt + options.Value.DisputeClose : null,
                 };
             })
             .ToList();
@@ -316,7 +319,29 @@ public sealed partial class SupplierPaymentService
             dispute.RedoAnswer,
             dispute.RedoAnsweredAt,
             request?.ScheduledStartUtc);
-        return detail with { Summary = (await WithPartiesAsync([detail.Summary], cancellationToken))[0] };
+        return detail with
+        {
+            Summary = (await WithPartiesAsync([detail.Summary], cancellationToken))[0],
+            ResolvedByName = await StaffNameAsync(dispute.ResolvedByUserId, cancellationToken),
+        };
+    }
+
+    private async Task<string?> StaffNameAsync(string? userId, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrEmpty(userId))
+            return null;
+
+        var person = await db.Users
+            .IgnoreQueryFilters()
+            .AsNoTracking()
+            .Where(u => u.Id == userId)
+            .Select(u => new { u.FirstName, u.LastName })
+            .FirstOrDefaultAsync(cancellationToken);
+        if (string.IsNullOrWhiteSpace(person?.FirstName))
+            return null;
+
+        var last = person.LastName?.Trim();
+        return string.IsNullOrEmpty(last) ? person.FirstName.Trim() : $"{person.FirstName.Trim()} {char.ToUpperInvariant(last[0])}.";
     }
 
     private static AdminServiceDisputeSummary ToAdminSummary(DisputeRow r, string supplierName, int refundableCents, DateTime now) => new(

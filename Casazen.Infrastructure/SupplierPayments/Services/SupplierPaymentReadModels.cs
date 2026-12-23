@@ -25,14 +25,30 @@ public sealed class SupplierPaymentReadModels(
     ILegalDocumentService legalDocuments,
     TimeProvider? timeProvider = null) : ISupplierPaymentReadModels
 {
-    public sealed record HostPaymentState(Guid ServiceRequestId, ServicePaymentStatus Status, DateTime? ReleaseAt, string? BillingJson, int AmountCents);
+    public sealed record HostPaymentState(Guid ServiceRequestId, ServicePaymentStatus Status, DateTime? ReleaseAt, string? BillingJson, int AmountCents)
+    {
+        public int RefundedCents { get; init; }
+        public int GuaranteeCents { get; init; }
+    }
 
     public static Task<Dictionary<Guid, HostPaymentState>> HostStatesAsync(
         AppDbContext db, Guid hostOrgId, Guid[] ids, CancellationToken cancellationToken) =>
         db.ServiceRequestPayments.AsNoTracking()
             .Where(p => p.PayerOrgId == hostOrgId && ids.Contains(p.ServiceRequestId) && p.Status != ServicePaymentStatus.Canceled)
-            .Select(p => new HostPaymentState(p.ServiceRequestId, p.Status, p.ReleaseAt, p.BillingJson, p.AmountCents))
+            .Select(p => new HostPaymentState(p.ServiceRequestId, p.Status, p.ReleaseAt, p.BillingJson, p.AmountCents)
+            {
+                RefundedCents = p.RefundedCents,
+                GuaranteeCents = p.Guaranteed ? p.ApplicationFeeCents : 0,
+            })
             .ToDictionaryAsync(p => p.ServiceRequestId, cancellationToken);
+
+    // Held money is in one of these states only once nothing is left to transfer: the service was given back and the host owes nothing.
+    // The guarantee CasaZen keeps makes the payment "partially" refunded even then.
+    public static IQueryable<Guid> HostRefundedRequestIds(AppDbContext db, Guid hostOrgId) =>
+        db.ServiceRequestPayments.AsNoTracking()
+            .Where(p => p.PayerOrgId == hostOrgId
+                        && (p.Status == ServicePaymentStatus.PartiallyRefunded || p.Status == ServicePaymentStatus.Refunded))
+            .Select(p => p.ServiceRequestId);
 
     private static readonly ServicePaymentStatus[] ToCollectStatuses =
     [
@@ -77,9 +93,16 @@ public sealed class SupplierPaymentReadModels(
                 p.LateAt,
                 p.CommissionAddedToPrice && p.PayerKind == ServicePayerKind.Host && p.PayerOrgId.HasValue && p.PaidVia != ServicePaymentChannel.Offline,
                 p.RefundedCents,
-                p.Guaranteed, p.BillingJson))
+                p.Guaranteed, p.BillingJson,
+                p.StripeTransferId,
+                p.ReleaseAt,
+                p.ReleasedAt,
+                p.AuthorizedAt,
+                p.CapturedAt))
             .ToListAsync(cancellationToken);
         var live = rows.GroupBy(row => row.ServiceRequestId).ToDictionary(group => group.Key, group => group.First());
+
+        var refunds = await RefundsAsync(rows, cancellationToken);
 
         var supplier = requests.Any(r => r.Status == ServiceRequestStatus.Completato)
             ? await ReadSupplierAsync(supplierOrgId, cancellationToken)
@@ -126,6 +149,12 @@ public sealed class SupplierPaymentReadModels(
                 !marketplace.Contains(request.RequestId) && ServicePaymentActions.CanRecordOffline(facts))
             {
                 Billing = ServiceBilling.Read(payment?.BillingJson),
+                TransferId = payment?.StripeTransferId,
+                ReleaseAt = payment?.ReleaseAt,
+                ReleasedAt = payment?.ReleasedAt,
+                AuthorizedAt = payment?.AuthorizedAt,
+                CapturedAt = payment?.CapturedAt,
+                Refunds = payment is null ? [] : refunds.GetValueOrDefault(payment.Id) ?? [],
                 ServiceRefundedCents = payment is { Guaranteed: true }
                     ? ServiceGuarantee.SupplierRefundShare(payment.NetCents, payment.RefundedCents) : null,
                 HostDocuments = payment switch
@@ -141,6 +170,24 @@ public sealed class SupplierPaymentReadModels(
         }
 
         return summaries;
+    }
+
+    private async Task<Dictionary<Guid, SupplierJobRefund[]>> RefundsAsync(IReadOnlyList<PaymentRow> payments, CancellationToken cancellationToken)
+    {
+        // Only the money CasaZen holds is told step by step; the refund of a direct charge is on the supplier's own Stripe account.
+        var paymentIds = payments.Where(p => p.Guaranteed).Select(p => p.Id).ToArray();
+        if (paymentIds.Length == 0)
+            return [];
+
+        var rows = await db.ServiceRequestPaymentRefunds
+            .AsNoTracking()
+            .Where(r => paymentIds.Contains(r.ServiceRequestPaymentId))
+            .OrderBy(r => r.Sequence)
+            .Select(r => new { r.ServiceRequestPaymentId, r.AmountCents, r.Status, r.CreatedAt, r.CompletedAt })
+            .ToListAsync(cancellationToken);
+        return rows
+            .GroupBy(r => r.ServiceRequestPaymentId)
+            .ToDictionary(g => g.Key, g => g.Select(r => new SupplierJobRefund(r.AmountCents, r.Status.ToString(), r.CompletedAt ?? r.CreatedAt)).ToArray());
     }
 
     public Task<int> CountLateAsync(Guid supplierOrgId, CancellationToken cancellationToken = default) =>
@@ -488,5 +535,10 @@ public sealed class SupplierPaymentReadModels(
         bool HostSale,
         int RefundedCents,
         bool Guaranteed,
-        string? BillingJson);
+        string? BillingJson,
+        string? StripeTransferId,
+        DateTime? ReleaseAt,
+        DateTime? ReleasedAt,
+        DateTime? AuthorizedAt,
+        DateTime? CapturedAt);
 }

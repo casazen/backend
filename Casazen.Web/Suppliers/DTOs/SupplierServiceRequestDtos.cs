@@ -1,5 +1,7 @@
 using System.ComponentModel.DataAnnotations;
 using System.Text.Json.Serialization;
+using Casazen.Core.Entities.Enums;
+using Casazen.Core.ServiceRequests;
 using Casazen.Core.Services;
 using Casazen.Core.Suppliers;
 using Casazen.Web.DTOs.ServiceRequests;
@@ -86,6 +88,10 @@ public class SupplierServiceRequestDto
 
     public bool AllowsPhotoInsteadOfReport => ServiceRequestCompletion.AllowsPhotoInsteadOfReport(Category);
     public string? CompletionNotes { get; set; }
+
+    public IEnumerable<ServiceRequestPhotoDto> Photos { get; set; } = [];
+
+    public bool CanAddPhotos { get; set; }
 
     public IEnumerable<ServiceRequestWorkPhotoDto> WorkPhotos { get; set; } = [];
 
@@ -430,6 +436,9 @@ public static class SupplierServiceRequestMapper
         dto.CancelledBy = view.Cancellation?.By.ToString();
         dto.CancellationReason = view.Cancellation?.Reason;
         dto.CompletionNotes = view.CompletionNotes;
+        dto.Photos = ServiceRequestDtoParts.ToRequestPhotoDtos(view.Id, view.RequestPhotos, ServiceRequestDtoParts.ShortRentBasePath);
+        dto.CanAddPhotos = view.Status == ServiceRequestStatus.Richiesto
+                           && view.RequestPhotos.Count(photo => photo.UploadedBy == RequestPhotoSide.Supplier) < RequestPhotos.MaxPerSide;
         dto.WorkPhotos = ServiceRequestDtoParts.ToPhotoDtos(view.Id, view.WorkPhotos, ServiceRequestDtoParts.ShortRentBasePath);
         dto.Checklist = ServiceRequestDtoParts.ToChecklistDtos(view.Checklist);
         dto.RequiredAfterPhotos = ServiceRequestCompletion.RequiredAfterPhotos(view.Category, view.Checklist.Count > 0);
@@ -497,6 +506,12 @@ public class SupplierRequestPaymentDto
     public int? CreditNoteCount { get; set; }
 
     public int? ServiceRefundedCents { get; set; }
+    public string? TransferId { get; set; }
+    public DateTime? ReleaseAt { get; set; }
+    public DateTime? ReleasedAt { get; set; }
+    public DateTime? AuthorizedAt { get; set; }
+    public DateTime? CapturedAt { get; set; }
+    public IEnumerable<SupplierJobRefund> Refunds { get; set; } = [];
     public HostServiceDocumentPlan? HostDocuments { get; set; }
 
     internal static SupplierRequestPaymentDto From(SupplierJobPayment payment) => new()
@@ -520,6 +535,12 @@ public class SupplierRequestPaymentDto
         BillingRequiresAttention = payment.Billing?.RequiresAttention,
         CreditNoteCount = payment.Billing?.Credits.Count,
         ServiceRefundedCents = payment.ServiceRefundedCents,
+        TransferId = payment.TransferId,
+        ReleaseAt = payment.ReleaseAt,
+        ReleasedAt = payment.ReleasedAt,
+        AuthorizedAt = payment.AuthorizedAt,
+        CapturedAt = payment.CapturedAt,
+        Refunds = payment.Refunds,
         HostDocuments = payment.HostDocuments,
     };
 }
@@ -582,6 +603,12 @@ public class SupplierInboxCountsDto
     public int Archive { get; set; }
 
     public int PaymentsLate { get; set; }
+
+    public int DisputesToAnswer { get; set; }
+
+    public int DisputesInReview { get; set; }
+
+    public int DisputesClosed { get; set; }
 }
 
 public static class SupplierReadModelsMapper
@@ -603,6 +630,9 @@ public static class SupplierReadModelsMapper
         ToCollect = counts.ToCollect,
         Archive = counts.Archive,
         PaymentsLate = counts.PaymentsLate,
+        DisputesToAnswer = counts.DisputesToAnswer,
+        DisputesInReview = counts.DisputesInReview,
+        DisputesClosed = counts.DisputesClosed,
     };
 
     private static SupplierOverviewPeriodDto ToDto(SupplierOverviewPeriod period) => new()

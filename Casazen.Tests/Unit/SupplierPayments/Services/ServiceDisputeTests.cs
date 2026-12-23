@@ -697,6 +697,8 @@ public partial class ServiceDisputeTests
         var history = Assert.IsType<HostStripeHistory>(view?.StripeHistory);
         Assert.Equal(IntentId, history.PaymentIntentId);
         Assert.Equal(payment.StripeChargeId, history.ChargeId);
+        Assert.Equal(payment.AuthorizedAt, history.AuthorizedAt);
+        Assert.NotNull(history.PaidAt);
         Assert.Equal("INV-01", history.Invoice?.Number);
         var row = Assert.Single(history.Refunds);
         Assert.Equal(refund.StripeRefundId, row.RefundId);
@@ -1300,5 +1302,124 @@ public partial class ServiceDisputeTests
         Assert.Equal(0, await Score());
         Assert.Single(s.Kit.PlatformGateway.RefundRequests);
         Assert.Empty(s.Kit.PlatformGateway.TransferRequests);
+    }
+
+    private static HostServiceRequestReader HostReaderOf(World w) => new(
+        w.S.Db,
+        Microsoft.Extensions.Options.Options.Create(new Casazen.Core.Options.ServiceRequestOptions()),
+        w.S.Clock);
+
+    private static async Task<World> GuaranteedAsync()
+    {
+        var w = await HeldAsync();
+        var payment = await w.S.Db.ServiceRequestPayments.SingleAsync();
+        payment.Guaranteed = payment.CommissionAddedToPrice = true;
+        await w.S.Db.SaveChangesAsync();
+        w.S.Db.ChangeTracker.Clear();
+        return w;
+    }
+
+    [Fact]
+    public async Task HostList_ACompletedJobGivenBackInFull_IsOverAndNotToPay_AndKeepsItsStatus()
+    {
+        using var w = await GuaranteedAsync();
+        var reader = HostReaderOf(w);
+        var scope = new Casazen.Core.Authorization.HostScope(w.S.HostOrgId);
+        var before = await reader.CountAsync(scope, new HostServiceRequestQuery());
+        Assert.Equal((1, 0), (before.ToPay, before.Done));
+
+        await w.ReadyForTheAdminAsync();
+        await w.ResolveAsync("for_customer");
+
+        var after = await reader.CountAsync(scope, new HostServiceRequestQuery());
+        Assert.Equal((0, 1, 0), (after.ToPay, after.Done, after.NeedsAction));
+        Assert.Empty((await reader.ListAsync(scope, new HostServiceRequestQuery(HostServiceRequestView.ToPay))).Items);
+        Assert.Empty((await reader.ListAsync(scope, new HostServiceRequestQuery(HostServiceRequestView.NeedsAction))).Items);
+        var done = await reader.ListAsync(scope, new HostServiceRequestQuery(HostServiceRequestView.Done));
+        Assert.Equal(ServiceRequestStatus.Completato, Assert.Single(done.Items).Status);
+        var extras = done.Extras[w.RequestId];
+        Assert.Equal(Net, extras.PaymentRefundedCents);
+        Assert.Equal(Commission, extras.PaymentGuaranteeCents);
+    }
+
+    [Fact]
+    public async Task HostList_APartialRefund_LeavesTheRestToTheSupplier_AndTheHostSeesTheTransfer()
+    {
+        using var w = await GuaranteedAsync();
+        await w.ReadyForTheAdminAsync();
+        await w.ResolveAsync("for_customer", 2_000);
+        await w.Service.RunDisputesAsync();
+        await w.Service.RunFundsAsync();
+
+        var history = (await w.Service.FindPaymentForHostAsync(w.RequestId, w.S.HostOrgId))!.StripeHistory!;
+        var payment = await w.PaymentAsync();
+        Assert.Equal(ServicePaymentStatus.Released, payment.Status);
+        Assert.Equal(payment.StripeTransferId, history.Transfer!.TransferId);
+        Assert.Equal(Net - 2_000, history.Transfer.AmountCents);
+        Assert.Equal(Amount, history.Refunds.Sum(r => r.AmountCents) + history.Transfer.AmountCents + Commission);
+        var summary = (await w.S.Reader.GetAsync(w.RequestId, w.S.SupplierOrgId))!.Payment!;
+        Assert.Equal(payment.StripeTransferId, summary.TransferId);
+    }
+
+    [Fact]
+    public async Task SupplierDisputes_FollowTheComplaint_AndNeverShowAnotherSuppliers()
+    {
+        using var w = await GuaranteedAsync();
+        await AssertDisputesAsync(w, 0, 0, 0);
+        await w.OpenAsync();
+        await AssertDisputesAsync(w, 1, 0, 0);
+        await w.ReplyAsync();
+        await AssertDisputesAsync(w, 0, 1, 0);
+        await w.ResolveAsync("for_customer");
+        await AssertDisputesAsync(w, 0, 0, 1);
+
+        var other = await w.S.AddOtherSupplierAsync();
+        Assert.Equal(0, (await w.S.Reader.GetInboxCountsAsync(other)).DisputesClosed);
+        Assert.Equal(0, (await w.S.Reader.ListAsync(other, Disputes(SupplierInboxDispute.All))).Total);
+    }
+
+    private static SupplierInboxQuery Disputes(SupplierInboxDispute dispute) => new([], null, null, 1, 20, Dispute: dispute);
+
+    private static async Task AssertDisputesAsync(World w, int toAnswer, int inReview, int closed)
+    {
+        var counts = await w.S.Reader.GetInboxCountsAsync(w.S.SupplierOrgId);
+        Assert.Equal((toAnswer, inReview, closed), (counts.DisputesToAnswer, counts.DisputesInReview, counts.DisputesClosed));
+        foreach (var (dispute, expected) in new[]
+                 {
+                     (SupplierInboxDispute.ToAnswer, toAnswer), (SupplierInboxDispute.InReview, inReview),
+                     (SupplierInboxDispute.Closed, closed), (SupplierInboxDispute.All, toAnswer + inReview + closed),
+                 })
+        {
+            Assert.Equal(expected, (await w.S.Reader.ListAsync(w.S.SupplierOrgId, Disputes(dispute))).Total);
+        }
+    }
+
+    [Fact]
+    public async Task StaffPayments_EachPaymentIsInOneView_WithItsJobAndItsStripeIds()
+    {
+        using var w = await GuaranteedAsync();
+        var admin = new SupplierPaymentAdminService(
+            w.S.Db,
+            Microsoft.Extensions.Options.Options.Create(new Casazen.Core.Options.SupplierPaymentsOptions { CommissionPercent = 10m }),
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<SupplierPaymentAdminService>.Instance,
+            w.S.Clock);
+        Assert.Equal(new AdminServicePaymentCounts(1, 0, 1, 0, 0), await admin.CountAsync());
+
+        await w.ReadyForTheAdminAsync();
+        await w.ResolveAsync("for_customer");
+        Assert.Equal(new AdminServicePaymentCounts(1, 0, 0, 0, 1), await admin.CountAsync());
+
+        var refund = await w.S.Db.ServiceRequestPaymentRefunds.SingleAsync();
+        refund.Status = ServicePaymentRefundStatus.Failed;
+        await w.S.Db.SaveChangesAsync();
+        Assert.Equal(new AdminServicePaymentCounts(1, 1, 0, 0, 0), await admin.CountAsync());
+
+        var (items, total) = await admin.ListAsync(
+            new AdminServicePaymentQuery(null, null, null, null, null, 1, 20, AdminServicePaymentView.Review));
+        var item = Assert.Single(items);
+        Assert.Equal(1, total);
+        Assert.True(item.RefundFailed);
+        Assert.Equal((await w.RequestAsync()).Category, item.Category);
+        Assert.Equal((await w.PaymentAsync()).StripeChargeId, item.StripeChargeId);
     }
 }

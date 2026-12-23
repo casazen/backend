@@ -13,6 +13,7 @@ using Casazen.Core.Enums;
 using Casazen.Core.Models;
 using Casazen.Core.Options;
 using Casazen.Core.Regulatory;
+using Casazen.Core.ServiceRequests;
 using Casazen.Core.Services;
 using Casazen.Core.Settlement;
 using Casazen.Core.SiteProfile;
@@ -930,6 +931,7 @@ public class DemoShowcaseTests
             .Concat(DemoShowcaseCatalog.ServiceRequestWithoutPropertyExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.PropertyGeneralDetailsExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.MarketplaceQuoteRequestExamples.Select(example => example.Scenario))
+            .Concat(DemoShowcaseCatalog.ServiceRequestPhotosExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.InterventionPayerExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.PaymentReceivableExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.DashboardCleaningAssignExamples.Select(example => example.Scenario))
@@ -3014,6 +3016,26 @@ public class DemoShowcaseTests
         });
         Assert.Contains(DemoShowcaseCatalog.MarketplaceQuoteRequestExamples, example => example.QuoteCents is null);
         Assert.Contains(DemoShowcaseCatalog.MarketplaceQuoteRequestExamples, example => example.QuoteCents is not null);
+    }
+
+    [Fact]
+    public void ServiceRequestPhotos_EveryExampleBelongsToAQuoteRequest_AndStaysWithinTheLimits()
+    {
+        Assert.Contains(DemoShowcaseCatalog.Scenario.ServiceRequestPhotos, DemoShowcaseCatalog.Scenarios);
+        Assert.Contains(Casazen.Core.Features.FeatureFlags.ServiceRequestPhotos, Casazen.Core.Features.FeatureFlags.All);
+        var requests = DemoShowcaseCatalog.MarketplaceQuoteRequestExamples.Select(example => example.Key).ToHashSet();
+        Assert.All(DemoShowcaseCatalog.ServiceRequestPhotosExamples, example =>
+        {
+            Assert.Contains(example.RequestKey, requests);
+            Assert.All(new[] { example.HostPhotos, example.SupplierPhotos }, side => Assert.True(side.Count <= RequestPhotos.MaxPerSide, example.Key));
+            Assert.All(example.HostPhotos.Concat(example.SupplierPhotos), caption =>
+            {
+                Assert.StartsWith("TEST", caption, StringComparison.Ordinal);
+                Assert.Equal(caption, RequestPhotos.NormalizeCaption(caption));
+            });
+        });
+        Assert.Contains(DemoShowcaseCatalog.ServiceRequestPhotosExamples, example => example.HostPhotos.Count > 0 && example.SupplierPhotos.Count > 0);
+        Assert.Contains(DemoShowcaseCatalog.ServiceRequestPhotosExamples, example => example.HostPhotos.Count == 0 && example.SupplierPhotos.Count == 0);
     }
 
     [Fact]

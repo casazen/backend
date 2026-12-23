@@ -17508,6 +17508,12 @@ namespace Casazen.Infrastructure.Migrations
                     b.Property<DateTime?>("ReplyReminderLastSentAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<string>("RequestPhotosJson")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("jsonb")
+                        .HasDefaultValue("[]");
+
                     b.Property<DateTime?>("ResponseDueAt")
                         .HasColumnType("timestamp with time zone");
 
