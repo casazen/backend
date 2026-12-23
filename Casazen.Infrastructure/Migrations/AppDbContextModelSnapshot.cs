@@ -14490,6 +14490,9 @@ namespace Casazen.Infrastructure.Migrations
                     b.Property<DateTime?>("DeprecatedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<DateTime?>("FailingSince")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<string>("ImportUrl")
                         .HasMaxLength(4096)
                         .HasColumnType("character varying(4096)");

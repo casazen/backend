@@ -163,7 +163,7 @@ public sealed class ComplianceStatusService(
         var italianPropertyIds = properties.Where(p => TouristTaxComune.IsItalianCountry(p.Country)).Select(p => p.Id).ToHashSet();
         var dueStays = stays.Where(s => s.CheckInDate <= today && italianPropertyIds.Contains(s.PropertyId)).ToList();
         var reads = await ReadAlloggiatiAsync(orgId, dueStays, SenderOf, ct);
-        AddAlloggiati(items, universe, reads, proofs, dueStays, SenderOf, connections, propertyNames, nowUtc, today, todayDate);
+        AddAlloggiati(items, universe, reads, proofs, dueStays, SenderOf, connections, propertyNames, nowUtc, today, todayDate, featureFlags.IsEnabled(FeatureFlags.HostTaskAutomation));
 
         if (!forReport && featureFlags.IsEnabled(FeatureFlags.CheckInIdentityVerification))
         {
@@ -190,6 +190,8 @@ public sealed class ComplianceStatusService(
     private sealed record AlloggiatiReads(
         ILookup<Guid, ReportRow> Reports,
         IReadOnlyDictionary<Guid, ReceiptRow> Receipts,
+        IReadOnlySet<Guid> DownloadingPropertyIds,
+        IReadOnlySet<(Guid PropertyId, DateOnly Day)> ReceiptDays,
         ILookup<Guid, int> GuestPositions,
         ILookup<Guid, ChannelManagerGuestFact> Links);
 
@@ -217,6 +219,8 @@ public sealed class ComplianceStatusService(
                 .Select(r => new ReceiptRow(r.Id, r.RetrievedAt))
                 .ToListAsync(ct);
 
+        var (downloading, receiptDays) = await ReadReceiptDaysAsync(orgId, dueStays, ct);
+
         var channelManagerStayIds = dueStays.Where(s => senderOf(s.PropertyId) == ComplianceSenderType.ChannelManager).Select(s => s.Id).ToList();
         var guests = channelManagerStayIds.Count == 0
             ? []
@@ -236,8 +240,41 @@ public sealed class ComplianceStatusService(
         return new AlloggiatiReads(
             reports.ToLookup(r => r.BookingId),
             receipts.ToDictionary(r => r.Id),
+            downloading,
+            receiptDays,
             guests.ToLookup(g => g.BookingId, g => g.Position),
             links.ToLookup(l => l.BookingId, l => new ChannelManagerGuestFact(l.Position, l.Status, l.SentAsDraft, l.ErrorCode, l.ErrorFields, l.Attempts, l.UpdatedAt)));
+    }
+
+    private async Task<(IReadOnlySet<Guid> Downloading, IReadOnlySet<(Guid PropertyId, DateOnly Day)> Days)> ReadReceiptDaysAsync(
+        Guid orgId, IReadOnlyList<StayRow> dueStays, CancellationToken ct)
+    {
+        if (dueStays.Count == 0 || !featureFlags.IsEnabled(FeatureFlags.HostTaskAutomation))
+            return (new HashSet<Guid>(), new HashSet<(Guid, DateOnly)>());
+
+        var propertyIds = dueStays.Select(s => s.PropertyId).Distinct().ToList();
+        var ofOrg = await db.PropertyQuesturaCredentials
+            .AsNoTracking()
+            .Where(c => c.OrgId == orgId)
+            .Select(c => new { c.PropertyId, c.AccountKey, c.LastVerificationOk })
+            .ToListAsync(ct);
+        var working = ofOrg.Where(c => c.LastVerificationOk == true).Select(c => c.AccountKey).ToHashSet();
+        var accounts = ofOrg.Where(c => propertyIds.Contains(c.PropertyId)).ToList();
+        if (accounts.Count == 0)
+            return (new HashSet<Guid>(), new HashSet<(Guid, DateOnly)>());
+
+        var keys = accounts.Select(a => a.AccountKey).Distinct().ToList();
+        var first = StoredDate(DateOnly.FromDateTime(dueStays.Min(s => s.CheckInDate)));
+        var days = (await db.AlloggiatiReceipts
+                .AsNoTracking()
+                .Where(r => r.OrgId == orgId && keys.Contains(r.AccountKey) && r.Mode == AlloggiatiMode.Live && r.ReceiptDate >= first)
+                .Select(r => new { r.AccountKey, r.ReceiptDate })
+                .ToListAsync(ct))
+            .ToLookup(r => r.AccountKey, r => DateOnly.FromDateTime(r.ReceiptDate));
+
+        return (
+            accounts.Where(a => working.Contains(a.AccountKey)).Select(a => a.PropertyId).ToHashSet(),
+            accounts.SelectMany(a => days[a.AccountKey].Select(day => (a.PropertyId, day))).ToHashSet());
     }
 
     private static void AddAlloggiati(
@@ -251,7 +288,8 @@ public sealed class ComplianceStatusService(
         IReadOnlyDictionary<Guid, string> propertyNames,
         DateTime nowUtc,
         DateTime today,
-        DateOnly todayDate)
+        DateOnly todayDate,
+        bool automationOn)
     {
         foreach (var stay in dueStays)
         {
@@ -261,7 +299,7 @@ public sealed class ComplianceStatusService(
             var connection = sender == ComplianceSenderType.ChannelManager && connections.TryGetValue(stay.PropertyId, out var known)
                 ? known.Alloggiati.State
                 : (ConnectionHealthState?)null;
-            var judged = JudgeAlloggiati(stay, reads, proofs, sender, connection, nowUtc, today, todayDate);
+            var judged = JudgeAlloggiati(stay, reads, proofs, sender, connection, nowUtc, today, todayDate, automationOn);
 
             items.Add(new ComplianceStatusItem(
                 ComplianceItemKind.Alloggiati,
@@ -296,7 +334,8 @@ public sealed class ComplianceStatusService(
         ConnectionHealthState? connection,
         DateTime nowUtc,
         DateTime today,
-        DateOnly todayDate)
+        DateOnly todayDate,
+        bool automationOn)
     {
         var ofStay = reads.Reports[stay.Id].ToList();
         var report = ofStay.FirstOrDefault(r => r.GuestId == stay.GuestId) ?? ofStay.OrderByDescending(r => r.UpdatedAt).FirstOrDefault();
@@ -321,6 +360,9 @@ public sealed class ComplianceStatusService(
             CommunicatedAt = communicated ? report?.ReportedAt ?? report?.UpdatedAt : null,
             Connection = connection,
             Proof = proof,
+            AutomationOn = automationOn,
+            ReceiptDownloaded = reads.DownloadingPropertyIds.Contains(stay.PropertyId),
+            ReceiptOfDayArchived = AlloggiatiReceiptDays.Of(stay.CheckInDate).Any(day => reads.ReceiptDays.Contains((stay.PropertyId, day))),
         });
 
         return new AlloggiatiJudgement(status, channelManager, verdict, deadline, proof);
@@ -376,7 +418,8 @@ public sealed class ComplianceStatusService(
                 connection = known.Alloggiati.State;
         }
 
-        var judged = JudgeAlloggiati(stay, reads, proofs, sender, connection, _clock.GetUtcNow().UtcDateTime, today, _clock.TodayInRomeAsDateOnly());
+        var judged = JudgeAlloggiati(stay, reads, proofs, sender, connection, _clock.GetUtcNow().UtcDateTime, today, _clock.TodayInRomeAsDateOnly(),
+            featureFlags.IsEnabled(FeatureFlags.HostTaskAutomation));
 
         // A stay that owes nothing (a no-show, a request still waiting, a cancelled booking: the one definition of the Alloggiati job) reads «not due»
         // whatever its guests are on the channel manager, has no light and offers no action (a retry of its write would do nothing: the send path sends
@@ -441,7 +484,7 @@ public sealed class ComplianceStatusService(
             .ToLookup(p => (p.PropertyId, p.Kind));
         foreach (var stay in dueStays)
         {
-            var judged = JudgeAlloggiati(stay, reads, proofs, SenderOf(stay.PropertyId), connection: null, nowUtc, today, todayDate);
+            var judged = JudgeAlloggiati(stay, reads, proofs, SenderOf(stay.PropertyId), connection: null, nowUtc, today, todayDate, automationOn: false);
             if (judged.Verdict.Verdict.Light == ComplianceLight.Green)
                 green.Add(stay.Id);
         }
@@ -562,6 +605,7 @@ public sealed class ComplianceStatusService(
         Guid orgId,
         CancellationToken ct)
     {
+        var automationOn = featureFlags.IsEnabled(FeatureFlags.HostTaskAutomation);
         var scopedIds = properties.Select(p => p.Id).ToList();
         foreach (var id in scopedIds)
             universe.Properties.Add(id);
@@ -579,8 +623,12 @@ public sealed class ComplianceStatusService(
             : (await db.PropertyQuesturaCredentials
                     .AsNoTracking()
                     .Where(c => scopedIds.Contains(c.PropertyId))
-                    .Select(c => new { c.PropertyId, c.LastVerificationOk })
+                    .OrderBy(c => c.PropertyId)
+                    .Select(c => new { c.PropertyId, c.AccountKey, c.LastVerificationOk })
                     .ToListAsync(ct))
+                // The properties of one account share the refusal: with the automation it is said once, for the account.
+                .GroupBy(c => automationOn && c.LastVerificationOk == false ? c.AccountKey : c.PropertyId)
+                .Select(group => group.First())
                 .ToDictionary(c => c.PropertyId, c => c.LastVerificationOk);
 
         // The region of each comune and its row of the ISTAT region table (platform data): the deadline of the region comes from the table, and
@@ -606,6 +654,10 @@ public sealed class ComplianceStatusService(
                 .Where(r => r.OrgId == orgId && r.ReceiptStorageKey != null && r.PeriodFrom <= periodsTo && r.PeriodTo >= periodsFrom)
                 .Select(r => new RemittanceRow(r.Id, r.ComuneKey, r.PeriodFrom, r.PeriodTo, r.CreatedAt))
                 .ToListAsync(ct);
+
+        var acceptedMonths = automationOn
+            ? await ReadAcceptedIstatMonthsAsync(orgId, scopedIds, months, ct)
+            : new Dictionary<(Guid, DateOnly), ComplianceProof>();
 
         foreach (var property in properties)
         {
@@ -680,7 +732,9 @@ public sealed class ComplianceStatusService(
                         Today = todayDate,
                         PeriodStart = month,
                         DeadlineDay = deadlineDay,
-                        Proof = ProofOf(proofs, property.Id, ManualProofKind.IstatProof, month),
+                        Proof = ProofOf(proofs, property.Id, ManualProofKind.IstatProof, month) ?? acceptedMonths.GetValueOrDefault((property.Id, month)),
+                        Connection = connections.TryGetValue(property.Id, out var istatConnection) ? istatConnection.Istat.State : null,
+                        AutomationOn = automationOn,
                     }) is { } istatVerdict)
                 {
                     items.Add(PropertyItem(
@@ -706,6 +760,35 @@ public sealed class ComplianceStatusService(
             }
         }
     }
+
+    /// <summary>The months whose every day the Region accepted from CasaZen: a day left out, partial or unknown leaves the month open.</summary>
+    private async Task<IReadOnlyDictionary<(Guid PropertyId, DateOnly Month), ComplianceProof>> ReadAcceptedIstatMonthsAsync(
+        Guid orgId, IReadOnlyCollection<Guid> propertyIds, IReadOnlyList<DateOnly> months, CancellationToken ct)
+    {
+        var accepted = new Dictionary<(Guid, DateOnly), ComplianceProof>();
+        if (months.Count == 0 || propertyIds.Count == 0 || !db.Database.IsNpgsql())
+            return accepted;
+
+        var ids = propertyIds.ToArray();
+        var from = months[0];
+        var to = months[^1].AddMonths(1);
+        var days = await db.Database.SqlQuery<AcceptedIstatDay>($"""
+            SELECT "PropertyId", "Day", "UpdatedAt" FROM "Ross1000Days"
+            WHERE "OrgId" = {orgId} AND "PropertyId" = ANY({ids}) AND "Day" >= {from} AND "Day" < {to} AND "State" = 'accepted'
+            """).ToListAsync(ct);
+        foreach (var group in days.GroupBy(d => (d.PropertyId, Month: new DateOnly(d.Day.Year, d.Day.Month, 1))))
+        {
+            if (group.Select(d => d.Day).Distinct().Count() == DateTime.DaysInMonth(group.Key.Month.Year, group.Key.Month.Month))
+            {
+                accepted[group.Key] = new ComplianceProof(
+                    $"ross1000:{ComplianceLightRules.PeriodKey(group.Key.Month)}", ComplianceEvidenceSources.IstatRegion, group.Max(d => d.UpdatedAt));
+            }
+        }
+
+        return accepted;
+    }
+
+    private sealed record AcceptedIstatDay(Guid PropertyId, DateOnly Day, DateTime UpdatedAt);
 
     private static ComplianceStatusItem PropertyItem(
         ComplianceItemKind kind,

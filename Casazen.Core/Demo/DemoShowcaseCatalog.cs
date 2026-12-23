@@ -25,7 +25,7 @@ namespace Casazen.Core.Demo;
 /// </remarks>
 public static partial class DemoShowcaseCatalog
 {
-    public const string Version = "2026-12-22.1";
+    public const string Version = "2026-12-23.1";
 
     public const string ResetConfirmation = "RESET";
 
@@ -595,6 +595,9 @@ public static partial class DemoShowcaseCatalog
         // Features:DashboardPlanner: the work of today listed on the Cruscotto, each task on the stay or the intervention it is about.
         public const string DashboardPlanner = "dashboard-planner";
 
+        // Template only (Features:HostTaskAutomation): what CasaZen does alone on the demo houses, so nobody is asked for it.
+        public const string HostTaskAutomation = "host-task-automation";
+
         // Template only (Features:GuestListInsights): the guest list narrowed to the guests of one marketing group.
         public const string GuestListGroupFilter = "guest-list-group-filter";
 
@@ -816,6 +819,7 @@ public static partial class DemoShowcaseCatalog
         Scenario.DashboardCleaningAssign,
         Scenario.OwnerMonthlyStatement,
         Scenario.DashboardPlanner,
+        Scenario.HostTaskAutomation,
         Scenario.GuestListGroupFilter,
         Scenario.AgencyLateArrival,
         Scenario.PlanCatalogV38,

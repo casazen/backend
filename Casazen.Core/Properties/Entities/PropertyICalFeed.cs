@@ -43,6 +43,9 @@ public class PropertyICalFeed : ITenantOwned
     [MaxLength(1000)]
     public string? LastError { get; set; }
 
+    /// <summary>The first failure since the last sync that worked; <c>null</c> while it works.</summary>
+    public DateTime? FailingSince { get; set; }
+
     /// <summary>
     /// The Octorate calendar of this feed's channel replaced the iCal import (E02/F02/US01/T03, ADR-002-R11, R14): the property has a confirmed
     /// Octorate mapping that includes the channel, and the first read of the Octorate calendar of that listing succeeded. The batch sync skips a

@@ -935,6 +935,7 @@ public class DemoShowcaseTests
             .Concat(DemoShowcaseCatalog.DashboardCleaningAssignExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.OwnerMonthlyStatementExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.DashboardPlannerExamples.Select(example => example.Scenario))
+            .Concat(DemoShowcaseCatalog.HostTaskAutomationExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.GuestGroupFilterExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.AgencyLateArrivalExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.PrepaidServiceBookingExamples.Select(example => example.Scenario))
@@ -3114,6 +3115,30 @@ public class DemoShowcaseTests
         var arrival = Assert.Single(examples, e => e.Task == DemoDashboardPlannerTask.IdentityToVerify);
         Assert.Equal((departure.PropertyKey, 0), (arrival.PropertyKey, arrival.DayOffset));
         Assert.Equal(0, departure.DayOffset);
+    }
+
+    [Fact]
+    public void HostTaskAutomation_EveryExampleIsAStayCasaZenCanServeAlone()
+    {
+        Assert.Contains(DemoShowcaseCatalog.Scenario.HostTaskAutomation, DemoShowcaseCatalog.Scenarios);
+        Assert.Contains(Casazen.Core.Features.FeatureFlags.HostTaskAutomation, Casazen.Core.Features.FeatureFlags.All);
+        var examples = DemoShowcaseCatalog.HostTaskAutomationExamples;
+        Assert.Equal(Enum.GetValues<DemoAutomatedTask>().Order(), examples.Select(e => e.Task).Distinct().Order());
+        Assert.All(examples, e =>
+        {
+            var house = Assert.Single(DemoShowcaseCatalog.Properties, p => p.Key == e.PropertyKey);
+            var stay = Assert.Single(house.Bookings, b => b.Key == e.BookingKey);
+            Assert.NotEqual(BookingStatus.Cancelled, stay.Status);
+            if (e.Task == DemoAutomatedTask.UsualCleaning)
+            {
+                Assert.Contains(DemoShowcaseCatalog.CleaningSetups, setup => setup.PropertyKey == e.PropertyKey);
+                Assert.InRange(stay.CheckInOffsetDays + stay.Nights, 0, 7);
+            }
+            else
+            {
+                Assert.True(stay.CheckInOffsetDays <= 0);
+            }
+        });
     }
 
     [Fact]

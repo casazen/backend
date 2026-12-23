@@ -29,7 +29,8 @@ public sealed class StayJourneyService(
     IOptions<GuestCheckInOptions> checkInOptions,
     IFeatureFlags? featureFlags = null,
     IConditionEvaluator? conditions = null,
-    IBookingFlowSettingsService? flowSettings = null) : IStayJourneyService
+    IBookingFlowSettingsService? flowSettings = null,
+    UsualCleaningPlanner? usualCleaning = null) : IStayJourneyService
 {
     public const int ClosedLookbackDays = 30;
 
@@ -300,7 +301,13 @@ public sealed class StayJourneyService(
         Guid orgId, IReadOnlyList<Row> rows, IReadOnlyDictionary<Guid, StayCleaningFact> cleaningFacts, bool operations, DateTime now, CancellationToken ct)
     {
         var open = rows.Where(r => cleaningFacts[r.Id] == StayCleaningFact.None && r.Status != BookingStatus.Cancelled).ToList();
-        if (open.Count == 0 || !operations || conditions is null || featureFlags?.IsEnabled(FeatureFlags.Routines) != true
+        if (open.Count == 0 || !operations)
+            return new HashSet<Guid>();
+
+        if (usualCleaning is not null && await usualCleaning.CoveredAsync(orgId, open.Select(r => r.Id).ToList(), ct) is { Count: > 0 } usual)
+            return usual;
+
+        if (conditions is null || featureFlags?.IsEnabled(FeatureFlags.Routines) != true
             || !await CommercialModuleAccess.HasAsync(db, orgId, CommercialAddon.Ai, configuration, ct))
             return new HashSet<Guid>();
 

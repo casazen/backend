@@ -184,6 +184,62 @@ public class ComplianceLightRulesTests
         Assert.Equal(ComplianceLight.Red, beforeMidnightInRome.Verdict.Light);
     }
 
+    [Theory]
+    [InlineData(ComplianceSenderType.ChannelManager)]
+    [InlineData(ComplianceSenderType.CasaZen)]
+    public void Alloggiati_WithTheAutomation_AnAutomaticSendNeverAsksForTheReceipt(ComplianceSenderType sender)
+    {
+        var sent = ComplianceLightRules.Alloggiati(Alloggiati(sender, AlloggiatiWebStatus.SentReceiptPending, communicatedAt: Now.AddDays(-20)) with { AutomationOn = true });
+
+        Assert.Equal((ComplianceLight.Yellow, ComplianceReasonCodes.AwaitingReceipt, false), (sent.Verdict.Light, sent.Verdict.Reason, sent.Verdict.NeedsAttention));
+        Assert.Null(sent.Verdict.ProofReference);
+    }
+
+    [Fact]
+    public void Alloggiati_WithTheAutomation_AnEntrustedStayAsksNothing_UnlessTheDownloadFoundNoReceipt()
+    {
+        AlloggiatiFacts Entrusted(double deadlineInHours) =>
+            Alloggiati(ComplianceSenderType.ChannelManager, entrusted: true, deadlineInHours: deadlineInHours) with { AutomationOn = true };
+
+        var unseen = ComplianceLightRules.Alloggiati(Entrusted(-24 * 20)).Verdict;
+        Assert.Equal((ComplianceLight.Yellow, ComplianceReasonCodes.EntrustedToChannelManager, false), (unseen.Light, unseen.Reason, unseen.NeedsAttention));
+
+        var searching = ComplianceLightRules.Alloggiati(Entrusted(-24 * 2) with { ReceiptDownloaded = true }).Verdict;
+        Assert.False(searching.NeedsAttention);
+
+        var notFound = ComplianceLightRules.Alloggiati(Entrusted(-24 * 7) with { ReceiptDownloaded = true }).Verdict;
+        Assert.Equal((ComplianceLight.Red, ComplianceReasonCodes.ReceiptMissing, true), (notFound.Light, notFound.Reason, notFound.NeedsAttention));
+
+        var archived = ComplianceLightRules.Alloggiati(Entrusted(-24 * 7) with { ReceiptDownloaded = true, ReceiptOfDayArchived = true }).Verdict;
+        Assert.Equal((ComplianceLight.Yellow, ComplianceReasonCodes.ReceiptOfDayArchived, false), (archived.Light, archived.Reason, archived.NeedsAttention));
+        Assert.Null(archived.ProofReference);
+
+        var inactive = ComplianceLightRules.Alloggiati(Entrusted(5) with { Connection = ConnectionHealthState.Inactive });
+        Assert.Equal((ComplianceCockpitAction.SendAlloggiatiManually, true), (inactive.Action, inactive.Verdict.NeedsAttention));
+    }
+
+    [Fact]
+    public void Alloggiati_WithTheAutomation_AHandSendStillAsksForTheReceipt_UntilTheDownloadWorks()
+    {
+        var byHand = Alloggiati(status: AlloggiatiWebStatus.InviatoManualmente, communicatedAt: Now.AddDays(-1)) with { AutomationOn = true };
+
+        Assert.Equal(ComplianceReasonCodes.ReceiptMissing, ComplianceLightRules.Alloggiati(byHand).Verdict.Reason);
+        Assert.False(ComplianceLightRules.Alloggiati(byHand with { ReceiptDownloaded = true }).Verdict.NeedsAttention);
+        Assert.True(ComplianceLightRules.Alloggiati(Alloggiati(ComplianceSenderType.CasaZen, AlloggiatiWebStatus.Errore) with { AutomationOn = true }).Verdict.NeedsAttention);
+    }
+
+    [Fact]
+    public void Istat_WithTheAutomation_TheChannelManagerMonthAsksNothing_WhileItsConnectionIsNotInactive()
+    {
+        var facts = new IstatFacts { Sender = ComplianceSenderType.ChannelManager, Today = Today, PeriodStart = new DateOnly(2026, 8, 1), DeadlineDay = 5, AutomationOn = true };
+
+        var entrusted = ComplianceLightRules.Istat(facts)!;
+        Assert.Equal((ComplianceLight.Yellow, false), (entrusted.Light, entrusted.NeedsAttention));
+        Assert.True(ComplianceLightRules.Istat(facts with { Connection = ConnectionHealthState.Inactive })!.NeedsAttention);
+        Assert.True(ComplianceLightRules.Istat(facts with { Sender = ComplianceSenderType.Manual })!.NeedsAttention);
+        Assert.True(ComplianceLightRules.Istat(facts with { AutomationOn = false })!.NeedsAttention);
+    }
+
     [Fact]
     public void Alloggiati_EntrustedToTheChannelManager_IsYellowUntilTheReceipt_AndRedWhenTheTermPassedWithoutOne()
     {

@@ -115,6 +115,8 @@ public sealed class BookingEditabilityDto
 
 public class BookingDetailDto : BookingResponseDto
 {
+    public Guid GuestId { get; set; }
+
     public BookingPropertyGroupDto? PropertyGroup { get; set; }
 
     public string? ChannelNotes { get; set; }

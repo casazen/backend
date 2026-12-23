@@ -240,4 +240,7 @@ public sealed class HostDashboardIcalFeedDto
     public string? LastError { get; init; }
 
     public bool Deprecated { get; init; }
+
+    /// <summary>The sync failed a short time ago and CasaZen is trying again every 15 minutes: nobody has to look at it yet.</summary>
+    public bool RetryingAutomatically { get; init; }
 }

@@ -282,6 +282,9 @@ public sealed record ComplianceSummaryItem
 
     public OctorateHandoffTopic? HandoffTopic { get; init; }
 
+    /// <summary>In progress and nobody has to do anything: a sender transmits it and CasaZen looks for the receipt. Not counted among the things to do.</summary>
+    public bool Automatic { get; init; }
+
     // The property of the item, also for an item about a stay, so a short list can say where without opening the stay.
     public string? PropertyName { get; init; }
 

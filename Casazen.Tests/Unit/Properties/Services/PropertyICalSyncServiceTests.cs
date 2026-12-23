@@ -166,6 +166,23 @@ public class PropertyICalSyncServiceTests
         Assert.Equal(ICalErrorCodes.Unreachable, feed.LastError);
     }
 
+    [Fact]
+    public async Task SyncFeedAsync_RepeatedFailures_KeepTheFirstMomentUntilASyncWorks()
+    {
+        await using var db = CreateDb();
+        var feedId = SeedFeed(db, Guid.NewGuid(), Guid.NewGuid(), "https://example.com/cal.ics");
+        var failing = CreateService(db, icsContent: null, failure: ExternalFetchFailure.Unreachable);
+
+        await failing.SyncFeedAsync(feedId);
+        var first = (await db.PropertyICalFeeds.AsNoTracking().SingleAsync()).FailingSince;
+        await failing.SyncFeedAsync(feedId);
+        Assert.NotNull(first);
+        Assert.Equal(first, (await db.PropertyICalFeeds.AsNoTracking().SingleAsync()).FailingSince);
+
+        await CreateService(db, "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//TEST//IT\r\nEND:VCALENDAR\r\n").SyncFeedAsync(feedId);
+        Assert.Null((await db.PropertyICalFeeds.AsNoTracking().SingleAsync()).FailingSince);
+    }
+
     [Theory]
     [InlineData(ExternalFetchFailure.BlockedDestination, ICalErrorCodes.Unreachable)]
     [InlineData(ExternalFetchFailure.RedirectRejected, ICalErrorCodes.Unreachable)]

@@ -274,4 +274,5 @@ public sealed record HostDashboardIcalFeed(
     DateTime? LastImportAt,
     PropertyICalImportStatus? LastImportStatus,
     string? LastError,
-    bool Deprecated = false);
+    bool Deprecated = false,
+    DateTime? FailingSince = null);
