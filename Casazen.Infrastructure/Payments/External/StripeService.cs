@@ -73,6 +73,14 @@ public interface IStripeService
         string connectedAccountId,
         CancellationToken cancellationToken = default);
 
+    Task<PaymentIntent> CreateConnectedAccountDepositIntentAsync(
+        string connectedAccountId,
+        long amountCents,
+        string currency,
+        Dictionary<string, string> metadata,
+        string? customerEmail,
+        string? customerName);
+
     Task<SetupIntent> CreateConnectedAccountSetupIntentAsync(
         string connectedAccountId,
         Dictionary<string, string> metadata,
@@ -406,6 +414,34 @@ public class StripeService(ILogger<StripeService> logger, IStripeClient? stripeC
         StripeAccount = string.IsNullOrWhiteSpace(connectedAccountId) ? null : connectedAccountId,
         IdempotencyKey = idempotencyKey,
     };
+
+    public async Task<PaymentIntent> CreateConnectedAccountDepositIntentAsync(
+        string connectedAccountId,
+        long amountCents,
+        string currency,
+        Dictionary<string, string> metadata,
+        string? customerEmail,
+        string? customerName)
+    {
+        var requestOptions = new RequestOptions { StripeAccount = connectedAccountId };
+        var customerId = await CreateConnectedAccountCustomerAsync(
+            connectedAccountId, requestOptions, customerEmail, customerName, metadata);
+        var paymentIntent = await new PaymentIntentService(Client).CreateAsync(
+            new PaymentIntentCreateOptions
+            {
+                Amount = amountCents,
+                Currency = currency,
+                Customer = customerId,
+                Metadata = metadata,
+                // The balance is charged with the guest away: only a card, authorised now for the later charge too.
+                PaymentMethodTypes = ["card"],
+                SetupFutureUsage = "off_session",
+            },
+            requestOptions);
+        logger.LogInformation(
+            "Connected-account deposit intent created: {PaymentIntentId} on {AccountId}", paymentIntent.Id, connectedAccountId);
+        return paymentIntent;
+    }
 
     public async Task<SetupIntent> CreateConnectedAccountSetupIntentAsync(
         string connectedAccountId,

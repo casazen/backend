@@ -73,6 +73,30 @@ public class DirectBookingChargeJobTests
         Assert.Empty(_emails.Snapshot());
     }
 
+    [Theory]
+    [InlineData(37.04, 8641)]
+    [InlineData(123.45, 0)]
+    public async Task ExecuteAsync_Deposit_ChargesOnlyWhatIsStillDue(double alreadyPaid, long expectedCents)
+    {
+        await using var context = CreateContext();
+        var booking = await SeedChargeableBookingAsync(
+            context, paymentStatus: PaymentStatus.Completed, paymentDescription: BookingDepositRules.PaymentDescription, transactionId: "pi_deposit");
+        var stored = await context.Bookings.Include(b => b.Payments).SingleAsync(b => b.Id == booking.Id);
+        stored.PaymentOption = PaymentOption.Deposit;
+        stored.StripeSetupIntentId = null;
+        stored.Payments.Single().Amount = (decimal)alreadyPaid;
+        await context.SaveChangesAsync();
+        context.ChangeTracker.Clear();
+        SetupCharge("succeeded", "pi_balance");
+
+        await RunJobAsync(context, Day0);
+
+        _stripe.Verify(s => s.ChargePaymentMethodAsync(
+            Account, "cus_123", "pm_123", expectedCents, "eur",
+            It.IsAny<Dictionary<string, string>>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), expectedCents > 0 ? Times.Once : Times.Never);
+        Assert.Equal(expectedCents > 0 ? 2 : 1, await context.Payments.CountAsync(p => p.BookingId == booking.Id && p.Status == PaymentStatus.Completed));
+    }
+
     [Fact]
     public async Task ExecuteAsync_HouseInSwissFrancs_ChargesTheSavedCardInFrancsNotInEuros()
     {

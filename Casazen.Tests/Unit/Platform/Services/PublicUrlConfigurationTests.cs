@@ -54,6 +54,31 @@ public class PublicUrlConfigurationTests
         Assert.Null(stored.Subdomain);
     }
 
+    [Theory]
+    [InlineData(true, "https://prenota.villa-mare.test/")]
+    [InlineData(false, PublicSite + "/book/villa-mare")]
+    public void TryLandingUrl_BookingSiteOnTheOwnDomainOrNot_KeepsTheHostForTheOtherSurfaces(bool bookingSite, string expected)
+    {
+        var entitlements = new Mock<IEntitlementService>();
+        entitlements.Setup(e => e.ResolveEffectiveTier(It.IsAny<Casazen.Core.Entities.Org>())).Returns(PlanTier.Pro);
+        var urls = new PublicOrgSiteUrls(
+            EmailTestHelpers.Links(PublicSite),
+            Options.Create(new PublicHostOptions { BaseDomain = "sites.example.test" }),
+            entitlements.Object,
+            new TestFeatureFlags(Casazen.Core.Features.FeatureFlags.WhiteLabelHost));
+        var org = new Casazen.Core.Entities.Org
+        {
+            Slug = "villa-mare",
+            PublicHostMode = PublicHostMode.CustomDomain,
+            CustomDomain = "prenota.villa-mare.test",
+            DomainVerificationStatus = DomainVerificationStatus.Verified,
+            BookingSiteOnOwnDomain = bookingSite,
+        };
+
+        Assert.Equal(expected, urls.TryLandingUrl(org));
+        Assert.Equal("prenota.villa-mare.test", urls.OwnHost(org));
+    }
+
     private static OrgDomainService CreateOrgDomainService(AppDbContext db, string? publicSite, string? baseDomain)
     {
         var entitlements = new Mock<IEntitlementService>();

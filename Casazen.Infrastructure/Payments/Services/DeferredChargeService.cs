@@ -74,7 +74,9 @@ public sealed class DeferredChargeService(
     IConfiguration configuration,
     ILogger<DeferredChargeService> logger,
     TimeProvider? timeProvider = null,
-    IDomainEventRecorder? domainEvents = null)
+    IDomainEventRecorder? domainEvents = null,
+    PaymentRefundService? refundService = null,
+    IPaymentRefundRetryScheduler? refundRetryScheduler = null)
 {
     private const string PaymentIntentUnexpectedStateCode = "payment_intent_unexpected_state";
 
@@ -113,7 +115,7 @@ public sealed class DeferredChargeService(
 
         var bookingIds = await db.Bookings
             .AsNoTracking()
-            .Where(b => b.PaymentOption == PaymentOption.OnCancellationDeadline &&
+            .Where(b => (b.PaymentOption == PaymentOption.OnCancellationDeadline || b.PaymentOption == PaymentOption.Deposit) &&
                         b.FreeRefundDeadline != null &&
                         b.FreeRefundDeadline <= today &&
                         (b.Status == BookingStatus.Confirmed ||
@@ -195,7 +197,12 @@ public sealed class DeferredChargeService(
             if (payment is not null && (DeferredCharges.IsCollected(payment.Status) || payment.Status == PaymentStatus.Canceled))
                 return (Step.Skipped, null);
 
-            var account = payment?.StripeAccountId ?? booking.Org.StripeConnectedAccountId;
+            if (payment?.Status != PaymentStatus.Processing && DeferredCharges.AmountDue(booking, booking.Payments) <= 0m)
+                return (Step.Skipped, null);
+
+            var account = payment?.StripeAccountId
+                          ?? BookingDepositRules.FindPayment(booking.Payments)?.StripeAccountId
+                          ?? booking.Org.StripeConnectedAccountId;
             (Step Step, DeferredChargeNotice? Notice) result;
             if (payment?.Status == PaymentStatus.Processing)
                 result = await SynchronizeInFlightAsync(booking, payment, account, cancellationToken);
@@ -220,7 +227,7 @@ public sealed class DeferredChargeService(
     }
 
     private static bool IsDue(Booking booking, DateTime today) =>
-        booking.PaymentOption == PaymentOption.OnCancellationDeadline &&
+        DeferredCharges.ChargesAtDeadline(booking.PaymentOption) &&
         booking.FreeRefundDeadline is { } deadline &&
         deadline <= today &&
         booking.Status is BookingStatus.Confirmed or BookingStatus.CheckedIn or BookingStatus.CheckedOut;
@@ -338,7 +345,7 @@ public sealed class DeferredChargeService(
                 account,
                 booking.StripeCustomerId!,
                 booking.StripePaymentMethodId!,
-                ToCents(booking.TotalPrice),
+                ToCents(DeferredCharges.AmountDue(booking, booking.Payments)),
                 await StripeCurrencyOfAsync(booking, cancellationToken),
                 new Dictionary<string, string>
                 {
@@ -354,7 +361,7 @@ public sealed class DeferredChargeService(
         if (existing.Status is not null && PayableStatuses.Contains(existing.Status))
         {
             // Includes an intent discovered after an earlier request timed out. The amount must still be the agreed charge.
-            if (existing.Amount != ToCents(booking.TotalPrice) || existing.CustomerId != booking.StripeCustomerId
+            if (existing.Amount != ToCents(DeferredCharges.AmountDue(booking, booking.Payments)) || existing.CustomerId != booking.StripeCustomerId
                 || existing.Currency != await StripeCurrencyOfAsync(booking, cancellationToken))
                 throw new InvalidOperationException("The existing deferred charge no longer matches the booking.");
             return await stripeService.ConfirmPaymentIntentOffSessionAsync(
@@ -513,6 +520,7 @@ public sealed class DeferredChargeService(
         booking.CancelledAt = now;
         booking.CancellationReason = BookingCancellationReason.DeferredPaymentNotCompleted;
         booking.UpdatedAt = now;
+        await RefundDepositByPolicyAsync(booking, cancellationToken);
 
         await BookingEvents.RecordAsync(domainEvents, db, DomainEventType.BookingCancelled, booking, BookingEventOrigin.System, cancellationToken);
         logger.LogInformation(
@@ -520,6 +528,30 @@ public sealed class DeferredChargeService(
             booking.Id,
             booking.DeferredChargeFailedAt);
         return (Step.Cancelled, new DeferredChargeNotice(booking.Id, DeferredChargeNoticeKind.Cancelled));
+    }
+
+    /// <summary>
+    /// A stay cancelled because its balance was not paid treats the deposit as a cancellation by the guest on the same day: back what the
+    /// policy gives, the rest stays with the host. The job of the refunds sends it to Stripe after the commit.
+    /// </summary>
+    private async Task RefundDepositByPolicyAsync(Booking booking, CancellationToken cancellationToken)
+    {
+        if (booking.PaymentOption != PaymentOption.Deposit
+            || BookingDepositRules.FindPayment(booking.Payments) is not { Status: PaymentStatus.Completed or PaymentStatus.PartiallyRefunded } deposit)
+            return;
+        if (refundService is null || refundRetryScheduler is null)
+            throw new InvalidOperationException("The refund of the deposit is not available.");
+
+        await db.Entry(booking).Reference(b => b.Property).Query().IgnoreQueryFilters().Include(p => p.CancellationPolicy).LoadAsync(cancellationToken);
+        var refunds = await db.PaymentRefunds.Where(r => r.PaymentId == deposit.Id).ToListAsync(cancellationToken);
+        var refundable = PaymentRefundService.Summarize(deposit, refunds).RefundableAmount;
+        var amount = CancellationRefundPolicy.EvaluateGuestRefund(booking, _clock.GetUtcNow(), refundable).Amount;
+        if (amount <= 0m)
+            return;
+
+        var refund = await refundService.ReserveAsync(
+            deposit, amount, PaymentRefundOrigin.BookingCancellation, reason: null, requestedByUserId: null, cancellationToken);
+        refundRetryScheduler.ScheduleSubmit(refund.Id);
     }
 
     /// <summary>
@@ -745,7 +777,7 @@ public sealed class DeferredChargeService(
         {
             BookingId = booking.Id,
             OrgId = booking.OrgId,
-            Amount = paymentIntent.Amount > 0 ? paymentIntent.Amount / 100m : booking.TotalPrice,
+            Amount = paymentIntent.Amount > 0 ? paymentIntent.Amount / 100m : DeferredCharges.AmountDue(booking, booking.Payments),
             Status = PaymentStatus.Pending,
             Method = Core.Entities.PaymentMethod.CreditCard,
             TransactionId = paymentIntent.Id,

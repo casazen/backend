@@ -113,7 +113,8 @@ public class OrgDomainController(
             new OrgDomainSurfaceSettings(
                 request.GuestAreaOnOwnDomain!.Value,
                 request.OwnerPortalOnOwnDomain!.Value,
-                request.UseOwnDomainForLinks!.Value),
+                request.UseOwnDomainForLinks!.Value,
+                request.BookingSiteOnOwnDomain),
             cancellationToken);
 
         return this.DomainFailure(result) ?? Ok(OrgDomainMapper.ToDto(result.Config!, localizer));

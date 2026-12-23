@@ -36,6 +36,10 @@ internal sealed class OrgConfiguration : IEntityTypeConfiguration<Org>
         entity.Property(o => o.UseOwnDomainForLinks)
             .HasDefaultValue(true)
             .ValueGeneratedNever();
+
+        entity.Property(o => o.BookingSiteOnOwnDomain)
+            .HasDefaultValue(true)
+            .ValueGeneratedNever();
     }
 
     internal static void ConfigureSupplierBackupsEnabled(EntityTypeBuilder<Org> entity)

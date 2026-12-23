@@ -1288,6 +1288,54 @@ public class BookingServiceTests
         _mockRepository.Verify(x => x.AddAsync(It.IsAny<Booking>()), Times.Never);
     }
 
+    [Theory]
+    [InlineData(true, 30, 30)]
+    [InlineData(true, 1, null)]
+    [InlineData(false, 30, null)]
+    public async Task QuoteDirectBookingAsync_OffersTheDepositOnlyWithTheFlagAndAChargeDayAhead(bool on, int daysToArrival, int? expectedPercent)
+    {
+        var property = ConnectReadyProperty();
+        var checkIn = TimeProvider.System.TodayInRome().AddDays(daysToArrival);
+        var service = NewServiceWithFlags(on ? [FeatureFlags.DirectBookingDeposit] : []);
+
+        var quote = await service.QuoteDirectBookingAsync(new DirectBookingQuoteInput(property.Id, checkIn, checkIn.AddDays(3), 2, 0));
+
+        Assert.Equal(expectedPercent, quote.PaymentOptions.DepositPercent);
+    }
+
+    [Fact]
+    public async Task CreateDirectBookingAsync_Deposit_ChargesOnlyTheShareOnTheAccountOfTheHost()
+    {
+        var property = ConnectReadyProperty();
+        _mockRepository.Setup(x => x.AddAsync(It.IsAny<Booking>())).ReturnsAsync((Booking b) => b);
+        _mockStripe
+            .Setup(x => x.CreateConnectedAccountDepositIntentAsync(
+                It.IsAny<string>(), It.IsAny<long>(), It.IsAny<string>(), It.IsAny<Dictionary<string, string>>(), It.IsAny<string?>(), It.IsAny<string?>()))
+            .ReturnsAsync(new Stripe.PaymentIntent { Id = "pi_deposit", ClientSecret = "pi_deposit_secret", CustomerId = "cus_deposit" });
+        var checkIn = TimeProvider.System.TodayInRome().AddDays(30);
+
+        var result = await NewServiceWithFlags(FeatureFlags.DirectBookingDeposit)
+            .CreateDirectBookingAsync(DirectInput(property.Id, checkIn, checkIn.AddDays(3), PaymentOption.Deposit));
+
+        Assert.Equal("pi_deposit_secret", result.ClientSecret);
+        _mockStripe.Verify(x => x.CreateConnectedAccountDepositIntentAsync(
+            It.IsAny<string>(), 9_000, "eur", It.Is<Dictionary<string, string>>(m => m["kind"] == "direct-booking"), "guest@example.com", "Ada Lovelace"), Times.Once);
+        _mockRepository.Verify(x => x.UpdateAsync(It.Is<Booking>(b => b.StripeCustomerId == "cus_deposit")), Times.Once);
+    }
+
+    [Fact]
+    public async Task CreateDirectBookingAsync_DepositWithTheFlagOff_ThrowsBeforePersisting()
+    {
+        var property = ConnectReadyProperty();
+        var checkIn = TimeProvider.System.TodayInRome().AddDays(30);
+
+        var ex = await Assert.ThrowsAsync<DomainRuleException>(() => NewServiceWithFlags().CreateDirectBookingAsync(
+            DirectInput(property.Id, checkIn, checkIn.AddDays(3), PaymentOption.Deposit)));
+
+        Assert.Equal(DirectBookingErrorCodes.DepositUnavailable, ex.Code);
+        _mockRepository.Verify(x => x.AddAsync(It.IsAny<Booking>()), Times.Never);
+    }
+
     private Property PropertyWithSupplements()
     {
         var property = ConnectReadyProperty();
@@ -1299,7 +1347,10 @@ public class BookingServiceTests
         return property;
     }
 
-    private BookingService NewServiceWithStaySupplements(bool on)
+    private BookingService NewServiceWithStaySupplements(bool on) =>
+        NewServiceWithFlags(on ? [FeatureFlags.StaySupplements] : []);
+
+    private BookingService NewServiceWithFlags(params string[] flags)
     {
         var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
         {
@@ -1324,6 +1375,6 @@ public class BookingServiceTests
             _mockPricing.Object,
             NoChannelManager.Instance,
             NoDayRules.Instance,
-            featureFlags: on ? new TestFeatureFlags(FeatureFlags.StaySupplements) : new TestFeatureFlags());
+            featureFlags: new TestFeatureFlags(flags));
     }
 }
