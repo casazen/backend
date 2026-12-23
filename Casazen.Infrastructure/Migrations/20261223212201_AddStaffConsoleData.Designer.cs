@@ -9017,6 +9017,10 @@ namespace Casazen.Infrastructure.Migrations
                         .HasMaxLength(7)
                         .HasColumnType("character varying(7)");
 
+                    b.Property<bool>("BookingSiteOnOwnDomain")
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(true);
+
                     b.Property<int>("CommercialCatalog")
                         .HasColumnType("integer");
 
