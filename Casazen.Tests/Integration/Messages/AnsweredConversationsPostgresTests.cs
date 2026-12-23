@@ -6,6 +6,7 @@ using Casazen.Infrastructure.Data;
 using Casazen.Infrastructure.Messages.Services;
 using Casazen.Infrastructure.Services;
 using Casazen.Tests.Integration.Postgres;
+using Casazen.Tests.Unit;
 using Casazen.Tests.Unit.Messages;
 using Casazen.Tests.Unit.Services;
 using Microsoft.EntityFrameworkCore;
