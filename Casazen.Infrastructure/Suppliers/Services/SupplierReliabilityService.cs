@@ -147,8 +147,13 @@ public sealed class SupplierReliabilityService(
         foreach (var job in missed)
         {
             if (counted.Add((job.SupplierOrgId, job.ServiceRequestId)))
-                rows.Add(new { job.SupplierOrgId, Kind = SupplierReliabilityEventKind.DisputeOpened,
-                    RequestId = (Guid?)job.ServiceRequestId, AsBackup = false });
+                rows.Add(new
+                {
+                    job.SupplierOrgId,
+                    Kind = SupplierReliabilityEventKind.DisputeOpened,
+                    RequestId = (Guid?)job.ServiceRequestId,
+                    AsBackup = false
+                });
         }
 
         return rows
