@@ -176,7 +176,7 @@ public sealed record HostStripeHistory(
     HostServiceDocument? Invoice, IReadOnlyList<HostStripeRefund> Refunds, HostGuaranteeCorrection? GuaranteeCorrection = null);
 
 public sealed record HostGuaranteeCorrection(
-    HostServiceDocument Invoice, int AmountCents, string Status, DateTime? PaidAt);
+    HostServiceDocument Invoice, int AmountCents, string Status, DateTime? PaidAt, string? PaymentIntentId, string? ChargeId);
 
 public sealed record HostStripeRefund(
     string? RefundId, int AmountCents, string Status, DateTime At, HostServiceDocument? CreditNote);

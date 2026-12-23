@@ -47,7 +47,6 @@ public sealed partial class SupplierPaymentService
         int NetCents,
         bool CommissionAddedToPrice,
         bool Guaranteed,
-        bool PrepaidAtAcceptance,
         int RefundedCents,
         ServiceDisputeAsk? Ask = null,
         ServiceDisputeStatus? AiOutcome = null,
@@ -109,7 +108,6 @@ public sealed partial class SupplierPaymentService
                 d.ServiceRequestPayment.NetCents,
                 d.ServiceRequestPayment.CommissionAddedToPrice,
                 d.ServiceRequestPayment.Guaranteed,
-                d.ServiceRequestPayment.PrepaidAtAcceptance,
                 d.ServiceRequestPayment.RefundedCents,
                 d.CustomerAsk,
                 d.AiOutcome,
@@ -241,7 +239,6 @@ public sealed partial class SupplierPaymentService
                 d.ServiceRequestPayment.NetCents,
                 d.ServiceRequestPayment.CommissionAddedToPrice,
                 d.ServiceRequestPayment.Guaranteed,
-                d.ServiceRequestPayment.PrepaidAtAcceptance,
                 d.ServiceRequestPayment.RefundedCents,
             })
             .FirstAsync(cancellationToken);
@@ -289,7 +286,6 @@ public sealed partial class SupplierPaymentService
             payment.NetCents,
             payment.CommissionAddedToPrice,
             payment.Guaranteed,
-            payment.PrepaidAtAcceptance,
             payment.RefundedCents,
             dispute.CustomerAsk);
 

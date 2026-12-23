@@ -318,7 +318,6 @@ public sealed partial class SupplierPaymentService
                 p.NetCents,
                 p.CommissionAddedToPrice,
                 p.Guaranteed,
-                p.PrepaidAtAcceptance,
                 p.RefundedCents,
                 p.Currency,
             })

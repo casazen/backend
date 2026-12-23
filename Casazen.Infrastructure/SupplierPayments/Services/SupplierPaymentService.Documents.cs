@@ -15,7 +15,8 @@ public sealed partial class SupplierPaymentService
             || string.IsNullOrWhiteSpace(Stripe.StripeConfiguration.ApiKey))
             return null;
 
-        var invoice = await new Stripe.InvoiceService().GetAsync(id, cancellationToken: ct);
+        var invoice = await new Stripe.InvoiceService().GetAsync(id,
+            new Stripe.InvoiceGetOptions { Expand = ["payments.data.payment.payment_intent"] }, cancellationToken: ct);
         return invoice.CustomerId == correction.Customer && invoice.Number == correction.Number
             && invoice.Metadata?.GetValueOrDefault("servicePaymentId") == payment.Id.ToString()
             && invoice.Metadata?.GetValueOrDefault("kind") == "service_guarantee_recovery"
@@ -35,8 +36,12 @@ public sealed partial class SupplierPaymentService
         {
             logger.LogWarning("Guarantee invoice unavailable for service request {RequestId}", payment.ServiceRequestId);
         }
+        var intent = invoice?.Payments?.Data.FirstOrDefault(row =>
+            row.Status == "paid" && row.AmountPaid == payment.ApplicationFeeCents)?.Payment?.PaymentIntent;
+        var status = invoice?.Status ?? "unknown";
+        if (status == "paid" && intent?.Status != "succeeded") status = "unknown";
         return new HostGuaranteeCorrection(new HostServiceDocument(id, correction.Number, correction.IssuedAt),
-            payment.ApplicationFeeCents, invoice?.Status ?? "unknown", invoice?.StatusTransitions?.PaidAt);
+            payment.ApplicationFeeCents, status, invoice?.StatusTransitions?.PaidAt, intent?.Id, intent?.LatestChargeId);
     }
 
     // Retrieve a fresh Stripe link only on demand. Never use a caller-supplied Stripe account or arbitrary document id.
