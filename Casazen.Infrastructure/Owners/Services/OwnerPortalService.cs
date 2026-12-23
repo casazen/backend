@@ -372,6 +372,8 @@ public sealed class OwnerPortalService(
             : [];
         var byVersion = slips.ToLookup(s => (s.OrgId, s.PropertyOwnerId, s.OwnerStatementVersionId), s => s.Slip);
 
+        var properties = await StatementPropertiesAsync(ids, cancellationToken);
+
         Guid? ReplacementOf(OwnerStatementVersion version) => version.SupersededByVersionId is { } later && laterPublished.Contains(later) ? later : null;
 
         return versions
@@ -388,8 +390,38 @@ public sealed class OwnerPortalService(
                 ReplacementOf(v),
                 withPdf.Contains(v.Id),
                 OwnerStatementTotals.Of(v))
-            { PayoutSlips = byVersion[(v.OrgId, v.PropertyOwnerId, v.Id)].ToList() })
+            {
+                PayoutSlips = byVersion[(v.OrgId, v.PropertyOwnerId, v.Id)].ToList(),
+                Properties = properties[v.Id].ToList(),
+            })
             .ToList();
+    }
+
+    private async Task<ILookup<Guid, OwnerPortalStatementProperty>> StatementPropertiesAsync(IReadOnlyList<Guid> versionIds, CancellationToken cancellationToken)
+    {
+        var entries = db.OwnerLedgerEntries.IgnoreQueryFilters([AppDbContext.TenantQueryFilter]).AsNoTracking();
+        var rows = await StatementVersions()
+            .Where(v => versionIds.Contains(v.Id))
+            .SelectMany(
+                v => entries.Where(e => e.OrgId == v.OrgId && e.PropertyOwnerId == v.PropertyOwnerId && e.PeriodYear == v.PeriodYear
+                    && e.PeriodMonth == v.PeriodMonth && e.PostedAt <= v.CutoffAt && e.PropertyId != null),
+                (v, e) => new { VersionId = v.Id, v.OrgId, PropertyId = e.PropertyId!.Value })
+            .Distinct()
+            .ToListAsync(cancellationToken);
+
+        var propertyIds = rows.Select(r => r.PropertyId).Distinct().ToList();
+        var names = await db.Properties
+            .IgnoreQueryFilters([AppDbContext.TenantQueryFilter, AppDbContext.SoftDeleteQueryFilter])
+            .AsNoTracking()
+            .Where(p => propertyIds.Contains(p.Id))
+            .Select(p => new { p.Id, p.OrgId, p.Name, p.ShortCode })
+            .ToDictionaryAsync(p => (p.OrgId, p.Id), p => new OwnerPortalStatementProperty(p.Id, p.Name, p.ShortCode), cancellationToken);
+
+        return rows
+            .Where(r => names.ContainsKey((r.OrgId, r.PropertyId)))
+            .Select(r => (r.VersionId, Property: names[(r.OrgId, r.PropertyId)]))
+            .OrderBy(r => r.Property.Name, StringComparer.OrdinalIgnoreCase)
+            .ToLookup(r => r.VersionId, r => r.Property);
     }
 
     private async Task<Dictionary<Guid, string>> AgencyNamesAsync(IEnumerable<Guid> orgIds, CancellationToken cancellationToken)
