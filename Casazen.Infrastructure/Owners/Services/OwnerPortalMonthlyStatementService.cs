@@ -15,6 +15,7 @@ public sealed class OwnerPortalMonthlyStatementService(IServiceScopeFactory scop
     public async Task<OwnerPortalMonthlyStatements> GetAsync(OwnerPortalAccess access, int year, int month, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(access);
+        access = access.ForStatements();
         access.Require(OwnerPortalPermission.AccountingRead);
 
         var statements = new List<OwnerPortalMonthlyStatement>();

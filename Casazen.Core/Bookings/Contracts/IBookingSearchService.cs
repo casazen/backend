@@ -78,7 +78,8 @@ public sealed record BookingSearchCriteria(
     IReadOnlyCollection<HostTodayCheckInState>? CheckInStates = null,
     BookingSort? Sort = null,
     bool IncludePaidAmount = false,
-    IReadOnlyCollection<BookingOrigin>? Origins = null)
+    IReadOnlyCollection<BookingOrigin>? Origins = null,
+    Guid? LabelId = null)
 {
     public const int DefaultPageSize = 20;
 

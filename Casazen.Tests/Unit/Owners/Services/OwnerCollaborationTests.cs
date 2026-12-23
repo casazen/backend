@@ -155,6 +155,23 @@ public partial class OwnerCollaborationTests
     }
 
     [Fact]
+    public async Task OwnerInbox_AgencyThatClosedTheMessages_SendsNoEmailAndTheOwnerReadsNone()
+    {
+        var w = await World.CreateAsync();
+        var flags = new TestFeatureFlags(Casazen.Core.Features.FeatureFlags.OwnerPortalVisibility);
+        w.Db.OrgOwnerPortalSettings.Add(new Casazen.Core.Owners.Entities.OrgOwnerPortalSettings { OrgId = w.OrgId, AllowMessages = false });
+        await w.Db.SaveChangesAsync();
+        var service = w.Service(flags);
+
+        var conversation = await service.StartConversationByAgencyAsync(
+            w.OrgId, new StartOwnerConversation(w.OwnerA, null, OwnerConversationTopic.Property, w.PropertyA, null, null, null, "Agosto", "Testo di prova"), Agent);
+
+        Assert.Empty(w.Emails);
+        await Assert.ThrowsAnyAsync<Exception>(async () => await service.ListMessagesForOwnerAsync(await w.AccessAsync(w.UserA, flags), conversation.Id));
+        Assert.Single(await w.Service().ListMessagesForOwnerAsync(await w.AccessAsync(w.UserA), conversation.Id));
+    }
+
+    [Fact]
     public async Task OwnerDocument_ExpiryAlert_IsRaisedOncePerVersion_AndClosedByANewVersion()
     {
         var w = await World.CreateAsync();
@@ -623,11 +640,12 @@ public partial class OwnerCollaborationTests
 
         public AppDbContext RawDb() => new(new DbContextOptionsBuilder<AppDbContext>().UseInMemoryDatabase(_name).Options);
 
-        public async Task<OwnerPortalAccess> AccessAsync(Guid ownerUserId) => await new OwnerPortalAccessResolver(NewDb(), _clock).ResolveAsync(ownerUserId);
+        public async Task<OwnerPortalAccess> AccessAsync(Guid ownerUserId, Casazen.Core.Features.IFeatureFlags? flags = null) =>
+            await new OwnerPortalAccessResolver(NewDb(), _clock, flags).ResolveAsync(ownerUserId);
 
         public string LastToken() => TokenInLink().Match(Emails[^1].Content.HtmlBody).Groups[1].Value;
 
-        public OwnerCollaborationService Service()
+        public OwnerCollaborationService Service(Casazen.Core.Features.IFeatureFlags? flags = null)
         {
             var storage = new Mock<IFileStorage>();
             storage
@@ -664,7 +682,8 @@ public partial class OwnerCollaborationTests
                 auth0.Object,
                 ContactIndex,
                 _clock,
-                NullLogger<OwnerCollaborationService>.Instance);
+                NullLogger<OwnerCollaborationService>.Instance,
+                featureFlags: flags);
         }
 
         public static OwnerContactIndex ContactIndex { get; } = new(

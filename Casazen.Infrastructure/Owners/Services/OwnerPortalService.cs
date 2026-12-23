@@ -1,3 +1,4 @@
+using Casazen.Infrastructure.Owners.Services;
 using System.Text.Json;
 using Casazen.Core.Authorization;
 using Casazen.Core.Entities;
@@ -56,7 +57,8 @@ public sealed class OwnerPortalService(
         if (!propertyIds.Any())
             return [];
 
-        var bookings = db.Set<Booking>().IgnoreQueryFilters([AppDbContext.TenantQueryFilter]);
+        var hidden = await AgenciesHidingBookingsAsync(ownerUserId, cancellationToken);
+        var bookings = db.Set<Booking>().IgnoreQueryFilters([AppDbContext.TenantQueryFilter]).Where(b => !hidden.Contains(b.OrgId));
         var properties = await db.Set<Property>()
             .IgnoreQueryFilters([AppDbContext.TenantQueryFilter])
             .Where(p => propertyIds.Contains(p.Id))
@@ -93,7 +95,13 @@ public sealed class OwnerPortalService(
 
         if (dashboard is not null)
         {
-            var occupancy = await dashboard.GetLast30DaysOccupancyAsync(propertyIds, cancellationToken);
+            var shown = hidden.Count == 0
+                ? propertyIds
+                : await db.Set<Property>().IgnoreQueryFilters([AppDbContext.TenantQueryFilter])
+                    .Where(p => propertyIds.Contains(p.Id) && !hidden.Contains(p.OrgId))
+                    .Select(p => p.Id)
+                    .ToListAsync(cancellationToken);
+            var occupancy = await dashboard.GetLast30DaysOccupancyAsync(shown, cancellationToken);
             foreach (var property in properties)
             {
                 if (occupancy.TryGetValue(property.PropertyId, out var nights) && nights.Rate is { } rate)
@@ -319,6 +327,7 @@ public sealed class OwnerPortalService(
         if (access.Grants.Count == 0)
             return null;
 
+        access = access.ForStatements();
         access.Require(OwnerPortalPermission.AccountingRead);
         return access;
     }
@@ -723,14 +732,25 @@ public sealed class OwnerPortalService(
             .Where(o => o.Weight > 0m)
             .ToList();
 
-        if (query.PropertyId is not { } asked)
-            return owned;
+        if (query.PropertyId is { } asked)
+        {
+            owned = owned.Where(o => o.PropertyId == asked).ToList();
+            if (owned.Count == 0)
+                throw new NotFoundException($"Property {asked} not found") { MessageKey = "PropertyNotFound" };
+        }
 
-        owned = owned.Where(o => o.PropertyId == asked).ToList();
-        if (owned.Count == 0)
-            throw new NotFoundException($"Property {asked} not found") { MessageKey = "PropertyNotFound" };
+        var hidden = await AgenciesHidingBookingsAsync(ownerUserId, cancellationToken);
+        return owned.Where(o => !hidden.Contains(o.OrgId)).ToList();
+    }
 
-        return owned;
+    private async Task<List<Guid>> AgenciesHidingBookingsAsync(Guid ownerUserId, CancellationToken cancellationToken)
+    {
+        if (featureFlags?.IsEnabled(FeatureFlags.OwnerPortalVisibility) != true)
+            return [];
+
+        var agencies = await Ownerships().Where(po => po.OwnerUserId == ownerUserId).Select(po => po.OrgId).Distinct().ToListAsync(cancellationToken);
+        var settings = await OwnerPortalVisibility.OfAsync(db, featureFlags, agencies, cancellationToken);
+        return [.. settings.Where(agency => !agency.Value.ShowBookings).Select(agency => agency.Key)];
     }
 
     /// <summary>

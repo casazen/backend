@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using System.Text.Encodings.Web;
+using Casazen.Web.Authorization;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -50,6 +51,12 @@ public class TestAuthHandler(
                 claims.Add(new Claim(ClaimTypes.Role, role));
                 claims.Add(new Claim("https://casazen.app/roles", role));
             }
+        }
+
+        if (Request.Headers["X-Test-Owner-Id"].FirstOrDefault() is { Length: > 0 } ownerUserId)
+        {
+            claims.Add(new Claim(OwnerPortalClaims.Context, "owner_portal"));
+            claims.Add(new Claim(OwnerPortalClaims.OwnerId, ownerUserId));
         }
 
         var identity = new ClaimsIdentity(claims, SchemeName);

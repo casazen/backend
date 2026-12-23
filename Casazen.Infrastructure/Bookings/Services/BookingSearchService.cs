@@ -141,6 +141,9 @@ public sealed class BookingSearchService(
             query = query.Where(b => wanted.Contains(b.Status));
         }
 
+        if (criteria.LabelId is { } labelId)
+            query = query.Where(b => db.BookingLabelLinks.Any(link => link.BookingId == b.Id && link.LabelId == labelId));
+
         if (criteria.Channels is { Count: > 0 } channels)
         {
             var sources = BookingListRules.SourcesOf(channels).ToList();

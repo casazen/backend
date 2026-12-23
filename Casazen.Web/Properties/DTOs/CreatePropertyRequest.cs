@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using System.Text.Json.Serialization;
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Enums;
@@ -89,7 +90,18 @@ public class CreatePropertyRequest
 
     [Range(typeof(decimal), "0", "100", ParseLimitsInInvariantCulture = true, ConvertValueInInvariantCulture = true,
         ErrorMessage = "PropertyWeekendSurchargeRange")]
-    public decimal WeekendSurchargePercent { get; set; }
+    public decimal WeekendSurchargePercent
+    {
+        get;
+        set
+        {
+            field = value;
+            WeekendSurchargePercentSent = true;
+        }
+    }
+
+    [JsonIgnore]
+    public bool WeekendSurchargePercentSent { get; private set; }
 
     /// <summary>
     /// How the property is let (PM-01, D19): <c>Short</c> (short stays) or <c>Long</c> (long-term leases), exclusive.
@@ -101,10 +113,32 @@ public class CreatePropertyRequest
     public RentalMode? RentalMode { get; set; }
 
     [Range(0, 10000, ErrorMessage = "PropertyCleaningFeeRange")]
-    public decimal CleaningFee { get; set; }
+    public decimal CleaningFee
+    {
+        get;
+        set
+        {
+            field = value;
+            CleaningFeeSent = true;
+        }
+    }
+
+    [JsonIgnore]
+    public bool CleaningFeeSent { get; private set; }
 
     [Range(0, 50000, ErrorMessage = "PropertyDamageDepositRange")]
-    public decimal DamageDeposit { get; set; }
+    public decimal DamageDeposit
+    {
+        get;
+        set
+        {
+            field = value;
+            DamageDepositSent = true;
+        }
+    }
+
+    [JsonIgnore]
+    public bool DamageDepositSent { get; private set; }
 
     public List<PropertyAmenity> Amenities { get; set; } = new();
 
@@ -177,6 +211,9 @@ public class CreatePropertyRequest
 
     [MaxLength(100, ErrorMessage = "PropertySlugTooLong")]
     public string? Slug { get; set; }
+
+    [JsonIgnore]
+    public Casazen.Core.Properties.Contracts.PropertyCreationInput StartingInput => new(WeekendSurchargePercentSent, CleaningFeeSent, DamageDepositSent);
 
     /// <summary>
     /// Maps the DTO to a new <see cref="Property"/> entity.

@@ -847,6 +847,12 @@ public static class FeatureFlags
     /// </summary>
     public const string HostTaskAutomation = nameof(HostTaskAutomation);
 
+    public const string PropertyStartingValues = nameof(PropertyStartingValues);
+
+    public const string BookingLabels = nameof(BookingLabels);
+
+    public const string OwnerPortalVisibility = nameof(OwnerPortalVisibility);
+
     public static IReadOnlyList<string> All { get; } =
     [
         OtaPartnerApi,
@@ -984,5 +990,8 @@ public static class FeatureFlags
         DashboardPlanner,
         AgencyBaseCrm,
         HostTaskAutomation,
+        PropertyStartingValues,
+        BookingLabels,
+        OwnerPortalVisibility,
     ];
 }

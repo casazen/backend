@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using Casazen.Core.Authorization;
 using Casazen.Core.Bookings;
+using Casazen.Core.Bookings.Contracts;
 using Casazen.Core.Bookings.Services;
 using Casazen.Core.Features;
 using Casazen.Infrastructure.Bookings.Services;
@@ -77,7 +78,8 @@ public class BookingsController(
         [FromQuery] Guid? propertyId = null,
         [FromQuery] Guid? guestId = null,
         [FromQuery] int page = 1,
-        [FromQuery] int? pageSize = null)
+        [FromQuery] int? pageSize = null,
+        [FromQuery] Guid? labelId = null)
     {
         if (GetUserId() == null)
             return Unauthorized();
@@ -101,10 +103,11 @@ public class BookingsController(
                 GuestId: guestId,
                 Page: page,
                 PageSize: effectivePageSize,
-                IncludePaidAmount: await CanReadPaymentsAsync(hostAuthorization)),
+                IncludePaidAmount: await CanReadPaymentsAsync(hostAuthorization),
+                LabelId: LabelFilter(labelId)),
             cancellationToken);
 
-        return Ok(ToPage(result, channelPolicy));
+        return Ok(await WithLabelsAsync(ToPage(result, channelPolicy), scope.OrgId, cancellationToken));
     }
 
     /// <summary>
@@ -163,7 +166,8 @@ public class BookingsController(
         [FromQuery(Name = "checkInStatus")] string[]? checkInStatus = null,
         [FromQuery] string? sort = null,
         [FromQuery(Name = "origin")] string[]? origin = null,
-        [FromServices] IFeatureFlags? featureFlags = null)
+        [FromServices] IFeatureFlags? featureFlags = null,
+        [FromQuery] Guid? labelId = null)
     {
         if (GetUserId() == null)
             return Unauthorized();
@@ -194,10 +198,11 @@ public class BookingsController(
 
         var result = await searchService.SearchAsync(
             scope,
-            filters with { Page = page, PageSize = requestedPageSize, IncludePaidAmount = await CanReadPaymentsAsync(hostAuthorization) },
+            filters with { Page = page, PageSize = requestedPageSize, IncludePaidAmount = await CanReadPaymentsAsync(hostAuthorization), LabelId = LabelFilter(labelId) },
             cancellationToken);
 
-        return Ok(ToPage(result, channelPolicy, featureFlags?.IsEnabled(FeatureFlags.BookingWorkspace) == true));
+        var found = ToPage(result, channelPolicy, featureFlags?.IsEnabled(FeatureFlags.BookingWorkspace) == true);
+        return Ok(await WithLabelsAsync(found, scope.OrgId, cancellationToken));
     }
 
     [HttpGet("counts")]
@@ -220,7 +225,8 @@ public class BookingsController(
         [FromQuery] DateOnly? arrivalTo = null,
         [FromQuery(Name = "channel")] string[]? channel = null,
         [FromQuery(Name = "checkInStatus")] string[]? checkInStatus = null,
-        [FromQuery(Name = "origin")] string[]? origin = null)
+        [FromQuery(Name = "origin")] string[]? origin = null,
+        [FromQuery] Guid? labelId = null)
     {
         if (GetUserId() == null)
             return Unauthorized();
@@ -239,7 +245,7 @@ public class BookingsController(
         if (await DenyPropertyFilterAsync(propertyId, hostAuthorization) is { } denied)
             return denied;
 
-        return Ok(BookingCountsDto.From(await searchService.CountAsync(scope, filters, cancellationToken)));
+        return Ok(BookingCountsDto.From(await searchService.CountAsync(scope, filters with { LabelId = LabelFilter(labelId) }, cancellationToken)));
     }
 
     private ObjectResult? TryReadFilters(
@@ -317,6 +323,23 @@ public class BookingsController(
             Page = result.Page,
             PageSize = result.PageSize,
         };
+    }
+
+    private bool LabelsEnabled() =>
+        HttpContext.RequestServices?.GetService<IFeatureFlags>()?.IsEnabled(FeatureFlags.BookingLabels) == true;
+
+    private Guid? LabelFilter(Guid? labelId) => LabelsEnabled() ? labelId : null;
+
+    private async Task<PagedResultDto<BookingListItemDto>> WithLabelsAsync(PagedResultDto<BookingListItemDto> page, Guid orgId, CancellationToken ct)
+    {
+        if (!LabelsEnabled())
+            return page;
+
+        var labels = await HttpContext.RequestServices.GetRequiredService<IBookingLabelService>()
+            .GetForBookingsAsync(orgId, [.. page.Items.Select(item => item.Id)], ct);
+        foreach (var item in page.Items)
+            item.Labels = labels.GetValueOrDefault(item.Id) ?? [];
+        return page;
     }
 
     private async Task<bool> CanReadPaymentsAsync(IAuthorizationService hostAuthorization) =>

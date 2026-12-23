@@ -22,6 +22,7 @@ public sealed class OwnerPortalBookingService(IServiceScopeFactory scopes, TimeP
         CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(access);
+        access = access.ForBookings();
         access.Require(OwnerPortalPermission.AccountingRead);
         if (propertyId is { } only)
             access.RequireOn(only, OwnerPortalPermission.AccountingRead);
@@ -67,6 +68,7 @@ public sealed class OwnerPortalBookingService(IServiceScopeFactory scopes, TimeP
     public async Task<OwnerNetShare> GetNetAsync(OwnerPortalAccess access, string bookingRef, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(access);
+        access = access.ForBookings();
         access.Require(OwnerPortalPermission.AccountingRead);
         foreach (var reach in OwnerPortalReach.Of(access, null))
         {
@@ -83,6 +85,7 @@ public sealed class OwnerPortalBookingService(IServiceScopeFactory scopes, TimeP
     public async Task<OwnerNetWithholding?> GetWithholdingAsync(OwnerPortalAccess access, string bookingRef, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(access);
+        access = access.ForBookings();
         access.Require(OwnerPortalPermission.AccountingRead);
         foreach (var reach in OwnerPortalReach.Of(access, null))
         {

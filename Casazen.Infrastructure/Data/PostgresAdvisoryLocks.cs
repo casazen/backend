@@ -489,6 +489,12 @@ internal static class PostgresAdvisoryLocks
 
         // The register of the verifications is a hash chain per organization (key: org id): two entries appended at once would both link to the same previous one.
         IdentityVerificationRegister = 70_501,
+
+        OrgPropertyDefaults = 70_511,
+
+        BookingLabels = 70_512,
+
+        OwnerPortalSettings = 70_513,
     }
 
     public static bool IsSupported(DbContext context) => context.Database.IsNpgsql();
