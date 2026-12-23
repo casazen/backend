@@ -248,7 +248,11 @@ public sealed record OwnerPortalStatementInfo(
     OwnerStatementTotals Totals)
 {
     public IReadOnlyList<OwnerPortalPayoutSlip> PayoutSlips { get; init; } = [];
+
+    public IReadOnlyList<OwnerPortalStatementProperty> Properties { get; init; } = [];
 }
+
+public sealed record OwnerPortalStatementProperty(Guid PropertyId, string Name, string? ShortCode);
 
 public sealed record OwnerPortalPayoutSlip(Guid PayoutId, int Number, DateOnly PaidOn, string Currency, decimal NetAmount);
 
