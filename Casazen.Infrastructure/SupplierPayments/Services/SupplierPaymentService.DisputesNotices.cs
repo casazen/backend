@@ -176,7 +176,7 @@ public sealed partial class SupplierPaymentService
                 context.ServiceName,
                 forCustomer,
                 PayableToSupplier(payment),
-                refund,
+                payment.Guaranteed ? ServiceGuarantee.SupplierRefundShare(payment.NetCents, refund) : refund,
                 remaining,
                 links.SupplierRequest(payment.ServiceRequestId) + "?section=dispute", currency: payment.Currency, noShow: dispute.NoShow),
             EmailTemplates.Names.ServiceDisputeResolvedSupplier);

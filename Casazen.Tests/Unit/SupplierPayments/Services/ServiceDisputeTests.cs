@@ -678,6 +678,36 @@ public partial class ServiceDisputeTests
     }
 
     [Fact]
+    public async Task HostHistory_ShowsOnlyThePayersChargeRefundAndMatchingCredit()
+    {
+        using var w = await HeldAsync();
+        await w.ReadyForTheAdminAsync();
+        await w.ResolveAsync("for_customer");
+        var refund = Assert.Single(await w.RefundsAsync());
+        w.S.Db.ChangeTracker.Clear();
+        var payment = await w.S.Db.ServiceRequestPayments.SingleAsync(p => p.Id == w.PaymentId);
+        payment.BillingJson = System.Text.Json.JsonSerializer.Serialize(new ServiceBilling
+        {
+            Sale = new() { Invoice = "in_example", Number = "INV-01" },
+            Credits = { [refund.Id] = "cn_example" },
+            Documents = [new SellerDocument { Id = refund.Id, Kind = "credit", Number = "INV-01-CN-01" }],
+        });
+        await w.S.Db.SaveChangesAsync();
+        var view = await w.Service.FindPaymentForHostAsync(w.RequestId, w.S.HostOrgId);
+        var history = Assert.IsType<HostStripeHistory>(view?.StripeHistory);
+        Assert.Equal(IntentId, history.PaymentIntentId);
+        Assert.Equal(payment.StripeChargeId, history.ChargeId);
+        Assert.Equal("INV-01", history.Invoice?.Number);
+        var row = Assert.Single(history.Refunds);
+        Assert.Equal(refund.StripeRefundId, row.RefundId);
+        Assert.Equal("Succeeded", row.Status);
+        Assert.Equal(Net, row.AmountCents);
+        Assert.Equal("INV-01-CN-01", row.CreditNote?.Number);
+        Assert.Null(await w.Service.FindPaymentForHostAsync(w.RequestId, Guid.NewGuid()));
+        Assert.Null(await w.Service.FindHostDocumentUrlAsync(w.RequestId, Guid.NewGuid(), "cn_example"));
+    }
+
+    [Fact]
     public async Task Resolve_ForTheCustomer_WithAPartialAmount_PaysTheSupplierTheRest_AndTheTotalIsTheWholePrice()
     {
         using var w = await HeldAsync();
@@ -1180,6 +1210,44 @@ public partial class ServiceDisputeTests
 
         Assert.DoesNotContain(s.Db.OutboxEvents.AsNoTracking(), e => e.EventType == DomainEventType.ServiceRequestCompleted);
         Assert.NotEqual(ServiceRequestStatus.Completato, (await s.ReadAsync(request.Id)).Status);
+    }
+
+    [Fact]
+    public async Task PrepaidNoShow_RefundsOnlyTheService_ClosesAndKeepsTheGuarantee()
+    {
+        using var w = await HeldAsync(ServiceRequestStatus.PresoInCarico, scheduledEndHours: -30);
+        var payment = await w.S.Db.ServiceRequestPayments.SingleAsync();
+        payment.Guaranteed = payment.CommissionAddedToPrice = payment.PrepaidAtAcceptance = true;
+        await w.S.Db.SaveChangesAsync();
+        w.S.Db.ChangeTracker.Clear();
+        await w.Service.RunDisputesAsync();
+        await w.ReplyAsync();
+        await w.ResolveAsync("for_customer");
+        await w.Service.RunDisputesAsync();
+        await w.Service.RunFundsAsync();
+
+        Assert.Equal(Net, Assert.Single(w.Stripe.RefundRequests).AmountCents);
+        Assert.Equal(Net, (await w.DisputeAsync()).RefundTargetCents);
+        Assert.Equal(ServiceRequestStatus.Annullato, (await w.RequestAsync()).Status);
+        var settled = await w.PaymentAsync();
+        Assert.Equal(ServicePaymentStatus.PartiallyRefunded, settled.Status);
+        Assert.Equal(Commission, settled.AmountCents - settled.RefundedCents);
+        Assert.Null(settled.StripeTransferId);
+
+        // Historical full Stripe refunds also included the platform guarantee.
+        w.S.Db.ChangeTracker.Clear();
+        var historical = await w.S.Db.ServicePaymentDisputes.SingleAsync();
+        historical.DecidedRefundCents = Amount;
+        var original = await w.S.Db.ServiceRequestPayments.SingleAsync();
+        original.RefundedCents = Amount;
+        original.Status = ServicePaymentStatus.Refunded;
+        await w.S.Db.SaveChangesAsync();
+        var supplier = await w.Service.FindDisputeForSupplierAsync(w.RequestId, w.S.SupplierOrgId);
+        Assert.Equal(Net, supplier!.RefundCents);
+        var summary = (await w.S.Reader.GetAsync(w.RequestId, w.S.SupplierOrgId))!.Payment!;
+        Assert.Equal(Net, summary.ServiceRefundedCents);
+        Assert.Equal(new HostServiceDocumentPlan(Net, Net, 0, 0), summary.HostDocuments);
+        Assert.Equal(Amount, (await w.PaymentAsync()).RefundedCents);
     }
 
     [Fact]

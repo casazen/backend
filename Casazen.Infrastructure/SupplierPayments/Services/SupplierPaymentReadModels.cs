@@ -126,11 +126,17 @@ public sealed class SupplierPaymentReadModels(
                 !marketplace.Contains(request.RequestId) && ServicePaymentActions.CanRecordOffline(facts))
             {
                 Billing = ServiceBilling.Read(payment?.BillingJson),
-                HostDocuments = payment is { HostSale: true }
-                    ? new(payment.AmountCents, payment.RefundedCents, payment.ApplicationFeeCents,
+                ServiceRefundedCents = payment is { Guaranteed: true }
+                    ? ServiceGuarantee.SupplierRefundShare(payment.NetCents, payment.RefundedCents) : null,
+                HostDocuments = payment switch
+                {
+                    { HostSale: true, Guaranteed: true } => new(payment.NetCents,
+                        ServiceGuarantee.SupplierRefundShare(payment.NetCents, payment.RefundedCents), 0, 0),
+                    { HostSale: true } => new(payment.AmountCents, payment.RefundedCents, payment.ApplicationFeeCents,
                         ServiceGuarantee.CommissionRefundedCents(
-                            payment.Guaranteed, payment.ApplicationFeeCents, payment.AmountCents, payment.NetCents, payment.RefundedCents))
-                    : null
+                            payment.Guaranteed, payment.ApplicationFeeCents, payment.AmountCents, payment.NetCents, payment.RefundedCents)),
+                    _ => null
+                }
             };
         }
 

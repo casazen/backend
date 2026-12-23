@@ -302,6 +302,8 @@ public sealed class ServicePaymentHostDto
 
     public string Currency { get; set; } = "EUR";
 
+    public HostStripeHistory? StripeHistory { get; set; }
+
     public static ServicePaymentHostDto From(ServicePaymentHostView view) => new()
     {
         Status = view.Status.ToString(),
@@ -311,6 +313,7 @@ public sealed class ServicePaymentHostDto
         GuaranteeCents = view.GuaranteeCents,
         RefundedCents = view.RefundedCents,
         ReleaseAt = view.ReleaseAt is { } releaseAt ? DateTime.SpecifyKind(releaseAt, DateTimeKind.Utc) : null,
+        StripeHistory = view.StripeHistory,
         CanConfirmOk = view.CanConfirmOk,
         CanReportProblem = view.CanReportProblem,
         Currency = view.Currency,

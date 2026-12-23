@@ -168,7 +168,20 @@ public sealed record ServicePaymentHostView(
     DateTime? ReleaseAt,
     bool CanConfirmOk,
     bool CanReportProblem,
-    string Currency = "EUR");
+    string Currency = "EUR",
+    HostStripeHistory? StripeHistory = null);
+
+public sealed record HostStripeHistory(
+    DateTime PaidAt, string? PaymentIntentId, string? ChargeId,
+    HostServiceDocument? Invoice, IReadOnlyList<HostStripeRefund> Refunds, HostGuaranteeCorrection? GuaranteeCorrection = null);
+
+public sealed record HostGuaranteeCorrection(
+    HostServiceDocument Invoice, int AmountCents, string Status, DateTime? PaidAt, string? PaymentIntentId, string? ChargeId);
+
+public sealed record HostStripeRefund(
+    string? RefundId, int AmountCents, string Status, DateTime At, HostServiceDocument? CreditNote);
+
+public sealed record HostServiceDocument(string Reference, string? Number, DateTime? IssuedAt);
 
 public sealed record AdminServiceDisputeSummary(
     Guid Id,
@@ -284,6 +297,8 @@ public interface IServiceDisputeService
     Task<ServiceDisputePayerView?> FindDisputeForPayerAsync(Guid serviceRequestId, CancellationToken cancellationToken = default);
 
     Task<ServicePaymentHostView?> FindPaymentForHostAsync(Guid serviceRequestId, Guid hostOrgId, CancellationToken cancellationToken = default);
+
+    Task<string?> FindHostDocumentUrlAsync(Guid serviceRequestId, Guid hostOrgId, string reference, CancellationToken cancellationToken = default);
 
     Task<ServiceDisputeSupplierView?> FindDisputeForSupplierAsync(Guid serviceRequestId, Guid supplierOrgId, CancellationToken cancellationToken = default);
 

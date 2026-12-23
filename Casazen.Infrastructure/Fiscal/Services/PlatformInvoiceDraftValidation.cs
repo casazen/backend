@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Xml;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Exceptions;
+using Casazen.Core.Fiscal;
 using Casazen.Core.Services;
 using Microsoft.EntityFrameworkCore;
 using static Casazen.Infrastructure.Services.InvoiceDraftRules;
@@ -158,7 +159,9 @@ public sealed partial class PlatformInvoiceDraftService
             return bill.TotalAmount;
         }
         if (source.Kind != "commission") return null;
-        if (source.Customer?.OrgType != OrgType.Supplier || buyer.Address.CountryCode != "IT"
+        var guarantee = PlatformCommissionKeys.IsGuarantee(bill.CommissionKey);
+        if (source.Customer is null || (!guarantee && source.Customer.OrgType != OrgType.Supplier)
+            || (guarantee && issuer.CommissionIncludesVat != true) || buyer.Address.CountryCode != "IT"
             || bill.CommissionAmount is not > 0m || issuer.CommissionIncludesVat is null || issuer.CommissionVatPercent is not > 0m)
         {
             errors.Add("commission_tax_review");
