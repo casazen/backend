@@ -122,7 +122,8 @@ public sealed class BookingNotifier(
                 agency.GuestBookings(data.OrgSlug, data.Summary.BookingCode),
                 confirmationCheckIn?.Notice,
                 branding,
-                stayUrl);
+                stayUrl,
+                data.BalanceAfterDeposit);
 
             return confirmationCheckIn?.Link is { } issued
                 ? content with
@@ -435,7 +436,8 @@ public sealed class BookingNotifier(
                 links.CheckoutOutcome(data.OrgSlug, data.BookingId, checkoutToken),
                 cancelOn?.AddDays(-1),
                 data.HostContact,
-                branding));
+                branding,
+                data.BalanceAfterDeposit));
         AlertHostOfFailedDeferredCharge(data, guestAsked: true, cancelOn);
     }
 
@@ -452,6 +454,14 @@ public sealed class BookingNotifier(
         if (data is null)
             return;
 
+        var depositRefund = data.DepositPaid <= 0m
+            ? 0m
+            : await db.PaymentRefunds
+                .Where(x => x.Payment.BookingId == bookingId
+                            && x.Origin == PaymentRefundOrigin.BookingCancellation
+                            && x.Status != PaymentRefundStatus.Failed
+                            && x.Status != PaymentRefundStatus.Canceled)
+                .SumAsync(x => x.Amount, cancellationToken);
         var branding = await emailBranding.ForOrgOrNullAsync(data.OrgId, cancellationToken);
         Queue(bookingId, EmailTemplates.Names.GuestBookingCancelled, data.GuestEmail, () =>
             EmailTemplates.GuestBookingCancelled(
@@ -461,9 +471,10 @@ public sealed class BookingNotifier(
                 data.Summary.CheckInDate,
                 data.Summary.CheckOutDate,
                 refundedEur: 0m,
-                refundStartedEur: 0m,
+                refundStartedEur: depositRefund,
                 data.HostContact,
                 BookingCancellationEmailCause.DeferredPaymentNotCompleted,
+                retainedEur: Math.Max(0m, data.DepositPaid - depositRefund),
                 currency: data.Summary.Currency,
                 branding: branding));
         QueueToHost(data, EmailTemplates.Names.HostDeferredChargeCancelled, () =>
@@ -471,7 +482,9 @@ public sealed class BookingNotifier(
                 EmailTemplates.DefaultCulture,
                 $"{data.GuestFirstName} {data.GuestLastName}".Trim(),
                 data.Summary,
-                links.HostBooking(data.BookingId)));
+                links.HostBooking(data.BookingId),
+                Math.Max(0m, data.DepositPaid - depositRefund),
+                depositRefund));
     }
 
     private void AlertHostOfFailedDeferredCharge(BookingEmailData data, bool guestAsked, DateTime? cancelOnDay) =>
@@ -482,7 +495,8 @@ public sealed class BookingNotifier(
                 data.Summary,
                 guestAsked,
                 cancelOnDay,
-                links.HostBooking(data.BookingId)));
+                links.HostBooking(data.BookingId),
+                data.BalanceAfterDeposit));
 
     private async Task<BookingEmailData?> TryLoadAsync(Guid bookingId, string what, CancellationToken cancellationToken)
     {
@@ -515,7 +529,8 @@ public sealed class BookingNotifier(
                 kind,
                 data.PaidAmount,
                 data.FreeRefundDeadline,
-                links.HostBooking(data.BookingId)));
+                links.HostBooking(data.BookingId),
+                data.BalanceAfterDeposit));
 
         try
         {
@@ -605,6 +620,7 @@ public sealed class BookingNotifier(
                 b.TouristTax,
                 b.TotalPrice,
                 b.FreeRefundDeadline,
+                b.PaymentOption,
                 PaidAmount = b.Payments.Where(p => p.Status == PaymentStatus.Completed).Sum(p => p.Amount),
             })
             .SingleOrDefaultAsync(cancellationToken);
@@ -647,7 +663,8 @@ public sealed class BookingNotifier(
             summary,
             row.PaidAmount,
             row.FreeRefundDeadline,
-            EmailTemplates.OtaChannelName(row.Source, row.ChannelLabel));
+            EmailTemplates.OtaChannelName(row.Source, row.ChannelLabel),
+            row.PaymentOption);
     }
 
     private sealed record BookingEmailData(
@@ -663,5 +680,11 @@ public sealed class BookingNotifier(
         BookingEmailSummary Summary,
         decimal PaidAmount,
         DateTime? FreeRefundDeadline,
-        string ChannelName);
+        string ChannelName,
+        PaymentOption PaymentOption)
+    {
+        public decimal DepositPaid => PaymentOption == PaymentOption.Deposit ? PaidAmount : 0m;
+
+        public decimal BalanceAfterDeposit => PaymentOption == PaymentOption.Deposit ? Math.Max(0m, Summary.Total - PaidAmount) : 0m;
+    }
 }

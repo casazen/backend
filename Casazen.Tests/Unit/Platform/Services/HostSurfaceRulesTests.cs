@@ -113,6 +113,24 @@ public class HostSurfaceRulesTests
         Assert.Equal(expected, HostSurfaceRules.Evaluate(EverythingOn(), PublicHostMode.CustomDomain, whiteLabelHost: true, siteEmbed).EmbedEnabled);
     }
 
+    [Theory]
+    [InlineData(PublicHostMode.CustomDomain, true, false)]
+    [InlineData(PublicHostMode.CustomDomain, false, true)]
+    [InlineData(PublicHostMode.CasazenSubdomain, true, true)]
+    [InlineData(PublicHostMode.CasazenPath, true, true)]
+    public void Evaluate_BookingSiteOff_LeavesOnlyTheOwnDomainAndNothingElse(PublicHostMode servedMode, bool whiteLabelHost, bool expected)
+    {
+        var org = EverythingOn();
+        var before = HostSurfaceRules.Evaluate(org, servedMode, whiteLabelHost, siteEmbed: true);
+        org.BookingSiteOnOwnDomain = false;
+
+        var surfaces = HostSurfaceRules.Evaluate(org, servedMode, whiteLabelHost, siteEmbed: true);
+
+        Assert.True(before.BookingSite);
+        Assert.Equal(expected, surfaces.BookingSite);
+        Assert.Equal(before with { BookingSite = expected }, surfaces);
+    }
+
     private static OrgEntity EverythingOn() => new()
     {
         Slug = "villa-mare",

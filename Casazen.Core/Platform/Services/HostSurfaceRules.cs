@@ -32,7 +32,21 @@ public static class HostSurfaceRules
             UseOwnDomainForLinks: useOwnDomainForLinks,
             GuestLinksOnOwnDomain: useOwnDomainForLinks && guestArea,
             OwnerLinksOnOwnDomain: useOwnDomainForLinks && ownerLoginReady,
-            EmbedEnabled: siteEmbed);
+            EmbedEnabled: siteEmbed)
+        {
+            BookingSite = BookingSiteOn(org, servedMode, whiteLabelHost),
+        };
+    }
+
+    /// <summary>
+    /// Every served host shows the booking site, unless the agency keeps its own domain for the other surfaces: the domain then sends the
+    /// visitor to the site on the CasaZen address, so a link already given out still works.
+    /// </summary>
+    public static bool BookingSiteOn(Org org, PublicHostMode servedMode, bool whiteLabelHost)
+    {
+        ArgumentNullException.ThrowIfNull(org);
+
+        return !whiteLabelHost || servedMode != PublicHostMode.CustomDomain || org.BookingSiteOnOwnDomain;
     }
 }
 
@@ -51,4 +65,7 @@ public sealed record HostSurfaces(
     bool UseOwnDomainForLinks,
     bool GuestLinksOnOwnDomain,
     bool OwnerLinksOnOwnDomain,
-    bool EmbedEnabled);
+    bool EmbedEnabled)
+{
+    public bool BookingSite { get; init; } = true;
+}

@@ -120,6 +120,9 @@
   <data name="GuestBookingConfirmed_Deferred" xml:space="preserve">
     <value>Todavía no se te ha cobrado nada: el total de &lt;strong&gt;{0}&lt;/strong&gt; se cobrará en la fecha indicada durante la reserva, con el método de pago guardado.</value>
   </data>
+  <data name="GuestBookingConfirmed_Balance" xml:space="preserve">
+    <value>Es el anticipo: el saldo de &lt;strong&gt;{0}&lt;/strong&gt; se cobrará el &lt;strong&gt;{1}&lt;/strong&gt; en la tarjeta utilizada para reservar.</value>
+  </data>
   <data name="GuestBookingConfirmed_OnSite" xml:space="preserve">
     <value>Pagarás &lt;strong&gt;{0}&lt;/strong&gt; directamente en el alojamiento.</value>
   </data>

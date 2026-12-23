@@ -100,7 +100,7 @@ public sealed class BookingPaymentLinkService(
                 BookingPaymentLinkOptions.ReminderMinimumHoursBetween);
         }
 
-        if (booking.Source == BookingSource.Direct && booking.PaymentOption == PaymentOption.OnCancellationDeadline)
+        if (booking.Source == BookingSource.Direct && DeferredCharges.ChargesAtDeadline(booking.PaymentOption))
         {
             var deferred = DeferredCharges.FindPayment(booking, booking.Payments);
             if (deferred is null || !DeferredCharges.IsCollected(deferred.Status))
@@ -214,7 +214,7 @@ public sealed class BookingPaymentLinkService(
 
         var amount = HostPaymentLinks.BalanceOf(booking, booking.Payments);
         var deferredPayment = DeferredCharges.FindPayment(booking, booking.Payments);
-        var deferred = amount > 0m && booking.PaymentOption == PaymentOption.OnCancellationDeadline
+        var deferred = amount > 0m && DeferredCharges.ChargesAtDeadline(booking.PaymentOption)
             && (deferredPayment is null || !DeferredCharges.IsCollected(deferredPayment.Status));
         var retry = deferred && deferredPayment is not null
             && DeferredCharges.AwaitsGuestPayment(booking)

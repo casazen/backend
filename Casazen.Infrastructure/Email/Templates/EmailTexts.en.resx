@@ -726,6 +726,21 @@
   <data name="GuestBookingConfirmed_Deferred" xml:space="preserve">
     <value>You have not been charged yet: the total of &lt;strong&gt;{0}&lt;/strong&gt; will be charged on the deadline shown when booking, to the saved payment method.</value>
   </data>
+  <data name="GuestBookingConfirmed_Balance" xml:space="preserve">
+    <value>This is the deposit: the balance of &lt;strong&gt;{0}&lt;/strong&gt; will be charged on &lt;strong&gt;{1}&lt;/strong&gt; to the card used to book.</value>
+  </data>
+  <data name="HostBookingConfirmed_Balance" xml:space="preserve">
+    <value>This is the deposit: the balance of &lt;strong&gt;{0}&lt;/strong&gt; will be charged on &lt;strong&gt;{1}&lt;/strong&gt; to the guest's card.</value>
+  </data>
+  <data name="GuestDeferredChargeFailed_ActionBalance" xml:space="preserve">
+    <value>Your deposit stands and the balance has not been charged. Complete the payment from the link below: you can confirm it with your bank or use another payment method.</value>
+  </data>
+  <data name="HostDeferredChargeFailed_BodyBalance" xml:space="preserve">
+    <value>The automatic charge of the balance of &lt;strong&gt;{0}&lt;/strong&gt; for the booking of &lt;strong&gt;{1}&lt;/strong&gt; at &lt;strong&gt;{2}&lt;/strong&gt; from &lt;strong&gt;{3}&lt;/strong&gt; to &lt;strong&gt;{4}&lt;/strong&gt; failed. The deposit has already been collected.</value>
+  </data>
+  <data name="HostDeferredChargeCancelled_Deposit" xml:space="preserve">
+    <value>Under the cancellation policy, you keep &lt;strong&gt;{0}&lt;/strong&gt; of the deposit and &lt;strong&gt;{1}&lt;/strong&gt; goes back to the guest. The dates are available again on the booking site and in the calendar exported to the OTAs.</value>
+  </data>
   <data name="GuestBookingConfirmed_OnSite" xml:space="preserve">
     <value>You will pay &lt;strong&gt;{0}&lt;/strong&gt; directly at the property.</value>
   </data>

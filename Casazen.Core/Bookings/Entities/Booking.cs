@@ -312,5 +312,11 @@ public enum PaymentOption
     /// <see cref="BookingStatus.Pending"/> as a request that the guest confirms by email and the host accepts or
     /// declines (<see cref="Services.OnSiteRequests"/>).
     /// </summary>
-    OnSite
+    OnSite,
+
+    /// <summary>
+    /// A share of the total now (<see cref="Casazen.Core.Services.BookingDepositRules"/>), with the card saved; the balance is charged to it on
+    /// <see cref="Booking.FreeRefundDeadline"/>, by the same job and with the same rules as <see cref="OnCancellationDeadline"/>.
+    /// </summary>
+    Deposit,
 }

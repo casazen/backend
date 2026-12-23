@@ -142,6 +142,7 @@ public class ConfigurationFeatureFlagsTests
                 "SdiQuota31",
                 "PublicExactPosition",
                 "StaySupplements",
+                "DirectBookingDeposit",
                 "OwnerSettlementRules",
                 "OwnerMandateRepresentation",
                 "CheckInSoftOptIn",

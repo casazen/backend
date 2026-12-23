@@ -110,7 +110,7 @@ public sealed class PaymentRecoveryService(AppDbContext db, IStripeService strip
             return deferred.CanAttemptRecovery(booking) && DeferredCharges.FindPayment(booking, booking.Payments)?.Id == payment.Id
                 && payment.Amount == booking.TotalPrice && payment.Amount == HostPaymentLinks.BalanceOf(booking, booking.Payments);
         // An outstanding deadline charge already owns the balance.
-        if (booking.PaymentOption == PaymentOption.OnCancellationDeadline
+        if (DeferredCharges.ChargesAtDeadline(booking.PaymentOption)
             && DeferredCharges.FindPayment(booking, booking.Payments)?.Status is not (PaymentStatus.Completed or PaymentStatus.PartiallyRefunded or PaymentStatus.Refunded))
             return false;
         return IsCheckoutPayment(booking, payment);

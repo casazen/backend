@@ -384,7 +384,7 @@ public sealed class HostBookingService(
             PaymentRefundService.PaymentIntentIdOf(p) is not null
             && p.Status is PaymentStatus.Completed or PaymentStatus.PartiallyRefunded or PaymentStatus.Refunded);
         var deferredPayment = DeferredCharges.FindPayment(booking, payments);
-        var awaitsDeferredPayment = booking.PaymentOption == PaymentOption.OnCancellationDeadline
+        var awaitsDeferredPayment = DeferredCharges.ChargesAtDeadline(booking.PaymentOption)
                                     && booking.DeferredChargeFailedAt is not null
                                     && deferredPayment?.Status == PaymentStatus.Failed;
         var awaitsPaymentLink = payments.Any(payment =>
@@ -394,7 +394,7 @@ public sealed class HostBookingService(
         return new MoneyFacts(
             paid,
             [.. shares.OrderByDescending(s => s.At).ThenBy(s => s.Id).Select(s => new BookingRefundableShare(s.Id, s.Refundable))],
-            booking.PaymentOption != PaymentOption.OnSite && paidOnline,
+            booking.PaymentOption != PaymentOption.OnSite && paidOnline && !DeferredCharges.IsBalancePending(booking, payments),
             payments.Any(p => p.Status == PaymentStatus.Processing),
             awaitsDeferredPayment || awaitsPaymentLink,
             deferredPayment?.StripeAccountId);

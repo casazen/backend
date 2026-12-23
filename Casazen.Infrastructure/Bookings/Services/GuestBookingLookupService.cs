@@ -68,7 +68,8 @@ public sealed class GuestBookingLookupService(
             refundedAmount,
             StayCurrency.ForProperty(booking.Property),
             CheckoutOutcomes.ExpiresAt(booking, outcomeState, ttlMinutes),
-            booking.PaymentOption == PaymentOption.OnCancellationDeadline && booking.FreeRefundDeadline is { } deadline
+            (booking.PaymentOption == PaymentOption.OnCancellationDeadline || (booking.PaymentOption == PaymentOption.Deposit && DeferredCharges.IsBalancePending(booking, booking.Payments)))
+            && booking.FreeRefundDeadline is { } deadline
                 ? RomeCalendar.DateInRome(deadline)
                 : null,
             new GuestBookingHostContact(NullIfBlank(booking.Org.DisplayName), NullIfBlank(booking.Org.ContactEmail)),

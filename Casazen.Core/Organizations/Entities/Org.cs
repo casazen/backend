@@ -293,6 +293,8 @@ public class Org
     // The agency's choices; what is really served is decided by Casazen.Core.Services.HostSurfaceRules (flag WhiteLabelHost, a verified
     // custom domain the org pays for, these settings). A platform subdomain never serves them.
 
+    public bool BookingSiteOnOwnDomain { get; set; } = true;
+
     public bool GuestAreaOnOwnDomain { get; set; }
 
     public bool OwnerPortalOnOwnDomain { get; set; }

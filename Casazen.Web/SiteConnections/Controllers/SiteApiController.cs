@@ -144,7 +144,8 @@ public class SiteApiController(
             new OrgDomainSurfaceSettings(
                 request.GuestAreaOnOwnDomain!.Value,
                 request.OwnerPortalOnOwnDomain!.Value,
-                request.UseOwnDomainForLinks!.Value),
+                request.UseOwnDomainForLinks!.Value,
+                request.BookingSiteOnOwnDomain),
             cancellationToken);
         if (this.DomainFailure(result) is { } refused)
             return refused;

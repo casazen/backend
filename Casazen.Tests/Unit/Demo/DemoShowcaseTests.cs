@@ -934,6 +934,8 @@ public class DemoShowcaseTests
             .Concat(DemoShowcaseCatalog.ServiceRequestPhotosExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.InterventionPayerExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.PaymentReceivableExamples.Select(example => example.Scenario))
+            .Concat(DemoShowcaseCatalog.DirectBookingDepositExamples.Select(example => example.Scenario))
+            .Concat(DemoShowcaseCatalog.OwnDomainSurfacesExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.DashboardCleaningAssignExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.OwnerMonthlyStatementExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.DashboardPlannerExamples.Select(example => example.Scenario))
@@ -3051,6 +3053,30 @@ public class DemoShowcaseTests
         Assert.Equal(2, DemoShowcaseCatalog.PaymentReceivableExamples.Select(example => example.Currency).Distinct().Count());
         Assert.Contains(DemoShowcaseCatalog.PaymentReceivableExamples, example => example.ArrivalInDays < 0 && !example.ChannelCollects);
         Assert.Contains(DemoShowcaseCatalog.PaymentReceivableExamples, example => example.ChannelCollects);
+    }
+
+    [Fact]
+    public void DirectBookingDeposit_EveryExampleFollowsTheRuleOfTheCheckout_AndBothMomentsOfTheBalanceAreThere()
+    {
+        Assert.Contains(DemoShowcaseCatalog.Scenario.DirectBookingDeposit, DemoShowcaseCatalog.Scenarios);
+        Assert.Contains(Casazen.Core.Features.FeatureFlags.DirectBookingDeposit, Casazen.Core.Features.FeatureFlags.All);
+        Assert.All(DemoShowcaseCatalog.DirectBookingDepositExamples, example =>
+        {
+            Assert.Equal(Casazen.Core.Services.BookingDepositRules.AmountOf(example.Total, example.DepositPercent), example.Deposit);
+            Assert.Equal(example.BalanceCharged, example.BalanceInDays < 0);
+            Assert.EndsWith("@example.com", example.GuestEmail);
+        });
+        Assert.Contains(DemoShowcaseCatalog.DirectBookingDepositExamples, example => example.BalanceCharged);
+        Assert.Contains(DemoShowcaseCatalog.DirectBookingDepositExamples, example => !example.BalanceCharged);
+    }
+
+    [Fact]
+    public void OwnDomainSurfaces_TheExamplesShowTheBookingSiteOnAndOff_OnReservedDomains()
+    {
+        Assert.Contains(DemoShowcaseCatalog.Scenario.OwnDomainSurfaces, DemoShowcaseCatalog.Scenarios);
+        Assert.All(DemoShowcaseCatalog.OwnDomainSurfacesExamples, example => Assert.EndsWith(".example.com", example.Domain));
+        Assert.Contains(DemoShowcaseCatalog.OwnDomainSurfacesExamples, example => example.BookingSite);
+        Assert.Contains(DemoShowcaseCatalog.OwnDomainSurfacesExamples, example => !example.BookingSite);
     }
 
     [Fact]
