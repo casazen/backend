@@ -26,7 +26,8 @@ public sealed class PlatformFiscalRegister(AppDbContext db)
             return q.IgnoreQueryFilters([AppDbContext.TenantQueryFilter])
                 .Where(x => x.OrgId == customer && x.AutomationKind == "commission" && x.SdiStatus == PlatformInvoiceSdiStatuses.Delivered);
         if (customer.HasValue)
-            return q.Where(x => x.OrgId == customer && (x.AutomationKind == null || x.AutomationKind == "subscription")
+            return q.Where(x => x.OrgId == customer && (x.AutomationKind == null || x.AutomationKind == "subscription"
+                || (x.AutomationKind == "commission" && x.CommissionKey != null && x.CommissionKey.EndsWith("/guarantee")))
                 && (x.SdiStatus == PlatformInvoiceSdiStatuses.Delivered || x.SdiStatus == PlatformInvoiceSdiStatuses.ManualIssued));
         return q.IgnoreQueryFilters([AppDbContext.TenantQueryFilter]);
     }

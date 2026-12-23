@@ -3,7 +3,7 @@ namespace Casazen.Core.Suppliers;
 /// <summary>
 /// The guarantee of the services of CasaZen's marketplace suppliers (decision of the product owner, 2026-12-04):
 /// the client pays the supplier's price plus the guarantee, CasaZen keeps the money for a day after the service, and a dispute in that time can give back
-/// part or all of the supplier's price. CasaZen keeps the guarantee even then: only a service that never took place gives it back.
+/// part or all of the supplier's price. CasaZen keeps the guarantee even then: this also applies to no-show disputes on prepaid services.
 /// </summary>
 public static class ServiceGuarantee
 {

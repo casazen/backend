@@ -1213,6 +1213,29 @@ public partial class ServiceDisputeTests
     }
 
     [Fact]
+    public async Task PrepaidNoShow_RefundsOnlyTheService_ClosesAndKeepsTheGuarantee()
+    {
+        using var w = await HeldAsync(ServiceRequestStatus.PresoInCarico, scheduledEndHours: -30);
+        var payment = await w.S.Db.ServiceRequestPayments.SingleAsync();
+        payment.Guaranteed = payment.CommissionAddedToPrice = payment.PrepaidAtAcceptance = true;
+        await w.S.Db.SaveChangesAsync();
+        w.S.Db.ChangeTracker.Clear();
+        await w.Service.RunDisputesAsync();
+        await w.ReplyAsync();
+        await w.ResolveAsync("for_customer");
+        await w.Service.RunDisputesAsync();
+        await w.Service.RunFundsAsync();
+
+        Assert.Equal(Net, Assert.Single(w.Stripe.RefundRequests).AmountCents);
+        Assert.Equal(Net, (await w.DisputeAsync()).RefundTargetCents);
+        Assert.Equal(ServiceRequestStatus.Annullato, (await w.RequestAsync()).Status);
+        var settled = await w.PaymentAsync();
+        Assert.Equal(ServicePaymentStatus.PartiallyRefunded, settled.Status);
+        Assert.Equal(Commission, settled.AmountCents - settled.RefundedCents);
+        Assert.Null(settled.StripeTransferId);
+    }
+
+    [Fact]
     public async Task NoShow_DecidedForTheCustomer_GivesBackTheFullAmount_AndTheSupplierIsPenalizedAsANoShow()
     {
         var (s, request, _) = await BookedAndTakenAsync();

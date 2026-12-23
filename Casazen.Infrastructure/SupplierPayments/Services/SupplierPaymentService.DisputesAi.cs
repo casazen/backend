@@ -327,7 +327,7 @@ public sealed partial class SupplierPaymentService
         var inProgress = (int)Math.Min(refunds.Where(IsInProgress).Sum(r => (long)r.AmountCents), int.MaxValue);
         var refundable = ServiceDisputeRules.RefundableToPayer(
             ServiceGuarantee.DisputeRefundBase(
-                payment.AmountCents, payment.NetCents, payment.CommissionAddedToPrice, payment.Guaranteed && !payment.PrepaidAtAcceptance),
+                payment.AmountCents, payment.NetCents, payment.CommissionAddedToPrice, payment.Guaranteed),
             payment.RefundedCents,
             inProgress);
 
