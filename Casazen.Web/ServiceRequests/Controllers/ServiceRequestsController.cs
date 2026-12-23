@@ -279,7 +279,10 @@ public class ServiceRequestsController(
             is { } invalid)
             return invalid;
 
-        return Ok(ServiceRequestCountsDto.From(await hostReader.CountAsync(scope, filters, cancellationToken)));
+        var counts = ServiceRequestCountsDto.From(await hostReader.CountAsync(scope, filters, cancellationToken));
+        if (counts.OpenCount > 0)
+            counts.OpenTotals = await hostReader.OpenTotalsAsync(scope, filters, cancellationToken) ?? [];
+        return Ok(counts);
     }
 
     private ObjectResult? TryReadHostFilters(
@@ -494,6 +497,67 @@ public class ServiceRequestsController(
             return this.ApiProblem(StatusCodes.Status400BadRequest, ProblemCodes.ValidationError, "ServiceRequestPhotoPhaseInvalid");
 
         var updated = await serviceRequestService.AddWorkPhotosAsync(id, supplierOrgId.Value, photos, phase, cancellationToken);
+        return Ok(MapDtoForSupplier(updated));
+    }
+
+    /// <summary>
+    /// The host adds a photo of what has to be done (JPEG, PNG or WebP, field <c>file</c>), at most five, while the request waits for an
+    /// answer. Both sides see it; it is optional. 422 <c>service_request_photo_invalid</c>, <c>service_request_photo_limit_reached</c>,
+    /// <c>service_request_invalid_transition</c> once the request was answered; 404 <c>service_request_not_found</c> outside the scope.
+    /// </summary>
+    [HttpPost("{id:guid}/request-photos")]
+    [FeatureGate(FeatureFlags.ServiceRequestPhotos)]
+    [Authorize(Policy = CasazenPolicies.ServiceRequestWrite)]
+    [Consumes("multipart/form-data")]
+    [RequestSizeLimit(ServiceRequestLimits.MaxPhotoRequestBytes)]
+    [RequestFormLimits(MultipartBodyLengthLimit = ServiceRequestLimits.MaxPhotoRequestBytes)]
+    [ProducesResponseType(typeof(ServiceRequestDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status422UnprocessableEntity)]
+    public async Task<ActionResult<ServiceRequestDto>> AddRequestPhoto(
+        Guid id,
+        IFormFile? file,
+        [FromForm] string? caption,
+        CancellationToken cancellationToken)
+    {
+        if (file is null)
+            return this.ApiProblem(StatusCodes.Status400BadRequest, ProblemCodes.ValidationError, "ServiceRequestPhotosRequired");
+
+        return await HostActionAsync(
+            id,
+            ServiceRequestOperations.Write,
+            hostOrgId => serviceRequestService.AddRequestPhotoAsync(id, RequestPhotoSide.Host, hostOrgId, file, caption, cancellationToken),
+            cancellationToken);
+    }
+
+    /// <summary>The supplier adds a photo to go with its quote: same rules and answers as <see cref="AddRequestPhoto"/>.</summary>
+    [HttpPost("{id:guid}/quote-photos")]
+    [FeatureGate(FeatureFlags.ServiceRequestPhotos)]
+    [Authorize(Policy = CasazenPolicies.Supplier)]
+    [Consumes("multipart/form-data")]
+    [RequestSizeLimit(ServiceRequestLimits.MaxPhotoRequestBytes)]
+    [RequestFormLimits(MultipartBodyLengthLimit = ServiceRequestLimits.MaxPhotoRequestBytes)]
+    [ProducesResponseType(typeof(ServiceRequestDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status422UnprocessableEntity)]
+    public async Task<ActionResult<ServiceRequestDto>> AddQuotePhoto(
+        Guid id,
+        IFormFile? file,
+        [FromForm] string? caption,
+        CancellationToken cancellationToken)
+    {
+        var supplierOrgId = await supplierOrgContextResolver.GetLinkedSupplierOrgIdAsync(cancellationToken);
+        if (supplierOrgId is null) return NotFound();
+
+        if (file is null)
+            return this.ApiProblem(StatusCodes.Status400BadRequest, ProblemCodes.ValidationError, "ServiceRequestPhotosRequired");
+
+        var updated = await serviceRequestService.AddRequestPhotoAsync(id, RequestPhotoSide.Supplier, supplierOrgId.Value, file, caption, cancellationToken);
         return Ok(MapDtoForSupplier(updated));
     }
 
@@ -1068,6 +1132,8 @@ public class ServiceRequestsController(
         dto.ReleaseAtUtc = extras.ReleaseAtUtc;
         dto.ServiceInvoiceNumber = extras.ServiceInvoiceNumber;
         dto.PropertyCity = extras.PropertyCity;
+        dto.PropertyCode = extras.PropertyCode;
+        dto.PropertyAddress = extras.PropertyAddress;
         dto.CreatedByCleaningRoutine = extras.CreatedByCleaningRoutine;
         dto.Stay = extras.Stay is null
             ? null
@@ -1077,6 +1143,7 @@ public class ServiceRequestsController(
                 GuestName = extras.Stay.GuestName,
                 CheckIn = extras.Stay.CheckIn,
                 CheckOut = extras.Stay.CheckOut,
+                ArrivalTime = extras.Stay.ArrivalTime,
             };
         dto.SupplierContact = extras.SupplierContact is null
             ? null
@@ -1169,6 +1236,9 @@ public class ServiceRequestsController(
             CancelledBy = r.CancelledBy?.ToString(),
             CancellationReason = r.CancellationReason,
             CompletionNotes = r.CompletionNotes,
+            Photos = ServiceRequestDtoParts.ToRequestPhotoDtos(r.Id, RequestPhotos.Read(r.RequestPhotosJson), photosPath),
+            CanAddPhotos = r.RentalContext != ServiceRequestRentalContext.LongRent
+                           && RequestPhotos.CanAdd(r.Status, r.RequestPhotosJson, forSupplier ? RequestPhotoSide.Supplier : RequestPhotoSide.Host),
             WorkPhotos = ServiceRequestDtoParts.ToPhotoDtos(r.Id, ServiceRequestJson.ReadPhotos(r.WorkPhotosJson), photosPath),
             Checklist = ServiceRequestDtoParts.ToChecklistDtos(checklist),
             RequiredAfterPhotos = ServiceRequestCompletion.RequiredAfterPhotos(r.Category, checklist.Count > 0),

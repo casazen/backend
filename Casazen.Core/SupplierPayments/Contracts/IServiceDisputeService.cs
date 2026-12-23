@@ -108,7 +108,13 @@ public sealed record ServiceDisputePayerView(
     ServiceDisputeRedoAnswer RedoAnswer = ServiceDisputeRedoAnswer.None,
     DateTime? RedoAnsweredAt = null,
     bool CanAnswerRedo = false,
-    string Currency = "EUR");
+    string Currency = "EUR")
+{
+    public DateTime? SupplierRepliedAt { get; init; }
+
+    /// <summary>When CasaZen decides by itself, for the payer, if nobody has: only while the dispute is open.</summary>
+    public DateTime? DecideBy { get; init; }
+}
 
 /// <summary>What the supplier reads of a complaint against it: the payer's words, its own reply, the state and the decision. Never the admin's note.</summary>
 /// <param name="Id">The dispute.</param>
@@ -175,9 +181,12 @@ public sealed record ServicePaymentHostView(
     HostStripeHistory? StripeHistory = null);
 
 public sealed record HostStripeHistory(
-    DateTime PaidAt, string? PaymentIntentId, string? ChargeId,
+    DateTime? PaidAt, string? PaymentIntentId, string? ChargeId,
     HostServiceDocument? Invoice, IReadOnlyList<HostStripeRefund> Refunds, HostGuaranteeCorrection? GuaranteeCorrection = null,
-    HostStripeTransfer? Transfer = null);
+    HostStripeTransfer? Transfer = null)
+{
+    public DateTime? AuthorizedAt { get; init; }
+}
 
 public sealed record HostStripeTransfer(string TransferId, int AmountCents, DateTime At);
 
@@ -219,7 +228,13 @@ public sealed record AdminServiceDisputeSummary(
     string? PayerName = null,
     string Currency = "EUR",
     Guid? PropertyId = null,
-    string? Location = null);
+    string? Location = null)
+{
+    /// <summary>When the money goes back by itself if nobody has decided.</summary>
+    public DateTime? AutoRefundAt { get; init; }
+    public string? ServiceName { get; init; }
+    public string? Category { get; init; }
+}
 
 /// <summary>One dispute for the admin who decides it: everything, the words of both parties and its own note included.</summary>
 /// <param name="Summary">The line of the list.</param>
@@ -250,7 +265,10 @@ public sealed record AdminServiceDisputeDetail(
     ServiceDisputeWorkProof? WorkProof = null,
     ServiceDisputeRedoAnswer RedoAnswer = ServiceDisputeRedoAnswer.None,
     DateTime? RedoAnsweredAt = null,
-    DateTime? ScheduledStartUtc = null);
+    DateTime? ScheduledStartUtc = null)
+{
+    public string? ResolvedByName { get; init; }
+}
 
 /// <summary>What one run of the dispute step of the funds job did.</summary>
 /// <param name="ReachedAdmins">Disputes whose supplier did not reply in time: they went to the admins.</param>

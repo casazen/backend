@@ -158,6 +158,10 @@ public sealed class ServiceDisputePayerDto
 
     public bool CanAnswerRedo { get; set; }
 
+    public DateTime? SupplierRepliedAt { get; set; }
+
+    public DateTime? DecideBy { get; set; }
+
     public string Currency { get; set; } = "EUR";
 
     public static ServiceDisputePayerDto From(ServiceDisputePayerView view, string? photoBasePath = null) => new()
@@ -184,6 +188,8 @@ public sealed class ServiceDisputePayerDto
         RedoAnswer = RedoAnswerName(view.RedoAnswer),
         RedoAnsweredAt = view.RedoAnsweredAt is { } answeredAt ? AsUtc(answeredAt) : null,
         CanAnswerRedo = view.CanAnswerRedo,
+        SupplierRepliedAt = view.SupplierRepliedAt is { } supplierRepliedAt ? AsUtc(supplierRepliedAt) : null,
+        DecideBy = view.DecideBy is { } decideBy ? AsUtc(decideBy) : null,
         Currency = view.Currency,
     };
 

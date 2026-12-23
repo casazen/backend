@@ -716,6 +716,12 @@ public static class FeatureFlags
     public const string ServiceWorkProof = nameof(ServiceWorkProof);
 
     /// <summary>
+    /// The photos of a request, <b>off by default</b>. On, the host may add up to five photos of what has to be done and the supplier up to five
+    /// with its quote: both are optional and both sides see them. The frontend reads the key <c>serviceRequestPhotos</c>.
+    /// </summary>
+    public const string ServiceRequestPhotos = nameof(ServiceRequestPhotos);
+
+    /// <summary>
     /// The evidence of a dispute on a job paid through CasaZen, <b>off by default</b>. On, the payer says what it asks (redo, partial or full
     /// refund) and may add up to three photos, the supplier may answer with one tap ("I come back to fix it today") and add its own photos, and
     /// each side sees the other's answer. Off, the dispute is text only (VT-D12). The frontend reads the key <c>serviceDisputeEvidence</c>.
@@ -928,6 +934,7 @@ public static class FeatureFlags
         PaymentRecovery,
         StaffConsole,
         ServiceWorkProof,
+        ServiceRequestPhotos,
         ServiceDisputeEvidence,
         ServiceDisputeAiTriage,
         ServiceRequestWithoutProperty,

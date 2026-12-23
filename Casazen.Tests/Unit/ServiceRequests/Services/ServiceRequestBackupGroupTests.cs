@@ -842,6 +842,28 @@ public class ServiceRequestBackupGroupTests
         return org.Id;
     }
 
+    [Fact]
+    public async Task AddRequestPhoto_FromTheHost_ReachesTheBackupsToo_EachWithItsOwnFile()
+    {
+        using var s = await ServiceRequestScenario.CreateAsync();
+        var (primary, alfa, beta) = await CreateGroupAsync(s);
+        var png = Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==");
+        var file = new Microsoft.AspNetCore.Http.FormFile(new MemoryStream(png), 0, png.Length, "file", "foto.png")
+        {
+            Headers = new Microsoft.AspNetCore.Http.HeaderDictionary(),
+            ContentType = "image/png",
+        };
+
+        await s.Service.AddRequestPhotoAsync(primary.Id, Casazen.Core.ServiceRequests.RequestPhotoSide.Host, s.HostOrgId, file, "Rubinetto");
+
+        foreach (var id in new[] { primary.Id, alfa.Id, beta.Id })
+        {
+            var photo = Assert.Single(Casazen.Core.ServiceRequests.RequestPhotos.Read((await s.ReadAsync(id)).RequestPhotosJson));
+            Assert.Equal("Rubinetto", photo.Caption);
+            Assert.StartsWith($"service-requests/{id}/photos/", photo.Key);
+        }
+    }
+
     private static async Task<(Guid Alfa, Guid Beta)> AddTwoBackupsAsync(ServiceRequestScenario s)
     {
         s.Flags.Set(FeatureFlags.SupplierRequestBackups, true);

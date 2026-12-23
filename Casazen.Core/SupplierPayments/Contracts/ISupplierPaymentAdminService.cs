@@ -89,6 +89,8 @@ public sealed record AdminServicePaymentItem(
     string? CardDisputeStatus = null,
     DateTime? CardDisputeAt = null)
 {
+    public DateTime? AuthorizedAt { get; init; }
+    public string? PropertyName { get; init; }
     public string? StripeChargeId { get; init; }
     public string? TransferGroup { get; init; }
     public string? ServiceName { get; init; }

@@ -3730,6 +3730,9 @@
   <data name="ServiceRequestNoProposal" xml:space="preserve">
     <value>There is no proposed time to answer for this request.</value>
   </data>
+  <data name="ServiceRequestCannotAddRequestPhotos" xml:space="preserve">
+    <value>Photos of the request can be added until the supplier has answered.</value>
+  </data>
   <data name="ServiceRequestPhotoInvalid" xml:space="preserve">
     <value>Invalid photo: {0}. Accepted formats: JPEG, PNG, WebP. Maximum size: 10 MB.</value>
   </data>

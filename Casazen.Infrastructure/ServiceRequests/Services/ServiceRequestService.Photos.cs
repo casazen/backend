@@ -111,12 +111,13 @@ public partial class ServiceRequestService
     {
         ArgumentNullException.ThrowIfNull(request);
 
-        var photos = ServiceRequestJson.ReadPhotos(request.WorkPhotosJson);
-        var position = photos.ToList().FindIndex(photo => photo.Id == photoId);
+        var photos = ServiceRequestJson.ReadPhotos(request.WorkPhotosJson).Select(photo => (photo.Id, photo.Key, Name: "lavoro")).ToList();
+        photos.AddRange(RequestPhotos.Read(request.RequestPhotosJson).Select(photo => (photo.Id, photo.Key, Name: "richiesta")));
+        var position = photos.FindIndex(photo => photo.Id == photoId);
         if (position < 0)
             return null;
 
-        var key = photos[position].Key;
+        var (_, key, name) = photos[position];
         if (!StorageKeys.IsValid(key) || !key.StartsWith($"service-requests/{request.Id}/photos/", StringComparison.Ordinal))
         {
             logger.LogWarning("ServiceRequest {Id}: work photo {PhotoId} has a storage key outside its folder", request.Id, photoId);
@@ -130,7 +131,7 @@ public partial class ServiceRequestService
             return null;
         }
 
-        return new ServiceRequestPhotoContent(content, StorageKeys.ContentTypeFor(key), $"lavoro-{position + 1}{Path.GetExtension(key)}");
+        return new ServiceRequestPhotoContent(content, StorageKeys.ContentTypeFor(key), $"{name}-{position + 1}{Path.GetExtension(key)}");
     }
 
     private async Task<string> ValidatePhotoAsync(IFormFile file, CancellationToken cancellationToken)
@@ -169,17 +170,19 @@ public partial class ServiceRequestService
         return name.Length > 100 ? name[..100] : name;
     }
 
-    private async Task RemoveObjectsAsync(IReadOnlyList<ServiceRequestPhoto> stored)
+    private Task RemoveObjectsAsync(IReadOnlyList<ServiceRequestPhoto> stored) => RemoveKeysAsync(stored.Select(photo => photo.Key));
+
+    private async Task RemoveKeysAsync(IEnumerable<string> keys)
     {
-        foreach (var photo in stored)
+        foreach (var key in keys)
         {
             try
             {
-                await fileStorage.DeleteAsync(StorageBucket.Private, photo.Key);
+                await fileStorage.DeleteAsync(StorageBucket.Private, key);
             }
             catch (Exception ex)
             {
-                logger.LogWarning(ex, "Could not remove the work photo object {Key} of a failed upload", photo.Key);
+                logger.LogWarning(ex, "Could not remove the work photo object {Key} of a failed upload", key);
             }
         }
     }

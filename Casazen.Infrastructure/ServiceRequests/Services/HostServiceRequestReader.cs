@@ -82,6 +82,39 @@ public sealed class HostServiceRequestReader(
         };
     }
 
+    public async Task<IReadOnlyList<HostServiceRequestTotal>> OpenTotalsAsync(
+        HostScope scope,
+        HostServiceRequestQuery query,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(scope);
+        ArgumentNullException.ThrowIfNull(query);
+
+        var refunded = SupplierPaymentReadModels.HostRefundedRequestIds(db, scope.OrgId);
+        var open = await Filter(Rows(scope), query)
+            .Where(r => !HostServiceRequestListRules.ClosedStatuses.Contains(r.Status) && !refunded.Contains(r.Id))
+            .Select(r => new
+            {
+                r.Id,
+                r.Currency,
+                Price = r.FinalAmountCents ?? r.QuoteTotalCents ?? r.QuotedAmountCents ?? r.EstimatedAmountCents,
+                r.HostSurchargePercent,
+            })
+            .ToListAsync(cancellationToken);
+        if (open.Count == 0)
+            return [];
+
+        var payments = await SupplierPaymentReadModels.HostStatesAsync(db, scope.OrgId, [.. open.Select(r => r.Id)], cancellationToken);
+        return open
+            .Select(r => (r.Currency, Cents: payments.GetValueOrDefault(r.Id)?.AmountCents
+                                             ?? (r.Price is { } price ? price + SupplierCommission.SurchargeCents(price, r.HostSurchargePercent ?? 0) : 0)))
+            .GroupBy(r => StayCurrency.Normalize(r.Currency))
+            .Select(sum => new HostServiceRequestTotal(sum.Key, sum.Sum(r => (long)r.Cents)))
+            .Where(sum => sum.AmountCents > 0)
+            .OrderBy(sum => sum.Currency, StringComparer.Ordinal)
+            .ToList();
+    }
+
     // A completed job whose service was given back stays completed (the cleaning was done, or not, whatever the money says), but there is
     // nothing left to pay: it is over for the host.
     private IQueryable<ServiceRequest> InView(IQueryable<ServiceRequest> rows, HostServiceRequestView view, Guid hostOrgId)
@@ -249,6 +282,8 @@ public sealed class HostServiceRequestReader(
                 payments.GetValueOrDefault(r.Id)?.AmountCents,
                 r.BookingId is { } id && stays.TryGetValue(id, out var plan) && plan.AutomaticRequestId == r.Id)
             {
+                PropertyCode = r.Property?.ShortCode,
+                PropertyAddress = string.IsNullOrWhiteSpace(r.Property?.Address) ? null : r.Property.Address,
                 PaymentRefundedCents = payments.GetValueOrDefault(r.Id)?.RefundedCents,
                 PaymentGuaranteeCents = payments.GetValueOrDefault(r.Id)?.GuaranteeCents,
             });
@@ -274,6 +309,7 @@ public sealed class HostServiceRequestReader(
                 b.Id,
                 b.CheckInDate,
                 b.CheckOutDate,
+                b.ExpectedArrivalTime,
                 b.Guest.FirstName,
                 b.Guest.LastName,
                 AutomaticRequestId = db.StayCleanings.AsNoTracking().IgnoreQueryFilters()
@@ -289,7 +325,10 @@ public sealed class HostServiceRequestReader(
                     b.Id,
                     $"{b.FirstName} {b.LastName}".Trim(),
                     DateOnly.FromDateTime(b.CheckInDate),
-                    DateOnly.FromDateTime(b.CheckOutDate)),
+                    DateOnly.FromDateTime(b.CheckOutDate))
+                {
+                    ArrivalTime = string.IsNullOrWhiteSpace(b.ExpectedArrivalTime) ? null : b.ExpectedArrivalTime,
+                },
                 b.AutomaticRequestId));
     }
 

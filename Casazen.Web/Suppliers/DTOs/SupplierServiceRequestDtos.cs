@@ -1,5 +1,7 @@
 using System.ComponentModel.DataAnnotations;
 using System.Text.Json.Serialization;
+using Casazen.Core.Entities.Enums;
+using Casazen.Core.ServiceRequests;
 using Casazen.Core.Services;
 using Casazen.Core.Suppliers;
 using Casazen.Web.DTOs.ServiceRequests;
@@ -86,6 +88,10 @@ public class SupplierServiceRequestDto
 
     public bool AllowsPhotoInsteadOfReport => ServiceRequestCompletion.AllowsPhotoInsteadOfReport(Category);
     public string? CompletionNotes { get; set; }
+
+    public IEnumerable<ServiceRequestPhotoDto> Photos { get; set; } = [];
+
+    public bool CanAddPhotos { get; set; }
 
     public IEnumerable<ServiceRequestWorkPhotoDto> WorkPhotos { get; set; } = [];
 
@@ -430,6 +436,9 @@ public static class SupplierServiceRequestMapper
         dto.CancelledBy = view.Cancellation?.By.ToString();
         dto.CancellationReason = view.Cancellation?.Reason;
         dto.CompletionNotes = view.CompletionNotes;
+        dto.Photos = ServiceRequestDtoParts.ToRequestPhotoDtos(view.Id, view.RequestPhotos, ServiceRequestDtoParts.ShortRentBasePath);
+        dto.CanAddPhotos = view.Status == ServiceRequestStatus.Richiesto
+                           && view.RequestPhotos.Count(photo => photo.UploadedBy == RequestPhotoSide.Supplier) < RequestPhotos.MaxPerSide;
         dto.WorkPhotos = ServiceRequestDtoParts.ToPhotoDtos(view.Id, view.WorkPhotos, ServiceRequestDtoParts.ShortRentBasePath);
         dto.Checklist = ServiceRequestDtoParts.ToChecklistDtos(view.Checklist);
         dto.RequiredAfterPhotos = ServiceRequestCompletion.RequiredAfterPhotos(view.Category, view.Checklist.Count > 0);
@@ -500,6 +509,9 @@ public class SupplierRequestPaymentDto
     public string? TransferId { get; set; }
     public DateTime? ReleaseAt { get; set; }
     public DateTime? ReleasedAt { get; set; }
+    public DateTime? AuthorizedAt { get; set; }
+    public DateTime? CapturedAt { get; set; }
+    public IEnumerable<SupplierJobRefund> Refunds { get; set; } = [];
     public HostServiceDocumentPlan? HostDocuments { get; set; }
 
     internal static SupplierRequestPaymentDto From(SupplierJobPayment payment) => new()
@@ -526,6 +538,9 @@ public class SupplierRequestPaymentDto
         TransferId = payment.TransferId,
         ReleaseAt = payment.ReleaseAt,
         ReleasedAt = payment.ReleasedAt,
+        AuthorizedAt = payment.AuthorizedAt,
+        CapturedAt = payment.CapturedAt,
+        Refunds = payment.Refunds,
         HostDocuments = payment.HostDocuments,
     };
 }

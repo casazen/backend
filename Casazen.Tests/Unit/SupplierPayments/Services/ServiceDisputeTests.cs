@@ -697,6 +697,8 @@ public partial class ServiceDisputeTests
         var history = Assert.IsType<HostStripeHistory>(view?.StripeHistory);
         Assert.Equal(IntentId, history.PaymentIntentId);
         Assert.Equal(payment.StripeChargeId, history.ChargeId);
+        Assert.Equal(payment.AuthorizedAt, history.AuthorizedAt);
+        Assert.NotNull(history.PaidAt);
         Assert.Equal("INV-01", history.Invoice?.Number);
         var row = Assert.Single(history.Refunds);
         Assert.Equal(refund.StripeRefundId, row.RefundId);

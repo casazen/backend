@@ -151,6 +151,9 @@ public class ServiceRequest
     public string? CompletionNotes { get; set; }
 
     [Column(TypeName = "jsonb")]
+    public string RequestPhotosJson { get; set; } = "[]";
+
+    [Column(TypeName = "jsonb")]
     public string WorkPhotosJson { get; set; } = "[]";
 
     // The to-do list of the job (WorkChecklistEntry), empty unless it was fixed when the supplier took or started it: a request with a list

@@ -483,7 +483,9 @@ public sealed partial class SupplierPaymentService
 
     private async Task<HostStripeHistory?> HostStripeHistoryAsync(ServiceRequestPayment payment, CancellationToken cancellationToken)
     {
-        if (payment.PaidVia != ServicePaymentChannel.Stripe || (payment.CapturedAt ?? payment.PaidAt) is not { } paidAt)
+        var paidAt = payment.CapturedAt ?? payment.PaidAt;
+        var paid = payment.PaidVia == ServicePaymentChannel.Stripe && paidAt is not null;
+        if (!paid && payment is not { Status: ServicePaymentStatus.Authorized, AuthorizedAt: not null })
             return null;
 
         var billing = ServiceBilling.Read(payment.BillingJson);
@@ -495,7 +497,7 @@ public sealed partial class SupplierPaymentService
             .Select(r => new { r.Id, r.StripeRefundId, r.Status, r.AmountCents, r.CreatedAt, r.CompletedAt })
             .ToListAsync(cancellationToken);
 
-        return new HostStripeHistory(paidAt, payment.StripePaymentIntentId, payment.StripeChargeId, invoice,
+        return new HostStripeHistory(paid ? paidAt : null, payment.StripePaymentIntentId, payment.StripeChargeId, invoice,
             refunds.Select(r =>
             {
                 HostServiceDocument? credit = null;
@@ -512,7 +514,10 @@ public sealed partial class SupplierPaymentService
                     transferId,
                     HeldPaymentRules.ReleasableCents(payment.NetCents, SupplierRefundShare(payment, payment.RefundedCents), 0),
                     releasedAt)
-                : null);
+                : null)
+        {
+            AuthorizedAt = payment.AuthorizedAt,
+        };
     }
 
     public async Task<ServiceDisputeSupplierView?> FindDisputeForSupplierAsync(
@@ -727,7 +732,11 @@ public sealed partial class SupplierPaymentService
         d.RedoAnswer,
         d.RedoAnsweredAt,
         ServiceDisputeRules.CanAnswerRedo(d.Status, d.SupplierOffer, d.RedoAnswer),
-        currency);
+        currency)
+    {
+        SupplierRepliedAt = d.SupplierRepliedAt,
+        DecideBy = ServiceDisputeRules.IsOpen(d.Status) ? d.OpenedAt + options.Value.DisputeClose : null,
+    };
 
     private ServiceDisputeSupplierView ToSupplierView(ServicePaymentDispute d, string currency) => new(
         d.Id,

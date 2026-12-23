@@ -495,6 +495,7 @@ public partial class SupplierServiceRequestReader(
                 CancelledBy = r.CancelledBy,
                 CancellationReason = r.CancellationReason,
                 CompletionNotes = r.CompletionNotes,
+                RequestPhotosJson = r.RequestPhotosJson,
                 WorkPhotosJson = r.WorkPhotosJson,
                 ChecklistJson = r.ChecklistJson,
                 ProposedStartUtc = r.ProposedStartUtc,
@@ -710,7 +711,11 @@ public partial class SupplierServiceRequestReader(
             row.Kind,
             QuoteOf(row),
             BackupOf(row, nowUtc))
-        { RequiresPrepayment = row.RequiresPrepayment, Checklist = ServiceRequestJson.ReadChecklist(row.ChecklistJson) };
+        {
+            RequiresPrepayment = row.RequiresPrepayment,
+            Checklist = ServiceRequestJson.ReadChecklist(row.ChecklistJson),
+            RequestPhotos = ServiceRequestJson.ReadRequestPhotos(row.RequestPhotosJson),
+        };
     }
 
     private static ServiceRequestQuote? QuoteOf(SupplierRequestRow row) =>
@@ -786,6 +791,7 @@ public partial class SupplierServiceRequestReader(
         public ServiceRequestActorParty? CancelledBy { get; init; }
         public string? CancellationReason { get; init; }
         public string? CompletionNotes { get; init; }
+        public string RequestPhotosJson { get; init; } = "[]";
         public string WorkPhotosJson { get; init; } = "[]";
 
         public string ChecklistJson { get; init; } = "[]";

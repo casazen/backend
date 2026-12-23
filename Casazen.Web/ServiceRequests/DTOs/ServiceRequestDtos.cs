@@ -1,6 +1,7 @@
 using System.ComponentModel.DataAnnotations;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.ServiceRequests;
+using Casazen.Core.Services;
 using Casazen.Core.Suppliers;
 using Casazen.Core.Validation;
 using Casazen.Web.DTOs.Supplier;
@@ -286,6 +287,11 @@ public class ServiceRequestDto
 
     public string? CompletionNotes { get; set; }
 
+    /// <summary>What has to be done, shown by the host or by the supplier before the job is taken (<c>Features:ServiceRequestPhotos</c>).</summary>
+    public IEnumerable<ServiceRequestPhotoDto> Photos { get; set; } = [];
+
+    public bool CanAddPhotos { get; set; }
+
     public IEnumerable<ServiceRequestWorkPhotoDto> WorkPhotos { get; set; } = [];
 
     /// <summary>The to-do list of the job, empty when it has none (it gets one when taken or started with <c>Features:ServiceWorkProof</c> on).</summary>
@@ -321,6 +327,8 @@ public class ServiceRequestDto
     public bool AutoAccepted { get; set; }
 
     public string? PropertyCity { get; set; }
+    public string? PropertyCode { get; set; }
+    public string? PropertyAddress { get; set; }
 
     public bool? CreatedByCleaningRoutine { get; set; }
 
@@ -346,6 +354,8 @@ public class ServiceRequestStayDto
     public DateOnly CheckIn { get; set; }
 
     public DateOnly CheckOut { get; set; }
+
+    public string? ArrivalTime { get; set; }
 }
 
 public class ServiceRequestSupplierContactDto
@@ -371,6 +381,10 @@ public class ServiceRequestCountsDto
     public int Done { get; set; }
     public int NeedsAction { get; set; }
 
+    public int OpenCount { get; set; }
+
+    public IEnumerable<HostServiceRequestTotal> OpenTotals { get; set; } = [];
+
     public static ServiceRequestCountsDto From(HostServiceRequestCounts counts) => new()
     {
         All = counts.All,
@@ -379,6 +393,7 @@ public class ServiceRequestCountsDto
         ToPay = counts.ToPay,
         Done = counts.Done,
         NeedsAction = counts.NeedsAction,
+        OpenCount = counts.All - counts.Done,
     };
 }
 
@@ -463,6 +478,17 @@ public class ServiceRequestProposalDto
     public DateTime EndUtc { get; set; }
     public DateTime ProposedAt { get; set; }
     public string? Message { get; set; }
+}
+
+public class ServiceRequestPhotoDto
+{
+    public Guid Id { get; set; }
+    public string Url { get; set; } = string.Empty;
+    public string? Caption { get; set; }
+
+    /// <summary><c>Host</c> or <c>Supplier</c>.</summary>
+    public string UploadedBy { get; set; } = string.Empty;
+    public DateTime UploadedAt { get; set; }
 }
 
 public class ServiceRequestWorkPhotoDto
@@ -610,6 +636,16 @@ public static class ServiceRequestDtoParts
             Url = $"{basePath}/{requestId}/photos/{photo.Id}",
             UploadedAt = photo.UploadedAt,
             Phase = photo.Phase.ToString(),
+        }).ToList();
+
+    public static IReadOnlyList<ServiceRequestPhotoDto> ToRequestPhotoDtos(Guid requestId, IReadOnlyList<RequestPhoto> photos, string basePath) =>
+        photos.Select(photo => new ServiceRequestPhotoDto
+        {
+            Id = photo.Id,
+            Url = $"{basePath}/{requestId}/photos/{photo.Id}",
+            Caption = photo.Caption,
+            UploadedBy = photo.UploadedBy.ToString(),
+            UploadedAt = photo.UploadedAt,
         }).ToList();
 
     public static IReadOnlyList<ServiceRequestChecklistItemDto> ToChecklistDtos(IReadOnlyList<WorkChecklistEntry> entries) =>

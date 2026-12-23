@@ -96,9 +96,13 @@ public sealed class SupplierPaymentReadModels(
                 p.Guaranteed, p.BillingJson,
                 p.StripeTransferId,
                 p.ReleaseAt,
-                p.ReleasedAt))
+                p.ReleasedAt,
+                p.AuthorizedAt,
+                p.CapturedAt))
             .ToListAsync(cancellationToken);
         var live = rows.GroupBy(row => row.ServiceRequestId).ToDictionary(group => group.Key, group => group.First());
+
+        var refunds = await RefundsAsync(rows, cancellationToken);
 
         var supplier = requests.Any(r => r.Status == ServiceRequestStatus.Completato)
             ? await ReadSupplierAsync(supplierOrgId, cancellationToken)
@@ -148,6 +152,9 @@ public sealed class SupplierPaymentReadModels(
                 TransferId = payment?.StripeTransferId,
                 ReleaseAt = payment?.ReleaseAt,
                 ReleasedAt = payment?.ReleasedAt,
+                AuthorizedAt = payment?.AuthorizedAt,
+                CapturedAt = payment?.CapturedAt,
+                Refunds = payment is null ? [] : refunds.GetValueOrDefault(payment.Id) ?? [],
                 ServiceRefundedCents = payment is { Guaranteed: true }
                     ? ServiceGuarantee.SupplierRefundShare(payment.NetCents, payment.RefundedCents) : null,
                 HostDocuments = payment switch
@@ -163,6 +170,24 @@ public sealed class SupplierPaymentReadModels(
         }
 
         return summaries;
+    }
+
+    private async Task<Dictionary<Guid, SupplierJobRefund[]>> RefundsAsync(IReadOnlyList<PaymentRow> payments, CancellationToken cancellationToken)
+    {
+        // Only the money CasaZen holds is told step by step; the refund of a direct charge is on the supplier's own Stripe account.
+        var paymentIds = payments.Where(p => p.Guaranteed).Select(p => p.Id).ToArray();
+        if (paymentIds.Length == 0)
+            return [];
+
+        var rows = await db.ServiceRequestPaymentRefunds
+            .AsNoTracking()
+            .Where(r => paymentIds.Contains(r.ServiceRequestPaymentId))
+            .OrderBy(r => r.Sequence)
+            .Select(r => new { r.ServiceRequestPaymentId, r.AmountCents, r.Status, r.CreatedAt, r.CompletedAt })
+            .ToListAsync(cancellationToken);
+        return rows
+            .GroupBy(r => r.ServiceRequestPaymentId)
+            .ToDictionary(g => g.Key, g => g.Select(r => new SupplierJobRefund(r.AmountCents, r.Status.ToString(), r.CompletedAt ?? r.CreatedAt)).ToArray());
     }
 
     public Task<int> CountLateAsync(Guid supplierOrgId, CancellationToken cancellationToken = default) =>
@@ -513,5 +538,7 @@ public sealed class SupplierPaymentReadModels(
         string? BillingJson,
         string? StripeTransferId,
         DateTime? ReleaseAt,
-        DateTime? ReleasedAt);
+        DateTime? ReleasedAt,
+        DateTime? AuthorizedAt,
+        DateTime? CapturedAt);
 }
