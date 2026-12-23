@@ -936,6 +936,7 @@ public class DemoShowcaseTests
             .Concat(DemoShowcaseCatalog.OwnerMonthlyStatementExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.DashboardPlannerExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.HostTaskAutomationExamples.Select(example => example.Scenario))
+            .Concat(DemoShowcaseCatalog.RoutineInstructionExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.GuestGroupFilterExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.AgencyLateArrivalExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.PrepaidServiceBookingExamples.Select(example => example.Scenario))
@@ -3115,6 +3116,29 @@ public class DemoShowcaseTests
         var arrival = Assert.Single(examples, e => e.Task == DemoDashboardPlannerTask.IdentityToVerify);
         Assert.Equal((departure.PropertyKey, 0), (arrival.PropertyKey, arrival.DayOffset));
         Assert.Equal(0, departure.DayOffset);
+    }
+
+    [Fact]
+    public void DashboardTodayCards_EveryInstructionBecomesStepsTheWizardAccepts()
+    {
+        Assert.Contains(DemoShowcaseCatalog.Scenario.DashboardTodayCards, DemoShowcaseCatalog.Scenarios);
+        Assert.Contains(Casazen.Core.Features.FeatureFlags.DashboardTodayCards, Casazen.Core.Features.FeatureFlags.All);
+        Assert.NotEmpty(DemoShowcaseCatalog.RoutineInstructionExamples);
+        Assert.All(DemoShowcaseCatalog.RoutineInstructionExamples, e =>
+        {
+            var answer = System.Text.Json.JsonSerializer.Serialize(new
+            {
+                @event = e.Event.ToString(),
+                days = e.Days,
+                action = e.Action.ToString(),
+                minNights = e.MinNights,
+                minGuests = e.MinGuests,
+                directOnly = false,
+            });
+            Assert.Equal(
+                new Casazen.Infrastructure.Routines.Services.RoutineDraft(e.Event, e.Days, e.Action, e.MinNights, e.MinGuests, false),
+                Casazen.Infrastructure.Routines.Services.RoutineDraftPrompt.Parse(answer));
+        });
     }
 
     [Fact]

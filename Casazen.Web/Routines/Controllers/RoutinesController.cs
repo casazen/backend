@@ -3,6 +3,7 @@ using System.Text.Json;
 using Casazen.Core.Authorization;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Features;
+using Casazen.Infrastructure.Routines.Services;
 using Casazen.Infrastructure.Services;
 using Casazen.Core.Models;
 using Casazen.Core.Multitenancy;
@@ -104,6 +105,35 @@ public sealed class RoutinesController(
         return Ok(new RoutineActionSuggestion(type is { } action && RoutineActionCatalog.IsAvailable(action, featureFlags)
             ? action.ToString()
             : null));
+    }
+
+    [HttpPost("draft")]
+    [FeatureGate(FeatureFlags.DashboardTodayCards)]
+    [Authorize(Policy = CasazenPolicies.PropertyWrite)]
+    [AiRateLimit]
+    [RequestSizeLimit(4096)]
+    [ProducesResponseType(typeof(RoutineDraftDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status503ServiceUnavailable)]
+    public async Task<ActionResult<RoutineDraftDto>> Draft(
+        RoutineInstructionDto dto, [FromServices] IAiProvider ai, CancellationToken cancellationToken)
+    {
+        var scope = await ResolveWriterScopeAsync(cancellationToken);
+        if (scope.Problem is not null)
+            return scope.Problem;
+
+        var instruction = ServiceRequestAssistPrompt.CleanText(dto.Instruction);
+        if (instruction.Length == 0)
+            return Ok(RoutineDraftDto.Empty);
+
+        var request = RoutineDraftPrompt.Build(instruction);
+        var cacheKey = $"routine-draft:{scope.Value!.OrgId:N}:{ServiceRequestAssistPrompt.CacheKey(request)}";
+        var answer = await ai.GenerateAsync(request, AiModelTier.Economy, cacheKey, cancellationToken);
+        if (!answer.ProviderConfigured)
+            return StatusCode(StatusCodes.Status503ServiceUnavailable);
+
+        var draft = RoutineDraftPrompt.Parse(answer.Content);
+        var action = draft.Action is { } type && RoutineActionCatalog.IsAvailable(type, featureFlags) ? type.ToString() : null;
+        return Ok(new RoutineDraftDto(draft.Event?.ToString(), draft.Days, action, draft.MinNights, draft.MinGuests, draft.DirectOnly));
     }
 
     [HttpGet("{id:guid}")]

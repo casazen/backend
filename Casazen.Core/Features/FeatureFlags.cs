@@ -841,6 +841,10 @@ public static class FeatureFlags
     /// </summary>
     public const string HostTaskAutomation = nameof(HostTaskAutomation);
 
+    // On, the web dashboard is one page of cards with the work of today and «Automatizza», and `POST api/routines/draft` turns the host's words into
+    // the steps of a routine. It needs DashboardPlanner. Off, the dashboard stays the list of before and the endpoint answers 404.
+    public const string DashboardTodayCards = nameof(DashboardTodayCards);
+
     public static IReadOnlyList<string> All { get; } =
     [
         OtaPartnerApi,
@@ -977,5 +981,6 @@ public static class FeatureFlags
         DashboardPlanner,
         AgencyBaseCrm,
         HostTaskAutomation,
+        DashboardTodayCards,
     ];
 }

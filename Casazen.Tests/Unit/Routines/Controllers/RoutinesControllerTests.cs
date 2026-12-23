@@ -65,6 +65,7 @@ public class RoutinesControllerTests : IAsyncLifetime
             "GET actions|Actions|",
             "GET {id:guid}|Get|",
             $"POST suggest-action|SuggestAction|{CasazenPolicies.PropertyWrite}",
+            $"POST draft|Draft|{CasazenPolicies.PropertyWrite}",
             $"POST |Create|{CasazenPolicies.PropertyWrite}",
             $"PUT {{id:guid}}|Update|{CasazenPolicies.PropertyWrite}",
             $"DELETE {{id:guid}}|Delete|{CasazenPolicies.PropertyWrite}",
@@ -116,6 +117,7 @@ public class RoutinesControllerTests : IAsyncLifetime
             ProblemOf(await controller.SetActive(id, new SetRoutineActiveDto { Active = true }, Ct)),
             ProblemOf(await controller.SetTestMode(id, new SetRoutineTestModeDto { TestMode = true }, Ct)),
             ProblemOf(await controller.SuggestAction(new RoutineInstructionDto("Organizza le pulizie"), new Mock<IAiProvider>(MockBehavior.Strict).Object, Ct)),
+            ProblemOf(await controller.Draft(new RoutineInstructionDto("Organizza le pulizie"), new Mock<IAiProvider>(MockBehavior.Strict).Object, Ct)),
             ProblemOf(await controller.Simulate(id, RoutineRig.Json("""{"bookingId":"b"}"""), Ct)),
         };
 
@@ -364,6 +366,23 @@ public class RoutinesControllerTests : IAsyncLifetime
         var controller = Controller(Mock.Of<IRoutineManagementService>(), Mock.Of<IRoutineService>(), administrator: true);
         var response = await controller.SuggestAction(new RoutineInstructionDto("Organizza le pulizie"), ai.Object, Ct);
         Assert.Equal(expected, Assert.IsType<RoutineActionSuggestion>(Assert.IsType<OkObjectResult>(response.Result).Value).Type);
+    }
+
+    [Fact]
+    public async Task Draft_ReadsTheStepsOfTheAnswer_AndSaysUnavailableWithoutAProvider()
+    {
+        var ai = new Mock<IAiProvider>(MockBehavior.Strict);
+        ai.SetupSequence(p => p.GenerateAsync(It.IsAny<AiRequest>(), AiModelTier.Economy, It.Is<string>(key => key.StartsWith("routine-draft:")), Ct))
+            .ReturnsAsync(new AiGenerationResult("""{"event":"BookingConfirmed","days":null,"action":"NotifyTeam","minNights":null,"minGuests":6,"directOnly":false}""", 1, 1, AiModelTier.Economy, false))
+            .ReturnsAsync(new AiGenerationResult(string.Empty, 0, 0, AiModelTier.Economy, false, ProviderConfigured: false));
+        var controller = Controller(Mock.Of<IRoutineManagementService>(), Mock.Of<IRoutineService>(), administrator: true);
+        var dto = new RoutineInstructionDto("Avvisa il team per i gruppi di almeno 6 ospiti");
+
+        var read = await controller.Draft(dto, ai.Object, Ct);
+        var unavailable = await controller.Draft(dto, ai.Object, Ct);
+
+        Assert.Equal(new RoutineDraftDto("BookingConfirmed", null, "NotifyTeam", null, 6, false), Assert.IsType<OkObjectResult>(read.Result).Value);
+        Assert.Equal(StatusCodes.Status503ServiceUnavailable, Assert.IsType<StatusCodeResult>(unavailable.Result).StatusCode);
     }
 
     private RoutinesController Controller(
