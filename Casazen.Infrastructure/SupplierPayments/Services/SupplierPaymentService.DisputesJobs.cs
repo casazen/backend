@@ -2,6 +2,7 @@ using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Services;
 using Casazen.Core.Suppliers;
+using Casazen.Infrastructure.Email.Templates;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 
@@ -145,17 +146,61 @@ public sealed partial class SupplierPaymentService
         }
 
         var cutoff = now - options.Value.DisputeNoShow;
-        var missed = await (
-                from p in db.ServiceRequestPayments
-                    .AsNoTracking()
-                    .Where(p => p.FundsModel == ServiceFundsModel.PlatformHeld && p.Status == ServicePaymentStatus.Held)
-                join r in db.ServiceRequests.IgnoreQueryFilters().AsNoTracking() on p.ServiceRequestId equals r.Id
-                where (r.Status == ServiceRequestStatus.PresoInCarico || r.Status == ServiceRequestStatus.InCorso)
-                      && r.ScheduledEndUtc != null
-                      && r.ScheduledEndUtc <= cutoff
-                      && !db.ServicePaymentDisputes.Where(d => d.ServiceRequestPaymentId == p.Id).Any()
-                orderby r.ScheduledEndUtc
-                select new PaymentRef(p.Id, p.ServiceRequestId))
+        // The appointment is the start. Only an agreed end followed by the grace period can trigger a case.
+        var pending =
+            from p in db.ServiceRequestPayments.AsNoTracking()
+                .Where(p => p.FundsModel == ServiceFundsModel.PlatformHeld && p.Status == ServicePaymentStatus.Held)
+            join r in db.ServiceRequests.IgnoreQueryFilters() on p.ServiceRequestId equals r.Id
+            where (r.Status == ServiceRequestStatus.PresoInCarico || r.Status == ServiceRequestStatus.InCorso)
+                  && r.CompletedAt == null && r.ScheduledEndUtc != null
+                  && (r.ScheduledStartUtc == null || r.ScheduledStartUtc < r.ScheduledEndUtc)
+                  && !db.ServicePaymentDisputes.Where(d => d.ServiceRequestPaymentId == p.Id).Any()
+            select new { Payment = p, Request = r };
+
+        var remindBefore = now - TimeSpan.FromMinutes(Math.Min(60, options.Value.DisputeNoShow.TotalMinutes / 2));
+        var due = pending.Where(x => x.Request.ScheduledEndUtc > cutoff && x.Request.ScheduledEndUtc <= remindBefore
+                                    && x.Request.CompletionReminderForEndUtc != x.Request.ScheduledEndUtc);
+        var reminders = await due.OrderBy(x => x.Request.ScheduledEndUtc)
+            .Select(x => x.Request.Id).Take(ServicePaymentLimits.SyncBatchSize).ToListAsync(cancellationToken);
+        foreach (var id in reminders)
+        {
+            db.ChangeTracker.Clear();
+            try
+            {
+                var job = await UnderPaymentLockAsync(id, async () =>
+                {
+                    var item = await due.AsTracking().FirstOrDefaultAsync(x => x.Request.Id == id, cancellationToken);
+                    if (item is not null)
+                        item.Request.CompletionReminderForEndUtc = item.Request.ScheduledEndUtc;
+                    return item;
+                }, cancellationToken);
+                if (job is null)
+                    continue;
+
+                var end = job.Request.ScheduledEndUtc!.Value;
+                var context = await ReadContextAsync(job.Payment, cancellationToken);
+                await PushToSupplierAsync(job.Payment, PushDeliveryKeys.ServiceCompletionReminder(id, end), PushTypes.ServiceCompletionReminder,
+                    culture => EmailTemplates.ServiceCompletionReminderPush(culture, context.ServiceName), cancellationToken);
+                var supplier = await ReadSupplierEmailAsync(job.Payment.SupplierOrgId, cancellationToken);
+                if (!string.IsNullOrWhiteSpace(supplier))
+                {
+                    var email = EmailTemplates.ServiceCompletionReminder(await ReadOrgCultureAsync(job.Payment.SupplierOrgId, cancellationToken),
+                        context.ServiceName, ServiceDisputeRules.NoShowOpensAt(end, options.Value.DisputeNoShow), links.SupplierRequest(id));
+                    if (!emailQueue.Enqueue(supplier, email, EmailTemplates.Names.ServiceCompletionReminder))
+                        logger.LogWarning("Completion reminder email not queued for request {RequestId}", id);
+                }
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+            {
+                errors++;
+                db.ChangeTracker.Clear();
+                logger.LogError(ex, "Could not remind supplier to complete request {RequestId}", id);
+            }
+        }
+
+        var missed = await pending.Where(x => x.Request.ScheduledEndUtc <= cutoff)
+            .OrderBy(x => x.Request.ScheduledEndUtc)
+            .Select(x => new PaymentRef(x.Payment.Id, x.Request.Id))
             .Take(ServicePaymentLimits.SyncBatchSize)
             .ToListAsync(cancellationToken);
         foreach (var candidate in missed)
@@ -184,7 +229,49 @@ public sealed partial class SupplierPaymentService
             }
         }
 
+        // Repair earlier decisions that left the job active. Never repeat the refund, penalty or notifications.
+        var unfinished = await (
+            from d in db.ServicePaymentDisputes.AsNoTracking().Where(d => d.Status == ServiceDisputeStatus.ResolvedForCustomer)
+            join r in db.ServiceRequests.IgnoreQueryFilters() on d.ServiceRequestId equals r.Id
+            where d.NoShow && d.ResolvedAt != null
+                  && d.RefundTargetCents >= d.ServiceRequestPayment.AmountCents && d.ServiceRequestPayment.ServiceRequestId == r.Id
+                  && (r.Status == ServiceRequestStatus.PresoInCarico || r.Status == ServiceRequestStatus.InCorso)
+            orderby d.ResolvedAt
+            select new { d.ServiceRequestId, d.ResolvedAt })
+            .Take(ServicePaymentLimits.SyncBatchSize)
+            .ToListAsync(cancellationToken);
+        foreach (var job in unfinished)
+        {
+            db.ChangeTracker.Clear();
+            try
+            {
+                await UnderPaymentLockAsync(job.ServiceRequestId,
+                    () => CloseDisputedJobAsync(job.ServiceRequestId, job.ResolvedAt!.Value, cancellationToken), cancellationToken);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+            {
+                errors++;
+                db.ChangeTracker.Clear();
+                logger.LogError(ex, "Could not close disputed request {RequestId}", job.ServiceRequestId);
+            }
+        }
+
         return new ServiceDisputesRun(reached, overdue, refundAlerts, noShows, errors, closed, aiAssessed, aiApplied);
+    }
+
+    // Under the payment lock. The decision ends the job even if the refund is still processing.
+    private async Task<bool> CloseDisputedJobAsync(Guid requestId, DateTime resolvedAt, CancellationToken cancellationToken)
+    {
+        var job = await db.ServiceRequests.IgnoreQueryFilters().FirstOrDefaultAsync(r => r.Id == requestId, cancellationToken);
+        if (job is not { Status: ServiceRequestStatus.PresoInCarico or ServiceRequestStatus.InCorso })
+            return false;
+
+        job.Status = ServiceRequestStatus.Annullato;
+        job.CancelledAt = resolvedAt;
+        job.CancelledBy = ServiceRequestActorParty.System;
+        job.CancellationReason = ServiceRequestCancellationReasons.DisputeResolved;
+        job.UpdatedAt = Now();
+        return true;
     }
 
     internal const string DisputeCloseActor = "system:dispute-close";

@@ -2704,7 +2704,7 @@
     <value>You have until {0} to reply from your area: tell your side in your own words. If you do not reply, the report goes to the CasaZen team all the same, who decide.</value>
   </data>
   <data name="ServiceDisputeOpenedSupplier_Cta" xml:space="preserve">
-    <value>Open the report</value>
+    <value>Open the dispute</value>
   </data>
   <data name="ServiceDisputeOpenedSupplier_Hint" xml:space="preserve">
     <value>The words of the person who reported are read in your area only, not in this email.</value>
@@ -2737,13 +2737,13 @@
     <value>Your report on the job “{0}” by {1} was reviewed by the CasaZen team and was not upheld: the payment is paid out to the supplier.</value>
   </data>
   <data name="ServiceDisputeResolvedPayer_ForCustomer" xml:space="preserve">
-    <value>Your report on the job “{0}” by {1} was upheld by the CasaZen team: {2} is refunded to you.</value>
+    <value>Your report on the job “{0}” by {1} was upheld by CasaZen: {2} is refunded to you.</value>
   </data>
   <data name="ServiceDisputeResolvedPayer_ForCustomerNoRefund" xml:space="preserve">
-    <value>Your report on the job “{0}” by {1} was upheld by the CasaZen team.</value>
+    <value>Your report on the job “{0}” by {1} was upheld by CasaZen.</value>
   </data>
   <data name="ServiceDisputeResolvedPayer_Hint" xml:space="preserve">
-    <value>We write to you again when the refund is made. When the amount reaches your account depends on your bank.</value>
+    <value>The refund confirmation comes in a separate email. When the amount reaches your account depends on your bank.</value>
   </data>
   <data name="ServiceDisputeResolvedSupplier_Subject" xml:space="preserve">
     <value>Report decided: {0}</value>
@@ -2752,7 +2752,7 @@
     <value>The report on the job “{0}” was reviewed by the CasaZen team in your favour: the payment of {1} is transferred to your Stripe account. When the funds are available on the account depends on Stripe.</value>
   </data>
   <data name="ServiceDisputeResolvedSupplier_ForCustomer" xml:space="preserve">
-    <value>The report on the job “{0}” was upheld by the CasaZen team: {1} is given back to the person who paid.</value>
+    <value>The report on the job “{0}” was upheld by CasaZen: {1} is given back to the person who paid.</value>
   </data>
   <data name="ServiceDisputeResolvedSupplier_Remaining" xml:space="preserve">
     <value>For this job you are paid {0}.</value>
@@ -2761,7 +2761,7 @@
     <value>For this job you receive no amount.</value>
   </data>
   <data name="ServiceDisputeResolvedSupplier_Cta" xml:space="preserve">
-    <value>Open the request</value>
+    <value>Open the dispute</value>
   </data>
   <data name="ServiceDisputeWithdrawnSupplier_Subject" xml:space="preserve">
     <value>Report taken back: {0}</value>
@@ -3369,4 +3369,49 @@
   <data name="CleaningOpen_Subject" xml:space="preserve"><value>Cleaning still open · {0}</value></data>
   <data name="CleaningOpen_Host" xml:space="preserve"><value>Cleaning at {0} is still open after the reminder. Contact the supplier and check the next arrival.</value></data>
   <data name="CleaningOpen_Supplier" xml:space="preserve"><value>The cleaning slot in {0} has ended. If finished, mark the job complete in CasaZen. If delayed, notify the manager.</value></data>
+  <data name="ServiceDisputeResolved_NoShow" xml:space="preserve">
+    <value>The service was not marked complete by the scheduled deadline. CasaZen recorded non-performance in the dispute.</value>
+  </data>
+  <data name="ServiceDisputeUpdate_Subject" xml:space="preserve">
+    <value>Dispute opened: {0}</value>
+  </data>
+  <data name="ServiceDisputeUpdate_Opened" xml:space="preserve">
+    <value>A dispute was opened for “{0}”. Check the evidence and the reply and decision deadlines.</value>
+  </data>
+  <data name="ServiceDisputeUpdate_Customer" xml:space="preserve">
+    <value>The dispute for “{0}” was closed in favour of the customer. The refund awarded is {1}. Open the dispute to check its status.</value>
+  </data>
+  <data name="ServiceDisputeUpdate_Supplier" xml:space="preserve">
+    <value>The dispute for “{0}” was closed in favour of the supplier.</value>
+  </data>
+  <data name="ServicePaymentRefundedPayer_Cta" xml:space="preserve">
+    <value>View refund</value>
+  </data>
+  <data name="Push_HostDisputeOpened_Title" xml:space="preserve">
+    <value>Dispute opened</value>
+  </data>
+  <data name="Push_HostDisputeOpened_Body" xml:space="preserve">
+    <value>A dispute was opened for “{0}”. Open the request to follow it.</value>
+  </data>
+  <data name="Push_ServiceRefundIssued_Title" xml:space="preserve">
+    <value>Refund issued</value>
+  </data>
+  <data name="Push_ServiceRefundIssued_Body" xml:space="preserve">
+    <value>The payer was refunded {1} for “{0}”.</value>
+  </data>
+  <data name="CompletionReminder_Subject" xml:space="preserve">
+    <value>Remember to close the job “{0}”</value>
+  </data>
+  <data name="CompletionReminder_Body" xml:space="preserve">
+    <value>Completion is missing for “{0}”. If you provided the service, add evidence and mark it complete by {1}. Otherwise CasaZen will automatically open a case. If something went wrong, contact the customer.</value>
+  </data>
+  <data name="Push_CompletionReminder_Title" xml:space="preserve">
+    <value>Job still open</value>
+  </data>
+  <data name="Push_CompletionReminder_Body" xml:space="preserve">
+    <value>{0} is still open. If you finished, mark it complete to prevent an automatic case.</value>
+  </data>
+  <data name="Completion_Ranking" xml:space="preserve">
+    <value>The missed service lowers your Marketplace reliability score.</value>
+  </data>
 </root>

@@ -45,7 +45,14 @@ public sealed class QueuedInAppNotification
         AudienceId = audience.Id,
         AudiencePermissionContext = audience.RequiredPermission?.ContextKey,
         AudiencePermissionKey = audience.RequiredPermission?.PermissionKey,
-        Type = payload.Type,
+        // A dual-role account must open the right portal even after switching areas.
+        Type = audience.Kind == PushAudienceKind.SupplierOrg ? payload.Type switch
+        {
+            PushTypes.ServiceDisputeResolved => "supplier-dispute-resolved",
+            PushTypes.ServiceRefundIssued => "supplier-refund-issued",
+            PushTypes.ServiceDisputeAiDecision => "supplier-dispute-ai-decision",
+            _ => payload.Type,
+        } : payload.Type,
         EntityId = EntityOf(audience, payload),
         OccurredAt = UtcDateTime.Normalize(occurredAtUtc),
     };

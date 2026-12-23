@@ -2704,7 +2704,7 @@
     <value>Hai tempo fino a {0} per rispondere dalla tua area: racconta la tua versione con parole tue. Se non rispondi, la segnalazione passa comunque al team di CasaZen, che decide.</value>
   </data>
   <data name="ServiceDisputeOpenedSupplier_Cta" xml:space="preserve">
-    <value>Apri la segnalazione</value>
+    <value>Apri la contestazione</value>
   </data>
   <data name="ServiceDisputeOpenedSupplier_Hint" xml:space="preserve">
     <value>Le parole di chi ha segnalato si leggono solo nella tua area, non in questa email.</value>
@@ -2737,13 +2737,13 @@
     <value>La tua segnalazione sul lavoro «{0}» di {1} è stata valutata dal team di CasaZen e non è stata accolta: il pagamento viene versato al fornitore.</value>
   </data>
   <data name="ServiceDisputeResolvedPayer_ForCustomer" xml:space="preserve">
-    <value>La tua segnalazione sul lavoro «{0}» di {1} è stata accolta dal team di CasaZen: ti vengono rimborsati {2}.</value>
+    <value>La tua segnalazione sul lavoro «{0}» di {1} è stata accolta da CasaZen: ti vengono rimborsati {2}.</value>
   </data>
   <data name="ServiceDisputeResolvedPayer_ForCustomerNoRefund" xml:space="preserve">
-    <value>La tua segnalazione sul lavoro «{0}» di {1} è stata accolta dal team di CasaZen.</value>
+    <value>La tua segnalazione sul lavoro «{0}» di {1} è stata accolta da CasaZen.</value>
   </data>
   <data name="ServiceDisputeResolvedPayer_Hint" xml:space="preserve">
-    <value>Ti scriviamo di nuovo quando il rimborso è eseguito. Quando l'importo arriva sul tuo conto dipende dalla tua banca.</value>
+    <value>La conferma del rimborso arriva in una mail separata. I tempi di accredito dipendono dalla tua banca.</value>
   </data>
   <data name="ServiceDisputeResolvedSupplier_Subject" xml:space="preserve">
     <value>Segnalazione decisa: {0}</value>
@@ -2752,7 +2752,7 @@
     <value>La segnalazione sul lavoro «{0}» è stata valutata dal team di CasaZen a tuo favore: il pagamento di {1} viene trasferito al tuo conto Stripe. Quando i fondi sono disponibili sul conto dipende da Stripe.</value>
   </data>
   <data name="ServiceDisputeResolvedSupplier_ForCustomer" xml:space="preserve">
-    <value>La segnalazione sul lavoro «{0}» è stata accolta dal team di CasaZen: a chi ha pagato vengono restituiti {1}.</value>
+    <value>La segnalazione sul lavoro «{0}» è stata accolta da CasaZen: a chi ha pagato vengono restituiti {1}.</value>
   </data>
   <data name="ServiceDisputeResolvedSupplier_Remaining" xml:space="preserve">
     <value>Per questo lavoro ti vengono versati {0}.</value>
@@ -2761,7 +2761,7 @@
     <value>Per questo lavoro non ricevi alcun importo.</value>
   </data>
   <data name="ServiceDisputeResolvedSupplier_Cta" xml:space="preserve">
-    <value>Apri la richiesta</value>
+    <value>Apri la contestazione</value>
   </data>
   <data name="ServiceDisputeWithdrawnSupplier_Subject" xml:space="preserve">
     <value>Segnalazione ritirata: {0}</value>
@@ -3369,4 +3369,49 @@
   <data name="CleaningOpen_Subject" xml:space="preserve"><value>Pulizia ancora aperta · {0}</value></data>
   <data name="CleaningOpen_Host" xml:space="preserve"><value>La pulizia di {0} risulta ancora aperta dopo il sollecito. Contatta il fornitore e verifica il prossimo arrivo.</value></data>
   <data name="CleaningOpen_Supplier" xml:space="preserve"><value>La fascia prevista per la pulizia a {0} è terminata. Se hai finito, completa l’intervento in CasaZen. In caso di ritardo, avvisa il gestore.</value></data>
+  <data name="ServiceDisputeResolved_NoShow" xml:space="preserve">
+    <value>Il servizio non risulta completato entro il termine previsto. CasaZen ha registrato la mancata esecuzione nella contestazione.</value>
+  </data>
+  <data name="ServiceDisputeUpdate_Subject" xml:space="preserve">
+    <value>Contestazione aperta: {0}</value>
+  </data>
+  <data name="ServiceDisputeUpdate_Opened" xml:space="preserve">
+    <value>È stata aperta una contestazione per «{0}». Controlla le prove e i termini per la risposta e la decisione.</value>
+  </data>
+  <data name="ServiceDisputeUpdate_Customer" xml:space="preserve">
+    <value>Contestazione per «{0}» chiusa a favore del cliente. Rimborso deciso di {1}. Verifica lo stato del rimborso nel dettaglio.</value>
+  </data>
+  <data name="ServiceDisputeUpdate_Supplier" xml:space="preserve">
+    <value>Contestazione per «{0}» chiusa a favore del fornitore.</value>
+  </data>
+  <data name="ServicePaymentRefundedPayer_Cta" xml:space="preserve">
+    <value>Vedi il rimborso</value>
+  </data>
+  <data name="Push_HostDisputeOpened_Title" xml:space="preserve">
+    <value>Contestazione aperta</value>
+  </data>
+  <data name="Push_HostDisputeOpened_Body" xml:space="preserve">
+    <value>È stata aperta una contestazione per «{0}». Apri il dettaglio per seguirla.</value>
+  </data>
+  <data name="Push_ServiceRefundIssued_Title" xml:space="preserve">
+    <value>Rimborso eseguito</value>
+  </data>
+  <data name="Push_ServiceRefundIssued_Body" xml:space="preserve">
+    <value>Per «{0}» sono stati rimborsati {1} a chi ha pagato.</value>
+  </data>
+  <data name="CompletionReminder_Subject" xml:space="preserve">
+    <value>Ricordati di chiudere il lavoro «{0}»</value>
+  </data>
+  <data name="CompletionReminder_Body" xml:space="preserve">
+    <value>Per «{0}» manca la conferma di completamento. Se hai svolto il servizio, allega le prove e chiudi il lavoro entro {1}. Altrimenti CasaZen aprirà una segnalazione automatica. Se hai avuto un problema, contatta il cliente.</value>
+  </data>
+  <data name="Push_CompletionReminder_Title" xml:space="preserve">
+    <value>Servizio da chiudere</value>
+  </data>
+  <data name="Push_CompletionReminder_Body" xml:space="preserve">
+    <value>{0} risulta ancora aperto. Se hai finito, registra il completamento per evitare una segnalazione.</value>
+  </data>
+  <data name="Completion_Ranking" xml:space="preserve">
+    <value>La mancata prestazione incide negativamente sul punteggio di affidabilità nel Marketplace.</value>
+  </data>
 </root>

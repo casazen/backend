@@ -289,6 +289,9 @@ public class ServiceRequest
     /// </summary>
     public DateTime? SupplierReminderSentAt { get; set; }
 
+    /// <summary>Scheduled end for which the supplier was reminded to close the job, once per appointment.</summary>
+    public DateTime? CompletionReminderForEndUtc { get; set; }
+
     /// <summary>
     /// When the reminder at half of the time to answer was queued for the supplier of a request on measure that nobody had answered yet (SP-10c, job
     /// <c>service-request-expiry</c>, <see cref="Suppliers.ShowcaseReplyReminderRules"/>): once per request. It is saved before the mail and the push are

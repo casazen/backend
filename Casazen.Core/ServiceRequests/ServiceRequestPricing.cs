@@ -10,6 +10,8 @@ public static class ServiceRequestCancellationReasons
 {
     public const string NoResponse = "NoResponse";
 
+    public const string DisputeResolved = "DisputeResolved";
+
     public const string ProposalNotAnswered = "ProposalNotAnswered";
 
     public const string CancelledByCustomer = "CancelledByCustomer";

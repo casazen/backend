@@ -122,6 +122,7 @@ public sealed class AdminServiceDisputeDetailDto : AdminServiceDisputeDto
 
     public string RequestStatus { get; set; } = string.Empty;
 
+    public DateTime? ScheduledStartUtc { get; set; }
     public DateTime? ScheduledEndUtc { get; set; }
 
     public string? CustomerText { get; set; }
@@ -151,6 +152,7 @@ public sealed class AdminServiceDisputeDetailDto : AdminServiceDisputeDto
         dto.CommissionCents = detail.CommissionCents;
         dto.ServiceName = detail.ServiceName;
         dto.RequestStatus = detail.RequestStatus.ToString();
+        dto.ScheduledStartUtc = detail.ScheduledStartUtc is { } start ? AsUtc(start) : null;
         dto.ScheduledEndUtc = detail.ScheduledEndUtc is { } end ? AsUtc(end) : null;
         dto.CustomerText = detail.CustomerText;
         dto.SupplierReply = detail.SupplierReply;

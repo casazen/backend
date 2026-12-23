@@ -155,9 +155,11 @@ public partial class ServiceDisputeTests
         Assert.Equal(0, run.Released);
         Assert.Empty(w.Stripe.TransferRequests);
 
-        Assert.Single(w.S.EmailsOf(EmailTemplates.Names.ServiceDisputeOpenedSupplier, "supplier@test.com"));
+        var supplierNotice = Assert.Single(w.S.EmailsOf(EmailTemplates.Names.ServiceDisputeOpenedSupplier, "supplier@test.com"));
+        Assert.Contains($"/app/supplier/inbox/{w.RequestId:D}?section=dispute", supplierNotice.Content.HtmlBody, StringComparison.Ordinal);
         Assert.Single(w.S.EmailsOf(EmailTemplates.Names.ServiceDisputeOpenedPayer, "host@test.com"));
-        Assert.Empty(w.S.EmailsOf(EmailTemplates.Names.ServiceDisputeAdminAlert));
+        var staff = Assert.Single(w.S.EmailsOf(EmailTemplates.Names.ServiceDisputeAdminUpdate, "admin@test.com"));
+        Assert.Contains($"/app/admin/service-disputes?dispute={dispute.Id:D}", staff.Content.HtmlBody, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -605,7 +607,8 @@ public partial class ServiceDisputeTests
         Assert.Empty(w.S.Kit.Penalties.Recorded);
 
         Assert.Single(w.S.EmailsOf(EmailTemplates.Names.ServiceDisputeResolvedPayer, "host@test.com"));
-        Assert.Single(w.S.EmailsOf(EmailTemplates.Names.ServiceDisputeResolvedSupplier, "supplier@test.com"));
+        var supplierNotice = Assert.Single(w.S.EmailsOf(EmailTemplates.Names.ServiceDisputeResolvedSupplier, "supplier@test.com"));
+        Assert.Contains($"/app/supplier/inbox/{w.RequestId:D}?section=dispute", supplierNotice.Content.HtmlBody, StringComparison.Ordinal);
         var audit = Assert.Single(w.S.Db.SupplierAdminAuditEntries, e => e.Action == SupplierAdminAuditAction.ServiceDisputeResolved);
         Assert.Equal(w.S.SupplierOrgId, audit.SupplierOrgId);
         Assert.Equal(Admin, audit.ActorUserId);
@@ -666,8 +669,11 @@ public partial class ServiceDisputeTests
         Assert.Equal(before.Id, penalty.DisputeId);
 
         Assert.Single(w.S.EmailsOf(EmailTemplates.Names.ServiceDisputeResolvedPayer, "host@test.com"));
-        Assert.Single(w.S.EmailsOf(EmailTemplates.Names.ServiceDisputeResolvedSupplier, "supplier@test.com"));
-        Assert.Single(w.S.EmailsOf(EmailTemplates.Names.ServicePaymentRefundedPayer, "host@test.com"));
+        var supplierNotice = Assert.Single(w.S.EmailsOf(EmailTemplates.Names.ServiceDisputeResolvedSupplier, "supplier@test.com"));
+        Assert.Contains($"/app/supplier/inbox/{w.RequestId:D}?section=dispute", supplierNotice.Content.HtmlBody, StringComparison.Ordinal);
+        var receipt = Assert.Single(w.S.EmailsOf(EmailTemplates.Names.ServicePaymentRefundedPayer, "host@test.com"));
+        Assert.Contains($"/app/short-rent/interventions/{w.RequestId:D}", receipt.Content.HtmlBody, StringComparison.Ordinal);
+        Assert.Equal(2, w.S.Pushes.Count(p => p.Payload.Type == PushTypes.ServiceRefundIssued));
         Assert.Empty(w.S.EmailsOf(EmailTemplates.Names.ServicePaymentRefundedSupplier));
     }
 
@@ -1051,6 +1057,10 @@ public partial class ServiceDisputeTests
         s.Clock.SetUtcNow(new DateTimeOffset(end.AddMinutes(1), TimeSpan.Zero));
         Assert.True((await s.Kit.Manager.LookupAsync(credentials)).Actions.CanReportProblem);
         Assert.Equal(0, (await s.Payments.RunDisputesAsync()).NoShowsOpened);
+        Assert.Empty(s.EmailsOf(EmailTemplates.Names.ServiceCompletionReminder));
+        s.Clock.SetUtcNow(new DateTimeOffset(end.AddHours(1), TimeSpan.Zero));
+        Assert.Equal(0, (await s.Payments.RunDisputesAsync()).NoShowsOpened);
+        Assert.Single(s.EmailsOf(EmailTemplates.Names.ServiceCompletionReminder, "supplier@test.com"));
         s.Clock.SetUtcNow(new DateTimeOffset(end.AddHours(11), TimeSpan.Zero));
         Assert.Equal(0, (await s.Payments.RunDisputesAsync()).NoShowsOpened);
 
@@ -1058,6 +1068,7 @@ public partial class ServiceDisputeTests
         var run = await s.Payments.RunDisputesAsync();
         var again = await s.Payments.RunDisputesAsync();
 
+        Assert.Single(s.EmailsOf(EmailTemplates.Names.ServiceCompletionReminder));
         Assert.Equal(1, run.NoShowsOpened);
         Assert.Equal(0, again.NoShowsOpened);
         var dispute = Assert.Single(s.Db.ServicePaymentDisputes.AsNoTracking());
@@ -1129,6 +1140,7 @@ public partial class ServiceDisputeTests
         Assert.Equal(Net, Assert.Single(s.Kit.PlatformGateway.TransferRequests).AmountCents);
         Assert.Equal(ServiceRequestStatus.Pagato, (await s.ReadAsync(request.Id)).Status);
         Assert.Empty(s.Kit.Penalties.Recorded);
+        Assert.True((await s.Kit.Reliability.PointsAsync([s.SupplierOrgId])).GetValueOrDefault(s.SupplierOrgId) >= 0);
     }
 
     [Fact]
@@ -1181,7 +1193,17 @@ public partial class ServiceDisputeTests
         await s.Payments.ReplyToDisputeAsync(request.Id, s.SupplierOrgId, SupplierWords);
         var disputeId = Assert.Single(s.Db.ServicePaymentDisputes.AsNoTracking()).Id;
 
+        async Task<int> Score() => (await s.Kit.Reliability.PointsAsync([s.SupplierOrgId])).GetValueOrDefault(s.SupplierOrgId);
+        var before = await Score();
         await s.Payments.ResolveDisputeAsync(disputeId, new ResolveServiceDisputeRequest("for_customer", null, null), Admin);
+
+        Assert.Equal(before - s.Kit.RankingOptions.DisputePenalty, await Score());
+        var closed = await s.ReadAsync(request.Id);
+        Assert.Equal(ServiceRequestStatus.Annullato, closed.Status);
+        Assert.Equal(ServiceRequestActorParty.System, closed.CancelledBy);
+        Assert.Equal(ServiceRequestCancellationReasons.DisputeResolved, closed.CancellationReason);
+        Assert.Null(closed.CompletedAt);
+        Assert.NotNull(closed.CancelledAt);
 
         // A direct showcase booking has no marketplace commission. Refund exactly the amount collected.
         var payment = Assert.Single(await s.PaymentsOfAsync(request.Id));
@@ -1191,6 +1213,24 @@ public partial class ServiceDisputeTests
         var penalty = Assert.Single(s.Kit.Penalties.Recorded);
         Assert.Equal(SupplierDisputePenaltyKind.NoShow, penalty.Kind);
         await s.Payments.RunFundsAsync();
+        // Older decisions left the job active. Repairing it must not refund the payer twice.
+        s.Db.ChangeTracker.Clear();
+        var legacy = await s.Db.ServiceRequests.IgnoreQueryFilters().SingleAsync(r => r.Id == request.Id);
+        legacy.Status = ServiceRequestStatus.PresoInCarico;
+        legacy.CancelledAt = null;
+        legacy.CancelledBy = null;
+        legacy.CancellationReason = null;
+        await s.Db.SaveChangesAsync();
+        await s.Payments.RunDisputesAsync();
+        await s.Payments.RunDisputesAsync();
+        var repaired = await s.ReadAsync(request.Id);
+        Assert.Equal(ServiceRequestStatus.Annullato, repaired.Status);
+        Assert.Equal(closed.CancelledAt, repaired.CancelledAt);
+        await s.Kit.Reliability.RecordAsync(s.SupplierOrgId, SupplierReliabilityEventKind.DisputeOpened, request.Id, s.Clock.GetUtcNow().UtcDateTime);
+        Assert.Equal(before - s.Kit.RankingOptions.DisputePenalty, await Score());
+        s.Clock.Advance(TimeSpan.FromDays(s.Kit.RankingOptions.WindowDays + 1));
+        Assert.Equal(0, await Score());
+        Assert.Single(s.Kit.PlatformGateway.RefundRequests);
         Assert.Empty(s.Kit.PlatformGateway.TransferRequests);
     }
 }
