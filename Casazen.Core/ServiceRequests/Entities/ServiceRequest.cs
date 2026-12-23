@@ -13,9 +13,6 @@ public class ServiceRequest
     [DatabaseGenerated(DatabaseGeneratedOption.Identity)]
     public Guid Id { get; set; } = Guid.NewGuid();
 
-    /// <summary>Progressive number given by the database, for the staff only: it says how many requests the whole platform has.</summary>
-    public long Number { get; set; }
-
     /// <summary>
     /// The org the request belongs to: the <b>host</b> org for a host's request (short-rent or long-rent context) and the
     /// <b>supplier</b> org for a request born from the supplier's public showcase (<see cref="ServiceRequestRentalContext.Showcase"/>,

@@ -426,7 +426,7 @@ Ogni aggiunta è dietro un flag spento di default. Con il flag spento le rispost
 **Dati dei pannelli staff (`StaffConsole`).** Le risposte riservate allo staff indicano le persone con nome e iniziale del cognome («Sara T.»), oltre agli identificativi già presenti. Migrazione `AddStaffConsoleData`.
 
 - **Fatture CasaZen.** `GET /api/admin/platform-invoices?state=` filtra per lo stato mostrato nella console: gli stati SDI più `draft`, `uncertain`, `non_delivery`, `sending` e `simulated`. `GET /api/admin/platform-invoices/counts` restituisce il totale e il numero per stato con gli stessi filtri dell’elenco. Ogni fattura riporta `commissionPeriod` (`yyyy-MM`) e `commissionGuarantee`, e gli eventi riportano `actorName`. `GET /api/admin/platform-fiscal` accetta `origin` e `state`.
-- **Pagamenti e contestazioni dei servizi.** Ogni richiesta di servizio ha un numero progressivo, restituito come `requestNumber` (`SR-0204`). I pagamenti riportano `cardDisputeDueBy`, la scadenza per rispondere alla banca, e `stripeTestMode`.
+- **Pagamenti dei servizi.** I pagamenti riportano `cardDisputeDueBy`, la scadenza per rispondere alla banca, e `stripeTestMode`.
 - **CIN e richieste di aiuto.** L’elenco dei CIN riporta `ownerName`, `orgId` e `orgName`. Le richieste di aiuto riportano `orgName` e `assignedToName`.
 - **Revisione SEO.** L’approvazione registra `readConfirmed`, la conferma di lettura, separata da `counselApproved`, la revisione legale. Lo storico riporta `actorName`.
 - **Cruscotto.** `newWorkspaces` riporta `contactEmail`.

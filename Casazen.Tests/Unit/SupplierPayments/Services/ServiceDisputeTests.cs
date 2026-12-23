@@ -1420,7 +1420,6 @@ public partial class ServiceDisputeTests
         Assert.Equal(1, total);
         Assert.True(item.RefundFailed);
         Assert.Equal((await w.RequestAsync()).Category, item.Category);
-        Assert.Equal(Casazen.Core.ServiceRequests.ServiceRequestNumbers.Format((await w.RequestAsync()).Number), item.RequestNumber);
         Assert.Equal((await w.PaymentAsync()).StripeChargeId, item.StripeChargeId);
     }
 }

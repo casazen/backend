@@ -99,9 +99,6 @@ internal sealed class ServiceRequestConfiguration : IEntityTypeConfiguration<Ser
 {
     public void Configure(EntityTypeBuilder<ServiceRequest> entity)
     {
-        entity.Property(r => r.Number).UseIdentityByDefaultColumn();
-        entity.HasIndex(r => r.Number).IsUnique();
-
         entity.HasOne(sr => sr.Org)
             .WithMany()
             .HasForeignKey(sr => sr.OrgId)

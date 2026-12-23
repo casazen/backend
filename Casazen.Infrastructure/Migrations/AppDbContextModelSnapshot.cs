@@ -17399,12 +17399,6 @@ namespace Casazen.Infrastructure.Migrations
                         .HasMaxLength(1000)
                         .HasColumnType("character varying(1000)");
 
-                    b.Property<long>("Number")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("bigint");
-
-                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Number"));
-
                     b.Property<string>("OptionsJson")
                         .IsRequired()
                         .ValueGeneratedOnAdd()
@@ -17606,9 +17600,6 @@ namespace Casazen.Infrastructure.Migrations
 
                     b.HasIndex("CustomerId")
                         .HasDatabaseName("IX_ServiceRequests_CustomerId");
-
-                    b.HasIndex("Number")
-                        .IsUnique();
 
                     b.HasIndex("PropertyId");
 

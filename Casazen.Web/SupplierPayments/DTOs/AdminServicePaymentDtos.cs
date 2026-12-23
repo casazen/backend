@@ -95,8 +95,6 @@ public sealed class AdminServicePaymentDto
 
     public DateTime? CardDisputeDueBy { get; set; }
 
-    public string? RequestNumber { get; set; }
-
     /// <summary>The platform key is a test key: the links to Stripe open its test dashboard.</summary>
     public bool StripeTestMode { get; set; }
 
@@ -143,7 +141,6 @@ public sealed class AdminServicePaymentDto
         Category = item.Category,
         RefundFailed = item.RefundFailed,
         CardDisputeDueBy = item.CardDisputeDueBy,
-        RequestNumber = item.RequestNumber,
         StripeTestMode = stripeTestMode,
     };
 }

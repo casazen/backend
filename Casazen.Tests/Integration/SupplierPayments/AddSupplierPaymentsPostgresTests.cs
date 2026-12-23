@@ -44,7 +44,6 @@ public class AddSupplierPaymentsPostgresTests : IAsyncLifetime
         var stored = await db.ServiceRequests.IgnoreQueryFilters().AsNoTracking().SingleAsync(r => r.Id == id);
         Assert.Equal(ServiceRequestPaymentMode.Manual, stored.PaymentMode);
         Assert.Null(stored.FinalAmountConfirmedAt);
-        Assert.True(stored.Number > 0);
         var stored0 = await db.Database.SqlQuery<int>($"SELECT \"PaymentMode\" AS \"Value\" FROM \"ServiceRequests\" WHERE \"Id\" = {id}").SingleAsync();
         Assert.Equal(0, stored0);
     }

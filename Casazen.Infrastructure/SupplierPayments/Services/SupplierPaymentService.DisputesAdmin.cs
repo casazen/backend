@@ -161,7 +161,7 @@ public sealed partial class SupplierPaymentService
             .IgnoreQueryFilters()
             .AsNoTracking()
             .Where(r => requestIds.Contains(r.Id))
-            .Select(r => new { RequestId = r.Id, r.PropertyId, r.Location, r.ServiceNameSnapshot, r.Category, r.Number })
+            .Select(r => new { RequestId = r.Id, r.PropertyId, r.Location, r.ServiceNameSnapshot, r.Category })
             .ToListAsync(cancellationToken);
         var propertyIds = places.Where(p => p.PropertyId != null).Select(p => p.PropertyId!.Value).Distinct().ToList();
         var propertyNames = await db.Properties
@@ -194,7 +194,6 @@ public sealed partial class SupplierPaymentService
                     Currency = (payer?.Currency ?? "eur").ToUpperInvariant(),
                     ServiceName = place?.ServiceNameSnapshot,
                     Category = place?.Category,
-                    RequestNumber = place is null ? null : ServiceRequestNumbers.Format(place.Number),
                     AutoRefundAt = ServiceDisputeRules.IsOpen(s.Status) ? s.OpenedAt + options.Value.DisputeClose : null,
                 };
             })

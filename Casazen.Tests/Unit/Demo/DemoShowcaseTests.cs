@@ -13,7 +13,6 @@ using Casazen.Core.Enums;
 using Casazen.Core.Models;
 using Casazen.Core.Options;
 using Casazen.Core.Regulatory;
-using Casazen.Core.ServiceRequests;
 using Casazen.Core.Services;
 using Casazen.Core.Settlement;
 using Casazen.Core.SiteProfile;
@@ -2364,7 +2363,7 @@ public class DemoShowcaseTests
             [Casazen.Core.Platform.Contracts.WorkspaceActivationStates.NoProperty, Casazen.Core.Platform.Contracts.WorkspaceActivationStates.ChannelsToConnect,
                 Casazen.Core.Platform.Contracts.WorkspaceActivationStates.ToComplete, Casazen.Core.Platform.Contracts.WorkspaceActivationStates.Active],
             DemoShowcaseCatalog.StaffDashboardExamples.Select(e => e.ActivationState));
-        Assert.Equal("SR-0204", ServiceRequestNumbers.Format(DemoShowcaseCatalog.StaffPanelDataExample.RequestNumber));
+        Assert.Matches("^20[0-9]{2}-(0[1-9]|1[0-2])$", DemoShowcaseCatalog.StaffPanelDataExample.CommissionPeriod);
         Assert.All(DemoShowcaseCatalog.StaffDashboardExamples, e => Assert.StartsWith("TEST", e.Name, StringComparison.Ordinal));
     }
 

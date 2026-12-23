@@ -232,7 +232,6 @@ public sealed record AdminServiceDisputeSummary(
 {
     /// <summary>When the money goes back by itself if nobody has decided.</summary>
     public DateTime? AutoRefundAt { get; init; }
-    public string? RequestNumber { get; init; }
     public string? ServiceName { get; init; }
     public string? Category { get; init; }
 }
