@@ -26,6 +26,49 @@ public class PlatformInvoiceServiceTests
     private readonly FakeStripeBillingService _stripe = new(new ConfigurationBuilder().Build());
 
     [Fact]
+    public async Task Pilot_RecordsZeroPreviewWithoutIssuingOrGrantingPayment()
+    {
+        var org = await SeedOrgAsync();
+        org.CommercialCatalog = CommercialCatalogs.Base31;
+        org.SubscriptionId = "sub_pilot";
+        var invoice = new Invoice
+        {
+            Id = "in_pilot",
+            Currency = "eur",
+            Status = "paid",
+            CustomerId = org.StripeCustomerId,
+            Subtotal = 4200,
+            TotalDiscountAmounts = [new() { Amount = 4200 }],
+            Parent = new InvoiceParent
+            {
+                SubscriptionDetails = new InvoiceParentSubscriptionDetails
+                {
+                    SubscriptionId = org.SubscriptionId,
+                    Metadata = new() { ["orgId"] = org.Id.ToString(), [AgencyPilot.Marker] = AgencyPilot.CouponId },
+                },
+            },
+        };
+        Assert.True(AgencyPilot.Matches(invoice, org));
+        var service = TestPlatformInvoices.Create(_db, _stripe);
+        var bill = await service.RecordPaidInvoiceAsync(invoice, org);
+        await _db.SaveChangesAsync();
+        Assert.Equal(AgencyPilot.Preview, bill.SdiStatus);
+        Assert.Equal(0m, bill.TotalAmount);
+        Assert.NotNull(bill.RecipientSnapshot);
+        Assert.NotNull(bill.SourceSnapshot);
+        Assert.Null(bill.FiscalNumber);
+        await service.SubmitToSdiAsync(bill.Id);
+        Assert.Null(bill.SdiTransmissionId);
+        invoice.CustomerId = "cus_other";
+        Assert.False(AgencyPilot.Matches(invoice, org));
+        invoice.Total = 4200;
+        Assert.False(AgencyPilot.IsPreview(invoice));
+        invoice.Total = 0;
+        invoice.Parent.SubscriptionDetails.Metadata.Clear();
+        Assert.False(AgencyPilot.IsPreview(invoice));
+    }
+
+    [Fact]
     public async Task RecordPaidInvoiceAsync_NoSdiProvider_MarksManualRequiredWithStripeTax()
     {
         var org = await SeedOrgAsync();
