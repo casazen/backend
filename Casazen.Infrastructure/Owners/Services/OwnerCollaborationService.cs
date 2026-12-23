@@ -1,3 +1,5 @@
+using Casazen.Core.Features;
+using Casazen.Infrastructure.Owners.Services;
 using System.Security.Cryptography;
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
@@ -36,7 +38,8 @@ public sealed partial class OwnerCollaborationService(
     IOwnerContactIndex contactIndex,
     TimeProvider timeProvider,
     ILogger<OwnerCollaborationService> logger,
-    AgencyDomainLinks? agencyLinks = null) : IOwnerCollaborationService
+    AgencyDomainLinks? agencyLinks = null,
+    IFeatureFlags? featureFlags = null) : IOwnerCollaborationService
 {
     public const string DocumentVersionEntityType = "OwnerDocumentVersion";
 
@@ -45,8 +48,9 @@ public sealed partial class OwnerCollaborationService(
     public async Task<OwnerPortalDocuments> ListDocumentsForOwnerAsync(OwnerPortalAccess access, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(access);
+        var statementsAccess = access.ForStatements();
         var readsDocuments = access.With(OwnerPortalPermission.DocumentsRead).Count > 0;
-        var readsAccounting = access.With(OwnerPortalPermission.AccountingRead).Count > 0;
+        var readsAccounting = statementsAccess.With(OwnerPortalPermission.AccountingRead).Count > 0;
         if (!readsDocuments && !readsAccounting)
             throw new DomainForbiddenException(OwnerPortalErrors.PermissionMissing, OwnerPortalErrors.PermissionMissingMessageKey);
 
@@ -70,7 +74,7 @@ public sealed partial class OwnerCollaborationService(
                 .Take(OwnerCollaborationRules.MaxList)
                 .ToListAsync(cancellationToken);
             statements.AddRange(versions
-                .Where(v => access.Covers(v.OrgId, v.PropertyOwnerId, OwnerPortalPermission.AccountingRead))
+                .Where(v => statementsAccess.Covers(v.OrgId, v.PropertyOwnerId, OwnerPortalPermission.AccountingRead))
                 .Select(v => new OwnerStatementReferenceView(
                     v.Id, v.OrgId, v.PropertyOwnerId, v.PeriodYear, v.PeriodMonth, v.VersionNumber, v.Status, v.PublishedAt!.Value, v.PublishedSha256)));
         }
@@ -378,7 +382,7 @@ public sealed partial class OwnerCollaborationService(
         var needed = document.Type is OwnerDocumentType.Statement or OwnerDocumentType.Invoice
             ? OwnerPortalPermission.DocumentsRead | OwnerPortalPermission.AccountingRead
             : OwnerPortalPermission.DocumentsRead;
-        return access.Grants.Any(g => g.OrgId == document.OrgId
+        return access.ForStatements().Grants.Any(g => g.OrgId == document.OrgId
                                       && g.PropertyOwnerId == document.PropertyOwnerId
                                       && (document.PropertyId is null || g.PropertyId == document.PropertyId)
                                       && g.Permissions.HasFlag(needed));

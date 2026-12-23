@@ -1,3 +1,4 @@
+using Casazen.Infrastructure.Owners.Services;
 using System.Text.RegularExpressions;
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
@@ -120,6 +121,8 @@ public sealed partial class OwnerAccountingService
             .Select(o => new { o.OrgId, o.PropertyOwnerId })
             .Distinct()
             .ToListAsync(ct);
+        var settings = await OwnerPortalVisibility.OfAsync(db, featureFlags, owners.Select(o => o.OrgId), ct);
+        owners = owners.Where(o => !settings.TryGetValue(o.OrgId, out var agency) || agency.ShowStatements).ToList();
         var orgIds = owners.Select(o => o.OrgId).Distinct().ToList();
         var ownerIds = owners.Select(o => o.PropertyOwnerId).Distinct().ToList();
         var published = db.OwnerStatementVersions.IgnoreQueryFilters([AppDbContext.TenantQueryFilter]).AsNoTracking()

@@ -31,13 +31,16 @@ public sealed class OwnerPortalSummaryService(IServiceScopeFactory scopes, IOwne
         var rows = new List<OwnerPortalBookingRow>();
         var stays = new List<OwnerPortalOwnStay>();
         var properties = new List<PropertyRow>();
+        // An agency may show the statements and not the bookings: its houses stay in the overview, with no figure taken from a stay.
+        var visible = access.ForBookings().With(OwnerPortalPermission.AccountingRead).Select(g => (g.OrgId, g.PropertyOwnerId)).ToHashSet();
         foreach (var reach in OwnerPortalReach.Of(access, null))
         {
             await using var scope = scopes.CreateAsyncScope();
             scope.ServiceProvider.GetRequiredService<IBackgroundTenantScope>().EnterOrg(reach.OrgId);
             var net = scope.ServiceProvider.GetRequiredService<IOwnerBookingNetService>();
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-            rows.AddRange(await net.ListForOwnerAsync(reach.OrgId, reach.OwnerId, reach.PropertyIds, from, yearEnd, OwnerPortalCountBy.Nights, ct));
+            if (visible.Contains((reach.OrgId, reach.OwnerId)))
+                rows.AddRange(await net.ListForOwnerAsync(reach.OrgId, reach.OwnerId, reach.PropertyIds, from, yearEnd, OwnerPortalCountBy.Nights, ct));
             stays.AddRange(await reach.OwnStaysAsync(db, from, yearEnd, ct));
             var ids = reach.PropertyIds.ToList();
             properties.AddRange(await db.Properties.AsNoTracking()
@@ -78,7 +81,8 @@ public sealed class OwnerPortalSummaryService(IServiceScopeFactory scopes, IOwne
                 leaving.Count > 0 && leaving.All(r => r.Status == OwnerNetStatus.Final));
         }).ToList();
 
-        var statements = (await portal.GetOwnerStatementsAsync(access.OwnerUserId, ct))
+        var showsStatements = access.ForStatements().With(OwnerPortalPermission.AccountingRead).Count > 0;
+        var statements = (showsStatements ? await portal.GetOwnerStatementsAsync(access.OwnerUserId, ct) : [])
             .Where(s => !s.Superseded)
             .OrderByDescending(s => s.Year)
             .ThenByDescending(s => s.Month)

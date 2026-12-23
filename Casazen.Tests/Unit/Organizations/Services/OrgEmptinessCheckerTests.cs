@@ -1,5 +1,6 @@
 using System.ComponentModel.DataAnnotations.Schema;
 using System.Reflection;
+using Casazen.Core.Bookings.Entities;
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Multitenancy;
@@ -218,6 +219,7 @@ public class OrgEmptinessCheckerTests
                     Snapshot = "{}",
                     ResolvedFields = "[]",
                 },
+                nameof(BookingLabelLink) => new BookingLabelLink { BookingId = Guid.NewGuid(), LabelId = Guid.NewGuid() },
                 _ => Activator.CreateInstance(table),
             };
         }

@@ -1,3 +1,4 @@
+using Casazen.Infrastructure.Owners.Services;
 using System.Globalization;
 using System.Security.Cryptography;
 using Casazen.Core.Entities;
@@ -215,7 +216,7 @@ public sealed partial class OwnerCollaborationService
                 && documents.TryGetValue(documentId, out var document)
                 && document.RevokedAt is null
                 && CanRead(access, document),
-            OwnerConversationTopic.StatementVersion => access.Covers(conversation.OrgId, conversation.PropertyOwnerId, OwnerPortalPermission.AccountingRead),
+            OwnerConversationTopic.StatementVersion => access.ForStatements().Covers(conversation.OrgId, conversation.PropertyOwnerId, OwnerPortalPermission.AccountingRead),
             _ => true,
         };
     }
@@ -274,7 +275,7 @@ public sealed partial class OwnerCollaborationService
         var version = await db.OwnerStatementVersions.IgnoreQueryFilters([AppDbContext.TenantQueryFilter]).AsNoTracking()
             .FirstOrDefaultAsync(v => v.Id == command.StatementVersionId && v.PublishedAt != null, cancellationToken);
         if (version is null
-            || !access.Covers(version.OrgId, version.PropertyOwnerId, OwnerPortalPermission.AccountingRead)
+            || !access.ForStatements().Covers(version.OrgId, version.PropertyOwnerId, OwnerPortalPermission.AccountingRead)
             || !access.Covers(version.OrgId, version.PropertyOwnerId, OwnerPortalPermission.InboxUse))
         {
             throw ReferenceNotFound();
@@ -456,6 +457,13 @@ public sealed partial class OwnerCollaborationService
         if (!links.IsConfigured)
         {
             logger.LogWarning("Owner conversation {ConversationId}: no e-mail, the public address of the web app is not configured", conversation.Id);
+            return;
+        }
+
+        var settings = await OwnerPortalVisibility.OfAsync(db, featureFlags, conversation.OrgId, cancellationToken);
+        if (!settings.AllowMessages)
+        {
+            logger.LogInformation("Owner conversation {ConversationId}: no e-mail, the messages are off in the owner portal of org {OrgId}", conversation.Id, conversation.OrgId);
             return;
         }
 

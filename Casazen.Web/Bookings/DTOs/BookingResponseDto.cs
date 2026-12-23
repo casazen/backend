@@ -210,6 +210,9 @@ public class BookingListItemDto : BookingResponseDto
     public string? AlloggiatiStatus { get; set; }
 
     public DateTime? RespondBy { get; set; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<Casazen.Core.Bookings.Contracts.BookingLabelView>? Labels { get; set; }
 }
 
 public class BookingCountsDto

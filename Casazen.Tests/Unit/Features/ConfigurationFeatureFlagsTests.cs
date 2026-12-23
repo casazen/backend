@@ -199,6 +199,9 @@ public class ConfigurationFeatureFlagsTests
                 "DashboardPlanner",
                 "AgencyBaseCrm",
                 "HostTaskAutomation",
+                "PropertyStartingValues",
+                "BookingLabels",
+                "OwnerPortalVisibility",
                 "DashboardTodayCards",
             },
             FeatureFlags.All);

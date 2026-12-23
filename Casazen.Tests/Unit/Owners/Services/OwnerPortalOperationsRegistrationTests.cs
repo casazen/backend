@@ -25,6 +25,7 @@ public class OwnerPortalOperationsRegistrationTests
         var expected = new List<(Type ServiceType, Type? ImplementationType, ServiceLifetime Lifetime)>
         {
             (typeof(IOwnerPortalAccessResolver), typeof(OwnerPortalAccessResolver), ServiceLifetime.Scoped),
+            (typeof(IOwnerPortalSettingsService), typeof(OwnerPortalSettingsService), ServiceLifetime.Scoped),
 
             (typeof(IOwnerStayService), typeof(OwnerStayService), ServiceLifetime.Scoped),
             (typeof(IOwnerBookingNetService), null, ServiceLifetime.Scoped),
