@@ -132,3 +132,9 @@ public sealed class SetRoutineTestModeDto
 public sealed record RoutineInstructionDto([Required, StringLength(500)] string Instruction);
 
 public sealed record RoutineActionSuggestion(string? Type);
+
+/// <summary>The steps read in the host's words: every member is null while nothing in the text says it. The host checks them before anything is saved.</summary>
+public sealed record RoutineDraftDto(string? EventType, int? Days, string? Action, int? MinNights, int? MinGuests, bool DirectOnly)
+{
+    public static readonly RoutineDraftDto Empty = new(null, null, null, null, null, false);
+}
