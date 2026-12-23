@@ -150,7 +150,10 @@ public sealed record ServiceDisputeSupplierView(
     DateTime? RedoAnsweredAt = null,
     string Currency = "EUR");
 
-public sealed record ServiceDisputeBadge(ServiceDisputeStatus Status, DateTime SupplierReplyDueAt, ServiceDisputeRedoAnswer RedoAnswer, DateTime? AiAppliesAt);
+public sealed record ServiceDisputeBadge(ServiceDisputeStatus Status, DateTime SupplierReplyDueAt, ServiceDisputeRedoAnswer RedoAnswer, DateTime? AiAppliesAt)
+{
+    public ServiceDisputeReason? Reason { get; init; }
+}
 
 /// <summary>
 /// What the host reads of the payment of its request: what it paid, CasaZen's guarantee in it, when the money goes to the supplier and whether it can still

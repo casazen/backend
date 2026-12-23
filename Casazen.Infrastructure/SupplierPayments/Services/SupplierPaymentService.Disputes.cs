@@ -620,7 +620,7 @@ public sealed partial class SupplierPaymentService
         var rows = await db.ServicePaymentDisputes.AsNoTracking().Where(d => d.ServiceRequestPayment.PayerOrgId == hostOrgId
                         && d.ServiceRequestPayment.PayerKind == ServicePayerKind.Host
                         && requestIds.Contains(d.ServiceRequestId))
-            .Select(d => new { d.ServiceRequestId, d.OpenedAt, Badge = new ServiceDisputeBadge(d.Status, d.SupplierReplyDueAt, d.RedoAnswer, d.AiAppliesAt) })
+            .Select(d => new { d.ServiceRequestId, d.OpenedAt, Badge = new ServiceDisputeBadge(d.Status, d.SupplierReplyDueAt, d.RedoAnswer, d.AiAppliesAt) { Reason = d.Reason } })
             .ToListAsync(cancellationToken);
         return rows.GroupBy(r => r.ServiceRequestId).ToDictionary(g => g.Key, g => g.OrderByDescending(r => r.OpenedAt).First().Badge);
     }
@@ -636,7 +636,7 @@ public sealed partial class SupplierPaymentService
         var requestIds = serviceRequestIds.Distinct().ToList();
         var rows = await db.ServicePaymentDisputes.AsNoTracking().Where(d => d.SupplierOrgId == supplierOrgId
                         && requestIds.Contains(d.ServiceRequestId))
-            .Select(d => new { d.ServiceRequestId, d.OpenedAt, Badge = new ServiceDisputeBadge(d.Status, d.SupplierReplyDueAt, d.RedoAnswer, d.AiAppliesAt) })
+            .Select(d => new { d.ServiceRequestId, d.OpenedAt, Badge = new ServiceDisputeBadge(d.Status, d.SupplierReplyDueAt, d.RedoAnswer, d.AiAppliesAt) { Reason = d.Reason } })
             .ToListAsync(cancellationToken);
         return rows.GroupBy(r => r.ServiceRequestId).ToDictionary(g => g.Key, g => g.OrderByDescending(r => r.OpenedAt).First().Badge);
     }

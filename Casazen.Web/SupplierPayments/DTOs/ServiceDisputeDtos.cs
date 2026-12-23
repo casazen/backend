@@ -330,12 +330,15 @@ public sealed class ServiceDisputeBadgeDto
 
     public DateTime? AiAppliesAt { get; set; }
 
+    public string? Reason { get; set; }
+
     public static ServiceDisputeBadgeDto From(ServiceDisputeBadge badge) => new()
     {
         Status = badge.Status.ToString(),
         ReplyDueAt = DateTime.SpecifyKind(badge.SupplierReplyDueAt, DateTimeKind.Utc),
         RedoAnswer = ServiceDisputePayerDto.RedoAnswerName(badge.RedoAnswer),
         AiAppliesAt = badge.AiAppliesAt is { } at ? DateTime.SpecifyKind(at, DateTimeKind.Utc) : null,
+        Reason = badge.Reason is { } reason ? ServiceDisputeRules.ReasonName(reason) : null,
     };
 
     public static Task AttachAsync(
