@@ -21,6 +21,9 @@ public interface ITenantContext
     /// unit tests) where the filter is disabled and cross-org access is explicit.
     /// </summary>
     bool FilterEnabled { get; }
+
+    // Null for a guest, a job or a webhook: only a signed-in member of the team has one.
+    string? UserId => null;
 }
 
 public sealed class NullTenantContext : ITenantContext

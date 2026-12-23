@@ -3160,6 +3160,9 @@
   <data name="GuestNewPhotoRequest_Chat" xml:space="preserve"><value>To complete the check-in for {0} we need a new photo. Open this link: {1}</value></data>
   <data name="Guest_Extra_Greeting" xml:space="preserve"><value>Dear {0},</value></data>
   <data name="Guest_Extra_PaymentNote" xml:space="preserve"><value>You pay securely from your guest space. The service is confirmed only once it is paid.</value></data>
+  <data name="Guest_Charge_Subject" xml:space="preserve"><value>Payment for “{0}”</value></data>
+  <data name="Guest_Charge_Title" xml:space="preserve"><value>Hi {0}, {1} is still to be paid</value></data>
+  <data name="Guest_Charge_Body" xml:space="preserve"><value>Your host added &lt;strong&gt;{0}&lt;/strong&gt; to your stay. You can pay for it online whenever you like.</value></data>
   <data name="Guest_ExtraApproved_Pill" xml:space="preserve"><value>Approved by {0}</value></data>
   <data name="Guest_ExtraApproved_Title" xml:space="preserve"><value>Hi {0}, {1} is ready for you</value></data>
   <data name="Guest_ExtraReminder_Title" xml:space="preserve"><value>{0}, {1} only needs your payment</value></data>

@@ -310,6 +310,9 @@
   <data name="MarketingEmail_BrandLink" xml:space="preserve"><value>Visiter notre site</value></data>
   <data name="Guest_Extra_Greeting" xml:space="preserve"><value>Bonjour {0},</value></data>
   <data name="Guest_Extra_PaymentNote" xml:space="preserve"><value>Vous payez en toute sécurité depuis votre espace voyageur. Le service n’est confirmé qu’une fois payé.</value></data>
+  <data name="Guest_Charge_Subject" xml:space="preserve"><value>Paiement de « {0} »</value></data>
+  <data name="Guest_Charge_Title" xml:space="preserve"><value>Bonjour {0}, il reste à payer « {1} »</value></data>
+  <data name="Guest_Charge_Body" xml:space="preserve"><value>Votre hôte a ajouté &lt;strong&gt;{0}&lt;/strong&gt; à votre séjour. Vous pouvez le payer en ligne quand vous le souhaitez.</value></data>
   <data name="Guest_ExtraApproved_Pill" xml:space="preserve"><value>Approuvé par {0}</value></data>
   <data name="Guest_ExtraApproved_Title" xml:space="preserve"><value>Bonjour {0}, « {1} » vous attend</value></data>
   <data name="Guest_ExtraReminder_Title" xml:space="preserve"><value>{0}, il ne manque que le paiement de « {1} »</value></data>

@@ -1,4 +1,5 @@
 using Casazen.Core.Entities;
+using Casazen.Core.Entities.Enums;
 using Casazen.Core.Regulatory;
 using Casazen.Core.Services;
 using Casazen.Core.TouristTax;
@@ -9,9 +10,9 @@ namespace Casazen.Infrastructure.Services;
 
 /// <inheritdoc cref="IBookingTimelineService"/>
 /// <remarks>
-/// The base timeline has up to five queries whatever the length of the history: the booking, its payments, its refunds, and, for a stay that is confirmed or
-/// later, its check-in links and its Alloggiati reports. Every read is of the booking's org; the entries are built by
-/// <see cref="BookingTimeline"/>. Nothing personal is read: no guest, and of the property only its country.
+/// The base timeline has up to seven queries whatever the length of the history: the booking, its payments, its refunds, and, for a stay that is confirmed or
+/// later, its check-in links, what the completed check-in received and its Alloggiati reports. Every read is of the booking's org; the entries are built by
+/// <see cref="BookingTimeline"/>. Of the guest only the kind of document is read, never its data, and of the property only its country.
 /// </remarks>
 public sealed partial class BookingTimelineService(AppDbContext db, TimeProvider? timeProvider = null) : IBookingTimelineService
 {
@@ -42,9 +43,13 @@ public sealed partial class BookingTimelineService(AppDbContext db, TimeProvider
         var payments = (await db.Payments
                 .AsNoTracking()
                 .Where(p => p.OrgId == orgId && p.BookingId == bookingId)
-                .Select(p => new { p.Status, p.Method, p.Amount, p.ProcessedAt, p.CreatedAt })
+                .Select(p => new { p.Status, p.Method, p.Amount, p.ProcessedAt, p.CreatedAt, p.Description, ThroughStripe = p.StripePaymentIntentId != null })
                 .ToListAsync(cancellationToken))
-            .Select(p => new BookingTimelinePayment(p.Status, p.Method, p.Amount, p.ProcessedAt ?? p.CreatedAt))
+            .Select(p => new BookingTimelinePayment(p.Status, p.Method, p.Amount, p.ProcessedAt ?? p.CreatedAt)
+            {
+                ThroughStripe = p.ThroughStripe,
+                WithPaymentLink = p.ThroughStripe && p.Description == BookingPaymentLinkService.PaymentDescription,
+            })
             .ToList();
 
         var refunds = (await db.PaymentRefunds
@@ -62,13 +67,15 @@ public sealed partial class BookingTimelineService(AppDbContext db, TimeProvider
         if (booking.Status is BookingStatus.Confirmed or BookingStatus.CheckedIn or BookingStatus.CheckedOut)
         {
             checkIn = CheckInOf(await LoadSessionsAsync(orgId, bookingId, cancellationToken), now.UtcDateTime);
+            if (checkIn.State == HostTodayCheckInState.Completed)
+                checkIn = await WithReceivedDocumentsAsync(checkIn, booking, cancellationToken);
             if (TouristTaxComune.IsItalianCountry(found.Country))
                 alloggiati = await AlloggiatiOfAsync(booking, cancellationToken);
         }
 
         var facts = new BookingTimelineFacts(payments, refunds, checkIn, alloggiati);
         if (includeOperations)
-            facts = await WithOperationsAsync(facts, booking, includeServices, includeRoutines, includeAgreedTimes, cancellationToken);
+            facts = await WithOperationsAsync(facts, booking, includeServices, includeRoutines, includeAgreedTimes, includeAmounts, cancellationToken);
 
         return BookingTimeline.Build(booking, facts, now, includeAmounts);
     }
@@ -88,6 +95,18 @@ public sealed partial class BookingTimelineService(AppDbContext db, TimeProvider
                 CreatedAt = s.CreatedAt,
             })
             .ToListAsync(cancellationToken);
+
+    private async Task<BookingTimelineCheckIn> WithReceivedDocumentsAsync(BookingTimelineCheckIn checkIn, Booking booking, CancellationToken cancellationToken) =>
+        checkIn with
+        {
+            DocumentType = await db.Guests
+                .AsNoTracking()
+                .Where(g => g.OrgId == booking.OrgId && g.Id == booking.GuestId)
+                .Select(g => g.DocumentType)
+                .FirstOrDefaultAsync(cancellationToken),
+            WithSelfie = await db.BiometricVerificationLogs
+                .AnyAsync(l => l.OrgId == booking.OrgId && l.BookingId == booking.Id && l.Method == VerificationMethod.Biometric, cancellationToken),
+        };
 
     private static BookingTimelineCheckIn CheckInOf(IReadOnlyList<GuestCheckInSession> sessions, DateTime nowUtc)
     {

@@ -39,6 +39,8 @@ public class OwnerBookingNetServiceTests
         Assert.True(Line(share, OwnerNetLineKind.AgencyCommission) < 0m);
         Assert.Equal(425m + Line(share, OwnerNetLineKind.AgencyCommission) + Line(share, OwnerNetLineKind.Costs), share.Net);
         Assert.Equal(share.Net, net.Net);
+        Assert.NotNull(share.AgencyRule);
+        Assert.True(share.AgencyRule.Percent > 0m);
     }
 
     [Fact]

@@ -61,6 +61,19 @@ public class BookingPaymentLinkProofTests
         Assert.NotNull(stored.PaymentLinkSentAt);
     }
 
+    [Fact]
+    public async Task BookingPaymentLink_OnlyCreated_IsNotEmailed_Test()
+    {
+        var h = new Harness();
+        var booking = await h.SeedHostBookingAsync(total: 300.00m);
+
+        await using var db = h.NewDb(new HostTenant(OrgA));
+        var link = await h.Service(db).CreateAsync(booking, new BookingPaymentLinkOptions(null, null, Send: false), CancellationToken.None);
+
+        Assert.False(link.EmailQueued);
+        Assert.NotNull(await h.Outcomes().ResumePaymentAsync(booking, TokenOf(link.Url)));
+    }
+
     /// <summary>
     /// PROOF TEST: money rule. The host records a receipt by hand on a booking whose guest has a payment link: the open PaymentIntent of the
     /// link is cancelled on Stripe (under the same lock) and its row marked Canceled, so a page the guest already has open cannot collect the

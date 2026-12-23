@@ -10493,6 +10493,10 @@ namespace Casazen.Infrastructure.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<string>("ActorUserId")
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)");
+
                     b.Property<int>("Attempts")
                         .HasColumnType("integer");
 
@@ -22429,6 +22433,10 @@ namespace Casazen.Infrastructure.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<string>("AddedByUserId")
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)");
+
                     b.Property<int?>("AgreedCalendar")
                         .HasColumnType("integer");
 
@@ -22450,6 +22458,10 @@ namespace Casazen.Infrastructure.Migrations
 
                     b.Property<int?>("ClosedReason")
                         .HasColumnType("integer");
+
+                    b.Property<string>("CollectedWith")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
 
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
@@ -22494,6 +22506,12 @@ namespace Casazen.Infrastructure.Migrations
                         .HasColumnType("timestamp with time zone");
 
                     b.Property<int>("PaymentRemindersSent")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime?>("ProviderAvailableOn")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("ProviderFeeFetchAttempts")
                         .HasColumnType("integer");
 
                     b.Property<int>("Quantity")

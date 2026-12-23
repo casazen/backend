@@ -6,6 +6,7 @@ using Casazen.Core.Entities;
 using Casazen.Core.Regulatory;
 using Casazen.Core.Services;
 using Casazen.Core.Utilities;
+using Casazen.Infrastructure.Bookings.Services;
 using Casazen.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -296,6 +297,10 @@ public sealed class BookingSearchService(
                 .ToListAsync(cancellationToken))
             .ToLookup(r => r.BookingId);
 
+        var charges = includePaidAmount
+            ? await BookingMoneyCharges.OfAsync(db, scope.OrgId, ids, cancellationToken)
+            : Array.Empty<BookingMoneyCharge>().ToLookup(_ => Guid.Empty);
+
         return bookings.ToDictionary(
             booking => booking.Id,
             booking =>
@@ -312,7 +317,7 @@ public sealed class BookingSearchService(
                     includePaidAmount ? BookingListRules.PaidAmount(facts) : null,
                     alloggiati)
                 {
-                    ToCollect = includePaidAmount ? BookingMoney.ToCollectFromGuest(booking, facts) : null,
+                    ToCollect = includePaidAmount ? BookingMoney.ToCollectFromGuest(booking, facts, charges[booking.Id]) : null,
                 };
             });
     }

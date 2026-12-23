@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using System.Text.Json;
 using Casazen.Core.Authorization;
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
@@ -57,6 +58,28 @@ public sealed class IdentityOperatorWorkbenchTests
         Assert.Equal("Documento originale visto all'arrivo", approved.Payload!.Note);
         Assert.Equal("CA00000TEST", approved.Payload.Document!.DocumentNumber);
         Assert.True(approved.PayloadIntact);
+    }
+
+    [Theory]
+    [InlineData(0, true)]
+    [InlineData(1, false)]
+    public async Task GetCaseAsync_TheDocumentWasCompared_SaysHowItComparedOnlyForTheHeadOfTheStay(int guestPosition, bool shown)
+    {
+        await using var world = World.Create();
+        var check = new DocumentCheck(true, true, false, true, true, false, null, false);
+        world.Db.GuestCheckInSessions.Add(new GuestCheckInSession
+        {
+            OrgId = world.Scope.OrgId,
+            BookingId = world.BookingId,
+            TokenHash = "TEST",
+            CreatedAt = Now.UtcDateTime,
+            DocumentCheckJson = JsonSerializer.Serialize(new StoredDocumentCheck(check, "", Now.UtcDateTime, VerifyingGuestPosition: guestPosition), new JsonSerializerOptions(JsonSerializerDefaults.Web)),
+        });
+        await world.Db.SaveChangesAsync();
+
+        var found = await world.Workbench().GetCaseAsync(world.Scope, world.BookingId, Ct);
+
+        Assert.Equal(shown ? check : null, found!.DocumentCheck);
     }
 
     [Fact]

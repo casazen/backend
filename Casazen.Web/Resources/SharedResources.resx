@@ -1246,6 +1246,21 @@
   <data name="PaymentAmountInvalid" xml:space="preserve">
     <value>L'importo deve essere maggiore di zero, con al massimo due decimali.</value>
   </data>
+  <data name="BookingChargeNameInvalid" xml:space="preserve">
+    <value>Scrivi il nome dell'addebito, al massimo 120 caratteri.</value>
+  </data>
+  <data name="BookingChargeAmountInvalid" xml:space="preserve">
+    <value>L'importo dell'addebito deve essere tra 0,01 e 10.000, con due decimali al massimo.</value>
+  </data>
+  <data name="BookingChargeNotAllowed" xml:space="preserve">
+    <value>Gli addebiti si aggiungono solo a una prenotazione confermata.</value>
+  </data>
+  <data name="BookingChargeLinkUnavailable" xml:space="preserve">
+    <value>Il link di pagamento non è disponibile: servono il portale ospite e i pagamenti online attivi, e un addebito ancora da incassare.</value>
+  </data>
+  <data name="BookingChargeNotFound" xml:space="preserve">
+    <value>Addebito non trovato.</value>
+  </data>
   <data name="PaymentReceivedOnFuture" xml:space="preserve">
     <value>La data dell'incasso non può essere nel futuro.</value>
   </data>
@@ -9743,10 +9758,10 @@ Una volta attiva, la funzione lavora sui dati che il channel manager ha già.</v
     <value>Soggiorno</value>
   </data>
   <data name="BookingMoneyLineCleaning" xml:space="preserve">
-    <value>Pulizie</value>
+    <value>Pulizie finali</value>
   </data>
   <data name="BookingMoneyLineTouristTax" xml:space="preserve">
-    <value>Imposta di soggiorno</value>
+    <value>Tassa di soggiorno</value>
   </data>
   <data name="BookingMoneyLineExtra" xml:space="preserve">
     <value>Extra</value>

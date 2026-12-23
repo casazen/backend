@@ -26,10 +26,11 @@ public sealed class DomainEventRecorder(
 
     public void Record(DomainEventType type, Guid entityId, object payload, string? dedupKey = null, Guid? orgId = null)
     {
-        Add(db, OrgOf(orgId), type, entityId, payload, timeProvider.GetUtcNow().UtcDateTime, dedupKey);
+        Add(db, OrgOf(orgId), type, entityId, payload, timeProvider.GetUtcNow().UtcDateTime, dedupKey, tenantContext.UserId);
     }
 
-    internal static void Add(AppDbContext db, Guid tenant, DomainEventType type, Guid entityId, object payload, DateTime at, string? dedupKey)
+    internal static void Add(AppDbContext db, Guid tenant, DomainEventType type, Guid entityId, object payload, DateTime at, string? dedupKey,
+        string? actorUserId = null)
     {
         ArgumentNullException.ThrowIfNull(payload);
         if (dedupKey is not null && (string.IsNullOrWhiteSpace(dedupKey) || dedupKey.Length > OutboxEvent.DedupKeyMaxLength))
@@ -43,6 +44,7 @@ public sealed class DomainEventRecorder(
             OccurredAt = at,
             PayloadJson = JsonSerializer.Serialize(payload, payload.GetType(), PayloadJsonOptions),
             DedupKey = dedupKey,
+            ActorUserId = actorUserId is { Length: <= OutboxEvent.ActorUserIdMaxLength } ? actorUserId : null,
         });
     }
 

@@ -1,5 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 using Casazen.Core.Identity.Contracts;
+using Casazen.Core.Services;
 using Casazen.Infrastructure.CheckIn.Services;
 using Casazen.Infrastructure.Identity.Services;
 
@@ -52,6 +53,13 @@ public sealed class VerificationDocumentDto
     private static string? Clean(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 }
 
+public sealed record DocumentComparisonDto(bool Read, bool? Names, bool? BirthDate, bool? DocumentNumber, bool? Nationality, bool? Expired)
+{
+    public static DocumentComparisonDto? From(DocumentCheck? check) => check is null
+        ? null
+        : new(check.MrzRead, check.NamesConsistent, check.BirthDateConsistent, check.DocumentNumberConsistent, check.NationalityConsistent, check.Expired);
+}
+
 public sealed class VerificationCaseDto
 {
     public Guid BookingId { get; set; }
@@ -76,6 +84,8 @@ public sealed class VerificationCaseDto
 
     public IReadOnlyList<string> Methods { get; set; } = IdentityVerificationMethods.Manual;
 
+    public DocumentComparisonDto? Comparison { get; set; }
+
     public static VerificationCaseDto From(WorkbenchCase item) => new()
     {
         BookingId = item.BookingId,
@@ -88,6 +98,7 @@ public sealed class VerificationCaseDto
         CanDecide = item.CanDecide,
         Prefill = VerificationDocumentDto.From(item.Prefill) ?? new(),
         Evidence = item.Evidence.Select(IdentityEvidenceItemDto.From).ToList(),
+        Comparison = DocumentComparisonDto.From(item.DocumentCheck),
     };
 }
 

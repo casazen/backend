@@ -7,6 +7,7 @@ using Casazen.Core.Regulatory;
 using Casazen.Core.Services;
 using Casazen.Core.Suppliers;
 using Casazen.Core.Utilities;
+using Casazen.Infrastructure.Bookings.Services;
 using Casazen.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
 
@@ -106,7 +107,9 @@ public sealed class HostTodayService(
             .Include(b => b.Payments)
             .AsSplitQuery()
             .ToListAsync(cancellationToken);
-        return bookings.ToDictionary(b => b.Id, b => HostTodayPayment.Of(BookingMoney.Summarize(BookingMoney.FactsOf(b)), DateOnly.FromDateTime(b.CheckInDate), today));
+        var charges = await BookingMoneyCharges.OfAsync(db, scope.OrgId, ids, cancellationToken);
+        return bookings.ToDictionary(b => b.Id, b => HostTodayPayment.Of(
+            BookingMoney.Summarize(BookingMoney.FactsOf(b, charges[b.Id])), DateOnly.FromDateTime(b.CheckInDate), today));
     }
 
     private static HostTodayStay ArrivingStay(HostDashboardStay stay, IReadOnlyDictionary<Guid, ArrivingStayDetails> arriving)

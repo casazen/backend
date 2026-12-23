@@ -49,6 +49,13 @@ public sealed class BookingTimelineEventDto
 public sealed class BookingTimelineDataDto
 {
     public string? Actor { get; init; }
+    public string? ActorName { get; init; }
+    public string? ExternalCode { get; init; }
+    public bool? ThroughStripe { get; init; }
+    public bool? WithPaymentLink { get; init; }
+    public GuestDocumentType? DocumentType { get; init; }
+    public bool? WithSelfie { get; init; }
+    public BookingTimelineChange? Change { get; init; }
     public Guid? ServiceRequestId { get; init; }
     public string? ServiceCategory { get; init; }
     public string? ServiceName { get; init; }
@@ -92,6 +99,13 @@ public sealed class BookingTimelineDataDto
     public static BookingTimelineDataDto From(BookingTimelineData data) => new()
     {
         Actor = data.Actor,
+        ActorName = data.ActorName,
+        ExternalCode = data.ExternalCode,
+        ThroughStripe = data.ThroughStripe,
+        WithPaymentLink = data.WithPaymentLink,
+        DocumentType = data.DocumentType,
+        WithSelfie = data.WithSelfie,
+        Change = data.Change,
         ServiceRequestId = data.ServiceRequestId,
         ServiceCategory = data.ServiceCategory,
         ServiceName = data.ServiceName,

@@ -1246,6 +1246,21 @@
   <data name="PaymentAmountInvalid" xml:space="preserve">
     <value>The amount must be more than zero, with at most two decimals.</value>
   </data>
+  <data name="BookingChargeNameInvalid" xml:space="preserve">
+    <value>Enter a name for the charge, up to 120 characters.</value>
+  </data>
+  <data name="BookingChargeAmountInvalid" xml:space="preserve">
+    <value>The amount of the charge must be between 0.01 and 10,000, with two decimals at most.</value>
+  </data>
+  <data name="BookingChargeNotAllowed" xml:space="preserve">
+    <value>Charges can only be added to a confirmed booking.</value>
+  </data>
+  <data name="BookingChargeLinkUnavailable" xml:space="preserve">
+    <value>The payment link is not available: the guest portal and online payments must be on, and the charge must still be unpaid.</value>
+  </data>
+  <data name="BookingChargeNotFound" xml:space="preserve">
+    <value>Charge not found.</value>
+  </data>
   <data name="PaymentReceivedOnFuture" xml:space="preserve">
     <value>The date of the receipt cannot be in the future.</value>
   </data>
@@ -9743,7 +9758,7 @@ Once active, the function works on the data the channel manager already holds.</
     <value>Stay</value>
   </data>
   <data name="BookingMoneyLineCleaning" xml:space="preserve">
-    <value>Cleaning</value>
+    <value>Final cleaning</value>
   </data>
   <data name="BookingMoneyLineTouristTax" xml:space="preserve">
     <value>Tourist tax</value>

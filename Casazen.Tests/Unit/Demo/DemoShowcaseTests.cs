@@ -178,6 +178,19 @@ public class DemoShowcaseTests
     }
 
     [Fact]
+    public void BookingCharges_OnePaidAndOneToCollect()
+    {
+        Assert.Contains(DemoShowcaseCatalog.Scenario.BookingCharges, DemoShowcaseCatalog.Scenarios);
+        Assert.Equal([true, false], DemoShowcaseCatalog.BookingChargeExamples.Select(e => e.Settled));
+        Assert.All(DemoShowcaseCatalog.BookingChargeExamples, example =>
+        {
+            AssertBookingExists(example.PropertyKey, example.BookingKey);
+            Assert.Contains("TEST", example.Name);
+            Assert.InRange(example.Amount, 0.01m, Casazen.Core.Bookings.Contracts.BookingChargeRules.MaxAmount);
+        });
+    }
+
+    [Fact]
     public void OwnerNetAdjustment_OneCountedAndOneWaiting()
     {
         Assert.Contains(DemoShowcaseCatalog.Scenario.OwnerNetAdjustment, DemoShowcaseCatalog.Scenarios);
@@ -849,6 +862,7 @@ public class DemoShowcaseTests
             .Concat(DemoShowcaseCatalog.OwnerBookingNetExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.StayTermsExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.FiscalLineExamples.Select(example => example.Scenario))
+            .Concat(DemoShowcaseCatalog.BookingChargeExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.OwnerNetAdjustmentExamples.Select(example => example.Scenario))
             .Append(DemoShowcaseCatalog.InboxCountsExample.Scenario)
             .Concat(DemoShowcaseCatalog.DashboardMoneyExamples.Select(example => example.Scenario))

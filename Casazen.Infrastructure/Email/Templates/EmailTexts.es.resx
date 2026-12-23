@@ -310,6 +310,9 @@
   <data name="MarketingEmail_BrandLink" xml:space="preserve"><value>Visita nuestro sitio web</value></data>
   <data name="Guest_Extra_Greeting" xml:space="preserve"><value>Hola, {0}:</value></data>
   <data name="Guest_Extra_PaymentNote" xml:space="preserve"><value>Pagas de forma segura desde tu espacio de huésped. El servicio se confirma solo después del pago.</value></data>
+  <data name="Guest_Charge_Subject" xml:space="preserve"><value>Pago de «{0}»</value></data>
+  <data name="Guest_Charge_Title" xml:space="preserve"><value>Hola, {0}: falta el pago de «{1}»</value></data>
+  <data name="Guest_Charge_Body" xml:space="preserve"><value>Tu anfitrión ha añadido &lt;strong&gt;{0}&lt;/strong&gt; a tu estancia. Puedes pagarlo en línea cuando quieras.</value></data>
   <data name="Guest_ExtraApproved_Pill" xml:space="preserve"><value>Aprobado por {0}</value></data>
   <data name="Guest_ExtraApproved_Title" xml:space="preserve"><value>Hola, {0}: «{1}» te espera</value></data>
   <data name="Guest_ExtraReminder_Title" xml:space="preserve"><value>{0}, solo falta el pago de «{1}»</value></data>

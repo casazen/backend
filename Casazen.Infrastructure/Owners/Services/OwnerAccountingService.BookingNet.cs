@@ -27,7 +27,9 @@ public sealed partial class OwnerAccountingService : IOwnerBookingNetService
             return new OwnerBookingNet(booking.Id, false, OwnerNetStatus.Estimate, booking.Currency, period.Year, period.Month, [], 0m, []);
 
         var (shares, issues) = await SharesAsync(orgId, period, booking.PropertyId, [booking], null, ct);
-        var owners = shares.GetValueOrDefault(booking.Id) ?? [];
+        var owners = new List<OwnerNetShare>();
+        foreach (var share in shares.GetValueOrDefault(booking.Id) ?? [])
+            owners.Add(share with { Withholding = await WithholdingOfAsync(orgId, share.OwnerId, booking, ct) });
         var status = owners.Count > 0 && owners.All(o => o.Status == OwnerNetStatus.Final) ? OwnerNetStatus.Final : OwnerNetStatus.Estimate;
         return new OwnerBookingNet(
             booking.Id, true, status, booking.Currency, period.Year, period.Month, owners, owners.Sum(o => o.Net),
@@ -90,9 +92,11 @@ public sealed partial class OwnerAccountingService : IOwnerBookingNetService
             return null;
         var ids = propertyIds.ToList();
         var booking = (await NetBookingsAsync(orgId, b => b.BookingCode == code && ids.Contains(b.PropertyId), ct)).SingleOrDefault();
-        if (booking is null)
-            return null;
+        return booking is null ? null : await WithholdingOfAsync(orgId, ownerId, booking, ct);
+    }
 
+    private async Task<OwnerNetWithholding?> WithholdingOfAsync(Guid orgId, Guid ownerId, NetBooking booking, CancellationToken ct)
+    {
         OwnerFiscalResolution resolution;
         try
         {
@@ -170,6 +174,7 @@ public sealed partial class OwnerAccountingService : IOwnerBookingNetService
             .Where(e => e.Entry.SourceId is { } id && sourceToBooking.ContainsKey((e.Entry.SourceType, id)))
             .ToList();
 
+        var agencyRules = await AgencyRulesAsync(orgId, propertyId, entries.Select(e => e.Entry).ToList(), ct);
         var ownerIds = entries.Select(e => e.Entry.PropertyOwnerId).Distinct().ToList();
         var names = await OwnerNamesAsync(orgId, ownerIds, ct);
 
@@ -182,11 +187,39 @@ public sealed partial class OwnerAccountingService : IOwnerBookingNetService
                     g.Key.Owner, names.GetValueOrDefault(g.Key.Owner) ?? string.Empty, g.Max(e => e.Entry.SharePercent), g.Key.StatementCurrency,
                     g.Key.Status, lines, OwnerBookingNetRules.NetOf(lines),
                     HandCostsOf(handCosts.Where(c => c.BookingId == g.Key.Booking && (c.PropertyOwnerId == null || c.PropertyOwnerId == g.Key.Owner)),
-                        g.Select(e => e.Entry), authors)));
+                        g.Select(e => e.Entry), authors))
+                {
+                    AgencyRule = agencyRules(g.Select(e => e.Entry), bookings.Single(b => b.Id == g.Key.Booking)),
+                });
             })
             .GroupBy(s => s.Booking)
             .ToDictionary(g => g.Key, g => g.Select(s => s.Share).OrderBy(s => s.OwnerName, StringComparer.Ordinal).ToList());
         return (shares, plan.Issues);
+    }
+
+    private async Task<Func<IEnumerable<OwnerLedgerEntry>, NetBooking, OwnerNetAgencyRule?>> AgencyRulesAsync(
+        Guid orgId, Guid propertyId, IReadOnlyCollection<OwnerLedgerEntry> entries, CancellationToken ct)
+    {
+        var ownerIds = entries.Select(e => e.PropertyOwnerId).Distinct().ToList();
+        var settlement = (await db.PropertySettlementRules.AsNoTracking().Where(r => r.OrgId == orgId && r.PropertyId == propertyId).ToListAsync(ct))
+            .ToDictionary(r => SettlementRuleVersionPrefix + r.Id.ToString("D"));
+        var mandates = await db.OwnerMandates.AsNoTracking().Where(m => m.OrgId == orgId && ownerIds.Contains(m.PropertyOwnerId)).ToListAsync(ct);
+        var ownerships = await db.PropertyOwnerships.AsNoTracking()
+            .Where(o => o.OrgId == orgId && o.PropertyId == propertyId).Select(o => new { o.Id, o.PropertyOwnerId }).ToListAsync(ct);
+
+        return (shareEntries, booking) =>
+        {
+            if (shareEntries.FirstOrDefault(e => e.EntryType == OwnerLedgerEntryType.AgencyCommission) is not { } commission)
+                return null;
+            if (commission.RuleVersion is { } version && settlement.TryGetValue(version, out var rule))
+                return new OwnerNetAgencyRule(rule.ManagerPercent, rule.DeductChannelCommission, rule.PercentBase == ManagerPercentBase.StayAndFinalCleaning);
+            var ownership = ownerships.FirstOrDefault(o => o.PropertyOwnerId == commission.PropertyOwnerId)?.Id;
+            var mandate = mandates.FirstOrDefault(m => m.Id == commission.SourceDocumentId)
+                ?? OwnerMandateRules.InForce(mandates, commission.PropertyOwnerId, ownership, DateOnly.FromDateTime(booking.CheckOut));
+            return mandate is null
+                ? null
+                : new OwnerNetAgencyRule(mandate.CommissionPercent, false, mandate.CommissionBase == CommissionBase.GrossExclTouristTax);
+        };
     }
 
     private static List<OwnerNetAdjustment> HandCostsOf(
