@@ -1043,7 +1043,7 @@ public partial class ServiceDisputeTests
     }
 
     [Fact]
-    public async Task NoShow_TheCustomerCanReportAfterTheTimeEnded_AndCasaZenOpensItItselfAfter12Hours_Once()
+    public async Task NoShow_TheCustomerCanReportAfterTheTimeEnded_AndCasaZenOpensItItselfAfter24Hours_Once()
     {
         var (s, request, credentials) = await BookedAndTakenAsync();
         using var scope = s;
@@ -1061,10 +1061,10 @@ public partial class ServiceDisputeTests
         s.Clock.SetUtcNow(new DateTimeOffset(end.AddHours(1), TimeSpan.Zero));
         Assert.Equal(0, (await s.Payments.RunDisputesAsync()).NoShowsOpened);
         Assert.Single(s.EmailsOf(EmailTemplates.Names.ServiceCompletionReminder, "supplier@test.com"));
-        s.Clock.SetUtcNow(new DateTimeOffset(end.AddHours(11), TimeSpan.Zero));
+        s.Clock.SetUtcNow(new DateTimeOffset(end.AddHours(24).AddSeconds(-1), TimeSpan.Zero));
         Assert.Equal(0, (await s.Payments.RunDisputesAsync()).NoShowsOpened);
 
-        s.Clock.SetUtcNow(new DateTimeOffset(end.AddHours(12), TimeSpan.Zero));
+        s.Clock.SetUtcNow(new DateTimeOffset(end.AddHours(24), TimeSpan.Zero));
         var run = await s.Payments.RunDisputesAsync();
         var again = await s.Payments.RunDisputesAsync();
 

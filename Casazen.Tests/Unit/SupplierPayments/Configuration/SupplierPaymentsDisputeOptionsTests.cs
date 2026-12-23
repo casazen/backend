@@ -7,7 +7,7 @@ namespace Casazen.Tests.Unit.Configuration;
 /// <summary>
 /// SP-15c-c (decision VT-D16): the times of the complaint and the dispute are configuration, validated at startup, never constants — the product owner
 /// changes them without a release. The defaults follow the decision of 2026-12-09 (a dispute closes within the day): 6 hours for the supplier to reply, 12 for
-/// the admins to decide, 24 after the opening for the system to decide for the customer, 12 after the end of the work for CasaZen to open the no-show complaint.
+/// the admins to decide, 24 after the opening for the system to decide for the customer, at least 24 after the end of the work for CasaZen to open the no-show complaint.
 /// </summary>
 public class SupplierPaymentsDisputeOptionsTests
 {
@@ -22,12 +22,12 @@ public class SupplierPaymentsDisputeOptionsTests
         Assert.Equal(6, options.DisputeSupplierReplyHours);
         Assert.Equal(12, options.DisputeDecisionTargetHours);
         Assert.Equal(24, options.DisputeCloseHours);
-        Assert.Equal(12, options.DisputeNoShowHours);
+        Assert.Equal(24, options.DisputeNoShowHours);
         Assert.Equal(30, options.DisputeRefundAlertMinutes);
         Assert.Equal(TimeSpan.FromHours(6), options.DisputeSupplierReply);
         Assert.Equal(TimeSpan.FromHours(12), options.DisputeDecisionTarget);
         Assert.Equal(TimeSpan.FromHours(24), options.DisputeClose);
-        Assert.Equal(TimeSpan.FromHours(12), options.DisputeNoShow);
+        Assert.Equal(TimeSpan.FromHours(24), options.DisputeNoShow);
     }
 
     [Theory]
@@ -41,6 +41,7 @@ public class SupplierPaymentsDisputeOptionsTests
         options.DisputeDecisionTargetHours = hours;
         options.DisputeNoShowHours = hours;
         options.DisputeCloseHours = hours;
+        Assert.Equal(TimeSpan.FromHours(Math.Max(24, hours)), options.DisputeNoShow);
 
         Assert.Empty(options.Validate());
     }
@@ -105,6 +106,7 @@ public class SupplierPaymentsDisputeOptionsTests
         Assert.Equal(24, options.DisputeSupplierReplyHours);
         Assert.Equal(96, options.DisputeDecisionTargetHours);
         Assert.Equal(12, options.DisputeNoShowHours);
+        Assert.Equal(TimeSpan.FromHours(24), options.DisputeNoShow);
         Assert.Equal(36, options.DisputeCloseHours);
         Assert.Equal(15, options.DisputeRefundAlertMinutes);
     }

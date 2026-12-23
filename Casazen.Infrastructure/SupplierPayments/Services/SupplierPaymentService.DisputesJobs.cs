@@ -157,7 +157,7 @@ public sealed partial class SupplierPaymentService
                   && !db.ServicePaymentDisputes.Where(d => d.ServiceRequestPaymentId == p.Id).Any()
             select new { Payment = p, Request = r };
 
-        var remindBefore = now - TimeSpan.FromMinutes(Math.Min(60, options.Value.DisputeNoShow.TotalMinutes / 2));
+        var remindBefore = now - TimeSpan.FromHours(1);
         var due = pending.Where(x => x.Request.ScheduledEndUtc > cutoff && x.Request.ScheduledEndUtc <= remindBefore
                                     && x.Request.CompletionReminderForEndUtc != x.Request.ScheduledEndUtc);
         var reminders = await due.OrderBy(x => x.Request.ScheduledEndUtc)

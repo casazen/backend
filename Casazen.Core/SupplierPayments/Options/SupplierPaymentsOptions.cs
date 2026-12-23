@@ -118,7 +118,9 @@ public sealed class SupplierPaymentsOptions
 
     public int DisputeCloseHours { get; set; } = 24;
 
-    public int DisputeNoShowHours { get; set; } = 12;
+    private const int MinimumNoShowHours = 24;
+
+    public int DisputeNoShowHours { get; set; } = MinimumNoShowHours;
 
     public int DisputeRefundAlertMinutes { get; set; } = 30;
 
@@ -132,7 +134,8 @@ public sealed class SupplierPaymentsOptions
 
     public TimeSpan DisputeDecisionTarget => TimeSpan.FromHours(DisputeDecisionTargetHours);
 
-    public TimeSpan DisputeNoShow => TimeSpan.FromHours(DisputeNoShowHours);
+    // Existing deployments may still specify 12 hours. Always allow a full day after the scheduled end.
+    public TimeSpan DisputeNoShow => TimeSpan.FromHours(Math.Max(MinimumNoShowHours, DisputeNoShowHours));
 
     public TimeSpan DisputeClose => TimeSpan.FromHours(DisputeCloseHours);
 
