@@ -95,6 +95,7 @@ public class StaffConsoleSummaryServiceTests
             [("attivo", 1, WorkspaceActivationStates.Active), ("da-completare", 1, WorkspaceActivationStates.ToComplete),
                 ("senza-canali", 1, WorkspaceActivationStates.ChannelsToConnect)],
             workspaces.Select(w => (w.Name["TEST ".Length..], w.Properties, w.ActivationState)).ToArray());
+        Assert.Equal("attivo@example.com", workspaces[0].ContactEmail);
         Assert.Equal(new StaffPlatformInvoicing(2, 1, day.AddDays(4)), invoicing);
     }
 }

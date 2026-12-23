@@ -250,7 +250,11 @@ public sealed class AdminAssistRequestDto
 
     public DateTime? CompletedAt { get; set; }
 
+    public string? OrgName { get; set; }
+
     public string? AssignedToUserId { get; set; }
+
+    public string? AssignedToName { get; set; }
 
     public string? StaffNote { get; set; }
 

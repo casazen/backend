@@ -573,7 +573,8 @@ public class SupplierPaymentWebhookTests
         s.ForgetNotifications();
 
         var result = await s.Payments.ApplyDisputeCreatedAsync(
-            new ServiceDisputeEvent("evt_dp", "dp_123", opened.IntentId, opened.Intent.ConnectedAccountId, 6_000, "eur", "fraudulent", "needs_response"));
+            new ServiceDisputeEvent("evt_dp", "dp_123", opened.IntentId, opened.Intent.ConnectedAccountId, 6_000, "eur", "fraudulent", "needs_response",
+                EvidenceDueBy: new DateTime(2026, 12, 30, 23, 0, 0, DateTimeKind.Utc)));
         await s.Payments.CompleteAsync(result.Notices);
 
         Assert.True(result.Handled);
@@ -586,7 +587,9 @@ public class SupplierPaymentWebhookTests
         var alert = Assert.Single(s.EmailsOf(EmailTemplates.Names.ServicePaymentAdminAlert));
         Assert.Contains("dp_123", alert.Content.HtmlBody);
         Assert.Contains("contestato", alert.Content.HtmlBody);
-        Assert.Equal(ServicePaymentStatus.Paid, (await s.ReloadAsync(opened.PaymentId)).Status);
+        var disputed = await s.ReloadAsync(opened.PaymentId);
+        Assert.Equal(ServicePaymentStatus.Paid, disputed.Status);
+        Assert.Equal(new DateTime(2026, 12, 30, 23, 0, 0, DateTimeKind.Utc), disputed.CardDisputeDueBy);
         Assert.Equal(ServiceRequestStatus.Pagato, (await s.ReadAsync(opened.Request.Id)).Status);
     }
 

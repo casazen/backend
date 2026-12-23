@@ -6,6 +6,7 @@ using Casazen.Core.Regulatory;
 using Casazen.Core.Utilities;
 using Casazen.Infrastructure.Data;
 using Casazen.Infrastructure.External.Sdi;
+using Casazen.Infrastructure.Platform.Services;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Hosting;
@@ -30,6 +31,13 @@ public sealed class PlatformBillingSettingsService(
     public async Task<PlatformSetup> GetAsync(CancellationToken ct) =>
         Describe(await Current.AsNoTracking().SingleOrDefaultAsync(ct));
 
+    // The name is only for the settings page: the channel reads the setup on every transmission.
+    public async Task<PlatformSetup> GetForStaffAsync(CancellationToken ct)
+    {
+        var row = await Current.AsNoTracking().SingleOrDefaultAsync(ct);
+        return Describe(row) with { UpdatedByName = await db.StaffNameAsync(row?.UpdatedBy, ct) };
+    }
+
     public Task<string?> TokenAsync(CancellationToken ct, Guid? version = null)
     {
         var sandbox = Sandbox;
@@ -52,7 +60,7 @@ public sealed class PlatformBillingSettingsService(
         var storageCheck = showStorage ? row?.StorageCheck : null;
         if (storageCheck == "ok" && !StorageCurrent(paidUntil)) storageCheck = "storage_credit";
         var setup = new PlatformSetup(settings, sandbox, hasToken, issuerReady, channelReady, [], paidUntil, storageCheck,
-            hasToken ? row?.TokenSetAt : null);
+            hasToken ? row?.TokenSetAt : null, row?.UpdatedAt);
         if (moved || !sandbox && !setup.PreservationReady)
             setup = setup with { Settings = settings with { Enabled = false } };
         var problems = new List<string>();
@@ -108,7 +116,7 @@ public sealed class PlatformBillingSettingsService(
             db.Entry(row).CurrentValues.SetValues(pending);
         await db.SaveChangesAsync(ct);
         if (tx is not null) await tx.CommitAsync(ct);
-        return next;
+        return next with { UpdatedByName = await db.StaffNameAsync(actor, ct) };
     }
 
     public Task<PlatformConnection> TestAsync(string actor, CancellationToken ct) =>

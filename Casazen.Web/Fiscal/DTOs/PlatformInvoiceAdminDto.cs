@@ -8,7 +8,7 @@ namespace Casazen.Web.DTOs.Admin;
 /// A CasaZen SaaS invoice in the admin e-invoicing queue (PL-13): the tax computed by Stripe Tax, the review flag and
 /// the SDI status, with the org's e-invoice data. Name and address of the customer are on the Stripe invoice.
 /// </summary>
-public sealed record PlatformEventDto(string Action, DateTime At);
+public sealed record PlatformEventDto(string Action, DateTime At, string? ActorName = null);
 
 public class PlatformInvoiceAdminDto
 {
@@ -53,7 +53,11 @@ public class PlatformInvoiceAdminDto
     public string? SdiPreservationReceipt { get; set; }
     public PlatformEventDto[] Events { get; set; } = [];
 
-    public static PlatformInvoiceAdminDto From(PlatformInvoice invoice) => new()
+    /// <summary>Month of the commissions (<c>yyyy-MM</c>), only on a commission invoice.</summary>
+    public string? CommissionPeriod { get; set; }
+    public bool CommissionGuarantee { get; set; }
+
+    public static PlatformInvoiceAdminDto From(PlatformInvoice invoice, IReadOnlyDictionary<string, string>? actorNames = null) => new()
     {
         Id = invoice.Id,
         HasDraft = invoice.DraftJson is not null,
@@ -63,7 +67,10 @@ public class PlatformInvoiceAdminDto
         HasReceipt = invoice.Receipt is not null,
         SdiPreservedAt = invoice.SdiPreservedAt,
         SdiPreservationReceipt = invoice.SdiPreservationReceipt,
-        Events = PlatformInvoiceHistory.Read(invoice).Select(e => new PlatformEventDto(e.Action, e.At)).ToArray(),
+        Events = PlatformInvoiceHistory.Read(invoice).Select(e => new PlatformEventDto(
+            e.Action, e.At, e.Actor is null ? null : actorNames?.GetValueOrDefault(e.Actor))).ToArray(),
+        CommissionPeriod = invoice.CommissionKey is null ? null : PlatformCommissionKeys.Month(invoice.CommissionKey),
+        CommissionGuarantee = PlatformCommissionKeys.IsGuarantee(invoice.CommissionKey),
         OrgId = invoice.OrgId,
         OrgName = invoice.Org?.Name ?? string.Empty,
         AutomationKind = invoice.AutomationKind,

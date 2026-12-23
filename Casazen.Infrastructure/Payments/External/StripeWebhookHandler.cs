@@ -1080,7 +1080,8 @@ public class StripeWebhookHandler(
             dispute.Currency,
             dispute.Reason,
             dispute.Status,
-            stripeEvent.Type);
+            stripeEvent.Type,
+            dispute.EvidenceDetails?.DueBy);
 
         return stripeEvent.Type == "charge.dispute.created"
             ? await supplierPayments.ApplyDisputeCreatedAsync(disputeEvent)
