@@ -1,13 +1,17 @@
 using System.Text.Json;
 using System.Threading.Channels;
+using Casazen.Core.Branding;
 using Casazen.Core.Demo;
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Features;
+using Casazen.Core.GuestPortal;
 using Casazen.Core.Models;
 using Casazen.Core.Multitenancy;
 using Casazen.Core.Services;
+using Casazen.Core.TouristTax;
 using Casazen.Infrastructure.Data;
+using Casazen.Infrastructure.GuestPortal;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -19,13 +23,25 @@ namespace Casazen.Infrastructure.Services;
 /// <summary>Read-only demo scope once the test installation and its fixtures have been verified.</summary>
 public sealed class DemoBookingSite
 {
-    private sealed record Target(Guid OrgId, HashSet<Guid> Properties, bool Sandbox);
+    private sealed record Target(Guid OrgId, HashSet<Guid> Properties, bool Sandbox, TouristTaxRate[] Rates);
     private volatile Target? _target;
 
     internal Channel<Guid> Confirmations { get; } = Channel.CreateBounded<Guid>(128);
 
-    internal void Enable(Guid orgId, IEnumerable<Guid> properties, bool sandbox = false) =>
-        _target = new(orgId, [.. properties], sandbox);
+    internal void Enable(Guid orgId, IEnumerable<Guid> properties, bool sandbox = false, TouristTaxRate[]? rates = null) =>
+        _target = new(orgId, [.. properties], sandbox, rates ?? []);
+
+    // Only explicitly public demo fixtures. Never expose a host's private declarations on a public page.
+    internal IEnumerable<TouristTaxRate> Rates(Guid orgId, TouristTaxComune comune) =>
+        _target is { } target && target.OrgId == orgId ? target.Rates.Where(comune.Matches) : [];
+
+    internal TouristTaxQuote WithFallback(Property property, TouristTaxStay stay, TouristTaxQuote original)
+    {
+        if (original.Status != TouristTaxQuoteStatus.RateUnavailable || !property.IsTestData ||
+            !Includes(property.OrgId, property.Id)) return original;
+        var rates = Rates(property.OrgId, TouristTaxComune.ForProperty(property)).ToArray();
+        return rates.Length == 0 ? original : TouristTaxCalculator.Calculate(rates, stay);
+    }
 
     internal static bool SandboxEnabled(IConfiguration config) =>
         config.GetValue<bool>("DemoSite:AllowSandbox") &&
@@ -49,6 +65,25 @@ public sealed class DemoBookingSite
         input.PaymentOption == PaymentOption.OnSite && input.Guest.Email == SampleGuest.Email
         && !input.MarketingConsent && !input.MarketingConsentEmail && !input.MarketingConsentWhatsApp
         && input.Extras is not { Count: > 0 };
+}
+
+internal sealed record DemoSeason(Guid Id, string Istat, string City, decimal Amount, int MinimumAge, int MaxNights,
+    string Start, string End, DateOnly From)
+{
+    internal TouristTaxRate AsRate() => new()
+    {
+        Id = Id,
+        City = City,
+        IstatCode = Istat,
+        RatePerPersonPerNight = Amount,
+        MinimumAge = MinimumAge,
+        MaxNights = MaxNights,
+        SeasonStart = Start,
+        SeasonEnd = End,
+        EffectiveFrom = From.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc),
+        SourceAuthority = "demo",
+        IsActive = true,
+    };
 }
 
 internal sealed record DemoSiteConversation(Guid BookingId, OtaChannel Channel, string Question, string Reply, string FollowUp);
@@ -91,7 +126,29 @@ public sealed class DemoBookingSiteWorker(IServiceScopeFactory scopes, IConfigur
                     && (b.Guest.Email.EndsWith("@example.invalid") ||
                         (b.SpecialRequests == "TEST" && b.Guest.Email == DemoBookingSite.SampleGuest.Email)))
                 .Select(b => b.Id).ToListAsync(stoppingToken);
-            site.Enable(orgId, properties.Select(p => p.Id), sandbox);
+            var seasons = JsonSerializer.Deserialize<DemoSeason[]>(config["DemoSite:Seasons"] ?? "[]") ?? [];
+            site.Enable(orgId, properties.Select(p => p.Id), sandbox, seasons.Select(s => s.AsRate()).ToArray());
+            try
+            {
+                var guides = JsonSerializer.Deserialize<Dictionary<Guid, GuestHouseGuide>>(config["DemoSite:Guides"] ?? "{}");
+                var storage = services.GetRequiredService<GuestHouseGuideStorage>();
+                foreach (var property in properties)
+                {
+                    if (property.GuestHouseGuideJson is null && guides is not null && guides.TryGetValue(property.Id, out var guide))
+                        property.GuestHouseGuideJson = storage.Protect(property.Id, guide);
+                }
+                await db.SaveChangesAsync(stoppingToken);
+                if (config["DemoSite:OldLogo"] is { Length: > 0 } old && old == org.LogoUrl &&
+                    config["DemoSite:Logo"] is { Length: > 0 } logo)
+                {
+                    using var stream = new MemoryStream(Convert.FromBase64String(logo), writable: false);
+                    await services.GetRequiredService<IOrgBrandingService>().SetImageAsync(orgId, BrandingImageKind.Logo, stream, stoppingToken);
+                }
+            }
+            catch (Exception ex) when (!stoppingToken.IsCancellationRequested)
+            {
+                logger.LogWarning(ex, "Demo guest content unavailable for {OrgId}", orgId);
+            }
             logger.LogInformation("Test booking site ready for {OrgId}, {Count} test properties", orgId, properties.Count);
         }
         catch (Exception ex) when (!stoppingToken.IsCancellationRequested)

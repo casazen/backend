@@ -1,5 +1,6 @@
 using Casazen.Core.Entities;
 using Casazen.Core.Services;
+using Casazen.Core.TouristTax;
 using Casazen.Infrastructure.Services;
 using Microsoft.Extensions.Configuration;
 using Xunit;
@@ -47,4 +48,23 @@ public class DemoBookingSiteTests
     [InlineData("[]", false)]
     public void Replay_OnlyInvokesTheCleaningAction(string actions, bool expected) =>
         Assert.Equal(expected, DemoBookingSite.CleaningOnly(new Routine { ActionsJson = actions }));
+
+    [Fact]
+    public void DemoRates_StayScopedAndNeverReplaceAnOfficialQuote()
+    {
+        var site = new DemoBookingSite();
+        var property = new Property { OrgId = Guid.NewGuid(), IsTestData = true, City = "Test", ComuneIstatCode = "123456", Country = "IT" };
+        var summer = new DemoSeason(Guid.NewGuid(), "123456", "Test", 1.5m, 14, 10, "04-01", "09-30", new DateOnly(2026, 1, 1));
+        var winter = summer with { Id = Guid.NewGuid(), Amount = 0, Start = "10-01", End = "03-31" };
+        site.Enable(property.OrgId, [property.Id], rates: [summer.AsRate(), winter.AsRate()]);
+        var stay = new TouristTaxStay(new DateOnly(2027, 6, 12), new DateOnly(2027, 6, 19), 2, 1, [10]);
+        var missing = TouristTaxCalculator.Calculate([], stay);
+        var result = site.WithFallback(property, stay, missing);
+        Assert.Equal(21m, result.Amount);
+        Assert.Equal(0m, site.WithFallback(property, new TouristTaxStay(new DateOnly(2026, 12, 21), new DateOnly(2026, 12, 24), 2, 0), missing).Amount);
+        Assert.Same(result, site.WithFallback(property, stay, result));
+        Assert.Empty(site.Rates(Guid.NewGuid(), TouristTaxComune.ForProperty(property)));
+        property.IsTestData = false;
+        Assert.Same(missing, site.WithFallback(property, stay, missing));
+    }
 }
