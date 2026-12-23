@@ -53,7 +53,9 @@ public sealed class CheckInLegalTextsTests : IDisposable
 
         var shipped = new Dictionary<string, string?> { ["Legal:ContentPath"] = LegalTextFixtures.ShippedRoot() };
         var shippedProduction = new CheckInLegalTexts(Config(shipped), Env("Production"), NullLogger<CheckInLegalTexts>.Instance);
-        Assert.All(shippedProduction.GetForStay(documentNotArchived: true, "it"), text => Assert.False(text.IsDraft));
+        var published = shippedProduction.GetForStay(documentNotArchived: true, "it");
+        Assert.Equal(["biometric-consent", "ticino-notice"], published.Select(t => t.Kind));
+        Assert.All(published, text => Assert.False(text.IsDraft));
         Assert.True(shippedProduction.GetActiveVersion(CheckInLegalTextKinds.BiometricConsent) is null or { IsDraft: false });
         Assert.True(shippedProduction.FindServedVersion(CheckInLegalTextKinds.BiometricConsent, "checkin-biometric-2026-12-review-photos") is null or { IsDraft: false });
 
@@ -207,7 +209,8 @@ public sealed class CheckInLegalTextsTests : IDisposable
         Assert.Equal("de", registry.GetForStay(documentNotArchived: false, "de").Single().Language);
         var notice = registry.GetForStay(documentNotArchived: true, "de").First(t => t.Kind == CheckInLegalTextKinds.TicinoNotice);
         Assert.Equal("en", notice.Language);
-        Assert.Contains("<strong>BOZZA - da approvare dal legale</strong>", notice.ContentHtml, StringComparison.Ordinal);
+        Assert.False(notice.IsDraft);
+        Assert.DoesNotContain("BOZZA", notice.ContentHtml, StringComparison.Ordinal);
         Assert.Equal("it", registry.GetForStay(documentNotArchived: false, null).Single().Language);
     }
 
