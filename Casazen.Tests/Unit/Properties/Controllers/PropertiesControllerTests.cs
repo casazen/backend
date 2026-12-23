@@ -1589,8 +1589,12 @@ public class PropertiesControllerTests
         var propertyId = Guid.NewGuid();
         var document = new PropertyDocument
         {
-            Id = Guid.NewGuid(), PropertyId = propertyId, FileName = "ape.pdf", DocumentType = DocumentType.Ape,
-            ApeCode = "TEST-APE-0458", ApeEnergyClass = "E",
+            Id = Guid.NewGuid(),
+            PropertyId = propertyId,
+            FileName = "ape.pdf",
+            DocumentType = DocumentType.Ape,
+            ApeCode = "TEST-APE-0458",
+            ApeEnergyClass = "E",
         };
         _mockService.Setup(x => x.GetPropertyAsync(propertyId)).ReturnsAsync(new Property { Id = propertyId, OwnerId = userId });
         _mockDocumentService.Setup(x => x.GetDocumentAsync(document.Id)).ReturnsAsync(document);
