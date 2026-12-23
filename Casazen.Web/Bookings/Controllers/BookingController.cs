@@ -411,7 +411,7 @@ public class BookingsController(
         if (!await authorizationService.CanAccessPropertyAsync(userId, booking.PropertyId, GetUserRoles()))
             return NotFound();
 
-        var response = BookingMapper.Fill(new BookingDetailDto(), booking, DateTime.UtcNow, channelPolicy);
+        var response = BookingMapper.Fill(new BookingDetailDto { GuestId = booking.GuestId }, booking, DateTime.UtcNow, channelPolicy);
 
         if (db is not null)
         {
