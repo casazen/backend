@@ -1,5 +1,3 @@
-**BOZZA - da approvare dal legale** (DRAFT - to be approved by legal counsel)
-
 # Check-in in Ticino: how we process your data
 
 The property is in Switzerland, in the canton of Ticino. This notice explains how we process your data in the check-in and in the identity verification, under the Swiss Federal Act on Data Protection (FADP, in force since 1 September 2023).

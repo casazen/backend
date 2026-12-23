@@ -10,16 +10,27 @@ namespace Casazen.Web.Infrastructure;
 
 public static class DemoWorkspaces
 {
-    private const string LocalPrefix = "demo:";
+    private const string DemoPrefix = "demo:";
+    private const string WorkspacePrefix = "workspace:";
+
+    private static bool IsLocal(string sub) =>
+        sub.StartsWith(DemoPrefix, StringComparison.Ordinal) || sub.StartsWith(WorkspacePrefix, StringComparison.Ordinal);
+
+    // The picker uses the same HTTP contract in all environments. Production must never accept a demo link.
+    private static string LocalPrefix(IServiceProvider services) =>
+        services.GetService<IHostEnvironment>()?.IsProduction() == true ? WorkspacePrefix : DemoPrefix;
 
     public sealed record Choice(Guid Id, string Name, bool Primary);
 
-    // Only an operator can provision a local demo profile. Bind both the exact verified
+    // Only an operator can provision a local owner profile. Bind both the exact verified
     // Auth0 subject and the current org, never a mutable email or a client-supplied user id.
-    public static async Task<List<Choice>> ListAsync(AppDbContext db, string sub, CancellationToken ct)
+    public static Task<List<Choice>> ListAsync(IServiceProvider services, string sub, CancellationToken ct) =>
+        ListAsync(services.GetRequiredService<AppDbContext>(), sub, LocalPrefix(services), ct);
+
+    private static async Task<List<Choice>> ListAsync(AppDbContext db, string sub, string localPrefix, CancellationToken ct)
     {
-        if (sub.StartsWith(LocalPrefix, StringComparison.Ordinal)) return [];
-        var prefix = $"{LocalPrefix}{sub}:";
+        if (IsLocal(sub)) return [];
+        var prefix = $"{localPrefix}{sub}:";
         var owners = from u in db.Users.AsNoTracking()
                      join m in db.OrgMembers.IgnoreQueryFilters([AppDbContext.TenantQueryFilter]) on u.Id equals m.UserId
                      join o in db.Orgs on m.OrgId equals o.Id
@@ -36,7 +47,7 @@ public static class DemoWorkspaces
     {
         var sub = principal.FindFirstValue("sub") ?? principal.FindFirstValue(ClaimTypes.NameIdentifier);
         // Only this resolver may issue a local identity, even when the selector is absent.
-        if (sub?.StartsWith(LocalPrefix, StringComparison.Ordinal) == true) return null;
+        if (sub is not null && IsLocal(sub)) return null;
 
         var request = http.Request;
         var selected = request.Headers["X-Demo-Workspace"];
@@ -51,7 +62,7 @@ public static class DemoWorkspaces
             return null;
 
         // Do not carry over provider roles, staff permissions, email or supplier claims.
-        var profile = $"{LocalPrefix}{sub}:{id:D}";
+        var profile = $"{LocalPrefix(http.RequestServices)}{sub}:{id:D}";
         return new ClaimsPrincipal(new ClaimsIdentity([
             new Claim("sub", profile), new Claim(ClaimTypes.NameIdentifier, profile),
             new Claim(ClaimTypes.Role, nameof(UserRole.PropertyOwner))
@@ -59,21 +70,23 @@ public static class DemoWorkspaces
     }
 
     // The hub only authenticates at connect time. Recheck both owners before delivering to an existing group.
-    internal static async Task<bool> CanPublishAsync(IServiceScopeFactory scopes, string userId, CancellationToken ct)
+    public static async Task<bool> CanPublishAsync(IServiceScopeFactory scopes, string userId, CancellationToken ct)
     {
-        if (!userId.StartsWith(LocalPrefix, StringComparison.Ordinal)) return true;
+        if (!IsLocal(userId)) return true;
+        await using var scope = scopes.CreateAsyncScope();
+        var prefix = LocalPrefix(scope.ServiceProvider);
+        if (!userId.StartsWith(prefix, StringComparison.Ordinal)) return false;
         var separator = userId.LastIndexOf(':');
-        if (separator <= LocalPrefix.Length || !Guid.TryParseExact(userId[(separator + 1)..], "D", out var id))
+        if (separator <= prefix.Length || !Guid.TryParseExact(userId[(separator + 1)..], "D", out var id))
             return false;
 
-        await using var scope = scopes.CreateAsyncScope();
-        return await CanSelectAsync(scope.ServiceProvider, userId[LocalPrefix.Length..separator], id, ct);
+        return await CanSelectAsync(scope.ServiceProvider, userId[prefix.Length..separator], id, ct);
     }
 
     private static async Task<bool> CanSelectAsync(IServiceProvider services, string sub, Guid id, CancellationToken ct)
     {
         if (!services.GetRequiredService<IFeatureFlags>().IsEnabled(FeatureFlags.DemoWorkspaces)) return false;
-        var choices = await ListAsync(services.GetRequiredService<AppDbContext>(), sub, ct);
+        var choices = await ListAsync(services, sub, ct);
         return choices.Any(c => !c.Primary && c.Id == id);
     }
 }

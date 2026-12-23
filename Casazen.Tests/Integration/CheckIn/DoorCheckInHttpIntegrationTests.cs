@@ -157,7 +157,7 @@ public class DoorCheckInHttpIntegrationTests(CheckInIdentityFactory factory) : I
         Assert.Equal("de", texts.GetProperty("language").GetString());
         var consent = texts.GetProperty("texts").EnumerateArray().Single(t => t.GetProperty("kind").GetString() == "biometric-consent");
         Assert.Equal(ConsentVersion, consent.GetProperty("version").GetString());
-        Assert.True(consent.GetProperty("isDraft").GetBoolean());
+        Assert.False(consent.GetProperty("isDraft").GetBoolean());
         Assert.Equal("de", consent.GetProperty("language").GetString());
         Assert.DoesNotContain("<!--", consent.GetProperty("contentHtml").GetString(), StringComparison.Ordinal);
 

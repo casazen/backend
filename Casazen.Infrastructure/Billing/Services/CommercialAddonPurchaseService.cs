@@ -37,7 +37,7 @@ public sealed partial class CommercialAddonPurchaseService(AppDbContext db, ICon
             (PostgresAdvisoryLocks.Scope.OrgBillingCheckout, orgId.ToString("N")));
         var org = await db.Orgs.AsNoTracking().SingleOrDefaultAsync(o => o.Id == orgId, ct);
         var access = CommercialEntitlements.Resolve(org, configuration);
-        if (org is null || !access.Active || string.IsNullOrEmpty(org.SubscriptionId) || string.IsNullOrEmpty(org.StripeCustomerId) ||
+        if (org is null || AgencyPilot.Selected(configuration, orgId) || !access.Active || string.IsNullOrEmpty(org.SubscriptionId) || string.IsNullOrEmpty(org.StripeCustomerId) ||
             org.SubscriptionStatus is not (SubscriptionStatus.Active or SubscriptionStatus.Trialing))
             throw SubscriptionRequired();
 
