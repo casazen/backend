@@ -25,7 +25,7 @@ namespace Casazen.Core.Demo;
 /// </remarks>
 public static partial class DemoShowcaseCatalog
 {
-    public const string Version = "2026-12-23.1";
+    public const string Version = "2026-12-23.2";
 
     public const string ResetConfirmation = "RESET";
 
@@ -292,6 +292,8 @@ public static partial class DemoShowcaseCatalog
         public const string OctorateAgencyConsent = "octorate-agency-consent";
 
         public const string CalendarDayRules = "calendar-day-rules";
+
+        public const string CalendarClosedToSale = "calendar-closed-to-sale";
 
         /// <summary>
         /// The compliance traffic light on two stays (E03/F02/US01/T03, NF-52): a stay whose guests the host entrusted to the channel manager (yellow: the
@@ -590,6 +592,13 @@ public static partial class DemoShowcaseCatalog
         // chip shows how many rows it would keep.
         public const string PaymentReceivables = "payment-receivables";
 
+        // Template only (Features:DirectBookingDeposit): a stay booked on the site with 30% now and the balance on the day the free cancellation ends, one
+        // still waiting for its balance and one whose balance has been charged.
+        public const string DirectBookingDeposit = "direct-booking-deposit";
+
+        // Template only: the own domain of an agency with each surface on or off; with the booking site off its links lead to the CasaZen address.
+        public const string OwnDomainSurfaces = "own-domain-surfaces";
+
         // Template only (Features:DashboardCleaningAssign): a departure of the dashboard whose cleaning the host assigns in one step, and one already assigned.
         public const string DashboardCleaningAssign = "dashboard-cleaning-assign";
         // Template only (Features:OwnerMonthlyStatement): the statement of an owner for a month across all its houses, the transfers and the balances.
@@ -609,6 +618,9 @@ public static partial class DemoShowcaseCatalog
 
         // Template only (Features:OwnerPortalVisibility): what the owners of the demo agency find in their portal.
         public const string OwnerPortalVisibility = "owner-portal-visibility";
+
+        // Template only (Features:DashboardTodayCards): what a host writes to hand work over, with the steps it becomes.
+        public const string DashboardTodayCards = "dashboard-today-cards";
 
         // Template only (Features:GuestListInsights): the guest list narrowed to the guests of one marketing group.
         public const string GuestListGroupFilter = "guest-list-group-filter";
@@ -773,6 +785,7 @@ public static partial class DemoShowcaseCatalog
         Scenario.OctoratePreparation,
         Scenario.OctorateAgencyConsent,
         Scenario.CalendarDayRules,
+        Scenario.CalendarClosedToSale,
         Scenario.ComplianceTrafficLight,
         Scenario.DocumentArchive,
         Scenario.RentLedgerComponents,
@@ -829,6 +842,8 @@ public static partial class DemoShowcaseCatalog
         Scenario.ServiceRequestPhotos,
         Scenario.InterventionPayer,
         Scenario.PaymentReceivables,
+        Scenario.DirectBookingDeposit,
+        Scenario.OwnDomainSurfaces,
         Scenario.DashboardCleaningAssign,
         Scenario.OwnerMonthlyStatement,
         Scenario.DashboardPlanner,
@@ -836,6 +851,7 @@ public static partial class DemoShowcaseCatalog
         Scenario.PropertyStartingValues,
         Scenario.BookingLabels,
         Scenario.OwnerPortalVisibility,
+        Scenario.DashboardTodayCards,
         Scenario.GuestListGroupFilter,
         Scenario.AgencyLateArrival,
         Scenario.PlanCatalogV38,
@@ -1099,6 +1115,20 @@ public static partial class DemoShowcaseCatalog
         new("saldo-dal-canale", "villa-lago", "EUR", Total: 800m, Paid: 0m, ArrivalInDays: 10, ChannelCollects: true, PaymentLinkSent: false, Scenario.PaymentReceivables),
         new("saldo-in-franchi", "appartamento-lugano", "CHF", Total: 520m, Paid: 0m, ArrivalInDays: -1, ChannelCollects: false, PaymentLinkSent: false,
             Scenario.PaymentReceivables),
+    ];
+
+    public static IReadOnlyList<DemoDirectBookingDepositTemplate> DirectBookingDepositExamples { get; } =
+    [
+        new("saldo-da-addebitare", "villa-lago", Total: 1740m, DepositPercent: 30, Deposit: 522m, BalanceInDays: 7, BalanceCharged: false, "ospite.acconto@example.com",
+            Scenario.DirectBookingDeposit),
+        new("saldo-addebitato", "villa-lago", Total: 600m, DepositPercent: 30, Deposit: 180m, BalanceInDays: -2, BalanceCharged: true, "ospite.saldo@example.com",
+            Scenario.DirectBookingDeposit),
+    ];
+
+    public static IReadOnlyList<DemoOwnDomainSurfacesTemplate> OwnDomainSurfacesExamples { get; } =
+    [
+        new("tutto-sul-dominio", "prenota.agenzia-test.example.com", BookingSite: true, GuestArea: true, Scenario.OwnDomainSurfaces),
+        new("solo-area-ospiti", "ospiti.agenzia-test.example.com", BookingSite: false, GuestArea: true, Scenario.OwnDomainSurfaces),
     ];
 
     public static IReadOnlyList<DemoDashboardCleaningAssignTemplate> DashboardCleaningAssignExamples { get; } =
@@ -1428,7 +1458,7 @@ public static partial class DemoShowcaseCatalog
             NightlyRate: 180m,
             CleaningFee: 40m,
             Cadastral: null,
-            Scenarios: [Scenario.PublishedLombardia, Scenario.BookingUpcoming, Scenario.BookingPast, Scenario.GuidedCheckoutHistory, Scenario.BookingManualLight, Scenario.MenuCounters, Scenario.PropertyWizardFields, Scenario.PropertySiteProfile, Scenario.ListingChannelStates, Scenario.PropertyRoomsAndDiscounts, Scenario.StaySupplements, Scenario.CalendarDayRules, Scenario.IstatRegionCoverage, Scenario.AskGuideDraft, Scenario.PublicExactPosition],
+            Scenarios: [Scenario.PublishedLombardia, Scenario.BookingUpcoming, Scenario.BookingPast, Scenario.GuidedCheckoutHistory, Scenario.BookingManualLight, Scenario.MenuCounters, Scenario.PropertyWizardFields, Scenario.PropertySiteProfile, Scenario.ListingChannelStates, Scenario.PropertyRoomsAndDiscounts, Scenario.StaySupplements, Scenario.CalendarDayRules, Scenario.CalendarClosedToSale, Scenario.IstatRegionCoverage, Scenario.AskGuideDraft, Scenario.PublicExactPosition],
             Position: new DemoPosition(45.813700m, 9.082200m),
             Profile: new DemoPropertyProfile(
                 AccommodationType.HouseOrVilla, 5, 140, "Villa sul lago con giardino (demo)",
@@ -1499,6 +1529,8 @@ public static partial class DemoShowcaseCatalog
                 new(52, ClosedToArrival: true),
                 new(55, MaxNights: 5, MinAdvanceDays: 2),
                 new(58, ClosedToDeparture: true),
+                new(66, ClosedToSale: true),
+                new(67, ClosedToSale: true),
             ],
             Bookings:
             [
@@ -3449,6 +3481,24 @@ public sealed record DemoPaymentReceivableTemplate(
     bool PaymentLinkSent,
     string Scenario);
 
+public sealed record DemoDirectBookingDepositTemplate(
+    string Key,
+    string PropertyKey,
+    decimal Total,
+    int DepositPercent,
+    decimal Deposit,
+    int BalanceInDays,
+    bool BalanceCharged,
+    string GuestEmail,
+    string Scenario);
+
+public sealed record DemoOwnDomainSurfacesTemplate(
+    string Key,
+    string Domain,
+    bool BookingSite,
+    bool GuestArea,
+    string Scenario);
+
 public sealed record DemoDashboardCleaningAssignTemplate(
     string Key,
     string PropertyKey,
@@ -3777,7 +3827,8 @@ public sealed record DemoDayRule(
     bool ClosedToArrival = false,
     bool ClosedToDeparture = false,
     int? MinAdvanceDays = null,
-    int? MaxAdvanceDays = null);
+    int? MaxAdvanceDays = null,
+    bool ClosedToSale = false);
 
 /// <summary>
 /// The state of a demo property on one channel of the channel manager (NF-27, NF-38): invented like the rest of the demo. It exists so the list

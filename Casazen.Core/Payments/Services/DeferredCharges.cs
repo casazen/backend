@@ -54,6 +54,27 @@ public static class DeferredCharges
         return days > 0 ? days : null;
     }
 
+    public static bool ChargesAtDeadline(PaymentOption option) =>
+        option is PaymentOption.OnCancellationDeadline or PaymentOption.Deposit;
+
+    /// <summary>
+    /// What the deadline charge collects: the whole total, or, after a deposit, what is still due (the host may have changed the price or
+    /// recorded a receipt since).
+    /// </summary>
+    public static decimal AmountDue(Booking booking, IEnumerable<Payment> payments)
+    {
+        ArgumentNullException.ThrowIfNull(booking);
+        return booking.PaymentOption == PaymentOption.Deposit ? HostPaymentLinks.BalanceOf(booking, payments) : booking.TotalPrice;
+    }
+
+    public static bool IsBalancePending(Booking booking, IEnumerable<Payment> payments)
+    {
+        ArgumentNullException.ThrowIfNull(booking);
+        return ChargesAtDeadline(booking.PaymentOption)
+               && !(FindPayment(booking, payments) is { } payment && IsCollected(payment.Status))
+               && AmountDue(booking, payments) > 0m;
+    }
+
     public static bool IsDeferredPayment(Booking booking, Payment payment) =>
         payment.BookingId == booking.Id &&
         (payment.Description is PaymentDescription or LegacyPaymentDescription ||
@@ -97,7 +118,7 @@ public static class DeferredCharges
     public static bool AwaitsGuestPayment(Booking booking)
     {
         ArgumentNullException.ThrowIfNull(booking);
-        return booking.PaymentOption == PaymentOption.OnCancellationDeadline &&
+        return ChargesAtDeadline(booking.PaymentOption) &&
                booking.DeferredChargeFailedAt is not null &&
                booking.Status is BookingStatus.Confirmed or BookingStatus.CheckedIn or BookingStatus.CheckedOut &&
                FindPayment(booking, booking.Payments)?.Status == PaymentStatus.Failed;

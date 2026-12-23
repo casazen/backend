@@ -96,7 +96,8 @@ public static class OctorateCalendarEntries
         rules.TryGetValue(night, out var rule);
         var price = StayPricing.NightPrice(night, property.NightlyRate, property.WeekendSurchargePercent, hostPrices);
 
-        var closed = closedNights.Contains(night);
+        // A night closed to sale is written closed even while a booking holds it: otherwise a cancellation would put it back on sale on the channels.
+        var closed = closedNights.Contains(night) || rule is { ClosedToSale: true };
         var held = !closed && heldNights.Contains(night);
         int? availability = null;
         bool? stopSells = null;

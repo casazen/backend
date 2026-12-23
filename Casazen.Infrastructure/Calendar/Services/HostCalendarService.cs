@@ -119,6 +119,7 @@ public sealed class HostCalendarService(
                 p.PlannerName,
                 p.PropertyGroupId,
                 p.Currency,
+                p.Country,
             })
             .ToListAsync(cancellationToken);
 
@@ -143,7 +144,8 @@ public sealed class HostCalendarService(
                 p.ShortCode,
                 p.PlannerName,
                 p.PropertyGroupId,
-                p.Currency))
+                p.Currency,
+                p.Country))
             .ToList();
         return (properties, total);
     }

@@ -113,7 +113,8 @@ public sealed class PropertyDayRuleService(
                 rule?.MinAdvanceDays,
                 rule?.MaxAdvanceDays,
                 rule is not null,
-                taken.Contains(night)));
+                taken.Contains(night),
+                rule?.ClosedToSale ?? false));
         }
 
         return days;
@@ -156,7 +157,7 @@ public sealed class PropertyDayRuleService(
             .AsNoTracking()
             .Where(r => r.OrgId == scope.OrgId && propertyIds.Contains(r.PropertyId) && r.StayDate >= from && r.StayDate < toExclusive)
             .Select(r => new RuleRow(
-                r.PropertyId, r.StayDate, r.Price, r.MinNights, r.MaxNights, r.ClosedToArrival, r.ClosedToDeparture, r.MinAdvanceDays, r.MaxAdvanceDays))
+                r.PropertyId, r.StayDate, r.Price, r.MinNights, r.MaxNights, r.ClosedToArrival, r.ClosedToDeparture, r.MinAdvanceDays, r.MaxAdvanceDays, r.ClosedToSale))
             .ToListAsync(cancellationToken);
         return ByProperty(rows);
     }
@@ -284,7 +285,7 @@ public sealed class PropertyDayRuleService(
             .AsNoTracking()
             .Where(r => r.OrgId == scope.OrgId && r.PropertyId == propertyId && r.StayDate >= from && r.StayDate < toExclusive)
             .Select(r => new RuleRow(
-                r.PropertyId, r.StayDate, r.Price, r.MinNights, r.MaxNights, r.ClosedToArrival, r.ClosedToDeparture, r.MinAdvanceDays, r.MaxAdvanceDays))
+                r.PropertyId, r.StayDate, r.Price, r.MinNights, r.MaxNights, r.ClosedToArrival, r.ClosedToDeparture, r.MinAdvanceDays, r.MaxAdvanceDays, r.ClosedToSale))
             .ToListAsync(cancellationToken);
 
         return rows.ToDictionary(row => row.StayDate, row => row.Values());
@@ -308,7 +309,7 @@ public sealed class PropertyDayRuleService(
             .IgnoreQueryFilters([AppDbContext.TenantQueryFilter])
             .Where(r => ids.Contains(r.PropertyId) && r.StayDate >= from && r.StayDate < toExclusive)
             .Select(r => new RuleRow(
-                r.PropertyId, r.StayDate, r.Price, r.MinNights, r.MaxNights, r.ClosedToArrival, r.ClosedToDeparture, r.MinAdvanceDays, r.MaxAdvanceDays))
+                r.PropertyId, r.StayDate, r.Price, r.MinNights, r.MaxNights, r.ClosedToArrival, r.ClosedToDeparture, r.MinAdvanceDays, r.MaxAdvanceDays, r.ClosedToSale))
             .ToListAsync(cancellationToken);
 
         return ByProperty(rows);
@@ -429,10 +430,11 @@ public sealed class PropertyDayRuleService(
         bool ClosedToArrival,
         bool ClosedToDeparture,
         int? MinAdvanceDays,
-        int? MaxAdvanceDays)
+        int? MaxAdvanceDays,
+        bool ClosedToSale)
     {
         public DayRuleValues Values() =>
-            new(Price, MinNights, MaxNights, ClosedToArrival, ClosedToDeparture, MinAdvanceDays, MaxAdvanceDays);
+            new(Price, MinNights, MaxNights, ClosedToArrival, ClosedToDeparture, MinAdvanceDays, MaxAdvanceDays, ClosedToSale);
     }
 
     private static Dictionary<Guid, IReadOnlyDictionary<DateOnly, DayRuleValues>> ByProperty(IEnumerable<RuleRow> rows)

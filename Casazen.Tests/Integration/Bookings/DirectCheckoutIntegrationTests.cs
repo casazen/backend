@@ -486,6 +486,45 @@ public class DirectCheckoutIntegrationTests : IClassFixture<CasazenWebApplicatio
     };
 
     [Fact]
+    public async Task Deposit_PaidAtCheckout_ConfirmsKeepsTheCardAndTellsTheGuestTheBalance()
+    {
+        using var sandbox = _factory.WithWebHostBuilder(builder => builder.ConfigureAppConfiguration((_, config) =>
+            config.AddInMemoryCollection(new Dictionary<string, string?> { ["Features:DirectBookingDeposit"] = "true" })));
+        var property = await SeedConnectReadyPropertyAsync(sandbox.Services);
+        using var client = sandbox.CreateClient();
+        var payload = JsonSerializer.SerializeToNode(BuildPayload(property.Id, paymentOption: PaymentOption.Deposit))!;
+        using var quoteResponse = await client.PostAsync("/api/public/bookings/quote",
+            new StringContent(payload.ToJsonString(), Encoding.UTF8, "application/json"));
+        quoteResponse.EnsureSuccessStatusCode();
+        using var quote = JsonDocument.Parse(await quoteResponse.Content.ReadAsStringAsync());
+        Assert.Equal(30, quote.RootElement.GetProperty("paymentOptions").GetProperty("depositPercent").GetInt32());
+        var total = quote.RootElement.GetProperty("totalPrice").GetDecimal();
+        var deposit = Math.Round(total * 0.3m, 2, MidpointRounding.AwayFromZero);
+
+        var (id, token) = await CreateCheckoutAsync(client, payload);
+        using var scope = sandbox.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var payment = await db.Payments.AsNoTracking().SingleAsync(p => p.BookingId == id);
+        Assert.Equal(deposit, payment.Amount);
+
+        var paid = DirectBookingPaymentSucceeded(payment.StripePaymentIntentId!, id, decimal.ToInt64(deposit * 100));
+        ((PaymentIntent)paid.Data.Object).PaymentMethodId = "pm_deposit_card";
+        await scope.ServiceProvider.GetRequiredService<StripeWebhookHandler>().HandleEventAsync(paid, WebhookSource.Connected);
+
+        var booking = await db.Bookings.AsNoTracking().Include(b => b.Payments).SingleAsync(b => b.Id == id);
+        Assert.Equal(BookingStatus.Confirmed, booking.Status);
+        Assert.Equal("pm_deposit_card", booking.StripePaymentMethodId);
+        Assert.False(string.IsNullOrWhiteSpace(booking.StripeCustomerId));
+        Assert.Equal(total - deposit, DeferredCharges.AmountDue(booking, booking.Payments));
+
+        using var outcomeResponse = await PostWithCheckoutTokenAsync(client, id, "outcome", token);
+        outcomeResponse.EnsureSuccessStatusCode();
+        using var outcome = JsonDocument.Parse(await outcomeResponse.Content.ReadAsStringAsync());
+        Assert.Equal(deposit, outcome.RootElement.GetProperty("depositAmount").GetDecimal());
+        Assert.NotEqual(JsonValueKind.Null, outcome.RootElement.GetProperty("deferredChargeDate").ValueKind);
+    }
+
+    [Fact]
     public async Task SetupWebhook_DoesNotConfirmCancelledDeferredBooking()
     {
         var property = await SeedConnectReadyPropertyAsync();
@@ -1241,6 +1280,19 @@ internal sealed class FakeStripeService : IStripeService
         string connectedAccountId,
         CancellationToken cancellationToken = default) =>
         Task.CompletedTask;
+
+    public async Task<PaymentIntent> CreateConnectedAccountDepositIntentAsync(
+        string connectedAccountId,
+        long amountCents,
+        string currency,
+        Dictionary<string, string> metadata,
+        string? customerEmail,
+        string? customerName)
+    {
+        var intent = await CreateConnectedAccountPaymentIntentAsync(connectedAccountId, amountCents, currency, metadata);
+        intent.CustomerId = $"cus_test_{Guid.NewGuid():N}";
+        return intent;
+    }
 
     public Task<SetupIntent> CreateConnectedAccountSetupIntentAsync(
         string connectedAccountId,

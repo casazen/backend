@@ -151,6 +151,8 @@ public class DirectBookingPaymentOptionsDto
 
     public DateOnly? DeferredChargeDate { get; set; }
 
+    public int? DepositPercent { get; set; }
+
     /// <summary>
     /// Last day the guest can cancel for free by themselves from the guest area (DB-08a): the last day of the full refund of the
     /// stay's cancellation policy. Null when the property has no policy, the policy never refunds in full, or the day is past:
@@ -163,6 +165,7 @@ public class DirectBookingPaymentOptionsDto
         OnSiteCardRequired = options.OnSiteCardRequired,
         DeferredPaymentAvailable = options.DeferredPaymentAvailable,
         DeferredChargeDate = options.DeferredChargeDate is { } charge ? RomeCalendar.DateInRome(charge) : null,
+        DepositPercent = options.DepositPercent,
         FreeCancellationUntil = options.FreeCancellationUntil is { } until ? RomeCalendar.DateInRome(until) : null,
     };
 }

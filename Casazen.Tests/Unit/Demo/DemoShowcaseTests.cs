@@ -934,6 +934,8 @@ public class DemoShowcaseTests
             .Concat(DemoShowcaseCatalog.ServiceRequestPhotosExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.InterventionPayerExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.PaymentReceivableExamples.Select(example => example.Scenario))
+            .Concat(DemoShowcaseCatalog.DirectBookingDepositExamples.Select(example => example.Scenario))
+            .Concat(DemoShowcaseCatalog.OwnDomainSurfacesExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.DashboardCleaningAssignExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.OwnerMonthlyStatementExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.DashboardPlannerExamples.Select(example => example.Scenario))
@@ -941,6 +943,7 @@ public class DemoShowcaseTests
             .Append(DemoShowcaseCatalog.PropertyStartingValuesExample.Scenario)
             .Concat(DemoShowcaseCatalog.BookingLabelExamples.Select(example => example.Scenario))
             .Append(DemoShowcaseCatalog.OwnerPortalVisibilityExample.Scenario)
+            .Concat(DemoShowcaseCatalog.RoutineInstructionExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.GuestGroupFilterExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.AgencyLateArrivalExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.PrepaidServiceBookingExamples.Select(example => example.Scenario))
@@ -2043,7 +2046,7 @@ public class DemoShowcaseTests
         foreach (var rule in rules)
         {
             var values = new DayRuleValues(
-                rule.Price, rule.MinNights, rule.MaxNights, rule.ClosedToArrival, rule.ClosedToDeparture, rule.MinAdvanceDays, rule.MaxAdvanceDays);
+                rule.Price, rule.MinNights, rule.MaxNights, rule.ClosedToArrival, rule.ClosedToDeparture, rule.MinAdvanceDays, rule.MaxAdvanceDays, rule.ClosedToSale);
             Assert.True(values.HasAny, $"The rule of night +{rule.OffsetDays} has no value: a row exists only while a value is set.");
             Assert.Null(DayRuleRules.Validate(values));
             Assert.True(rule.Price is not { } price || price == DayRuleRules.RoundPrice(price));
@@ -2059,6 +2062,8 @@ public class DemoShowcaseTests
         Assert.Contains(rules, rule => rule.MinNights is > 1);
         Assert.Contains(rules, rule => rule.ClosedToArrival);
         Assert.Contains(rules, rule => rule.ClosedToDeparture);
+        Assert.Contains(DemoShowcaseCatalog.Scenario.CalendarClosedToSale, house.Scenarios);
+        Assert.Contains(rules, rule => rule.ClosedToSale);
         Assert.Contains(rules, rule => rule.MaxNights is not null);
         Assert.Contains(rules, rule => rule.MinAdvanceDays is not null || rule.MaxAdvanceDays is not null);
     }
@@ -3057,6 +3062,30 @@ public class DemoShowcaseTests
     }
 
     [Fact]
+    public void DirectBookingDeposit_EveryExampleFollowsTheRuleOfTheCheckout_AndBothMomentsOfTheBalanceAreThere()
+    {
+        Assert.Contains(DemoShowcaseCatalog.Scenario.DirectBookingDeposit, DemoShowcaseCatalog.Scenarios);
+        Assert.Contains(Casazen.Core.Features.FeatureFlags.DirectBookingDeposit, Casazen.Core.Features.FeatureFlags.All);
+        Assert.All(DemoShowcaseCatalog.DirectBookingDepositExamples, example =>
+        {
+            Assert.Equal(Casazen.Core.Services.BookingDepositRules.AmountOf(example.Total, example.DepositPercent), example.Deposit);
+            Assert.Equal(example.BalanceCharged, example.BalanceInDays < 0);
+            Assert.EndsWith("@example.com", example.GuestEmail);
+        });
+        Assert.Contains(DemoShowcaseCatalog.DirectBookingDepositExamples, example => example.BalanceCharged);
+        Assert.Contains(DemoShowcaseCatalog.DirectBookingDepositExamples, example => !example.BalanceCharged);
+    }
+
+    [Fact]
+    public void OwnDomainSurfaces_TheExamplesShowTheBookingSiteOnAndOff_OnReservedDomains()
+    {
+        Assert.Contains(DemoShowcaseCatalog.Scenario.OwnDomainSurfaces, DemoShowcaseCatalog.Scenarios);
+        Assert.All(DemoShowcaseCatalog.OwnDomainSurfacesExamples, example => Assert.EndsWith(".example.com", example.Domain));
+        Assert.Contains(DemoShowcaseCatalog.OwnDomainSurfacesExamples, example => example.BookingSite);
+        Assert.Contains(DemoShowcaseCatalog.OwnDomainSurfacesExamples, example => !example.BookingSite);
+    }
+
+    [Fact]
     public void DashboardCleaningAssign_EveryDepartureOffersTestSuppliers_AndOneStillWaitsForACleaner()
     {
         Assert.Contains(DemoShowcaseCatalog.Scenario.DashboardCleaningAssign, DemoShowcaseCatalog.Scenarios);
@@ -3140,6 +3169,29 @@ public class DemoShowcaseTests
         var arrival = Assert.Single(examples, e => e.Task == DemoDashboardPlannerTask.IdentityToVerify);
         Assert.Equal((departure.PropertyKey, 0), (arrival.PropertyKey, arrival.DayOffset));
         Assert.Equal(0, departure.DayOffset);
+    }
+
+    [Fact]
+    public void DashboardTodayCards_EveryInstructionBecomesStepsTheWizardAccepts()
+    {
+        Assert.Contains(DemoShowcaseCatalog.Scenario.DashboardTodayCards, DemoShowcaseCatalog.Scenarios);
+        Assert.Contains(Casazen.Core.Features.FeatureFlags.DashboardTodayCards, Casazen.Core.Features.FeatureFlags.All);
+        Assert.NotEmpty(DemoShowcaseCatalog.RoutineInstructionExamples);
+        Assert.All(DemoShowcaseCatalog.RoutineInstructionExamples, e =>
+        {
+            var answer = System.Text.Json.JsonSerializer.Serialize(new
+            {
+                @event = e.Event.ToString(),
+                days = e.Days,
+                action = e.Action.ToString(),
+                minNights = e.MinNights,
+                minGuests = e.MinGuests,
+                directOnly = false,
+            });
+            Assert.Equal(
+                new Casazen.Infrastructure.Routines.Services.RoutineDraft(e.Event, e.Days, e.Action, e.MinNights, e.MinGuests, false),
+                Casazen.Infrastructure.Routines.Services.RoutineDraftPrompt.Parse(answer));
+        });
     }
 
     [Fact]

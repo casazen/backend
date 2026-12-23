@@ -188,6 +188,9 @@ public class BookingService(
                 DirectBookingErrorCodes.DeferredPaymentUnavailable, "DirectBookingDeferredPaymentUnavailable");
         }
 
+        if (input.PaymentOption == PaymentOption.Deposit && price.PaymentOptions.DepositPercent is null)
+            throw new DomainRuleException(DirectBookingErrorCodes.DepositUnavailable, "DirectBookingDepositUnavailable");
+
         // BK-18 (A3-33): the guest snapshot (personal data and consent) is only built in memory here. It is written with
         // the booking, in the same insert under the property lock, once the stay is validated and the dates are free: a
         // rejected checkout leaves no guest behind.
@@ -332,6 +335,10 @@ public class BookingService(
                 case PaymentOption.Immediate:
                     clientSecret = await HandleImmediatePaymentAsync(
                         createdBooking, org.StripeConnectedAccountId!, amountCents, currency, metadata);
+                    break;
+
+                case PaymentOption.Deposit:
+                    clientSecret = await HandleDepositAsync(createdBooking, org.StripeConnectedAccountId!, guest, currency, metadata);
                     break;
 
                 case PaymentOption.OnSite when requireCard:
@@ -579,6 +586,7 @@ public class BookingService(
             freeRefundDeadline,
             DirectBookingPaymentRules.OptionsFor(freeRefundDeadline, _clock.TodayInRome(), effectivePolicy) with
             {
+                DepositPercent = DepositPercentFor(freeRefundDeadline, basePrice + touristTax.AmountOrZero),
                 OnSiteCardRequired = featureFlags?.IsEnabled(FeatureFlags.PaymentRecovery) == true
                     && !(property.IsTestData && demoSite?.Includes(property.OrgId, property.Id) == true),
             },
@@ -587,6 +595,63 @@ public class BookingService(
         {
             Supplements = supplements,
         };
+    }
+
+    private int? DepositPercentFor(DateTime freeRefundDeadline, decimal total)
+    {
+        if (featureFlags?.IsEnabled(FeatureFlags.DirectBookingDeposit) != true
+            || !DirectBookingPaymentRules.IsDeferredPaymentOffered(freeRefundDeadline, _clock.TodayInRome()))
+            return null;
+
+        var percent = BookingDepositRules.GetPercent(configuration);
+        return BookingDepositRules.IsPayable(total, percent) ? percent : null;
+    }
+
+    private async Task<string> HandleDepositAsync(
+        Booking booking,
+        string stripeConnectedAccountId,
+        Guest guest,
+        string currency,
+        Dictionary<string, string> metadata)
+    {
+        var deposit = BookingDepositRules.AmountOf(booking.TotalPrice, BookingDepositRules.GetPercent(configuration));
+        PaymentIntent paymentIntent;
+        try
+        {
+            paymentIntent = await stripeService.CreateConnectedAccountDepositIntentAsync(
+                stripeConnectedAccountId,
+                (long)Math.Round(deposit * 100m, MidpointRounding.AwayFromZero),
+                StayCurrency.ForStripe(currency),
+                metadata,
+                guest.Email,
+                $"{guest.FirstName} {guest.LastName}".Trim());
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "Stripe deposit intent creation failed for booking {BookingId}", booking.Id);
+            throw new PaymentProcessingException("Payment initialization failed", ex);
+        }
+
+        booking.StripeCustomerId = paymentIntent.CustomerId;
+        booking.UpdatedAt = DateTime.UtcNow;
+        await repository.UpdateAsync(booking);
+
+        await paymentRepository.AddAsync(new Payment
+        {
+            BookingId = booking.Id,
+            OrgId = booking.OrgId,
+            Amount = deposit,
+            Status = PaymentStatus.Pending,
+            Method = Core.Entities.PaymentMethod.CreditCard,
+            TransactionId = paymentIntent.Id,
+            StripePaymentIntentId = paymentIntent.Id,
+            StripeAccountId = stripeConnectedAccountId,
+            Description = BookingDepositRules.PaymentDescription,
+            CreatedAt = DateTime.UtcNow,
+            UpdatedAt = DateTime.UtcNow,
+        });
+
+        return paymentIntent.ClientSecret ?? string.Empty;
     }
 
     private async Task<string> HandleImmediatePaymentAsync(

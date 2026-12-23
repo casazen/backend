@@ -16,7 +16,8 @@ public sealed record UsualCleaningStay(Guid OrgId, Guid BookingId);
 
 /// <summary>
 /// The stays whose cleaning goes to the usual cleaner of the property without anyone asking (<c>Features:HostTaskAutomation</c>): the host chose the
-/// supplier, the price and the time once. An organization with a cleaning routine, also a paused one, decides with that routine and is left alone.
+/// supplier, the price and the time once. An organization with a cleaning routine, also a paused one, decides with that routine and is left alone;
+/// with <see cref="FeatureFlags.DashboardTodayCards"/> a routine in test mode sends nothing, so it decides nothing.
 /// </summary>
 public sealed class UsualCleaningPlanner(AppDbContext db, IFeatureFlags flags, TimeProvider clock)
 {
@@ -77,8 +78,9 @@ public sealed class UsualCleaningPlanner(AppDbContext db, IFeatureFlags flags, T
         if (orgIds.Count == 0)
             return new HashSet<Guid>();
 
+        var trialsDecide = !flags.IsEnabled(FeatureFlags.DashboardTodayCards);
         return (await db.Routines.IgnoreQueryFilters([AppDbContext.TenantQueryFilter]).AsNoTracking()
-                .Where(r => orgIds.Contains(r.OrgId))
+                .Where(r => orgIds.Contains(r.OrgId) && (trialsDecide || !r.TestMode))
                 .Select(r => new { r.OrgId, r.ActionsJson })
                 .ToListAsync(ct))
             .Where(r => RoutineAction.TryParseList(r.ActionsJson, out var actions) && actions.Any(a => a.Type == RoutineActionType.CreateCleaningRequest))

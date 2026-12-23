@@ -16,6 +16,8 @@ public enum DayRuleViolationKind
     AdvanceTooShort,
 
     AdvanceTooLong,
+
+    SaleClosed,
 }
 
 public sealed record DayRuleViolation(DayRuleViolationKind Kind, DateOnly Date, int? Limit = null);
@@ -32,6 +34,12 @@ public static class DayRuleStayChecks
         IReadOnlyDictionary<DateOnly, DayRuleValues> rules)
     {
         ArgumentNullException.ThrowIfNull(rules);
+
+        for (var night = arrival; night < departure; night = night.AddDays(1))
+        {
+            if (rules.TryGetValue(night, out var rule) && rule.ClosedToSale)
+                return new DayRuleViolation(DayRuleViolationKind.SaleClosed, night);
+        }
 
         rules.TryGetValue(arrival, out var onArrival);
         rules.TryGetValue(departure, out var onDeparture);
@@ -53,7 +61,7 @@ public static class DayRuleStayChecks
     }
 
     public static bool CanArriveOn(DateOnly night, DateOnly todayOfProperty, DayRuleValues? rule) =>
-        rule is not { ClosedToArrival: true } && AdvanceViolation(night, todayOfProperty, rule) is null;
+        rule is not ({ ClosedToArrival: true } or { ClosedToSale: true }) && AdvanceViolation(night, todayOfProperty, rule) is null;
 
     private static DayRuleViolation? AdvanceViolation(DateOnly arrival, DateOnly todayOfProperty, DayRuleValues? onArrival)
     {
@@ -75,6 +83,7 @@ public static class DayRuleStayChecks
         {
             DayRuleViolationKind.ArrivalClosed => (DirectBookingErrorCodes.ArrivalClosed, "DirectBookingArrivalClosed"),
             DayRuleViolationKind.DepartureClosed => (DirectBookingErrorCodes.DepartureClosed, "DirectBookingDepartureClosed"),
+            DayRuleViolationKind.SaleClosed => (DirectBookingErrorCodes.SaleClosed, "DirectBookingSaleClosed"),
             DayRuleViolationKind.MinNights => (DirectBookingErrorCodes.MinNightsNotMet, "DirectBookingMinNightsNotMet"),
             DayRuleViolationKind.MaxNights => (DirectBookingErrorCodes.MaxNightsExceeded, "DirectBookingMaxNightsExceeded"),
             DayRuleViolationKind.AdvanceTooShort => (DirectBookingErrorCodes.AdvanceTooShort, "DirectBookingAdvanceTooShort"),

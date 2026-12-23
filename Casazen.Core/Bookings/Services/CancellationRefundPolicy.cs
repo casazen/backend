@@ -154,6 +154,9 @@ public static class CancellationRefundPolicy
 
         var stay = percent <= 0 ? 0m : Math.Round(booking.BasePrice * percent / 100m, 2, MidpointRounding.AwayFromZero);
         var due = stay + Math.Max(0m, booking.TouristTax);
+        // Of a stay with only the deposit paid, the host keeps what the policy leaves them: what the guest has not paid comes off the refund.
+        if (booking.PaymentOption == PaymentOption.Deposit && percent < 100m)
+            due -= Math.Max(0m, booking.TotalPrice - refundableAmount);
         return new GuestRefundDecision(percent, Math.Max(0m, Math.Min(refundableAmount, due)));
     }
 

@@ -100,6 +100,9 @@ public sealed class ChannelCostsReportService(
         if (payments.Any(p => p.IsCard && p.Status is PaymentStatus.Pending or PaymentStatus.Processing))
             return null;
 
+        if (stay.PaymentOption == PaymentOption.Deposit && payments.Where(p => p.IsCard).Take(2).Count() < 2)
+            return null;
+
         var settled = payments.Where(p => p.IsCard && PaymentProviderFeeService.SettledStatuses.Contains(p.Status)).ToList();
         if (settled.Count == 0)
         {

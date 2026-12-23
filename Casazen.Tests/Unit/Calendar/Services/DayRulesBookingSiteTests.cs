@@ -196,6 +196,41 @@ public class DayRulesBookingSiteTests
     }
 
     [Fact]
+    public async Task ClosedToSale_StayOverTheNight_IsRefusedAndTheNightIsNotAvailable()
+    {
+        var night = new DateOnly(2026, 12, 15);
+        await ApplyAsync(night, night, new DayRulePatch(ClosedToSale: FieldPatch<bool>.Set(true)));
+
+        foreach (var (arrival, nights) in new[] { (night, 1), (night.AddDays(-1), 2), (night.AddDays(-1), 4) })
+        {
+            var quote = await Assert.ThrowsAsync<DomainRuleException>(() => _booking.QuoteDirectBookingAsync(QuoteInput(arrival, nights)));
+            var checkout = await Assert.ThrowsAsync<DomainRuleException>(() => _booking.CreateDirectBookingAsync(CheckoutInput(arrival, nights)));
+            Assert.All([quote, checkout], refused =>
+            {
+                Assert.Equal((DirectBookingErrorCodes.SaleClosed, "DirectBookingSaleClosed"), (refused.Code, refused.MessageKey));
+                Assert.Equal("2026-12-15", refused.Extensions["date"]);
+            });
+        }
+
+        Assert.Equal(1, (await _booking.QuoteDirectBookingAsync(QuoteInput(night.AddDays(-1), 1))).Nights);
+        Assert.Equal(2, (await _booking.QuoteDirectBookingAsync(QuoteInput(night.AddDays(1), 2))).Nights);
+
+        var calendar = await _calendar.GetAsync(_property.Id, night.AddDays(-1), night.AddDays(2));
+        Assert.Equal([true, false, true], calendar.Days.Select(day => day.Available));
+
+        var availability = await new PublicAvailabilityService(_db, _configuration, _clock)
+            .GetAsync(_property.Id, Utc(night.AddDays(-1)), Utc(night.AddDays(2)));
+        Assert.Equal([Utc(night)], availability.BookedNights);
+
+        var arrivalByHost = Utc(night);
+        Assert.Equal(1, (await _booking.PriceHostStayAsync(_property, arrivalByHost, arrivalByHost.AddDays(1), 2, 0, null)).Nights);
+
+        await ApplyAsync(night, night, new DayRulePatch(ClosedToSale: FieldPatch<bool>.Set(false)));
+        Assert.Empty(await _db.PropertyDayRules.AsNoTracking().ToListAsync());
+        Assert.Equal(1, (await _booking.QuoteDirectBookingAsync(QuoteInput(night, 1))).Nights);
+    }
+
+    [Fact]
     public async Task PublicCalendar_EachDayCarriesItsRules_AndANightClosedToArrivalIsStillFree()
     {
         var friday = new DateOnly(2026, 12, 11);
@@ -289,6 +324,7 @@ public class DayRulesBookingSiteTests
         await ApplyAsync(new DateOnly(2026, 12, 22), new DateOnly(2026, 12, 22), new DayRulePatch(MinAdvanceDays: FieldPatch<int>.Set(100)));
         await ApplyAsync(new DateOnly(2026, 12, 24), new DateOnly(2026, 12, 24), new DayRulePatch(MaxAdvanceDays: FieldPatch<int>.Set(40)));
         await ApplyAsync(new DateOnly(2026, 12, 26), new DateOnly(2026, 12, 26), new DayRulePatch(MinNights: FieldPatch<int>.Set(1), Price: FieldPatch<decimal>.Set(90m)));
+        await ApplyAsync(new DateOnly(2026, 12, 29), new DateOnly(2026, 12, 29), new DayRulePatch(ClosedToSale: FieldPatch<bool>.Set(true)));
 
         var rules = await _rules.GetRulesForSiteAsync([_property.Id], first, first.AddDays(80));
         var house = new PublicStayHouse(

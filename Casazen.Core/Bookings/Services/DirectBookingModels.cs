@@ -199,6 +199,10 @@ public sealed record QuoteLine(QuoteLineKind Kind, int? Quantity, long? UnitAmou
 /// Europe/Rome (<see cref="DirectBookingPaymentRules.IsDeferredPaymentOffered"/>).
 /// </param>
 /// <param name="DeferredChargeDate">Day the saved card is charged when the deferred payment is chosen (midnight UTC of the Rome date).</param>
+/// <param name="DepositPercent">
+/// The share of the total paid now with <see cref="PaymentOption.Deposit"/>, the balance on <paramref name="DeferredChargeDate"/>; <c>null</c>
+/// when the deposit is not offered.
+/// </param>
 /// <param name="FreeCancellationUntil">
 /// Last day the guest can cancel for free by themselves from the guest area (DB-08a), a Europe/Rome date: the last day of the full
 /// refund of the stay's policy. <c>null</c> when it would not be true: the property has no cancellation policy, the policy never
@@ -209,7 +213,8 @@ public record DirectBookingPaymentOptions(
     bool DeferredPaymentAvailable,
     DateTime? DeferredChargeDate,
     DateTime? FreeCancellationUntil,
-    bool OnSiteCardRequired = false);
+    bool OnSiteCardRequired = false,
+    int? DepositPercent = null);
 
 public record DirectBookingCreateResult(
     Guid BookingId,
@@ -246,6 +251,8 @@ public static class DirectBookingErrorCodes
 
     public const string InvalidPaymentOption = "direct_booking_invalid_payment_option";
 
+    public const string DepositUnavailable = "direct_booking_deposit_unavailable";
+
     public const string DeferredPaymentUnavailable = "direct_booking_deferred_payment_unavailable";
 
     public const string ChildAgesRequired = "tourist_tax_child_ages_required";
@@ -258,6 +265,8 @@ public static class DirectBookingErrorCodes
     public const string ArrivalClosed = "direct_booking_arrival_closed";
 
     public const string DepartureClosed = "direct_booking_departure_closed";
+
+    public const string SaleClosed = "direct_booking_sale_closed";
 
     public const string MaxNightsExceeded = "direct_booking_max_nights_exceeded";
 

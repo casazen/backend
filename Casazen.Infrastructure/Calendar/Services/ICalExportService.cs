@@ -43,7 +43,8 @@ public class ICalExportService
     /// </summary>
     /// <param name="busySummary">SUMMARY of every event, localized by the caller ("Occupato" / "Booked").</param>
     /// <param name="propertyCurrency">ISO 4217 currency code of the property (e.g. "EUR", "CHF"); null defaults to "EUR" (ADR-002-R7, NF-02).</param>
-    public string BuildPropertyFeed(IEnumerable<Booking> bookings, IEnumerable<CalendarBlock> blocks, string busySummary, string? propertyCurrency = null)
+    public string BuildPropertyFeed(IEnumerable<Booking> bookings, IEnumerable<CalendarBlock> blocks, string busySummary, string? propertyCurrency = null,
+        IEnumerable<DateOnly>? nightsClosedToSale = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(busySummary);
 
@@ -56,6 +57,9 @@ public class ICalExportService
         foreach (var block in blocks.Where(ExportsBlockCompiled))
             AddEvent(events, BlockUid(block.Id), block.StartUtc, block.EndUtc, busySummary, currency);
 
+        foreach (var (first, end) in RunsOf(nightsClosedToSale ?? []))
+            events.Add(new ICalFeedEvent(ClosedToSaleUid(first), first, end, busySummary, currency));
+
         return ICalFeedWriter.Write(events
             .OrderBy(e => e.StartDate)
             .ThenBy(e => e.Uid, StringComparer.Ordinal));
@@ -65,6 +69,29 @@ public class ICalExportService
     public static string BookingUid(Guid bookingId) => $"booking-{bookingId}";
 
     public static string BlockUid(Guid blockId) => $"block-{blockId}";
+
+    public static string ClosedToSaleUid(DateOnly firstNight) => $"closed-{firstNight:yyyyMMdd}";
+
+    private static IEnumerable<(DateOnly First, DateOnly End)> RunsOf(IEnumerable<DateOnly> nights)
+    {
+        (DateOnly First, DateOnly End)? run = null;
+        foreach (var night in nights.Distinct().Order())
+        {
+            if (run is { } open && open.End == night)
+            {
+                run = (open.First, night.AddDays(1));
+                continue;
+            }
+
+            if (run is { } ended)
+                yield return ended;
+
+            run = (night, night.AddDays(1));
+        }
+
+        if (run is { } last)
+            yield return last;
+    }
 
     private static void AddEvent(List<ICalFeedEvent> events, string uid, DateTime start, DateTime end, string summary, string currency)
     {

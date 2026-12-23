@@ -1453,6 +1453,9 @@
   <data name="DirectBookingArrivalClosed" xml:space="preserve">
     <value>Non è possibile arrivare in questa data: scegli un altro giorno di arrivo.</value>
   </data>
+  <data name="DirectBookingSaleClosed" xml:space="preserve">
+    <value>Le date scelte comprendono una notte non in vendita.</value>
+  </data>
   <data name="DirectBookingDepartureClosed" xml:space="preserve">
     <value>Non è possibile partire in questa data: scegli un altro giorno di partenza.</value>
   </data>
@@ -1692,6 +1695,9 @@
   </data>
   <data name="DirectBookingDeferredPaymentUnavailable" xml:space="preserve">
     <value>Il pagamento alla scadenza non è disponibile per queste date: l'arrivo è troppo vicino. Scegli un altro metodo di pagamento.</value>
+  </data>
+  <data name="DirectBookingDepositUnavailable" xml:space="preserve">
+    <value>L'acconto non è disponibile per queste date: scegli un'altra modalità di pagamento.</value>
   </data>
   <data name="CheckoutTokenRequired" xml:space="preserve">
     <value>Il link della prenotazione è incompleto: apri di nuovo la pagina di conferma della prenotazione.</value>

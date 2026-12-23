@@ -1108,7 +1108,9 @@ public class StripeWebhookHandler(
             paymentIntent.Id,
             source,
             account ?? "none");
-        return await checkoutPayments.SettleSucceededPaymentAsync(paymentIntent.Id, source, account);
+        var settlement = await checkoutPayments.SettleSucceededPaymentAsync(paymentIntent.Id, source, account);
+        await checkoutPayments.RememberDepositCardAsync(paymentIntent, settlement);
+        return settlement;
     }
 
     /// <summary>

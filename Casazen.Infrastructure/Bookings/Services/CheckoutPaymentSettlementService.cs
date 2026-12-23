@@ -126,7 +126,7 @@ public sealed class CheckoutPaymentSettlementService(
 
             MarkCompleted(payment, paymentIntentId, eventAccountId, onPlatform);
 
-            await GuestPortal.GuestHostExtraService.RecordBookingPaymentAsync(db, booking, cancellationToken);
+            await RecordExtrasPaidAsync(booking, payment, cancellationToken);
             await PaymentEvents.RecordSucceededAsync(
                 domainEvents, db, payment, await PaymentEvents.CurrencyOfAsync(db, booking, cancellationToken), cancellationToken);
             await paymentRepository.UpdateAsync(payment);
@@ -158,7 +158,7 @@ public sealed class CheckoutPaymentSettlementService(
         MarkCompleted(payment, paymentIntentId, eventAccountId, onPlatform);
         if (completedNow && datesFree)
         {
-            await GuestPortal.GuestHostExtraService.RecordBookingPaymentAsync(db, booking, cancellationToken);
+            await RecordExtrasPaidAsync(booking, payment, cancellationToken);
             await PaymentEvents.RecordSucceededAsync(
                 domainEvents, db, payment, await PaymentEvents.CurrencyOfAsync(db, booking, cancellationToken), cancellationToken);
         }
@@ -354,6 +354,40 @@ public sealed class CheckoutPaymentSettlementService(
 
         onPlatform = true;
         return true;
+    }
+
+    /// <summary>
+    /// The card that paid the deposit is the one the balance is charged to. Whoever settles the payment (webhook or reconciliation) keeps it,
+    /// in the same transaction.
+    /// </summary>
+    public async Task RememberDepositCardAsync(
+        Stripe.PaymentIntent paymentIntent,
+        CheckoutPaymentSettlement settlement,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(paymentIntent);
+        ArgumentNullException.ThrowIfNull(settlement);
+        if (settlement.BookingId is not { } bookingId || string.IsNullOrWhiteSpace(paymentIntent.PaymentMethodId))
+            return;
+
+        var booking = await db.Bookings.IgnoreQueryFilters().FirstOrDefaultAsync(
+            b => b.Id == bookingId && b.PaymentOption == PaymentOption.Deposit && b.Status != BookingStatus.Cancelled,
+            cancellationToken);
+        if (booking is null || booking.StripePaymentMethodId is not null)
+            return;
+
+        booking.StripePaymentMethodId = paymentIntent.PaymentMethodId;
+        booking.StripeCustomerId = paymentIntent.CustomerId ?? booking.StripeCustomerId;
+        await db.SaveChangesAsync(cancellationToken);
+    }
+
+    /// <summary>The extras of the checkout are paid, with their fiscal record, by the payment that completes the total: not by a deposit.</summary>
+    private async Task RecordExtrasPaidAsync(Booking booking, Payment payment, CancellationToken cancellationToken)
+    {
+        if (payment.Description == BookingDepositRules.PaymentDescription)
+            return;
+
+        await GuestPortal.GuestHostExtraService.RecordBookingPaymentAsync(db, booking, cancellationToken);
     }
 
     private void MarkCompleted(Payment payment, string paymentIntentId, string? eventAccountId, bool onPlatform)

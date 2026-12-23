@@ -55,6 +55,17 @@ public sealed class PublicAvailabilityService(
 
         var taken = await _occupancy.TakenNightsAsync([propertyId], from, to, cancellationToken);
 
-        return new PublicAvailability(propertyId, from, to, [.. taken[propertyId]], published.MinNights);
+        var first = DateOnly.FromDateTime(from);
+        var last = DateOnly.FromDateTime(to);
+        var closedToSale = await db.PropertyDayRules
+            .AsNoTracking()
+            .IgnoreQueryFilters([AppDbContext.TenantQueryFilter])
+            .Where(r => r.PropertyId == propertyId && r.ClosedToSale && r.StayDate >= first && r.StayDate < last)
+            .Select(r => r.StayDate)
+            .ToListAsync(cancellationToken);
+        var unavailable = taken[propertyId];
+        unavailable.UnionWith(closedToSale.Select(night => night.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc)));
+
+        return new PublicAvailability(propertyId, from, to, [.. unavailable], published.MinNights);
     }
 }
