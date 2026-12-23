@@ -34,6 +34,8 @@ public class ResolveHostTrackingDto
 
 public class ResolveHostSurfacesDto
 {
+    public bool BookingSite { get; set; } = true;
+
     public bool GuestArea { get; set; }
 
     public bool OwnerPortal { get; set; }

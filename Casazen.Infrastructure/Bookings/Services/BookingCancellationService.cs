@@ -68,6 +68,7 @@ public sealed class BookingCancellationService(
         var reserved = new List<PaymentRefund>();
         int canceledIntents;
         var retained = 0m;
+        string? depositAccount;
         await using (var transaction = await PostgresAdvisoryLocks.BeginLockedTransactionAsync(db, cancellationToken, locks.ToArray()))
         {
             // Whatever the caller read before this lock may be old by now: a click that was first has cancelled the booking
@@ -93,6 +94,7 @@ public sealed class BookingCancellationService(
             var quote = BuildQuote(booking, payments, refunds, request.Initiator);
             ValidateRefundDecision(quote, request.RefundAmount);
 
+            depositAccount = BookingDepositRules.FindPayment(payments)?.StripeAccountId;
             canceledIntents = await CancelUncollectedIntentsAsync(booking, payments, cancellationToken);
 
             var now = _clock.GetUtcNow().UtcDateTime;
@@ -149,6 +151,8 @@ public sealed class BookingCancellationService(
         }
 
         await OnSiteCardGuarantee.ReleaseAsync(booking, stripeService, logger, cancellationToken);
+        if (booking.PaymentOption == PaymentOption.Deposit && depositAccount is not null)
+            await DetachSavedCardAsync(booking, paymentMethodId: null, depositAccount, cancellationToken);
         logger.LogInformation(
             "Booking {BookingId} cancelled by the {Initiator}: {RefundCount} refund(s) of {RefundAmount} {Currency}, {IntentCount} intent(s) canceled",
             booking.Id,

@@ -485,7 +485,7 @@ public sealed class PublicSeoService(
         links.EnsureConfigured();
 
         var org = await orgService.GetPublicBySlugAsync(orgSlug, cancellationToken);
-        if (org is null || !string.Equals(org.Slug, orgSlug, StringComparison.Ordinal) || urls.OwnHost(org) is not null)
+        if (org is null || !string.Equals(org.Slug, orgSlug, StringComparison.Ordinal) || urls.BookingSiteHost(org) is not null)
             return null;
 
         return await BuildOrgUrlSetAsync(org, cancellationToken);
@@ -499,7 +499,7 @@ public sealed class PublicSeoService(
             return new HostSitemap(false, null);
 
         var org = await orgService.GetPublicBySlugAsync(resolved.Slug, cancellationToken);
-        if (org is null || org.Id != resolved.OrgId || urls.OwnHost(org) != normalizedHost)
+        if (org is null || org.Id != resolved.OrgId || urls.BookingSiteHost(org) != normalizedHost)
             return new HostSitemap(false, null);
 
         return new HostSitemap(true, await BuildOrgUrlSetAsync(org, cancellationToken));
@@ -548,7 +548,7 @@ public sealed class PublicSeoService(
             .ToListAsync(cancellationToken);
         var lastModifiedByOrg = published.ToDictionary(p => p.OrgId, p => p.LastModified);
 
-        var platform = orgs.Where(o => urls.OwnHost(o) is null).ToList();
+        var platform = orgs.Where(o => urls.BookingSiteHost(o) is null).ToList();
         return SitemapInventory.Build(published.Count, orgs.Count - platform.Count, platform
             .Select(o => (links.PublicPage(PublicSitePaths.OrgSitemap(o.Slug)),
                 lastModifiedByOrg[o.Id] > o.UpdatedAt ? lastModifiedByOrg[o.Id] : o.UpdatedAt)));

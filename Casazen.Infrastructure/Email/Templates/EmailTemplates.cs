@@ -512,7 +512,7 @@ public static partial class EmailTemplates
                 propertyName,
                 checkInDate,
                 checkOutDate);
-        if (cause == BookingCancellationEmailCause.DeferredPaymentNotCompleted)
+        if (cause == BookingCancellationEmailCause.DeferredPaymentNotCompleted && refundStartedEur + retainedEur <= 0m)
             builder.Paragraph("GuestBookingCancelled_NoCharge");
         if (refundedEur > 0m)
         {
@@ -529,12 +529,10 @@ public static partial class EmailTemplates
                 builder.Muted("GuestBookingCancelled_RefundTimingByGuest");
         }
 
+        if (retainedEur > 0m && cause != BookingCancellationEmailCause.Host)
+            builder.Paragraph("GuestBookingCancelled_Retained", Money(retainedEur, currency, culture));
         if (byGuest)
-        {
-            if (retainedEur > 0m)
-                builder.Paragraph("GuestBookingCancelled_Retained", Money(retainedEur, currency, culture));
             builder.Muted("GuestBookingCancelled_NotYou");
-        }
 
         return ContactHost(builder, hostContact).Build("GuestBookingCancelled_Subject", propertyName);
     }
@@ -584,7 +582,8 @@ public static partial class EmailTemplates
         string myBookingsUrl,
         BookingCheckInNotice? checkIn = null,
         GuestEmailBranding? branding = null,
-        string? stayUrl = null)
+        string? stayUrl = null,
+        decimal balanceAfterDeposit = 0m)
     {
         ArgumentNullException.ThrowIfNull(booking);
         var builder = new EmailHtmlBuilder(culture, branding)
@@ -603,6 +602,8 @@ public static partial class EmailTemplates
             case BookingConfirmationKind.PaidOnline or BookingConfirmationKind.PaidOnlineLate:
                 if (paidEur > 0m)
                     builder.Paragraph("GuestBookingConfirmed_Paid", Money(paidEur, booking.Currency, culture));
+                if (balanceAfterDeposit > 0m && deferredChargeDate is { } balanceDay)
+                    builder.Paragraph("GuestBookingConfirmed_Balance", Money(balanceAfterDeposit, booking.Currency, culture), balanceDay);
                 break;
             case BookingConfirmationKind.DeferredCharge:
                 builder.Paragraph(
@@ -668,7 +669,8 @@ public static partial class EmailTemplates
         BookingConfirmationKind kind,
         decimal paidEur,
         DateTime? deferredChargeDate,
-        string bookingUrl)
+        string bookingUrl,
+        decimal balanceAfterDeposit = 0m)
     {
         ArgumentNullException.ThrowIfNull(booking);
         if (kind is not (BookingConfirmationKind.PaidOnline or BookingConfirmationKind.PaidOnlineLate or BookingConfirmationKind.DeferredCharge))
@@ -688,6 +690,8 @@ public static partial class EmailTemplates
         else if (paidEur > 0m)
         {
             builder.Paragraph("HostBookingConfirmed_Paid", Money(paidEur, booking.Currency, culture));
+            if (balanceAfterDeposit > 0m && deferredChargeDate is { } balanceDay)
+                builder.Paragraph("HostBookingConfirmed_Balance", Money(balanceAfterDeposit, booking.Currency, culture), balanceDay);
         }
 
         return builder
@@ -812,18 +816,19 @@ public static partial class EmailTemplates
         string payUrl,
         DateTime? payByDay,
         BookingHostContact hostContact,
-        GuestEmailBranding? branding = null)
+        GuestEmailBranding? branding = null,
+        decimal balanceAfterDeposit = 0m)
     {
         ArgumentNullException.ThrowIfNull(booking);
         var builder = new EmailHtmlBuilder(culture, branding)
             .Paragraph("Booking_Greeting", guestName)
             .Paragraph(
                 "GuestDeferredChargeFailed_Body",
-                Money(booking.Total, booking.Currency, culture),
+                Money(balanceAfterDeposit > 0m ? balanceAfterDeposit : booking.Total, booking.Currency, culture),
                 booking.PropertyName,
                 booking.CheckInDate,
                 booking.CheckOutDate)
-            .Paragraph("GuestDeferredChargeFailed_Action");
+            .Paragraph(balanceAfterDeposit > 0m ? "GuestDeferredChargeFailed_ActionBalance" : "GuestDeferredChargeFailed_Action");
         if (payByDay is { } day)
             builder.Paragraph("GuestDeferredChargeFailed_Deadline", day);
 
@@ -847,13 +852,14 @@ public static partial class EmailTemplates
         BookingEmailSummary booking,
         bool guestAsked,
         DateTime? cancelOnDay,
-        string bookingUrl)
+        string bookingUrl,
+        decimal balanceAfterDeposit = 0m)
     {
         ArgumentNullException.ThrowIfNull(booking);
         var builder = new EmailHtmlBuilder(culture)
             .Paragraph(
-                "HostDeferredChargeFailed_Body",
-                Money(booking.Total, booking.Currency, culture),
+                balanceAfterDeposit > 0m ? "HostDeferredChargeFailed_BodyBalance" : "HostDeferredChargeFailed_Body",
+                Money(balanceAfterDeposit > 0m ? balanceAfterDeposit : booking.Total, booking.Currency, culture),
                 guestFullName,
                 booking.PropertyName,
                 booking.CheckInDate,
@@ -875,12 +881,26 @@ public static partial class EmailTemplates
         CultureInfo culture,
         string guestFullName,
         BookingEmailSummary booking,
-        string bookingUrl)
+        string bookingUrl,
+        decimal retainedDeposit = 0m,
+        decimal refundedDeposit = 0m)
     {
         ArgumentNullException.ThrowIfNull(booking);
-        return new EmailHtmlBuilder(culture)
-            .Paragraph("HostDeferredChargeCancelled_Body", guestFullName, booking.PropertyName, booking.CheckInDate, booking.CheckOutDate)
-            .Paragraph("HostDeferredChargeCancelled_Dates")
+        var builder = new EmailHtmlBuilder(culture)
+            .Paragraph("HostDeferredChargeCancelled_Body", guestFullName, booking.PropertyName, booking.CheckInDate, booking.CheckOutDate);
+        if (retainedDeposit + refundedDeposit > 0m)
+        {
+            builder.Paragraph(
+                "HostDeferredChargeCancelled_Deposit",
+                Money(retainedDeposit, booking.Currency, culture),
+                Money(refundedDeposit, booking.Currency, culture));
+        }
+        else
+        {
+            builder.Paragraph("HostDeferredChargeCancelled_Dates");
+        }
+
+        return builder
             .Paragraph("Booking_Code", booking.BookingCode)
             .Button("HostBookingConfirmed_Cta", bookingUrl)
             .LinkFallback("Booking_LinkFallback", bookingUrl)

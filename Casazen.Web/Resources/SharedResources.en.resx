@@ -1696,6 +1696,9 @@
   <data name="DirectBookingDeferredPaymentUnavailable" xml:space="preserve">
     <value>Paying at the deadline is not available for these dates: the arrival is too close. Choose another payment method.</value>
   </data>
+  <data name="DirectBookingDepositUnavailable" xml:space="preserve">
+    <value>The deposit is not available for these dates: choose another way to pay.</value>
+  </data>
   <data name="CheckoutTokenRequired" xml:space="preserve">
     <value>The booking link is incomplete: open the booking confirmation page again.</value>
   </data>

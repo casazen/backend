@@ -726,6 +726,21 @@
   <data name="GuestBookingConfirmed_Deferred" xml:space="preserve">
     <value>Non ti è stato ancora addebitato nulla: il totale di &lt;strong&gt;{0}&lt;/strong&gt; sarà addebitato alla scadenza indicata durante la prenotazione, sul metodo di pagamento salvato.</value>
   </data>
+  <data name="GuestBookingConfirmed_Balance" xml:space="preserve">
+    <value>È l'acconto: il saldo di &lt;strong&gt;{0}&lt;/strong&gt; sarà addebitato il &lt;strong&gt;{1}&lt;/strong&gt; sulla carta usata per prenotare.</value>
+  </data>
+  <data name="HostBookingConfirmed_Balance" xml:space="preserve">
+    <value>È l'acconto: il saldo di &lt;strong&gt;{0}&lt;/strong&gt; sarà addebitato il &lt;strong&gt;{1}&lt;/strong&gt; sulla carta dell'ospite.</value>
+  </data>
+  <data name="GuestDeferredChargeFailed_ActionBalance" xml:space="preserve">
+    <value>L'acconto resta valido, il saldo non è stato addebitato. Completa il pagamento dal link qui sotto: potrai confermarlo con la tua banca oppure usare un altro metodo di pagamento.</value>
+  </data>
+  <data name="HostDeferredChargeFailed_BodyBalance" xml:space="preserve">
+    <value>L'addebito automatico del saldo di &lt;strong&gt;{0}&lt;/strong&gt; per la prenotazione di &lt;strong&gt;{1}&lt;/strong&gt; presso &lt;strong&gt;{2}&lt;/strong&gt; dal &lt;strong&gt;{3}&lt;/strong&gt; al &lt;strong&gt;{4}&lt;/strong&gt; non è riuscito. L'acconto è già stato incassato.</value>
+  </data>
+  <data name="HostDeferredChargeCancelled_Deposit" xml:space="preserve">
+    <value>In base alla politica di cancellazione, dell'acconto restano a te &lt;strong&gt;{0}&lt;/strong&gt; e all'ospite tornano &lt;strong&gt;{1}&lt;/strong&gt;. Le date sono di nuovo disponibili sul sito di prenotazione e nel calendario esportato verso le OTA.</value>
+  </data>
   <data name="GuestBookingConfirmed_OnSite" xml:space="preserve">
     <value>Pagherai &lt;strong&gt;{0}&lt;/strong&gt; direttamente in struttura.</value>
   </data>

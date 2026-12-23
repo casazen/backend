@@ -36,7 +36,8 @@ public sealed record CheckoutOutcome(
     string Currency,
     DateTime? ExpiresAt,
     DateOnly? DeferredChargeDate,
-    string BookingCode);
+    string BookingCode,
+    decimal? DepositAmount = null);
 
 /// <summary>What the Stripe Payment Element needs to pay a hold again.</summary>
 /// <param name="ClientSecret">

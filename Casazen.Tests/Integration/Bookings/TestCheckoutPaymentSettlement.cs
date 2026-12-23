@@ -70,5 +70,12 @@ internal static class TestDeferredCharges
                 NullLogger<BookingNotifier>.Instance),
             configuration ?? EmptyConfiguration,
             NullLogger<DeferredChargeService>.Instance,
-            timeProvider);
+            timeProvider,
+            refundService: new PaymentRefundService(
+                db,
+                stripe ?? Mock.Of<IStripeService>(),
+                Mock.Of<IPaymentRefundRetryScheduler>(),
+                emails ?? Mock.Of<IEmailQueue>(),
+                NullLogger<PaymentRefundService>.Instance),
+            refundRetryScheduler: Mock.Of<IPaymentRefundRetryScheduler>());
 }

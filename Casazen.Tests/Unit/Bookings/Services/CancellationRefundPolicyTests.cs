@@ -9,6 +9,35 @@ public class CancellationRefundPolicyTests
 {
     private static readonly DateTime CheckIn = new(2026, 10, 20, 0, 0, 0, DateTimeKind.Utc);
 
+    [Theory]
+    [InlineData(100, 105, 105)]
+    [InlineData(50, 105, 0)]
+    [InlineData(90, 105, 70)]
+    [InlineData(0, 105, 0)]
+    [InlineData(50, 350, 175)]
+    public void EvaluateGuestRefund_Deposit_NeverGivesBackWhatTheGuestHasNotPaid(int percent, int collected, int expected)
+    {
+        var booking = new Booking
+        {
+            CheckInDate = CheckIn,
+            BasePrice = 350m,
+            TotalPrice = 350m,
+            PaymentOption = PaymentOption.Deposit,
+        };
+        var policy = new CancellationPolicy
+        {
+            Name = "Prova",
+            FullRefundHours = percent == 100 ? 24 : 9_999,
+            PartialRefundHours = 24,
+            PartialRefundPercent = percent,
+        };
+
+        var decision = CancellationRefundPolicy.EvaluateGuestRefund(
+            booking, policy, new DateTimeOffset(CheckIn.AddDays(-5), TimeSpan.Zero), collected);
+
+        Assert.Equal(expected, decision.Amount);
+    }
+
     [Fact]
     public void Evaluate_OnLastFreeCancellationDayInRome_GrantsFullRefund()
     {

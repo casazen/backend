@@ -229,6 +229,7 @@ public partial class OrgDomainService(
             return new SetOrgDomainSurfacesResult(SetOrgDomainSurfacesOutcome.NotConfigured, null);
 
         var ownerLoginBefore = org.OwnerLoginHostState;
+        org.BookingSiteOnOwnDomain = settings.BookingSiteOnOwnDomain ?? org.BookingSiteOnOwnDomain;
         org.GuestAreaOnOwnDomain = settings.GuestAreaOnOwnDomain;
         org.OwnerPortalOnOwnDomain = settings.OwnerPortalOnOwnDomain;
         org.UseOwnDomainForLinks = settings.UseOwnDomainForLinks;
@@ -399,7 +400,8 @@ public partial class OrgDomainService(
             org.UseOwnDomainForLinks,
             org.OwnerLoginHostState,
             IsEnabled(FeatureFlags.Auth0HostSync),
-            effective);
+            effective,
+            org.BookingSiteOnOwnDomain);
     }
 
     private bool IsEnabled(string flag) => featureFlags?.IsEnabled(flag) ?? false;
@@ -436,7 +438,7 @@ public partial class OrgDomainService(
         var pathUrl = publicSiteLinks.TryPublicPage(path) ?? path;
         var subdomainHost = SubdomainHost(org.Subdomain);
         var subdomainUrl = subdomainHost is null ? null : $"https://{subdomainHost}";
-        var customDomainUrl = org.CustomDomain is not null && string.Equals(siteUrls.OwnHost(org), org.CustomDomain, StringComparison.Ordinal)
+        var customDomainUrl = org.CustomDomain is not null && string.Equals(siteUrls.BookingSiteHost(org), org.CustomDomain, StringComparison.Ordinal)
             ? $"https://{org.CustomDomain}"
             : null;
         return new PublicUrls(pathUrl, subdomainUrl, customDomainUrl);
