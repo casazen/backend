@@ -16,6 +16,7 @@ namespace Casazen.Core.Services;
 /// <param name="ClosedToDeparture">A stay cannot end on the day (the day of the departure).</param>
 /// <param name="MinAdvanceDays">The fewest days ahead of the night a stay may be booked.</param>
 /// <param name="MaxAdvanceDays">The most days ahead of the night a stay may be booked.</param>
+/// <param name="ClosedToSale">The night cannot be sold by any channel; the bookings it already has stay.</param>
 public sealed record DayRuleValues(
     decimal? Price = null,
     int? MinNights = null,
@@ -23,7 +24,8 @@ public sealed record DayRuleValues(
     bool ClosedToArrival = false,
     bool ClosedToDeparture = false,
     int? MinAdvanceDays = null,
-    int? MaxAdvanceDays = null)
+    int? MaxAdvanceDays = null,
+    bool ClosedToSale = false)
 {
     public static DayRuleValues None { get; } = new();
 
@@ -34,7 +36,8 @@ public sealed record DayRuleValues(
         || ClosedToArrival
         || ClosedToDeparture
         || MinAdvanceDays is not null
-        || MaxAdvanceDays is not null;
+        || MaxAdvanceDays is not null
+        || ClosedToSale;
 
     public static DayRuleValues Of(PropertyDayRule row)
     {
@@ -47,7 +50,8 @@ public sealed record DayRuleValues(
             row.ClosedToArrival,
             row.ClosedToDeparture,
             row.MinAdvanceDays,
-            row.MaxAdvanceDays);
+            row.MaxAdvanceDays,
+            row.ClosedToSale);
     }
 
     public void WriteTo(PropertyDayRule row)
@@ -61,6 +65,7 @@ public sealed record DayRuleValues(
         row.ClosedToDeparture = ClosedToDeparture;
         row.MinAdvanceDays = MinAdvanceDays;
         row.MaxAdvanceDays = MaxAdvanceDays;
+        row.ClosedToSale = ClosedToSale;
     }
 }
 
@@ -123,7 +128,8 @@ public sealed record DayRulePatch(
     FieldPatch<bool> ClosedToArrival = default,
     FieldPatch<bool> ClosedToDeparture = default,
     FieldPatch<int> MinAdvanceDays = default,
-    FieldPatch<int> MaxAdvanceDays = default)
+    FieldPatch<int> MaxAdvanceDays = default,
+    FieldPatch<bool> ClosedToSale = default)
 {
     public bool IsEmpty =>
         Price.Kind == FieldPatchKind.Keep
@@ -132,7 +138,8 @@ public sealed record DayRulePatch(
         && ClosedToArrival.Kind == FieldPatchKind.Keep
         && ClosedToDeparture.Kind == FieldPatchKind.Keep
         && MinAdvanceDays.Kind == FieldPatchKind.Keep
-        && MaxAdvanceDays.Kind == FieldPatchKind.Keep;
+        && MaxAdvanceDays.Kind == FieldPatchKind.Keep
+        && ClosedToSale.Kind == FieldPatchKind.Keep;
 
     public DayRuleValues ApplyTo(DayRuleValues current)
     {
@@ -146,7 +153,8 @@ public sealed record DayRulePatch(
             ClosedToArrival.ApplyTo(current.ClosedToArrival) ?? false,
             ClosedToDeparture.ApplyTo(current.ClosedToDeparture) ?? false,
             MinAdvanceDays.ApplyTo(current.MinAdvanceDays),
-            MaxAdvanceDays.ApplyTo(current.MaxAdvanceDays));
+            MaxAdvanceDays.ApplyTo(current.MaxAdvanceDays),
+            ClosedToSale.ApplyTo(current.ClosedToSale) ?? false);
     }
 }
 

@@ -940,6 +940,7 @@ public class DemoShowcaseTests
             .Concat(DemoShowcaseCatalog.OwnerMonthlyStatementExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.DashboardPlannerExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.HostTaskAutomationExamples.Select(example => example.Scenario))
+            .Concat(DemoShowcaseCatalog.RoutineInstructionExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.GuestGroupFilterExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.AgencyLateArrivalExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.PrepaidServiceBookingExamples.Select(example => example.Scenario))
@@ -2042,7 +2043,7 @@ public class DemoShowcaseTests
         foreach (var rule in rules)
         {
             var values = new DayRuleValues(
-                rule.Price, rule.MinNights, rule.MaxNights, rule.ClosedToArrival, rule.ClosedToDeparture, rule.MinAdvanceDays, rule.MaxAdvanceDays);
+                rule.Price, rule.MinNights, rule.MaxNights, rule.ClosedToArrival, rule.ClosedToDeparture, rule.MinAdvanceDays, rule.MaxAdvanceDays, rule.ClosedToSale);
             Assert.True(values.HasAny, $"The rule of night +{rule.OffsetDays} has no value: a row exists only while a value is set.");
             Assert.Null(DayRuleRules.Validate(values));
             Assert.True(rule.Price is not { } price || price == DayRuleRules.RoundPrice(price));
@@ -2058,6 +2059,8 @@ public class DemoShowcaseTests
         Assert.Contains(rules, rule => rule.MinNights is > 1);
         Assert.Contains(rules, rule => rule.ClosedToArrival);
         Assert.Contains(rules, rule => rule.ClosedToDeparture);
+        Assert.Contains(DemoShowcaseCatalog.Scenario.CalendarClosedToSale, house.Scenarios);
+        Assert.Contains(rules, rule => rule.ClosedToSale);
         Assert.Contains(rules, rule => rule.MaxNights is not null);
         Assert.Contains(rules, rule => rule.MinAdvanceDays is not null || rule.MaxAdvanceDays is not null);
     }
@@ -3163,6 +3166,29 @@ public class DemoShowcaseTests
         var arrival = Assert.Single(examples, e => e.Task == DemoDashboardPlannerTask.IdentityToVerify);
         Assert.Equal((departure.PropertyKey, 0), (arrival.PropertyKey, arrival.DayOffset));
         Assert.Equal(0, departure.DayOffset);
+    }
+
+    [Fact]
+    public void DashboardTodayCards_EveryInstructionBecomesStepsTheWizardAccepts()
+    {
+        Assert.Contains(DemoShowcaseCatalog.Scenario.DashboardTodayCards, DemoShowcaseCatalog.Scenarios);
+        Assert.Contains(Casazen.Core.Features.FeatureFlags.DashboardTodayCards, Casazen.Core.Features.FeatureFlags.All);
+        Assert.NotEmpty(DemoShowcaseCatalog.RoutineInstructionExamples);
+        Assert.All(DemoShowcaseCatalog.RoutineInstructionExamples, e =>
+        {
+            var answer = System.Text.Json.JsonSerializer.Serialize(new
+            {
+                @event = e.Event.ToString(),
+                days = e.Days,
+                action = e.Action.ToString(),
+                minNights = e.MinNights,
+                minGuests = e.MinGuests,
+                directOnly = false,
+            });
+            Assert.Equal(
+                new Casazen.Infrastructure.Routines.Services.RoutineDraft(e.Event, e.Days, e.Action, e.MinNights, e.MinGuests, false),
+                Casazen.Infrastructure.Routines.Services.RoutineDraftPrompt.Parse(answer));
+        });
     }
 
     [Fact]

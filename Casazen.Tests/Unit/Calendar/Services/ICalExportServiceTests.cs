@@ -45,6 +45,19 @@ public class ICalExportServiceTests
     }
 
     [Fact]
+    public void BuildPropertyFeed_NightsClosedToSale_OneBusyEventForEachRunOfNights()
+    {
+        var lines = _service.BuildPropertyFeed(
+            [], [], Busy, nightsClosedToSale: [new DateOnly(2026, 12, 7), new DateOnly(2026, 12, 5), new DateOnly(2026, 12, 6), new DateOnly(2026, 12, 20)])
+            .Split("\r\n");
+
+        Assert.Equal(["UID:closed-20261205", "UID:closed-20261220"], lines.Where(l => l.StartsWith("UID:", StringComparison.Ordinal)));
+        Assert.Equal(["DTSTART;VALUE=DATE:20261205", "DTSTART;VALUE=DATE:20261220"], lines.Where(l => l.StartsWith("DTSTART", StringComparison.Ordinal)));
+        Assert.Equal(["DTEND;VALUE=DATE:20261208", "DTEND;VALUE=DATE:20261221"], lines.Where(l => l.StartsWith("DTEND", StringComparison.Ordinal)));
+        Assert.Contains("SUMMARY:Occupato", lines);
+    }
+
+    [Fact]
     public void BuildPropertyFeed_ManualBlockWithGuestNameInSummary_UsesTheNeutralSummary()
     {
         var manual = Block(CalendarBlockSource.Manual, feedId: null, summary: $"{GuestName} - {GuestEmail} - pulizie");
