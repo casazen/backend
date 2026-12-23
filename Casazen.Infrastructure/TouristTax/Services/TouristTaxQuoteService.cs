@@ -14,7 +14,8 @@ public class TouristTaxQuoteService(
     ITouristTaxRateRepository repository,
     ILogger<TouristTaxQuoteService> logger,
     AppDbContext? db = null,
-    IOptions<SwissTouristTaxOptions>? swissTouristTax = null) : ITouristTaxQuoteService
+    IOptions<SwissTouristTaxOptions>? swissTouristTax = null,
+    DemoBookingSite? demoSite = null) : ITouristTaxQuoteService
 {
     public async Task<TouristTaxQuote> QuoteAsync(
         TouristTaxComune comune,
@@ -94,6 +95,9 @@ public class TouristTaxQuoteService(
             && !AnyOfficialRateInForce(official, stay))
         {
             var declared = await LoadDeclaredAsync(org, comune, cancellationToken);
+            // A configured zero season is an exemption, not a missing rate. Only this test org can supply it.
+            if (demoSite is not null)
+                declared = [.. declared, .. demoSite.Rates(org, comune).Where(rate => rate.RatePerPersonPerNight == 0)];
             if (declared.Count > 0)
                 breakdown = TouristTaxCalculator.CalculatePerGuest(declared, stay);
         }

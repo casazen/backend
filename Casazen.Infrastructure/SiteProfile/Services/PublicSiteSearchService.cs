@@ -195,6 +195,15 @@ public sealed class PublicSiteSearchService(
             {
                 taxRatesOfPeriod.AddRange(await taxRates.GetActiveInPeriodAsync(
                     ToStoredDate(checkIn), ToStoredDate(checkOut.AddDays(-1)), CancellationToken.None));
+                if (org is not null && demoSite?.Includes(org) == true && ids.All(id => demoSite.Includes(org.Id, id)))
+                {
+                    foreach (var house in houses)
+                    {
+                        var comune = new TouristTaxComune(house.ComuneIstatCode, house.City);
+                        if (TouristTaxComune.IsItalianCountry(house.Country) && !taxRatesOfPeriod.Any(comune.Matches))
+                            taxRatesOfPeriod.AddRange(demoSite.Rates(org.Id, comune));
+                    }
+                }
                 swissTax = await SwissTouristTaxOfAsync(houses, CancellationToken.None);
             }
         }

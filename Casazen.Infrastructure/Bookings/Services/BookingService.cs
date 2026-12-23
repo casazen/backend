@@ -559,6 +559,9 @@ public class BookingService(
             ? await touristTaxQuoteService.QuoteSwissAsync(SwissPlaceLookup.From(property), stay, cancellationToken)
             : await touristTaxQuoteService.QuoteAsync(TouristTaxComune.ForProperty(property), stay, cancellationToken);
 
+        if (demoSite is not null)
+            touristTax = demoSite.WithFallback(property, stay, touristTax);
+
         var effectivePolicy = CancellationRefundPolicy.EffectivePolicy(property, nights);
         var freeRefundDeadline = DirectBookingPaymentRules.FreeRefundDeadline(checkIn, effectivePolicy);
 
