@@ -198,6 +198,7 @@ public class ConfigurationFeatureFlagsTests
                 "DashboardPlanner",
                 "AgencyBaseCrm",
                 "HostTaskAutomation",
+                "DashboardTodayCards",
             },
             FeatureFlags.All);
     }
