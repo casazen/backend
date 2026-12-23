@@ -115,7 +115,12 @@ public class PublicHostResolver(
             PublicHostMode = publicHostMode,
             PlanTier = effectiveTier.ToString(),
             Branding = ResolveHostBrandingDto.FromOrg(org, effectiveTier),
-            Surfaces = new ResolveHostSurfacesDto { GuestArea = surfaces.GuestArea, OwnerPortal = surfaces.OwnerPortal },
+            Surfaces = new ResolveHostSurfacesDto
+            {
+                BookingSite = surfaces.BookingSite,
+                GuestArea = surfaces.GuestArea,
+                OwnerPortal = surfaces.OwnerPortal,
+            },
             OwnerLoginReady = surfaces.OwnerLoginReady,
             EmbedEnabled = surfaces.EmbedEnabled,
             Tracking = new ResolveHostTrackingDto { GtmContainerId = GtmContainerIds.Served(org.GtmContainerId, siteEmbed) },

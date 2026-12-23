@@ -12,6 +12,7 @@ public sealed class WorkspaceSdiConfiguration
     public bool Enabled { get; set; }
     public bool PreservationExternal { get; set; }
     public string? Token { get; set; }
+    public DateTime? TokenSetAt { get; set; }
     public Guid CredentialVersion { get; set; }
     public DateTime? VerifiedAt { get; set; }
     public DateTime UpdatedAt { get; set; }

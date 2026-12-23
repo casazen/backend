@@ -25,7 +25,7 @@ namespace Casazen.Core.Demo;
 /// </remarks>
 public static partial class DemoShowcaseCatalog
 {
-    public const string Version = "2026-12-23.1";
+    public const string Version = "2026-12-23.2";
 
     public const string ResetConfirmation = "RESET";
 
@@ -507,6 +507,7 @@ public static partial class DemoShowcaseCatalog
         public const string StaffDashboard = "staff-dashboard";
         public const string StaffSupplierCrm = "staff-supplier-crm";
         public const string StaffCrm = "staff-crm";
+        public const string StaffPanelData = "staff-panel-data";
         public const string OwnerPortalSummary = "owner-portal-summary";
         public const string OwnerPortalOwnStays = "owner-portal-own-stays";
         public const string OwnerDocumentReads = "owner-document-reads";
@@ -593,6 +594,13 @@ public static partial class DemoShowcaseCatalog
         // chip shows how many rows it would keep.
         public const string PaymentReceivables = "payment-receivables";
 
+        // Template only (Features:DirectBookingDeposit): a stay booked on the site with 30% now and the balance on the day the free cancellation ends, one
+        // still waiting for its balance and one whose balance has been charged.
+        public const string DirectBookingDeposit = "direct-booking-deposit";
+
+        // Template only: the own domain of an agency with each surface on or off; with the booking site off its links lead to the CasaZen address.
+        public const string OwnDomainSurfaces = "own-domain-surfaces";
+
         // Template only (Features:DashboardCleaningAssign): a departure of the dashboard whose cleaning the host assigns in one step, and one already assigned.
         public const string DashboardCleaningAssign = "dashboard-cleaning-assign";
         // Template only (Features:OwnerMonthlyStatement): the statement of an owner for a month across all its houses, the transfers and the balances.
@@ -603,6 +611,18 @@ public static partial class DemoShowcaseCatalog
 
         // Template only (Features:HostTaskAutomation): what CasaZen does alone on the demo houses, so nobody is asked for it.
         public const string HostTaskAutomation = "host-task-automation";
+
+        // Template only (Features:PropertyStartingValues): the values of the agency a new house starts from, and one of them changed on several houses.
+        public const string PropertyStartingValues = "property-starting-values";
+
+        // Template only (Features:BookingLabels): the labels of the agency on two stays of the demo.
+        public const string BookingLabels = "booking-labels";
+
+        // Template only (Features:OwnerPortalVisibility): what the owners of the demo agency find in their portal.
+        public const string OwnerPortalVisibility = "owner-portal-visibility";
+
+        // Template only (Features:DashboardTodayCards): what a host writes to hand work over, with the steps it becomes.
+        public const string DashboardTodayCards = "dashboard-today-cards";
 
         // Template only (Features:GuestListInsights): the guest list narrowed to the guests of one marketing group.
         public const string GuestListGroupFilter = "guest-list-group-filter";
@@ -825,10 +845,16 @@ public static partial class DemoShowcaseCatalog
         Scenario.ServiceRequestPhotos,
         Scenario.InterventionPayer,
         Scenario.PaymentReceivables,
+        Scenario.DirectBookingDeposit,
+        Scenario.OwnDomainSurfaces,
         Scenario.DashboardCleaningAssign,
         Scenario.OwnerMonthlyStatement,
         Scenario.DashboardPlanner,
         Scenario.HostTaskAutomation,
+        Scenario.PropertyStartingValues,
+        Scenario.BookingLabels,
+        Scenario.OwnerPortalVisibility,
+        Scenario.DashboardTodayCards,
         Scenario.GuestListGroupFilter,
         Scenario.AgencyLateArrival,
         Scenario.PlanCatalogV38,
@@ -841,6 +867,7 @@ public static partial class DemoShowcaseCatalog
         Scenario.StaffNavCounts,
         Scenario.StaffDashboard,
         Scenario.StaffCrm,
+        Scenario.StaffPanelData,
         Scenario.StaffSupplierCrm,
         Scenario.OwnerPortalSummary,
         Scenario.OwnerPortalOwnStays,
@@ -1092,6 +1119,20 @@ public static partial class DemoShowcaseCatalog
         new("saldo-dal-canale", "villa-lago", "EUR", Total: 800m, Paid: 0m, ArrivalInDays: 10, ChannelCollects: true, PaymentLinkSent: false, Scenario.PaymentReceivables),
         new("saldo-in-franchi", "appartamento-lugano", "CHF", Total: 520m, Paid: 0m, ArrivalInDays: -1, ChannelCollects: false, PaymentLinkSent: false,
             Scenario.PaymentReceivables),
+    ];
+
+    public static IReadOnlyList<DemoDirectBookingDepositTemplate> DirectBookingDepositExamples { get; } =
+    [
+        new("saldo-da-addebitare", "villa-lago", Total: 1740m, DepositPercent: 30, Deposit: 522m, BalanceInDays: 7, BalanceCharged: false, "ospite.acconto@example.com",
+            Scenario.DirectBookingDeposit),
+        new("saldo-addebitato", "villa-lago", Total: 600m, DepositPercent: 30, Deposit: 180m, BalanceInDays: -2, BalanceCharged: true, "ospite.saldo@example.com",
+            Scenario.DirectBookingDeposit),
+    ];
+
+    public static IReadOnlyList<DemoOwnDomainSurfacesTemplate> OwnDomainSurfacesExamples { get; } =
+    [
+        new("tutto-sul-dominio", "prenota.agenzia-test.example.com", BookingSite: true, GuestArea: true, Scenario.OwnDomainSurfaces),
+        new("solo-area-ospiti", "ospiti.agenzia-test.example.com", BookingSite: false, GuestArea: true, Scenario.OwnDomainSurfaces),
     ];
 
     public static IReadOnlyList<DemoDashboardCleaningAssignTemplate> DashboardCleaningAssignExamples { get; } =
@@ -3017,6 +3058,10 @@ public static partial class DemoShowcaseCatalog
     public static readonly (string Name, string Area, string Email, string ScenarioId) StaffCrmExample =
         ("TEST Agenzia Lago", "Como", "demo-crm@example.org", Scenario.StaffCrm);
 
+    /// <summary>What the staff panels say in words: who acted and the month of an invoice of commissions.</summary>
+    public static readonly (string StaffName, string CommissionPeriod, string ScenarioId) StaffPanelDataExample =
+        ("Sara T.", "2026-11", Scenario.StaffPanelData);
+
     public static IReadOnlyList<DemoStaffNewWorkspaceTemplate> StaffDashboardExamples { get; } =
     [
         new("TEST Host Nuovo", Properties: 0, WorkspaceActivationStates.NoProperty, Scenario.StaffDashboard),
@@ -3442,6 +3487,24 @@ public sealed record DemoPaymentReceivableTemplate(
     int ArrivalInDays,
     bool ChannelCollects,
     bool PaymentLinkSent,
+    string Scenario);
+
+public sealed record DemoDirectBookingDepositTemplate(
+    string Key,
+    string PropertyKey,
+    decimal Total,
+    int DepositPercent,
+    decimal Deposit,
+    int BalanceInDays,
+    bool BalanceCharged,
+    string GuestEmail,
+    string Scenario);
+
+public sealed record DemoOwnDomainSurfacesTemplate(
+    string Key,
+    string Domain,
+    bool BookingSite,
+    bool GuestArea,
     string Scenario);
 
 public sealed record DemoDashboardCleaningAssignTemplate(

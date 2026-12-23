@@ -271,6 +271,26 @@ public class CleaningAutomationTests
         Assert.Empty(await PlannerOf(rig).CoveredAsync(rig.OrgId, [rig.BookingId], default));
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task UsualCleaning_CleaningRoutineInTestMode_DoesNotStopTheUsualCleaner(bool active)
+    {
+        using var rig = await Rig.CreateAsync();
+        rig.Scenario.Flags.Set(FeatureFlags.HostTaskAutomation, true);
+        await rig.SupplierSetupAsync();
+        await AddRoutineAsync(rig, active);
+        (await rig.Scenario.Db.Routines.SingleAsync()).TestMode = true;
+        await rig.Scenario.Db.SaveChangesAsync();
+
+        rig.Scenario.Flags.Set(FeatureFlags.DashboardTodayCards, false);
+        Assert.Empty(await PlannerOf(rig).DueAsync(default));
+
+        rig.Scenario.Flags.Set(FeatureFlags.DashboardTodayCards, true);
+        Assert.Single(await PlannerOf(rig).DueAsync(default));
+        Assert.Contains(rig.BookingId, await PlannerOf(rig).CoveredAsync(rig.OrgId, [rig.BookingId], default));
+    }
+
     [Fact]
     public async Task UsualCleaning_FlagOffSetupOffOrStayCancelledOrFarAway_PlansNothing()
     {

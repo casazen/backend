@@ -50,7 +50,7 @@ public sealed class AdminConsoleController(
         }
 
         return Ok(new StaffDashboardDto(
-            [.. workspaces.Select(w => new StaffNewWorkspaceDto(w.OrgId, w.Name, w.CreatedAt, w.Properties, w.ActivationState))],
+            [.. workspaces.Select(w => new StaffNewWorkspaceDto(w.OrgId, w.Name, w.ContactEmail, w.CreatedAt, w.Properties, w.ActivationState))],
             invoicing));
     }
 }

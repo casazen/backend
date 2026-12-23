@@ -1,5 +1,6 @@
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
+using Casazen.Core.Features;
 using Casazen.Core.Options;
 using Casazen.Core.Services;
 using Casazen.Infrastructure.Email;
@@ -23,7 +24,8 @@ namespace Casazen.Infrastructure.Services;
 public sealed class PublicOrgSiteUrls(
     PublicSiteLinks links,
     IOptions<PublicHostOptions> hostOptions,
-    IEntitlementService entitlementService)
+    IEntitlementService entitlementService,
+    IFeatureFlags? featureFlags = null)
 {
     public string? OwnHost(Org org)
     {
@@ -55,13 +57,18 @@ public sealed class PublicOrgSiteUrls(
     /// </summary>
     public PublicHostMode ServedMode(Org org) => OwnHost(org) is null ? PublicHostMode.CasazenPath : org.PublicHostMode;
 
+    public string? BookingSiteHost(Org org) =>
+        HostSurfaceRules.BookingSiteOn(org, ServedMode(org), featureFlags?.IsEnabled(FeatureFlags.WhiteLabelHost) ?? false)
+            ? OwnHost(org)
+            : null;
+
     public string? TryLandingUrl(Org org) =>
-        OwnHost(org) is { } host
+        BookingSiteHost(org) is { } host
             ? $"https://{host}{PublicSitePaths.HostLanding}"
             : links.TryPublicPage(PublicSitePaths.Org(org.Slug));
 
     public string? TryPropertyUrl(Org org, string propertySlugOrId) =>
-        OwnHost(org) is { } host
+        BookingSiteHost(org) is { } host
             ? $"https://{host}{PublicSitePaths.HostProperty(propertySlugOrId)}"
             : links.TryPublicPage(PublicSitePaths.Property(org.Slug, propertySlugOrId));
 

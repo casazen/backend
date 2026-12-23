@@ -700,6 +700,7 @@ public class ComplianceWizardService(
             .AsNoTracking()
             .AnyAsync(p => p.BookingId == booking.Id
                            && p.StripePaymentIntentId != null
+                           && (booking.PaymentOption != PaymentOption.Deposit || p.Description != BookingDepositRules.PaymentDescription)
                            && (p.Status == PaymentStatus.Completed || p.Status == PaymentStatus.PartiallyRefunded),
                 cancellationToken);
     }

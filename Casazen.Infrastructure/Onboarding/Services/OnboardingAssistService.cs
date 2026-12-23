@@ -1,3 +1,4 @@
+using Casazen.Infrastructure.Platform.Services;
 using Casazen.Core.TouristTax;
 using Casazen.Core.Authorization;
 using Casazen.Core.Entities;
@@ -277,7 +278,7 @@ public sealed class OnboardingAssistService(
 
         var properties = await PropertiesOfAsync(rows, ct);
         return new AssistQueuePage(
-            [.. rows.Select(r => QueueItemOf(r, properties.GetValueOrDefault((r.OrgId, r.PropertyId ?? Guid.Empty))))],
+            await WithNamesAsync([.. rows.Select(r => QueueItemOf(r, properties.GetValueOrDefault((r.OrgId, r.PropertyId ?? Guid.Empty))))], ct),
             total,
             page,
             pageSize);
@@ -337,7 +338,7 @@ public sealed class OnboardingAssistService(
             await OnboardingAssistOutcomeNotice.TellAsync(db, pushNotifications, notificationPublisher, request, logger, ct);
 
         var property = (await PropertiesOfAsync([request], ct)).GetValueOrDefault((request.OrgId, request.PropertyId ?? Guid.Empty));
-        return QueueItemOf(request, property);
+        return (await WithNamesAsync([QueueItemOf(request, property)], ct))[0];
     }
 
     public async Task<AssistRequestDetail> GetAsync(Guid requestId, CancellationToken ct)
@@ -349,7 +350,7 @@ public sealed class OnboardingAssistService(
             ?? throw NotFound();
 
         var property = (await PropertiesOfAsync([request], ct)).GetValueOrDefault((request.OrgId, request.PropertyId ?? Guid.Empty));
-        return new AssistRequestDetail(QueueItemOf(request, property), await ChecklistAsync(request, ct));
+        return new AssistRequestDetail((await WithNamesAsync([QueueItemOf(request, property)], ct))[0], await ChecklistAsync(request, ct));
     }
 
     public async Task<AssistRequestView> ReopenAsync(HostScope scope, string userId, Guid requestId, string? note, CancellationToken ct)
@@ -778,6 +779,14 @@ public sealed class OnboardingAssistService(
             r.Outcome,
             r.HostNote,
             r.ReopenedAt);
+
+    private async Task<IReadOnlyList<AssistQueueItem>> WithNamesAsync(IReadOnlyList<AssistQueueItem> items, CancellationToken ct)
+    {
+        var orgIds = items.Select(i => i.OrgId).Distinct().ToList();
+        var orgs = await db.Orgs.AsNoTracking().Where(o => orgIds.Contains(o.Id)).ToDictionaryAsync(o => o.Id, o => o.Name, ct);
+        var staff = await db.StaffNamesAsync(items.Select(i => i.AssignedToUserId), ct);
+        return [.. items.Select(i => i with { OrgName = orgs.GetValueOrDefault(i.OrgId), AssignedToName = staff.NameOf(i.AssignedToUserId) })];
+    }
 
     private static AssistQueueItem QueueItemOf(OnboardingAssistRequest r, PropertyLine? property) =>
         new(

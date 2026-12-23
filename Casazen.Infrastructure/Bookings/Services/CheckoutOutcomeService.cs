@@ -47,9 +47,7 @@ public sealed class CheckoutOutcomeService(
 
         var ttlMinutes = CheckoutHolds.GetTtlMinutes(configuration);
         var state = CheckoutOutcomes.StateOf(booking, CutoffNow(ttlMinutes));
-        var deferredPayment = booking.PaymentOption == PaymentOption.OnCancellationDeadline
-            ? DeferredCharges.FindPayment(booking, booking.Payments)
-            : null;
+        var chargesLater = DeferredCharges.IsBalancePending(booking, booking.Payments);
 
         return new CheckoutOutcome(
             booking.Id,
@@ -65,12 +63,11 @@ public sealed class CheckoutOutcomeService(
             booking.TotalPrice,
             StayCurrency.ForProperty(booking.Property),
             CheckoutOutcomes.ExpiresAt(booking, state, ttlMinutes, DeferredCharges.GetCancelAfterDays(configuration)),
-            booking.PaymentOption == PaymentOption.OnCancellationDeadline &&
-            booking.FreeRefundDeadline is { } deadline &&
-            (deferredPayment is null || !DeferredCharges.IsCollected(deferredPayment.Status))
+            chargesLater && booking.FreeRefundDeadline is { } deadline
                 ? RomeCalendar.DateInRome(deadline)
                 : null,
-            BookingCodes.Format(booking.BookingCode));
+            BookingCodes.Format(booking.BookingCode),
+            booking.PaymentOption == PaymentOption.Deposit ? BookingDepositRules.FindPayment(booking.Payments)?.Amount : null);
     }
 
     public async Task<CheckoutPaymentSession> ResumePaymentAsync(

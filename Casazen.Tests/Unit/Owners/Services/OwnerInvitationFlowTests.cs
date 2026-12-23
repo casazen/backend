@@ -112,6 +112,22 @@ public class OwnerInvitationFlowTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task OwnerInvitation_LanguageOfTheAgency_AppliesOnlyWithTheFlag_Test()
+    {
+        _db.OrgOwnerPortalSettings.Add(new Casazen.Core.Owners.Entities.OrgOwnerPortalSettings { OrgId = _world.OrgId, DefaultLanguage = "en" });
+        await _db.SaveChangesAsync();
+        var anna = await AddOwnerAsync("Anna Verdi", "anna@example.com");
+        var bruno = await AddOwnerAsync("Bruno Neri", "bruno@example.com");
+
+        await Service(NewDb()).CreateInvitationAsync(_world.OrgId, anna, Admin, Ct);
+        await Service(NewDb(), flags: new TestFeatureFlags(Casazen.Core.Features.FeatureFlags.OwnerPortalVisibility))
+            .CreateInvitationAsync(_world.OrgId, bruno, Admin, Ct);
+
+        Assert.StartsWith("Invito al portale proprietari", _queue.Sent[0].Content.Subject, StringComparison.Ordinal);
+        Assert.StartsWith("Invitation to", _queue.Sent[1].Content.Subject, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task OwnerInvitation_AgencyDomainWithOwnerSignInReady_LinksToTheAgencyDomain_Test()
     {
         const string domain = "proprietari.agenzia-inviti.test";
@@ -631,7 +647,7 @@ public class OwnerInvitationFlowTests : IAsyncLifetime
     private OwnerOnboardingService Onboarding(AppDbContext db) =>
         new(db, new ActivityLog(db, _clock), _clock, NullLogger<OwnerOnboardingService>.Instance);
 
-    private OwnerInvitationService Service(AppDbContext db, bool withAgencyLinks = false)
+    private OwnerInvitationService Service(AppDbContext db, bool withAgencyLinks = false, Casazen.Core.Features.IFeatureFlags? flags = null)
     {
         var links = new PublicSiteLinks(Options.Create(new PublicSiteOptions { PublicSiteBaseUrl = PublicAddress }));
         AgencyDomainLinks? agencyLinks = null;
@@ -645,7 +661,7 @@ public class OwnerInvitationFlowTests : IAsyncLifetime
         }
 
         return new OwnerInvitationService(
-            db, _queue, NullLogger<OwnerInvitationService>.Instance, links, new ActivityLog(db, _clock), Onboarding(db), _auth0.Object, _clock, agencyLinks);
+            db, _queue, NullLogger<OwnerInvitationService>.Instance, links, new ActivityLog(db, _clock), Onboarding(db), _auth0.Object, _clock, agencyLinks, featureFlags: flags);
     }
 
     private static AcceptOwnerInvitation Accept(string token, string sub, string email, bool verified = true) =>

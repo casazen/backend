@@ -59,12 +59,15 @@ public sealed record OrgDomainSurfaces(
     bool UseOwnDomainForLinks,
     OwnerLoginHostState OwnerLoginHostState,
     bool OwnerLoginAutomatic,
-    HostSurfaces Effective);
+    HostSurfaces Effective,
+    bool BookingSiteOnOwnDomain = true);
 
+/// <param name="BookingSiteOnOwnDomain"><c>null</c> leaves the choice as it is: the clients that came before it do not send it.</param>
 public sealed record OrgDomainSurfaceSettings(
     bool GuestAreaOnOwnDomain,
     bool OwnerPortalOnOwnDomain,
-    bool UseOwnDomainForLinks);
+    bool UseOwnDomainForLinks,
+    bool? BookingSiteOnOwnDomain = null);
 
 public enum SetOrgDomainSurfacesOutcome
 {

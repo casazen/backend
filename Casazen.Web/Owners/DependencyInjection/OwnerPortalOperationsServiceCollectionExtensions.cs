@@ -13,6 +13,7 @@ public static class OwnerPortalOperationsServiceCollectionExtensions
     public static IServiceCollection AddCasazenOwnerPortalOperations(this IServiceCollection services)
     {
         services.AddScoped<IOwnerPortalAccessResolver, OwnerPortalAccessResolver>();
+        services.AddScoped<Casazen.Core.Owners.Contracts.IOwnerPortalSettingsService, Casazen.Infrastructure.Owners.Services.OwnerPortalSettingsService>();
 
         services.AddScoped<IOwnerStayService, OwnerStayService>();
         services.AddScoped<IOwnerBookingNetService>(sp => (OwnerAccountingService)sp.GetRequiredService<IOwnerAccountingService>());

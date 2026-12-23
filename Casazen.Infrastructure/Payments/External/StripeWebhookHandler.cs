@@ -1080,7 +1080,8 @@ public class StripeWebhookHandler(
             dispute.Currency,
             dispute.Reason,
             dispute.Status,
-            stripeEvent.Type);
+            stripeEvent.Type,
+            dispute.EvidenceDetails?.DueBy);
 
         return stripeEvent.Type == "charge.dispute.created"
             ? await supplierPayments.ApplyDisputeCreatedAsync(disputeEvent)
@@ -1108,7 +1109,9 @@ public class StripeWebhookHandler(
             paymentIntent.Id,
             source,
             account ?? "none");
-        return await checkoutPayments.SettleSucceededPaymentAsync(paymentIntent.Id, source, account);
+        var settlement = await checkoutPayments.SettleSucceededPaymentAsync(paymentIntent.Id, source, account);
+        await checkoutPayments.RememberDepositCardAsync(paymentIntent, settlement);
+        return settlement;
     }
 
     /// <summary>

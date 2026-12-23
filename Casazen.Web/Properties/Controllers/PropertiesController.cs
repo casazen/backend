@@ -197,6 +197,19 @@ public class PropertiesController(
         return Ok(response);
     }
 
+    private Casazen.Core.Properties.Contracts.IPropertyStartingValuesService? StartingValues() =>
+        HttpContext?.RequestServices?.GetService<Casazen.Core.Features.IFeatureFlags>()?.IsEnabled(Casazen.Core.Features.FeatureFlags.PropertyStartingValues) == true
+            ? HttpContext.RequestServices.GetRequiredService<Casazen.Core.Properties.Contracts.IPropertyStartingValuesService>()
+            : null;
+
+    private async Task<Property> CreateWithDiscountsAsync(Property property, IReadOnlyList<StayDiscountTier> discounts)
+    {
+        var created = await propertyService.CreatePropertyAsync(property);
+        if (discounts.Count > 0)
+            await HttpContext.RequestServices.GetRequiredService<IStayDiscountService>().ReplaceAsync(created.Id, discounts, HttpContext.RequestAborted);
+        return created;
+    }
+
     private bool GeneralDetailsEnabled() =>
         HttpContext?.RequestServices?.GetService<Casazen.Core.Features.IFeatureFlags>()?.IsEnabled(Casazen.Core.Features.FeatureFlags.PropertyGeneralDetails) == true;
 
@@ -269,11 +282,16 @@ public class PropertiesController(
             property.SwissMunicipalityCode = municipality.MunicipalityCode;
         }
 
+        var startingValues = StartingValues();
+        IReadOnlyList<StayDiscountTier> startingDiscounts = startingValues is null
+            ? []
+            : await startingValues.ApplyToNewAsync(property, request.StartingInput, HttpContext.RequestAborted);
+
         // AC8: the org's plan limit is enforced server-side, and the check and the insert are one atomic
         // step (A1-21): parallel creates cannot exceed the limit. Client-side gating is advisory.
         var created = await entitlementService.CreatePropertyWithinLimitAsync(
             orgId.Value,
-            () => propertyService.CreatePropertyAsync(property),
+            () => CreateWithDiscountsAsync(property, startingDiscounts),
             HttpContext.RequestAborted);
         if (created is null)
         {

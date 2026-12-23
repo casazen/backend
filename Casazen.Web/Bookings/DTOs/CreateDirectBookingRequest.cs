@@ -91,7 +91,7 @@ public class CreateDirectBookingRequest : IValidatableObject
     [MaxLength(1000)]
     public string? SpecialRequests { get; set; }
 
-    /// <summary>Payment option: Immediate, OnCancellationDeadline, or OnSite.</summary>
+    /// <summary>Payment option: Immediate, OnCancellationDeadline, OnSite, or Deposit.</summary>
     [Required]
     [EnumDataType(typeof(PaymentOption), ErrorMessage = "InvalidPaymentOption")]
     public PaymentOption PaymentOption { get; set; } = PaymentOption.Immediate;

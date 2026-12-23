@@ -31,7 +31,8 @@ public sealed record CheckoutOutcomeResponse(
     string Currency,
     DateTime? ExpiresAt,
     DateOnly? DeferredChargeDate,
-    string BookingCode)
+    string BookingCode,
+    decimal? DepositAmount)
 {
     public static CheckoutOutcomeResponse From(CheckoutOutcome outcome) => new(
         outcome.BookingId,
@@ -48,7 +49,8 @@ public sealed record CheckoutOutcomeResponse(
         outcome.Currency,
         outcome.ExpiresAt,
         outcome.DeferredChargeDate,
-        outcome.BookingCode);
+        outcome.BookingCode,
+        outcome.DepositAmount);
 }
 
 public sealed record CheckoutPaymentSessionResponse(

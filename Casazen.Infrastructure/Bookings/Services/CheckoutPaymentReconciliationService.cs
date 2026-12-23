@@ -127,7 +127,7 @@ public sealed class CheckoutPaymentReconciliationService(
             case "succeeded" when intent.Metadata is not null &&
                                   intent.Metadata.TryGetValue("kind", out var kind) &&
                                   string.Equals(kind, DirectBookingKind, StringComparison.Ordinal):
-                return await SettleAsync(paymentIntentId, accountId, cancellationToken);
+                return await SettleAsync(intent, accountId, cancellationToken);
 
             case "processing" or "requires_capture":
                 return Outcome.StillInFlight;
@@ -153,13 +153,15 @@ public sealed class CheckoutPaymentReconciliationService(
         }
     }
 
-    private async Task<Outcome> SettleAsync(string paymentIntentId, string? accountId, CancellationToken cancellationToken)
+    private async Task<Outcome> SettleAsync(PaymentIntent intent, string? accountId, CancellationToken cancellationToken)
     {
+        var paymentIntentId = intent.Id;
         await using var transaction = await BeginTransactionAsync(cancellationToken);
         CheckoutPaymentSettlement result;
         try
         {
             result = await settlement.SettleSucceededPaymentAsync(paymentIntentId, WebhookSource.Connected, accountId, cancellationToken);
+            await settlement.RememberDepositCardAsync(intent, result, cancellationToken);
             if (transaction is not null)
                 await transaction.CommitAsync(cancellationToken);
         }

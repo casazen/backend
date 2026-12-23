@@ -24,6 +24,8 @@ public class SeoContentReviewEvent
 
     public bool CounselApproved { get; set; }
 
+    public bool ReadConfirmed { get; set; }
+
     [MaxLength(1000)]
     public string? Note { get; set; }
 }

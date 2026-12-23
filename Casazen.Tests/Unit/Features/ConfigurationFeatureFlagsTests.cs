@@ -142,6 +142,7 @@ public class ConfigurationFeatureFlagsTests
                 "SdiQuota31",
                 "PublicExactPosition",
                 "StaySupplements",
+                "DirectBookingDeposit",
                 "OwnerSettlementRules",
                 "OwnerMandateRepresentation",
                 "CheckInSoftOptIn",
@@ -198,6 +199,10 @@ public class ConfigurationFeatureFlagsTests
                 "DashboardPlanner",
                 "AgencyBaseCrm",
                 "HostTaskAutomation",
+                "PropertyStartingValues",
+                "BookingLabels",
+                "OwnerPortalVisibility",
+                "DashboardTodayCards",
             },
             FeatureFlags.All);
     }

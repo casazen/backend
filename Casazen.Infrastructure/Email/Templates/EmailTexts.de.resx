@@ -120,6 +120,9 @@
   <data name="GuestBookingConfirmed_Deferred" xml:space="preserve">
     <value>Es wurde Ihnen noch nichts berechnet: Der Gesamtbetrag von &lt;strong&gt;{0}&lt;/strong&gt; wird zu dem bei der Buchung angegebenen Termin von der gespeicherten Zahlungsmethode abgebucht.</value>
   </data>
+  <data name="GuestBookingConfirmed_Balance" xml:space="preserve">
+    <value>Dies ist die Anzahlung: Der Restbetrag von &lt;strong&gt;{0}&lt;/strong&gt; wird am &lt;strong&gt;{1}&lt;/strong&gt; von der bei der Buchung verwendeten Karte abgebucht.</value>
+  </data>
   <data name="GuestBookingConfirmed_OnSite" xml:space="preserve">
     <value>Sie bezahlen &lt;strong&gt;{0}&lt;/strong&gt; direkt in der Unterkunft.</value>
   </data>

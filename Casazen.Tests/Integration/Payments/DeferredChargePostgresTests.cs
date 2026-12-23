@@ -186,6 +186,56 @@ public class DeferredChargePostgresTests : IClassFixture<CasazenWebApplicationFa
         Assert.Single(emails, e => e.Template == EmailTemplates.Names.HostDeferredChargeCancelled && e.To == seeded.HostEmail);
     }
 
+    [PostgresTheory]
+    [InlineData(90, 70)]
+    [InlineData(50, 0)]
+    public async Task RunDueCharges_BalanceOfADepositNeverPaid_CancelsAndGivesBackWhatThePolicyGrants(int policyPercent, int expectedRefund)
+    {
+        var seeded = await SeedDeferredBookingAsync("requires_payment_method", "requires_payment_method", "requires_payment_method", "requires_payment_method");
+        await PayDepositAsync(seeded, 105m, policyPercent);
+
+        for (var day = 0; day <= DeferredCharges.ProvisionalCancelAfterDays; day++)
+            await RunJobAsync(day);
+
+        Assert.All(_stripe.CreationsOf(seeded.CustomerId), creation => Assert.Equal(24_500, creation.AmountCents));
+        var booking = await LoadBookingAsync(seeded.BookingId);
+        Assert.Equal(BookingStatus.Cancelled, booking.Status);
+        await using var scope = _factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var refunds = await db.PaymentRefunds.IgnoreQueryFilters().AsNoTracking()
+            .Where(r => r.Payment.BookingId == seeded.BookingId).ToListAsync();
+        Assert.Equal(expectedRefund, refunds.Sum(r => r.Amount));
+        var guestEmail = Assert.Single(EmailsOf(seeded), e => e.Template == EmailTemplates.Names.GuestBookingCancelled && e.To == seeded.GuestEmail);
+        Assert.DoesNotContain("Non ti è stato addebitato nulla", guestEmail.Content.HtmlBody);
+        Assert.Contains($"{105 - expectedRefund},00 €", guestEmail.Content.HtmlBody);
+    }
+
+    private async Task PayDepositAsync(SeededBooking seeded, decimal deposit, int policyPercent)
+    {
+        await using var scope = _factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var booking = await db.Bookings.IgnoreQueryFilters().Include(b => b.Payments).Include(b => b.Property).SingleAsync(b => b.Id == seeded.BookingId);
+        booking.PaymentOption = PaymentOption.Deposit;
+        booking.StripeSetupIntentId = null;
+        booking.BasePrice = Total;
+        var policy = new CancellationPolicy
+        {
+            Slug = $"prova-{Guid.NewGuid():N}",
+            Name = "Prova",
+            FullRefundHours = 9_999,
+            PartialRefundHours = 24,
+            PartialRefundPercent = policyPercent,
+        };
+        db.Add(policy);
+        booking.Property.CancellationPolicy = policy;
+        var payment = booking.Payments.Single();
+        payment.Amount = deposit;
+        payment.Status = PaymentStatus.Completed;
+        payment.Description = BookingDepositRules.PaymentDescription;
+        payment.StripePaymentIntentId = payment.TransactionId = $"pi_deposit_{Guid.NewGuid():N}";
+        await db.SaveChangesAsync();
+    }
+
     [PostgresFact]
     public async Task RunDueCharges_GuestPaidFromTheLinkBeforeTheCancellation_IsCompletedNotCancelled()
     {
@@ -639,6 +689,10 @@ internal sealed class ScriptedDeferredChargeStripe : IStripeService
 
     public Task<SetupIntent> CancelSetupIntentAsync(
         string setupIntentId, string connectedAccountId, string idempotencyKey, CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException();
+
+    public Task<PaymentIntent> CreateConnectedAccountDepositIntentAsync(
+        string connectedAccountId, long amountCents, string currency, Dictionary<string, string> metadata, string? customerEmail, string? customerName) =>
         throw new NotSupportedException();
 
     public Task<SetupIntent> CreateConnectedAccountSetupIntentAsync(

@@ -948,10 +948,16 @@ public class DemoShowcaseTests
             .Concat(DemoShowcaseCatalog.ServiceRequestPhotosExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.InterventionPayerExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.PaymentReceivableExamples.Select(example => example.Scenario))
+            .Concat(DemoShowcaseCatalog.DirectBookingDepositExamples.Select(example => example.Scenario))
+            .Concat(DemoShowcaseCatalog.OwnDomainSurfacesExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.DashboardCleaningAssignExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.OwnerMonthlyStatementExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.DashboardPlannerExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.HostTaskAutomationExamples.Select(example => example.Scenario))
+            .Append(DemoShowcaseCatalog.PropertyStartingValuesExample.Scenario)
+            .Concat(DemoShowcaseCatalog.BookingLabelExamples.Select(example => example.Scenario))
+            .Append(DemoShowcaseCatalog.OwnerPortalVisibilityExample.Scenario)
+            .Concat(DemoShowcaseCatalog.RoutineInstructionExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.GuestGroupFilterExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.AgencyLateArrivalExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.PrepaidServiceBookingExamples.Select(example => example.Scenario))
@@ -975,6 +981,7 @@ public class DemoShowcaseTests
             .Concat(DemoShowcaseCatalog.StaffLongRentInternalExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.StaffSecretDateExamples.Select(example => example.Scenario))
             .Append(DemoShowcaseCatalog.StaffNavCountsExample.Scenario)
+            .Append(DemoShowcaseCatalog.StaffPanelDataExample.ScenarioId)
             .Append(DemoShowcaseCatalog.StaffCrmExample.ScenarioId)
             .Append(DemoShowcaseCatalog.StaffSupplierCrmExample.ScenarioId)
             .Concat(DemoShowcaseCatalog.StaffDashboardExamples.Select(example => example.Scenario))
@@ -2376,6 +2383,7 @@ public class DemoShowcaseTests
             [Casazen.Core.Platform.Contracts.WorkspaceActivationStates.NoProperty, Casazen.Core.Platform.Contracts.WorkspaceActivationStates.ChannelsToConnect,
                 Casazen.Core.Platform.Contracts.WorkspaceActivationStates.ToComplete, Casazen.Core.Platform.Contracts.WorkspaceActivationStates.Active],
             DemoShowcaseCatalog.StaffDashboardExamples.Select(e => e.ActivationState));
+        Assert.Matches("^20[0-9]{2}-(0[1-9]|1[0-2])$", DemoShowcaseCatalog.StaffPanelDataExample.CommissionPeriod);
         Assert.All(DemoShowcaseCatalog.StaffDashboardExamples, e => Assert.StartsWith("TEST", e.Name, StringComparison.Ordinal));
     }
 
@@ -3070,6 +3078,30 @@ public class DemoShowcaseTests
     }
 
     [Fact]
+    public void DirectBookingDeposit_EveryExampleFollowsTheRuleOfTheCheckout_AndBothMomentsOfTheBalanceAreThere()
+    {
+        Assert.Contains(DemoShowcaseCatalog.Scenario.DirectBookingDeposit, DemoShowcaseCatalog.Scenarios);
+        Assert.Contains(Casazen.Core.Features.FeatureFlags.DirectBookingDeposit, Casazen.Core.Features.FeatureFlags.All);
+        Assert.All(DemoShowcaseCatalog.DirectBookingDepositExamples, example =>
+        {
+            Assert.Equal(Casazen.Core.Services.BookingDepositRules.AmountOf(example.Total, example.DepositPercent), example.Deposit);
+            Assert.Equal(example.BalanceCharged, example.BalanceInDays < 0);
+            Assert.EndsWith("@example.com", example.GuestEmail);
+        });
+        Assert.Contains(DemoShowcaseCatalog.DirectBookingDepositExamples, example => example.BalanceCharged);
+        Assert.Contains(DemoShowcaseCatalog.DirectBookingDepositExamples, example => !example.BalanceCharged);
+    }
+
+    [Fact]
+    public void OwnDomainSurfaces_TheExamplesShowTheBookingSiteOnAndOff_OnReservedDomains()
+    {
+        Assert.Contains(DemoShowcaseCatalog.Scenario.OwnDomainSurfaces, DemoShowcaseCatalog.Scenarios);
+        Assert.All(DemoShowcaseCatalog.OwnDomainSurfacesExamples, example => Assert.EndsWith(".example.com", example.Domain));
+        Assert.Contains(DemoShowcaseCatalog.OwnDomainSurfacesExamples, example => example.BookingSite);
+        Assert.Contains(DemoShowcaseCatalog.OwnDomainSurfacesExamples, example => !example.BookingSite);
+    }
+
+    [Fact]
     public void DashboardCleaningAssign_EveryDepartureOffersTestSuppliers_AndOneStillWaitsForACleaner()
     {
         Assert.Contains(DemoShowcaseCatalog.Scenario.DashboardCleaningAssign, DemoShowcaseCatalog.Scenarios);
@@ -3156,6 +3188,29 @@ public class DemoShowcaseTests
     }
 
     [Fact]
+    public void DashboardTodayCards_EveryInstructionBecomesStepsTheWizardAccepts()
+    {
+        Assert.Contains(DemoShowcaseCatalog.Scenario.DashboardTodayCards, DemoShowcaseCatalog.Scenarios);
+        Assert.Contains(Casazen.Core.Features.FeatureFlags.DashboardTodayCards, Casazen.Core.Features.FeatureFlags.All);
+        Assert.NotEmpty(DemoShowcaseCatalog.RoutineInstructionExamples);
+        Assert.All(DemoShowcaseCatalog.RoutineInstructionExamples, e =>
+        {
+            var answer = System.Text.Json.JsonSerializer.Serialize(new
+            {
+                @event = e.Event.ToString(),
+                days = e.Days,
+                action = e.Action.ToString(),
+                minNights = e.MinNights,
+                minGuests = e.MinGuests,
+                directOnly = false,
+            });
+            Assert.Equal(
+                new Casazen.Infrastructure.Routines.Services.RoutineDraft(e.Event, e.Days, e.Action, e.MinNights, e.MinGuests, false),
+                Casazen.Infrastructure.Routines.Services.RoutineDraftPrompt.Parse(answer));
+        });
+    }
+
+    [Fact]
     public void HostTaskAutomation_EveryExampleIsAStayCasaZenCanServeAlone()
     {
         Assert.Contains(DemoShowcaseCatalog.Scenario.HostTaskAutomation, DemoShowcaseCatalog.Scenarios);
@@ -3177,6 +3232,44 @@ public class DemoShowcaseTests
                 Assert.True(stay.CheckInOffsetDays <= 0);
             }
         });
+    }
+
+    [Fact]
+    public void PropertyStartingValues_TheExampleIsValidForTheRulesOfTheHouses()
+    {
+        Assert.Contains(DemoShowcaseCatalog.Scenario.PropertyStartingValues, DemoShowcaseCatalog.Scenarios);
+        var example = DemoShowcaseCatalog.PropertyStartingValuesExample;
+
+        Casazen.Core.Properties.Services.PropertyStartingValueRules.EnsurePricing(example.Pricing);
+        Casazen.Core.Properties.Services.PropertyGeneralDetails.EnsureLateArrival(example.Sheet.CheckInFrom, example.Sheet.LateArrivalUntil);
+        Assert.NotNull(Casazen.Core.Properties.Services.PropertyBulkField.Of(example.BulkField).Normalize(example.BulkValue));
+        Assert.All(example.BulkPropertyKeys, key => Assert.Single(DemoShowcaseCatalog.Properties, p => p.Key == key));
+    }
+
+    [Fact]
+    public void BookingLabels_EveryExampleIsAValidLabelOnADemoStay()
+    {
+        Assert.Contains(DemoShowcaseCatalog.Scenario.BookingLabels, DemoShowcaseCatalog.Scenarios);
+        Assert.NotEmpty(DemoShowcaseCatalog.BookingLabelExamples);
+        Assert.All(DemoShowcaseCatalog.BookingLabelExamples, example =>
+        {
+            Assert.Contains("TEST", example.Name, StringComparison.Ordinal);
+            Assert.InRange(example.Name.Length, 1, Casazen.Core.Bookings.Entities.BookingLabel.NameMaxLength);
+            Assert.True(Casazen.Core.Properties.Services.PropertyPlannerIdentity.IsValidColor(example.Color));
+            var house = Assert.Single(DemoShowcaseCatalog.Properties, p => p.Key == example.PropertyKey);
+            Assert.Single(house.Bookings, b => b.Key == example.BookingKey);
+        });
+    }
+
+    [Fact]
+    public void OwnerPortalVisibility_TheExampleHidesOneSectionAndKeepsTheOthers()
+    {
+        Assert.Contains(DemoShowcaseCatalog.Scenario.OwnerPortalVisibility, DemoShowcaseCatalog.Scenarios);
+        var settings = DemoShowcaseCatalog.OwnerPortalVisibilityExample.Settings;
+
+        Assert.False(settings.AllowMessages);
+        Assert.True(settings.ShowBookings && settings.ShowStatements && settings.ShowDocuments);
+        Assert.Contains(settings.DefaultLanguage, new[] { "it", "en" });
     }
 
     [Fact]

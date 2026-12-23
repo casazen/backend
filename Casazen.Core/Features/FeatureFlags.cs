@@ -674,6 +674,13 @@ public static class FeatureFlags
     public const string StaySupplements = "StaySupplements";
 
     /// <summary>
+    /// The deposit at the checkout of the booking site, <b>off by default</b>: on, a stay whose charge day is still ahead can be paid
+    /// <c>DirectBooking:DepositPercent</c> (30) now and the rest on that day, on the saved card. Off, no new booking can choose it; the balance
+    /// of the bookings already made is still charged.
+    /// </summary>
+    public const string DirectBookingDeposit = nameof(DirectBookingDeposit);
+
+    /// <summary>
     /// The settlement of the owners as an agency set it in its previous PMS, <b>off by default</b>: the rows of each property («Percentuale Property Manager», «Ricavi
     /// per prenotazione», «Addebiti mensili automatici in percentuale», the portal commission of the property), the further companies of the organization, the
     /// numbered payment slip («Distinta di pagamento») and the boxed layout of the owner invoice. Off, the routes of
@@ -847,6 +854,16 @@ public static class FeatureFlags
     /// </summary>
     public const string HostTaskAutomation = nameof(HostTaskAutomation);
 
+    public const string PropertyStartingValues = nameof(PropertyStartingValues);
+
+    public const string BookingLabels = nameof(BookingLabels);
+
+    public const string OwnerPortalVisibility = nameof(OwnerPortalVisibility);
+
+    // On, the web dashboard is one page of cards with the work of today and «Automatizza», and `POST api/routines/draft` turns the host's words into
+    // the steps of a routine. It needs DashboardPlanner. Off, the dashboard stays the list of before and the endpoint answers 404.
+    public const string DashboardTodayCards = nameof(DashboardTodayCards);
+
     public static IReadOnlyList<string> All { get; } =
     [
         OtaPartnerApi,
@@ -928,6 +945,7 @@ public static class FeatureFlags
         SdiQuota31,
         PublicExactPosition,
         StaySupplements,
+        DirectBookingDeposit,
         OwnerSettlementRules,
         OwnerMandateRepresentation,
         CheckInSoftOptIn,
@@ -984,5 +1002,9 @@ public static class FeatureFlags
         DashboardPlanner,
         AgencyBaseCrm,
         HostTaskAutomation,
+        PropertyStartingValues,
+        BookingLabels,
+        OwnerPortalVisibility,
+        DashboardTodayCards,
     ];
 }

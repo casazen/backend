@@ -38,6 +38,7 @@ public class SetOrgDomainTrackingRequest
 
 public class OrgDomainSurfacesDto
 {
+    public bool BookingSiteOnOwnDomain { get; set; }
     public bool GuestAreaOnOwnDomain { get; set; }
     public bool OwnerPortalOnOwnDomain { get; set; }
     public bool UseOwnDomainForLinks { get; set; }
@@ -52,6 +53,7 @@ public class OrgDomainSurfacesDto
 
 public class OrgDomainEffectiveSurfacesDto
 {
+    public bool BookingSite { get; set; }
     public bool GuestArea { get; set; }
     public bool OwnerPortal { get; set; }
     public bool OwnerLoginReady { get; set; }
@@ -77,6 +79,8 @@ public class OwnerLoginStateDto
 
 public class SetOrgDomainSurfacesRequest
 {
+    public bool? BookingSiteOnOwnDomain { get; set; }
+
     [Required]
     public bool? GuestAreaOnOwnDomain { get; set; }
 

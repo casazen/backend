@@ -96,6 +96,7 @@ public sealed record AdminServicePaymentItem(
     public string? ServiceName { get; init; }
     public string? Category { get; init; }
     public bool RefundFailed { get; init; }
+    public DateTime? CardDisputeDueBy { get; init; }
 }
 
 public sealed record AdminServicePaymentDetail(AdminServicePaymentItem Payment, IReadOnlyList<ServiceRequestPaymentRefund> Refunds);

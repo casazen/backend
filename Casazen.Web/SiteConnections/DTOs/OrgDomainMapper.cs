@@ -51,6 +51,7 @@ public static class OrgDomainMapper
                 ? null
                 : new OrgDomainSurfacesDto
                 {
+                    BookingSiteOnOwnDomain = surfaces.BookingSiteOnOwnDomain,
                     GuestAreaOnOwnDomain = surfaces.GuestAreaOnOwnDomain,
                     OwnerPortalOnOwnDomain = surfaces.OwnerPortalOnOwnDomain,
                     UseOwnDomainForLinks = surfaces.UseOwnDomainForLinks,
@@ -58,6 +59,7 @@ public static class OrgDomainMapper
                     OwnerLoginAutomatic = surfaces.OwnerLoginAutomatic,
                     Effective = new OrgDomainEffectiveSurfacesDto
                     {
+                        BookingSite = surfaces.Effective.BookingSite,
                         GuestArea = surfaces.Effective.GuestArea,
                         OwnerPortal = surfaces.Effective.OwnerPortal,
                         OwnerLoginReady = surfaces.Effective.OwnerLoginReady,

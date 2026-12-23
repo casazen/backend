@@ -120,6 +120,9 @@
   <data name="GuestBookingConfirmed_Deferred" xml:space="preserve">
     <value>Rien ne vous a encore été débité : le total de &lt;strong&gt;{0}&lt;/strong&gt; sera débité à l'échéance indiquée lors de la réservation, sur le moyen de paiement enregistré.</value>
   </data>
+  <data name="GuestBookingConfirmed_Balance" xml:space="preserve">
+    <value>Il s'agit de l'acompte : le solde de &lt;strong&gt;{0}&lt;/strong&gt; sera débité le &lt;strong&gt;{1}&lt;/strong&gt; sur la carte utilisée pour réserver.</value>
+  </data>
   <data name="GuestBookingConfirmed_OnSite" xml:space="preserve">
     <value>Vous paierez &lt;strong&gt;{0}&lt;/strong&gt; directement sur place.</value>
   </data>
