@@ -8,6 +8,7 @@ using Casazen.Core.Suppliers;
 using Casazen.Infrastructure.Data;
 using Casazen.Infrastructure.Email;
 using Casazen.Infrastructure.Email.Templates;
+using Casazen.Infrastructure.Platform.Services;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.Configuration;
@@ -72,6 +73,8 @@ public sealed partial class SupplierPaymentService(
     private readonly TimeProvider _clock = timeProvider ?? TimeProvider.System;
 
     private DateTime Now() => _clock.GetUtcNow().UtcDateTime;
+
+    private Task<string?> StaffNameAsync(string? userId, CancellationToken cancellationToken) => db.StaffNameAsync(userId, cancellationToken);
 
     private IPlatformPaymentGateway Platform =>
         platformGateway ?? throw new InvalidOperationException("The platform payment gateway is not configured.");

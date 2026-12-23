@@ -1,4 +1,3 @@
-using Casazen.Infrastructure.Platform.Services;
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Services;
@@ -323,7 +322,7 @@ public sealed partial class SupplierPaymentService
         return detail with
         {
             Summary = (await WithPartiesAsync([detail.Summary], cancellationToken))[0],
-            ResolvedByName = await db.StaffNameAsync(dispute.ResolvedByUserId, cancellationToken),
+            ResolvedByName = await StaffNameAsync(dispute.ResolvedByUserId, cancellationToken),
         };
     }
 
