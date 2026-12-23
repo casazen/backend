@@ -57,6 +57,11 @@ public class PlatformInvoiceServiceTests
         Assert.NotNull(bill.RecipientSnapshot);
         Assert.NotNull(bill.SourceSnapshot);
         Assert.Null(bill.FiscalNumber);
+        var register = new PlatformFiscalRegister(_db);
+        var detail = await register.DetailAsync(bill.Id, null, default);
+        Assert.Equal(42m, detail!.Invoice.PilotListAmount);
+        Assert.Empty(detail.Movements);
+        Assert.Null(await register.XmlAsync(bill.Id, org.Id, null, default));
         await service.SubmitToSdiAsync(bill.Id);
         Assert.Null(bill.SdiTransmissionId);
         invoice.CustomerId = "cus_other";
