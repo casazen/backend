@@ -592,7 +592,7 @@ public static partial class DemoShowcaseCatalog
         // Template only (Features:OwnerMonthlyStatement): the statement of an owner for a month across all its houses, the transfers and the balances.
         public const string OwnerMonthlyStatement = "owner-monthly-statement";
 
-        // Features:DashboardPlanner: the week of the planner on the Cruscotto, each task on the stay or the intervention it is about.
+        // Features:DashboardPlanner: the work of today listed on the Cruscotto, each task on the stay or the intervention it is about.
         public const string DashboardPlanner = "dashboard-planner";
 
         // Template only (Features:GuestListInsights): the guest list narrowed to the guests of one marketing group.

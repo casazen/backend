@@ -2,7 +2,7 @@ namespace Casazen.Core.Demo;
 
 public static partial class DemoShowcaseCatalog
 {
-    // Features:DashboardPlanner (client only): the Cruscotto shows the week of the planner with each task on its stay. Villa Lago turns over today, the departure
+    // Features:DashboardPlanner (client only): the Cruscotto lists the work of today, each task on its stay. Villa Lago turns over today, the departure
     // leaves the cleaning to assign and the arrival of the afternoon still has the identity to verify. The other tasks reuse the stays of other scenarios.
     public static IReadOnlyList<DemoDashboardPlannerTaskTemplate> DashboardPlannerExamples { get; } =
     [
