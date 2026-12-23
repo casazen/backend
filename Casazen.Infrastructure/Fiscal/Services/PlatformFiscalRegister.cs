@@ -10,7 +10,10 @@ namespace Casazen.Infrastructure.Services;
 public sealed record PlatformFiscalRow(Guid Id, string Kind, string Party, string? Origin, string? Number,
     DateOnly? IssueDate, DateTime CreatedAt, string? Currency, decimal Net, decimal Vat, decimal Total, decimal? CommissionAmount, string Status, string? Problem, bool Assigned, bool Automated,
     DateTime? SdiPreservedAt, string? SdiPreservationReceipt,
-    bool HasDraft, Guid? CreditForId, string? DispatchState, bool HasReceipt, bool? ApprovedSandbox);
+    bool HasDraft, Guid? CreditForId, string? DispatchState, bool HasReceipt, bool? ApprovedSandbox)
+{
+    public decimal? PilotListAmount { get; init; }
+}
 public sealed record PlatformFiscalPage(List<PlatformFiscalRow> Items, int Total);
 public sealed record PlatformAttemptRow(Guid Id, int Revision, string Status, string? TransmissionId, string? ErrorCode, DateTime CreatedAt, DateTime? SubmittedAt, DateTime? OutcomeAt);
 public sealed record PlatformFiscalDetail(PlatformFiscalRow Invoice, List<PlatformAttemptRow> Attempts, List<CommissionMovement> Movements, bool AssignedToMe);
@@ -27,9 +30,11 @@ public sealed class PlatformFiscalRegister(AppDbContext db)
             return q.IgnoreQueryFilters([AppDbContext.TenantQueryFilter])
                 .Where(x => x.OrgId == customer && x.AutomationKind == "commission" && x.SdiStatus == PlatformInvoiceSdiStatuses.Delivered);
         if (customer.HasValue)
-            return q.Where(x => x.OrgId == customer && (x.AutomationKind == null || x.AutomationKind == "subscription"
-                || (x.AutomationKind == "commission" && x.CommissionKey != null && x.CommissionKey.EndsWith(PlatformCommissionKeys.GuaranteeSuffix)))
-                && (x.SdiStatus == PlatformInvoiceSdiStatuses.Delivered || x.SdiStatus == PlatformInvoiceSdiStatuses.ManualIssued));
+            return q.Where(x => x.OrgId == customer &&
+                ((x.AutomationKind == AgencyPilot.Preview && x.SdiStatus == AgencyPilot.Preview) ||
+                 ((x.AutomationKind == null || x.AutomationKind == "subscription" ||
+                   (x.AutomationKind == "commission" && x.CommissionKey != null && x.CommissionKey.EndsWith(PlatformCommissionKeys.GuaranteeSuffix))) &&
+                  (x.SdiStatus == PlatformInvoiceSdiStatuses.Delivered || x.SdiStatus == PlatformInvoiceSdiStatuses.ManualIssued))));
         return q.IgnoreQueryFilters([AppDbContext.TenantQueryFilter]);
     }
 
@@ -39,12 +44,22 @@ public sealed class PlatformFiscalRegister(AppDbContext db)
             x.FiscalNumber ?? (x.SdiStatus == PlatformInvoiceSdiStatuses.ManualIssued ? x.SdiTransmissionId : null),
             x.FiscalDate, x.CreatedAt, x.Currency, x.AmountExVat, x.VatAmount, x.TotalAmount, x.CommissionAmount,
             x.SdiStatus, x.SdiError ?? x.TaxReviewReason, x.AssignedTo != null, x.AutomationKind != null, x.SdiPreservedAt, x.SdiPreservationReceipt,
-            x.DraftJson != null, x.CreditForId, x.DispatchState, x.Receipt != null, x.ApprovedSandbox));
+            x.DraftJson != null, x.CreditForId, x.DispatchState, x.Receipt != null, x.ApprovedSandbox)
+        {
+            PilotListAmount = x.AutomationKind == AgencyPilot.Preview ? PilotAmount(x.SourceSnapshot) : null
+        });
+
+    private static decimal? PilotAmount(string? snapshot)
+    {
+        if (snapshot is null) return null;
+        using var json = JsonDocument.Parse(snapshot);
+        return json.RootElement.GetProperty("ListAmount").GetDecimal();
+    }
 
     public async Task<PlatformFiscalPage> ListAsync(Guid? customer, string? kind, string? status, int page, CancellationToken ct, bool supplier = false)
     {
         var q = Bills(customer, supplier);
-        if (kind == "subscription") q = q.Where(i => i.AutomationKind == null || i.AutomationKind == "subscription");
+        if (kind == "subscription") q = q.Where(i => i.AutomationKind == null || i.AutomationKind == "subscription" || i.AutomationKind == AgencyPilot.Preview);
         if (kind is "commission" or "manual" or "credit") q = q.Where(i => i.AutomationKind == kind);
         if (status is not null) q = q.Where(i => i.SdiStatus == status);
         var count = await q.CountAsync(ct);
@@ -67,7 +82,7 @@ public sealed class PlatformFiscalRegister(AppDbContext db)
         var history = await db.PlatformInvoiceAttempts.IgnoreQueryFilters([AppDbContext.TenantQueryFilter]).AsNoTracking()
             .Where(a => a.InvoiceId == id).OrderBy(a => a.Revision)
             .Select(a => new PlatformAttemptRow(a.Id, a.Revision, a.Status, a.TransmissionId, a.ErrorCode, a.CreatedAt, a.SubmittedAt, a.OutcomeAt)).ToListAsync(ct);
-        return new(bill, history, meta.SourceSnapshot == null ? [] : JsonSerializer.Deserialize<List<CommissionMovement>>(meta.SourceSnapshot) ?? [],
+        return new(bill, history, bill.Kind == AgencyPilot.Preview || meta.SourceSnapshot == null ? [] : JsonSerializer.Deserialize<List<CommissionMovement>>(meta.SourceSnapshot) ?? [],
             actor != null && meta.AssignedTo == actor);
     }
 

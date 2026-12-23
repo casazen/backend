@@ -117,6 +117,8 @@ public class StripeBillingService(IConfiguration configuration) : IStripeBilling
 
     public async Task<string> CreateAiCreditTopUpCheckoutAsync(Org org, string priceId, long tokens, string successUrl, string cancelUrl, CancellationToken ct)
     {
+        if (AgencyPilot.Selected(configuration, org.Id))
+            throw new DomainRuleException("ai_credit_topup_unavailable", "AiCreditTopUpUnavailable");
         var client = CreateClient();
         if (org.OrgType == Casazen.Core.Entities.Enums.OrgType.Supplier)
         {
@@ -208,7 +210,7 @@ public class StripeBillingService(IConfiguration configuration) : IStripeBilling
         {
             foreach (var line in Base31StripePricing.Lines(selection!))
                 await Base31StripePricing.ValidateAsync(CreateClient(), configuration, line.Code, cancellationToken);
-            if (selection!.PartnerCode is { } code)
+            if (!options.Metadata.ContainsKey(AgencyPilot.Marker) && selection!.PartnerCode is { } code)
             {
                 var partner = await StripeDesignPartnerCodes.FindAsync(CreateClient(), code, cancellationToken)
                     ?? throw new DomainRuleException(DesignPartner.InvalidCode, "DesignPartnerCodeInvalid");
@@ -225,6 +227,12 @@ public class StripeBillingService(IConfiguration configuration) : IStripeBilling
             options,
             cancellationToken: cancellationToken);
 
+        if (options.Metadata.ContainsKey(AgencyPilot.Marker) && session.AmountTotal != 0)
+        {
+            await service.ExpireAsync(session.Id, cancellationToken: cancellationToken);
+            throw AgencyUsagePricing.Unavailable();
+        }
+
         return new StripeCheckoutSession(
             session.Id,
             session.Url ?? throw new InvalidOperationException("Stripe checkout session URL missing"),
@@ -238,6 +246,10 @@ public class StripeBillingService(IConfiguration configuration) : IStripeBilling
             throw new DomainRuleException("commercial_addon_unavailable", BillingPrices.PlanUnavailableMessageKey);
         var base31 = org.CommercialCatalog == CommercialCatalogs.Base31;
         if (base31 && (selection is null || selection.PlanTier != tier.ToString() || !Base31Offer.CanSell(config, selection)))
+            throw AgencyUsagePricing.Unavailable();
+
+        var pilot = AgencyPilot.Selected(config, org.Id);
+        if (pilot && (!base31 || tier != PlanTier.Agency || selection?.Profile != "agency"))
             throw AgencyUsagePricing.Unavailable();
 
         var metered = !base31 && selection?.Profile == "agency";
@@ -256,10 +268,17 @@ public class StripeBillingService(IConfiguration configuration) : IStripeBilling
             code => metered ? null : CommercialPricing.PerPropertyPrice(config, code, tier), org.CommercialCatalog);
         if (selection is not null)
         {
+            if (pilot)
+            {
+                options.PaymentMethodCollection = "if_required";
+                options.Discounts = [new SessionDiscountOptions { Coupon = AgencyPilot.CouponId }];
+                metadata[AgencyPilot.Marker] = AgencyPilot.CouponId;
+            }
             metadata["commercialConfiguration"] = selection.Fingerprint;
             // A price change must expire the open session without invalidating the signature of a paid contract.
             var lines = options.LineItems.Select(item => new { item.Price, item.Quantity });
             var quote = System.Text.Json.JsonSerializer.Serialize(new { org.Id, org.CommercialCatalog, selection.Fingerprint, lines, cancelUrl });
+            if (pilot) quote += AgencyPilot.CouponId;
             metadata[QuoteKey] = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(quote)));
         }
         return options;

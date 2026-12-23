@@ -32,8 +32,9 @@ public sealed class PlatformInvoiceReconciliation(
         var recorded = 0;
         await foreach (var invoice in reader.ListPaidSinceAsync(now - Window, ct))
         {
+            var preview = AgencyPilot.IsPreview(invoice);
             if (invoice.StatusTransitions?.PaidAt is not { } paidAt || paidAt > settled || await KnownAsync(invoice.Id, ct)
-                || !await PaidStripeInvoices.FullyCollectedAsync(invoice, billing, ct))
+                || (!preview && !await PaidStripeInvoices.FullyCollectedAsync(invoice, billing, ct)))
                 continue;
             var org = await PaidStripeInvoices.ResolveOrgAsync(db, invoice, ct);
             if (org is null)
@@ -42,6 +43,8 @@ public sealed class PlatformInvoiceReconciliation(
                 continue;
             }
 
+            if (preview && !AgencyPilot.Matches(invoice, org))
+                continue;
             var bill = await invoices.RecordPaidInvoiceAsync(invoice, org, ct);
             try
             {
