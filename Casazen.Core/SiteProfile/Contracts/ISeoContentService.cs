@@ -66,7 +66,8 @@ public record SeoRevisionAdminDto(
     SeoContentStatus ContentStatus, string? PromptVersion);
 
 public record SeoReviewEventDto(
-    SeoReviewAction Action, Guid? RevisionId, string ActorUserId, DateTime OccurredAt, bool CounselApproved, string? Note);
+    SeoReviewAction Action, Guid? RevisionId, string ActorUserId, DateTime OccurredAt, bool CounselApproved, string? Note,
+    bool ReadConfirmed = false, string? ActorName = null);
 
 public record SeoPageAdminDto(
     Guid Id, string Slug, string ComuneCode, string ComuneName, string RegionCode, string RegionSlug,
@@ -83,7 +84,8 @@ public record SeoPageAdminDetailDto(
     SeoPageAdminDto Page, SeoRevisionPreviewDto? PublishedRevision, SeoRevisionPreviewDto? PendingRevision,
     IReadOnlyList<SeoReviewEventDto> ReviewHistory);
 
-public record SeoApproveRevisionCommand(Guid PageId, Guid RevisionId, bool CounselApproved, string? Note, string ActorUserId);
+public record SeoApproveRevisionCommand(
+    Guid PageId, Guid RevisionId, bool CounselApproved, string? Note, string ActorUserId, bool ReadConfirmed = false);
 
 public record SeoWithdrawCommand(Guid PageId, string? Note, string ActorUserId);
 

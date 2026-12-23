@@ -93,7 +93,14 @@ public sealed class AdminServicePaymentDto
 
     public bool RefundFailed { get; set; }
 
-    internal static AdminServicePaymentDto From(AdminServicePaymentItem item) => new()
+    public DateTime? CardDisputeDueBy { get; set; }
+
+    public string? RequestNumber { get; set; }
+
+    /// <summary>The platform key is a test key: the links to Stripe open its test dashboard.</summary>
+    public bool StripeTestMode { get; set; }
+
+    internal static AdminServicePaymentDto From(AdminServicePaymentItem item, bool stripeTestMode) => new()
     {
         Id = item.Id,
         ServiceRequestId = item.ServiceRequestId,
@@ -135,6 +142,9 @@ public sealed class AdminServicePaymentDto
         PropertyName = item.PropertyName,
         Category = item.Category,
         RefundFailed = item.RefundFailed,
+        CardDisputeDueBy = item.CardDisputeDueBy,
+        RequestNumber = item.RequestNumber,
+        StripeTestMode = stripeTestMode,
     };
 }
 
@@ -186,9 +196,9 @@ public sealed class AdminServicePaymentDetailDto
 
     public IEnumerable<AdminServicePaymentRefundDto> Refunds { get; set; } = [];
 
-    internal static AdminServicePaymentDetailDto From(AdminServicePaymentDetail detail) => new()
+    internal static AdminServicePaymentDetailDto From(AdminServicePaymentDetail detail, bool stripeTestMode) => new()
     {
-        Payment = AdminServicePaymentDto.From(detail.Payment),
+        Payment = AdminServicePaymentDto.From(detail.Payment, stripeTestMode),
         Refunds = detail.Refunds.Select(AdminServicePaymentRefundDto.From).ToList(),
     };
 }

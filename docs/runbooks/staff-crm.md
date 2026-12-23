@@ -5,7 +5,7 @@ La pagina `/app/admin/crm` usa il ruolo Admin e i dati di piattaforma. Le schede
 ## Prima attivazione
 
 1. Applicare la migrazione EF `20261221130000_AddStaffProspects` allo schema dell'ambiente con la consueta procedura di rilascio. Il ruolo usato dall'API deve poter leggere e scrivere le tabelle protette da RLS. Non assegnare accesso ai ruoli client.
-2. Distribuire API e frontend. Verificare che un utente non amministratore non abbia accesso. Aprire **Console staff → CRM commerciale → Importa CRM** e scegliere il file privato `CasaZen-CRM-import.json`. Non pubblicarlo nel sito, nella cartella degli asset o nel repository. L'importazione conserva i record esistenti, scarta i duplicati per ID, email o WhatsApp e azzera le autorizzazioni in ingresso. Il foglio originale resta una fotografia, senza sincronizzazione automatica.
+2. Distribuire API e frontend. Verificare che un utente non amministratore non abbia accesso. Aprire **Console staff → CRM commerciale → Importa** e scegliere il file privato `CasaZen-CRM-import.json`. Non pubblicarlo nel sito, nella cartella degli asset o nel repository. L'importazione conserva i record esistenti, scarta i duplicati per ID, email o WhatsApp e azzera le autorizzazioni in ingresso. Il foglio originale resta una fotografia, senza sincronizzazione automatica.
 3. Controllare le schede pilota, annotare data, fonte e scopo della verifica per ciascun canale. L'autorizzazione per una singola risposta va tolta dopo l'uso. Il testo della prova è un'attestazione manuale dello staff. Non c'è verifica automatica dei registri di opposizione. Un numero pubblicato sul web non costituisce consenso.
 4. Prima di abilitare l'invio verificare mittente, opt-out, gestione dei rifiuti, conservazione dati e modello su account di prova. Usare indirizzi e numeri propri, con messaggi singoli e poi con una piccola selezione. Non usare dati clienti per il collaudo.
 
@@ -20,7 +20,7 @@ La pagina `/app/admin/crm` usa il ruolo Admin e i dati di piattaforma. Le schede
 
 Il job Hangfire `staff-crm-dispatch` esamina fino a 40 righe al minuto. Una campagna accetta al massimo 500 destinatari. La casella principale seleziona l'intero risultato filtrato, anche oltre la pagina visibile. Prima di confermare espandere le anteprime, verificare lingua, scopo e canale. L'ID di campagna evita ripetizioni del medesimo comando. Una nuova composizione crea una campagna distinta.
 
-Una modifica alla scheda dopo la conferma esclude il messaggio ancora in attesa. Dallo storico si annullano solo i messaggi non ancora presi in carico. «Accettato dal provider» non garantisce consegna. Per un esito incerto controllare il provider prima di riprovare. Nessuna ripetizione automatica di invii dubbi. Lo storico visualizza le 2.000 attività più recenti. Le tabelle contengono recapiti, note, testo dei messaggi e prove di autorizzazione. Limitare accessi e applicare i tempi di conservazione aziendali.
+Una modifica alla scheda dopo la conferma esclude il messaggio ancora in attesa. Dallo storico si annullano solo i messaggi non ancora presi in carico. «Inviato» significa accettato dal provider e non garantisce la consegna. Per un esito incerto controllare il provider prima di riprovare. Nessuna ripetizione automatica di invii dubbi. Lo storico visualizza le 2.000 attività più recenti. Le tabelle contengono recapiti, note, testo dei messaggi e prove di autorizzazione. Limitare accessi e applicare i tempi di conservazione aziendali.
 
 ## Fornitori
 

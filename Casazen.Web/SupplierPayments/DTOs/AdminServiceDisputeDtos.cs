@@ -73,6 +73,8 @@ public class AdminServiceDisputeDto
 
     public DateTime? AutoRefundAt { get; set; }
 
+    public string? RequestNumber { get; set; }
+
     public string? ServiceName { get; set; }
 
     public string? Category { get; set; }
@@ -114,6 +116,7 @@ public class AdminServiceDisputeDto
         dto.Currency = summary.Currency;
         dto.AutoRefundAt = summary.AutoRefundAt is { } refundAt ? AsUtc(refundAt) : null;
         dto.ServiceName = summary.ServiceName;
+        dto.RequestNumber = summary.RequestNumber;
         dto.Category = summary.Category;
         return dto;
     }

@@ -1,3 +1,4 @@
+using Casazen.Infrastructure.Platform.Services;
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Services;
@@ -160,7 +161,7 @@ public sealed partial class SupplierPaymentService
             .IgnoreQueryFilters()
             .AsNoTracking()
             .Where(r => requestIds.Contains(r.Id))
-            .Select(r => new { RequestId = r.Id, r.PropertyId, r.Location, r.ServiceNameSnapshot, r.Category })
+            .Select(r => new { RequestId = r.Id, r.PropertyId, r.Location, r.ServiceNameSnapshot, r.Category, r.Number })
             .ToListAsync(cancellationToken);
         var propertyIds = places.Where(p => p.PropertyId != null).Select(p => p.PropertyId!.Value).Distinct().ToList();
         var propertyNames = await db.Properties
@@ -193,6 +194,7 @@ public sealed partial class SupplierPaymentService
                     Currency = (payer?.Currency ?? "eur").ToUpperInvariant(),
                     ServiceName = place?.ServiceNameSnapshot,
                     Category = place?.Category,
+                    RequestNumber = place is null ? null : ServiceRequestNumbers.Format(place.Number),
                     AutoRefundAt = ServiceDisputeRules.IsOpen(s.Status) ? s.OpenedAt + options.Value.DisputeClose : null,
                 };
             })
@@ -322,26 +324,8 @@ public sealed partial class SupplierPaymentService
         return detail with
         {
             Summary = (await WithPartiesAsync([detail.Summary], cancellationToken))[0],
-            ResolvedByName = await StaffNameAsync(dispute.ResolvedByUserId, cancellationToken),
+            ResolvedByName = await db.StaffNameAsync(dispute.ResolvedByUserId, cancellationToken),
         };
-    }
-
-    private async Task<string?> StaffNameAsync(string? userId, CancellationToken cancellationToken)
-    {
-        if (string.IsNullOrEmpty(userId))
-            return null;
-
-        var person = await db.Users
-            .IgnoreQueryFilters()
-            .AsNoTracking()
-            .Where(u => u.Id == userId)
-            .Select(u => new { u.FirstName, u.LastName })
-            .FirstOrDefaultAsync(cancellationToken);
-        if (string.IsNullOrWhiteSpace(person?.FirstName))
-            return null;
-
-        var last = person.LastName?.Trim();
-        return string.IsNullOrEmpty(last) ? person.FirstName.Trim() : $"{person.FirstName.Trim()} {char.ToUpperInvariant(last[0])}.";
     }
 
     private static AdminServiceDisputeSummary ToAdminSummary(DisputeRow r, string supplierName, int refundableCents, DateTime now) => new(

@@ -16944,6 +16944,9 @@ namespace Casazen.Infrastructure.Migrations
                     b.Property<Guid>("PageId")
                         .HasColumnType("uuid");
 
+                    b.Property<bool>("ReadConfirmed")
+                        .HasColumnType("boolean");
+
                     b.Property<Guid?>("RevisionId")
                         .HasColumnType("uuid");
 
@@ -17396,6 +17399,12 @@ namespace Casazen.Infrastructure.Migrations
                         .HasMaxLength(1000)
                         .HasColumnType("character varying(1000)");
 
+                    b.Property<long>("Number")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Number"));
+
                     b.Property<string>("OptionsJson")
                         .IsRequired()
                         .ValueGeneratedOnAdd()
@@ -17598,6 +17607,9 @@ namespace Casazen.Infrastructure.Migrations
                     b.HasIndex("CustomerId")
                         .HasDatabaseName("IX_ServiceRequests_CustomerId");
 
+                    b.HasIndex("Number")
+                        .IsUnique();
+
                     b.HasIndex("PropertyId");
 
                     b.HasIndex("SearchKey")
@@ -17777,6 +17789,9 @@ namespace Casazen.Infrastructure.Migrations
                         .HasColumnType("timestamp with time zone");
 
                     b.Property<DateTime?>("CardDisputeAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime?>("CardDisputeDueBy")
                         .HasColumnType("timestamp with time zone");
 
                     b.Property<string>("CardDisputeId")
@@ -22137,6 +22152,9 @@ namespace Casazen.Infrastructure.Migrations
 
                     b.Property<string>("Token")
                         .HasColumnType("text");
+
+                    b.Property<DateTime?>("TokenSetAt")
+                        .HasColumnType("timestamp with time zone");
 
                     b.Property<int>("TopUpDocuments")
                         .HasColumnType("integer");

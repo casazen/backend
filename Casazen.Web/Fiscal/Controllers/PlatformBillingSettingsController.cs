@@ -18,7 +18,7 @@ namespace Casazen.Web.Controllers;
 public sealed class PlatformBillingSettingsController(PlatformBillingSettingsService settings) : ControllerBase
 {
     [HttpGet]
-    public Task<PlatformSetup> Get(CancellationToken ct) => settings.GetAsync(ct);
+    public Task<PlatformSetup> Get(CancellationToken ct) => settings.GetForStaffAsync(ct);
 
     [HttpPut]
     public async Task<ActionResult<PlatformSetup>> Save([FromBody] PlatformSettingsUpdate request, CancellationToken ct)

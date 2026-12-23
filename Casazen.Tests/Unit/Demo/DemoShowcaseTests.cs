@@ -961,6 +961,7 @@ public class DemoShowcaseTests
             .Concat(DemoShowcaseCatalog.StaffLongRentInternalExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.StaffSecretDateExamples.Select(example => example.Scenario))
             .Append(DemoShowcaseCatalog.StaffNavCountsExample.Scenario)
+            .Append(DemoShowcaseCatalog.StaffPanelDataExample.ScenarioId)
             .Append(DemoShowcaseCatalog.StaffCrmExample.ScenarioId)
             .Append(DemoShowcaseCatalog.StaffSupplierCrmExample.ScenarioId)
             .Concat(DemoShowcaseCatalog.StaffDashboardExamples.Select(example => example.Scenario))
@@ -2362,6 +2363,7 @@ public class DemoShowcaseTests
             [Casazen.Core.Platform.Contracts.WorkspaceActivationStates.NoProperty, Casazen.Core.Platform.Contracts.WorkspaceActivationStates.ChannelsToConnect,
                 Casazen.Core.Platform.Contracts.WorkspaceActivationStates.ToComplete, Casazen.Core.Platform.Contracts.WorkspaceActivationStates.Active],
             DemoShowcaseCatalog.StaffDashboardExamples.Select(e => e.ActivationState));
+        Assert.Equal("SR-0204", ServiceRequestNumbers.Format(DemoShowcaseCatalog.StaffPanelDataExample.RequestNumber));
         Assert.All(DemoShowcaseCatalog.StaffDashboardExamples, e => Assert.StartsWith("TEST", e.Name, StringComparison.Ordinal));
     }
 

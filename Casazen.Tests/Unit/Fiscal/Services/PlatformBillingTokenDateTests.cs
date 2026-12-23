@@ -47,4 +47,24 @@ public class PlatformBillingTokenDateTests
         Assert.False(cleared.HasToken);
         Assert.Null(cleared.TokenSetAt);
     }
+
+    [Fact]
+    public async Task GetForStaffAsync_SaysWhoSavedAndWhen()
+    {
+        await using var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>()
+            .UseInMemoryDatabase($"platform-last-edit-{Guid.NewGuid()}").Options);
+        db.Users.Add(new Casazen.Core.Entities.User { Id = "auth0|staff", Email = "staff@example.com", FirstName = "Sara", LastName = "Test" });
+        await db.SaveChangesAsync();
+        var service = new PlatformBillingSettingsService(db, Mock.Of<IHostEnvironment>(e => e.EnvironmentName == "Staging"),
+            new ConfigurationBuilder().Build(), new Clock(), null!, new TestFeatureFlags(FeatureFlags.StaffConsole));
+
+        var empty = await service.GetForStaffAsync(default);
+        Assert.Null(empty.UpdatedAt);
+        Assert.Null(empty.UpdatedByName);
+
+        var saved = await service.SaveAsync(new PlatformSettingsUpdate(empty.Settings), "auth0|staff", default);
+        Assert.Equal("Sara T.", saved.UpdatedByName);
+        var read = await service.GetForStaffAsync(default);
+        Assert.Equal(("Sara T.", (DateTime?)new DateTime(2026, 12, 1, 9, 0, 0, DateTimeKind.Utc)), (read.UpdatedByName, read.UpdatedAt));
+    }
 }

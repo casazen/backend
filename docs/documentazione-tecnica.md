@@ -410,7 +410,15 @@ Ogni aggiunta è dietro un flag spento di default. Con il flag spento le rispost
 
 **Workspace interni (`LongRentInternal`).** `GET /api/admin/workspaces` riporta `longRentInternal` e accetta il filtro `?longRentInternal=true|false`. Con il flag spento il filtro viene ignorato. Il valore si imposta con `PUT /api/admin/orgs/{orgId}/long-rent-internal`.
 
-**Date dei segreti (`StaffConsole`, `PlatformFiscalAutomation`).** `GET` e `PUT /api/admin/platform-issuance/settings` restituiscono `tokenSetAt`: la data del token Openapi in uso, conservata quando il token resta e cancellata con il token. `GET` e `PUT /api/admin/seo/ai` restituiscono `apiKeySetAt` per la chiave AI salvata dallo staff, solo con `StaffConsole` acceso. Le chiavi salvate prima della modifica hanno la data vuota. Migrazione `AddPlatformSecretSetAt`.
+**Date dei segreti (`StaffConsole`, `PlatformFiscalAutomation`).** `GET` e `PUT /api/admin/platform-issuance/settings` restituiscono `tokenSetAt`: la data del token Openapi in uso, conservata quando il token resta e cancellata con il token. `GET` e `PUT /api/admin/seo/ai` restituiscono `apiKeySetAt` per la chiave AI salvata dallo staff, solo con `StaffConsole` acceso. Le chiavi salvate prima della modifica hanno la data vuota. Migrazione `AddPlatformSecretSetAt`. `GET /api/admin/workspace-sdi/settings` restituisce `tokenSetAt` per il token Openapi dei clienti. Le due configurazioni Openapi riportano anche `updatedAt` e `updatedByName`, cioè l’ultima modifica.
+
+**Dati dei pannelli staff (`StaffConsole`).** Le risposte riservate allo staff indicano le persone con nome e iniziale del cognome («Sara T.»), oltre agli identificativi già presenti. Migrazione `AddStaffConsoleData`.
+
+- **Fatture CasaZen.** `GET /api/admin/platform-invoices?state=` filtra per lo stato mostrato nella console: gli stati SDI più `draft`, `uncertain`, `non_delivery`, `sending` e `simulated`. `GET /api/admin/platform-invoices/counts` restituisce il totale e il numero per stato con gli stessi filtri dell’elenco. Ogni fattura riporta `commissionPeriod` (`yyyy-MM`) e `commissionGuarantee`, e gli eventi riportano `actorName`. `GET /api/admin/platform-fiscal` accetta `origin` e `state`.
+- **Pagamenti e contestazioni dei servizi.** Ogni richiesta di servizio ha un numero progressivo, restituito come `requestNumber` (`SR-0204`). I pagamenti riportano `cardDisputeDueBy`, la scadenza per rispondere alla banca, e `stripeTestMode`.
+- **CIN e richieste di aiuto.** L’elenco dei CIN riporta `ownerName`, `orgId` e `orgName`. Le richieste di aiuto riportano `orgName` e `assignedToName`.
+- **Revisione SEO.** L’approvazione registra `readConfirmed`, la conferma di lettura, separata da `counselApproved`, la revisione legale. Lo storico riporta `actorName`.
+- **Cruscotto.** `newWorkspaces` riporta `contactEmail`.
 
 **Contatori e cruscotto staff (`StaffConsole`).** `GET /api/admin/nav-counts` restituisce:
 

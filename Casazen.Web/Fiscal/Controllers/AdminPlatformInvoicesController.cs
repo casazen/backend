@@ -2,6 +2,7 @@ using System.ComponentModel.DataAnnotations;
 using Casazen.Core.Features;
 using Casazen.Core.Fiscal;
 using Casazen.Core.Services;
+using Casazen.Infrastructure.Fiscal.Services;
 using Casazen.Infrastructure.Services;
 using Casazen.Web.Authorization;
 using Casazen.Web.DTOs;
@@ -38,8 +39,11 @@ public class AdminPlatformInvoicesController(
         [FromQuery] string? origin = null,
         [FromQuery] int page = 1,
         [FromQuery] int pageSize = 50,
+        [FromQuery] string? state = null,
         CancellationToken cancellationToken = default)
     {
+        if (!string.IsNullOrWhiteSpace(state) && !PlatformInvoiceStates.All.Contains(state))
+            return this.ApiProblem(StatusCodes.Status400BadRequest, ProblemCodes.ValidationError, "PlatformInvoiceSdiStatusUnknown");
         if (!string.IsNullOrWhiteSpace(sdiStatus) && !PlatformInvoiceSdiStatuses.All.Contains(sdiStatus))
             return this.ApiProblem(StatusCodes.Status400BadRequest, ProblemCodes.ValidationError, "PlatformInvoiceSdiStatusUnknown");
         if (!string.IsNullOrWhiteSpace(origin) && !PlatformInvoiceOrigins.All.Contains(origin))
@@ -48,14 +52,31 @@ public class AdminPlatformInvoicesController(
         pageSize = Math.Clamp(pageSize, 1, MaxPageSize);
         page = Math.Max(page, 1);
 
-        var result = await platformInvoices.ListAsync(sdiStatus, taxReview, page, pageSize, orgId, search, cancellationToken, origin);
+        var result = await platformInvoices.ListAsync(sdiStatus, taxReview, page, pageSize, orgId, search, cancellationToken, origin, state);
+        var names = await platformInvoices.ActorNamesAsync(result.Items, cancellationToken);
         return Ok(new PagedResultDto<PlatformInvoiceAdminDto>
         {
-            Items = result.Items.Select(PlatformInvoiceAdminDto.From).ToList(),
+            Items = result.Items.Select(i => PlatformInvoiceAdminDto.From(i, names)).ToList(),
             TotalCount = result.TotalCount,
             Page = page,
             PageSize = pageSize,
         });
+    }
+
+    [HttpGet("counts")]
+    [FeatureGate(FeatureFlags.StaffConsole)]
+    [ProducesResponseType(typeof(PlatformInvoiceCounts), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    public async Task<ActionResult<PlatformInvoiceCounts>> Counts(
+        [FromQuery] bool? taxReview = null,
+        [FromQuery] Guid? orgId = null,
+        [FromQuery, MaxLength(200)] string? search = null,
+        [FromQuery] string? origin = null,
+        CancellationToken cancellationToken = default)
+    {
+        if (!string.IsNullOrWhiteSpace(origin) && !PlatformInvoiceOrigins.All.Contains(origin))
+            return this.ApiProblem(StatusCodes.Status400BadRequest, ProblemCodes.ValidationError, "PlatformInvoiceOriginUnknown");
+        return Ok(await platformInvoices.CountAsync(new PlatformInvoiceFilter(orgId, search, origin, taxReview), cancellationToken));
     }
 
     [HttpGet("sdi-config")]
@@ -95,7 +116,7 @@ public class AdminPlatformInvoicesController(
     {
         var invoice = await platformInvoices.SubmitXmlAsync(id, request.Xml, cancellationToken);
         logger.LogInformation("Admin {ActorId} submitted platform invoice {InvoiceId} to SDI with outcome {Status}", User.GetUserId(), id, invoice.SdiStatus);
-        return Ok(PlatformInvoiceAdminDto.From(invoice));
+        return Ok(PlatformInvoiceAdminDto.From(invoice, await platformInvoices.ActorNamesAsync([invoice], cancellationToken)));
     }
 
     [HttpPost("{id:guid}/sdi-manual-issued")]
@@ -114,6 +135,6 @@ public class AdminPlatformInvoicesController(
 
         var invoice = await platformInvoices.MarkSdiIssuedManuallyAsync(id, reference, cancellationToken);
         logger.LogInformation("Admin {ActorId} recorded manual issue of platform invoice {InvoiceId}", User.GetUserId(), id);
-        return Ok(PlatformInvoiceAdminDto.From(invoice));
+        return Ok(PlatformInvoiceAdminDto.From(invoice, await platformInvoices.ActorNamesAsync([invoice], cancellationToken)));
     }
 }

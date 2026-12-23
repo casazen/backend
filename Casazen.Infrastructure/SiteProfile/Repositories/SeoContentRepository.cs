@@ -1,3 +1,4 @@
+using Casazen.Infrastructure.Platform.Services;
 using System.Data;
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
@@ -105,11 +106,12 @@ public class SeoContentRepository(AppDbContext context, ISeoComuneCatalog comune
                 LastEvent = context.SeoContentReviewEvents
                     .Where(e => e.PageId == p.Id)
                     .OrderByDescending(e => e.OccurredAt)
-                    .Select(e => new { e.Action, e.RevisionId, e.ActorUserId, e.OccurredAt, e.CounselApproved, e.Note })
+                    .Select(e => new { e.Action, e.RevisionId, e.ActorUserId, e.OccurredAt, e.CounselApproved, e.Note, e.ReadConfirmed })
                     .FirstOrDefault(),
             })
             .ToListAsync(cancellationToken);
 
+        var names = await context.StaffNamesAsync(rows.Select(row => row.LastEvent?.ActorUserId), cancellationToken);
         var items = rows
             .Select(row => new SeoPageListItem(
                 row.Page,
@@ -131,7 +133,9 @@ public class SeoContentRepository(AppDbContext context, ISeoComuneCatalog comune
                         row.LastEvent.ActorUserId,
                         row.LastEvent.OccurredAt,
                         row.LastEvent.CounselApproved,
-                        row.LastEvent.Note)))
+                        row.LastEvent.Note,
+                        row.LastEvent.ReadConfirmed,
+                        names.NameOf(row.LastEvent.ActorUserId))))
             .ToList();
 
         return (items, total);
@@ -262,12 +266,15 @@ public class SeoContentRepository(AppDbContext context, ISeoComuneCatalog comune
         Guid pageId,
         CancellationToken cancellationToken = default)
     {
-        return await context.SeoContentReviewEvents
+        var events = await context.SeoContentReviewEvents
             .AsNoTracking()
             .Where(e => e.PageId == pageId)
             .OrderByDescending(e => e.OccurredAt)
-            .Select(e => new SeoReviewEventSummary(e.Action, e.RevisionId, e.ActorUserId, e.OccurredAt, e.CounselApproved, e.Note))
+            .Select(e => new SeoReviewEventSummary(
+                e.Action, e.RevisionId, e.ActorUserId, e.OccurredAt, e.CounselApproved, e.Note, e.ReadConfirmed, null))
             .ToListAsync(cancellationToken);
+        var names = await context.StaffNamesAsync(events.Select(e => e.ActorUserId), cancellationToken);
+        return [.. events.Select(e => e with { ActorName = names.NameOf(e.ActorUserId) })];
     }
 
     public async Task<SeoApprovalOutcome> ApproveRevisionAsync(

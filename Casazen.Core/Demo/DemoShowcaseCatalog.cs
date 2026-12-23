@@ -506,6 +506,7 @@ public static partial class DemoShowcaseCatalog
         public const string StaffDashboard = "staff-dashboard";
         public const string StaffSupplierCrm = "staff-supplier-crm";
         public const string StaffCrm = "staff-crm";
+        public const string StaffPanelData = "staff-panel-data";
         public const string OwnerPortalSummary = "owner-portal-summary";
         public const string OwnerPortalOwnStays = "owner-portal-own-stays";
         public const string OwnerDocumentReads = "owner-document-reads";
@@ -839,6 +840,7 @@ public static partial class DemoShowcaseCatalog
         Scenario.StaffNavCounts,
         Scenario.StaffDashboard,
         Scenario.StaffCrm,
+        Scenario.StaffPanelData,
         Scenario.StaffSupplierCrm,
         Scenario.OwnerPortalSummary,
         Scenario.OwnerPortalOwnStays,
@@ -3014,6 +3016,10 @@ public static partial class DemoShowcaseCatalog
 
     public static readonly (string Name, string Area, string Email, string ScenarioId) StaffCrmExample =
         ("TEST Agenzia Lago", "Como", "demo-crm@example.org", Scenario.StaffCrm);
+
+    /// <summary>What the staff panels say in words: who acted, the number of a service request and the month of an invoice of commissions.</summary>
+    public static readonly (string StaffName, long RequestNumber, string CommissionPeriod, string ScenarioId) StaffPanelDataExample =
+        ("Sara T.", 204, "2026-11", Scenario.StaffPanelData);
 
     public static IReadOnlyList<DemoStaffNewWorkspaceTemplate> StaffDashboardExamples { get; } =
     [

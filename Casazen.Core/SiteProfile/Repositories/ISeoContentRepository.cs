@@ -18,7 +18,9 @@ public sealed record SeoReviewEventSummary(
     string ActorUserId,
     DateTime OccurredAt,
     bool CounselApproved,
-    string? Note);
+    string? Note,
+    bool ReadConfirmed = false,
+    string? ActorName = null);
 
 public sealed record SeoPageListItem(SeoContentPage Page, SeoRevisionSummary? LatestRevision, SeoReviewEventSummary? LastReviewEvent);
 

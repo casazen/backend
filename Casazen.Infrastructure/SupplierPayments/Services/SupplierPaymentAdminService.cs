@@ -1,3 +1,4 @@
+using Casazen.Core.ServiceRequests;
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Exceptions;
@@ -127,14 +128,14 @@ public sealed class SupplierPaymentAdminService(
             .AsNoTracking()
             .IgnoreQueryFilters()
             .Where(r => requestIds.Contains(r.Id))
-            .Select(r => new { r.Id, r.ServiceNameSnapshot, r.Category, PropertyName = r.Property != null ? r.Property.Name : null })
+            .Select(r => new { r.Id, r.Number, r.ServiceNameSnapshot, r.Category, PropertyName = r.Property != null ? r.Property.Name : null })
             .ToDictionaryAsync(r => r.Id, cancellationToken);
         var paymentIds = items.Select(i => i.Id).ToList();
         var failed = await FailedRefunds().Where(id => paymentIds.Contains(id)).ToListAsync(cancellationToken);
 
         return items
             .Select(i => jobs.TryGetValue(i.ServiceRequestId, out var job)
-                ? i with { ServiceName = job.ServiceNameSnapshot, Category = job.Category, PropertyName = job.PropertyName, RefundFailed = failed.Contains(i.Id) }
+                ? i with { RequestNumber = ServiceRequestNumbers.Format(job.Number), ServiceName = job.ServiceNameSnapshot, Category = job.Category, PropertyName = job.PropertyName, RefundFailed = failed.Contains(i.Id) }
                 : i with { RefundFailed = failed.Contains(i.Id) })
             .ToList();
     }
@@ -230,6 +231,7 @@ public sealed class SupplierPaymentAdminService(
         AuthorizedAt = p.AuthorizedAt,
         StripeChargeId = p.StripeChargeId,
         TransferGroup = p.TransferGroup,
+        CardDisputeDueBy = p.CardDisputeDueBy,
     };
 
     public async Task<SupplierCommissionSetting> GetCommissionAsync(Guid supplierOrgId, CancellationToken cancellationToken = default)

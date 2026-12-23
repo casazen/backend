@@ -5,6 +5,8 @@ using Casazen.Core.Features;
 using Casazen.Core.Fiscal;
 using Casazen.Core.Services;
 using Casazen.Infrastructure.Data;
+using Casazen.Infrastructure.Fiscal.Services;
+using Casazen.Infrastructure.Platform.Services;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
@@ -13,6 +15,10 @@ using Stripe;
 namespace Casazen.Infrastructure.Services;
 
 public sealed record PlatformInvoicePage(IReadOnlyList<PlatformInvoice> Items, int TotalCount);
+
+public sealed record PlatformInvoiceFilter(Guid? OrgId = null, string? Search = null, string? Origin = null, bool? TaxReviewOnly = null);
+
+public sealed record PlatformInvoiceCounts(int All, IReadOnlyDictionary<string, int> States);
 
 /// <summary>
 /// CasaZen SaaS invoices (PL-13, A1-08): records a paid Stripe invoice with the tax computed by Stripe Tax and tracks
@@ -41,7 +47,13 @@ public interface IPlatformInvoiceService
 
     Task<PlatformInvoice> SubmitXmlAsync(Guid platformInvoiceId, string xml, CancellationToken cancellationToken = default);
 
-    Task<PlatformInvoicePage> ListAsync(string? sdiStatus, bool? taxReviewOnly, int page, int pageSize, Guid? orgId, string? search, CancellationToken cancellationToken = default, string? origin = null);
+    Task<PlatformInvoicePage> ListAsync(string? sdiStatus, bool? taxReviewOnly, int page, int pageSize, Guid? orgId, string? search, CancellationToken cancellationToken = default, string? origin = null, string? state = null);
+
+    /// <summary>How many invoices are in each <see cref="PlatformInvoiceStates"/>, with the other filters of the list applied.</summary>
+    Task<PlatformInvoiceCounts> CountAsync(PlatformInvoiceFilter filter, CancellationToken cancellationToken = default);
+
+    /// <summary>Names of the staff in the history of the invoices, by account id. An event of the system has no name.</summary>
+    Task<IReadOnlyDictionary<string, string>> ActorNamesAsync(IEnumerable<PlatformInvoice> invoices, CancellationToken cancellationToken = default);
 
     /// <summary>
     /// A platform admin declares the e-invoice issued by hand, with its reference (e.g. the SDI file name or the number
@@ -261,6 +273,45 @@ public sealed class PlatformInvoiceService(
             sdiProvider.Name);
     }
 
+    public async Task<PlatformInvoiceCounts> CountAsync(PlatformInvoiceFilter filter, CancellationToken cancellationToken = default)
+    {
+        var states = await Filtered(filter)
+            .GroupBy(PlatformInvoiceStates.Of)
+            .Select(g => new { State = g.Key, Count = g.Count() })
+            .ToDictionaryAsync(g => g.State, g => g.Count, cancellationToken);
+        return new(states.Values.Sum(), states);
+    }
+
+    public Task<IReadOnlyDictionary<string, string>> ActorNamesAsync(
+        IEnumerable<PlatformInvoice> invoices, CancellationToken cancellationToken = default) =>
+        dbContext.StaffNamesAsync(invoices.SelectMany(PlatformInvoiceHistory.Read).Select(e => e.Actor), cancellationToken);
+
+    private IQueryable<PlatformInvoice> Filtered(PlatformInvoiceFilter filter)
+    {
+        var query = dbContext.PlatformInvoices
+            .IgnoreQueryFilters([AppDbContext.TenantQueryFilter])
+            .AsNoTracking()
+            .Include(i => i.Org)
+            .AsQueryable();
+        if (filter.TaxReviewOnly == true)
+            query = query.Where(i => i.TaxReviewReason != null);
+        if (!string.IsNullOrWhiteSpace(filter.Origin))
+            query = query.FromOrigin(filter.Origin);
+        if (filter.OrgId is { } id)
+            query = query.Where(i => i.OrgId == id);
+        if (!string.IsNullOrWhiteSpace(filter.Search))
+        {
+            var term = filter.Search.Trim().ToLowerInvariant();
+            query = query.Where(i =>
+                i.Org.Name.ToLower().Contains(term)
+                || (i.StripeInvoiceId != null && i.StripeInvoiceId.ToLower().Contains(term))
+                || (i.FiscalNumber != null && i.FiscalNumber.ToLower().Contains(term))
+                || (i.StripeInvoiceNumber != null && i.StripeInvoiceNumber.ToLower().Contains(term)));
+        }
+
+        return query;
+    }
+
     public async Task<PlatformInvoicePage> ListAsync(
         string? sdiStatus,
         bool? taxReviewOnly,
@@ -269,33 +320,12 @@ public sealed class PlatformInvoiceService(
         Guid? orgId,
         string? search,
         CancellationToken cancellationToken = default,
-        string? origin = null)
+        string? origin = null,
+        string? state = null)
     {
-        var query = dbContext.PlatformInvoices
-            .IgnoreQueryFilters([AppDbContext.TenantQueryFilter])
-            .AsNoTracking()
-            .Include(i => i.Org)
-            .AsQueryable();
+        var query = Filtered(new PlatformInvoiceFilter(orgId, search, origin, taxReviewOnly)).In(state);
         if (!string.IsNullOrWhiteSpace(sdiStatus))
             query = query.Where(i => i.SdiStatus == sdiStatus);
-        if (taxReviewOnly == true)
-            query = query.Where(i => i.TaxReviewReason != null);
-        // Rows recorded before the origin column carry only their automation kind, which a null kind leaves a subscription.
-        if (!string.IsNullOrWhiteSpace(origin))
-            query = query.Where(i => i.Origin == origin
-                || (i.Origin == null && (i.AutomationKind ?? PlatformInvoiceOrigins.Subscription) == origin));
-
-        if (orgId is { } id)
-            query = query.Where(i => i.OrgId == id);
-        if (!string.IsNullOrWhiteSpace(search))
-        {
-            var term = search.Trim().ToLowerInvariant();
-            query = query.Where(i =>
-                i.Org.Name.ToLower().Contains(term)
-                || (i.StripeInvoiceId != null && i.StripeInvoiceId.ToLower().Contains(term))
-                || (i.FiscalNumber != null && i.FiscalNumber.ToLower().Contains(term))
-                || (i.StripeInvoiceNumber != null && i.StripeInvoiceNumber.ToLower().Contains(term)));
-        }
 
         var total = await query.CountAsync(cancellationToken);
         var offset = (long)(page - 1) * pageSize;
