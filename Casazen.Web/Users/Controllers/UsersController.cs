@@ -81,11 +81,11 @@ public class UsersController(
 
     [HttpGet("me/workspaces")]
     [FeatureGate(Casazen.Core.Features.FeatureFlags.DemoWorkspaces)]
-    public async Task<IActionResult> Workspaces([FromServices] Casazen.Infrastructure.Data.AppDbContext db, CancellationToken ct)
+    public async Task<IActionResult> Workspaces(CancellationToken ct)
     {
         var sub = GetSub();
         if (sub is null) return Unauthorized();
-        return Ok(await DemoWorkspaces.ListAsync(db, sub, ct));
+        return Ok(await DemoWorkspaces.ListAsync(HttpContext.RequestServices, sub, ct));
     }
 
     [HttpGet("me")]
