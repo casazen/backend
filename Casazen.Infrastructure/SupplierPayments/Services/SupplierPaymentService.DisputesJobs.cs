@@ -234,7 +234,9 @@ public sealed partial class SupplierPaymentService
             from d in db.ServicePaymentDisputes.AsNoTracking().Where(d => d.Status == ServiceDisputeStatus.ResolvedForCustomer)
             join r in db.ServiceRequests.IgnoreQueryFilters() on d.ServiceRequestId equals r.Id
             where d.NoShow && d.ResolvedAt != null
-                  && d.RefundTargetCents >= d.ServiceRequestPayment.AmountCents && d.ServiceRequestPayment.ServiceRequestId == r.Id
+                  && d.RefundTargetCents >= (d.ServiceRequestPayment.CommissionAddedToPrice && !d.ServiceRequestPayment.Guaranteed
+                      ? d.ServiceRequestPayment.AmountCents : d.ServiceRequestPayment.NetCents)
+                  && d.ServiceRequestPayment.ServiceRequestId == r.Id
                   && (r.Status == ServiceRequestStatus.PresoInCarico || r.Status == ServiceRequestStatus.InCorso)
             orderby d.ResolvedAt
             select new { d.ServiceRequestId, d.ResolvedAt })

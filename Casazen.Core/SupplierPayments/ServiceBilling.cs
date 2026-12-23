@@ -5,7 +5,10 @@ namespace Casazen.Core.Suppliers;
 /// <summary>Checkpoints for independently issued invoices. No invoice URLs, names or card data.</summary>
 public sealed class ServiceBilling
 {
+    public bool? SellerExcludesGuarantee { get; set; }
     public InvoiceProgress Sale { get; set; } = new();
+    // A separately issued correction after an already settled full refund. Never rewrites the original charge.
+    public InvoiceProgress? GuaranteeCorrection { get; set; }
     public InvoiceProgress Commission { get; set; } = new();
     public Dictionary<Guid, string> Credits { get; set; } = [];
     public List<SellerDocument> Documents { get; set; } = [];

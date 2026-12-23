@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Casazen.Core.Entities;
+using Casazen.Core.Fiscal;
 using Casazen.Core.Services;
 using Casazen.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
@@ -31,7 +32,8 @@ public sealed class PlatformFiscalRegister(AppDbContext db)
         if (customer.HasValue)
             return q.Where(x => x.OrgId == customer &&
                 ((x.AutomationKind == AgencyPilot.Preview && x.SdiStatus == AgencyPilot.Preview) ||
-                 ((x.AutomationKind == null || x.AutomationKind == "subscription") &&
+                 ((x.AutomationKind == null || x.AutomationKind == "subscription" ||
+                   (x.AutomationKind == "commission" && x.CommissionKey != null && x.CommissionKey.EndsWith(PlatformCommissionKeys.GuaranteeSuffix))) &&
                   (x.SdiStatus == PlatformInvoiceSdiStatuses.Delivered || x.SdiStatus == PlatformInvoiceSdiStatuses.ManualIssued))));
         return q.IgnoreQueryFilters([AppDbContext.TenantQueryFilter]);
     }

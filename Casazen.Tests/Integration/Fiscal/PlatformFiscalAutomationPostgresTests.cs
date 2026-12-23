@@ -103,22 +103,28 @@ public class PlatformFiscalAutomationPostgresTests
         var month = new DateOnly(2025, 10, 1);
         CommissionExportRow Row(string kind, long fee) => new(kind, month, Guid.NewGuid(), Guid.NewGuid(), supplier.Id, "TEST", null,
             null, null, "eur", fee * 10, 10m, fee, fee * 9);
+        var host = AddOrg(db, "host");
+        var guarantee = Row(CommissionExportRowType.Retained, 2000) with { Guaranteed = true, PayerOrgId = host.Id };
         var payments = new Mock<ISupplierPaymentAdminService>();
         payments.Setup(p => p.ExportCommissionsAsync(2025, 10, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new CommissionExport(2025, 10, null, [Row("payment", 1500), Row("refund", -400)]));
+            .ReturnsAsync(new CommissionExport(2025, 10, null, [Row("payment", 1500), Row("refund", -400), guarantee]));
         var seller = AddOrg(db, "seller");
         await db.SaveChangesAsync();
         var config = Config(seller.Id);
         var close = new PlatformCommissionClosing(db, payments.Object, TimeProvider.System, config, new ConfigurationFeatureFlags(config));
-        Assert.Equal(1, await close.CloseAsync(month, default));
+        Assert.Equal(2, await close.CloseAsync(month, default));
         Assert.Equal(0, await close.CloseAsync(month, default));
-        var bill = await db.PlatformInvoices.SingleAsync();
+        var hostInvoice = await db.PlatformInvoices.SingleAsync(i => i.OrgId == host.Id);
+        Assert.Equal(20m, hostInvoice.CommissionAmount);
+        var bill = await db.PlatformInvoices.SingleAsync(i => i.OrgId == supplier.Id);
         Assert.Null(bill.StripeInvoiceId);
         Assert.Equal(11m, bill.CommissionAmount);
         var detail = await new PlatformFiscalRegister(db).DetailAsync(bill.Id, null, default);
         Assert.Equal(2, detail!.Movements.Count);
         var flow = new PlatformFiscalAutomation(db, config, Mock.Of<IFatturaPaXmlBuilder>(), Mock.Of<ISdiEInvoiceProvider>(), new ConfigurationFeatureFlags(config), TimeProvider.System);
         await flow.ProcessAsync(bill.Id, default);
+        await flow.ProcessAsync(hostInvoice.Id, default);
+        Assert.Equal("commission_tax_review", hostInvoice.SdiError);
         Assert.Equal("commission_tax_review", bill.SdiError);
         Assert.Null(bill.FiscalNumber);
     }

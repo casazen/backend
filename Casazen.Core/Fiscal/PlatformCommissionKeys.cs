@@ -4,7 +4,7 @@ namespace Casazen.Core.Fiscal;
 
 public static class PlatformCommissionKeys
 {
-    private const string GuaranteeSuffix = "/guarantee";
+    public const string GuaranteeSuffix = "/guarantee";
 
     public static string For(DateOnly month, Guid orgId, string currency, bool guarantee) =>
         $"{month.ToString("yyyy-MM", CultureInfo.InvariantCulture)}/{orgId:N}/{currency.ToUpperInvariant()}{(guarantee ? GuaranteeSuffix : "")}";
