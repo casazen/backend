@@ -52,6 +52,26 @@ public class StaffConsoleSummaryServiceTests
     public void ActivationState_ReportsTheFirstMissingStep(int properties, bool channel, bool allActive, string expected) =>
         Assert.Equal(expected, WorkspaceActivationStates.Of(properties, channel, allActive));
 
+    [Theory]
+    [InlineData(null, WorkspaceActivationStates.SupplierToActivate)]
+    [InlineData(SupplierStatus.Pending, WorkspaceActivationStates.SupplierToActivate)]
+    [InlineData(SupplierStatus.Active, WorkspaceActivationStates.Active)]
+    [InlineData(SupplierStatus.Suspended, WorkspaceActivationStates.SupplierSuspended)]
+    public async Task NewWorkspaces_ASupplierIsJudgedOnItsProfile_NeverOnProperties(SupplierStatus? status, string expected)
+    {
+        var supplier = Org("lavanderia", new DateTime(2026, 12, 1, 9, 0, 0, DateTimeKind.Utc));
+        supplier.OrgType = OrgType.Supplier;
+        await using var db = Database($"staff-console-{Guid.NewGuid()}", Guid.NewGuid());
+        db.Orgs.Add(supplier);
+        if (status is { } value)
+            db.SupplierProfiles.Add(new SupplierProfile { OrgId = supplier.Id, Status = value, LegalName = "TEST lavanderia", Email = "lavanderia@example.com" });
+        await db.SaveChangesAsync();
+
+        var workspace = Assert.Single(await new StaffConsoleSummaryService(db).GetNewWorkspacesAsync(5, default));
+
+        Assert.Equal((OrgType.Supplier, expected), (workspace.OrgType, workspace.ActivationState));
+    }
+
     [Fact]
     public async Task Summary_CountsEveryWorkspace_NotOnlyTheCallersOne()
     {
