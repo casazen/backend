@@ -52,9 +52,8 @@ public class ICalExportServiceTests
             .Split("\r\n");
 
         Assert.Equal(["UID:closed-20261205", "UID:closed-20261220"], lines.Where(l => l.StartsWith("UID:", StringComparison.Ordinal)));
-        Assert.Equal(
-            ["DTSTART;VALUE=DATE:20261205", "DTEND;VALUE=DATE:20261208", "DTSTART;VALUE=DATE:20261220", "DTEND;VALUE=DATE:20261221"],
-            lines.Where(l => l.StartsWith("DTSTART", StringComparison.Ordinal) || l.StartsWith("DTEND", StringComparison.Ordinal)));
+        Assert.Equal(["DTSTART;VALUE=DATE:20261205", "DTSTART;VALUE=DATE:20261220"], lines.Where(l => l.StartsWith("DTSTART", StringComparison.Ordinal)));
+        Assert.Equal(["DTEND;VALUE=DATE:20261208", "DTEND;VALUE=DATE:20261221"], lines.Where(l => l.StartsWith("DTEND", StringComparison.Ordinal)));
         Assert.Contains("SUMMARY:Occupato", lines);
     }
 
