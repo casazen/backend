@@ -149,6 +149,9 @@ public sealed record SupplierJobPayment(
 {
     public ServiceBilling? Billing { get; init; }
     public int? ServiceRefundedCents { get; init; }
+    public string? TransferId { get; init; }
+    public DateTime? ReleaseAt { get; init; }
+    public DateTime? ReleasedAt { get; init; }
     public HostServiceDocumentPlan? HostDocuments { get; init; }
 }
 

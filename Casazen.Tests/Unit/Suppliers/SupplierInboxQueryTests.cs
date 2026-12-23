@@ -29,6 +29,26 @@ public class SupplierInboxQueryTests
         Assert.False(SupplierInboxTabs.TryParse(value, out _));
     }
 
+    [Theory]
+    [InlineData("tutte", SupplierInboxDispute.All)]
+    [InlineData(" Da-Rispondere ", SupplierInboxDispute.ToAnswer)]
+    [InlineData("in-valutazione", SupplierInboxDispute.InReview)]
+    [InlineData("chiuse", SupplierInboxDispute.Closed)]
+    public void Disputes_TryParse_KnownValues(string value, SupplierInboxDispute expected)
+    {
+        Assert.True(SupplierInboxDisputes.TryParse(value, out var dispute));
+        Assert.Equal(expected, dispute);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("1")]
+    [InlineData("ToAnswer")]
+    public void Disputes_TryParse_AnythingElse_IsRefused(string? value)
+    {
+        Assert.False(SupplierInboxDisputes.TryParse(value, out _));
+    }
+
     [Fact]
     public void Tabs_ToAnswerAndAwaitingCustomer_SplitTheNewRequestsInTwo()
     {

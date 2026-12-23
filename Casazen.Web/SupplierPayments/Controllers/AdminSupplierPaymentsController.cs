@@ -40,6 +40,7 @@ public class AdminSupplierPaymentsController(
         [FromQuery] DateTime? to,
         [FromQuery] int page = 1,
         [FromQuery] int pageSize = 20,
+        [FromQuery] string? view = null,
         CancellationToken cancellationToken = default)
     {
         page = Math.Max(page, 1);
@@ -47,8 +48,10 @@ public class AdminSupplierPaymentsController(
 
         ServicePaymentStatus? statusFilter = EnumNames.TryParseDefined<ServicePaymentStatus>(status, out var parsed) ? parsed : null;
 
+        var viewFilter = EnumNames.TryParseDefined<AdminServicePaymentView>(view, out var parsedView) ? parsedView : AdminServicePaymentView.All;
+
         var (items, total) = await adminPayments.ListAsync(
-            new AdminServicePaymentQuery(statusFilter, supplierOrgId, late, from, to, page, pageSize), cancellationToken);
+            new AdminServicePaymentQuery(statusFilter, supplierOrgId, late, from, to, page, pageSize, viewFilter), cancellationToken);
 
         SetNoStore();
         return Ok(new PagedResultDto<AdminServicePaymentDto>
@@ -58,6 +61,14 @@ public class AdminSupplierPaymentsController(
             Page = page,
             PageSize = pageSize,
         });
+    }
+
+    [HttpGet("supplier-payments/counts")]
+    [ProducesResponseType(typeof(AdminServicePaymentCounts), StatusCodes.Status200OK)]
+    public async Task<ActionResult<AdminServicePaymentCounts>> Counts(CancellationToken cancellationToken)
+    {
+        SetNoStore();
+        return Ok(await adminPayments.CountAsync(cancellationToken));
     }
 
     [HttpGet("service-payments/{paymentId:guid}")]

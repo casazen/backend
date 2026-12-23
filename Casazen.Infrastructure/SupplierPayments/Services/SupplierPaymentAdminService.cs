@@ -47,7 +47,7 @@ public sealed class SupplierPaymentAdminService(
         var page = Math.Max(query.Page, 1);
         var pageSize = Math.Clamp(query.PageSize, 1, ServicePaymentLimits.AdminMaxPageSize);
 
-        var payments = db.ServiceRequestPayments.AsNoTracking().AsQueryable();
+        var payments = InView(query.View);
         if (query.Status is { } status)
             payments = payments.Where(p => p.Status == status);
         if (query.SupplierOrgId is { } supplier)
@@ -70,7 +70,73 @@ public sealed class SupplierPaymentAdminService(
             .ToListAsync(cancellationToken);
 
         var names = await ReadNamesAsync(rows, cancellationToken);
-        return (rows.Select(row => ToItem(row, names)).ToList(), total);
+        return (await WithJobsAsync(rows.Select(row => ToItem(row, names)).ToList(), cancellationToken), total);
+    }
+
+    public async Task<AdminServicePaymentCounts> CountAsync(CancellationToken cancellationToken = default) =>
+        new(
+            await InView(AdminServicePaymentView.All).CountAsync(cancellationToken),
+            await InView(AdminServicePaymentView.Review).CountAsync(cancellationToken),
+            await InView(AdminServicePaymentView.Held).CountAsync(cancellationToken),
+            await InView(AdminServicePaymentView.Paid).CountAsync(cancellationToken),
+            await InView(AdminServicePaymentView.Refunded).CountAsync(cancellationToken));
+
+    private IQueryable<ServiceRequestPayment> InView(AdminServicePaymentView view)
+    {
+        var payments = db.ServiceRequestPayments.AsNoTracking().AsQueryable();
+        if (view == AdminServicePaymentView.All)
+            return payments;
+
+        var failedRefunds = FailedRefunds();
+        var review = payments.Where(p => p.Status == ServicePaymentStatus.NeedsReview
+                                         || p.Status == ServicePaymentStatus.TransferFailed
+                                         || p.CardDisputeId != null
+                                         || failedRefunds.Contains(p.Id));
+        if (view == AdminServicePaymentView.Review)
+            return review;
+
+        var regular = payments.Where(p => !review.Select(r => r.Id).Contains(p.Id));
+        return view switch
+        {
+            AdminServicePaymentView.Held => regular.Where(p => p.Status == ServicePaymentStatus.Authorized
+                                                               || p.Status == ServicePaymentStatus.Held
+                                                               || p.Status == ServicePaymentStatus.Disputed),
+            AdminServicePaymentView.Paid => regular.Where(p => p.RefundedCents == 0
+                                                               && (p.Status == ServicePaymentStatus.Paid || p.Status == ServicePaymentStatus.Released)),
+            _ => regular.Where(p => p.RefundedCents > 0
+                                    && p.Status != ServicePaymentStatus.Held
+                                    && p.Status != ServicePaymentStatus.Disputed),
+        };
+    }
+
+    // The payments whose last refund Stripe refused: the payer is still waiting for the money.
+    private IQueryable<Guid> FailedRefunds() =>
+        db.ServiceRequestPaymentRefunds.AsNoTracking().Where(r => r.Status == ServicePaymentRefundStatus.Failed
+                && !db.ServiceRequestPaymentRefunds.AsNoTracking().Where(later => later.ServiceRequestPaymentId == r.ServiceRequestPaymentId
+                                                                                  && later.Sequence > r.Sequence).Any())
+            .Select(r => r.ServiceRequestPaymentId);
+
+    private async Task<IReadOnlyList<AdminServicePaymentItem>> WithJobsAsync(
+        IReadOnlyList<AdminServicePaymentItem> items, CancellationToken cancellationToken)
+    {
+        if (items.Count == 0)
+            return items;
+
+        var requestIds = items.Select(i => i.ServiceRequestId).Distinct().ToList();
+        var jobs = await db.ServiceRequests
+            .AsNoTracking()
+            .IgnoreQueryFilters()
+            .Where(r => requestIds.Contains(r.Id))
+            .Select(r => new { r.Id, r.ServiceNameSnapshot, r.Category })
+            .ToDictionaryAsync(r => r.Id, cancellationToken);
+        var paymentIds = items.Select(i => i.Id).ToList();
+        var failed = await FailedRefunds().Where(id => paymentIds.Contains(id)).ToListAsync(cancellationToken);
+
+        return items
+            .Select(i => jobs.TryGetValue(i.ServiceRequestId, out var job)
+                ? i with { ServiceName = job.ServiceNameSnapshot, Category = job.Category, RefundFailed = failed.Contains(i.Id) }
+                : i with { RefundFailed = failed.Contains(i.Id) })
+            .ToList();
     }
 
     public async Task<AdminServicePaymentDetail> GetAsync(Guid paymentId, CancellationToken cancellationToken = default)
@@ -89,7 +155,8 @@ public sealed class SupplierPaymentAdminService(
             .ToListAsync(cancellationToken);
 
         var names = await ReadNamesAsync([payment], cancellationToken);
-        return new AdminServicePaymentDetail(ToItem(payment, names), refunds);
+        var items = await WithJobsAsync([ToItem(payment, names)], cancellationToken);
+        return new AdminServicePaymentDetail(items[0], refunds);
     }
 
     private sealed record Names(IReadOnlyDictionary<Guid, string> Orgs, IReadOnlyDictionary<Guid, string?> VatNumbers);
@@ -158,7 +225,11 @@ public sealed class SupplierPaymentAdminService(
         p.TransferNextAttemptAt,
         p.CardDisputeId,
         p.CardDisputeStatus,
-        p.CardDisputeAt);
+        p.CardDisputeAt)
+    {
+        StripeChargeId = p.StripeChargeId,
+        TransferGroup = p.TransferGroup,
+    };
 
     public async Task<SupplierCommissionSetting> GetCommissionAsync(Guid supplierOrgId, CancellationToken cancellationToken = default)
     {

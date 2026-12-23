@@ -13,13 +13,27 @@ public partial class SupplierServiceRequestReader
         var counts = await TabCountsOf(db, supplierOrgId).SingleOrDefaultAsync(cancellationToken);
         var late = payments is null ? 0 : await payments.CountLateAsync(supplierOrgId, cancellationToken);
 
+        // One request can be complained about twice: it counts once, where its open complaint stands.
+        var disputes = await DisputesOf(db, supplierOrgId)
+            .Select(d => new { d.ServiceRequestId, d.Status })
+            .Distinct()
+            .ToListAsync(cancellationToken);
+        var byRequest = disputes.ToLookup(d => d.ServiceRequestId, d => d.Status);
+        var toAnswer = byRequest.Count(r => r.Contains(ServiceDisputeStatus.AwaitingSupplier));
+        var inReview = byRequest.Count(r => r.Contains(ServiceDisputeStatus.AwaitingDecision));
+
         return new SupplierInboxCounts(
             counts?.ToAnswer ?? 0,
             counts?.AwaitingCustomer ?? 0,
             counts?.Scheduled ?? 0,
             counts?.ToCollect ?? 0,
             counts?.Archive ?? 0,
-            late);
+            late)
+        {
+            DisputesToAnswer = toAnswer,
+            DisputesInReview = inReview,
+            DisputesClosed = byRequest.Count - toAnswer - inReview,
+        };
     }
 
     /// <summary>

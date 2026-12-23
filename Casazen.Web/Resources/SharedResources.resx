@@ -3781,6 +3781,9 @@
   <data name="ServiceRequestPhotosRequired" xml:space="preserve">
     <value>Carica almeno una foto (campo photos).</value>
   </data>
+  <data name="SupplierInboxDisputeInvalid" xml:space="preserve">
+    <value>Contestazioni non valide: usa tutte, da-rispondere, in-valutazione oppure chiuse.</value>
+  </data>
   <data name="SupplierInboxTabInvalid" xml:space="preserve">
     <value>Scheda non valida: usa nuove, da-rispondere, in-attesa, programmate, da-incassare oppure archivio.</value>
   </data>

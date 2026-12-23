@@ -79,6 +79,16 @@ public sealed class AdminServicePaymentDto
 
     public DateTime? CardDisputeAt { get; set; }
 
+    public string? StripeChargeId { get; set; }
+
+    public string? TransferGroup { get; set; }
+
+    public string? ServiceName { get; set; }
+
+    public string? Category { get; set; }
+
+    public bool RefundFailed { get; set; }
+
     internal static AdminServicePaymentDto From(AdminServicePaymentItem item) => new()
     {
         Id = item.Id,
@@ -114,6 +124,11 @@ public sealed class AdminServicePaymentDto
         CardDisputeId = item.CardDisputeId,
         CardDisputeStatus = item.CardDisputeStatus,
         CardDisputeAt = item.CardDisputeAt,
+        StripeChargeId = item.StripeChargeId,
+        TransferGroup = item.TransferGroup,
+        ServiceName = item.ServiceName,
+        Category = item.Category,
+        RefundFailed = item.RefundFailed,
     };
 }
 

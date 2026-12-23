@@ -71,7 +71,7 @@ public sealed record HostServiceRequestCounts(int All, int Pending, int Active, 
 
 public static class HostServiceRequestListRules
 {
-    private static readonly ServiceRequestStatus[] ClosedStatuses =
+    public static readonly ServiceRequestStatus[] ClosedStatuses =
         [.. Enum.GetValues<ServiceRequestStatus>().Where(ServiceRequestStateMachine.IsFinal)];
 
     public static Expression<Func<ServiceRequest, bool>> InView(HostServiceRequestView view) => view switch

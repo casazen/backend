@@ -506,7 +506,13 @@ public sealed partial class SupplierPaymentService
                     credit = new HostServiceDocument(creditId, doc?.Number, doc?.IssuedAt);
                 }
                 return new HostStripeRefund(r.StripeRefundId, r.AmountCents, r.Status.ToString(), r.CompletedAt ?? r.CreatedAt, credit);
-            }).ToArray(), await GuaranteeCorrectionAsync(payment, billing, cancellationToken));
+            }).ToArray(), await GuaranteeCorrectionAsync(payment, billing, cancellationToken),
+            payment is { StripeTransferId: { Length: > 0 } transferId, ReleasedAt: { } releasedAt }
+                ? new HostStripeTransfer(
+                    transferId,
+                    HeldPaymentRules.ReleasableCents(payment.NetCents, SupplierRefundShare(payment, payment.RefundedCents), 0),
+                    releasedAt)
+                : null);
     }
 
     public async Task<ServiceDisputeSupplierView?> FindDisputeForSupplierAsync(

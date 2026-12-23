@@ -3781,6 +3781,9 @@
   <data name="ServiceRequestPhotosRequired" xml:space="preserve">
     <value>Upload at least one photo (field photos).</value>
   </data>
+  <data name="SupplierInboxDisputeInvalid" xml:space="preserve">
+    <value>Invalid dispute filter: use tutte, da-rispondere, in-valutazione or chiuse.</value>
+  </data>
   <data name="SupplierInboxTabInvalid" xml:space="preserve">
     <value>Invalid tab: use nuove, da-rispondere, in-attesa, programmate, da-incassare or archivio.</value>
   </data>

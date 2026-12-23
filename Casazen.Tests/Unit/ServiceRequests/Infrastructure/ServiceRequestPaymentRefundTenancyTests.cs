@@ -48,7 +48,7 @@ public class ServiceRequestPaymentRefundTenancyTests
     {
         ["Casazen.Web/Suppliers/Controllers/SupplierInvoiceDocumentsController.cs"] = [".Any(r=>r.Id==id&&r.ServiceRequestPaymentId==p.Id)"],
         ["Casazen.Infrastructure/SupplierPayments/Services/SupplierPaymentService.Jobs.cs"] = [".AsNoTracking().Where(r=>r.Status==", ".AsNoTracking().Where(r=>(r.Status=="],
-        ["Casazen.Infrastructure/SupplierPayments/Services/SupplierPaymentAdminService.cs"] = [".AsNoTracking().Where(r=>r.Status=="],
+        ["Casazen.Infrastructure/SupplierPayments/Services/SupplierPaymentAdminService.cs"] = [".AsNoTracking().Where(r=>r.Status==", ".AsNoTracking().Where(later=>later.ServiceRequestPaymentId=="],
     };
 
     private static readonly Regex AnyTableUse = new(@"\.ServiceRequestPaymentRefunds\b|Set<ServiceRequestPaymentRefund>\(", RegexOptions.Compiled);

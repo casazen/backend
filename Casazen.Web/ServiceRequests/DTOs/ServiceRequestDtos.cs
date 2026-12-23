@@ -313,6 +313,8 @@ public class ServiceRequestDto
     public DateTime? ReleaseAtUtc { get; set; }
     public string? ServiceInvoiceNumber { get; set; }
     public int? PaymentAmountCents { get; set; }
+    public int? PaymentRefundedCents { get; set; }
+    public int? PaymentGuaranteeCents { get; set; }
 
     public ServiceDisputeBadgeDto? Dispute { get; set; }
 

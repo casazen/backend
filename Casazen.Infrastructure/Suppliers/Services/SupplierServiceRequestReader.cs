@@ -34,7 +34,7 @@ public partial class SupplierServiceRequestReader(
     {
         ArgumentNullException.ThrowIfNull(query);
 
-        var rows = Filter(Rows(supplierOrgId), query);
+        var rows = InDispute(Filter(Rows(supplierOrgId), query), supplierOrgId, query.Dispute);
 
         var total = await rows.CountAsync(cancellationToken);
         var page = await Sort(rows, query.Sort)
@@ -47,6 +47,27 @@ public partial class SupplierServiceRequestReader(
         var nowUtc = _clock.GetUtcNow().UtcDateTime;
         return (page.Select(r => ToView(r, ownerPhones, summaries.GetValueOrDefault(r.Id), history: null, nowUtc)).ToList(), total);
     }
+
+    private IQueryable<SupplierRequestRow> InDispute(IQueryable<SupplierRequestRow> rows, Guid supplierOrgId, SupplierInboxDispute? dispute)
+    {
+        if (dispute is null)
+            return rows;
+
+        var all = DisputesOf(db, supplierOrgId);
+        var toAnswer = all.Where(d => d.Status == ServiceDisputeStatus.AwaitingSupplier).Select(d => d.ServiceRequestId);
+        var inReview = all.Where(d => d.Status == ServiceDisputeStatus.AwaitingDecision).Select(d => d.ServiceRequestId);
+        return dispute switch
+        {
+            SupplierInboxDispute.ToAnswer => rows.Where(r => toAnswer.Contains(r.Id)),
+            SupplierInboxDispute.InReview => rows.Where(r => inReview.Contains(r.Id)),
+            SupplierInboxDispute.Closed => rows.Where(r => all.Select(d => d.ServiceRequestId).Contains(r.Id)
+                                                           && !toAnswer.Contains(r.Id) && !inReview.Contains(r.Id)),
+            _ => rows.Where(r => all.Select(d => d.ServiceRequestId).Contains(r.Id)),
+        };
+    }
+
+    private static IQueryable<ServicePaymentDispute> DisputesOf(AppDbContext db, Guid supplierOrgId) =>
+        db.ServicePaymentDisputes.AsNoTracking().Where(d => d.SupplierOrgId == supplierOrgId);
 
     internal IQueryable<SupplierRequestRow> Filter(IQueryable<SupplierRequestRow> rows, SupplierInboxQuery query)
     {

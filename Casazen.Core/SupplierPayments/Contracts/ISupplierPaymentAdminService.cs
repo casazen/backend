@@ -18,7 +18,24 @@ public sealed record AdminServicePaymentQuery(
     DateTime? CreatedFrom,
     DateTime? CreatedTo,
     int Page,
-    int PageSize);
+    int PageSize,
+    AdminServicePaymentView View = AdminServicePaymentView.All);
+
+/// <summary>Where the money is, in words that exclude each other: a payment that needs a person is only under <c>Review</c>.</summary>
+public enum AdminServicePaymentView
+{
+    All,
+
+    Review,
+
+    Held,
+
+    Paid,
+
+    Refunded,
+}
+
+public sealed record AdminServicePaymentCounts(int All, int Review, int Held, int Paid, int Refunded);
 
 /// <summary>
 /// One service payment as the admin sees it: gross, commission, net, what was refunded and the commission that went back with it
@@ -70,7 +87,14 @@ public sealed record AdminServicePaymentItem(
     DateTime? TransferNextAttemptAt = null,
     string? CardDisputeId = null,
     string? CardDisputeStatus = null,
-    DateTime? CardDisputeAt = null);
+    DateTime? CardDisputeAt = null)
+{
+    public string? StripeChargeId { get; init; }
+    public string? TransferGroup { get; init; }
+    public string? ServiceName { get; init; }
+    public string? Category { get; init; }
+    public bool RefundFailed { get; init; }
+}
 
 public sealed record AdminServicePaymentDetail(AdminServicePaymentItem Payment, IReadOnlyList<ServiceRequestPaymentRefund> Refunds);
 
@@ -133,6 +157,8 @@ public interface ISupplierPaymentAdminService
     Task<(IReadOnlyList<AdminServicePaymentItem> Items, int Total)> ListAsync(
         AdminServicePaymentQuery query,
         CancellationToken cancellationToken = default);
+
+    Task<AdminServicePaymentCounts> CountAsync(CancellationToken cancellationToken = default);
 
     Task<AdminServicePaymentDetail> GetAsync(Guid paymentId, CancellationToken cancellationToken = default);
 

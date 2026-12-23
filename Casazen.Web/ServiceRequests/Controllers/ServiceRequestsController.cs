@@ -1063,6 +1063,8 @@ public class ServiceRequestsController(
 
         dto.PaymentStatus = extras.PaymentStatus;
         dto.PaymentAmountCents = extras.PaymentAmountCents;
+        dto.PaymentRefundedCents = extras.PaymentRefundedCents;
+        dto.PaymentGuaranteeCents = extras.PaymentGuaranteeCents;
         dto.ReleaseAtUtc = extras.ReleaseAtUtc;
         dto.ServiceInvoiceNumber = extras.ServiceInvoiceNumber;
         dto.PropertyCity = extras.PropertyCity;

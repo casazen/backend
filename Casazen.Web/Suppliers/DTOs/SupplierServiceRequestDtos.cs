@@ -497,6 +497,9 @@ public class SupplierRequestPaymentDto
     public int? CreditNoteCount { get; set; }
 
     public int? ServiceRefundedCents { get; set; }
+    public string? TransferId { get; set; }
+    public DateTime? ReleaseAt { get; set; }
+    public DateTime? ReleasedAt { get; set; }
     public HostServiceDocumentPlan? HostDocuments { get; set; }
 
     internal static SupplierRequestPaymentDto From(SupplierJobPayment payment) => new()
@@ -520,6 +523,9 @@ public class SupplierRequestPaymentDto
         BillingRequiresAttention = payment.Billing?.RequiresAttention,
         CreditNoteCount = payment.Billing?.Credits.Count,
         ServiceRefundedCents = payment.ServiceRefundedCents,
+        TransferId = payment.TransferId,
+        ReleaseAt = payment.ReleaseAt,
+        ReleasedAt = payment.ReleasedAt,
         HostDocuments = payment.HostDocuments,
     };
 }
@@ -582,6 +588,12 @@ public class SupplierInboxCountsDto
     public int Archive { get; set; }
 
     public int PaymentsLate { get; set; }
+
+    public int DisputesToAnswer { get; set; }
+
+    public int DisputesInReview { get; set; }
+
+    public int DisputesClosed { get; set; }
 }
 
 public static class SupplierReadModelsMapper
@@ -603,6 +615,9 @@ public static class SupplierReadModelsMapper
         ToCollect = counts.ToCollect,
         Archive = counts.Archive,
         PaymentsLate = counts.PaymentsLate,
+        DisputesToAnswer = counts.DisputesToAnswer,
+        DisputesInReview = counts.DisputesInReview,
+        DisputesClosed = counts.DisputesClosed,
     };
 
     private static SupplierOverviewPeriodDto ToDto(SupplierOverviewPeriod period) => new()
