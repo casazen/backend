@@ -47,7 +47,6 @@ public sealed partial class SupplierPaymentService
         int NetCents,
         bool CommissionAddedToPrice,
         bool Guaranteed,
-        bool PrepaidAtAcceptance,
         int RefundedCents,
         ServiceDisputeAsk? Ask = null,
         ServiceDisputeStatus? AiOutcome = null,
@@ -109,7 +108,6 @@ public sealed partial class SupplierPaymentService
                 d.ServiceRequestPayment.NetCents,
                 d.ServiceRequestPayment.CommissionAddedToPrice,
                 d.ServiceRequestPayment.Guaranteed,
-                d.ServiceRequestPayment.PrepaidAtAcceptance,
                 d.ServiceRequestPayment.RefundedCents,
                 d.CustomerAsk,
                 d.AiOutcome,
@@ -136,7 +134,7 @@ public sealed partial class SupplierPaymentService
             {
                 var org = names.FirstOrDefault(n => n.Id == r.SupplierOrgId);
                 var name = org is null ? string.Empty : string.IsNullOrWhiteSpace(org.DisplayName) ? org.Name : org.DisplayName;
-                return ToAdminSummary(r, name, ServiceDisputeRules.RefundableToPayer(ServiceGuarantee.DisputeRefundBase(r.AmountCents, r.NetCents, r.CommissionAddedToPrice, r.Guaranteed && !r.PrepaidAtAcceptance), r.RefundedCents, 0), now);
+                return ToAdminSummary(r, name, ServiceDisputeRules.RefundableToPayer(ServiceGuarantee.DisputeRefundBase(r.AmountCents, r.NetCents, r.CommissionAddedToPrice, r.Guaranteed), r.RefundedCents, 0), now);
             })
             .ToList();
         return (await WithPartiesAsync(summaries, cancellationToken), total);
@@ -241,7 +239,6 @@ public sealed partial class SupplierPaymentService
                 d.ServiceRequestPayment.NetCents,
                 d.ServiceRequestPayment.CommissionAddedToPrice,
                 d.ServiceRequestPayment.Guaranteed,
-                d.ServiceRequestPayment.PrepaidAtAcceptance,
                 d.ServiceRequestPayment.RefundedCents,
             })
             .FirstAsync(cancellationToken);
@@ -289,7 +286,6 @@ public sealed partial class SupplierPaymentService
             payment.NetCents,
             payment.CommissionAddedToPrice,
             payment.Guaranteed,
-            payment.PrepaidAtAcceptance,
             payment.RefundedCents,
             dispute.CustomerAsk);
 
@@ -298,7 +294,7 @@ public sealed partial class SupplierPaymentService
             : WorkProofOf(request.Category, request.ChecklistJson, request.WorkPhotosJson, request.CompletionNotes, request.StartedAt, request.CompletedAt);
 
         var detail = new AdminServiceDisputeDetail(
-            ToAdminSummary(row, supplier.Name, ServiceDisputeRules.RefundableToPayer(ServiceGuarantee.DisputeRefundBase(payment.AmountCents, payment.NetCents, payment.CommissionAddedToPrice, payment.Guaranteed && !payment.PrepaidAtAcceptance), payment.RefundedCents, inProgress), Now()) with
+            ToAdminSummary(row, supplier.Name, ServiceDisputeRules.RefundableToPayer(ServiceGuarantee.DisputeRefundBase(payment.AmountCents, payment.NetCents, payment.CommissionAddedToPrice, payment.Guaranteed), payment.RefundedCents, inProgress), Now()) with
             {
                 Ai = AiViewOf(dispute),
             },
@@ -513,7 +509,8 @@ public sealed partial class SupplierPaymentService
         var refunded = (int)Math.Min(refunds.Where(r => r.Status == ServicePaymentRefundStatus.Succeeded).Sum(r => (long)r.AmountCents), int.MaxValue);
         var inProgress = (int)Math.Min(refunds.Where(IsInProgress).Sum(r => (long)r.AmountCents), int.MaxValue);
 
-        var decision = ServiceDisputeRules.DecideRefund(requestedCents, ServiceDisputeRules.RefundableToPayer(ServiceGuarantee.DisputeRefundBase(payment.AmountCents, payment.NetCents, payment.CommissionAddedToPrice, payment.Guaranteed && !payment.PrepaidAtAcceptance), refunded, inProgress));
+        var refundableBase = ServiceGuarantee.DisputeRefundBase(payment.AmountCents, payment.NetCents, payment.CommissionAddedToPrice, payment.Guaranteed);
+        var decision = ServiceDisputeRules.DecideRefund(requestedCents, ServiceDisputeRules.RefundableToPayer(refundableBase, refunded, inProgress));
         switch (decision.Kind)
         {
             case DisputeRefundKind.Invalid:
@@ -525,7 +522,7 @@ public sealed partial class SupplierPaymentService
         var amount = decision.Kind == DisputeRefundKind.Refund ? decision.AmountCents : 0;
         dispute.DecidedRefundCents = amount;
         dispute.RefundTargetCents = ServiceDisputeRules.RefundTarget(refunded, inProgress, amount);
-        if (dispute.NoShow && dispute.RefundTargetCents >= payment.AmountCents)
+        if (dispute.NoShow && dispute.RefundTargetCents >= refundableBase)
             await CloseDisputedJobAsync(payment.ServiceRequestId, now, cancellationToken);
 
         if (amount == 0 && payment.Status != ServicePaymentStatus.Disputed)
@@ -535,7 +532,7 @@ public sealed partial class SupplierPaymentService
             return null;
 
         var reservation = ReserveHeld(
-            payment, refunds, amount, $"dispute:{dispute.Id:D}", ServicePaymentRefundOrigin.System, actorUserId, now, keepCommission: !payment.PrepaidAtAcceptance);
+            payment, refunds, amount, $"dispute:{dispute.Id:D}", ServicePaymentRefundOrigin.System, actorUserId, now, keepCommission: true);
         db.ServiceRequestPaymentRefunds.Add(reservation);
         return reservation;
     }

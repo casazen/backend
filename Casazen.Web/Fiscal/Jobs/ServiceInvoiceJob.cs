@@ -140,10 +140,14 @@ public sealed class ServiceInvoiceJob(AppDbContext db, TimeProvider clock, ILogg
                 ? p.ConnectedAccountId : p.SupplierOrg.StripeConnectedAccountId);
             if (string.IsNullOrWhiteSpace(account))
                 throw new InvalidOperationException("Seller account missing.");
+            // The monthly platform invoice bills the guarantee to the host. Preserve the basis of existing seller invoices.
+            state.SellerExcludesGuarantee ??= p.Guaranteed && p.CommissionAddedToPrice && p.PayerOrgId != null
+                && state.Sale.Invoice == null && state.Sale.Number == null && !state.Sale.Sent;
+            var sellerAmount = state.SellerExcludesGuarantee == true ? p.NetCents : p.AmountCents;
             state.Sale.Account = account;
             await Save();
             // A failed courtesy email must never prevent statutory processing.
-            await Attempt("sale_issue", () => IssueAsync(stripe, p, state.Sale, p.AmountCents, Save, ct));
+            await Attempt("sale_issue", () => IssueAsync(stripe, p, state.Sale, sellerAmount, Save, ct));
             if (state.Sale.IssuedAt is { } issuedAt)
             {
                 await EnqueueAsync(new SellerDocument
@@ -151,20 +155,24 @@ public sealed class ServiceInvoiceJob(AppDbContext db, TimeProvider clock, ILogg
                     Id = p.Id,
                     Number = state.Sale.Number,
                     IssuedAt = issuedAt,
-                    AmountCents = p.AmountCents,
+                    AmountCents = sellerAmount,
                     VatCents = state.Sale.VatCents,
                 });
                 await Save();
             }
             if (state.Sale.Number == null) return;
-            foreach (var refund in refunds.Where(r => !state.Credits.ContainsKey(r.Id)))
+            var remaining = sellerAmount;
+            foreach (var refund in refunds)
             {
+                var creditAmount = Math.Min(remaining, refund.AmountCents);
+                remaining -= creditAmount;
+                if (creditAmount <= 0 || state.Credits.ContainsKey(refund.Id)) continue;
                 var credit = await new CreditNoteService(stripe).CreateAsync(new CreditNoteCreateOptions
                 {
                     Invoice = state.Sale.Invoice,
-                    Amount = refund.AmountCents,
+                    Amount = creditAmount,
                     // The actual refund has already succeeded on the platform.
-                    OutOfBandAmount = refund.AmountCents,
+                    OutOfBandAmount = creditAmount,
                     Metadata = new() { ["serviceRefund"] = refund.Id.ToString() },
                 }, new RequestOptions { StripeAccount = account, IdempotencyKey = $"service-credit-{refund.Id:N}" }, ct);
                 await EnqueueAsync(new SellerDocument
@@ -172,7 +180,7 @@ public sealed class ServiceInvoiceJob(AppDbContext db, TimeProvider clock, ILogg
                     Id = refund.Id,
                     Kind = "credit",
                     Number = credit.Number,
-                    AmountCents = refund.AmountCents,
+                    AmountCents = creditAmount,
                     VatCents = credit.TotalTaxes?.Sum(t => t.Amount) ?? 0,
                     IssuedAt = credit.Created == default ? now : credit.Created,
                 });

@@ -435,14 +435,7 @@ public sealed partial class SupplierPaymentService
 
     public async Task<ServicePaymentHostView?> FindPaymentForHostAsync(Guid serviceRequestId, Guid hostOrgId, CancellationToken cancellationToken = default)
     {
-        var payment = await db.ServiceRequestPayments
-            .AsNoTracking()
-            .Where(p => p.ServiceRequestId == serviceRequestId
-                        && p.PayerKind == ServicePayerKind.Host
-                        && p.PayerOrgId == hostOrgId
-                        && p.Status != ServicePaymentStatus.Canceled)
-            .OrderByDescending(p => p.CreatedAt)
-            .FirstOrDefaultAsync(cancellationToken);
+        var payment = await HostPaymentAsync(serviceRequestId, hostOrgId, cancellationToken);
         if (payment is null)
             return null;
 
@@ -474,7 +467,46 @@ public sealed partial class SupplierPaymentService
             held && payment.Status is ServicePaymentStatus.Held or ServicePaymentStatus.TransferFailed ? payment.ReleaseAt : null,
             canConfirm,
             canReport,
-            payment.Currency.ToUpperInvariant());
+            payment.Currency.ToUpperInvariant(),
+            await HostStripeHistoryAsync(payment, cancellationToken));
+    }
+
+    private Task<ServiceRequestPayment?> HostPaymentAsync(Guid serviceRequestId, Guid hostOrgId, CancellationToken cancellationToken) =>
+        db.ServiceRequestPayments
+            .AsNoTracking()
+            .Where(p => p.ServiceRequestId == serviceRequestId
+                        && p.PayerKind == ServicePayerKind.Host
+                        && p.PayerOrgId == hostOrgId
+                        && p.Status != ServicePaymentStatus.Canceled)
+            .OrderByDescending(p => p.CreatedAt)
+            .FirstOrDefaultAsync(cancellationToken);
+
+    private async Task<HostStripeHistory?> HostStripeHistoryAsync(ServiceRequestPayment payment, CancellationToken cancellationToken)
+    {
+        if (payment.PaidVia != ServicePaymentChannel.Stripe || (payment.CapturedAt ?? payment.PaidAt) is not { } paidAt)
+            return null;
+
+        var billing = ServiceBilling.Read(payment.BillingJson);
+        var invoice = billing?.Sale is { Number: not null, Invoice: { Length: > 0 } id } sale
+            ? new HostServiceDocument(id, sale.Number, sale.IssuedAt) : null;
+        var refunds = await db.ServiceRequestPaymentRefunds.AsNoTracking()
+            .Where(r => r.ServiceRequestPaymentId == payment.Id)
+            .OrderBy(r => r.Sequence)
+            .Select(r => new { r.Id, r.StripeRefundId, r.Status, r.AmountCents, r.CreatedAt, r.CompletedAt })
+            .ToListAsync(cancellationToken);
+
+        return new HostStripeHistory(paidAt, payment.StripePaymentIntentId, payment.StripeChargeId, invoice,
+            refunds.Select(r =>
+            {
+                HostServiceDocument? credit = null;
+                if (r.Status == ServicePaymentRefundStatus.Succeeded && billing != null
+                    && billing.Credits.TryGetValue(r.Id, out var creditId))
+                {
+                    var doc = billing.Documents.FirstOrDefault(d => d.Id == r.Id && d.Kind == "credit");
+                    credit = new HostServiceDocument(creditId, doc?.Number, doc?.IssuedAt);
+                }
+                return new HostStripeRefund(r.StripeRefundId, r.AmountCents, r.Status.ToString(), r.CompletedAt ?? r.CreatedAt, credit);
+            }).ToArray(), await GuaranteeCorrectionAsync(payment, billing, cancellationToken));
     }
 
     public async Task<ServiceDisputeSupplierView?> FindDisputeForSupplierAsync(
@@ -654,8 +686,17 @@ public sealed partial class SupplierPaymentService
     private async Task<ServiceDisputePayerView> PayerViewAsync(ServicePaymentDispute d, CancellationToken cancellationToken) =>
         ToPayerView(d, await CurrencyOfDisputeAsync(d, cancellationToken));
 
-    private async Task<ServiceDisputeSupplierView> SupplierViewAsync(ServicePaymentDispute d, CancellationToken cancellationToken) =>
-        ToSupplierView(d, await CurrencyOfDisputeAsync(d, cancellationToken));
+    private async Task<ServiceDisputeSupplierView> SupplierViewAsync(ServicePaymentDispute d, CancellationToken cancellationToken)
+    {
+        var payment = await db.ServiceRequestPayments.AsNoTracking()
+            .Where(p => p.Id == d.ServiceRequestPaymentId)
+            .Select(p => new { p.Currency, p.Guaranteed, p.NetCents })
+            .SingleAsync(cancellationToken);
+        var view = ToSupplierView(d, payment.Currency.ToUpperInvariant());
+        return payment.Guaranteed && view.RefundCents is { } refund
+            ? view with { RefundCents = ServiceGuarantee.SupplierRefundShare(payment.NetCents, refund) }
+            : view;
+    }
 
     private ServiceDisputePayerView ToPayerView(ServicePaymentDispute d, string currency) => new(
         d.Id,

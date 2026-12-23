@@ -496,6 +496,7 @@ public class SupplierRequestPaymentDto
     public bool? BillingRequiresAttention { get; set; }
     public int? CreditNoteCount { get; set; }
 
+    public int? ServiceRefundedCents { get; set; }
     public HostServiceDocumentPlan? HostDocuments { get; set; }
 
     internal static SupplierRequestPaymentDto From(SupplierJobPayment payment) => new()
@@ -518,6 +519,7 @@ public class SupplierRequestPaymentDto
         ServiceInvoiceNumber = payment.Billing?.Sale.Number,
         BillingRequiresAttention = payment.Billing?.RequiresAttention,
         CreditNoteCount = payment.Billing?.Credits.Count,
+        ServiceRefundedCents = payment.ServiceRefundedCents,
         HostDocuments = payment.HostDocuments,
     };
 }

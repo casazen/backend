@@ -28,6 +28,7 @@ public class ServiceInvoiceJobTests
 
     [Theory]
     [InlineData(5500, 1500, false, false, false, true)]
+    [InlineData(20000, 2000, false, false, false, false, true)]
     [InlineData(0, 2000, false)]
     [InlineData(5500, 1500, false)]
     [InlineData(5000, 1545, false)]
@@ -35,7 +36,7 @@ public class ServiceInvoiceJobTests
     [InlineData(0, 2000, true)]
     [InlineData(0, 2000, false, true)]
     [InlineData(0, 2000, false, false, true)]
-    public async Task SellerInvoicesThePayer_MonthlyCommissionIsNeverInvoicedTwice(int refunded, int fee, bool missingLocation, bool emailFailure = false, bool direct = false, bool guest = false)
+    public async Task SellerInvoicesThePayer_MonthlyCommissionIsNeverInvoicedTwice(int refunded, int fee, bool missingLocation, bool emailFailure = false, bool direct = false, bool guest = false, bool guaranteed = false)
     {
         using var s = await ServiceRequestScenario.CreateAsync();
         var request = await s.SeedAsync(ServiceRequestStatus.Completato);
@@ -53,6 +54,8 @@ public class ServiceInvoiceJobTests
             CommissionPercent = 10m,
             ApplicationFeeCents = 2000,
             NetCents = 20000,
+            Guaranteed = guaranteed,
+            CommissionAddedToPrice = guaranteed,
             Status = ServicePaymentStatus.Held,
             FundsModel = ServiceFundsModel.PlatformHeld,
             CapturedAt = now,
@@ -201,7 +204,7 @@ public class ServiceInvoiceJobTests
             Assert.Null((await s.Db.ServiceRequestPayments.SingleAsync()).BillingNextAttemptAt);
             return;
         }
-        Assert.Equal(22000, lines["acct_seller"]);
+        Assert.Equal(guaranteed ? 20000 : 22000, lines["acct_seller"]);
         Assert.Equal("host@test.com", recipients["acct_seller"]);
         Assert.Single(lines);
         var settled = await s.Db.ServiceRequestPayments.SingleAsync();
