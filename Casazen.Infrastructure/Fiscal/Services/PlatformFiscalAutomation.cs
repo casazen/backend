@@ -62,7 +62,8 @@ public sealed partial class PlatformFiscalAutomation(AppDbContext db, IConfigura
         var buyer = bill.RecipientSnapshot is null ? null : JsonSerializer.Deserialize<PlatformBuyer>(bill.RecipientSnapshot);
         var profile = await db.OrgFiscalIssuerProfiles.IgnoreQueryFilters([AppDbContext.TenantQueryFilter]).AsNoTracking()
             .OfOrganization(bill.OrgId).SingleOrDefaultAsync(ct);
-        var supplier = bill.AutomationKind == "commission" ? await db.SupplierProfiles.AsNoTracking().IgnoreQueryFilters([AppDbContext.TenantQueryFilter])
+        var supplierCommission = bill.AutomationKind == "commission" && !PlatformCommissionKeys.IsGuarantee(bill.CommissionKey);
+        var supplier = supplierCommission ? await db.SupplierProfiles.AsNoTracking().IgnoreQueryFilters([AppDbContext.TenantQueryFilter])
             .FirstOrDefaultAsync(x => x.OrgId == bill.OrgId, ct) : null;
         var country = (buyer?.Country ?? bill.Org.BillingCountry ?? profile?.CountryCode)?.ToUpperInvariant();
         var name = buyer?.Name ?? supplier?.LegalName ?? profile?.LegalName ?? bill.Org.LegalName;
@@ -71,7 +72,7 @@ public sealed partial class PlatformFiscalAutomation(AppDbContext db, IConfigura
             buyer?.City ?? profile?.City ?? "", country == "IT" ? buyer?.Province ?? profile?.Province : null, country ?? "");
         var customerVat = Vat(country, buyer?.Vat ?? supplier?.VatNumber ?? profile?.VatNumber ?? bill.Org.VatId ?? bill.Org.PartitaIvaNumber);
         var cf = buyer?.FiscalCode ?? profile?.FiscalCode ?? bill.Org.BillingFiscalCode;
-        if ((bill.AutomationKind == "commission" && (supplier == null || bill.Org.OrgType != OrgType.Supplier))
+        if ((supplierCommission && (supplier == null || bill.Org.OrgType != OrgType.Supplier))
             || country is not { Length: 2 } || string.IsNullOrWhiteSpace(name) || string.IsNullOrWhiteSpace(address.Street)
             || string.IsNullOrWhiteSpace(address.City) || string.IsNullOrWhiteSpace(address.PostalCode)
             || (customerVat is null && country == "IT" && string.IsNullOrWhiteSpace(cf)))
@@ -136,6 +137,8 @@ public sealed partial class PlatformFiscalAutomation(AppDbContext db, IConfigura
         var inclusive = config.GetValue<bool?>("PlatformBilling:CommissionIncludesVat");
         if (country != "IT" || rate is null or <= 0 or > 100 || !inclusive.HasValue || bill.CommissionAmount is not > 0)
             return false;
+        // A guarantee has already been collected at checkout. Never add VAT on top of the paid amount.
+        if (PlatformCommissionKeys.IsGuarantee(bill.CommissionKey) && !inclusive.Value) return false;
         var amount = bill.CommissionAmount.Value;
         bill.VatRatePercent = rate;
         bill.AmountExVat = inclusive.Value ? Money(amount / (1 + rate.Value / 100)) : amount;
