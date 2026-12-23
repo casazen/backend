@@ -24,7 +24,6 @@ public class OwnerPortalVisibilityPostgresTests(OrgSettingsPanelsFactory factory
         "/api/owner-portal/invoices",
         "/api/owner-portal/withholding",
         "/api/owner-portal/monthly-statements/2026-10",
-        "/api/owner-portal/external-documents",
     ];
 
     [PostgresFact]
@@ -76,8 +75,8 @@ public class OwnerPortalVisibilityPostgresTests(OrgSettingsPanelsFactory factory
             Assert.Equal(HttpStatusCode.Forbidden, (await owner.GetAsync(url)).StatusCode);
         var properties = await owner.GetFromJsonAsync<JsonElement>("/api/owner-portal/properties");
         Assert.Contains(agency.Property.Id.ToString(), properties.GetRawText(), StringComparison.OrdinalIgnoreCase);
-        foreach (var url in new[] { "/api/owner-portal/calendar?from=2026-10-01&to=2026-10-31", "/api/owner-portal/stays", "/api/owner-portal/statements" })
-            Assert.Equal(HttpStatusCode.OK, (await owner.GetAsync(url)).StatusCode);
+        foreach (var url in new[] { $"/api/owner-portal/calendar?propertyId={agency.Property.Id}&from=2026-10-01&to=2026-10-31", "/api/owner-portal/stays", "/api/owner-portal/statements" })
+            Assert.True((await owner.GetAsync(url)).StatusCode == HttpStatusCode.OK, $"{url} {(await owner.GetAsync(url)).StatusCode}");
     }
 
     [PostgresFact]
@@ -93,6 +92,20 @@ public class OwnerPortalVisibilityPostgresTests(OrgSettingsPanelsFactory factory
         foreach (var url in StatementReads)
             Assert.True((await owner.GetAsync(url)).StatusCode == HttpStatusCode.Forbidden, $"{url} {(await owner.GetAsync(url)).StatusCode}");
         Assert.Equal(HttpStatusCode.OK, (await owner.GetAsync("/api/owner-portal/bookings")).StatusCode);
+    }
+
+    [PostgresFact]
+    public async Task HiddenStatements_LeaveNoExternalDocumentInTheList()
+    {
+        const string url = "/api/owner-portal/external-documents";
+        var agency = await AgencyAsync("external");
+        var externalNumber = await SeedExternalDocumentAsync(agency);
+        using var owner = Owner(agency.OwnerUserId);
+        Assert.Contains(externalNumber, await owner.GetStringAsync(url), StringComparison.Ordinal);
+
+        await SaveAsync(agency.Client, statements: false);
+
+        Assert.DoesNotContain(externalNumber, await owner.GetStringAsync(url), StringComparison.Ordinal);
     }
 
     [PostgresFact]
@@ -190,6 +203,42 @@ public class OwnerPortalVisibilityPostgresTests(OrgSettingsPanelsFactory factory
         });
         await db.SaveChangesAsync();
         return new Agency(factory.CreateAuthenticatedClient(hostId, Manager), property, owner.Id, ownerUserId ?? user.Id);
+    }
+
+    private async Task<string> SeedExternalDocumentAsync(Agency agency)
+    {
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var publishedAt = new DateTime(2026, 10, 2, 8, 0, 0, DateTimeKind.Utc);
+        var version = new OwnerStatementVersion
+        {
+            OrgId = agency.Property.OrgId,
+            PropertyOwnerId = agency.PropertyOwnerId,
+            PeriodYear = 2026,
+            PeriodMonth = 9,
+            VersionNumber = 1,
+            Status = OwnerStatementVersionStatus.Published,
+            Currency = "EUR",
+            CutoffAt = publishedAt,
+            EntriesSha256 = new string('a', OwnerStatementVersion.HashLength),
+            PublishedAt = publishedAt,
+            CreatedAt = publishedAt,
+        };
+        db.OwnerStatementVersions.Add(version);
+        var reference = new OwnerExternalDocumentReference
+        {
+            OrgId = agency.Property.OrgId,
+            OwnerStatementVersionId = version.Id,
+            PropertyOwnerId = agency.PropertyOwnerId,
+            Provider = "fatture",
+            ExternalId = $"ext-{Guid.NewGuid():N}",
+            ExternalNumber = $"TEST-{Guid.NewGuid():N}",
+            ExternalDate = new DateOnly(2026, 10, 1),
+            CreatedAt = publishedAt,
+        };
+        db.OwnerExternalDocumentReferences.Add(reference);
+        await db.SaveChangesAsync();
+        return reference.ExternalNumber;
     }
 
     private async Task<Guid> SeedContactAsync(Agency agency)

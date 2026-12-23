@@ -2,6 +2,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
+using Casazen.Core.Utilities;
 using Casazen.Infrastructure.Data;
 using Casazen.Tests.Integration.Postgres;
 using Microsoft.EntityFrameworkCore;
@@ -60,7 +61,7 @@ public class TouristTaxInUsePostgresTests(CasazenWebApplicationFactory factory) 
     {
         using var scope = factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-        var today = DateTime.UtcNow.Date;
+        var today = DateTime.SpecifyKind(TimeProvider.System.TodayInRome(), DateTimeKind.Utc);
         db.TouristTaxRates.AddRange(
             Rate(3.5m, today.AddYears(-1), null),
             Rate(2m, today.AddYears(-3), today.AddYears(-1).AddDays(-1)),

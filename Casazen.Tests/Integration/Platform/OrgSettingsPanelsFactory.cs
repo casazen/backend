@@ -18,6 +18,8 @@ public class OrgSettingsPanelsFactory : WorkspaceFeaturesFactory
         base.ConfigureWebHost(builder);
         builder.ConfigureAppConfiguration((_, config) => config.AddInMemoryCollection(new Dictionary<string, string?>
         {
+            ["Features:AgencyTier"] = "true",
+            ["Features:PropertyGeneralDetails"] = "true",
             ["Features:PropertyStartingValues"] = "true",
             ["Features:BookingLabels"] = "true",
             ["Features:OwnerPortalVisibility"] = "true",
