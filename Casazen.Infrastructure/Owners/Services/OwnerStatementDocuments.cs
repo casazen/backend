@@ -1,3 +1,4 @@
+using Casazen.Infrastructure.Owners.Services;
 using System.Globalization;
 using System.Security.Cryptography;
 using Casazen.Core.Documents;
@@ -236,6 +237,12 @@ public sealed class OwnerStatementDocuments(
 
     private async Task<bool> QueueNoticeAsync(OwnerStatementVersion version, CancellationToken ct)
     {
+        if (!(await OwnerPortalVisibility.OfAsync(db, featureFlags, version.OrgId, ct)).ShowStatements)
+        {
+            logger.LogInformation("Owner statement version {VersionId}: the statements are off in the owner portal of org {OrgId}, nobody is told", version.Id, version.OrgId);
+            return true;
+        }
+
         var now = time.GetUtcNow().UtcDateTime;
         var owners = await OwnerPortalAccessResolver.InForce(db, now)
             .Where(o => o.OrgId == version.OrgId && o.PropertyOwnerId == version.PropertyOwnerId && o.OwnerUserId != null)

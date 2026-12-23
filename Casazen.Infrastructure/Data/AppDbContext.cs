@@ -133,6 +133,10 @@ public class AppDbContext(
 
     public DbSet<PropertyRoom> PropertyRooms { get; set; } = null!;
     public DbSet<Casazen.Core.Properties.Entities.PropertyGroup> PropertyGroups { get; set; } = null!;
+    public DbSet<Casazen.Core.Properties.Entities.OrgPropertyDefaults> OrgPropertyDefaults { get; set; } = null!;
+    public DbSet<Casazen.Core.Bookings.Entities.BookingLabel> BookingLabels { get; set; } = null!;
+    public DbSet<Casazen.Core.Bookings.Entities.BookingLabelLink> BookingLabelLinks { get; set; } = null!;
+    public DbSet<Casazen.Core.Owners.Entities.OrgOwnerPortalSettings> OrgOwnerPortalSettings { get; set; } = null!;
     public DbSet<Casazen.Core.Bookings.Entities.BookingNote> BookingNotes { get; set; } = null!;
     public DbSet<Casazen.Core.Operations.Entities.StayJourneySettings> StayJourneySettings { get; set; } = null!;
 
@@ -1083,6 +1087,10 @@ public class AppDbContext(
 
         modelBuilder.ApplyConfiguration(new GuestHostExtraOrderConfiguration());
         modelBuilder.ApplyConfiguration(new GuestHostExtraConfiguration());
+        modelBuilder.ApplyConfiguration(new Casazen.Infrastructure.Properties.Configurations.OrgPropertyDefaultsConfiguration());
+        modelBuilder.ApplyConfiguration(new Casazen.Infrastructure.Bookings.Configurations.BookingLabelConfiguration());
+        modelBuilder.ApplyConfiguration(new Casazen.Infrastructure.Bookings.Configurations.BookingLabelLinkConfiguration());
+        modelBuilder.ApplyConfiguration(new Casazen.Infrastructure.Owners.Configurations.OrgOwnerPortalSettingsConfiguration());
         modelBuilder.Entity<TrustedSupplier>()
             .HasQueryFilter(TrustedSupplierActiveFilter, supplier => supplier.RemovedAt == null);
         modelBuilder.ApplyConfiguration(new GuestCrmProfileConfiguration());

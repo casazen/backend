@@ -940,6 +940,9 @@ public class DemoShowcaseTests
             .Concat(DemoShowcaseCatalog.OwnerMonthlyStatementExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.DashboardPlannerExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.HostTaskAutomationExamples.Select(example => example.Scenario))
+            .Append(DemoShowcaseCatalog.PropertyStartingValuesExample.Scenario)
+            .Concat(DemoShowcaseCatalog.BookingLabelExamples.Select(example => example.Scenario))
+            .Append(DemoShowcaseCatalog.OwnerPortalVisibilityExample.Scenario)
             .Concat(DemoShowcaseCatalog.RoutineInstructionExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.GuestGroupFilterExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.AgencyLateArrivalExamples.Select(example => example.Scenario))
@@ -3213,6 +3216,44 @@ public class DemoShowcaseTests
                 Assert.True(stay.CheckInOffsetDays <= 0);
             }
         });
+    }
+
+    [Fact]
+    public void PropertyStartingValues_TheExampleIsValidForTheRulesOfTheHouses()
+    {
+        Assert.Contains(DemoShowcaseCatalog.Scenario.PropertyStartingValues, DemoShowcaseCatalog.Scenarios);
+        var example = DemoShowcaseCatalog.PropertyStartingValuesExample;
+
+        Casazen.Core.Properties.Services.PropertyStartingValueRules.EnsurePricing(example.Pricing);
+        Casazen.Core.Properties.Services.PropertyGeneralDetails.EnsureLateArrival(example.Sheet.CheckInFrom, example.Sheet.LateArrivalUntil);
+        Assert.NotNull(Casazen.Core.Properties.Services.PropertyBulkField.Of(example.BulkField).Normalize(example.BulkValue));
+        Assert.All(example.BulkPropertyKeys, key => Assert.Single(DemoShowcaseCatalog.Properties, p => p.Key == key));
+    }
+
+    [Fact]
+    public void BookingLabels_EveryExampleIsAValidLabelOnADemoStay()
+    {
+        Assert.Contains(DemoShowcaseCatalog.Scenario.BookingLabels, DemoShowcaseCatalog.Scenarios);
+        Assert.NotEmpty(DemoShowcaseCatalog.BookingLabelExamples);
+        Assert.All(DemoShowcaseCatalog.BookingLabelExamples, example =>
+        {
+            Assert.Contains("TEST", example.Name, StringComparison.Ordinal);
+            Assert.InRange(example.Name.Length, 1, Casazen.Core.Bookings.Entities.BookingLabel.NameMaxLength);
+            Assert.True(Casazen.Core.Properties.Services.PropertyPlannerIdentity.IsValidColor(example.Color));
+            var house = Assert.Single(DemoShowcaseCatalog.Properties, p => p.Key == example.PropertyKey);
+            Assert.Single(house.Bookings, b => b.Key == example.BookingKey);
+        });
+    }
+
+    [Fact]
+    public void OwnerPortalVisibility_TheExampleHidesOneSectionAndKeepsTheOthers()
+    {
+        Assert.Contains(DemoShowcaseCatalog.Scenario.OwnerPortalVisibility, DemoShowcaseCatalog.Scenarios);
+        var settings = DemoShowcaseCatalog.OwnerPortalVisibilityExample.Settings;
+
+        Assert.False(settings.AllowMessages);
+        Assert.True(settings.ShowBookings && settings.ShowStatements && settings.ShowDocuments);
+        Assert.Contains(settings.DefaultLanguage, new[] { "it", "en" });
     }
 
     [Fact]

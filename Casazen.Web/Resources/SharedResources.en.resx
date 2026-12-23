@@ -10187,4 +10187,31 @@ Once active, the function works on the data the channel manager already holds.</
   <data name="BookingCleaningStayNotDue" xml:space="preserve">
     <value>The booking is cancelled or a no-show: no cleaning is needed.</value>
   </data>
+  <data name="BookingLabelInvalid" xml:space="preserve">
+    <value>Enter a name of at most {0} characters and a colour in the #RRGGBB format.</value>
+  </data>
+  <data name="BookingLabelNameTaken" xml:space="preserve">
+    <value>A label with this name already exists.</value>
+  </data>
+  <data name="BookingLabelNotFound" xml:space="preserve">
+    <value>Label not found.</value>
+  </data>
+  <data name="BookingLabelIdsRequired" xml:space="preserve">
+    <value>Send the labels of the booking, even none.</value>
+  </data>
+  <data name="PropertyBulkFieldUnknown" xml:space="preserve">
+    <value>This setting cannot be changed on several properties at once.</value>
+  </data>
+  <data name="PropertyBulkValueInvalid" xml:space="preserve">
+    <value>The value is not valid for the chosen setting.</value>
+  </data>
+  <data name="PropertyBulkPropertiesInvalid" xml:space="preserve">
+    <value>Choose from 1 to {0} properties.</value>
+  </data>
+  <data name="OwnerPortalLanguageInvalid" xml:space="preserve">
+    <value>Choose Italian or English as the portal language.</value>
+  </data>
+  <data name="OwnerPortalSettingRequired" xml:space="preserve">
+    <value>Say whether this section is visible in the portal.</value>
+  </data>
 </root>

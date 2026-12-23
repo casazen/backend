@@ -1,5 +1,6 @@
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Exceptions;
+using Casazen.Core.Owners.Contracts;
 
 namespace Casazen.Core.Services;
 
@@ -134,7 +135,26 @@ public sealed record OwnerPortalGrant(
     DateTime OwnershipStart,
     DateTime? OwnershipEnd,
     OwnerPortalPermission Permissions,
-    Guid? ContactId);
+    Guid? ContactId)
+{
+    public bool ShowsBookings { get; init; } = true;
+
+    public bool ShowsStatements { get; init; } = true;
+
+    // The accounting permission opens both the bookings and the statements: it falls only when the agency hides the two of them.
+    public OwnerPortalGrant As(OwnerPortalSettings settings)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        var hidden = OwnerPortalPermission.None;
+        if (!settings.ShowDocuments)
+            hidden |= OwnerPortalPermission.DocumentsRead;
+        if (!settings.AllowMessages)
+            hidden |= OwnerPortalPermission.InboxUse;
+        if (!settings.ShowBookings && !settings.ShowStatements)
+            hidden |= OwnerPortalPermission.AccountingRead;
+        return this with { Permissions = Permissions & ~hidden, ShowsBookings = settings.ShowBookings, ShowsStatements = settings.ShowStatements };
+    }
+}
 
 public sealed class OwnerPortalAccess
 {
@@ -152,6 +172,10 @@ public sealed class OwnerPortalAccess
     public string Actor => ActorOf(OwnerUserId);
 
     public static string ActorOf(Guid ownerUserId) => $"owner:{ownerUserId:D}";
+
+    public OwnerPortalAccess ForBookings() => WithoutAccountingWhere(g => !g.ShowsBookings);
+
+    public OwnerPortalAccess ForStatements() => WithoutAccountingWhere(g => !g.ShowsStatements);
 
     public IReadOnlyList<OwnerPortalGrant> With(OwnerPortalPermission permission) =>
         Grants.Where(g => g.Permissions.HasFlag(permission)).ToList();
@@ -180,6 +204,9 @@ public sealed class OwnerPortalAccess
                 MessageKey = OwnerPortalErrors.PropertyNotFoundMessageKey,
             };
     }
+
+    private OwnerPortalAccess WithoutAccountingWhere(Func<OwnerPortalGrant, bool> hidden) =>
+        new(OwnerUserId, [.. Grants.Select(g => hidden(g) ? g with { Permissions = g.Permissions & ~OwnerPortalPermission.AccountingRead } : g)]);
 }
 
 /// <summary>

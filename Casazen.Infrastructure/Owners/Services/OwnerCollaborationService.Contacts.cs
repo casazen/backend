@@ -1,3 +1,4 @@
+using Casazen.Infrastructure.Owners.Services;
 using System.ComponentModel.DataAnnotations;
 using System.Globalization;
 using System.Security.Cryptography;
@@ -106,8 +107,9 @@ public sealed partial class OwnerCollaborationService
 
         var agencyName = await db.Orgs.AsNoTracking().Where(o => o.Id == orgId).Select(o => o.Name).FirstOrDefaultAsync(cancellationToken) ?? string.Empty;
         var ownerName = (await OwnerUserNamesAsync([access.OwnerUserId], cancellationToken)).GetValueOrDefault(access.OwnerUserId, string.Empty);
+        var language = (await OwnerPortalVisibility.OfAsync(db, featureFlags, orgId, cancellationToken)).DefaultLanguage;
         var content = EmailTemplates.OwnerContactInvitation(
-            new CultureInfo("it-IT"), $"{firstName} {lastName}", ownerName, agencyName, acceptUrl, contact.InvitationExpiresAt);
+            OrgInvitationEmails.CultureOf(language), $"{firstName} {lastName}", ownerName, agencyName, acceptUrl, contact.InvitationExpiresAt);
         if (!emailQueue.Enqueue(email, content, EmailTemplates.Names.OwnerContactInvitation))
         {
             Close(contact, Now(), null);

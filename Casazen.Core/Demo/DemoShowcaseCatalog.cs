@@ -610,6 +610,15 @@ public static partial class DemoShowcaseCatalog
         // Template only (Features:HostTaskAutomation): what CasaZen does alone on the demo houses, so nobody is asked for it.
         public const string HostTaskAutomation = "host-task-automation";
 
+        // Template only (Features:PropertyStartingValues): the values of the agency a new house starts from, and one of them changed on several houses.
+        public const string PropertyStartingValues = "property-starting-values";
+
+        // Template only (Features:BookingLabels): the labels of the agency on two stays of the demo.
+        public const string BookingLabels = "booking-labels";
+
+        // Template only (Features:OwnerPortalVisibility): what the owners of the demo agency find in their portal.
+        public const string OwnerPortalVisibility = "owner-portal-visibility";
+
         // Template only (Features:DashboardTodayCards): what a host writes to hand work over, with the steps it becomes.
         public const string DashboardTodayCards = "dashboard-today-cards";
 
@@ -839,6 +848,9 @@ public static partial class DemoShowcaseCatalog
         Scenario.OwnerMonthlyStatement,
         Scenario.DashboardPlanner,
         Scenario.HostTaskAutomation,
+        Scenario.PropertyStartingValues,
+        Scenario.BookingLabels,
+        Scenario.OwnerPortalVisibility,
         Scenario.DashboardTodayCards,
         Scenario.GuestListGroupFilter,
         Scenario.AgencyLateArrival,

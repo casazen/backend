@@ -1,7 +1,9 @@
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
+using Casazen.Core.Features;
 using Casazen.Core.Services;
 using Casazen.Infrastructure.Data;
+using Casazen.Infrastructure.Owners.Services;
 using Microsoft.EntityFrameworkCore;
 
 namespace Casazen.Infrastructure.Services;
@@ -14,7 +16,7 @@ namespace Casazen.Infrastructure.Services;
 /// the property explicitly (as the acceptance of an owner invitation does). The soft-delete filter of the properties stays: a deleted property is never
 /// reached. Nothing is cached: an ownership that ended, an owner removed or anonymized by the agency closes the access at the next request.
 /// </remarks>
-public sealed class OwnerPortalAccessResolver(AppDbContext db, TimeProvider timeProvider) : IOwnerPortalAccessResolver
+public sealed class OwnerPortalAccessResolver(AppDbContext db, TimeProvider timeProvider, IFeatureFlags? featureFlags = null) : IOwnerPortalAccessResolver
 {
     public async Task<OwnerPortalAccess> ResolveAsync(Guid ownerUserId, CancellationToken cancellationToken = default)
     {
@@ -50,7 +52,8 @@ public sealed class OwnerPortalAccessResolver(AppDbContext db, TimeProvider time
             }
         }
 
-        return new OwnerPortalAccess(ownerUserId, grants);
+        var settings = await OwnerPortalVisibility.OfAsync(db, featureFlags, grants.Select(g => g.OrgId), cancellationToken);
+        return new OwnerPortalAccess(ownerUserId, [.. grants.Select(g => settings.TryGetValue(g.OrgId, out var agency) ? g.As(agency) : g)]);
     }
 
     internal static IQueryable<PropertyOwnership> InForce(AppDbContext db, DateTime now)

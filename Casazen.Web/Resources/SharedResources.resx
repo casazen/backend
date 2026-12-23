@@ -10187,4 +10187,31 @@ Una volta attiva, la funzione lavora sui dati che il channel manager ha già.</v
   <data name="BookingCleaningStayNotDue" xml:space="preserve">
     <value>La prenotazione è annullata o non si è presentata: non serve una pulizia.</value>
   </data>
+  <data name="BookingLabelInvalid" xml:space="preserve">
+    <value>Indica un nome di al massimo {0} caratteri e un colore nel formato #RRGGBB.</value>
+  </data>
+  <data name="BookingLabelNameTaken" xml:space="preserve">
+    <value>Esiste già un'etichetta con questo nome.</value>
+  </data>
+  <data name="BookingLabelNotFound" xml:space="preserve">
+    <value>Etichetta non trovata.</value>
+  </data>
+  <data name="BookingLabelIdsRequired" xml:space="preserve">
+    <value>Indica le etichette della prenotazione, anche nessuna.</value>
+  </data>
+  <data name="PropertyBulkFieldUnknown" xml:space="preserve">
+    <value>Questa voce non si può modificare su più immobili insieme.</value>
+  </data>
+  <data name="PropertyBulkValueInvalid" xml:space="preserve">
+    <value>Il valore non è valido per la voce scelta.</value>
+  </data>
+  <data name="PropertyBulkPropertiesInvalid" xml:space="preserve">
+    <value>Scegli da 1 a {0} immobili.</value>
+  </data>
+  <data name="OwnerPortalLanguageInvalid" xml:space="preserve">
+    <value>Scegli italiano o inglese come lingua del portale.</value>
+  </data>
+  <data name="OwnerPortalSettingRequired" xml:space="preserve">
+    <value>Indica se la voce è visibile nel portale.</value>
+  </data>
 </root>

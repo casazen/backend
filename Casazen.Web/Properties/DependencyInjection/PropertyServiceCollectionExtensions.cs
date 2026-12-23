@@ -28,6 +28,9 @@ public static class PropertyServiceCollectionExtensions
         services.AddScoped<Casazen.Core.Bookings.Contracts.IBookingWorkspaceService, Casazen.Infrastructure.Bookings.Services.BookingWorkspaceService>();
         services.AddScoped<Casazen.Core.Bookings.Contracts.IBookingGuestSlotService, Casazen.Infrastructure.Bookings.Services.BookingGuestSlotService>();
         services.AddScoped<Casazen.Core.Bookings.Contracts.IBookingMoveService, Casazen.Infrastructure.Bookings.Services.BookingMoveService>();
+        services.AddScoped<Casazen.Core.Bookings.Contracts.IBookingLabelService, Casazen.Infrastructure.Bookings.Services.BookingLabelService>();
+        services.AddScoped<Casazen.Core.Properties.Contracts.IPropertyStartingValuesService, Casazen.Infrastructure.Properties.Services.PropertyStartingValuesService>();
+        services.AddScoped<Casazen.Core.Properties.Contracts.IPropertyBulkSettingsService, Casazen.Infrastructure.Properties.Services.PropertyBulkSettingsService>();
         services.AddScoped<IStayDiscountService, StayDiscountService>();
         services.AddScoped<IPropertyListingTextService, PropertyListingTextService>();
         services.AddScoped<PropertyTextDrafts>();

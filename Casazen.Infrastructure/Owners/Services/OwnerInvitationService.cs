@@ -1,3 +1,5 @@
+using Casazen.Core.Features;
+using Casazen.Infrastructure.Owners.Services;
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
@@ -42,7 +44,8 @@ public class OwnerInvitationService(
     IOwnerOnboardingService onboarding,
     IAuth0ManagementService auth0Management,
     TimeProvider timeProvider,
-    AgencyDomainLinks? agencyLinks = null) : IOwnerInvitationService
+    AgencyDomainLinks? agencyLinks = null,
+    IFeatureFlags? featureFlags = null) : IOwnerInvitationService
 {
     private const int MaxInvitationsPerDay = 100;
     private const int InvitationValidityDays = 7;
@@ -88,7 +91,8 @@ public class OwnerInvitationService(
         if (transaction is not null)
             await transaction.CommitAsync(cancellationToken);
 
-        if (!QueueEmail(invitation.Invitation, invitation.Token, propertyOwner, propertyOwner.Org.Name, agency))
+        var language = (await OwnerPortalVisibility.OfAsync(dbContext, featureFlags, orgId, cancellationToken)).DefaultLanguage;
+        if (!QueueEmail(invitation.Invitation, invitation.Token, propertyOwner, propertyOwner.Org.Name, agency, language))
         {
             await WithdrawUndeliveredAsync([invitation.Invitation], actorUserId, cancellationToken);
             throw new DomainRuleException(OwnerInvitationErrors.EmailNotQueued, "OwnerInvitationEmailNotQueued");
@@ -223,11 +227,12 @@ public class OwnerInvitationService(
         if (transaction is not null)
             await transaction.CommitAsync(cancellationToken);
 
+        var language = (await OwnerPortalVisibility.OfAsync(dbContext, featureFlags, scope.OrgId, cancellationToken)).DefaultLanguage;
         var failed = new List<OwnerInvitationFailure>();
         var undelivered = new List<OwnerInvitation>();
         foreach (var (invitation, token, owner) in prepared)
         {
-            if (QueueEmail(invitation, token, owner, agencyName, agency))
+            if (QueueEmail(invitation, token, owner, agencyName, agency, language))
                 continue;
 
             undelivered.Add(invitation);
@@ -318,7 +323,8 @@ public class OwnerInvitationService(
         if (transaction is not null)
             await transaction.CommitAsync(cancellationToken);
 
-        if (!QueueEmail(created.Invitation, created.Token, owner, owner.Org.Name, agency))
+        var language = (await OwnerPortalVisibility.OfAsync(dbContext, featureFlags, scope.OrgId, cancellationToken)).DefaultLanguage;
+        if (!QueueEmail(created.Invitation, created.Token, owner, owner.Org.Name, agency, language))
         {
             await WithdrawUndeliveredAsync([created.Invitation], actorUserId, cancellationToken);
             throw new DomainRuleException(OwnerInvitationErrors.EmailNotQueued, "OwnerInvitationEmailNotQueued");
@@ -602,10 +608,10 @@ public class OwnerInvitationService(
         return (invitation, token);
     }
 
-    private bool QueueEmail(OwnerInvitation invitation, string token, PropertyOwner owner, string agencyName, AgencyLinks agency)
+    private bool QueueEmail(OwnerInvitation invitation, string token, PropertyOwner owner, string agencyName, AgencyLinks agency, string language)
     {
         var content = EmailTemplates.OwnerInvitation(
-            new CultureInfo("it-IT"),
+            OrgInvitationEmails.CultureOf(language),
             OwnerFieldRules.DisplayName(owner),
             agencyName,
             agency.OwnerInvitationAccept(token),

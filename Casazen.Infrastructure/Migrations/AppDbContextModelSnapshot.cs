@@ -23,6 +23,64 @@ namespace Casazen.Infrastructure.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("Casazen.Core.Bookings.Entities.BookingLabel", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Color")
+                        .IsRequired()
+                        .HasMaxLength(7)
+                        .HasColumnType("character varying(7)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)");
+
+                    b.Property<Guid>("OrgId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OrgId", "Name")
+                        .IsUnique()
+                        .HasDatabaseName("UIX_BookingLabels_OrgId_Name");
+
+                    b.ToTable("BookingLabels");
+                });
+
+            modelBuilder.Entity("Casazen.Core.Bookings.Entities.BookingLabelLink", b =>
+                {
+                    b.Property<Guid>("BookingId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("LabelId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("OrgId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("BookingId", "LabelId");
+
+                    b.HasIndex("LabelId");
+
+                    b.ToTable("BookingLabelLinks");
+                });
+
             modelBuilder.Entity("Casazen.Core.Bookings.Entities.BookingNote", b =>
                 {
                     b.Property<Guid>("Id")
@@ -22643,6 +22701,40 @@ namespace Casazen.Infrastructure.Migrations
                     b.ToTable("StayJourneySettings", (string)null);
                 });
 
+            modelBuilder.Entity("Casazen.Core.Owners.Entities.OrgOwnerPortalSettings", b =>
+                {
+                    b.Property<Guid>("OrgId")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("AllowMessages")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("DefaultLanguage")
+                        .IsRequired()
+                        .HasMaxLength(2)
+                        .HasColumnType("character varying(2)");
+
+                    b.Property<bool>("ShowBookings")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("ShowDocuments")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("ShowStatements")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("UpdatedByUserId")
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)");
+
+                    b.HasKey("OrgId");
+
+                    b.ToTable("OrgOwnerPortalSettings");
+                });
+
             modelBuilder.Entity("Casazen.Core.Owners.Entities.OwnerDocumentRead", b =>
                 {
                     b.Property<Guid>("Id")
@@ -22674,6 +22766,65 @@ namespace Casazen.Infrastructure.Migrations
                         .IsUnique();
 
                     b.ToTable("OwnerDocumentReads");
+                });
+
+            modelBuilder.Entity("Casazen.Core.Properties.Entities.OrgPropertyDefaults", b =>
+                {
+                    b.Property<Guid>("OrgId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("CancellationPolicyId")
+                        .HasColumnType("uuid");
+
+                    b.Property<TimeOnly?>("CheckInFrom")
+                        .HasColumnType("time without time zone");
+
+                    b.Property<TimeOnly?>("CheckOutBy")
+                        .HasColumnType("time without time zone");
+
+                    b.Property<decimal?>("CleaningFee")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<decimal?>("DamageDeposit")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<decimal?>("ExtraGuestFeePerNight")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<int?>("MinNights")
+                        .HasColumnType("integer");
+
+                    b.Property<decimal?>("MonthlyDiscountPercent")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("numeric(5,2)");
+
+                    b.Property<decimal?>("PetFee")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("UpdatedByUserId")
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)");
+
+                    b.Property<decimal?>("WeekendSurchargePercent")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("numeric(5,2)");
+
+                    b.Property<decimal?>("WeeklyDiscountPercent")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("numeric(5,2)");
+
+                    b.HasKey("OrgId");
+
+                    b.HasIndex("CancellationPolicyId");
+
+                    b.ToTable("OrgPropertyDefaults");
                 });
 
             modelBuilder.Entity("Casazen.Core.Properties.Entities.PropertyAccessField", b =>
@@ -22827,6 +22978,36 @@ namespace Casazen.Infrastructure.Migrations
                     b.HasKey("Id");
 
                     b.ToTable("DataProtectionKeys");
+                });
+
+            modelBuilder.Entity("Casazen.Core.Bookings.Entities.BookingLabel", b =>
+                {
+                    b.HasOne("Casazen.Core.Entities.Org", "Org")
+                        .WithMany()
+                        .HasForeignKey("OrgId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Org");
+                });
+
+            modelBuilder.Entity("Casazen.Core.Bookings.Entities.BookingLabelLink", b =>
+                {
+                    b.HasOne("Casazen.Core.Entities.Booking", "Booking")
+                        .WithMany()
+                        .HasForeignKey("BookingId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Casazen.Core.Bookings.Entities.BookingLabel", "Label")
+                        .WithMany()
+                        .HasForeignKey("LabelId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Booking");
+
+                    b.Navigation("Label");
                 });
 
             modelBuilder.Entity("Casazen.Core.Bookings.Entities.BookingNote", b =>
@@ -27078,6 +27259,17 @@ namespace Casazen.Infrastructure.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("Casazen.Core.Owners.Entities.OrgOwnerPortalSettings", b =>
+                {
+                    b.HasOne("Casazen.Core.Entities.Org", "Org")
+                        .WithOne()
+                        .HasForeignKey("Casazen.Core.Owners.Entities.OrgOwnerPortalSettings", "OrgId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Org");
+                });
+
             modelBuilder.Entity("Casazen.Core.Owners.Entities.OwnerDocumentRead", b =>
                 {
                     b.HasOne("Casazen.Core.Entities.OwnerDocument", null)
@@ -27091,6 +27283,22 @@ namespace Casazen.Infrastructure.Migrations
                         .HasForeignKey("OwnerDocumentVersionId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("Casazen.Core.Properties.Entities.OrgPropertyDefaults", b =>
+                {
+                    b.HasOne("Casazen.Core.Entities.CancellationPolicy", null)
+                        .WithMany()
+                        .HasForeignKey("CancellationPolicyId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("Casazen.Core.Entities.Org", "Org")
+                        .WithOne()
+                        .HasForeignKey("Casazen.Core.Properties.Entities.OrgPropertyDefaults", "OrgId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Org");
                 });
 
             modelBuilder.Entity("Casazen.Core.Properties.Entities.PropertyAccessField", b =>
