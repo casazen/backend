@@ -26,6 +26,7 @@ public class ServiceRequestPaymentRefundTenancyTests
         ["Casazen.Web/Fiscal/Jobs/ServiceInvoiceJob.cs"] = "The background worker selects due captures, then loads each payment and its confirmed refunds by payment ID.",
         ["Casazen.Web/Suppliers/Controllers/SupplierInvoiceDocumentsController.cs"] = "Access is limited to the supplier of both payment and request, including each associated refund.",
         ["Casazen.Infrastructure/SupplierPayments/Services/SupplierPaymentService.Disputes.cs"] = "Host receipts only for the payment selected by request and paying host organization.",
+        ["Casazen.Infrastructure/SupplierPayments/Services/SupplierPaymentReadModels.cs"] = "The refunds of the payments of the supplier's own jobs: the payment ids come from a read already limited to its org.",
         ["Casazen.Infrastructure/Data/AppDbContext.cs"] = "Declares the DbSet and the model.",
         ["Casazen.Infrastructure/SupplierPayments/Services/SupplierPaymentService.Refunds.cs"] = "The refund asked by an admin and the refund events: by refund id or by payment id, under the payment lock.",
         ["Casazen.Infrastructure/SupplierPayments/Services/SupplierPaymentService.Jobs.cs"] = "The sync job looks for the refunds that wait for Stripe, across every supplier, and handles each by id under the payment lock; a job has no tenant.",
@@ -47,8 +48,9 @@ public class ServiceRequestPaymentRefundTenancyTests
     private static readonly IReadOnlyDictionary<string, string[]> ExtraContinuations = new Dictionary<string, string[]>
     {
         ["Casazen.Web/Suppliers/Controllers/SupplierInvoiceDocumentsController.cs"] = [".Any(r=>r.Id==id&&r.ServiceRequestPaymentId==p.Id)"],
+        ["Casazen.Infrastructure/SupplierPayments/Services/SupplierPaymentReadModels.cs"] = [".AsNoTracking().Where(r=>paymentIds.Contains(r.ServiceRequestPaymentId)"],
         ["Casazen.Infrastructure/SupplierPayments/Services/SupplierPaymentService.Jobs.cs"] = [".AsNoTracking().Where(r=>r.Status==", ".AsNoTracking().Where(r=>(r.Status=="],
-        ["Casazen.Infrastructure/SupplierPayments/Services/SupplierPaymentAdminService.cs"] = [".AsNoTracking().Where(r=>r.Status=="],
+        ["Casazen.Infrastructure/SupplierPayments/Services/SupplierPaymentAdminService.cs"] = [".AsNoTracking().Where(r=>r.Status==", ".AsNoTracking().Where(later=>later.ServiceRequestPaymentId=="],
     };
 
     private static readonly Regex AnyTableUse = new(@"\.ServiceRequestPaymentRefunds\b|Set<ServiceRequestPaymentRefund>\(", RegexOptions.Compiled);

@@ -580,6 +580,9 @@ public static partial class DemoShowcaseCatalog
         // Template only (Features:MarketplaceQuoteRequest): a price asked of a marketplace supplier without choosing a service, answered with a quote.
         public const string MarketplaceQuoteRequest = "marketplace-quote-request";
 
+        // Template only (Features:ServiceRequestPhotos): the photos of a request, from the host and from the supplier with its quote.
+        public const string ServiceRequestPhotos = "service-request-photos";
+
         // Template only (Features:InterventionPayer): who pays an intervention (agency, owner, guest) and a request moved to another supplier.
         public const string InterventionPayer = "intervention-payer";
 
@@ -817,6 +820,7 @@ public static partial class DemoShowcaseCatalog
         Scenario.PublicExactPosition,
         Scenario.PropertyGeneralDetails,
         Scenario.MarketplaceQuoteRequest,
+        Scenario.ServiceRequestPhotos,
         Scenario.InterventionPayer,
         Scenario.PaymentReceivables,
         Scenario.DashboardCleaningAssign,
@@ -1061,6 +1065,12 @@ public static partial class DemoShowcaseCatalog
             Scenario.MarketplaceQuoteRequest),
         new("preventivo-giardino-in-attesa", "villa-lago", "TEST Giardini", ServiceCategories.Gardening, "TEST - potatura delle siepi prima dell'estate", QuoteCents: null,
             Scenario.MarketplaceQuoteRequest),
+    ];
+
+    public static IReadOnlyList<DemoServiceRequestPhotosTemplate> ServiceRequestPhotosExamples { get; } =
+    [
+        new("foto-lavello", "preventivo-idraulico", ["TEST - rubinetto", "TEST - sotto il lavello"], ["TEST - tubo da cambiare"], Scenario.ServiceRequestPhotos),
+        new("foto-facoltative", "preventivo-giardino-in-attesa", [], [], Scenario.ServiceRequestPhotos),
     ];
 
     public static IReadOnlyList<DemoInterventionPayerTemplate> InterventionPayerExamples { get; } =
@@ -3443,6 +3453,13 @@ public sealed record DemoGuestGroupFilterTemplate(string GroupName, string Langu
 
 public sealed record DemoAgencyLateArrivalTemplate(
     TimeOnly AgencyLateArrivalUntil, string PropertyKey, TimeOnly? CheckInTo, TimeOnly? OwnLateArrivalUntil, string Scenario);
+
+public sealed record DemoServiceRequestPhotosTemplate(
+    string Key,
+    string RequestKey,
+    IReadOnlyList<string> HostPhotos,
+    IReadOnlyList<string> SupplierPhotos,
+    string Scenario);
 
 public sealed record DemoMarketplaceQuoteRequestTemplate(
     string Key,

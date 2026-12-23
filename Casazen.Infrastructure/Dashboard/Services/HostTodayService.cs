@@ -265,7 +265,10 @@ public sealed class HostTodayService(
 
     private async Task<ServiceRequestTodos> GetServiceRequestsToAnswerAsync(HostScope scope, CancellationToken cancellationToken)
     {
-        var waiting = HostServiceRequestsInScope(scope).Where(HostServiceRequestTodoRules.NeedTheHost());
+        var refunded = SupplierPaymentReadModels.HostRefundedRequestIds(db, scope.OrgId);
+        var waiting = HostServiceRequestsInScope(scope)
+            .Where(HostServiceRequestTodoRules.NeedTheHost())
+            .Where(r => r.Status != ServiceRequestStatus.Completato || !refunded.Contains(r.Id));
 
         var items = await waiting
             .OrderBy(HostServiceRequestTodoRules.Rank())

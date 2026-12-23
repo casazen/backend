@@ -534,6 +534,8 @@ public class LongRentServiceRequestsController(
                 continue;
             item.PaymentStatus = payment.Status.ToString();
             item.PaymentAmountCents = payment.AmountCents;
+            item.PaymentRefundedCents = payment.RefundedCents;
+            item.PaymentGuaranteeCents = payment.GuaranteeCents;
             item.ReleaseAtUtc = payment.ReleaseAt;
             item.ServiceInvoiceNumber = ServiceBilling.Read(payment.BillingJson)?.Sale.Number;
         }

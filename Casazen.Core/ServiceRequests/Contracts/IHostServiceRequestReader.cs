@@ -4,7 +4,12 @@ using Casazen.Core.Suppliers;
 
 namespace Casazen.Core.Services;
 
-public sealed record HostRequestStay(Guid BookingId, string GuestName, DateOnly CheckIn, DateOnly CheckOut);
+public sealed record HostRequestStay(Guid BookingId, string GuestName, DateOnly CheckIn, DateOnly CheckOut)
+{
+    public string? ArrivalTime { get; init; }
+}
+
+public sealed record HostServiceRequestTotal(string Currency, long AmountCents);
 
 // HostOrigin: the host brought this supplier itself. Only then may the host leave CasaZen to reach it (WhatsApp); a marketplace supplier is reached only inside CasaZen.
 public sealed record HostRequestSupplierContact(string? Phone, string? Email, bool HostOrigin);
@@ -18,7 +23,13 @@ public sealed record HostServiceRequestExtras(
     DateTime? ReleaseAtUtc = null,
     string? ServiceInvoiceNumber = null,
     int? PaymentAmountCents = null,
-    bool CreatedByCleaningRoutine = false);
+    bool CreatedByCleaningRoutine = false)
+{
+    public string? PropertyCode { get; init; }
+    public string? PropertyAddress { get; init; }
+    public int? PaymentRefundedCents { get; init; }
+    public int? PaymentGuaranteeCents { get; init; }
+}
 
 public sealed record HostServiceRequestPage(
     IReadOnlyList<ServiceRequest> Items,
@@ -43,6 +54,9 @@ public interface IHostServiceRequestReader
     Task<HostServiceRequestPage> ListAsync(HostScope scope, HostServiceRequestQuery query, CancellationToken cancellationToken = default);
 
     Task<HostServiceRequestCounts> CountAsync(HostScope scope, HostServiceRequestQuery query, CancellationToken cancellationToken = default);
+
+    /// <summary>What the requests that are not over cost the host, one sum for each currency: the same amount each one shows in the list.</summary>
+    Task<IReadOnlyList<HostServiceRequestTotal>> OpenTotalsAsync(HostScope scope, HostServiceRequestQuery query, CancellationToken cancellationToken = default);
 
     Task<IReadOnlyDictionary<Guid, HostServiceRequestExtras>> DescribeAsync(
         Guid hostOrgId,

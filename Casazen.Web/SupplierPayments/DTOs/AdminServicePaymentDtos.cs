@@ -59,6 +59,8 @@ public sealed class AdminServicePaymentDto
 
     public string FundsModel { get; set; } = nameof(ServiceFundsModel.DirectCharge);
 
+    public DateTime? AuthorizedAt { get; set; }
+
     public DateTime? CapturedAt { get; set; }
 
     public DateTime? ReleaseAt { get; set; }
@@ -78,6 +80,18 @@ public sealed class AdminServicePaymentDto
     public string? CardDisputeStatus { get; set; }
 
     public DateTime? CardDisputeAt { get; set; }
+
+    public string? StripeChargeId { get; set; }
+
+    public string? TransferGroup { get; set; }
+
+    public string? ServiceName { get; set; }
+
+    public string? PropertyName { get; set; }
+
+    public string? Category { get; set; }
+
+    public bool RefundFailed { get; set; }
 
     internal static AdminServicePaymentDto From(AdminServicePaymentItem item) => new()
     {
@@ -104,6 +118,7 @@ public sealed class AdminServicePaymentDto
         ConnectedAccountId = item.ConnectedAccountId,
         CreatedAt = item.CreatedAt,
         FundsModel = item.FundsModel.ToString(),
+        AuthorizedAt = item.AuthorizedAt,
         CapturedAt = item.CapturedAt,
         ReleaseAt = item.ReleaseAt,
         ReleasedAt = item.ReleasedAt,
@@ -114,6 +129,12 @@ public sealed class AdminServicePaymentDto
         CardDisputeId = item.CardDisputeId,
         CardDisputeStatus = item.CardDisputeStatus,
         CardDisputeAt = item.CardDisputeAt,
+        StripeChargeId = item.StripeChargeId,
+        TransferGroup = item.TransferGroup,
+        ServiceName = item.ServiceName,
+        PropertyName = item.PropertyName,
+        Category = item.Category,
+        RefundFailed = item.RefundFailed,
     };
 }
 

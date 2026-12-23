@@ -148,6 +148,7 @@ public class ConfigurationFeatureFlagsTests
                 "PaymentRecovery",
                 "StaffConsole",
                 "ServiceWorkProof",
+                "ServiceRequestPhotos",
                 "ServiceDisputeEvidence",
                 "ServiceDisputeAiTriage",
                 "ServiceRequestWithoutProperty",

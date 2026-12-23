@@ -69,7 +69,7 @@ public class ServiceRequestPaymentTenancyTests
         ["Casazen.Infrastructure/SupplierPayments/Services/SupplierPaymentService.DisputesJobs.cs"] = [".AsNoTracking().Where(p=>"],
         ["Casazen.Infrastructure/SupplierPayments/Services/SupplierPaymentService.FundsWebhook.cs"] = [".AsNoTracking().Where(p=>p.StripeTransferId=="],
         ["Casazen.Infrastructure/SupplierPayments/Services/SupplierPaymentAdminService.cs"] = [".AsNoTracking()"],
-        ["Casazen.Infrastructure/SupplierPayments/Services/SupplierPaymentReadModels.cs"] = [".AsNoTracking().Where(p=>p.SupplierOrgId==", ".AsNoTracking().Where(p=>p.PayerOrgId==hostOrgId&&ids.Contains("],
+        ["Casazen.Infrastructure/SupplierPayments/Services/SupplierPaymentReadModels.cs"] = [".AsNoTracking().Where(p=>p.SupplierOrgId==", ".AsNoTracking().Where(p=>p.PayerOrgId==hostOrgId&&ids.Contains(", ".AsNoTracking().Where(p=>p.PayerOrgId==hostOrgId&&(p.Status=="],
     };
 
     private static readonly Regex AnyTableUse = new(@"\.ServiceRequestPayments\b|Set<ServiceRequestPayment>\(", RegexOptions.Compiled);

@@ -40,7 +40,7 @@ public sealed class HostServiceRequestReader(
         var page = Math.Clamp(query.Page, 1, HostServiceRequestLimits.MaxPage);
         var pageSize = Math.Clamp(query.PageSize, 1, HostServiceRequestLimits.MaxPageSize);
 
-        var rows = Filter(Rows(scope), query).Where(HostServiceRequestListRules.InView(query.View));
+        var rows = InView(Filter(Rows(scope), query), query.View, scope.OrgId);
 
         var skipped = (page - 1) * pageSize;
         var items = await Order(rows.Include(r => r.Property).Include(r => r.SupplierOrg), query.Sort)
@@ -66,7 +66,68 @@ public sealed class HostServiceRequestReader(
             .GroupBy(_ => 1)
             .Select(CountsSelector())
             .FirstOrDefaultAsync(cancellationToken);
-        return counts ?? new HostServiceRequestCounts(0, 0, 0, 0, 0, 0);
+        if (counts is null)
+            return new HostServiceRequestCounts(0, 0, 0, 0, 0, 0);
+        if (counts.ToPay == 0)
+            return counts;
+
+        var refunded = SupplierPaymentReadModels.HostRefundedRequestIds(db, scope.OrgId);
+        var givenBack = await Filter(Rows(scope), query)
+            .CountAsync(r => r.Status == ServiceRequestStatus.Completato && refunded.Contains(r.Id), cancellationToken);
+        return counts with
+        {
+            ToPay = counts.ToPay - givenBack,
+            Done = counts.Done + givenBack,
+            NeedsAction = counts.NeedsAction - givenBack,
+        };
+    }
+
+    public async Task<IReadOnlyList<HostServiceRequestTotal>> OpenTotalsAsync(
+        HostScope scope,
+        HostServiceRequestQuery query,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(scope);
+        ArgumentNullException.ThrowIfNull(query);
+
+        var refunded = SupplierPaymentReadModels.HostRefundedRequestIds(db, scope.OrgId);
+        var open = await Filter(Rows(scope), query)
+            .Where(r => !HostServiceRequestListRules.ClosedStatuses.Contains(r.Status) && !refunded.Contains(r.Id))
+            .Select(r => new
+            {
+                r.Id,
+                r.Currency,
+                Price = r.FinalAmountCents ?? r.QuoteTotalCents ?? r.QuotedAmountCents ?? r.EstimatedAmountCents,
+                r.HostSurchargePercent,
+            })
+            .ToListAsync(cancellationToken);
+        if (open.Count == 0)
+            return [];
+
+        var payments = await SupplierPaymentReadModels.HostStatesAsync(db, scope.OrgId, [.. open.Select(r => r.Id)], cancellationToken);
+        return open
+            .Select(r => (r.Currency, Cents: payments.GetValueOrDefault(r.Id)?.AmountCents
+                                             ?? (r.Price is { } price ? price + SupplierCommission.SurchargeCents(price, r.HostSurchargePercent ?? 0) : 0)))
+            .GroupBy(r => StayCurrency.Normalize(r.Currency))
+            .Select(sum => new HostServiceRequestTotal(sum.Key, sum.Sum(r => (long)r.Cents)))
+            .Where(sum => sum.AmountCents > 0)
+            .OrderBy(sum => sum.Currency, StringComparer.Ordinal)
+            .ToList();
+    }
+
+    // A completed job whose service was given back stays completed (the cleaning was done, or not, whatever the money says), but there is
+    // nothing left to pay: it is over for the host.
+    private IQueryable<ServiceRequest> InView(IQueryable<ServiceRequest> rows, HostServiceRequestView view, Guid hostOrgId)
+    {
+        if (view is not (HostServiceRequestView.ToPay or HostServiceRequestView.NeedsAction or HostServiceRequestView.Done))
+            return rows.Where(HostServiceRequestListRules.InView(view));
+
+        var refunded = SupplierPaymentReadModels.HostRefundedRequestIds(db, hostOrgId);
+        return view == HostServiceRequestView.Done
+            ? rows.Where(r => HostServiceRequestListRules.ClosedStatuses.Contains(r.Status)
+                              || (r.Status == ServiceRequestStatus.Completato && refunded.Contains(r.Id)))
+            : rows.Where(HostServiceRequestListRules.InView(view))
+                .Where(r => r.Status != ServiceRequestStatus.Completato || !refunded.Contains(r.Id));
     }
 
     public Task<IReadOnlyDictionary<Guid, HostServiceRequestExtras>> DescribeAsync(
@@ -219,7 +280,13 @@ public sealed class HostServiceRequestReader(
                 payments.GetValueOrDefault(r.Id)?.ReleaseAt,
                 ServiceBilling.Read(payments.GetValueOrDefault(r.Id)?.BillingJson)?.Sale.Number,
                 payments.GetValueOrDefault(r.Id)?.AmountCents,
-                r.BookingId is { } id && stays.TryGetValue(id, out var plan) && plan.AutomaticRequestId == r.Id));
+                r.BookingId is { } id && stays.TryGetValue(id, out var plan) && plan.AutomaticRequestId == r.Id)
+            {
+                PropertyCode = r.Property?.ShortCode,
+                PropertyAddress = string.IsNullOrWhiteSpace(r.Property?.Address) ? null : r.Property.Address,
+                PaymentRefundedCents = payments.GetValueOrDefault(r.Id)?.RefundedCents,
+                PaymentGuaranteeCents = payments.GetValueOrDefault(r.Id)?.GuaranteeCents,
+            });
     }
 
     private sealed record StayPlan(HostRequestStay Stay, Guid? AutomaticRequestId);
@@ -242,6 +309,7 @@ public sealed class HostServiceRequestReader(
                 b.Id,
                 b.CheckInDate,
                 b.CheckOutDate,
+                b.ExpectedArrivalTime,
                 b.Guest.FirstName,
                 b.Guest.LastName,
                 AutomaticRequestId = db.StayCleanings.AsNoTracking().IgnoreQueryFilters()
@@ -257,7 +325,10 @@ public sealed class HostServiceRequestReader(
                     b.Id,
                     $"{b.FirstName} {b.LastName}".Trim(),
                     DateOnly.FromDateTime(b.CheckInDate),
-                    DateOnly.FromDateTime(b.CheckOutDate)),
+                    DateOnly.FromDateTime(b.CheckOutDate))
+                {
+                    ArrivalTime = string.IsNullOrWhiteSpace(b.ExpectedArrivalTime) ? null : b.ExpectedArrivalTime,
+                },
                 b.AutomaticRequestId));
     }
 

@@ -258,6 +258,7 @@ public static class ServiceRequestErrorCodes
     public const string QuoteInvalidMessageKey = "ServiceRequestQuoteInvalid";
     public const string NoQuoteMessageKey = "ServiceRequestNoQuote";
     public const string QuoteChangedMessageKey = "ServiceRequestQuoteChanged";
+    public const string CannotAddRequestPhotosMessageKey = "ServiceRequestCannotAddRequestPhotos";
     public const string PhotoInvalidMessageKey = "ServiceRequestPhotoInvalid";
     public const string PhotoLimitReachedMessageKey = "ServiceRequestPhotoLimit";
     public const string PhotoNotFoundMessageKey = "ServiceRequestPhotoNotFound";
@@ -295,6 +296,7 @@ public static class ServiceRequestErrorCodes
         CannotRemindMessageKey,
         CannotRescheduleMessageKey,
         CannotAddPhotosMessageKey,
+        CannotAddRequestPhotosMessageKey,
         StateChangedMessageKey,
         SlotUnavailableMessageKey,
         CommitmentConflictMessageKey,
@@ -481,6 +483,20 @@ public interface IServiceRequestService
         Guid supplierOrgId,
         IReadOnlyList<IFormFile> photos,
         WorkPhotoPhase phase = WorkPhotoPhase.After,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// A photo of what has to be done, from the host or from the supplier, while the request waits for an answer: optional, at most
+    /// <see cref="ServiceRequests.RequestPhotos.MaxPerSide"/> a side, seen by both. A host's photo also reaches the backups of the request. 422
+    /// <c>service_request_invalid_transition</c> once the request was answered, <c>service_request_photo_invalid</c>,
+    /// <c>service_request_photo_limit_reached</c>; 404 for a request of another org.
+    /// </summary>
+    Task<ServiceRequest> AddRequestPhotoAsync(
+        Guid id,
+        ServiceRequests.RequestPhotoSide side,
+        Guid orgId,
+        IFormFile file,
+        string? caption = null,
         CancellationToken cancellationToken = default);
 
     /// <summary>

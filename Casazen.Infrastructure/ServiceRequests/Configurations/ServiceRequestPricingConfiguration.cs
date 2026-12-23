@@ -11,6 +11,7 @@ internal sealed class ServiceRequestPricingConfiguration : IEntityTypeConfigurat
     {
         entity.Property(sr => sr.OptionsJson).HasDefaultValue("[]");
         entity.Property(sr => sr.PriceLinesJson).HasDefaultValue("[]");
+        entity.Property(sr => sr.RequestPhotosJson).HasDefaultValue("[]");
         entity.Property(sr => sr.WorkPhotosJson).HasDefaultValue("[]");
     }
 }
