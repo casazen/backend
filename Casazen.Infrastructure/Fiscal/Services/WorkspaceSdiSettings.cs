@@ -5,6 +5,7 @@ using Casazen.Core.Services;
 using Casazen.Core.Utilities;
 using Casazen.Infrastructure.Data;
 using Casazen.Infrastructure.External.Sdi;
+using Casazen.Infrastructure.Platform.Services;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -19,7 +20,8 @@ public sealed record WorkspaceSdiSettings(
     int ActiveIssuers, int Used, decimal EstimatedCost, decimal EstimatedRevenue, decimal EstimatedMargin,
     decimal SupplierBusinessPrice = 12.90m, decimal SupplierProPrice = 18.90m,
     int SupplierBusinessDocuments = 20, int SupplierProDocuments = 50,
-    string SupplierBusinessPriceId = "", string SupplierProPriceId = "");
+    string SupplierBusinessPriceId = "", string SupplierProPriceId = "",
+    DateTime? TokenSetAt = null, DateTime? UpdatedAt = null, string? UpdatedByName = null);
 
 public sealed record WorkspaceSdiUpdate(
     Guid Version, bool Enabled, bool PreservationExternal, int MonthlyDocuments, int TopUpDocuments,
@@ -74,7 +76,8 @@ public sealed partial class WorkspaceSdiAccess(
             setup.IssuerReady, row.VerifiedAt.HasValue, row.MonthlyDocuments, row.TopUpDocuments,
             row.MonthlyPrice, row.TopUpPrice, row.MonthlyPriceId, row.TopUpPriceId, row.OperationCost, row.AnnualCost,
             0, 0, 0, 0, 0, row.SupplierBusinessPrice, row.SupplierProPrice,
-            row.SupplierBusinessDocuments, row.SupplierProDocuments, row.SupplierBusinessPriceId, row.SupplierProPriceId);
+            row.SupplierBusinessDocuments, row.SupplierProDocuments, row.SupplierBusinessPriceId, row.SupplierProPriceId,
+            row.TokenSetAt, row.Version == Guid.Empty ? null : row.UpdatedAt, await db.StaffNameAsync(row.UpdatedBy, ct));
     }
 
     public async Task<WorkspaceSdiSettings> DashboardAsync(CancellationToken ct)
@@ -141,6 +144,7 @@ public sealed partial class WorkspaceSdiAccess(
         if (input.ClearToken || !string.IsNullOrWhiteSpace(input.Token))
         {
             row.Token = input.ClearToken ? null : input.Token!.Trim();
+            row.TokenSetAt = input.ClearToken ? null : Now;
             row.VerifiedAt = null;
             row.CredentialVersion = Guid.NewGuid();
         }

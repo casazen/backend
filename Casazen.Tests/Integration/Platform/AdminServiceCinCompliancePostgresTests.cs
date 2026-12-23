@@ -45,6 +45,29 @@ public class AdminServiceCinCompliancePostgresTests
     }
 
     [PostgresFact]
+    public async Task GetCinComplianceAsync_NamesTheOwnerAndTheWorkspace()
+    {
+        await using var database = PostgresTestDatabase.CreateMigrated("admincin");
+        var orgId = await SeedOrgAsync(database);
+        await using (var seed = database.CreateContext())
+        {
+            seed.Users.Add(new User { Id = "auth0|owner", Email = "owner@example.com", FirstName = "Marco", LastName = "Test" });
+            var orphan = NewProperty(orgId, "P2", null);
+            orphan.OwnerId = "auth0|gone";
+            seed.Properties.AddRange(NewProperty(orgId, "P1", null), orphan);
+            await seed.SaveChangesAsync();
+        }
+
+        await using var db = database.CreateContext();
+        var (items, _) = await new AdminService(db, NullLogger<AdminService>.Instance).GetCinComplianceAsync(null, 1, 20);
+
+        Assert.Equal(
+            [("Marco Test", "owner@example.com", "Org"), (null, "unknown", "Org")],
+            items.Select(i => (i.OwnerName, i.OwnerEmail, i.OrgName)));
+        Assert.All(items, i => Assert.Equal(orgId, i.OrgId));
+    }
+
+    [PostgresFact]
     public async Task GetCinComplianceAsync_FilterByStatus_MatchesCinFormatRulesInSql()
     {
         await using var database = PostgresTestDatabase.CreateMigrated("admincin");

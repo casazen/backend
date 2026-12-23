@@ -159,6 +159,7 @@ public class SeoContentService(
                 ActorUserId = command.ActorUserId,
                 OccurredAt = _clock.GetUtcNow().UtcDateTime,
                 CounselApproved = command.CounselApproved,
+                ReadConfirmed = command.ReadConfirmed,
                 Note = NormalizeNote(command.Note),
             },
             cancellationToken);
@@ -652,7 +653,9 @@ public class SeoContentService(
             reviewEvent.ActorUserId,
             reviewEvent.OccurredAt,
             reviewEvent.CounselApproved,
-            reviewEvent.Note);
+            reviewEvent.Note,
+            reviewEvent.ReadConfirmed,
+            reviewEvent.ActorName);
 
     /// <summary>
     /// Changes when a rate of the comune changes. With zero or one rate it keeps the pre-BK-03 format, so existing pages

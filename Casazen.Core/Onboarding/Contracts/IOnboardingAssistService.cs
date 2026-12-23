@@ -115,7 +115,11 @@ public sealed record AssistQueueItem(
     string? ChannelCode,
     string? Outcome = null,
     string? HostNote = null,
-    DateTime? ReopenedAt = null);
+    DateTime? ReopenedAt = null)
+{
+    public string? OrgName { get; init; }
+    public string? AssignedToName { get; init; }
+}
 
 public sealed record AssistRequestDetail(AssistQueueItem Request, IReadOnlyList<AssistChecklistProperty> Checklist);
 

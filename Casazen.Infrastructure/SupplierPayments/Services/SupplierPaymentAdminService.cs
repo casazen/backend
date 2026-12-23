@@ -230,6 +230,7 @@ public sealed class SupplierPaymentAdminService(
         AuthorizedAt = p.AuthorizedAt,
         StripeChargeId = p.StripeChargeId,
         TransferGroup = p.TransferGroup,
+        CardDisputeDueBy = p.CardDisputeDueBy,
     };
 
     public async Task<SupplierCommissionSetting> GetCommissionAsync(Guid supplierOrgId, CancellationToken cancellationToken = default)

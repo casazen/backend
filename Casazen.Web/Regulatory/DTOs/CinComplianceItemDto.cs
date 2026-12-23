@@ -9,4 +9,7 @@ public class CinComplianceItemDto
     public string? CinCode { get; set; }
     public string CinStatus { get; set; } = string.Empty;
     public string City { get; set; } = string.Empty;
+    public string? OwnerName { get; set; }
+    public Guid? OrgId { get; set; }
+    public string? OrgName { get; set; }
 }

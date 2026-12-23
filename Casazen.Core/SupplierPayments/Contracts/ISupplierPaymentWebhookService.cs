@@ -43,6 +43,7 @@ public sealed record ServicePaymentIntentEvent(
 /// <param name="Currency">The currency of the dispute.</param>
 /// <param name="Reason">Stripe's reason code (<c>fraudulent</c>, <c>product_not_received</c>…).</param>
 /// <param name="Status">Stripe's status of the dispute (<c>needs_response</c>…).</param>
+/// <param name="EvidenceDueBy">Until when the bank accepts an answer; null when it accepts none.</param>
 /// <param name="EventType">The Stripe event type (<c>charge.dispute.created</c>, <c>.updated</c>, <c>.closed</c>, <c>.funds_withdrawn</c>, <c>.funds_reinstated</c>); empty for a caller that predates SP-15c-a (it means created).</param>
 public sealed record ServiceDisputeEvent(
     string EventId,
@@ -53,7 +54,8 @@ public sealed record ServiceDisputeEvent(
     string? Currency,
     string? Reason,
     string? Status,
-    string EventType = "charge.dispute.created");
+    string EventType = "charge.dispute.created",
+    DateTime? EvidenceDueBy = null);
 
 /// <summary>A <c>transfer.created</c> or <c>transfer.reversed</c> event of the money CasaZen releases to a supplier (SP-15c-a), as the webhook hands it over.</summary>
 /// <param name="EventId">The Stripe event (<c>evt_…</c>).</param>

@@ -9,7 +9,7 @@ public sealed record StaffNavCountsDto(
     int FailedJobs,
     int WorkspacesAttention);
 
-public sealed record StaffNewWorkspaceDto(Guid OrgId, string Name, DateTime CreatedAt, int Properties, string ActivationState);
+public sealed record StaffNewWorkspaceDto(Guid OrgId, string Name, string ContactEmail, DateTime CreatedAt, int Properties, string ActivationState);
 
 public sealed record StaffPlatformInvoicingDto(
     bool Sandbox,

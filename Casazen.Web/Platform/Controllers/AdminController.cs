@@ -134,7 +134,10 @@ public class AdminController(
                 OwnerEmail = i.OwnerEmail,
                 CinCode = i.CinCode,
                 CinStatus = i.CinStatus,
-                City = i.City
+                City = i.City,
+                OwnerName = i.OwnerName,
+                OrgId = i.OrgId,
+                OrgName = i.OrgName,
             }),
             TotalCount = total,
             Page = page,

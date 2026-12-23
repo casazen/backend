@@ -180,6 +180,8 @@ public class ServiceRequestPayment
 
     public DateTime? CardDisputeAt { get; set; }
 
+    public DateTime? CardDisputeDueBy { get; set; }
+
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 
     public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;

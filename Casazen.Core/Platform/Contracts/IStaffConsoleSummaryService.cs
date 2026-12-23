@@ -11,7 +11,7 @@ public interface IStaffConsoleSummaryService
 
 public sealed record StaffNavCounts(int InvoicesToCheck, int SupplierDisputes, int? AssistRequests, int WorkspacesAttention);
 
-public sealed record StaffNewWorkspace(Guid OrgId, string Name, DateTime CreatedAt, int Properties, string ActivationState);
+public sealed record StaffNewWorkspace(Guid OrgId, string Name, string ContactEmail, DateTime CreatedAt, int Properties, string ActivationState);
 
 public sealed record StaffPlatformInvoicing(int ToCheck, int Rejected, DateTime? LastSentAt);
 

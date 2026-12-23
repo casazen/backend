@@ -158,7 +158,7 @@ public class OnboardingAssistServiceTests : IAsyncLifetime
         string[] members =
         [
             "Id", "OrgId", "PartCode", "PropertyId", "PropertyName", "Comune", "Context", "ChannelCode", "Status", "RequestedAt", "UpdatedAt",
-            "CompletedAt", "AssignedToUserId", "StaffNote", "DraftWizardType", "DraftEntityId", "Outcome", "HostNote", "ReopenedAt",
+            "CompletedAt", "OrgName", "AssignedToUserId", "AssignedToName", "StaffNote", "DraftWizardType", "DraftEntityId", "Outcome", "HostNote", "ReopenedAt",
         ];
         Assert.Equal(members.Order(), typeof(AssistQueueItem).GetProperties().Select(p => p.Name).Order());
         Assert.Equal(
