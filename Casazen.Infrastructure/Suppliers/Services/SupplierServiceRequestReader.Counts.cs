@@ -65,6 +65,8 @@ public partial class SupplierServiceRequestReader
 
         var inputs = rows
             .Where(r => r.RequiresPrepayment || r.RentalContext == ServiceRequestRentalContext.Showcase
+                || (r.Status == ServiceRequestStatus.Annullato && r.CancelledBy == ServiceRequestActorParty.System
+                    && r.CancellationReason == ServiceRequestCancellationReasons.DisputeResolved)
                 || r.Status is ServiceRequestStatus.Completato or ServiceRequestStatus.Pagato)
             .Select(r => new SupplierPaymentSummaryInput(
                 r.Id,
