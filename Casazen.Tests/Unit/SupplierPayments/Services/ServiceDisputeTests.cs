@@ -678,6 +678,36 @@ public partial class ServiceDisputeTests
     }
 
     [Fact]
+    public async Task HostHistory_ShowsOnlyThePayersChargeRefundAndMatchingCredit()
+    {
+        using var w = await HeldAsync();
+        await w.ReadyForTheAdminAsync();
+        await w.ResolveAsync("for_customer");
+        var refund = Assert.Single(await w.RefundsAsync());
+        w.S.Db.ChangeTracker.Clear();
+        var payment = await w.S.Db.ServiceRequestPayments.SingleAsync(p => p.Id == w.PaymentId);
+        payment.BillingJson = System.Text.Json.JsonSerializer.Serialize(new ServiceBilling
+        {
+            Sale = new() { Invoice = "in_example", Number = "INV-01" },
+            Credits = { [refund.Id] = "cn_example" },
+            Documents = [new SellerDocument { Id = refund.Id, Kind = "credit", Number = "INV-01-CN-01" }],
+        });
+        await w.S.Db.SaveChangesAsync();
+        var view = await w.Service.FindPaymentForHostAsync(w.RequestId, w.S.HostOrgId);
+        var history = Assert.IsType<HostStripeHistory>(view?.StripeHistory);
+        Assert.Equal(IntentId, history.PaymentIntentId);
+        Assert.Equal(payment.StripeChargeId, history.ChargeId);
+        Assert.Equal("INV-01", history.Invoice?.Number);
+        var row = Assert.Single(history.Refunds);
+        Assert.Equal(refund.StripeRefundId, row.RefundId);
+        Assert.Equal("Succeeded", row.Status);
+        Assert.Equal(Net, row.AmountCents);
+        Assert.Equal("INV-01-CN-01", row.CreditNote?.Number);
+        Assert.Null(await w.Service.FindPaymentForHostAsync(w.RequestId, Guid.NewGuid()));
+        Assert.Null(await w.Service.FindHostDocumentUrlAsync(w.RequestId, Guid.NewGuid(), "cn_example"));
+    }
+
+    [Fact]
     public async Task Resolve_ForTheCustomer_WithAPartialAmount_PaysTheSupplierTheRest_AndTheTotalIsTheWholePrice()
     {
         using var w = await HeldAsync();

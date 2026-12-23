@@ -435,14 +435,7 @@ public sealed partial class SupplierPaymentService
 
     public async Task<ServicePaymentHostView?> FindPaymentForHostAsync(Guid serviceRequestId, Guid hostOrgId, CancellationToken cancellationToken = default)
     {
-        var payment = await db.ServiceRequestPayments
-            .AsNoTracking()
-            .Where(p => p.ServiceRequestId == serviceRequestId
-                        && p.PayerKind == ServicePayerKind.Host
-                        && p.PayerOrgId == hostOrgId
-                        && p.Status != ServicePaymentStatus.Canceled)
-            .OrderByDescending(p => p.CreatedAt)
-            .FirstOrDefaultAsync(cancellationToken);
+        var payment = await HostPaymentAsync(serviceRequestId, hostOrgId, cancellationToken);
         if (payment is null)
             return null;
 
@@ -474,7 +467,87 @@ public sealed partial class SupplierPaymentService
             held && payment.Status is ServicePaymentStatus.Held or ServicePaymentStatus.TransferFailed ? payment.ReleaseAt : null,
             canConfirm,
             canReport,
-            payment.Currency.ToUpperInvariant());
+            payment.Currency.ToUpperInvariant(),
+            await HostStripeHistoryAsync(payment, cancellationToken));
+    }
+
+    private Task<ServiceRequestPayment?> HostPaymentAsync(Guid serviceRequestId, Guid hostOrgId, CancellationToken cancellationToken) =>
+        db.ServiceRequestPayments
+            .AsNoTracking()
+            .Where(p => p.ServiceRequestId == serviceRequestId
+                        && p.PayerKind == ServicePayerKind.Host
+                        && p.PayerOrgId == hostOrgId
+                        && p.Status != ServicePaymentStatus.Canceled)
+            .OrderByDescending(p => p.CreatedAt)
+            .FirstOrDefaultAsync(cancellationToken);
+
+    private async Task<HostStripeHistory?> HostStripeHistoryAsync(ServiceRequestPayment payment, CancellationToken cancellationToken)
+    {
+        if (payment.PaidVia != ServicePaymentChannel.Stripe || (payment.CapturedAt ?? payment.PaidAt) is not { } paidAt)
+            return null;
+
+        var billing = ServiceBilling.Read(payment.BillingJson);
+        var invoice = billing?.Sale is { Number: not null, Invoice: { Length: > 0 } id } sale
+            ? new HostServiceDocument(id, sale.Number, sale.IssuedAt) : null;
+        var refunds = await db.ServiceRequestPaymentRefunds.AsNoTracking()
+            .Where(r => r.ServiceRequestPaymentId == payment.Id)
+            .OrderBy(r => r.Sequence)
+            .Select(r => new { r.Id, r.StripeRefundId, r.Status, r.AmountCents, r.CreatedAt, r.CompletedAt })
+            .ToListAsync(cancellationToken);
+
+        return new HostStripeHistory(paidAt, payment.StripePaymentIntentId, payment.StripeChargeId, invoice,
+            refunds.Select(r =>
+            {
+                HostServiceDocument? credit = null;
+                if (r.Status == ServicePaymentRefundStatus.Succeeded && billing != null
+                    && billing.Credits.TryGetValue(r.Id, out var creditId))
+                {
+                    var doc = billing.Documents.FirstOrDefault(d => d.Id == r.Id && d.Kind == "credit");
+                    credit = new HostServiceDocument(creditId, doc?.Number, doc?.IssuedAt);
+                }
+                return new HostStripeRefund(r.StripeRefundId, r.AmountCents, r.Status.ToString(), r.CompletedAt ?? r.CreatedAt, credit);
+            }).ToArray());
+    }
+
+    // Retrieve a fresh PDF link only on demand. Never use a caller-supplied Stripe account or arbitrary document id.
+    public async Task<string?> FindHostDocumentUrlAsync(Guid serviceRequestId, Guid hostOrgId, string reference, CancellationToken cancellationToken = default)
+    {
+        var payment = await HostPaymentAsync(serviceRequestId, hostOrgId, cancellationToken);
+        if (payment is null || ServiceBilling.Read(payment.BillingJson) is not { } billing
+            || billing.Sale is not { Account: { Length: > 0 } account, Invoice: { Length: > 0 } invoiceId, Number: not null }
+            || string.IsNullOrWhiteSpace(Stripe.StripeConfiguration.ApiKey))
+            return null;
+
+        var options = new Stripe.RequestOptions { StripeAccount = account };
+        string? url;
+        try
+        {
+            if (reference == invoiceId)
+            {
+                var invoice = await new Stripe.InvoiceService().GetAsync(invoiceId, requestOptions: options, cancellationToken: cancellationToken);
+                if (invoice.CustomerId != billing.Sale.Customer || invoice.Number != billing.Sale.Number)
+                    return null;
+                url = invoice.InvoicePdf;
+            }
+            else
+            {
+                var creditId = billing.Credits.Values.FirstOrDefault(id => id == reference);
+                if (creditId is null)
+                    return null;
+                var credit = await new Stripe.CreditNoteService().GetAsync(creditId, requestOptions: options, cancellationToken: cancellationToken);
+                if (credit.InvoiceId != invoiceId || credit.Status != "issued")
+                    return null;
+                url = credit.Pdf;
+            }
+        }
+        catch (Exception ex) when (ex is Stripe.StripeException or HttpRequestException)
+        {
+            logger.LogWarning("Stripe document unavailable for service request {RequestId}", serviceRequestId);
+            return null;
+        }
+
+        return Uri.TryCreate(url, UriKind.Absolute, out var uri) && uri.Scheme == Uri.UriSchemeHttps
+            && uri.Host.EndsWith(".stripe.com", StringComparison.OrdinalIgnoreCase) ? url : null;
     }
 
     public async Task<ServiceDisputeSupplierView?> FindDisputeForSupplierAsync(

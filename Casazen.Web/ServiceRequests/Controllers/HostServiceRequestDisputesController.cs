@@ -68,6 +68,17 @@ public abstract class HostServiceRequestDisputesControllerBase(
         return Ok(ServicePaymentHostDto.From(payment));
     }
 
+    [HttpGet("{id:guid}/payment/documents/{reference}")]
+    public async Task<IActionResult> GetPaymentDocument(Guid id, string reference, CancellationToken cancellationToken)
+    {
+        var (scope, failure) = await AuthorizeAsync(id, cancellationToken);
+        if (scope is null)
+            return failure!;
+        SetNoStore();
+        var url = await disputes.FindHostDocumentUrlAsync(id, scope.OrgId, reference, cancellationToken);
+        return url is null ? NotFound() : Ok(new { url });
+    }
+
     private static NotFoundException ServicePaymentNotFound() =>
         new("The service request has no payment of the host")
         {
