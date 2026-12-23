@@ -1,3 +1,4 @@
+using Casazen.Infrastructure.Cleaning.Services;
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Events;
@@ -221,6 +222,76 @@ public class CleaningAutomationTests
                 times);
 
         public void Dispose() => Scenario.Dispose();
+    }
+
+    private static UsualCleaningPlanner PlannerOf(Rig rig) => new(rig.Scenario.Db, rig.Scenario.Flags, rig.Scenario.Clock);
+
+    private static Task AddRoutineAsync(Rig rig, bool active)
+    {
+        rig.Scenario.Db.Routines.Add(new Routine
+        {
+            OrgId = rig.OrgId,
+            Name = "Pulizia TEST",
+            Active = active,
+            ActionsJson = """[{"type":"CreateCleaningRequest"}]""",
+        });
+        return rig.Scenario.Db.SaveChangesAsync();
+    }
+
+    [Fact]
+    public async Task UsualCleaning_ConfirmedStayLeavingSoon_IsPlannedOnceWithTheSupplierOfTheProperty()
+    {
+        using var rig = await Rig.CreateAsync();
+        rig.Scenario.Flags.Set(FeatureFlags.HostTaskAutomation, true);
+        await rig.SupplierSetupAsync();
+        var planner = PlannerOf(rig);
+
+        Assert.Equal([new UsualCleaningStay(rig.OrgId, rig.BookingId)], await planner.DueAsync(default));
+        Assert.Contains(rig.BookingId, await planner.CoveredAsync(rig.OrgId, [rig.BookingId], default));
+
+        await rig.Automation.CreateForStayAsync(rig.OrgId, rig.BookingId);
+        rig.Scenario.Db.ChangeTracker.Clear();
+
+        Assert.Single(await rig.Scenario.Db.ServiceRequests.AsNoTracking().Where(r => r.BookingId == rig.BookingId).ToListAsync());
+        Assert.Empty(await planner.DueAsync(default));
+        Assert.Empty(await planner.CoveredAsync(rig.OrgId, [rig.BookingId], default));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task UsualCleaning_OrgWithACleaningRoutine_IsLeftToTheRoutineEvenPaused(bool active)
+    {
+        using var rig = await Rig.CreateAsync();
+        rig.Scenario.Flags.Set(FeatureFlags.HostTaskAutomation, true);
+        await rig.SupplierSetupAsync();
+        await AddRoutineAsync(rig, active);
+
+        Assert.Empty(await PlannerOf(rig).DueAsync(default));
+        Assert.Empty(await PlannerOf(rig).CoveredAsync(rig.OrgId, [rig.BookingId], default));
+    }
+
+    [Fact]
+    public async Task UsualCleaning_FlagOffSetupOffOrStayCancelledOrFarAway_PlansNothing()
+    {
+        using var rig = await Rig.CreateAsync();
+        var setup = await rig.SupplierSetupAsync();
+        var planner = PlannerOf(rig);
+        rig.Scenario.Flags.Set(FeatureFlags.HostTaskAutomation, false);
+        Assert.Empty(await planner.DueAsync(default));
+
+        rig.Scenario.Flags.Set(FeatureFlags.HostTaskAutomation, true);
+        await rig.ChangeStayAsync(b => b.CheckOutDate = b.CheckOutDate.AddDays(30));
+        Assert.Empty(await planner.DueAsync(default));
+
+        await rig.ChangeStayAsync(b => { b.CheckOutDate = b.CheckOutDate.AddDays(-30); b.Status = BookingStatus.Cancelled; });
+        Assert.Empty(await planner.DueAsync(default));
+
+        await rig.ChangeStayAsync(b => b.Status = BookingStatus.Confirmed);
+        Assert.Single(await planner.DueAsync(default));
+        (await rig.Scenario.Db.PropertyCleaningSetups.SingleAsync(c => c.Id == setup.Id)).Active = false;
+        await rig.Scenario.Db.SaveChangesAsync();
+        Assert.Empty(await planner.DueAsync(default));
     }
 
     [Fact]

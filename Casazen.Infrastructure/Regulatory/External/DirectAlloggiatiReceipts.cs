@@ -48,25 +48,7 @@ public sealed class DirectAlloggiatiReceipts(AppDbContext db, DirectAlloggiatiSo
                 .FirstOrDefaultAsync(c => c.OrgId == attempt.OrgId && c.AccountKey == attempt.AccountKey, ct);
             if (account == null) return;
             var token = await soap.TokenAsync(account, ct);
-            var bytes = await soap.ReceiptAsync(account.Username, token, day, ct);
-            var hash = Convert.ToHexString(SHA256.HashData(bytes));
-            var key = $"alloggiati/{attempt.OrgId:N}/{attempt.AccountKey:N}/{day:yyyy-MM-dd}/{hash}.pdf";
-            using var stream = new MemoryStream(bytes, writable: false);
-            await storage.PutAsync(StorageBucket.Private, key, stream, "application/pdf", ct);
-            var now = clock.GetUtcNow().UtcDateTime;
-            receipt = new AlloggiatiReceipt
-            {
-                OrgId = attempt.OrgId,
-                AccountKey = attempt.AccountKey,
-                ReceiptDate = date,
-                Mode = AlloggiatiMode.Live,
-                StorageKey = key,
-                ContentHash = hash,
-                SizeBytes = bytes.Length,
-                RetrievedAt = now,
-                RetainUntil = now.AddYears(AlloggiatiReceipt.RetentionYears)
-            };
-            db.Add(receipt);
+            receipt = await StoreAsync(attempt.OrgId, attempt.AccountKey, day, await soap.ReceiptAsync(account.Username, token, day, ct), ct);
         }
         attempt.ReceiptId = receipt.Id;
         if (attempt.Status == AlloggiatiAttemptStatus.Accepted)
@@ -84,4 +66,31 @@ public sealed class DirectAlloggiatiReceipts(AppDbContext db, DirectAlloggiatiSo
         }
         await db.SaveChangesAsync(ct);
     }
+
+    internal static async Task<AlloggiatiReceipt> StoreAsync(AppDbContext db, IFileStorage storage, TimeProvider clock,
+        Guid orgId, Guid accountKey, DateOnly day, byte[] bytes, CancellationToken ct)
+    {
+        var hash = Convert.ToHexString(SHA256.HashData(bytes));
+        var key = $"alloggiati/{orgId:N}/{accountKey:N}/{day:yyyy-MM-dd}/{hash}.pdf";
+        using var stream = new MemoryStream(bytes, writable: false);
+        await storage.PutAsync(StorageBucket.Private, key, stream, "application/pdf", ct);
+        var now = clock.GetUtcNow().UtcDateTime;
+        var receipt = new AlloggiatiReceipt
+        {
+            OrgId = orgId,
+            AccountKey = accountKey,
+            ReceiptDate = day.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc),
+            Mode = AlloggiatiMode.Live,
+            StorageKey = key,
+            ContentHash = hash,
+            SizeBytes = bytes.Length,
+            RetrievedAt = now,
+            RetainUntil = now.AddYears(AlloggiatiReceipt.RetentionYears)
+        };
+        db.Add(receipt);
+        return receipt;
+    }
+
+    private Task<AlloggiatiReceipt> StoreAsync(Guid orgId, Guid accountKey, DateOnly day, byte[] bytes, CancellationToken ct) =>
+        StoreAsync(db, storage, clock, orgId, accountKey, day, bytes, ct);
 }

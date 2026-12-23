@@ -36,6 +36,8 @@ public class DashboardController(
     private const int MinYear = 2000;
     private const int MaxYear = 2100;
 
+    private static readonly TimeSpan IcalRetryWindow = TimeSpan.FromHours(2);
+
     /// <summary>
     /// KPIs of the period: occupancy (occupied / available nights), revenue, today's arrivals and departures (Europe/Rome),
     /// upcoming check-ins and the last bookings. <c>period=Month</c> (default) with an optional <c>month=yyyy-MM</c> (the
@@ -151,6 +153,7 @@ public class DashboardController(
             return this.ApiProblem(StatusCodes.Status403Forbidden, ProblemCodes.Forbidden, "Forbidden");
 
         var feeds = await dashboardService.GetIcalFeedsAsync(scope, cancellationToken);
+        var now = DateTime.UtcNow;
         return Ok(feeds.Select(feed =>
         {
             var (code, message) = ICalErrorMessages.Describe(feed.LastError, localizer);
@@ -166,6 +169,8 @@ public class DashboardController(
                 LastErrorCode = code,
                 LastError = message,
                 Deprecated = feed.Deprecated,
+                RetryingAutomatically = features?.IsEnabled(FeatureFlags.HostTaskAutomation) == true
+                    && feed.FailingSince is { } since && now - since < IcalRetryWindow,
             };
         }).ToList());
     }

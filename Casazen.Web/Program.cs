@@ -82,7 +82,8 @@ builder.Services.AddCasazenBillingConfiguration(builder.Configuration, builder.E
 builder.Services.AddCasazenOpenAccessConfiguration(builder.Configuration);
 
 builder.Services.AddCasazenServices();
-builder.Services.AddDirectAlloggiati(builder.Environment.IsProduction() && builder.Configuration.GetValue<bool>("Alloggiati:DirectEnabled"));
+builder.Services.AddDirectAlloggiati(builder.Environment.IsProduction() && builder.Configuration.GetValue<bool>("Alloggiati:DirectEnabled"),
+    receiptDownloads: builder.Environment.IsProduction());
 builder.Services.AddRoss1000Direct();
 builder.Services.AddScoped<IGuestService, GuestService>();
 builder.Services.AddScoped<IPropertyService, PropertyService>();

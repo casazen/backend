@@ -151,6 +151,8 @@ public static class ComplianceEvidenceSources
     public const string OperatorDecision = "operator_decision";
 
     public const string Octorate = "octorate";
+
+    public const string IstatRegion = "istat_region";
 }
 
 public sealed record ComplianceVerdict
@@ -218,6 +220,9 @@ public sealed record ComplianceVerdict
 
     internal static ComplianceVerdict AwaitingReplacementPhoto() =>
         InProgress(ComplianceReasonCodes.SelfieAwaited) with { NeedsAttention = false };
+
+    /// <summary>Not proven yet, but nobody has to do anything: a sender outside the host is on it.</summary>
+    internal ComplianceVerdict WithoutTask() => this with { NeedsAttention = false };
 
     internal static ComplianceVerdict ActionNeeded(
         string reason,
@@ -318,6 +323,8 @@ public static class ComplianceReasonCodes
 
     public const string ReceiptMissing = "receipt_missing";
 
+    public const string ReceiptOfDayArchived = "receipt_of_day_archived";
+
     public const string AlloggiatiNotSent = "alloggiati_not_sent";
 
     public const string AlloggiatiFailed = "alloggiati_failed";
@@ -356,7 +363,7 @@ public static class ComplianceReasonCodes
     [
         ReceiptArchived, IdentityVerified, CinValid,
         AwaitingReceipt, EntrustedToChannelManager, ExternalVerificationRequired, AlloggiatiSending, SelfieAwaited, PeriodOpen, ConnectionUnverified,
-        EvidenceMissing, DeadlineOverdue, ReceiptMissing, AlloggiatiNotSent, AlloggiatiFailed, AlloggiatiIncomplete, OverThirtyNightsNotSent,
+        EvidenceMissing, DeadlineOverdue, ReceiptMissing, ReceiptOfDayArchived, AlloggiatiNotSent, AlloggiatiFailed, AlloggiatiIncomplete, OverThirtyNightsNotSent,
         ShortStayAtRisk, ConnectionInactive, IdentityMissing, OperatorDecisionRequired, MunicipalityRateMissing, CredentialsRefused, CinMissing,
         CinInvalid, ActivationIncomplete, GuestDataMissing, CheckoutDue, PropertyReadyNotConfirmed, ActionRequired,
     ];
@@ -388,6 +395,15 @@ public sealed record AlloggiatiFacts
     public ConnectionHealthState? Connection { get; init; }
 
     public ComplianceProof? Proof { get; init; }
+
+    /// <summary>With <c>Features:HostTaskAutomation</c>: nobody is asked for the receipt of a communication an automatic sender makes.</summary>
+    public bool AutomationOn { get; init; }
+
+    /// <summary>The portal accepted the credentials kept in CasaZen, so the receipt of the day is downloaded without the host.</summary>
+    public bool ReceiptDownloaded { get; init; }
+
+    /// <summary>The receipt of the account for the day of the stay is archived. It lists no guest: it never proves this stay.</summary>
+    public bool ReceiptOfDayArchived { get; init; }
 }
 
 public sealed record IdentityFacts
@@ -432,6 +448,10 @@ public sealed record IstatFacts
     public int? DeadlineDay { get; init; }
 
     public ComplianceProof? Proof { get; init; }
+
+    public ConnectionHealthState? Connection { get; init; }
+
+    public bool AutomationOn { get; init; }
 }
 
 public sealed record TaxPeriodFacts
@@ -457,6 +477,9 @@ public sealed record ComplianceStayVerdict(ComplianceCockpitAction Action, Compl
 public static class ComplianceLightRules
 {
     public const int IdentityLookaheadDays = 7;
+
+    /// <summary>Days the daily download has to find the receipt before the host is told: the portal keeps it for 30.</summary>
+    public const int ReceiptDownloadGraceDays = 5;
 
     /// <summary>
     /// A stay of this many nights or fewer has the 6-hour term (<see cref="AlloggiatiTerms.IsShortStay"/>, which counts the same nights): the
@@ -498,6 +521,9 @@ public static class ComplianceLightRules
 
             case AlloggiatiWebStatus.Inviato or AlloggiatiWebStatus.InviatoManualmente or AlloggiatiWebStatus.SentReceiptPending:
                 var sentOn = RomeCalendar.DateInRome(facts.CommunicatedAt ?? facts.NowUtc);
+                if (AwaitedWithoutTheHost(facts, sentOn, ComplianceReasonCodes.AwaitingReceipt, topic) is { } awaited)
+                    return new(ComplianceCockpitAction.UploadAlloggiatiReceipt, awaited);
+
                 return new(
                     ComplianceCockpitAction.UploadAlloggiatiReceipt,
                     facts.TodayRome > sentOn
@@ -515,6 +541,9 @@ public static class ComplianceLightRules
 
             if (facts.GuestsEntrusted)
             {
+                if (AwaitedWithoutTheHost(facts, RomeCalendar.DateInRome(facts.DeadlineUtc), ComplianceReasonCodes.EntrustedToChannelManager, topic) is { } entrusted)
+                    return new(ComplianceCockpitAction.UploadAlloggiatiReceipt, entrusted);
+
                 return new(
                     ComplianceCockpitAction.UploadAlloggiatiReceipt,
                     facts.NowUtc > facts.DeadlineUtc
@@ -530,6 +559,27 @@ public static class ComplianceLightRules
         return new(
             ComplianceCockpitAction.SendAlloggiati,
             ComplianceVerdict.ActionNeeded(facts.NowUtc > facts.DeadlineUtc ? ComplianceReasonCodes.DeadlineOverdue : ComplianceReasonCodes.AlloggiatiNotSent));
+    }
+
+    /// <summary>
+    /// The verdict of a communication whose receipt the host is not asked for, or <c>null</c> when the host is: they sent it by hand and CasaZen cannot
+    /// download the receipt, or the daily download did not find one in time, which is the only sign that the sender did not send.
+    /// </summary>
+    private static ComplianceVerdict? AwaitedWithoutTheHost(AlloggiatiFacts facts, DateOnly from, string waiting, OctorateHandoffTopic? topic)
+    {
+        if (!facts.AutomationOn || (facts.Sender == ComplianceSenderType.Manual && !facts.ReceiptDownloaded))
+            return null;
+
+        if (facts.ReceiptOfDayArchived)
+            return ComplianceVerdict.InProgress(ComplianceReasonCodes.ReceiptOfDayArchived, topic: topic).WithoutTask();
+
+        if (facts.ReceiptDownloaded && facts.TodayRome > from.AddDays(ReceiptDownloadGraceDays))
+            return null;
+
+        var evidence = waiting == ComplianceReasonCodes.EntrustedToChannelManager
+            ? ComplianceEvidenceClass.ExternalVerificationRequired
+            : ComplianceEvidenceClass.Missing;
+        return ComplianceVerdict.InProgress(waiting, evidence, topic).WithoutTask();
     }
 
     public static ComplianceVerdict Identity(IdentityFacts facts)
@@ -588,6 +638,12 @@ public static class ComplianceLightRules
 
         if (facts.Proof is { } proof)
             return ComplianceVerdict.Proven(proof, ComplianceReasonCodes.ReceiptArchived);
+
+        if (facts.AutomationOn && facts.Sender == ComplianceSenderType.ChannelManager && facts.Connection != ConnectionHealthState.Inactive)
+        {
+            return ComplianceVerdict.InProgress(
+                ComplianceReasonCodes.ExternalVerificationRequired, ComplianceEvidenceClass.ExternalVerificationRequired, OctorateHandoffTopic.Istat).WithoutTask();
+        }
 
         if (facts.Today > IstatDeadline(facts.PeriodStart, day))
             return ComplianceVerdict.ActionNeeded(ComplianceReasonCodes.DeadlineOverdue);

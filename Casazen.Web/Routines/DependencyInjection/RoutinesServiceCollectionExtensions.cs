@@ -15,6 +15,7 @@ public static class RoutinesServiceCollectionExtensions
         services.AddScoped<IRoutineManagementService, RoutineManagementService>();
         services.AddScoped<IPropertyCleaningSetupService, PropertyCleaningSetupService>();
         services.AddScoped<ICleaningAutomationService, CleaningAutomationService>();
+        services.AddScoped<Casazen.Infrastructure.Cleaning.Services.UsualCleaningPlanner>();
         services.AddScoped<ICleaningCostSource, CleaningCostSource>();
         // FIX/BE-CLEANING-VAT: the question of the VAT of a cleaning company recharged to the owner (api/service-requests/{id}/cleaning-vat, no flag).
         services.AddScoped<ICleaningVatService, CleaningVatService>();

@@ -834,6 +834,13 @@ public static class FeatureFlags
     // Base 3.1 catalog gets the `crm` module without buying it (it still needs CrmMarketing). Off, the CRM stays a module to buy as before.
     public const string AgencyBaseCrm = nameof(AgencyBaseCrm);
 
+    /// <summary>
+    /// The host is asked only for what needs them. On: no receipt or ISTAT proof is asked while an automatic sender is on it, the Alloggiati receipts are downloaded every day
+    /// (production only) with the credentials kept in CasaZen whoever sent, the cleaning of a stay goes to the usual cleaner of the property without a routine, and a calendar that
+    /// failed to sync is told only when it keeps failing. Off, everything is asked as before. The frontend reads the key <c>hostTaskAutomation</c>.
+    /// </summary>
+    public const string HostTaskAutomation = nameof(HostTaskAutomation);
+
     public static IReadOnlyList<string> All { get; } =
     [
         OtaPartnerApi,
@@ -969,5 +976,6 @@ public static class FeatureFlags
         OwnerMonthlyStatement,
         DashboardPlanner,
         AgencyBaseCrm,
+        HostTaskAutomation,
     ];
 }

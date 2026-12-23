@@ -196,6 +196,7 @@ public class ConfigurationFeatureFlagsTests
                 "OwnerMonthlyStatement",
                 "DashboardPlanner",
                 "AgencyBaseCrm",
+                "HostTaskAutomation",
             },
             FeatureFlags.All);
     }

@@ -101,10 +101,22 @@ public class AlloggiatiController(
                     .Select(g => new DirectGuestOutcomeDto(g.GetProperty("position").GetInt32(), g.GetProperty("outcome").GetString() ?? "pending"))
                     .Where(g => g.Outcome is "validated" or "accepted" or "rejected" or "pending").ToArray();
             }
-            dto.CanDownloadDirectReceipt = attempt?.ReceiptId != null &&
+            dto.CanDownloadDirectReceipt = (attempt?.ReceiptId != null || await ReceiptOfDayAsync(directDb, booking, ct) != null) &&
                 (await hostScopeResolver.ResolveHostScopeAsync(User, booking.OrgId, ct))?.IsOrgWide == true;
         }
         return Ok(dto);
+    }
+
+    // Whoever sent the guests, the portal has one receipt for the account of the property and the day.
+    private static async Task<AlloggiatiReceipt?> ReceiptOfDayAsync(AppDbContext db, Booking booking, CancellationToken ct)
+    {
+        var days = AlloggiatiReceiptDays.Of(booking.CheckInDate).Select(day => day.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc)).ToList();
+        return await (from c in db.PropertyQuesturaCredentials
+                      join r in db.AlloggiatiReceipts on c.AccountKey equals r.AccountKey
+                      where c.PropertyId == booking.PropertyId && c.OrgId == booking.OrgId && r.OrgId == c.OrgId &&
+                          r.Mode == AlloggiatiMode.Live && days.Contains(r.ReceiptDate)
+                      orderby r.ReceiptDate
+                      select r).AsNoTracking().FirstOrDefaultAsync(ct);
     }
 
     [HttpGet("{bookingId:guid}/direct-receipt")]
@@ -118,7 +130,8 @@ public class AlloggiatiController(
                              join r in db.AlloggiatiReceipts on a.ReceiptId equals r.Id
                              where a.BookingId == bookingId && a.OrgId == booking.OrgId && r.OrgId == a.OrgId &&
                                  r.AccountKey == a.AccountKey && a.Mode == AlloggiatiMode.Live && r.Mode == AlloggiatiMode.Live
-                             select new { r.StorageKey, r.ReceiptDate }).FirstOrDefaultAsync(ct);
+                             select r).AsNoTracking().FirstOrDefaultAsync(ct)
+            ?? await ReceiptOfDayAsync(db, booking, ct);
         if (receipt == null) return NotFound();
         var stream = await storage.OpenReadAsync(StorageBucket.Private, receipt.StorageKey, ct);
         if (stream == null) return NotFound();
