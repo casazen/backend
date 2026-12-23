@@ -2,6 +2,7 @@ using Casazen.Core.Entities.Enums;
 using Casazen.Web.Hubs;
 using Casazen.Web.Infrastructure;
 using Microsoft.AspNetCore.SignalR;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using Xunit;
@@ -60,6 +61,6 @@ public class PopupAlertPublisherTests
         var hub = new Mock<IHubContext<NotificationsHub>>();
         hub.SetupGet(h => h.Clients).Returns(clients.Object);
 
-        return (new SignalRPopupAlertPublisher(hub.Object, NullLogger<SignalRPopupAlertPublisher>.Instance), () => group);
+        return (new SignalRPopupAlertPublisher(hub.Object, Mock.Of<IServiceScopeFactory>(), NullLogger<SignalRPopupAlertPublisher>.Instance), () => group);
     }
 }

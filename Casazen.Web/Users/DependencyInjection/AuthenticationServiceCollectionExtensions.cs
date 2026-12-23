@@ -92,7 +92,13 @@ public static class AuthenticationServiceCollectionExtensions
                             context.Fail("Workspace unavailable");
                             return;
                         }
-                        context.Principal = resolved;
+                        // A local identity is complete. Never enrich it from provider claims or a cached supplier link.
+                        if (!ReferenceEquals(context.Principal, resolved))
+                        {
+                            context.Principal = resolved;
+                            return;
+                        }
+
                         if (context.Principal?.Identity is ClaimsIdentity identity)
                         {
                             var roles = Auth0RolesClaimParser.Parse(
