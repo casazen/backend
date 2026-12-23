@@ -70,7 +70,7 @@ public static class DemoWorkspaces
     }
 
     // The hub only authenticates at connect time. Recheck both owners before delivering to an existing group.
-    internal static async Task<bool> CanPublishAsync(IServiceScopeFactory scopes, string userId, CancellationToken ct)
+    public static async Task<bool> CanPublishAsync(IServiceScopeFactory scopes, string userId, CancellationToken ct)
     {
         if (!IsLocal(userId)) return true;
         await using var scope = scopes.CreateAsyncScope();
