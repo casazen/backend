@@ -2422,6 +2422,12 @@
   <data name="ReportInvalidCompare" xml:space="preserve">
     <value>Confronto non valido: usa compare=none oppure compare=previousYear.</value>
   </data>
+  <data name="ReportSuiteInvalidCompare" xml:space="preserve">
+    <value>Confronto non valido: usa compare=year, compare=previous oppure compare=none.</value>
+  </data>
+  <data name="ReportSuiteInvalidProperties" xml:space="preserve">
+    <value>Scegli immobili validi, al massimo {0}.</value>
+  </data>
   <data name="ReportInvalidBucket" xml:space="preserve">
     <value>Intervallo non valido: usa bucket=auto, bucket=week oppure bucket=month.</value>
   </data>

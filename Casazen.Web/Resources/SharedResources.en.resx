@@ -2422,6 +2422,12 @@
   <data name="ReportInvalidCompare" xml:space="preserve">
     <value>Invalid comparison: use compare=none or compare=previousYear.</value>
   </data>
+  <data name="ReportSuiteInvalidCompare" xml:space="preserve">
+    <value>Invalid comparison: use compare=year, compare=previous or compare=none.</value>
+  </data>
+  <data name="ReportSuiteInvalidProperties" xml:space="preserve">
+    <value>Choose valid properties, {0} at most.</value>
+  </data>
   <data name="ReportInvalidBucket" xml:space="preserve">
     <value>Invalid bucket: use bucket=auto, bucket=week or bucket=month.</value>
   </data>

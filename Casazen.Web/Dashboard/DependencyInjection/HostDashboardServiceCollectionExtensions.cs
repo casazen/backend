@@ -1,4 +1,6 @@
+using Casazen.Core.Dashboard.Contracts;
 using Casazen.Core.Services;
+using Casazen.Infrastructure.Dashboard.Reports;
 using Casazen.Infrastructure.Services;
 
 namespace Casazen.Web.Extensions;
@@ -11,6 +13,10 @@ public static class HostDashboardServiceCollectionExtensions
         services.AddScoped<IHostCollectionsReportService, HostCollectionsReportService>();
         services.AddScoped<IChannelCommissionSettingsProvider, Casazen.Infrastructure.Octorate.ChannelCommissionSettingsProvider>();
         services.AddScoped<IChannelCostsReportService, ChannelCostsReportService>();
+        services.AddScoped<IReportSuiteReader, ReportSuiteReader>();
+        services.AddScoped<IReportCommissionReader, ReportCommissionReader>();
+        services.AddScoped<IReportAgencyShareReader, UnavailableAgencyShareReader>();
+        services.AddScoped<IReportRatingsReader, UnavailableRatingsReader>();
         services.AddScoped<IHostTodayService, HostTodayService>();
         services.AddScoped<IComplianceMissingService, ComplianceMissingService>();
         services.AddScoped<IHostCalendarService, HostCalendarService>();
