@@ -633,6 +633,9 @@ public static partial class DemoShowcaseCatalog
         // Template only (Features:DashboardTodayCards): the automations CasaZen runs by its own rules, and three requests with what they lead to.
         public const string HostAutomations = "host-automations";
 
+        // Template only (Features:DashboardTodayCards): the tourist tax a host gives back from the card, in cash or on the card of the guest.
+        public const string DashboardGuestPanels = "dashboard-guest-panels";
+
         // Template only (Features:GuestListInsights): the guest list narrowed to the guests of one marketing group.
         public const string GuestListGroupFilter = "guest-list-group-filter";
 
@@ -867,6 +870,7 @@ public static partial class DemoShowcaseCatalog
         Scenario.ReportsSuite,
         Scenario.ReportsMoney,
         Scenario.HostAutomations,
+        Scenario.DashboardGuestPanels,
         Scenario.GuestListGroupFilter,
         Scenario.AgencyLateArrival,
         Scenario.PlanCatalogV38,

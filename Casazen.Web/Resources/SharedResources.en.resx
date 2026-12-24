@@ -7816,6 +7816,33 @@ Once active, the function works on the data the channel manager already holds.</
   <data name="TouristTaxAlreadyPaidOnline" xml:space="preserve">
     <value>The guest already paid the tourist tax of this stay online.</value>
   </data>
+  <data name="TouristTaxNothingToRefund" xml:space="preserve">
+    <value>There is no tourist tax to give back for this stay.</value>
+  </data>
+  <data name="TouristTaxRefundAmountChanged" xml:space="preserve">
+    <value>The amount to give back has changed. Check it and try again.</value>
+  </data>
+  <data name="TouristTaxRefundNotOnCard" xml:space="preserve">
+    <value>This tax was not paid online by card: give it back in cash or by bank transfer.</value>
+  </data>
+  <data name="TouristTaxRefundRefused" xml:space="preserve">
+    <value>The card refund was refused: nothing was given back. Give the tax back in cash or by bank transfer.</value>
+  </data>
+  <data name="TouristTaxRefundPending" xml:space="preserve">
+    <value>The card refund is under way: this item closes by itself when the bank confirms it.</value>
+  </data>
+  <data name="AlloggiatiSendNotAccepted" xml:space="preserve">
+    <value>Alloggiati Web did not accept the communication. Correct the guests' data and try again.</value>
+  </data>
+  <data name="AlloggiatiSendToVerify" xml:space="preserve">
+    <value>Alloggiati Web did not confirm it received the communication. Check on the portal before sending again.</value>
+  </data>
+  <data name="AlloggiatiSendNotReady" xml:space="preserve">
+    <value>The stay is not ready for the direct submission: check the arrival, the guests' data and the credentials.</value>
+  </data>
+  <data name="AlloggiatiPortalUnreachable" xml:space="preserve">
+    <value>Alloggiati Web is not answering: nothing was sent. Try again shortly.</value>
+  </data>
   <data name="TouristTaxCollectionNotApplicable" xml:space="preserve">
     <value>The tourist tax of this stay is not collected at the property: the stay is not active or the channel collects it.</value>
   </data>

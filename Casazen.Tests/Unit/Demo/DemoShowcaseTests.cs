@@ -954,6 +954,7 @@ public class DemoShowcaseTests
             .Concat(DemoShowcaseCatalog.OwnerMonthlyStatementExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.DashboardPlannerExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.HostTaskAutomationExamples.Select(example => example.Scenario))
+            .Concat(DemoShowcaseCatalog.TouristTaxRefundExamples.Select(example => example.Scenario))
             .Append(DemoShowcaseCatalog.PropertyStartingValuesExample.Scenario)
             .Concat(DemoShowcaseCatalog.BookingLabelExamples.Select(example => example.Scenario))
             .Append(DemoShowcaseCatalog.OwnerPortalVisibilityExample.Scenario)
@@ -3188,6 +3189,22 @@ public class DemoShowcaseTests
         var arrival = Assert.Single(examples, e => e.Task == DemoDashboardPlannerTask.IdentityToVerify);
         Assert.Equal((departure.PropertyKey, 0), (arrival.PropertyKey, arrival.DayOffset));
         Assert.Equal(0, departure.DayOffset);
+    }
+
+    [Fact]
+    public void DashboardGuestPanels_GiveBackWhatTheRuleOfTheTouristTaxSays()
+    {
+        Assert.Contains(DemoShowcaseCatalog.Scenario.DashboardGuestPanels, DemoShowcaseCatalog.Scenarios);
+        Assert.Equal(2, DemoShowcaseCatalog.TouristTaxRefundExamples.Select(e => e.Method).Distinct().Count());
+        Assert.All(DemoShowcaseCatalog.TouristTaxRefundExamples, e =>
+        {
+            Assert.Contains("TEST", e.GuestName, StringComparison.Ordinal);
+            var facts = new Casazen.Core.TouristTax.TouristTaxCollectionFacts(
+                StayActive: true, EndedBeforeAnyNight: false, Casazen.Core.Entities.TouristTaxCollector.Host, AmountDue: e.Owed, ConfirmedAmountDue: e.Owed,
+                IncludedInBooking: 0m, Casazen.Core.Entities.Enums.TouristTaxCollectionStatus.PaidOnline, e.CollectedOnline, RefundedOnline: 0m);
+            Assert.Equal(e.Refund, Casazen.Core.TouristTax.TouristTaxCollectionRules.Evaluate(facts).RefundDue);
+            Assert.Equal(0m, Casazen.Core.TouristTax.TouristTaxCollectionRules.Evaluate(facts with { ReturnedByHost = e.Refund }).RefundDue);
+        });
     }
 
     [Fact]

@@ -4,6 +4,7 @@ using Casazen.Infrastructure.Data;
 using Casazen.Core.Authorization;
 using Casazen.Core.Entities;
 using Casazen.Core.Regulatory;
+using Casazen.Core.Regulatory.Contracts;
 using Casazen.Core.Services;
 using Casazen.Infrastructure.Octorate;
 using Casazen.Web.Authorization;
@@ -43,7 +44,8 @@ public class AlloggiatiController(
     IStringLocalizer<SharedResources> localizer,
     ILogger<AlloggiatiController> logger,
     IComplianceStatusService complianceStatus,
-    ICheckInOctorateSyncService octorateSync, IDirectAlloggiatiRoute? directRoute = null, AppDbContext? directDb = null) : ControllerBase
+    ICheckInOctorateSyncService octorateSync, IDirectAlloggiatiRoute? directRoute = null, AppDbContext? directDb = null,
+    IDirectAlloggiatiSender? directSender = null) : ControllerBase
 {
     public const string TransmissionUnavailableCode = "alloggiati_transmission_unavailable";
 
@@ -360,22 +362,32 @@ public class AlloggiatiController(
     }
 
     /// <summary>
-    /// Transmission to Alloggiati Web is not available (CasaZen has no web service client): always 422, nothing is
-    /// changed. The host sends the schedina on the portal (typing it or uploading the <c>record-file</c>) and uses
-    /// <c>mark-sent-manually</c>.
+    /// Sends the communication now for a property on the direct route, with every check of the scheduled submission, and answers 200 only when the
+    /// portal acknowledged every record. Everywhere else 422 and nothing is changed: the host sends the schedina on the portal (typing it or
+    /// uploading the <c>record-file</c>) and uses <c>mark-sent-manually</c>.
     /// </summary>
     [HttpPost("{bookingId:guid}/send")]
     [Authorize(Policy = CasazenPolicies.AlloggiatiSubmit)]
     public async Task<IActionResult> SendManual(Guid bookingId)
     {
-        var (_, denied) = await AuthorizeBookingAsync(bookingId, AlloggiatiOperations.Submit);
+        var (booking, denied) = await AuthorizeBookingAsync(bookingId, AlloggiatiOperations.Submit);
         if (denied is not null)
             return denied;
 
-        return this.ApiProblem(
-            StatusCodes.Status422UnprocessableEntity,
-            TransmissionUnavailableCode,
-            "AlloggiatiTransmissionUnavailable");
+        var outcome = directSender is null
+            ? DirectAlloggiatiSendOutcome.NotAvailable
+            : await directSender.SendAsync(booking!.OrgId, bookingId, HttpContext.RequestAborted);
+        logger.LogInformation("Alloggiati communication of booking {BookingId} asked by {UserId}: {Outcome}", bookingId, User.GetUserId(), outcome);
+
+        return outcome switch
+        {
+            DirectAlloggiatiSendOutcome.Accepted => Ok(AlloggiatiStatusDto.From(await alloggiatiWebService.GetStatusAsync(bookingId))),
+            DirectAlloggiatiSendOutcome.NotAccepted => this.ApiProblem(StatusCodes.Status409Conflict, "alloggiati_send_not_accepted", "AlloggiatiSendNotAccepted"),
+            DirectAlloggiatiSendOutcome.ToVerify => this.ApiProblem(StatusCodes.Status409Conflict, "alloggiati_send_to_verify", "AlloggiatiSendToVerify"),
+            DirectAlloggiatiSendOutcome.NotReady => this.ApiProblem(StatusCodes.Status409Conflict, "alloggiati_send_not_ready", "AlloggiatiSendNotReady"),
+            DirectAlloggiatiSendOutcome.Unreachable => this.ApiProblem(StatusCodes.Status503ServiceUnavailable, "alloggiati_unreachable", "AlloggiatiPortalUnreachable"),
+            _ => this.ApiProblem(StatusCodes.Status422UnprocessableEntity, TransmissionUnavailableCode, "AlloggiatiTransmissionUnavailable"),
+        };
     }
 
     /// <summary>

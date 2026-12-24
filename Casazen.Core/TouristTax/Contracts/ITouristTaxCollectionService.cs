@@ -1,5 +1,6 @@
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.TouristTax;
+using Casazen.Core.TouristTax.Enums;
 
 namespace Casazen.Core.Services;
 
@@ -29,6 +30,13 @@ public interface ITouristTaxCollectionService
     /// the tax, 409 <c>tourist_tax_paid_online</c> when the guest already paid online, 409 <c>tourist_tax_payment_in_progress</c> while a payment is under way.
     /// </summary>
     Task<TouristTaxCollectionView> RecordPaidAtPropertyAsync(Guid bookingId, string userId, CancellationToken ct = default);
+
+    Task<TouristTaxCollectionView> RecordRefundAsync(
+        Guid bookingId,
+        decimal amount,
+        TouristTaxRefundMethod method,
+        string userId,
+        CancellationToken ct = default);
 
     Task<TouristTaxSettingsView?> GetSettingsAsync(Guid orgId, CancellationToken ct = default);
 
@@ -95,6 +103,11 @@ public static class TouristTaxCharges
     public const string PaymentInProgressCode = "tourist_tax_payment_in_progress";
     public const string PaidOnlineCode = "tourist_tax_paid_online";
     public const string NotApplicableCode = "tourist_tax_collection_not_applicable";
+    public const string NothingToRefundCode = "tourist_tax_nothing_to_refund";
+    public const string RefundAmountChangedCode = "tourist_tax_refund_amount_changed";
+    public const string RefundNotOnCardCode = "tourist_tax_refund_not_on_card";
+    public const string RefundRefusedCode = "tourist_tax_refund_refused";
+    public const string RefundPendingCode = "tourist_tax_refund_pending";
 }
 
 public sealed record TouristTaxGuestLine(int Position, int TaxableNights, decimal? Amount, bool Exempt);
@@ -151,7 +164,9 @@ public sealed record TouristTaxCollectionView(
     decimal RefundedAmount,
     string Currency,
     DateTime? CollectedAt,
-    bool OnlinePaymentAvailable);
+    bool OnlinePaymentAvailable,
+    decimal Held = 0m,
+    decimal CardRefundable = 0m);
 
 public sealed record TouristTaxSettingsView(bool Enabled, bool RequiredBeforeAccessCode, bool PaymentsReady);
 

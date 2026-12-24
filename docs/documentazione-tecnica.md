@@ -250,6 +250,17 @@ Le funzioni di questo paragrafo sono dietro flag spenti di default e sono verifi
 
 **Schede di oggi e automazioni (`Features__DashboardTodayCards`, spento di default).** Richiede `DashboardPlanner`. La webapp mostra le attività di oggi come schede. L’ordine è: arrivi di oggi, scadenze di legge, poi risposte, case, soldi e resto. I primi due gruppi sono fissi; gli altri si spostano e la scelta resta con la persona, su tutti i dispositivi (`GET|PUT /api/me/today-order`). L’ordine lasciato nel browser da una versione precedente passa al server una volta sola. Dentro un gruppo vale la scadenza.
 
+**Pannelli di ospiti, adempimenti e messaggi (`Features__DashboardTodayCards`).** Dalla scheda si apre il lavoro in un pannello, con i dati già compilati e il campo mancante a fuoco. I pannelli usano le API già esistenti. Le API aggiunte sono queste:
+
+| API | Che cosa fa |
+|---|---|
+| `POST /api/bookings/{id}/tourist-tax/refund` | Registra l’imposta di soggiorno restituita (`Cash`, `BankTransfer`) o la rimborsa sulla carta usata (`Card`). Richiede `TouristTaxOnlinePayment` e `payment.write`. L’importo deve coincidere con quello dovuto. Se la regola non lo conosce, vale fino a quanto incassato. Il rimborso su carta si registra solo con esito `succeeded` di Stripe e usa una chiave di idempotenza. Una seconda richiesta riceve `409 tourist_tax_nothing_to_refund` |
+| `POST /api/alloggiati/{bookingId}/send` | Invia subito la comunicazione con le stesse regole dell’invio automatico (delega, credenziali, blocco sui doppi invii). Risponde `200` solo se il portale ha acquisito i dati. Altrimenti `409 alloggiati_send_not_accepted`, `alloggiati_send_to_verify` o `alloggiati_send_not_ready`, oppure `503 alloggiati_unreachable` |
+| `POST /api/properties/{id}/questura-credentials/verify` | Prova le credenziali salvate: `Verified`, `Refused`, `Unreachable`, oppure `NotVerifiable` dove l’ambiente non parla con il portale reale |
+| `POST /api/bookings/{id}/special-requests/handled` | Chiude la richiesta dell’ospite scritta nella prenotazione. Si può ripetere |
+
+La notifica alla polizia del Ticino è ora anche un’attività (`PoliceNotificationDue`), una per ogni giorno di arrivo dell’immobile. Si chiude quando il giorno è dichiarato. Se l’ultima risposta a un ospite non è partita, il pannello la ripropone con la stessa chiave di invio. Se l’esito non è noto, non offre un nuovo invio. Identità, dati personali, imposte e prove non offrono mai un’automazione. Paragrafo verificato il 2026-12-23 sui test del ramo di lavoro, con Stripe e Alloggiati Web simulati, non ancora in un ambiente.
+
 | Automazione | Chi la esegue | Che cosa cambia |
 |---|---|---|
 | Pulizia di fine soggiorno | Routine AI con `CreateCleaningRequest` | Crea la routine o riprende quella dell’organizzazione |

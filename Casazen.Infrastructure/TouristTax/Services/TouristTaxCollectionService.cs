@@ -34,7 +34,7 @@ namespace Casazen.Infrastructure.Services;
 /// a guest's data.</item>
 /// </list>
 /// </remarks>
-public sealed class TouristTaxCollectionService(
+public sealed partial class TouristTaxCollectionService(
     AppDbContext db,
     IStayTouristTaxService stayTouristTax,
     IStripeService stripe,
@@ -353,6 +353,8 @@ public sealed class TouristTaxCollectionService(
         if (transaction is not null)
             await transaction.CommitAsync(ct);
 
+        await CloseSettledRefundTodoAsync(record, ct);
+
         logger.LogInformation(
             "Tourist tax of booking {BookingId}: {RefundedMinor} minor units refunded of intent {PaymentIntentId}",
             record.BookingId,
@@ -582,7 +584,8 @@ public sealed class TouristTaxCollectionService(
             figures.IncludedInBooking,
             record?.CollectionStatus ?? TouristTaxCollectionStatus.ToCollect,
             record?.CollectedAmount ?? 0m,
-            record?.RefundedAmount ?? 0m));
+            record?.RefundedAmount ?? 0m,
+            record?.ReturnedAmount ?? 0m));
         return (due, figures);
     }
 
@@ -799,7 +802,9 @@ public sealed class TouristTaxCollectionService(
         record?.RefundedAmount ?? 0m,
         record?.Currency ?? figures.Currency,
         record?.CollectedAt,
-        featureFlags.IsEnabled(FeatureFlags.TouristTaxOnlinePayment) && IsOffered(booking.Org));
+        featureFlags.IsEnabled(FeatureFlags.TouristTaxOnlinePayment) && IsOffered(booking.Org),
+        HeldBy(record, figures),
+        CardRefundable(record));
 
     private static TouristTaxSettingsView SettingsOf(Org org) =>
         new(org.TouristTaxOnlinePaymentEnabled, org.TouristTaxRequiredBeforeAccessCode, org.CanTakeDirectPayments);
