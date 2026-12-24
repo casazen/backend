@@ -1,6 +1,8 @@
 using Casazen.Core.GuestPortal;
+using Casazen.Infrastructure.Dashboard.Configurations;
 using Casazen.Infrastructure.Data.Configurations;
 using System.Reflection;
+using Casazen.Core.Dashboard.Entities;
 using Casazen.Core.Entities;
 using Casazen.Core.Multitenancy;
 using Casazen.Core.Owners.Entities;
@@ -98,6 +100,8 @@ public class AppDbContext(
     public DbSet<AlloggiatiReceipt> AlloggiatiReceipts { get; set; } = null!;
 
     public DbSet<ComplianceAlertState> ComplianceAlertStates { get; set; } = null!;
+    public DbSet<ReportEmailSubscription> ReportEmailSubscriptions => Set<ReportEmailSubscription>();
+    public DbSet<ReportEmailDelivery> ReportEmailDeliveries => Set<ReportEmailDelivery>();
     public DbSet<ComplianceMonthlySummaryLog> ComplianceMonthlySummaryLogs { get; set; } = null!;
     public DbSet<ComplianceSendLogEntry> ComplianceSendLogEntries { get; set; } = null!;
     public DbSet<ManualComplianceProof> ManualComplianceProofs { get; set; } = null!;
@@ -139,6 +143,10 @@ public class AppDbContext(
     public DbSet<Casazen.Core.Owners.Entities.OrgOwnerPortalSettings> OrgOwnerPortalSettings { get; set; } = null!;
     public DbSet<Casazen.Core.Bookings.Entities.BookingNote> BookingNotes { get; set; } = null!;
     public DbSet<Casazen.Core.Operations.Entities.StayJourneySettings> StayJourneySettings { get; set; } = null!;
+
+    public DbSet<Casazen.Core.Routines.Entities.HostAutomation> HostAutomations { get; set; } = null!;
+
+    public DbSet<Casazen.Core.Routines.Entities.HostAutomationRun> HostAutomationRuns { get; set; } = null!;
 
     public DbSet<Casazen.Core.CheckIn.Entities.CheckinQueueAlert> CheckinQueueAlerts { get; set; } = null!;
 
@@ -569,6 +577,8 @@ public class AppDbContext(
         modelBuilder.ApplyConfiguration(new Casazen.Infrastructure.Properties.Configurations.PropertyGroupConfiguration());
         modelBuilder.ApplyConfiguration(new Casazen.Infrastructure.Bookings.Configurations.BookingNoteConfiguration());
         modelBuilder.ApplyConfiguration(new Casazen.Infrastructure.Operations.Configurations.StayJourneySettingsConfiguration());
+        modelBuilder.ApplyConfiguration(new Casazen.Infrastructure.Routines.Configurations.HostAutomationConfiguration());
+        modelBuilder.ApplyConfiguration(new Casazen.Infrastructure.Routines.Configurations.HostAutomationRunConfiguration());
         modelBuilder.ApplyConfiguration(new Casazen.Infrastructure.CheckIn.Configurations.CheckinQueueAlertConfiguration());
         modelBuilder.ApplyConfiguration(new Casazen.Infrastructure.Properties.Configurations.PropertyAccessFieldConfiguration());
         modelBuilder.ApplyConfiguration(new BookingConfiguration());
@@ -634,6 +644,8 @@ public class AppDbContext(
 
         modelBuilder.ApplyConfiguration(new ComplianceAlertStateConfiguration());
         modelBuilder.ApplyConfiguration(new ComplianceMonthlySummaryLogConfiguration());
+        modelBuilder.ApplyConfiguration(new ReportEmailSubscriptionConfiguration());
+        modelBuilder.ApplyConfiguration(new ReportEmailDeliveryConfiguration());
         modelBuilder.ApplyConfiguration(new ComplianceSendLogEntryConfiguration());
         modelBuilder.ApplyConfiguration(new ManualComplianceProofConfiguration());
 

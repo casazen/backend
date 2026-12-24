@@ -133,8 +133,16 @@ public sealed record RoutineInstructionDto([Required, StringLength(500)] string 
 
 public sealed record RoutineActionSuggestion(string? Type);
 
+public sealed class StartRoutineDto
+{
+    [Required]
+    public Guid? BookingId { get; init; }
+}
+
+public sealed record RoutineStartResultDto(bool Done, string Outcome, string? Code);
+
 /// <summary>The steps read in the host's words: every member is null while nothing in the text says it. The host checks them before anything is saved.</summary>
-public sealed record RoutineDraftDto(string? EventType, int? Days, string? Action, int? MinNights, int? MinGuests, bool DirectOnly)
+public sealed record RoutineDraftDto(string? EventType, int? Days, string? Action, int? MinNights, int? MinGuests, bool DirectOnly, int? WaitDays = null)
 {
     public static readonly RoutineDraftDto Empty = new(null, null, null, null, null, false);
 }

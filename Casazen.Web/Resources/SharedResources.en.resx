@@ -2437,6 +2437,12 @@
   <data name="ReportInvalidCompare" xml:space="preserve">
     <value>Invalid comparison: use compare=none or compare=previousYear.</value>
   </data>
+  <data name="ReportSuiteInvalidCompare" xml:space="preserve">
+    <value>Invalid comparison: use compare=year, compare=previous or compare=none.</value>
+  </data>
+  <data name="ReportSuiteInvalidProperties" xml:space="preserve">
+    <value>Choose valid properties, {0} at most.</value>
+  </data>
   <data name="ReportInvalidBucket" xml:space="preserve">
     <value>Invalid bucket: use bucket=auto, bucket=week or bucket=month.</value>
   </data>
@@ -4367,6 +4373,24 @@
   </data>
   <data name="RoutinePayloadInvalid" xml:space="preserve">
     <value>The test event must be a JSON object.</value>
+  </data>
+  <data name="HostAutomationInvalid" xml:space="preserve">
+    <value>The automation is not valid: check the days, the mode and the choices.</value>
+  </data>
+  <data name="HostAutomationNotActive" xml:space="preserve">
+    <value>Turn the automation on before using it on a task.</value>
+  </data>
+  <data name="HostAutomationUnknownTarget" xml:space="preserve">
+    <value>A chosen property or owner no longer exists.</value>
+  </data>
+  <data name="HostAutomationNeedsAi" xml:space="preserve">
+    <value>This automation needs the AI module.</value>
+  </data>
+  <data name="HostAutomationSubjectNotFound" xml:space="preserve">
+    <value>The work to do no longer exists.</value>
+  </data>
+  <data name="TodayOrderInvalid" xml:space="preserve">
+    <value>The order of the tasks is not valid.</value>
   </data>
   <data name="RoutineNeedsOrgScope" xml:space="preserve">
     <value>Routines act on every property of the organization: they need access to the whole organization.</value>
@@ -10228,5 +10252,8 @@ Once active, the function works on the data the channel manager already holds.</
   </data>
   <data name="OwnerPortalSettingRequired" xml:space="preserve">
     <value>Say whether this section is visible in the portal.</value>
+  </data>
+  <data name="ReportEmailNotAllowed" xml:space="preserve">
+    <value>Choose at least one part and a recipient who can see the payments.</value>
   </data>
 </root>

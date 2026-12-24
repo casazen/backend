@@ -27,11 +27,13 @@ public static partial class RecurringJobsRegistration
         RegisterEventJobs(recurringJobManager, routineOptions);
         RegisterSupplierJobs(recurringJobManager, featureFlags);
         RegisterComplianceJobs(recurringJobManager);
+        RegisterReportJobs(recurringJobManager);
         RegisterOrgTeamJobs(recurringJobManager);
         RegisterLongRentJobs(recurringJobManager, featureFlags);
         RegisterBookingJobs(recurringJobManager);
         RegisterGuestCheckInJobs(recurringJobManager, featureFlags);
         RegisterMaintenanceJobs(recurringJobManager);
         ConfigureHostTaskAutomation(recurringJobManager, featureFlags.IsEnabled(FeatureFlags.HostTaskAutomation));
+        ConfigureHostAutomations(recurringJobManager, featureFlags.IsEnabled(FeatureFlags.DashboardTodayCards));
     }
 }

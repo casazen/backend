@@ -1,5 +1,7 @@
 namespace Casazen.Infrastructure.External;
 
+public sealed record EmailFile(string Name, string ContentType, byte[] Content);
+
 /// <summary>Outcome of one email handed to the provider.</summary>
 /// <param name="Success">The provider accepted the email.</param>
 /// <param name="ErrorDetail">Short reason when not sent (no recipient data).</param>
@@ -32,6 +34,9 @@ public interface IEmailService
     /// booking site writing to the host (DB-03b). The sender (<c>From</c>) never changes. A sender that cannot set it sends the
     /// email without (this default), so an implementation that does not know the header keeps working.
     /// </summary>
+    Task<EmailSendResult> SendOnceWithFileAsync(string to, string subject, string htmlContent, EmailFile file, string deliveryKey) =>
+        throw new NotSupportedException("This e-mail service sends no files.");
+
     Task<EmailSendResult> SendEmailAsync(string to, string subject, string htmlContent, string replyTo) =>
         SendEmailAsync(to, subject, htmlContent);
 

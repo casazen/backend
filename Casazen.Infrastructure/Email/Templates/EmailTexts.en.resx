@@ -2968,6 +2968,24 @@
   <data name="OwnerContactInvitation_Expires" xml:space="preserve">
     <value>The invitation expires on &lt;strong&gt;{0}&lt;/strong&gt; (Italian time).</value>
   </data>
+  <data name="OwnerDocumentRenewal_Subject" xml:space="preserve">
+    <value>We need the updated document: {0}</value>
+  </data>
+  <data name="OwnerDocumentRenewal_Body" xml:space="preserve">
+    <value>Dear {0},
+
+the document “{1}” expires on {2}.
+
+When you have the new one, attach it by replying to this message.
+
+Thank you.</value>
+  </data>
+  <data name="Push_BookingRequestExpiring_Title" xml:space="preserve">
+    <value>A request expires in an hour</value>
+  </data>
+  <data name="Push_BookingRequestExpiring_Body" xml:space="preserve">
+    <value>Answer the guest who wants to book {0}: the request expires in an hour.</value>
+  </data>
   <data name="OwnerInboxMessage_Subject" xml:space="preserve">
     <value>New message from {0}</value>
   </data>
@@ -3431,5 +3449,95 @@
   </data>
   <data name="Completion_Ranking" xml:space="preserve">
     <value>The missed service lowers your Marketplace reliability score.</value>
+  </data>
+  <data name="ReportEmail_Subject" xml:space="preserve">
+    <value>Report for {0}: {1}</value>
+  </data>
+  <data name="ReportEmail_Greeting" xml:space="preserve">
+    <value>Hello,</value>
+  </data>
+  <data name="ReportEmail_Body" xml:space="preserve">
+    <value>the report for &lt;strong&gt;{0}&lt;/strong&gt;, {1}, is attached.</value>
+  </data>
+  <data name="ReportEmail_Cta" xml:space="preserve">
+    <value>Open the reports</value>
+  </data>
+  <data name="ReportEmail_TurnOff" xml:space="preserve">
+    <value>You receive this message because the sending is on in Reports, Tax and files. You can turn it off there at any time.</value>
+  </data>
+  <data name="ReportEmail_Pdf_Title" xml:space="preserve">
+    <value>Report</value>
+  </data>
+  <data name="ReportEmail_Pdf_Period" xml:space="preserve">
+    <value>from {0} to {1}</value>
+  </data>
+  <data name="ReportEmail_Pdf_Overview" xml:space="preserve">
+    <value>Overview</value>
+  </data>
+  <data name="ReportEmail_Pdf_Measure" xml:space="preserve">
+    <value>Figure</value>
+  </data>
+  <data name="ReportEmail_Pdf_Value" xml:space="preserve">
+    <value>Value</value>
+  </data>
+  <data name="ReportEmail_Pdf_Revenue" xml:space="preserve">
+    <value>Revenue</value>
+  </data>
+  <data name="ReportEmail_Pdf_Occupancy" xml:space="preserve">
+    <value>Occupancy</value>
+  </data>
+  <data name="ReportEmail_Pdf_Adr" xml:space="preserve">
+    <value>Average price per night</value>
+  </data>
+  <data name="ReportEmail_Pdf_RevPar" xml:space="preserve">
+    <value>Revenue per available night</value>
+  </data>
+  <data name="ReportEmail_Pdf_Stays" xml:space="preserve">
+    <value>Stays</value>
+  </data>
+  <data name="ReportEmail_Pdf_Margins" xml:space="preserve">
+    <value>Margin by property</value>
+  </data>
+  <data name="ReportEmail_Pdf_Forecast" xml:space="preserve">
+    <value>The months not closed yet are a forecast.</value>
+  </data>
+  <data name="ReportEmail_Pdf_Property" xml:space="preserve">
+    <value>Property</value>
+  </data>
+  <data name="ReportEmail_Pdf_Channels" xml:space="preserve">
+    <value>Channels</value>
+  </data>
+  <data name="ReportEmail_Pdf_Services" xml:space="preserve">
+    <value>Cleaning and repairs</value>
+  </data>
+  <data name="ReportEmail_Pdf_Owners" xml:space="preserve">
+    <value>To the owner</value>
+  </data>
+  <data name="ReportEmail_Pdf_Agency" xml:space="preserve">
+    <value>To the agency</value>
+  </data>
+  <data name="ReportEmail_Pdf_Margin" xml:space="preserve">
+    <value>Margin</value>
+  </data>
+  <data name="ReportEmail_Pdf_Total" xml:space="preserve">
+    <value>Total</value>
+  </data>
+  <data name="ReportEmail_Pdf_Collections" xml:space="preserve">
+    <value>Payments to chase</value>
+  </data>
+  <data name="ReportEmail_Pdf_NoCollections" xml:space="preserve">
+    <value>No overdue balances.</value>
+  </data>
+  <data name="ReportEmail_Pdf_Booking" xml:space="preserve">
+    <value>Booking</value>
+  </data>
+  <data name="ReportEmail_Pdf_CheckOut" xml:space="preserve">
+    <value>Departure</value>
+  </data>
+  <data name="ReportEmail_Pdf_DaysOverdue" xml:space="preserve">
+    <value>Days overdue</value>
+  </data>
+  <data name="ReportEmail_Pdf_Amount" xml:space="preserve">
+    <value>Amount</value>
   </data>
 </root>

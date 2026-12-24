@@ -2437,6 +2437,12 @@
   <data name="ReportInvalidCompare" xml:space="preserve">
     <value>Confronto non valido: usa compare=none oppure compare=previousYear.</value>
   </data>
+  <data name="ReportSuiteInvalidCompare" xml:space="preserve">
+    <value>Confronto non valido: usa compare=year, compare=previous oppure compare=none.</value>
+  </data>
+  <data name="ReportSuiteInvalidProperties" xml:space="preserve">
+    <value>Scegli immobili validi, al massimo {0}.</value>
+  </data>
   <data name="ReportInvalidBucket" xml:space="preserve">
     <value>Intervallo non valido: usa bucket=auto, bucket=week oppure bucket=month.</value>
   </data>
@@ -4367,6 +4373,24 @@
   </data>
   <data name="RoutinePayloadInvalid" xml:space="preserve">
     <value>L'evento di prova deve essere un oggetto JSON.</value>
+  </data>
+  <data name="HostAutomationInvalid" xml:space="preserve">
+    <value>L'automazione non è valida: controlla giorni, modo e scelte.</value>
+  </data>
+  <data name="HostAutomationNotActive" xml:space="preserve">
+    <value>Attiva l'automazione prima di usarla su un'attività.</value>
+  </data>
+  <data name="HostAutomationUnknownTarget" xml:space="preserve">
+    <value>Una casa o un proprietario scelti non esistono più.</value>
+  </data>
+  <data name="HostAutomationNeedsAi" xml:space="preserve">
+    <value>Per questa automazione serve il modulo AI.</value>
+  </data>
+  <data name="HostAutomationSubjectNotFound" xml:space="preserve">
+    <value>Il lavoro da fare non esiste più.</value>
+  </data>
+  <data name="TodayOrderInvalid" xml:space="preserve">
+    <value>L'ordine delle attività non è valido.</value>
   </data>
   <data name="RoutineNeedsOrgScope" xml:space="preserve">
     <value>Le routine agiscono su tutti gli immobili dell'organizzazione: servono i permessi su tutta l'organizzazione.</value>
@@ -10228,5 +10252,8 @@ Una volta attiva, la funzione lavora sui dati che il channel manager ha già.</v
   </data>
   <data name="OwnerPortalSettingRequired" xml:space="preserve">
     <value>Indica se la voce è visibile nel portale.</value>
+  </data>
+  <data name="ReportEmailNotAllowed" xml:space="preserve">
+    <value>Scegli almeno una parte e un destinatario che può vedere gli incassi.</value>
   </data>
 </root>

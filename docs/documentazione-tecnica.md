@@ -248,7 +248,7 @@ Le funzioni di questo paragrafo sono dietro flag spenti di default e sono verifi
 
 **Che cosa entra tra le attività.** Entra solo il lavoro che aspetta una decisione o un intervento della persona. Una conversazione è «da rispondere» se l’ultima parola è dell’ospite; esce appena risponde una persona o l’assistente. Le conversazioni dei canali seguono la regola di quelle dirette: a 7 giorni dalla partenza non aspettano più, salvo un messaggio arrivato dopo. In produzione una risposta rifiutata dal canale non conta, perché l’ospite non l’ha ricevuta. L’attività «Rispondi» si chiude alla lettura dell’elenco (`AnsweredMessageTodoReconciler`) quando risponde una persona, oppure l’assistente se non aveva lasciato il messaggio alla persona. `OutsideDelivery` indica se gli invii escono davvero: è falso solo in `Staging`, cioè sull’ambiente di test. Lì l’invio ad Alloggiati Web non parte, quindi comunicazioni, dati da preparare, ricevute, credenziali e relativi avvisi non diventano attività in Cruscotto, elenco delle cose da fare, riepilogo degli adempimenti e contatori; anche una risposta rifiutata dal canale di prova conta come data. La pagina Alloggiati Web resta disponibile. In produzione gli obblighi di Alloggiati restano tutti tra le attività.
 
-**Schede di oggi e automazioni (`Features__DashboardTodayCards`, spento di default).** Richiede `DashboardPlanner`. La webapp mostra le attività di oggi come schede. L’ordine è: arrivi di oggi, scadenze di legge, poi risposte, case, soldi e resto. I primi due gruppi sono fissi; gli altri si spostano e la scelta resta nel browser. Dentro un gruppo vale la scadenza.
+**Schede di oggi e automazioni (`Features__DashboardTodayCards`, spento di default).** Richiede `DashboardPlanner`. La webapp mostra le attività di oggi come schede. L’ordine è: arrivi di oggi, scadenze di legge, poi risposte, case, soldi e resto. I primi due gruppi sono fissi; gli altri si spostano e la scelta resta con la persona, su tutti i dispositivi (`GET|PUT /api/me/today-order`). L’ordine lasciato nel browser da una versione precedente passa al server una volta sola. Dentro un gruppo vale la scadenza.
 
 | Automazione | Chi la esegue | Che cosa cambia |
 |---|---|---|
@@ -258,6 +258,25 @@ Le funzioni di questo paragrafo sono dietro flag spenti di default e sono verifi
 | Ospiti alla Questura | CasaZen, senza AI | Porta alla scelta di chi invia per l’immobile |
 
 `POST /api/routines/draft` richiede il flag, la scrittura degli immobili e il modulo `ai_operations`, con lo stesso limite di frequenza delle altre chiamate AI. Accetta dal modello solo eventi, azioni e numeri previsti e non salva nulla. Senza fornitore AI risponde 503 e i passi si scelgono a mano. La prova usa sempre una bozza spenta e in modalità di prova, simulata sulle ultime prenotazioni; una routine già esistente cambia solo con «Attiva». Se il pannello si chiude prima, la bozza viene eliminata. Una routine di pulizia in prova non ferma la pulizia abituale. «Chiedi a CasaZen» apre le stesse procedure. Identità, documenti fiscali, imposte e cancellazione dei dati non si affidano all’AI. Lo scenario della demo è `dashboard-today-cards`. [Lettura dei passi](../Casazen.Infrastructure/Routines/Services/RoutineDraftPrompt.cs)
+
+**Automazioni di CasaZen (`Features__DashboardTodayCards`).** Quattro procedure pronte affiancano le routine. Le prime tre non usano l’AI e non richiedono il modulo. Servono la scrittura degli immobili e la visibilità su tutta l’organizzazione: chi vede solo alcune case riceve 403.
+
+| Automazione | Quando | Che cosa fa | Quando l’attività torna all’host |
+|---|---|---|---|
+| Saldi mancanti | 3 o 7 giorni prima dell’arrivo, solo prenotazioni dirette | Crea il link di pagamento e scrive all’ospite nella sua lingua. L’importo si calcola all’invio | Il giorno dell’arrivo |
+| Documenti degli ospiti | 3 giorni o 1 giorno prima dell’arrivo | Manda il promemoria con il link del check-in a chi non ha ancora mandato i documenti | Il giorno dell’arrivo |
+| Documenti dei proprietari | 30 o 14 giorni prima della scadenza | Apre una conversazione nel portale del proprietario, una volta per versione e scadenza | 5 giorni prima della scadenza |
+| Richieste di prenotazione (modulo `ai_operations`) | All’arrivo della richiesta | Prepara la risposta con il motivo | Subito, se manca una condizione |
+
+Il job `host-automations` (ogni 15 minuti) lavora per organizzazione e scrive a ospiti e proprietari solo tra le 9 e le 20, nel fuso dell’immobile. Prima di ogni invio prenota una riga in `HostAutomationRuns`, unica per organizzazione, tipo e lavoro: due esecuzioni insieme non scrivono due volte. Se l’esito di un invio è incerto la riga si chiude con `outcome_unknown` e non si ritenta. Gli errori certi si ritentano fino a tre volte. In modalità «Prepara» il messaggio parte solo con la conferma di una persona; in prova non parte nulla.
+
+Per le richieste decide il codice: date libere, prezzo non inferiore al listino e voto dell’ospite almeno 4. Il voto è la media delle recensioni che l’organizzazione ha già inviato su quell’ospite, perché i portali non trasmettono il proprio. Senza voto la decisione resta all’host. «Accetta da sola» usa lo stesso percorso dell’accettazione manuale e non rifiuta mai. L’AI scrive solo il testo: le parole dell’ospite le arrivano come materiale, senza nomi e contatti, e non cambiano la decisione. Un’ora prima della scadenza parte una notifica push.
+
+`GET /api/host-automations` elenca le procedure, `PUT /{kind}` le salva, `POST /{kind}/preview` le prova su casi passati senza scrivere nulla, `POST /{kind}/run` lavora su una sola scheda e dice l’esito reale. `GET /proposals`, `/following` e `/{kind}/history` mostrano ciò che è pronto, ciò che aspetta risposta e ciò che è stato fatto. `POST /api/routines/{id}/start` fa la stessa cosa per una routine di pulizia già attiva. [Servizio](../Casazen.Infrastructure/Routines/Services/HostAutomationService.cs) · [Regole](../Casazen.Core/Routines/Services/HostAutomationRules.cs)
+
+**Lavori chiusi.** `GET /api/dashboard/work-log` conta i lavori chiusi oggi, separando le persone da CasaZen, e quelli svolti dalle persone negli ultimi 30 giorni per tipo. Non esiste una tabella dedicata: `IWorkLogService` legge i fatti già registrati (richieste di pulizia, messaggi, invii ad Alloggiati Web, link di pagamento, automazioni e attività chiuse) dentro l’ambito della persona, senza dati dell’ospite. [Servizio](../Casazen.Infrastructure/Dashboard/Services/WorkLogService.cs)
+
+**Promemoria documenti.** Una routine che scrive all’ospite con il link del check-in non parte più se i documenti sono già arrivati (`routine_documents_complete`). Il controllo si ripete all’invio dei messaggi programmati.
 
 **Attività automatiche dell’host (`Features__HostTaskAutomation`, spento di default).** Con il flag acceso CasaZen svolge da sola ciò che può e lo chiede solo se non riesce.
 
@@ -352,6 +371,46 @@ Gli scenari della demo sono `guest-slots-alloggiati`, `booking-row-to-collect`, 
 Il gateway SEPA rilevato nella baseline imposta ancora una commissione applicativa. La rimozione è un prerequisito per attivare quel percorso secondo il modello commerciale. Il circuito fornitori ha una contabilità dedicata con importo, commissione, netto, account, rimborsi e dispute. Il codice contempla percorsi con fondi sul conto del fornitore e percorsi con gestione fondi di piattaforma. Selezione, costi e responsabilità vanno validati sul percorso che si attiva.
 
 [Webhook Stripe](../Casazen.Web/Platform/Controllers/WebhooksController.cs) · [Job Stripe](../Casazen.Web/Payments/Jobs/StripeWebhookJob.cs) · [Ledger](../Casazen.Web/Payments/Controllers/PaymentLedgerController.cs) · [Gateway SEPA](../Casazen.Infrastructure/Payments/External/StripeRentSepaGateway.cs) · [Catalogo](../Casazen.Web/Billing/Controllers/CommercialCatalogController.cs) · [Entitlement](../Casazen.Infrastructure/Billing/Services/CommercialEntitlements.cs) · [Fondi fornitori](../Casazen.Infrastructure/SupplierPayments/Services/SupplierPaymentService.Funds.cs) · [Rimborsi fornitori](../Casazen.Infrastructure/SupplierPayments/Services/SupplierPaymentService.Refunds.cs)
+
+### Report a viste
+
+**Base comune (`Features__ReportsSuite`, spento di default).** `GET /api/reports/suite/{vista}` riceve `from`, `to` (compresi, al massimo 24 mesi), `compare` (`year`, `previous`, `none`), `propertyId` ripetibile e `currency`. L’organizzazione viene dal token e gli immobili dall’`HostScope` di chi chiama: un immobile fuori ambito dà 404 (`not_found`). Con il flag spento ogni vista dà 404 e le pagine di prima restano invariate. Ogni risposta apre con `frame` (periodo, confronto, valuta, valute disponibili, immobili inclusi ed esclusi per valuta). Euro e franchi non si sommano mai: una risposta riguarda una sola valuta.
+
+| Vista | Permesso | Contenuto |
+|---|---|---|
+| `overview` | `payment.read` | Misure del periodo e del confronto, quota dell’agenzia, già prenotato nei tre mesi successivi, serie, canali, immobili, «Da guardare». |
+| `revenue` | `payment.read`, modulo `revenue` | Medie dei soggiorni, cancellazioni, tariffa media, sei mesi di prenotato, fine settimana e feriali, movimenti degli ultimi 7 giorni. |
+| `occupancy` | `booking.read`, modulo `revenue` | Notti vendute e disponibili, mese prossimo notte per notte, durata dei soggiorni. Nessun importo. |
+| `channels` | `payment.read`, modulo `revenue` | Ricavi, commissioni, netto, cancellazioni e quota per canale, stato di calendari, channel manager e sito. |
+
+Le regole di calcolo stanno in `Casazen.Core/Dashboard/Reports` e valgono per tutte le viste:
+
+- Il ricavo è di competenza, senza imposta di soggiorno: un soggiorno a cavallo del periodo conta per le sue notti interne. Le quote arrotondate dei mesi sommano al totale.
+- Un soggiorno senza prezzo conta nell’occupazione e non nei ricavi né nel denominatore dell’ADR. Le notti chiuse dall’host e quelle prima che l’immobile fosse in CasaZen non sono disponibili.
+- Il confronto con un anno fa tiene i mesi interi (febbraio 2029 si confronta con 29 giorni di febbraio 2028).
+- Il già prenotato di un anno fa è ciò che risultava quel giorno, comprese le prenotazioni annullate dopo. Per le prenotazioni importate vale il giorno di arrivo in CasaZen, quindi la risposta segna `estimated`.
+- Perso per cancellazioni: soggiorni annullati dall’ospite o senza motivo registrato. Le richieste mai diventate prenotazioni non contano.
+- La commissione è quella comunicata dal canale; in mancanza vale la percentuale delle impostazioni (`estimatedStays`); se manca anche quella il soggiorno finisce in `unknownStays` e il netto non la toglie.
+- Una notte isolata è un buco tra notti occupate o chiuse più corto del soggiorno minimo di quella data.
+
+### Report: costi, incassi, ospiti, operatività, proprietari e file
+
+Sei viste di `GET /api/reports/suite/{vista}` (`Features__ReportsSuite`, spento di default), con gli stessi filtri e lo stesso ambito delle altre viste di Report. Le regole pure stanno in `Casazen.Core/Dashboard/Reports`.
+
+| Vista | Permesso | Contenuto e fonte |
+|---|---|---|
+| `margins` | `payment.read`, modulo `revenue` | Ricavi per notte, commissioni dei canali, interventi e pulizie, spettante dei proprietari dal ledger. Un mese non chiuso è una previsione e l’importo è segnato come stima. Lo spettante e la quota dell’agenzia richiedono anche il permesso sui rendiconti. |
+| `collections` | `payment.read`, modulo `revenue` | Pagamenti per data di incasso, rimborsi, metodi, anzianità dei saldi e saldi da incassare a oggi. |
+| `guests` | `guest.read` | Voti dei canali portati su 5 (ultimi 12 mesi), tempo mediano di risposta senza messaggi automatici, check-in online, provenienza, extra venduti. Gli importi richiedono `payment.read`. |
+| `operations` | `property.read` | Puntualità delle pulizie, tempi e contestazioni dei fornitori, comunicazioni ad Alloggiati Web, ISTAT e imposta di soggiorno, attività svolte da CasaZen e dal team. |
+| `owners` | `payment.read` e permesso sui rendiconti, modulo `revenue` | Spettante, saldo da bonificare, estratti inviati, notti usate dai proprietari, mandati che scadono entro 90 giorni. |
+| `files` | `payment.read` | Imposta di soggiorno dovuta e versata (solo EUR), ritenute dei canali. `files/margins` scarica il margine per casa in CSV o Excel. |
+
+- La provenienza è solo una quota. Un paese con meno di 5 persone confluisce in «Altri paesi», che assorbe anche il paese più piccolo mostrato finché il gruppo resta sotto la soglia.
+- Casa migliore e casa da migliorare richiedono almeno 3 voti. I voti per voce compaiono solo se il canale li comunica.
+- I saldi che paga il canale non hanno azioni: CasaZen non può inviare un link né registrarne l’incasso.
+
+**Invio programmato.** `GET`, `PUT` e `DELETE /api/reports/suite/email` leggono, attivano e spengono l’invio dell’utente corrente nella propria organizzazione. Il destinatario è l’utente o un membro con `payment.read`: ogni altro indirizzo dà 422 (`report_email_not_allowed`). Il job giornaliero parte alle 07:20 (Europe/Rome) e invia il mese o la settimana precedente, con recupero entro 3 giorni. Una riga univoca per iscrizione e periodo e la chiave di idempotenza di Resend evitano il doppio invio. Permessi e ambito degli immobili di chi ha attivato l’invio e del destinatario si ricontrollano al momento dell’invio. Il PDF non contiene nomi di ospiti.
 
 ### Fiscalità, locazioni, adempimenti e consensi
 
