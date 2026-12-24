@@ -9,6 +9,30 @@ public static class CleaningSchedule
 
     public static readonly TimeOnly FallbackStartTime = new(10, 0);
 
+    public static readonly TimeOnly LatestEnd = new(20, 0);
+
+    private static readonly TimeSpan Slot = TimeSpan.FromMinutes(30);
+
+    private static readonly TimeSpan SupplierNotice = TimeSpan.FromHours(1);
+
+    // A routine at check-out runs some minutes after its hour: that cleaning keeps the hour the host chose.
+    public static bool HasPassed(DateTime startUtc, DateTime nowUtc) => startUtc + Slot < nowUtc;
+
+    /// <summary>The starts left today for a cleaning whose time has passed, first one first: the supplier has an hour to answer and the work ends before the next guest and the evening.</summary>
+    public static IEnumerable<DateTime> StartsLeftToday(DateTime nowUtc, int durationMinutes, DateTime? nextArrivalUtc, string? timeZoneId)
+    {
+        var zone = RomeCalendar.ZoneOf(timeZoneId);
+        var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(nowUtc, zone));
+        var until = RomeCalendar.ToUtc(today, LatestEnd, zone);
+        if (nextArrivalUtc < until)
+            until = nextArrivalUtc.Value;
+
+        var earliest = nowUtc + SupplierNotice;
+        var first = new DateTime((earliest.Ticks + Slot.Ticks - 1) / Slot.Ticks * Slot.Ticks, DateTimeKind.Utc);
+        for (var start = first; start.AddMinutes(durationMinutes) <= until; start += Slot)
+            yield return start;
+    }
+
     public static TimeOnly StartTimeOf(TimeOnly? setupStartTime, TimeOnly? propertyCheckOutBy) =>
         setupStartTime ?? propertyCheckOutBy ?? FallbackStartTime;
 
@@ -74,6 +98,8 @@ public static class CleaningAutomationCodes
     public const string CreationFailed = "cleaning_creation_failed";
 
     public const string SupplierCurrencyMismatch = "cleaning_supplier_currency_mismatch";
+
+    public const string NoTimeLeft = "cleaning_no_time_left";
 }
 
 public sealed record CleaningAutomationPreview(
