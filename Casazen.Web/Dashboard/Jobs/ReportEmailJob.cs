@@ -1,5 +1,6 @@
 using Casazen.Core.Dashboard.Contracts;
 using Casazen.Core.Utilities;
+using Casazen.Web.BackgroundJobs;
 using Hangfire;
 
 namespace Casazen.Web.Dashboard.Jobs;
@@ -14,6 +15,7 @@ public sealed class ReportEmailJob(IReportEmailService reportEmails, IBackground
 
     private readonly TimeProvider _clock = timeProvider ?? TimeProvider.System;
 
+    [DisableConcurrentExecution(JobLockTimeouts.DefaultSeconds)]
     public async Task OpenDueAsync(CancellationToken cancellationToken)
     {
         foreach (var deliveryId in await reportEmails.OpenDueDeliveriesAsync(_clock.TodayInRomeAsDateOnly(), cancellationToken))
