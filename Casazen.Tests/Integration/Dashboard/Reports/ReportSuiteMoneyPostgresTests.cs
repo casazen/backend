@@ -64,7 +64,7 @@ public sealed class ReportSuiteMoneyPostgresTests(ReportSuiteMoneyPostgresTests.
     {
         var world = await SeedAsync();
         var stranger = $"auth0|report-{Guid.NewGuid():N}";
-        await factory.SeedPropertyAsync(stranger);
+        await factory.SeedPropertyAsync(stranger, paidTier: PlanTier.Agency);
         using var client = factory.CreateAuthenticatedClient(stranger, "PropertyOwner");
 
         foreach (var view in Views)
@@ -188,10 +188,10 @@ public sealed class ReportSuiteMoneyPostgresTests(ReportSuiteMoneyPostgresTests.
     private async Task<World> SeedAsync()
     {
         var host = $"auth0|report-{Guid.NewGuid():N}";
-        await factory.SeedOrgForOwnerAsync(host);
+        await factory.SeedOrgForOwnerAsync(host, PlanTier.Agency);
         var ids = new List<Guid>();
         foreach (var _ in Enumerable.Range(0, 3))
-            ids.Add((await factory.SeedPropertyAsync(host)).Id);
+            ids.Add((await factory.SeedPropertyAsync(host, paidTier: PlanTier.Agency)).Id);
 
         await using var scope = factory.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
@@ -233,6 +233,7 @@ public sealed class ReportSuiteMoneyPostgresTests(ReportSuiteMoneyPostgresTests.
         {
             OrgId = ulivo.OrgId,
             PaymentId = payment.Id,
+            IdempotencyKey = $"refund-{payment.Id:N}",
             Amount = 50m,
             Status = PaymentRefundStatus.Succeeded,
             CompletedAt = Day(6, 20, 10),
