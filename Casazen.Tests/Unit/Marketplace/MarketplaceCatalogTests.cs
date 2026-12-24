@@ -111,6 +111,23 @@ public class MarketplaceCatalogTests
     }
 
     [Fact]
+    public async Task MarketplaceCatalog_Recommended_IsThePreferenceOfTheChannelManager_Test()
+    {
+        await using var db = NewDb();
+        var org = await AddOrgAsync(db, PlanTier.Pro, "IT");
+        AddPortal(db, "4", preferred: true);
+        AddPortal(db, "901");
+        await db.SaveChangesAsync();
+
+        var catalog = await NewService(db).GetCatalogAsync(org, new HostScope(org), null, "it");
+
+        var channels = catalog.Groups.Single(group => group.Id == MarketplaceGroupIds.SalesChannels).Entries;
+        Assert.Equal(
+            [("4", true), ("901", false)],
+            channels.Select(MarketplaceCatalogEntryDto.From).Select(entry => (entry.Code, entry.Recommended)).ToArray());
+    }
+
+    [Fact]
     public async Task MarketplaceCatalog_ConnectByPropertyId_OnlyForASalesChannelThatNeedsTheIdAlone_Test()
     {
         // «Collega da CasaZen» (14/11/2026): the card says it for a sales channel whose connection needs only the id of the property on the portal
@@ -204,7 +221,8 @@ public class MarketplaceCatalogTests
         bool requiresHotelId = false,
         bool requiresToken = false,
         bool requiresPassword = false,
-        MarketplacePortalCategory category = MarketplacePortalCategory.Ota) =>
+        MarketplacePortalCategory category = MarketplacePortalCategory.Ota,
+        bool preferred = false) =>
         db.MarketplacePortals.Add(new MarketplacePortal
         {
             PortalCode = code,
@@ -215,6 +233,7 @@ public class MarketplaceCatalogTests
             RequiresHotelId = requiresHotelId,
             RequiresTokenAuthentication = requiresToken,
             RequiresPassword = requiresPassword,
+            Preferred = preferred,
         });
 
     private static void AddActivation(
