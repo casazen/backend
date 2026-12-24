@@ -53,9 +53,10 @@ public class CleaningAtCheckoutRoutineTests
     [InlineData("no", true, RoutineActionOutcomes.Skipped, RoutineCodes.AiConditionFalse)]
     [InlineData("<think>YES was considered</think>\nNO", true, RoutineActionOutcomes.Skipped, RoutineCodes.AiConditionFalse)]
     [InlineData("NO", true, RoutineActionOutcomes.Skipped, RoutineCodes.AiConditionFalse)]
-    [InlineData("UNKNOWN", true, RoutineActionOutcomes.Blocked, RoutineCodes.AiFactsMissing)]
-    [InlineData("YES", false, RoutineActionOutcomes.Failed, RoutineCodes.AiUnavailable)]
-    public async Task AgentEvaluatesOnceAndDispatchesOnlyTheConfiguredOperation(
+    [InlineData("UNKNOWN", true, RoutineActionOutcomes.Done, RoutineCodes.AiUndecided)]
+    [InlineData("", true, RoutineActionOutcomes.Done, RoutineCodes.AiUndecided)]
+    [InlineData("YES", false, RoutineActionOutcomes.Done, RoutineCodes.AiUndecided)]
+    public async Task AgentStopsACleaningOnlyWithAClearNo_AndAsksAgainWhenItCannotDecide(
         string answer, bool configured, string outcome, string? code)
     {
         var rig = new RoutineRig();
@@ -78,7 +79,7 @@ public class CleaningAtCheckoutRoutineTests
 
         var result = Assert.Single(RoutineRig.ResultOf(await rig.SingleExecutionAsync()).Actions);
         Assert.Equal((outcome, code), (result.Outcome, result.Code));
-        Assert.Equal(2, ai.Invocations.Count);
+        Assert.Equal(code == RoutineCodes.AiUndecided ? 3 : 2, ai.Invocations.Count);
         Assert.Equal(outcome == RoutineActionOutcomes.Done ? 1 : 0, cleaning.Invocations.Count);
         await using var db = rig.NewDb();
         Assert.Empty(db.InternalActivities);
