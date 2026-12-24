@@ -174,7 +174,7 @@ public class ComplianceWizardService(
         var (alloggiatiFailures, alloggiatiManualRequired) =
             await GetAlloggiatiSectionsAsync(scope, today, status is null ? null : statusOfStay, supersededByStatus, cancellationToken);
         var turnoversPending = await GetTurnoversPendingAsync(scope, flow, cancellationToken);
-        var ticinoDays = await GetTicinoNotificationsAsync(scope, cancellationToken);
+        var (ticinoDays, ticinoProperties) = await GetTicinoNotificationsAsync(scope, cancellationToken);
         var swissDays = await GetSwissNotificationsAsync(scope, cancellationToken);
 
         ComplianceSummaryItem Lit(ComplianceSummaryItem item) => status is null ? item : WithOpenVerdict(item);
@@ -216,7 +216,7 @@ public class ComplianceWizardService(
         {
             try
             {
-                await activityFeeder.FeedAsync(scope, status, cancellationToken);
+                await activityFeeder.FeedAsync(scope, WithTicinoDays(status, ticinoDays, ticinoProperties), cancellationToken);
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
@@ -261,10 +261,10 @@ public class ComplianceWizardService(
         });
     }
 
-    private async Task<List<ComplianceSummaryItem>> GetTicinoNotificationsAsync(HostScope scope, CancellationToken cancellationToken)
+    private async Task<(List<ComplianceSummaryItem> Days, IReadOnlyList<Guid> PropertyIds)> GetTicinoNotificationsAsync(HostScope scope, CancellationToken cancellationToken)
     {
         if (ticinoNotifications is null)
-            return [];
+            return ([], []);
 
         var propertyIds = await db.Properties
             .AsNoTracking()
@@ -274,17 +274,40 @@ public class ComplianceWizardService(
             .Select(p => p.Id)
             .ToListAsync(cancellationToken);
         if (propertyIds.Count == 0)
-            return [];
+            return ([], []);
 
         var days = await ticinoNotifications.ListPendingDaysAsync(scope.OrgId, propertyIds, _clock.TodayInRomeAsDateOnly(), cancellationToken);
-        return days
+        var items = days
             .Select(d => ComplianceSummaryItem.ForProperty(ComplianceCockpitAction.NotifyTicinoPolice, d.PropertyId, d.PropertyName) with
             {
                 DueAt = d.DueAtUtc,
                 Period = d.Day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
             })
             .ToList();
+        return (items, propertyIds);
     }
+
+    private static ComplianceStatusResult WithTicinoDays(
+        ComplianceStatusResult status,
+        IReadOnlyList<ComplianceSummaryItem> days,
+        IReadOnlyList<Guid> propertyIds) =>
+        status with
+        {
+            Items =
+            [
+                .. status.Items,
+                .. days.Select(day => new ComplianceStatusItem(
+                    ComplianceItemKind.Alloggiati,
+                    day.Action,
+                    day.PropertyId!.Value,
+                    null,
+                    day.Period,
+                    day.PropertyName ?? string.Empty,
+                    ComplianceLightRules.OpenAction(day.Action),
+                    day.DueAt)),
+            ],
+            Evaluated = status.Evaluated with { PoliceNotificationPropertyIds = propertyIds.ToHashSet() },
+        };
 
     private async Task<List<ComplianceSummaryItem>> GetSwissNotificationsAsync(HostScope scope, CancellationToken cancellationToken)
     {
