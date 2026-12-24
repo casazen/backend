@@ -3172,6 +3172,22 @@ public class DemoShowcaseTests
     }
 
     [Fact]
+    public void DashboardGuestPanels_GiveBackWhatTheRuleOfTheTouristTaxSays()
+    {
+        Assert.Contains(DemoShowcaseCatalog.Scenario.DashboardGuestPanels, DemoShowcaseCatalog.Scenarios);
+        Assert.Equal(2, DemoShowcaseCatalog.TouristTaxRefundExamples.Select(e => e.Method).Distinct().Count());
+        Assert.All(DemoShowcaseCatalog.TouristTaxRefundExamples, e =>
+        {
+            Assert.Contains("TEST", e.GuestName, StringComparison.Ordinal);
+            var facts = new Casazen.Core.TouristTax.TouristTaxCollectionFacts(
+                StayActive: true, EndedBeforeAnyNight: false, Casazen.Core.Entities.TouristTaxCollector.Host, AmountDue: e.Owed, ConfirmedAmountDue: e.Owed,
+                IncludedInBooking: 0m, Casazen.Core.Entities.Enums.TouristTaxCollectionStatus.PaidOnline, e.CollectedOnline, RefundedOnline: 0m);
+            Assert.Equal(e.Refund, Casazen.Core.TouristTax.TouristTaxCollectionRules.Evaluate(facts).RefundDue);
+            Assert.Equal(0m, Casazen.Core.TouristTax.TouristTaxCollectionRules.Evaluate(facts with { ReturnedByHost = e.Refund }).RefundDue);
+        });
+    }
+
+    [Fact]
     public void DashboardTodayCards_EveryInstructionBecomesStepsTheWizardAccepts()
     {
         Assert.Contains(DemoShowcaseCatalog.Scenario.DashboardTodayCards, DemoShowcaseCatalog.Scenarios);
