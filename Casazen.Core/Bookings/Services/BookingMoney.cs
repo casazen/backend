@@ -200,12 +200,14 @@ public static class BookingMoney
         var channelPays = collector == BookingMoneyCollector.Channel;
         var payer = channelPays ? BookingMoneyPayer.Channel : BookingMoneyPayer.Guest;
 
-        var tax = TaxOf(facts, channelPays);
+        var tax = TaxOf(facts, channelPays, paid);
         var ownCharges = facts.Charges.Where(c => !c.InPrice).ToList();
         var bookingShare = facts.Total - (tax.InTotal && tax.OnItsOwn ? tax.Amount : 0m);
         var bookingDue = Math.Max(0m, bookingShare - paid);
         var guestExtra = ownCharges.Sum(c => c.Amount) + (tax.OnItsOwn ? tax.Amount : 0m);
         var guestExtraPaid = ownCharges.Where(c => c.Settled).Sum(c => c.Amount) + (tax.OnItsOwn ? tax.Settled : 0m);
+        // A payment of the booking that covers the tax too is the same money as the tax collected on its own: counted once.
+        var taxInPayments = tax.OnItsOwn ? Math.Clamp(paid - bookingShare, 0m, tax.Settled) : 0m;
         var fromGuest = (channelPays ? 0m : bookingDue) + guestExtra - guestExtraPaid;
         var fromChannel = channelPays ? bookingDue : 0m;
         var commission = facts.ChannelBooking ? facts.ChannelCommission : null;
@@ -213,7 +215,7 @@ public static class BookingMoney
         return new BookingMoneySummary(
             facts.Currency,
             bookingShare + guestExtra,
-            paid + guestExtraPaid,
+            paid + guestExtraPaid - taxInPayments,
             fromGuest + fromChannel,
             fromGuest,
             fromChannel,
@@ -232,20 +234,29 @@ public static class BookingMoney
 
     private readonly record struct TaxShare(decimal Amount, bool InTotal, bool OnItsOwn, decimal Settled, BookingMoneyPayer Payer);
 
-    private static TaxShare TaxOf(BookingMoneyFacts facts, bool channelPays)
+    private static TaxShare TaxOf(BookingMoneyFacts facts, bool channelPays, decimal paid)
     {
         var hostCollects = facts.Tax?.Collector == TouristTaxCollector.Host;
         var priced = facts.TouristTax > 0m;
         var amount = priced ? facts.TouristTax : hostCollects ? facts.Tax?.AmountDue ?? 0m : 0m;
-        // A portal gives the tax beside its total when the host is the one who collects it.
-        var inTotal = priced && (!facts.ChannelBooking || facts.Stay + facts.Cleaning + facts.TouristTax <= facts.Total);
+        // A portal gives the tax beside its total when the host is the one who collects it; a direct booking does when the stay alone makes its total.
+        var inTotal = priced && (facts.Stay + facts.Cleaning + facts.TouristTax <= facts.Total
+            || (!facts.ChannelBooking && facts.Stay + facts.Cleaning != facts.Total));
         var paidApart = facts.Tax is { } own && (own.PaidAtProperty || own.Collected > 0m);
         var onItsOwn = amount > 0m && (!inTotal || (channelPays && hostCollects) || paidApart);
         var payer = channelPays && !(hostCollects && onItsOwn) ? BookingMoneyPayer.Channel : BookingMoneyPayer.Guest;
         // A tax the portal keeps outside its total and collects itself never passes through the host.
         if (onItsOwn && payer == BookingMoneyPayer.Channel)
-            return new TaxShare(0m, false, false, 0m, payer);
+        {
+            // Unless the payments received went over the total by exactly that tax: then it did pass, and hiding it reads as money taken in excess.
+            return paid - facts.Total == amount
+                ? new TaxShare(amount, false, true, amount, BookingMoneyPayer.Guest)
+                : new TaxShare(0m, false, false, 0m, payer);
+        }
+
         var settled = facts.Tax is null ? 0m : facts.Tax.PaidAtProperty ? amount : Math.Clamp(facts.Tax.Collected, 0m, amount);
+        if (onItsOwn && !inTotal)
+            settled = Math.Max(settled, Math.Clamp(paid - facts.Total, 0m, amount));
         return new TaxShare(amount, inTotal, onItsOwn, settled, payer);
     }
 

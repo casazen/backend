@@ -17,7 +17,20 @@ public sealed record OwnerNetShare(
     public OwnerNetAgencyRule? AgencyRule { get; init; }
 
     public OwnerNetWithholding? Withholding { get; init; }
+
+    // What the costs line is made of, without the costs charged by hand: Adjustments lists those.
+    public IReadOnlyList<OwnerNetCost> Costs { get; init; } = [];
 }
+
+public enum OwnerNetCostKind
+{
+    Cleaning,
+    Linen,
+    PaymentFee,
+    Other,
+}
+
+public sealed record OwnerNetCost(OwnerNetCostKind Kind, string? Description, decimal Amount);
 
 public sealed record OwnerNetAgencyRule(decimal Percent, bool NetOfChannel, bool IncludesCleaning);
 
@@ -89,8 +102,16 @@ public sealed record OwnerPortalBookingPage(DateOnly From, DateOnly To, OwnerPor
     public IReadOnlyList<OwnerPortalOwnStay> OwnStays { get; init; } = [];
 }
 
-// What the monthly statement withholds from the transfer; the net of the stay is before it. WithheldByPortal: the portal withheld already, the agency does not again.
-public sealed record OwnerNetWithholding(bool Applies, decimal? RatePercent, bool WithheldByPortal);
+// What the transfer to the owner withholds for the stay; OwnerNetShare.Net is before it. WithheldByPortal: the portal withheld already, the agency does not again.
+// The amounts are null when they cannot be told yet (a payment nobody recorded, a statement not in euro): the monthly statement has them.
+public sealed record OwnerNetWithholding(bool Applies, decimal? RatePercent, bool WithheldByPortal)
+{
+    public decimal? BaseAmount { get; init; }
+
+    public decimal? Amount { get; init; }
+
+    public decimal? NetAfter { get; init; }
+}
 
 public interface IOwnerBookingNetService
 {

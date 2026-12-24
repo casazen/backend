@@ -22,7 +22,8 @@ public sealed record OwnerNetShareDto(
     decimal Net,
     IReadOnlyList<OwnerNetAdjustmentDto> Adjustments,
     OwnerNetAgencyRule? AgencyRule,
-    OwnerNetWithholding? Withholding)
+    OwnerNetWithholding? Withholding,
+    IReadOnlyList<OwnerNetCost> Costs)
 {
     public static OwnerNetShareDto From(OwnerNetShare share, Func<OwnerNetLineKind, string> label)
     {
@@ -34,7 +35,8 @@ public sealed record OwnerNetShareDto(
             share.Net,
             adjustments.Select(OwnerNetAdjustmentDto.From).ToList(),
             share.AgencyRule,
-            share.Withholding);
+            share.Withholding,
+            share.Costs);
     }
 }
 

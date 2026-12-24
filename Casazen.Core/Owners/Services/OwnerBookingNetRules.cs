@@ -1,4 +1,7 @@
+using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
+using Casazen.Core.Owners.Contracts;
+using Casazen.Core.Services;
 
 namespace Casazen.Core.Owners.Services;
 
@@ -54,6 +57,25 @@ public static class OwnerBookingNetRules
             new(OwnerNetLineKind.Net, baseAmount + agency + costs, true),
         ];
     }
+
+    public static IReadOnlyList<OwnerNetCost> CostsOf(IEnumerable<OwnerLedgerEntry> entries) =>
+        entries
+            .Where(e => KindOf(e.EntryType) == OwnerNetLineKind.Costs && e.SourceType != OwnerLedgerSourceType.OwnerCharge)
+            .GroupBy(e => (Kind: CostKindOf(e), e.Description))
+            .Select(g => new OwnerNetCost(g.Key.Kind, g.Key.Description, g.Sum(e => e.Amount)))
+            .Where(c => c.Amount != 0m)
+            .OrderBy(c => c.Kind)
+            .ThenBy(c => c.Description, StringComparer.Ordinal)
+            .ToList();
+
+    private static OwnerNetCostKind CostKindOf(OwnerLedgerEntry entry) => entry.SourceType switch
+    {
+        OwnerLedgerSourceType.CleaningRequest => OwnerNetCostKind.Cleaning,
+        OwnerLedgerSourceType.MandateFlatFee when entry.SourceReference == OwnerLedgerFlatFees.Cleaning => OwnerNetCostKind.Cleaning,
+        OwnerLedgerSourceType.MandateFlatFee when entry.SourceReference == OwnerLedgerFlatFees.Linen => OwnerNetCostKind.Linen,
+        OwnerLedgerSourceType.Payment => OwnerNetCostKind.PaymentFee,
+        _ => OwnerNetCostKind.Other,
+    };
 
     public static decimal NetOf(IReadOnlyList<OwnerNetLine> lines) => lines.Single(l => l.Kind == OwnerNetLineKind.Net).Amount;
 
