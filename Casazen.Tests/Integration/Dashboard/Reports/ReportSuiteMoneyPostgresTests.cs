@@ -56,7 +56,8 @@ public sealed class ReportSuiteMoneyPostgresTests(ReportSuiteMoneyPostgresTests.
         Assert.Equal((50m, 1), (total.GetProperty("refunded").GetDecimal(), total.GetProperty("refundCount").GetInt32()));
         // Paid on 14 June, the guest had left on the 4th.
         Assert.Equal(10m, total.GetProperty("averageDaysToCollect").GetDecimal());
-        Assert.Equal("BankTransfer", Assert.Single(view.GetProperty("paidWith").EnumerateArray()).GetProperty("method").GetString());
+        // The channel pays the host by bank transfer: what counts is that the guest paid the channel.
+        Assert.Equal("Channel", Assert.Single(view.GetProperty("paidWith").EnumerateArray()).GetProperty("method").GetString());
     }
 
     [PostgresFact]
