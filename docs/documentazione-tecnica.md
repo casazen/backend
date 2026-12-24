@@ -347,6 +347,27 @@ Il gateway SEPA rilevato nella baseline imposta ancora una commissione applicati
 
 [Webhook Stripe](../Casazen.Web/Platform/Controllers/WebhooksController.cs) · [Job Stripe](../Casazen.Web/Payments/Jobs/StripeWebhookJob.cs) · [Ledger](../Casazen.Web/Payments/Controllers/PaymentLedgerController.cs) · [Gateway SEPA](../Casazen.Infrastructure/Payments/External/StripeRentSepaGateway.cs) · [Catalogo](../Casazen.Web/Billing/Controllers/CommercialCatalogController.cs) · [Entitlement](../Casazen.Infrastructure/Billing/Services/CommercialEntitlements.cs) · [Fondi fornitori](../Casazen.Infrastructure/SupplierPayments/Services/SupplierPaymentService.Funds.cs) · [Rimborsi fornitori](../Casazen.Infrastructure/SupplierPayments/Services/SupplierPaymentService.Refunds.cs)
 
+### Report a viste
+
+**Base comune (`Features__ReportsSuite`, spento di default).** `GET /api/reports/suite/{vista}` riceve `from`, `to` (compresi, al massimo 24 mesi), `compare` (`year`, `previous`, `none`), `propertyId` ripetibile e `currency`. L’organizzazione viene dal token e gli immobili dall’`HostScope` di chi chiama: un immobile fuori ambito dà 404 (`not_found`). Con il flag spento ogni vista dà 404 e le pagine di prima restano invariate. Ogni risposta apre con `frame` (periodo, confronto, valuta, valute disponibili, immobili inclusi ed esclusi per valuta). Euro e franchi non si sommano mai: una risposta riguarda una sola valuta.
+
+| Vista | Permesso | Contenuto |
+|---|---|---|
+| `overview` | `payment.read` | Misure del periodo e del confronto, quota dell’agenzia, già prenotato nei tre mesi successivi, serie, canali, immobili, «Da guardare». |
+| `revenue` | `payment.read`, modulo `revenue` | Medie dei soggiorni, cancellazioni, tariffa media, sei mesi di prenotato, fine settimana e feriali, movimenti degli ultimi 7 giorni. |
+| `occupancy` | `booking.read`, modulo `revenue` | Notti vendute e disponibili, mese prossimo notte per notte, durata dei soggiorni. Nessun importo. |
+| `channels` | `payment.read`, modulo `revenue` | Ricavi, commissioni, netto, cancellazioni e quota per canale, stato di calendari, channel manager e sito. |
+
+Le regole di calcolo stanno in `Casazen.Core/Dashboard/Reports` e valgono per tutte le viste:
+
+- Il ricavo è di competenza, senza imposta di soggiorno: un soggiorno a cavallo del periodo conta per le sue notti interne. Le quote arrotondate dei mesi sommano al totale.
+- Un soggiorno senza prezzo conta nell’occupazione e non nei ricavi né nel denominatore dell’ADR. Le notti chiuse dall’host e quelle prima che l’immobile fosse in CasaZen non sono disponibili.
+- Il confronto con un anno fa tiene i mesi interi (febbraio 2029 si confronta con 29 giorni di febbraio 2028).
+- Il già prenotato di un anno fa è ciò che risultava quel giorno, comprese le prenotazioni annullate dopo. Per le prenotazioni importate vale il giorno di arrivo in CasaZen, quindi la risposta segna `estimated`.
+- Perso per cancellazioni: soggiorni annullati dall’ospite o senza motivo registrato. Le richieste mai diventate prenotazioni non contano.
+- La commissione è quella comunicata dal canale; in mancanza vale la percentuale delle impostazioni (`estimatedStays`); se manca anche quella il soggiorno finisce in `unknownStays` e il netto non la toglie.
+- Una notte isolata è un buco tra notti occupate o chiuse più corto del soggiorno minimo di quella data.
+
 ### Fiscalità, locazioni, adempimenti e consensi
 
 | Famiglia | Contratto e processo | Verifica |

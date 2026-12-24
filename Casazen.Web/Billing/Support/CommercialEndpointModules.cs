@@ -77,7 +77,7 @@ internal static class CommercialEndpointModules
             "OctorateDocuments" or "LongRentFiscal" or "AccountantPackage" or "OwnerInvoices" or
             "OwnerIssuerProfiles" or "OwnerTaxDecisions" or "AgencyInvoices" or "SelfBilling" or
             "Withholding" or "InvoiceData" or "OwnerFiscalProfiles" => "fiscal",
-            "PricingAdapter" or "PropertyPriceSuggestion" or "Reports" or "CollectionsReports" or "ChannelCostsReports" or "OwnerReports" => "revenue",
+            "PricingAdapter" or "PropertyPriceSuggestion" or "Reports" or "ReportSuiteRevenue" or "ReportSuiteOccupancy" or "ReportSuiteChannels" or "CollectionsReports" or "ChannelCostsReports" or "OwnerReports" => "revenue",
             "PropertyListingData" when action is "GetStayDiscounts" or "PutStayDiscounts" => "revenue",
             "MarketingImport" or "Crm" or "CrmContacts" or "Campaigns" or "PropertyWelcomeLinks" => "crm",
             _ => null,

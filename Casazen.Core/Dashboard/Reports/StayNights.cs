@@ -34,8 +34,14 @@ public sealed record ReportStay(
 /// <param name="Sold">Nights of confirmed stays and nights a channel's calendar holds.</param>
 /// <param name="Held">Nights of a request or a checkout still pending: not sold, not free either.</param>
 /// <param name="Closed">Nights the host closed and nobody took: not available.</param>
+/// <param name="Since"><see cref="ReportSuiteProperty.Since"/>.</param>
 public sealed record ReportPropertyNights(
-    Guid PropertyId, IReadOnlySet<DateTime> Sold, IReadOnlySet<DateTime> Held, IReadOnlySet<DateTime> Closed);
+    Guid PropertyId, IReadOnlySet<DateTime> Sold, IReadOnlySet<DateTime> Held, IReadOnlySet<DateTime> Closed, DateTime Since)
+{
+    public int DaysIn(DateTime from, DateTime to) => Math.Max(0, (to - (Since > from ? Since : from)).Days);
+
+    public bool IsFree(DateTime night) => night >= Since && !Sold.Contains(night) && !Held.Contains(night) && !Closed.Contains(night);
+}
 
 public sealed record ReportFigures(
     int SoldNights,
@@ -82,13 +88,12 @@ public static class StayNights
         }
 
         int sold = 0, closed = 0, available = 0;
-        var days = Math.Max(0, (to - from).Days);
         foreach (var property in nights)
         {
             sold += property.Sold.Count(night => night >= from && night < to);
-            var shut = property.Closed.Count(night => night >= from && night < to);
+            var shut = property.Closed.Count(night => night >= from && night < to && night >= property.Since);
             closed += shut;
-            available += days - shut;
+            available += property.DaysIn(from, to) - shut;
         }
 
         return new ReportFigures(sold, available, closed, Money(revenue), count, stayNights, pricedNights, pricedStays);

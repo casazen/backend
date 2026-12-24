@@ -33,6 +33,20 @@ public sealed class ReportSuiteReader(AppDbContext db, IConfiguration configurat
             .Select(p => new { p.Id, p.Name, p.Currency, p.IsActive, p.IsDeleted, p.RentalMode, p.CreatedAt, p.MinNights, p.City, p.Country })
             .ToListAsync(cancellationToken);
 
+        var orgId = scope.OrgId;
+        var firstStays = await db.Bookings.AsNoTracking()
+            .Where(b => b.OrgId == orgId)
+            .InScope(scope)
+            .Where(StayKpiRules.IsConfirmedStay())
+            .GroupBy(b => b.PropertyId)
+            .Select(g => new { PropertyId = g.Key, CheckIn = g.Min(b => b.CheckInDate) })
+            .ToDictionaryAsync(g => g.PropertyId, g => g.CheckIn, cancellationToken);
+        DateTime SinceOf(Guid propertyId, DateTime createdAt)
+        {
+            var added = RomeCalendar.DateInRome(createdAt).ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
+            return firstStays.TryGetValue(propertyId, out var checkIn) && checkIn.Date < added ? checkIn.Date : added;
+        }
+
         var asked = query.PropertyIds.Distinct().ToList();
         var reachable = rows.Where(p => !p.IsDeleted).Select(p => p.Id).ToHashSet();
         if (asked.FirstOrDefault(id => !reachable.Contains(id)) is var missing && missing != Guid.Empty)
@@ -41,7 +55,7 @@ public sealed class ReportSuiteReader(AppDbContext db, IConfiguration configurat
         var all = rows
             .Select(p => new ReportSuiteProperty(
                 p.Id, p.Name, StayCurrency.Normalize(p.Currency), p.IsActive && !p.IsDeleted && p.RentalMode == RentalMode.Short,
-                p.CreatedAt, p.MinNights, p.City, p.Country))
+                p.CreatedAt, p.MinNights, p.City, p.Country, SinceOf(p.Id, p.CreatedAt)))
             .OrderBy(p => p.Name, StringComparer.OrdinalIgnoreCase)
             .ThenBy(p => p.Id)
             .ToList();
@@ -104,6 +118,7 @@ public sealed class ReportSuiteReader(AppDbContext db, IConfiguration configurat
         var blocksOf = blocks.ToLookup(b => b.PropertyId);
         var offSaleOf = offSale.ToLookup(r => r.PropertyId, r => r.StayDate.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc));
 
+        var sinceOf = context.Properties.ToDictionary(p => p.Id, p => p.Since);
         return ids.Select(id =>
         {
             HashSet<DateTime> sold = [], held = [], closed = [.. offSaleOf[id]];
@@ -114,7 +129,7 @@ public sealed class ReportSuiteReader(AppDbContext db, IConfiguration configurat
             held.ExceptWith(sold);
             closed.ExceptWith(sold);
             closed.ExceptWith(held);
-            return new ReportPropertyNights(id, sold, held, closed);
+            return new ReportPropertyNights(id, sold, held, closed, sinceOf[id]);
         }).ToList();
     }
 }

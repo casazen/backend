@@ -3195,6 +3195,26 @@ public class DemoShowcaseTests
     }
 
     [Fact]
+    public void ReportsSuite_TheStaysGiveEveryKindOfFigure()
+    {
+        Assert.Contains(DemoShowcaseCatalog.Scenario.ReportsSuite, DemoShowcaseCatalog.Scenarios);
+        Assert.Contains(Casazen.Core.Features.FeatureFlags.ReportsSuite, Casazen.Core.Features.FeatureFlags.All);
+        static DateTime Midnight(DateOnly day) => day.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
+        var kept = DemoShowcaseCatalog.ReportStays.Where(s => s.CancelledOn is null)
+            .Select(s => new Casazen.Core.Dashboard.Reports.ReportStay(
+                Guid.NewGuid(), Guid.Empty, s.Source, s.Price, s.Price > 0m, Midnight(s.CheckIn), Midnight(s.CheckIn.AddDays(s.Nights)), Midnight(s.BookedOn), null))
+            .ToList();
+
+        var year = Casazen.Core.Dashboard.Reports.StayNights.FiguresOf(
+            kept.Where(s => s.CheckIn.Year == 2026).ToList(), [], Midnight(new(2026, 1, 1)), Midnight(new(2027, 1, 1)));
+
+        Assert.Equal((1200m, 133.33m, 1), (year.Revenue, year.Adr, year.UnpricedStays));
+        Assert.Contains(DemoShowcaseCatalog.ReportStays, s => s.CancelledOn is not null);
+        Assert.Contains(DemoShowcaseCatalog.ReportStays, s => s.CheckIn.Year == 2025);
+        Assert.Equal(4, kept.Select(s => Casazen.Core.Dashboard.Reports.ReportStayRules.ChannelOf(s.Source)).Distinct().Count());
+    }
+
+    [Fact]
     public void HostTaskAutomation_EveryExampleIsAStayCasaZenCanServeAlone()
     {
         Assert.Contains(DemoShowcaseCatalog.Scenario.HostTaskAutomation, DemoShowcaseCatalog.Scenarios);

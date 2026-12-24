@@ -15,6 +15,11 @@ public static class HostDashboardServiceCollectionExtensions
         services.AddScoped<IChannelCostsReportService, ChannelCostsReportService>();
         services.AddScoped<IReportSuiteReader, ReportSuiteReader>();
         services.AddScoped<IReportCommissionReader, ReportCommissionReader>();
+        services.AddScoped<IReportForwardReader, ReportForwardReader>();
+        services.AddScoped<IReportOverviewService, ReportOverviewService>();
+        services.AddScoped<IReportRevenueService, ReportRevenueService>();
+        services.AddScoped<IReportOccupancyService, ReportOccupancyService>();
+        services.AddScoped<IReportChannelsService, ReportChannelsService>();
         services.AddScoped<IReportAgencyShareReader, UnavailableAgencyShareReader>();
         services.AddScoped<IReportRatingsReader, UnavailableRatingsReader>();
         services.AddScoped<IHostTodayService, HostTodayService>();

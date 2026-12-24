@@ -19,6 +19,10 @@ public sealed record ReportSuiteQuery(
     string? Currency);
 
 /// <param name="Listed">An active short-rent property: only these have nights to sell. The others are here for the stays they still have.</param>
+/// <param name="Since">
+/// The first night CasaZen can answer for: the day the property was added or its first stay, if earlier. The nights before it are not unsold nights, so
+/// they are not available ones.
+/// </param>
 public sealed record ReportSuiteProperty(
     Guid Id,
     string Name,
@@ -27,7 +31,8 @@ public sealed record ReportSuiteProperty(
     DateTime CreatedAt,
     int? MinNights,
     string? City,
-    string? Country);
+    string? Country,
+    DateTime Since);
 
 /// <summary>What every view of Report shares: the same days, the same properties and one currency.</summary>
 /// <param name="Properties">The properties of the report, all in <paramref name="Currency"/>, by name.</param>
