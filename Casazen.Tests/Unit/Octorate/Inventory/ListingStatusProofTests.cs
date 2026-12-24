@@ -87,6 +87,7 @@ public class ListingStatusProofTests
         var granted = await SeedPropertyAsync(OrgA);
         var hidden = await SeedPropertyAsync(OrgA);
         await SeedRowAsync(granted, "homeaway", ChannelPublishStatus.Published);
+        await SeedRowAsync(granted, "airbnb_xml", ChannelPublishStatus.Published);
         await SeedRowAsync(hidden, "homeaway", ChannelPublishStatus.ToFix);
         await using (var seed = NewDb())
         {
@@ -101,6 +102,7 @@ public class ListingStatusProofTests
 
         Assert.Equal([granted], restricted.Select(summary => summary.PropertyId));
         Assert.Equal(ChannelPublishStatus.Published, Assert.Single(restricted).WorstStatus);
+        Assert.Equal(["airbnb_xml", "homeaway"], Assert.Single(restricted).Channels);
         Assert.Empty(givenNothing);
         Assert.Equal(new[] { granted, hidden }.Order(), everyone.Select(summary => summary.PropertyId).Order());
     }

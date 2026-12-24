@@ -101,6 +101,9 @@ public sealed class PropertyResponse
 
     public string? RegionCode { get; init; }
 
+    /// <summary>The two letters of the province of <see cref="ComuneIstatCode"/> (<c>CO</c>). Known only on <c>GET /api/properties/{id}</c>; null on the lists.</summary>
+    public string? ProvinceCode { get; init; }
+
     /// <summary>The CIN is valid and its ISTAT comune differs from <see cref="ComuneIstatCode"/>: a non-blocking warning.</summary>
     public bool CinIstatMismatch { get; init; }
 
@@ -219,7 +222,7 @@ public sealed class PropertyResponse
         return this;
     }
 
-    public static PropertyResponse From(Property property, PropertyOverview? overview = null, SwissPlace? swissPlace = null)
+    public static PropertyResponse From(Property property, PropertyOverview? overview = null, SwissPlace? swissPlace = null, string? provinceCode = null)
     {
         ArgumentNullException.ThrowIfNull(property);
         var stored = swissPlace is { Source: SwissPlaceSource.Stored, IsKnown: true } ? swissPlace : null;
@@ -283,6 +286,7 @@ public sealed class PropertyResponse
             GroupId = property.PropertyGroupId,
             ComuneIstatCode = property.ComuneIstatCode,
             RegionCode = property.RegionCode,
+            ProvinceCode = provinceCode,
             CinIstatMismatch = CinFormat.HasIstatComuneMismatch(property.CinCode, property.ComuneIstatCode),
             TicinoStructureId = property.TicinoStructureId,
             IsInTicino = swissPlace?.IsInTicino == true,

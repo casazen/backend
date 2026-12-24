@@ -73,7 +73,7 @@ public sealed class ListingStatusService(
         var rows = await (from state in db.ListingChannelStates.AsNoTracking()
                           join property in db.Properties.AsNoTracking().InScope(scope) on state.PropertyId equals property.Id
                           where state.OrgId == scope.OrgId
-                          select new { state.PropertyId, state.Status, state.LastSyncedAt })
+                          select new { state.PropertyId, state.ChannelCode, state.Status, state.LastSyncedAt })
             .ToListAsync(ct);
 
         var now = Now();
@@ -84,7 +84,8 @@ public sealed class ListingStatusService(
                 .Select(group => new ListingPropertySummary(
                     group.Key,
                     group.Select(row => row.Status).MinBy(Severity),
-                    group.Any(row => IsStale(row.Status, row.LastSyncedAt, now))))
+                    group.Any(row => IsStale(row.Status, row.LastSyncedAt, now)),
+                    [.. group.Select(row => row.ChannelCode).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)]))
                 .OrderBy(summary => summary.PropertyId),
         ];
     }
