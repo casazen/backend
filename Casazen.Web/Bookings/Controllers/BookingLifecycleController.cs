@@ -449,6 +449,7 @@ public class BookingLifecycleController(
                 ArrivedAt = booking.ArrivedAt,
                 Source = booking.Source.ToString(),
                 DepartureConfirmed = checkedOut || checkout?.DepartureConfirmed == true,
+                DepartureRegisteredAt = checkout?.DepartureConfirmedAt ?? booking.CheckedOutAt,
             },
             Alloggiati = new CheckoutAlloggiatiDto
             {
@@ -465,6 +466,17 @@ public class BookingLifecycleController(
                 Category = checkout?.CleaningCategory,
                 Notes = checkout?.CleaningNotes,
                 RequestId = checkout?.CleaningRequestId,
+                Proposal = state.CleaningProposal is { } proposal
+                    ? new CheckoutCleaningProposalDto
+                    {
+                        SupplierOrgId = proposal.SupplierOrgId,
+                        SupplierName = proposal.SupplierName,
+                        StartsAt = proposal.StartsAtUtc,
+                        Price = proposal.PriceCents / 100m,
+                        Currency = proposal.Currency,
+                        ChargedToOwner = proposal.ChargedToOwner,
+                    }
+                    : null,
             },
             TouristTax = new CheckoutTouristTaxDto
             {

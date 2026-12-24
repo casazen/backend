@@ -2508,6 +2508,9 @@
   <data name="CheckoutNotesTooLong" xml:space="preserve">
     <value>Notes can be at most 1000 characters long.</value>
   </data>
+  <data name="CheckoutPropertyNotesTooLong" xml:space="preserve">
+    <value>Notes on the property can be at most 500 characters long.</value>
+  </data>
   <data name="CheckoutStepStaySummary" xml:space="preserve">
     <value>Stay summary</value>
   </data>
