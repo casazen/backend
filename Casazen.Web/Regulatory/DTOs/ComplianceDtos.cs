@@ -312,6 +312,8 @@ public class CheckoutTouristTaxDto
     public bool CollectedWithOnlinePayment { get; set; }
 
     public TouristTaxCollection? Collection { get; set; }
+
+    public TouristTaxNotDueReason? NotDueReason { get; set; }
 }
 
 public class CheckoutPropertyReadyDto
@@ -343,6 +345,9 @@ public class SaveCheckoutProgressRequest
     [EnumDataType(typeof(TouristTaxCollection), ErrorMessage = "CheckoutWizardValueInvalid")]
     public TouristTaxCollection? TouristTaxCollection { get; set; }
 
+    [EnumDataType(typeof(TouristTaxNotDueReason), ErrorMessage = "CheckoutWizardValueInvalid")]
+    public TouristTaxNotDueReason? TouristTaxNotDueReason { get; set; }
+
     public bool? PropertyReady { get; set; }
 
     [MaxLength(1000, ErrorMessage = "CheckoutNotesTooLong")]
@@ -367,6 +372,9 @@ public class CompleteCheckoutWizardRequest
 
     [EnumDataType(typeof(TouristTaxCollection), ErrorMessage = "CheckoutWizardValueInvalid")]
     public TouristTaxCollection? TouristTaxCollection { get; set; }
+
+    [EnumDataType(typeof(TouristTaxNotDueReason), ErrorMessage = "CheckoutWizardValueInvalid")]
+    public TouristTaxNotDueReason? TouristTaxNotDueReason { get; set; }
 
     public bool? PropertyReady { get; set; }
 

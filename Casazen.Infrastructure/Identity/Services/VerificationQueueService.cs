@@ -716,7 +716,8 @@ public class VerificationQueueService(
             return;
 
         var evidence = await db.IdentityReviewEvidences.AsNoTracking()
-            .Where(e => e.OrgId == session.OrgId && e.BookingId == session.BookingId && e.DeletedAt == null && e.ExpiresAt > now)
+            .Where(e => e.OrgId == session.OrgId && e.BookingId == session.BookingId && e.DeletedAt == null && e.ExpiresAt > now
+                        && e.Kind != IdentityEvidenceKind.DocumentReading)
             .OrderBy(e => e.CreatedAt)
             .Select(e => new { e.Kind, e.Source, e.ContentSha256, e.CreatedAt })
             .ToListAsync(CancellationToken.None);

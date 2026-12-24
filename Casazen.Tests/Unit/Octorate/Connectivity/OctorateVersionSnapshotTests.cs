@@ -12,11 +12,11 @@ public class OctorateVersionSnapshotTests
     [Fact]
     public void ToJson_FormatsTheRealDaysAsDatesOnly_AndParseReadsThemBack()
     {
-        var snapshot = new OctorateVersionSnapshot(new DateOnly(2026, 11, 21), new DateOnly(2026, 11, 23), 1);
+        var snapshot = new OctorateVersionSnapshot(new DateOnly(2026, 11, 21), new DateOnly(2026, 11, 23), 1, 240.50m);
 
         var json = snapshot.ToJson();
 
-        Assert.Equal("""{"checkIn":"2026-11-21","checkOut":"2026-11-23","guests":1}""", json);
+        Assert.Equal("""{"checkIn":"2026-11-21","checkOut":"2026-11-23","guests":1,"lodging":240.50}""", json);
         Assert.Equal(snapshot, OctorateVersionSnapshot.Parse(json));
     }
 

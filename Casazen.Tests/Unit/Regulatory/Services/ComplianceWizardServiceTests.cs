@@ -1173,6 +1173,30 @@ public class ComplianceWizardServiceTests
         Assert.Null(reopened.Checkout.CompletedAt);
     }
 
+    [Theory]
+    [InlineData(TouristTaxCollection.NotDue, TouristTaxNotDueReason.BeyondMaxNights)]
+    [InlineData(TouristTaxCollection.CollectedAtProperty, null)]
+    public async Task SaveCheckoutProgress_KeepsTheReasonOnlyOfATaxThatIsNotDue(TouristTaxCollection collection, TouristTaxNotDueReason? expected)
+    {
+        await using var db = CreateDb($"{nameof(SaveCheckoutProgress_KeepsTheReasonOnlyOfATaxThatIsNotDue)}-{collection}");
+        var property = await SeedPropertyAsync(db);
+        var guest = new Guest { FirstName = "Anna", LastName = "Neri", Email = $"anna-{Guid.NewGuid():N}@test.com" };
+        db.Guests.Add(guest);
+        var booking = BuildBooking(property, guest, new DateTime(2026, 9, 24, 0, 0, 0, DateTimeKind.Utc), BookingStatus.CheckedIn);
+        db.Bookings.Add(booking);
+        await db.SaveChangesAsync();
+        var service = CreateService(db, RomeJustAfterMidnight);
+
+        await service.StartCheckoutWizardAsync(booking.Id);
+        var saved = await service.SaveCheckoutProgressAsync(booking.Id, new StayCheckoutProgress(
+            CheckoutWizardStep.TouristTax, true, null, null, null, null, collection, null, null)
+        {
+            TouristTaxNotDueReason = TouristTaxNotDueReason.BeyondMaxNights,
+        });
+
+        Assert.Equal((collection, expected), (saved.TouristTax.Collection, saved.TouristTax.NotDueReason));
+    }
+
     [Fact]
     public async Task SaveCheckoutProgress_BeforeTheStart_Throws409()
     {

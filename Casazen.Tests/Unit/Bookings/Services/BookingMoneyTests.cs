@@ -167,6 +167,21 @@ public class BookingMoneyTests
     }
 
     [Fact]
+    public void Summarize_CardPayments_SayWhatStripeKept_OnlyForThePaymentsItAlreadyTold()
+    {
+        var at = new DateTime(2026, 12, 1, 0, 0, 0, DateTimeKind.Utc);
+        var facts = new BookingMoneyFacts(600m, 600m, 0m, 0m, "EUR", false, null, null, new DateOnly(2026, 12, 22), "Europe/Rome",
+        [
+            new BookingMoneyPayment(PaymentStatus.PartiallyRefunded, 400m, 50m, at, true) { ProviderFee = 5.85m },
+            new BookingMoneyPayment(PaymentStatus.Completed, 100m, 0m, at, true),
+            new BookingMoneyPayment(PaymentStatus.Completed, 100m, 0m, at, false),
+        ]);
+
+        Assert.Equal(new BookingCardCost(400m, 5.85m, 344.15m), BookingMoney.Summarize(facts).CardCost);
+        Assert.Null(BookingMoney.Summarize(facts with { Payments = [] }).CardCost);
+    }
+
+    [Fact]
     public void Summarize_ExtraPaidWithTheBooking_IsNotCountedTwice()
     {
         var facts = new BookingMoneyFacts(400m, 300m, 50m, 0m, "EUR", false, null, null, new DateOnly(2026, 12, 22), "Europe/Rome", [])

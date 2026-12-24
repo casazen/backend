@@ -55,7 +55,7 @@ public class BookingUpdatePushTests
         Assert.Equal(OctorateSyncErrorCodes.ReservationChanged, conflict.ErrorCode);
         Assert.Equal(theirs.UpdatedAt, conflict.OctorateUpdateTime);
         Assert.Equal(
-            new OctorateVersionSnapshot(new DateOnly(2026, 12, 11), new DateOnly(2026, 12, 14), 3),
+            new OctorateVersionSnapshot(new DateOnly(2026, 12, 11), new DateOnly(2026, 12, 14), 3, octorate.AsReservation().RoomGross),
             OctorateVersionSnapshot.Parse(conflict.OctorateVersionJson));
         h.Activities.Verify(
             a => a.CreateAsync(
@@ -125,7 +125,7 @@ public class BookingUpdatePushTests
         Assert.NotNull(row);
         Assert.Equal(OctorateSyncState.Conflict, row.State);
         Assert.Equal(
-            new OctorateVersionSnapshot(new DateOnly(2026, 12, 11), new DateOnly(2026, 12, 14), 3),
+            new OctorateVersionSnapshot(new DateOnly(2026, 12, 11), new DateOnly(2026, 12, 14), 3, octorate.AsReservation().RoomGross),
             OctorateVersionSnapshot.Parse(row.OctorateVersionJson));
         h.Activities.Verify(a => a.CloseAsync(todoId, It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
     }
