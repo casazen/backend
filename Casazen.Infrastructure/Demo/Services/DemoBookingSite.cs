@@ -130,6 +130,23 @@ public sealed class DemoBookingSiteWorker(IServiceScopeFactory scopes, IConfigur
             site.Enable(orgId, properties.Select(p => p.Id), sandbox, seasons.Select(s => s.AsRate()).ToArray());
             try
             {
+                // Complete only expressly simulated fixtures. Never create an approval or touch real documents.
+                var leads = await db.StayGuests.Where(g => g.OrgId == orgId && g.Position == 0 &&
+                    g.GuestId == g.Booking.GuestId && g.Booking.Guest.Email.EndsWith("@example.invalid") &&
+                    g.Booking.Property.IsTestData && g.DocumentType == null && g.DocumentNumber == "" &&
+                    db.BiometricVerificationLogs.Any(l => l.OrgId == orgId && l.BookingId == g.BookingId &&
+                        l.GuestId == g.GuestId && l.ModelName == "demo-simulation" && l.Outcome == BiometricOutcome.Accept))
+                    .ToListAsync(stoppingToken);
+                foreach (var lead in leads)
+                {
+                    lead.DocumentType = GuestDocumentType.IdentityCard;
+                    lead.DocumentNumber = $"TEST{lead.Id.ToString("N")[..5].ToUpperInvariant()}";
+                    lead.DocumentIssuePlaceName = "Roma";
+                    lead.DocumentIssuePlaceCode = "412058091";
+                    lead.DocumentIssuedOn = new DateOnly(2024, 1, 1);
+                    lead.DocumentExpiresOn = new DateOnly(2034, 1, 1);
+                }
+
                 var guides = JsonSerializer.Deserialize<Dictionary<Guid, GuestHouseGuide>>(config["DemoSite:Guides"] ?? "{}");
                 var storage = services.GetRequiredService<GuestHouseGuideStorage>();
                 foreach (var property in properties)
