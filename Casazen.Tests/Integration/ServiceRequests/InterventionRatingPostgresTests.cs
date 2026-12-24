@@ -97,7 +97,7 @@ public class InterventionRatingPostgresTests(SupplierRatingsFactory factory, Cas
     public async Task Suppliers_ShowTheMeanAndTheNumberOfTheVotes_AndNothingWithoutVotes()
     {
         var world = await ServiceRequestWorlds.SeedAsync(factory);
-        var ids = new[] { await CompletedAsync(factory, world, 9), await CompletedAsync(factory, world, 15), await CompletedAsync(factory, world, 12) };
+        var ids = new[] { await CompletedAsync(factory, world, DayOfWeek.Tuesday), await CompletedAsync(factory, world, DayOfWeek.Wednesday), await CompletedAsync(factory, world, DayOfWeek.Thursday) };
         using var host = factory.Host(world);
 
         Assert.False((await SupplierAsync(host, world)).TryGetProperty("rating", out _));
@@ -143,9 +143,9 @@ public class InterventionRatingPostgresTests(SupplierRatingsFactory factory, Cas
     private static Task<HttpResponseMessage> RateAsync(HttpClient client, Guid id, int? rating) =>
         client.PutAsJsonAsync($"/api/service-requests/{id}/rating", new { rating });
 
-    private static async Task<Guid> CompletedAsync(CasazenWebApplicationFactory app, ServiceRequestWorld world, int hour = 9)
+    private static async Task<Guid> CompletedAsync(CasazenWebApplicationFactory app, ServiceRequestWorld world, DayOfWeek day = DayOfWeek.Tuesday)
     {
-        var id = await app.CreateRequestAsync(world, ServiceRequestWorlds.Slot(hour: hour));
+        var id = await app.CreateRequestAsync(world, ServiceRequestWorlds.Slot(day: day));
         await app.ChangeRequestAsync(id, r =>
         {
             r.Status = ServiceRequestStatus.Completato;
