@@ -347,6 +347,25 @@ Il gateway SEPA rilevato nella baseline imposta ancora una commissione applicati
 
 [Webhook Stripe](../Casazen.Web/Platform/Controllers/WebhooksController.cs) · [Job Stripe](../Casazen.Web/Payments/Jobs/StripeWebhookJob.cs) · [Ledger](../Casazen.Web/Payments/Controllers/PaymentLedgerController.cs) · [Gateway SEPA](../Casazen.Infrastructure/Payments/External/StripeRentSepaGateway.cs) · [Catalogo](../Casazen.Web/Billing/Controllers/CommercialCatalogController.cs) · [Entitlement](../Casazen.Infrastructure/Billing/Services/CommercialEntitlements.cs) · [Fondi fornitori](../Casazen.Infrastructure/SupplierPayments/Services/SupplierPaymentService.Funds.cs) · [Rimborsi fornitori](../Casazen.Infrastructure/SupplierPayments/Services/SupplierPaymentService.Refunds.cs)
 
+### Report: costi, incassi, ospiti, operatività, proprietari e file
+
+Sei viste di `GET /api/reports/suite/{vista}` (`Features__ReportsSuite`, spento di default), con gli stessi filtri e lo stesso ambito delle altre viste di Report. Le regole pure stanno in `Casazen.Core/Dashboard/Reports`.
+
+| Vista | Permesso | Contenuto e fonte |
+|---|---|---|
+| `margins` | `payment.read`, modulo `revenue` | Ricavi per notte, commissioni dei canali, interventi e pulizie, spettante dei proprietari dal ledger. Un mese non chiuso è una previsione e l’importo è segnato come stima. Lo spettante e la quota dell’agenzia richiedono anche il permesso sui rendiconti. |
+| `collections` | `payment.read`, modulo `revenue` | Pagamenti per data di incasso, rimborsi, metodi, anzianità dei saldi e saldi da incassare a oggi. |
+| `guests` | `guest.read` | Voti dei canali portati su 5 (ultimi 12 mesi), tempo mediano di risposta senza messaggi automatici, check-in online, provenienza, extra venduti. Gli importi richiedono `payment.read`. |
+| `operations` | `property.read` | Puntualità delle pulizie, tempi e contestazioni dei fornitori, comunicazioni ad Alloggiati Web, ISTAT e imposta di soggiorno, attività svolte da CasaZen e dal team. |
+| `owners` | `payment.read` e permesso sui rendiconti, modulo `revenue` | Spettante, saldo da bonificare, estratti inviati, notti usate dai proprietari, mandati che scadono entro 90 giorni. |
+| `files` | `payment.read` | Imposta di soggiorno dovuta e versata (solo EUR), ritenute dei canali. `files/margins` scarica il margine per casa in CSV o Excel. |
+
+- La provenienza è solo una quota. Un paese con meno di 5 persone confluisce in «Altri paesi», che assorbe anche il paese più piccolo mostrato finché il gruppo resta sotto la soglia.
+- Casa migliore e casa da migliorare richiedono almeno 3 voti. I voti per voce compaiono solo se il canale li comunica.
+- I saldi che paga il canale non hanno azioni: CasaZen non può inviare un link né registrarne l’incasso.
+
+**Invio programmato.** `GET`, `PUT` e `DELETE /api/reports/suite/email` leggono, attivano e spengono l’invio dell’utente corrente nella propria organizzazione. Il destinatario è l’utente o un membro con `payment.read`: ogni altro indirizzo dà 422 (`report_email_not_allowed`). Il job giornaliero parte alle 07:20 (Europe/Rome) e invia il mese o la settimana precedente, con recupero entro 3 giorni. Una riga univoca per iscrizione e periodo e la chiave di idempotenza di Resend evitano il doppio invio. Permessi e ambito degli immobili di chi ha attivato l’invio e del destinatario si ricontrollano al momento dell’invio. Il PDF non contiene nomi di ospiti.
+
 ### Fiscalità, locazioni, adempimenti e consensi
 
 | Famiglia | Contratto e processo | Verifica |
