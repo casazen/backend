@@ -115,6 +115,16 @@ public interface IOwnerCollaborationService
 
     Task<IReadOnlyList<OwnerConversationView>> ListConversationsForAgencyAsync(Guid orgId, Guid? propertyOwnerId, CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// The agency asks the owner something from a «To do»: like <see cref="StartConversationByAgencyAsync"/>, but the same subject about the same thing is
+    /// sent once in <see cref="OwnerCollaborationRules.AskAgainAfter"/>, so a second click or a retry after a lost answer writes and sends nothing more.
+    /// </summary>
+    Task<OwnerAskResult> AskOwnerAsync(
+        Guid orgId,
+        StartOwnerConversation command,
+        string actorUserId,
+        CancellationToken cancellationToken = default);
+
     Task<OwnerConversationView> StartConversationByAgencyAsync(
         Guid orgId,
         StartOwnerConversation command,
@@ -140,6 +150,8 @@ public interface IOwnerCollaborationService
 
 public static class OwnerCollaborationRules
 {
+    public static readonly TimeSpan AskAgainAfter = TimeSpan.FromHours(24);
+
     public const int ExpiryAlertDays = 30;
 
     public const int MaxContactsPerOwner = 10;
@@ -314,6 +326,10 @@ public sealed record StartOwnerConversation(
     Guid? StatementVersionId,
     string? Subject,
     string? Body);
+
+/// <param name="AlreadyAsked">The same question was sent a short time ago: nothing was sent now.</param>
+/// <param name="EmailsQueued">How many people were told by e-mail; 0 when nobody uses the portal, or its messages are off: the words wait in the portal.</param>
+public sealed record OwnerAskResult(bool AlreadyAsked, int EmailsQueued, OwnerConversationView Conversation);
 
 public sealed record OwnerConversationView(
     Guid Id,

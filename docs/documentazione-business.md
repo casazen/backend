@@ -123,6 +123,8 @@ Con il servizio Openapi, Host e Agency acquistano il modulo SdI per singolo emit
 
 Messaggi di servizio, campagne e recensioni hanno regole distinte. Per campagne e canali di marketing vanno controllati consenso, preferenze, opt-out e mittente. WhatsApp, dove abilitato, usa l’account del cliente. Il Base include la pubblicazione diretta su Facebook e Instagram dove supportata e con account collegato. Le routine configurano quando e come inviare promemoria, proporre azioni o aprire attività. Il gestore può lavorare manualmente quando la generazione AI non è attiva, il credito è esaurito o il caso richiede verifica.
 
+**Automazioni di CasaZen.** Quando la funzione è attiva, chi gestisce tutta l’organizzazione può affidare a CasaZen la richiesta dei saldi delle prenotazioni dirette, il promemoria dei documenti agli ospiti e il rinnovo dei documenti dei proprietari. Con il modulo AI può far preparare anche la risposta alle richieste di prenotazione. Prima di attivarle vede che cosa avrebbero fatto nei casi passati. CasaZen può accettare una richiesta da sola solo se l’host lo sceglie e tutte le condizioni sono verificate; non rifiuta mai. Ciò che non riesce o non basta torna tra le attività dell’host.
+
 Per monitorare l’operatività si usano ore per immobile e periodo, eccezioni e attese per processo, tempi di risposta e riconciliazioni aperte. Le modifiche commerciali passano attraverso simulazione e accettazione sul perimetro interessato, formazione e misurazione dopo l’avvio.
 
 ### Verifica delle integrazioni

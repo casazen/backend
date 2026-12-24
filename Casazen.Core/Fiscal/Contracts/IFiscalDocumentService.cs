@@ -224,6 +224,9 @@ public static class FiscalDocumentTodos
 
     public const string CreditNoteToIssueReason = "fiscal_document_credit_note_to_issue";
 
+    /// <summary>The draft of a stay that ended waits to be checked and issued: only without the automatic issue.</summary>
+    public const string ToIssueReason = "fiscal_document_to_issue";
+
     public const string OwnerEntityType = "PropertyOwner";
 
     public const string OwnerIssuerMissingReason = Casazen.Core.Models.BillingSetupItemKeys.OwnerIssuerMissing;

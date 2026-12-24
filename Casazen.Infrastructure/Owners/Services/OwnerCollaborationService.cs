@@ -187,6 +187,10 @@ public sealed partial class OwnerCollaborationService(
         Audit(orgId, document.Id, OwnerPortalParts.Document, OwnerPortalAuditStatuses.Versioned, actorUserId);
         await SaveOrForgetFileAsync(version.StorageKey, cancellationToken);
 
+        // A version already expired renews nothing. One that starts later does: the agency has done its part, and the current one lasts until then.
+        if (input.ExpiresOn is not { } expiresOn || expiresOn >= Today())
+            await CloseExpiryTodosAsync(document, actorUserId, cancellationToken);
+
         logger.LogInformation("Owner document {DocumentId}: version {Version} added by user {UserId}", document.Id, number, actorUserId);
         return (await AdminViewsAsync([document], cancellationToken))[0];
     }
@@ -211,7 +215,27 @@ public sealed partial class OwnerCollaborationService(
         document.UpdatedAt = now;
         Audit(orgId, document.Id, OwnerPortalParts.Document, visible ? OwnerPortalAuditStatuses.Restored : OwnerPortalAuditStatuses.Revoked, actorUserId);
         await db.SaveChangesAsync(cancellationToken);
+        if (!visible)
+            await CloseExpiryTodosAsync(document, actorUserId, cancellationToken);
         return (await AdminViewsAsync([document], cancellationToken))[0];
+    }
+
+    private async Task CloseExpiryTodosAsync(OwnerDocument document, string actorUserId, CancellationToken cancellationToken)
+    {
+        var versionIds = Versions().Where(v => v.OwnerDocumentId == document.Id).Select(v => v.Id);
+        var open = await db.InternalActivities
+            .IgnoreQueryFilters([AppDbContext.TenantQueryFilter])
+            .AsNoTracking()
+            .Where(a => a.OrgId == document.OrgId
+                        && a.Action == ActivityAction.RenewOwnerDocument
+                        && a.EntityType == DocumentVersionEntityType
+                        && a.CompletedAt == null
+                        && a.EntityId != null
+                        && versionIds.Contains(a.EntityId.Value))
+            .Select(a => a.Id)
+            .ToListAsync(cancellationToken);
+        foreach (var id in open)
+            await activities.CloseAsync(id, actorUserId, cancellationToken);
     }
 
     public async Task<IReadOnlyList<OwnerDocumentDownloadView>> ListDocumentDownloadsAsync(Guid orgId, Guid documentId, CancellationToken cancellationToken = default)

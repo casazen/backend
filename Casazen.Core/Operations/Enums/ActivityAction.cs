@@ -86,4 +86,5 @@ public enum ActivityAction
     /// </summary>
     StateCleaningVat = 140,
     ReviewImportedProperty = 150,
+    NotifyTicinoPolice = 160,
 }

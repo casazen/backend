@@ -155,4 +155,5 @@ public enum ActivityType
     GuestInvoiceCorrectionRequested = 192,
     ImportedPropertyReview = 180,
     CheckInArrivalFollowUp = 200,
+    PoliceNotificationDue = 210,
 }

@@ -5,7 +5,9 @@ using Casazen.Core.Exceptions;
 using Casazen.Core.Features;
 using Casazen.Core.Models;
 using Casazen.Core.Options;
+using Casazen.Core.Scheduling;
 using Casazen.Core.Services;
+using Casazen.Infrastructure.CheckIn.Services;
 using Casazen.Infrastructure.Data;
 using Casazen.Infrastructure.Jobs;
 using Hangfire;
@@ -771,6 +773,10 @@ public class RoutineService(
                 var booking = await run.BookingAsync(cancellationToken);
                 if (booking is null || (booking.Source == BookingSource.Airbnb && !IsConfirmed(booking.Status)))
                     return RoutineCodes.AirbnbNotConfirmed;
+
+                if (action.IsOnUnlessFalse(ScheduledMessagePlanner.MissingDocumentsMarker)
+                    && await GuestDocumentsState.AreSentAsync(run.Db, run.OrgId, booking.Id, cancellationToken))
+                    return RoutineCodes.DocumentsComplete;
 
                 if (!action.IsOnUnlessFalse("isCampaign"))
                     return null;

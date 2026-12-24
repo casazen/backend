@@ -2437,6 +2437,12 @@
   <data name="ReportInvalidCompare" xml:space="preserve">
     <value>Invalid comparison: use compare=none or compare=previousYear.</value>
   </data>
+  <data name="ReportSuiteInvalidCompare" xml:space="preserve">
+    <value>Invalid comparison: use compare=year, compare=previous or compare=none.</value>
+  </data>
+  <data name="ReportSuiteInvalidProperties" xml:space="preserve">
+    <value>Choose valid properties, {0} at most.</value>
+  </data>
   <data name="ReportInvalidBucket" xml:space="preserve">
     <value>Invalid bucket: use bucket=auto, bucket=week or bucket=month.</value>
   </data>
@@ -4367,6 +4373,24 @@
   </data>
   <data name="RoutinePayloadInvalid" xml:space="preserve">
     <value>The test event must be a JSON object.</value>
+  </data>
+  <data name="HostAutomationInvalid" xml:space="preserve">
+    <value>The automation is not valid: check the days, the mode and the choices.</value>
+  </data>
+  <data name="HostAutomationNotActive" xml:space="preserve">
+    <value>Turn the automation on before using it on a task.</value>
+  </data>
+  <data name="HostAutomationUnknownTarget" xml:space="preserve">
+    <value>A chosen property or owner no longer exists.</value>
+  </data>
+  <data name="HostAutomationNeedsAi" xml:space="preserve">
+    <value>This automation needs the AI module.</value>
+  </data>
+  <data name="HostAutomationSubjectNotFound" xml:space="preserve">
+    <value>The work to do no longer exists.</value>
+  </data>
+  <data name="TodayOrderInvalid" xml:space="preserve">
+    <value>The order of the tasks is not valid.</value>
   </data>
   <data name="RoutineNeedsOrgScope" xml:space="preserve">
     <value>Routines act on every property of the organization: they need access to the whole organization.</value>
@@ -7792,6 +7816,33 @@ Once active, the function works on the data the channel manager already holds.</
   <data name="TouristTaxAlreadyPaidOnline" xml:space="preserve">
     <value>The guest already paid the tourist tax of this stay online.</value>
   </data>
+  <data name="TouristTaxNothingToRefund" xml:space="preserve">
+    <value>There is no tourist tax to give back for this stay.</value>
+  </data>
+  <data name="TouristTaxRefundAmountChanged" xml:space="preserve">
+    <value>The amount to give back has changed. Check it and try again.</value>
+  </data>
+  <data name="TouristTaxRefundNotOnCard" xml:space="preserve">
+    <value>This tax was not paid online by card: give it back in cash or by bank transfer.</value>
+  </data>
+  <data name="TouristTaxRefundRefused" xml:space="preserve">
+    <value>The card refund was refused: nothing was given back. Give the tax back in cash or by bank transfer.</value>
+  </data>
+  <data name="TouristTaxRefundPending" xml:space="preserve">
+    <value>The card refund is under way: this item closes by itself when the bank confirms it.</value>
+  </data>
+  <data name="AlloggiatiSendNotAccepted" xml:space="preserve">
+    <value>Alloggiati Web did not accept the communication. Correct the guests' data and try again.</value>
+  </data>
+  <data name="AlloggiatiSendToVerify" xml:space="preserve">
+    <value>Alloggiati Web did not confirm it received the communication. Check on the portal before sending again.</value>
+  </data>
+  <data name="AlloggiatiSendNotReady" xml:space="preserve">
+    <value>The stay is not ready for the direct submission: check the arrival, the guests' data and the credentials.</value>
+  </data>
+  <data name="AlloggiatiPortalUnreachable" xml:space="preserve">
+    <value>Alloggiati Web is not answering: nothing was sent. Try again shortly.</value>
+  </data>
   <data name="TouristTaxCollectionNotApplicable" xml:space="preserve">
     <value>The tourist tax of this stay is not collected at the property: the stay is not active or the channel collects it.</value>
   </data>
@@ -10205,6 +10256,15 @@ Once active, the function works on the data the channel manager already holds.</
   <data name="BookingCleaningAlreadyAssigned" xml:space="preserve">
     <value>The cleaning of this departure was already sent to another supplier. Change supplier from the intervention page.</value>
   </data>
+  <data name="BookingCleaningAlreadyPlanned" xml:space="preserve">
+    <value>The cleaning of this departure is already assigned: check it from the intervention page.</value>
+  </data>
+  <data name="BookingCleaningNothingToMove" xml:space="preserve">
+    <value>There is no cleaning to move for this departure.</value>
+  </data>
+  <data name="BookingCleaningStartInPast" xml:space="preserve">
+    <value>The time you chose has already passed: choose a later one.</value>
+  </data>
   <data name="BookingCleaningStayNotDue" xml:space="preserve">
     <value>The booking is cancelled or a no-show: no cleaning is needed.</value>
   </data>
@@ -10234,5 +10294,8 @@ Once active, the function works on the data the channel manager already holds.</
   </data>
   <data name="OwnerPortalSettingRequired" xml:space="preserve">
     <value>Say whether this section is visible in the portal.</value>
+  </data>
+  <data name="ReportEmailNotAllowed" xml:space="preserve">
+    <value>Choose at least one part and a recipient who can see the payments.</value>
   </data>
 </root>

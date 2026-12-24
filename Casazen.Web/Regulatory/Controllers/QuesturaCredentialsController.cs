@@ -3,6 +3,7 @@ using Casazen.Core.Services;
 using Casazen.Web.Authorization;
 using Casazen.Web.DTOs;
 using Casazen.Web.Infrastructure;
+using Casazen.Web.Regulatory.DTOs;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -25,6 +26,7 @@ public class QuesturaCredentialsController(
     IQuesturaCredentialsService credentialsService,
     IHostResourceLookup hostResources,
     IAuthorizationService authorizationService,
+    IDirectAlloggiatiAccount policeAccount,
     ILogger<QuesturaCredentialsController> logger) : ControllerBase
 {
     /// <summary>Whether the property has Alloggiati Web credentials, and since when.</summary>
@@ -62,6 +64,23 @@ public class QuesturaCredentialsController(
         logger.LogInformation(
             "User {UserId} set the Questura credentials of property {PropertyId}", User.GetUserId(), propertyId);
         return Ok(QuesturaCredentialsStatusDto.From(status));
+    }
+
+    [HttpPost("verify")]
+    [Authorize(Policy = CasazenPolicies.PropertyWrite)]
+    [ProducesResponseType(typeof(QuesturaCredentialsCheckDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<QuesturaCredentialsCheckDto>> Verify(Guid propertyId)
+    {
+        var (_, denied) = await AuthorizePropertyAsync(propertyId, PropertyOperations.Write);
+        if (denied is not null)
+            return denied;
+
+        var outcome = await policeAccount.CheckAsync(propertyId, HttpContext.RequestAborted);
+        logger.LogInformation(
+            "User {UserId} tested the Questura credentials of property {PropertyId}: {Outcome}", User.GetUserId(), propertyId, outcome);
+        return Ok(new QuesturaCredentialsCheckDto(outcome));
     }
 
     [HttpDelete]

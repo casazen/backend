@@ -166,17 +166,8 @@ public partial class PropertyICalSyncService
         string? importUrl,
         CancellationToken ct = default)
     {
-        if (importUrl is null
-            || importUrl.Trim().Length > PropertyICalFeed.ImportUrlMaxLength
-            || !_externalHttpClient.TryValidateUrl(importUrl, out var uri))
-        {
-            throw new DomainRuleException(
-                ICalErrorCodes.InvalidUrl,
-                ICalErrorCodes.MessageKey(ICalErrorCodes.InvalidUrl));
-        }
-
+        var (url, uri) = ValidImportUrl(importUrl);
         var normalizedLabel = NormalizeLabel(label);
-        var url = importUrl.Trim();
 
         // Count and duplicate check under the property's lock: two concurrent adds cannot both pass them.
         await using var transaction = await PostgresAdvisoryLocks.BeginLockedTransactionAsync(
@@ -194,13 +185,7 @@ public partial class PropertyICalSyncService
                 ICalFeedErrorCodes.LimitReached, ICalFeedErrorCodes.LimitReachedMessageKey, maxFeeds);
         }
 
-        var key = ComparableUrl(uri);
-        if (existingUrls.Any(existing => existing is not null
-                                         && _externalHttpClient.TryValidateUrl(existing, out var existingUri)
-                                         && ComparableUrl(existingUri) == key))
-        {
-            throw new DomainConflictException(ICalFeedErrorCodes.Duplicate, ICalFeedErrorCodes.DuplicateMessageKey);
-        }
+        EnsureNotDuplicate(uri, existingUrls);
 
         var feed = new PropertyICalFeed
         {
@@ -220,6 +205,57 @@ public partial class PropertyICalSyncService
 
         _logger.LogInformation("iCal feed {FeedId} added to property {PropertyId} ({Channel})", feed.Id, propertyId, feed.Channel);
         return feed;
+    }
+
+    /// <summary>
+    /// Puts another address in place of the one of a feed (the channel changed it, or it stopped answering). The blocks of the old address stay: they
+    /// are replaced only by the first import of the new one that works, so no date becomes free because of a wrong address. The caller queues the sync.
+    /// </summary>
+    public async Task<PropertyICalFeed> ReplaceFeedUrlAsync(Guid propertyId, Guid feedId, string? importUrl, CancellationToken ct = default)
+    {
+        var (url, uri) = ValidImportUrl(importUrl);
+
+        await using var transaction = await PostgresAdvisoryLocks.BeginLockedTransactionAsync(
+            _db, ct, (PostgresAdvisoryLocks.Scope.PropertyICalSync, propertyId.ToString()));
+
+        var feeds = await _db.PropertyICalFeeds.Where(f => f.PropertyId == propertyId).ToListAsync(ct);
+        var feed = feeds.FirstOrDefault(f => f.Id == feedId) ?? throw FeedNotFound(feedId);
+        EnsureNotDuplicate(uri, feeds.Where(f => f.Id != feedId).Select(f => f.ImportUrl));
+
+        feed.ImportUrl = url;
+        feed.LastImportStatus = PropertyICalImportStatus.Syncing;
+        await _db.SaveChangesAsync(ct);
+
+        if (transaction is not null)
+            await transaction.CommitAsync(ct);
+
+        _logger.LogInformation("iCal feed {FeedId} of property {PropertyId}: address replaced", feedId, propertyId);
+        return feed;
+    }
+
+    private (string Url, Uri Uri) ValidImportUrl(string? importUrl)
+    {
+        if (importUrl is null
+            || importUrl.Trim().Length > PropertyICalFeed.ImportUrlMaxLength
+            || !_externalHttpClient.TryValidateUrl(importUrl, out var uri))
+        {
+            throw new DomainRuleException(
+                ICalErrorCodes.InvalidUrl,
+                ICalErrorCodes.MessageKey(ICalErrorCodes.InvalidUrl));
+        }
+
+        return (importUrl.Trim(), uri);
+    }
+
+    private void EnsureNotDuplicate(Uri uri, IEnumerable<string?> existingUrls)
+    {
+        var key = ComparableUrl(uri);
+        if (existingUrls.Any(existing => existing is not null
+                                         && _externalHttpClient.TryValidateUrl(existing, out var existingUri)
+                                         && ComparableUrl(existingUri) == key))
+        {
+            throw new DomainConflictException(ICalFeedErrorCodes.Duplicate, ICalFeedErrorCodes.DuplicateMessageKey);
+        }
     }
 
     /// <summary>

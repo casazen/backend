@@ -19,6 +19,15 @@ public sealed class SetLastContextRequest
 
 public sealed record LastContextResponse(string LastUsedContextKey);
 
+public sealed class SetTodayOrderRequest
+{
+    [Required(ErrorMessage = "TodayOrderInvalid")]
+    public string[]? Order { get; set; }
+}
+
+/// <param name="Order">The groups the person can move, or nothing when they never chose.</param>
+public sealed record TodayOrderResponse(IReadOnlyList<string>? Order);
+
 public record UserContextsResponse(
     string UserId,
     IReadOnlyList<ContextBootstrapDto> Contexts,
