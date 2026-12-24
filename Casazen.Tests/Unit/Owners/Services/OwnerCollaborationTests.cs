@@ -184,7 +184,49 @@ public partial class OwnerCollaborationTests
         Assert.Equal(new OwnerDocumentAlertResult(0, 0), await service.RaiseExpiryAlertsAsync());
 
         await service.AddDocumentVersionAsync(w.OrgId, shared.Document.Id, new OwnerDocumentVersionInput(null, Today.AddDays(365)), Pdf("A2"), Agent);
-        Assert.Equal(new OwnerDocumentAlertResult(0, 1), await service.RaiseExpiryAlertsAsync());
+        Assert.NotNull((await w.Db.InternalActivities.AsNoTracking().SingleAsync()).CompletedAt);
+        Assert.Equal(new OwnerDocumentAlertResult(0, 0), await service.RaiseExpiryAlertsAsync());
+    }
+
+    [Fact]
+    public async Task OwnerDocument_ExpiryToDo_StaysWithAnExpiredVersion_AndClosesWithALaterOneOrAWithdrawal()
+    {
+        var w = await World.CreateAsync();
+        var service = w.Service();
+        var renewed = await service.ShareDocumentAsync(
+            w.OrgId, new ShareOwnerDocument(w.OwnerA, w.PropertyA, OwnerDocumentType.Insurance, "Polizza", null, Today.AddDays(5)), Pdf("A"), Agent);
+        var withdrawn = await service.ShareDocumentAsync(
+            w.OrgId, new ShareOwnerDocument(w.OwnerA, w.PropertyA, OwnerDocumentType.Insurance, "Altra", null, Today.AddDays(6)), Pdf("B"), Agent);
+        await service.RaiseExpiryAlertsAsync();
+
+        await service.AddDocumentVersionAsync(w.OrgId, renewed.Document.Id, new OwnerDocumentVersionInput(null, Today.AddDays(-1)), Pdf("A2"), Agent);
+        Assert.Equal(2, await w.Db.InternalActivities.CountAsync(a => a.CompletedAt == null));
+
+        await service.AddDocumentVersionAsync(
+            w.OrgId, renewed.Document.Id, new OwnerDocumentVersionInput(Today.AddDays(6), Today.AddDays(371)), Pdf("A3"), Agent);
+        Assert.Equal(1, await w.Db.InternalActivities.CountAsync(a => a.CompletedAt == null));
+
+        await service.SetDocumentVisibilityAsync(w.OrgId, withdrawn.Document.Id, visible: false, Agent);
+        Assert.Equal(0, await w.Db.InternalActivities.CountAsync(a => a.CompletedAt == null));
+    }
+
+    [Fact]
+    public async Task AskOwner_TheSameQuestionTwice_IsWrittenAndSentOnce_AndOnlyInTheOrg()
+    {
+        var w = await World.CreateAsync();
+        var service = w.Service();
+        var question = new StartOwnerConversation(w.OwnerA, null, OwnerConversationTopic.Property, w.PropertyA, null, null, null, "Polizza", "Mi mandi la nuova polizza?");
+
+        var first = await service.AskOwnerAsync(w.OrgId, question, Agent);
+        var second = await service.AskOwnerAsync(w.OrgId, question with { Body = "Mi mandi la polizza nuova?" }, Agent);
+        var other = await service.AskOwnerAsync(w.OrgId, question with { Subject = "Dati fiscali" }, Agent);
+
+        Assert.Equal((false, 1), (first.AlreadyAsked, first.EmailsQueued));
+        Assert.Equal((true, 0), (second.AlreadyAsked, second.EmailsQueued));
+        Assert.Equal(first.Conversation.Id, second.Conversation.Id);
+        Assert.False(other.AlreadyAsked);
+        Assert.Equal(2, w.Emails.Count(e => e.To == "anna@example.com"));
+        await Assert.ThrowsAsync<NotFoundException>(() => service.AskOwnerAsync(w.OtherOrgId, question, Agent));
     }
 
     /// <summary>
