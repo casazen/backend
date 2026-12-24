@@ -7,6 +7,7 @@ using Casazen.Core.Exceptions;
 using Casazen.Core.Services;
 using Casazen.Core.Suppliers;
 using Casazen.Core.Utilities;
+using Casazen.Infrastructure.Cleaning.Services;
 using Casazen.Infrastructure.Data;
 using Casazen.Infrastructure.Events;
 using Casazen.Infrastructure.Jobs;
@@ -310,6 +311,7 @@ public sealed class StayLifecycleService(
             record = await LoadOrCreateCheckoutAsync(booking, cancellationToken);
             record.CurrentStep = progress.CurrentStep;
             record.DepartureConfirmed = progress.DepartureConfirmed;
+            record.DepartureConfirmedAt = progress.DepartureConfirmed ? record.DepartureConfirmedAt ?? UtcNow() : null;
             record.CleaningChoice = progress.CleaningChoice;
             record.CleaningSupplierOrgId = skipped ? null : progress.CleaningSupplierOrgId;
             record.CleaningCategory = category;
@@ -375,6 +377,7 @@ public sealed class StayLifecycleService(
             return;
 
         record.DepartureConfirmed = true;
+        record.DepartureConfirmedAt ??= now;
         record.CurrentStep = CheckoutWizardStep.PropertyReady;
         if (turnoverRequest is null)
         {
@@ -538,6 +541,12 @@ public sealed class StayLifecycleService(
         if (!await CommercialModuleAccess.HasAsync(db, booking.OrgId, "operations", configuration, cancellationToken))
             throw new DomainForbiddenException("commercial_module_required", "WorkspaceModuleRequired");
 
+        var category = string.IsNullOrWhiteSpace(turnover.Category) ? ServiceCategories.Cleaning : turnover.Category;
+        var proposal = category == ServiceCategories.Cleaning
+            ? await CheckoutCleaningProposalAsync(booking, cancellationToken)
+            : null;
+        var usual = proposal?.SupplierOrgId == turnover.SupplierOrgId ? proposal : null;
+
         try
         {
             return await serviceRequestService.CreateAsync(new CreateServiceRequestCommand(
@@ -546,10 +555,13 @@ public sealed class StayLifecycleService(
                 booking.PropertyId,
                 booking.Id,
                 turnover.SupplierOrgId,
-                string.IsNullOrWhiteSpace(turnover.Category) ? ServiceCategories.Cleaning : turnover.Category,
+                category,
                 ServiceRequestUrgency.Normal,
                 turnover.Notes,
-                ChargeToGuest: false), cancellationToken);
+                ChargeToGuest: false,
+                ScheduledStartUtc: usual?.StartsAtUtc,
+                DurationMinutes: usual?.StartsAtUtc is null ? null : usual.DurationMinutes,
+                AgreedAmountCents: usual?.PriceCents), cancellationToken);
         }
         catch (Exception ex) when (ex is NotFoundException
             or DomainRuleException { Code: ServiceRequestErrorCodes.SupplierInactive or ServiceRequestErrorCodes.SupplierOutsideComune })
@@ -561,6 +573,20 @@ public sealed class StayLifecycleService(
                 turnover.SupplierOrgId);
             throw new DomainRuleException(BookingErrorCodes.TurnoverRequestInvalid, "CheckoutServiceRequestInvalid");
         }
+    }
+
+    public async Task<CheckoutCleaningProposal?> ProposeCleaningAsync(Guid bookingId, CancellationToken cancellationToken = default)
+    {
+        var booking = await db.Bookings.AsNoTracking().FirstOrDefaultAsync(b => b.Id == bookingId, cancellationToken);
+        return booking is null ? null : await CheckoutCleaningProposalAsync(booking, cancellationToken);
+    }
+
+    private async Task<CheckoutCleaningProposal?> CheckoutCleaningProposalAsync(Booking booking, CancellationToken cancellationToken)
+    {
+        if (features?.IsEnabled(FeatureFlags.CheckoutOnePage) != true)
+            return null;
+
+        return await CheckoutCleaningProposalReader.ReadAsync(db, serviceRequestService, booking, UtcNow(), cancellationToken);
     }
 
     /// <summary>

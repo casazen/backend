@@ -663,7 +663,12 @@ public class ComplianceWizardService(
             BuildCheckoutSteps(booking, checkout, alloggiati, guestNotification),
             alloggiati,
             touristTax,
-            guestNotification);
+            guestNotification)
+        {
+            CleaningProposal = booking.Status == BookingStatus.CheckedOut
+                ? null
+                : await stayLifecycle.ProposeCleaningAsync(bookingId, cancellationToken),
+        };
     }
 
     private async Task<CheckoutGuestNotification> CheckoutGuestNotificationAsync(

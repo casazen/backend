@@ -1198,6 +1198,30 @@ public class ComplianceWizardServiceTests
     }
 
     [Fact]
+    public async Task SaveCheckoutProgress_TheDeparture_KeepsTheMomentItWasFirstConfirmed()
+    {
+        await using var db = CreateDb(nameof(SaveCheckoutProgress_TheDeparture_KeepsTheMomentItWasFirstConfirmed));
+        var property = await SeedPropertyAsync(db);
+        var guest = new Guest { FirstName = "Anna", LastName = "Neri", Email = $"anna-{Guid.NewGuid():N}@test.com" };
+        db.Guests.Add(guest);
+        var booking = BuildBooking(property, guest, new DateTime(2026, 9, 24, 0, 0, 0, DateTimeKind.Utc), BookingStatus.CheckedIn);
+        db.Bookings.Add(booking);
+        await db.SaveChangesAsync();
+        await CreateService(db, RomeJustAfterMidnight).StartCheckoutWizardAsync(booking.Id);
+
+        async Task<DateTime?> SaveAsync(DateTimeOffset now, bool confirmed) =>
+            (await CreateService(db, new FixedTimeProvider(now)).SaveCheckoutProgressAsync(booking.Id, new StayCheckoutProgress(
+                CheckoutWizardStep.StaySummary, confirmed, null, null, null, null, null, null, null))).Checkout.DepartureConfirmedAt;
+
+        var opened = RomeJustAfterMidnight.GetUtcNow();
+        var first = opened.AddMinutes(5);
+        Assert.Null(await SaveAsync(opened, confirmed: false));
+        Assert.Equal(first.UtcDateTime, await SaveAsync(first, confirmed: true));
+        Assert.Equal(first.UtcDateTime, await SaveAsync(first.AddMinutes(10), confirmed: true));
+        Assert.Null(await SaveAsync(first.AddMinutes(20), confirmed: false));
+    }
+
+    [Fact]
     public async Task SaveCheckoutProgress_BeforeTheStart_Throws409()
     {
         await using var db = CreateDb(nameof(SaveCheckoutProgress_BeforeTheStart_Throws409));

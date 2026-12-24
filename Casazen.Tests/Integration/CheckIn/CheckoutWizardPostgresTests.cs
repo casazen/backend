@@ -253,6 +253,7 @@ public class CheckoutWizardPostgresTests : IClassFixture<CheckoutWizardPostgresT
         var body = await reopened.Content.ReadFromJsonAsync<JsonElement>();
         Assert.Equal("property-ready", body.GetProperty("currentStep").GetString());
         Assert.True(body.GetProperty("stay").GetProperty("departureConfirmed").GetBoolean());
+        Assert.Equal(Now.UtcDateTime, body.GetProperty("stay").GetProperty("departureRegisteredAt").GetDateTime());
         Assert.Equal("Skip", body.GetProperty("cleaning").GetProperty("choice").GetString());
         Assert.Equal("NotCollected", body.GetProperty("touristTax").GetProperty("collection").GetString());
         Assert.False(body.GetProperty("propertyReady").GetProperty("ready").GetBoolean());
@@ -312,6 +313,86 @@ public class CheckoutWizardPostgresTests : IClassFixture<CheckoutWizardPostgresT
         using var scope = _factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         Assert.False(await db.StayCheckouts.IgnoreQueryFilters().AnyAsync(c => c.BookingId == bookingId));
+    }
+
+    [PostgresTheory]
+    [InlineData(500, HttpStatusCode.OK)]
+    [InlineData(501, HttpStatusCode.BadRequest)]
+    public async Task CheckoutWizard_ThePropertyNotes_HaveAtMost500Characters(int length, HttpStatusCode expected)
+    {
+        var (hostId, property) = await SeedHostPropertyAsync();
+        var bookingId = await SeedStayAsync(property);
+        using var host = _factory.CreateAuthenticatedClient(hostId, HostRole);
+        await host.PostAsync($"/api/bookings/{bookingId}/checkout-wizard/start", null);
+
+        var saved = await host.PutAsJsonAsync($"/api/bookings/{bookingId}/checkout-wizard/progress", new
+        {
+            currentStep = "property-ready",
+            departureConfirmed = true,
+            propertyNotes = new string('a', length),
+        });
+
+        Assert.Equal(expected, saved.StatusCode);
+    }
+
+    [PostgresTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task CheckoutWizard_TheUsualCleaner_IsProposedWithTimeAndPrice_AndTheRequestCarriesThem_OnlyWithThePageOn(bool pageOn)
+    {
+        await using var app = _factory.WithWebHostBuilder(builder => builder.UseSetting("Features:CheckoutOnePage", pageOn ? "true" : "false"));
+        var (hostId, property) = await SeedHostPropertyAsync();
+        var bookingId = await SeedStayAsync(property);
+        var supplierOrgId = await SeedSupplierAsync(property.City);
+        using (var seed = _factory.Services.CreateScope())
+        {
+            var seedDb = seed.ServiceProvider.GetRequiredService<AppDbContext>();
+            seedDb.PropertyCleaningSetups.Add(new PropertyCleaningSetup
+            {
+                OrgId = property.OrgId,
+                PropertyId = property.Id,
+                CleanerKind = PropertyCleanerKind.Supplier,
+                SupplierOrgId = supplierOrgId,
+                PriceCents = 6000,
+                StartTime = new TimeOnly(15, 0),
+                DurationMinutes = 90,
+            });
+            await seedDb.SaveChangesAsync();
+        }
+
+        using var host = app.CreateClient();
+        foreach (var header in _factory.CreateAuthenticatedClient(hostId, HostRole).DefaultRequestHeaders)
+            host.DefaultRequestHeaders.TryAddWithoutValidation(header.Key, header.Value);
+
+        var start = await (await host.PostAsync($"/api/bookings/{bookingId}/checkout-wizard/start", null)).Content.ReadFromJsonAsync<JsonElement>();
+        var complete = await host.PostAsJsonAsync($"/api/bookings/{bookingId}/checkout-wizard/complete", new
+        {
+            confirmDeparture = true,
+            cleaningChoice = "Request",
+            supplierOrgId,
+            serviceCategory = "cleaning",
+            touristTaxCollection = "NotCollected",
+            propertyReady = false,
+        });
+
+        Assert.Equal(HttpStatusCode.OK, complete.StatusCode);
+        var startsAt = new DateTime(2026, 9, 24, 13, 0, 0, DateTimeKind.Utc);
+        var offered = start.GetProperty("cleaning").TryGetProperty("proposal", out var proposal) && proposal.ValueKind == JsonValueKind.Object;
+        Assert.Equal(pageOn, offered);
+        if (pageOn)
+        {
+            Assert.Equal(supplierOrgId, proposal.GetProperty("supplierOrgId").GetGuid());
+            Assert.Equal("Pulizie Roma Srl", proposal.GetProperty("supplierName").GetString());
+            Assert.Equal(startsAt, proposal.GetProperty("startsAt").GetDateTime());
+            Assert.Equal(60m, proposal.GetProperty("price").GetDecimal());
+            Assert.False(proposal.GetProperty("chargedToOwner").GetBoolean());
+        }
+
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var request = await db.ServiceRequests.IgnoreQueryFilters().AsNoTracking().SingleAsync(r => r.BookingId == bookingId);
+        Assert.Equal(pageOn, request.EstimatedAmountCents == 6000);
+        Assert.Equal(pageOn, request.ScheduledStartUtc == startsAt);
     }
 
     private static IEnumerable<Guid> ItemIds(JsonElement summary, string section) =>
