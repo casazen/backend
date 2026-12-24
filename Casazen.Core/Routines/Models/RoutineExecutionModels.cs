@@ -19,6 +19,9 @@ public static class RoutineCodes
     public const string AiConditionFalse = "routine_ai_condition_false";
     public const string AiUnavailable = "routine_ai_unavailable";
 
+    // The action ran although the model could not decide.
+    public const string AiUndecided = "routine_ai_undecided";
+
     public const string DocumentsComplete = "routine_documents_complete";
 
     public const string ConditionInvalid = "routine_condition_invalid";

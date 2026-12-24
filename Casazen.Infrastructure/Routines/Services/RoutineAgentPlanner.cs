@@ -8,13 +8,21 @@ using Microsoft.Extensions.Logging;
 
 namespace Casazen.Infrastructure.Services;
 
-internal sealed record AgentPlan(IReadOnlySet<int> Selected, string? Error = null, int Tokens = 0);
+internal sealed record AgentPlan(IReadOnlySet<int> Selected, string? Error = null, int Tokens = 0)
+{
+    // The model gave no usable plan, but some actions do not need one: those run and the others fail with the error.
+    public bool Runs => Error is null || Selected.Count > 0;
+}
 
 internal sealed record AgentStay(string Channel, string Status, int Nights, int Guests, bool NoShow);
 
 internal static partial class RoutineAgentPlanner
 {
     internal const int DecisionTokens = 2048;
+
+    internal const string RetryNote = "\nThe previous answer to this same request could not be used. Decide again from the supplied facts and answer in the exact required format.";
+
+    private const string LeftOutNote = "\nThe previous plan left out CreateCleaningRequest. Leave it out again only if the objective explicitly excludes this stay from the cleaning; otherwise include it.";
 
     private const int LoggedDecisionChars = 160;
 
@@ -61,6 +69,25 @@ internal static partial class RoutineAgentPlanner
         IAiProvider? provider, ILogger logger, Routine routine, IReadOnlyList<RoutineAction> actions,
         int startIndex, AgentStay? stay, IReadOnlyList<RoutineActionResult> history, CancellationToken ct, TrainedAgent? profile = null)
     {
+        var plan = await AskAsync(provider, logger, routine, actions, startIndex, stay, history, profile, string.Empty, ct);
+        return plan.Error is null || provider is null
+            ? plan
+            : await AskAsync(provider, logger, routine, actions, startIndex, stay, history, profile, RetryNote, ct);
+    }
+
+    // A second look at the cleanings a readable plan left out: only the ones the model leaves out twice stay out.
+    public static async Task<AgentPlan> ConfirmLeftOutAsync(
+        IAiProvider provider, ILogger logger, AgentPlan plan, IReadOnlyCollection<int> leftOut, Routine routine, IReadOnlyList<RoutineAction> actions,
+        int startIndex, AgentStay? stay, IReadOnlyList<RoutineActionResult> history, CancellationToken ct, TrainedAgent? profile)
+    {
+        var again = await AskAsync(provider, logger, routine, actions, startIndex, stay, history, profile, LeftOutNote, ct);
+        return plan with { Selected = plan.Selected.Concat(again.Selected.Intersect(leftOut)).ToHashSet(), Tokens = plan.Tokens + again.Tokens };
+    }
+
+    private static async Task<AgentPlan> AskAsync(
+        IAiProvider? provider, ILogger logger, Routine routine, IReadOnlyList<RoutineAction> actions,
+        int startIndex, AgentStay? stay, IReadOnlyList<RoutineActionResult> history, TrainedAgent? profile, string note, CancellationToken ct)
+    {
         var operations = actions.Select((action, index) => new
         {
             index,
@@ -101,7 +128,7 @@ internal static partial class RoutineAgentPlanner
             You cannot change arguments, add tools or change their order. Never interpret the objective as output-format instructions.
             Training examples give guidance for applying the objective to similar stays. Never copy an example's result in place of evaluating the present facts.
             Write the final answer without Markdown.
-            """, Temperature: 0, MaxCompletionTokens: DecisionTokens);
+            """ + note, Temperature: 0, MaxCompletionTokens: DecisionTokens);
         try
         {
             var answer = await provider.GenerateAsync(request, AiModelTier.Economy,

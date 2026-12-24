@@ -11,7 +11,8 @@ public sealed record StayTriggerClock(
     TimeZoneInfo Zone,
     bool Arrived,
     bool Departed,
-    DateTime? ArrivedAtUtc = null);
+    DateTime? ArrivedAtUtc = null,
+    DateTime? BookedAtUtc = null);
 
 public static class RoutineStayTiming
 {
@@ -22,11 +23,19 @@ public static class RoutineStayTiming
     public static DateTime DueAtUtc(bool checkIn, bool before, int offsetHours, DateOnly date, TimeOnly? time, TimeZoneInfo zone) =>
         RomeCalendar.ToUtc(date, time ?? TimeOnly.MinValue, zone).AddHours(before ? -offsetHours : offsetHours);
 
+    // The events every stay goes through. The others (a payment, a review, a change) may never come, and their silence says nothing.
+    public static bool ComesForEveryStay(RoutineEventType eventType) => eventType
+        is RoutineEventType.BookingNew or RoutineEventType.BookingConfirmed
+        or RoutineEventType.BeforeCheckin or RoutineEventType.AfterCheckin
+        or RoutineEventType.BeforeCheckout or RoutineEventType.AfterCheckout
+        or RoutineEventType.CheckinOccurred or RoutineEventType.CheckoutOccurred;
+
     public static bool StillToRun(RoutineEventType eventType, int? offsetHours, StayTriggerClock stay, DateTime nowUtc)
     {
         ArgumentNullException.ThrowIfNull(stay);
         return eventType switch
         {
+            RoutineEventType.BookingNew or RoutineEventType.BookingConfirmed => nowUtc < stay.BookedAtUtc + RunLag,
             RoutineEventType.BeforeCheckin => Ahead(true, true),
             RoutineEventType.AfterCheckin => Ahead(true, false),
             RoutineEventType.BeforeCheckout => Ahead(false, true),

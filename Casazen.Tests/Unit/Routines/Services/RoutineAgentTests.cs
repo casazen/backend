@@ -47,7 +47,120 @@ public class RoutineAgentTests
         Assert.Equal(error, result.Code);
         Assert.Equal(outcome, result.Actions.SingleOrDefault()?.Outcome);
         Assert.Equal(outcome == RoutineActionOutcomes.Done ? 1 : 0, await db.InternalActivities.CountAsync());
-        Assert.Single(ai.Invocations);
+        Assert.Equal(error is null ? 1 : 2, ai.Invocations.Count);
+    }
+
+    [Theory]
+    [InlineData("I would contact the housekeeper", RoutineActionOutcomes.Done, RoutineCodes.AiUndecided)]
+    [InlineData("UNKNOWN", RoutineActionOutcomes.Done, RoutineCodes.AiUndecided)]
+    [InlineData("", RoutineActionOutcomes.Done, RoutineCodes.AiUndecided)]
+    [InlineData("[]", RoutineActionOutcomes.Skipped, RoutineCodes.AiNotSelected)]
+    [InlineData("[0]", RoutineActionOutcomes.Done, null)]
+    public async Task ACleaningIsNotLostWhenTheAgentCannotDecide(string response, string outcome, string? code)
+    {
+        var (rig, cleaning) = await CleaningRigAsync(response, "Request the cleaning of the end of the stay", ("CreateCleaningRequest", "{}"));
+
+        var execution = await rig.SingleExecutionAsync();
+        var action = Assert.Single(RoutineRig.ResultOf(execution).Actions);
+        Assert.Equal((outcome, code), (action.Outcome, action.Code));
+        Assert.Equal(RoutineExecutionOutcomes.Success, execution.Outcome);
+        Assert.Equal(outcome == RoutineActionOutcomes.Done ? 1 : 0, cleaning.Invocations.Count);
+    }
+
+    [Fact]
+    public async Task ACleaningLeftOutOnce_IsAskedAgain()
+    {
+        var rig = new RoutineRig();
+        var stay = await rig.SeedBookingAsync(OrgId);
+        var routine = await rig.SeedRoutineAsync(OrgId, Trigger, RoutineRig.Actions(("CreateCleaningRequest", "{}")));
+        await using (var db = rig.NewDb())
+        {
+            (await db.Routines.SingleAsync(r => r.Id == routine.Id)).AgentObjective = "Always include the cleaning of the stay";
+            await db.SaveChangesAsync();
+        }
+
+        var ai = new Mock<IAiProvider>(MockBehavior.Strict);
+        ai.SetupSequence(p => p.GenerateAsync(It.IsAny<AiRequest>(), AiModelTier.Economy, It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new AiGenerationResult("[]", 1, 1, AiModelTier.Economy, false))
+            .ReturnsAsync(new AiGenerationResult("[0]", 1, 1, AiModelTier.Economy, false));
+        rig.Ai = ai.Object;
+        var cleaning = new Mock<ICleaningAutomationService>(MockBehavior.Strict);
+        cleaning.Setup(c => c.CreateForStayAsync(OrgId, stay.Id, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new CleaningAutomationResult(CleaningAutomationOutcome.Created, null));
+        rig.Cleaning = cleaning.Object;
+
+        await rig.TriggerAsync(OrgId, Trigger, RoutineRig.PayloadOf(stay));
+
+        var action = Assert.Single(RoutineRig.ResultOf(await rig.SingleExecutionAsync()).Actions);
+        Assert.Equal((RoutineActionOutcomes.Done, (string?)null), (action.Outcome, action.Code));
+        Assert.Equal(2, ai.Invocations.Select(i => i.Arguments[2]).Distinct().Count());
+    }
+
+    [Fact]
+    public async Task WithoutAnObjective_TheAgentCannotLeaveOutTheCleaning()
+    {
+        var (rig, cleaning) = await CleaningRigAsync("[]", null, ("CreateCleaningRequest", "{}"));
+
+        Assert.Equal(RoutineActionOutcomes.Done, Assert.Single(RoutineRig.ResultOf(await rig.SingleExecutionAsync()).Actions).Outcome);
+        Assert.Single(cleaning.Invocations);
+    }
+
+    [Fact]
+    public async Task AnUndecidedAgent_RunsTheCleaningOnly_AndTheRoutineIsRecordedAsFailed()
+    {
+        var (rig, cleaning) = await CleaningRigAsync("UNKNOWN", "Follow the stay", ("CreateActivity", """{"text":"check"}"""), ("CreateCleaningRequest", "{}"));
+
+        var execution = await rig.SingleExecutionAsync();
+        Assert.Equal(RoutineExecutionOutcomes.Failed, execution.Outcome);
+        Assert.Equal(
+            [(RoutineActionOutcomes.Failed, RoutineCodes.AiFactsMissing), (RoutineActionOutcomes.Done, RoutineCodes.AiUndecided)],
+            RoutineRig.ResultOf(execution).Actions.Select(a => (a.Outcome, a.Code)));
+        Assert.Single(cleaning.Invocations);
+        await using var db = rig.NewDb();
+        Assert.Empty(db.InternalActivities);
+    }
+
+    [Fact]
+    public async Task ASecondAnswerIsUsedWhenTheFirstCannotBeRead()
+    {
+        var rig = new RoutineRig();
+        var stay = await rig.SeedBookingAsync(OrgId);
+        await rig.SeedRoutineAsync(OrgId, Trigger, RoutineRig.Actions(("CreateActivity", """{"text":"check"}""")));
+        var ai = new Mock<IAiProvider>(MockBehavior.Strict);
+        ai.SetupSequence(p => p.GenerateAsync(It.IsAny<AiRequest>(), AiModelTier.Economy, It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new HttpRequestException("timeout"))
+            .ReturnsAsync(new AiGenerationResult("[0]", 1, 1, AiModelTier.Economy, false));
+        rig.Ai = ai.Object;
+
+        await rig.TriggerAsync(OrgId, Trigger, RoutineRig.PayloadOf(stay));
+
+        Assert.Equal(RoutineExecutionOutcomes.Success, (await rig.SingleExecutionAsync()).Outcome);
+        await using var db = rig.NewDb();
+        Assert.Single(db.InternalActivities);
+    }
+
+    private static async Task<(RoutineRig Rig, Mock<ICleaningAutomationService> Cleaning)> CleaningRigAsync(
+        string response, string? objective, params (string Type, string Config)[] actions)
+    {
+        var rig = new RoutineRig();
+        var stay = await rig.SeedBookingAsync(OrgId);
+        var routine = await rig.SeedRoutineAsync(OrgId, Trigger, RoutineRig.Actions(actions));
+        await using (var db = rig.NewDb())
+        {
+            (await db.Routines.SingleAsync(r => r.Id == routine.Id)).AgentObjective = objective;
+            await db.SaveChangesAsync();
+        }
+
+        var ai = new Mock<IAiProvider>();
+        ai.Setup(p => p.GenerateAsync(It.IsAny<AiRequest>(), AiModelTier.Economy, It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new AiGenerationResult(response, 1, 1, AiModelTier.Economy, false));
+        rig.Ai = ai.Object;
+        var cleaning = new Mock<ICleaningAutomationService>(MockBehavior.Strict);
+        cleaning.Setup(c => c.CreateForStayAsync(OrgId, stay.Id, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new CleaningAutomationResult(CleaningAutomationOutcome.Created, null));
+        rig.Cleaning = cleaning.Object;
+        await rig.TriggerAsync(OrgId, Trigger, RoutineRig.PayloadOf(stay));
+        return (rig, cleaning);
     }
 
     [Fact]
