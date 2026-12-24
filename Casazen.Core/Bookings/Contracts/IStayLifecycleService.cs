@@ -66,6 +66,9 @@ public interface IStayLifecycleService
 
     Task<StayCheckout?> DeclarePropertyReadyAutomaticallyAsync(Guid bookingId, CancellationToken cancellationToken = default);
 
+    /// <summary>The usual cleaner of the property for this departure, or <c>null</c> without one or with <c>CheckoutOnePage</c> off.</summary>
+    Task<CheckoutCleaningProposal?> ProposeCleaningAsync(Guid bookingId, CancellationToken cancellationToken = default);
+
     /// <summary>
     /// The guests never came: sets <see cref="Booking.NoShowAt"/> and records the event for a confirmed stay
     /// or a verifiable, reversible automatic arrival on its first day (409
@@ -142,5 +145,15 @@ public sealed record StayCheckoutProgress(
     /// <summary>Why the tax is not due; ignored for any other <see cref="TouristTaxCollection"/>.</summary>
     public TouristTaxNotDueReason? TouristTaxNotDueReason { get; init; }
 }
+
+// The cleaning the check-out proposes: the usual cleaner of the property. StartsAtUtc is null when no start is left on that day.
+public sealed record CheckoutCleaningProposal(
+    Guid SupplierOrgId,
+    string SupplierName,
+    DateTime? StartsAtUtc,
+    int DurationMinutes,
+    int? PriceCents,
+    string Currency,
+    bool ChargedToOwner);
 
 public sealed record StayTurnoverRequest(string UserId, Guid SupplierOrgId, string? Category, string? Notes);

@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using System.Text.Json.Serialization;
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Enums;
@@ -280,6 +281,8 @@ public class CheckoutStayDto
     public string Source { get; set; } = string.Empty;
 
     public bool DepartureConfirmed { get; set; }
+
+    public DateTime? DepartureRegisteredAt { get; set; }
 }
 
 /// <summary>Step 2: the Alloggiati Web communication (CasaZen does not transmit: "to send" until declared sent, CO-11).</summary>
@@ -301,6 +304,24 @@ public class CheckoutCleaningDto
     public string? Notes { get; set; }
 
     public Guid? RequestId { get; set; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public CheckoutCleaningProposalDto? Proposal { get; set; }
+}
+
+public class CheckoutCleaningProposalDto
+{
+    public Guid SupplierOrgId { get; set; }
+
+    public string SupplierName { get; set; } = string.Empty;
+
+    public DateTime? StartsAt { get; set; }
+
+    public decimal? Price { get; set; }
+
+    public string Currency { get; set; } = "EUR";
+
+    public bool ChargedToOwner { get; set; }
 }
 
 public class CheckoutTouristTaxDto
@@ -350,7 +371,7 @@ public class SaveCheckoutProgressRequest
 
     public bool? PropertyReady { get; set; }
 
-    [MaxLength(1000, ErrorMessage = "CheckoutNotesTooLong")]
+    [MaxLength(StayCheckoutRules.PropertyNotesMaxLength, ErrorMessage = "CheckoutPropertyNotesTooLong")]
     public string? PropertyNotes { get; set; }
 }
 
@@ -378,7 +399,7 @@ public class CompleteCheckoutWizardRequest
 
     public bool? PropertyReady { get; set; }
 
-    [MaxLength(1000, ErrorMessage = "CheckoutNotesTooLong")]
+    [MaxLength(StayCheckoutRules.PropertyNotesMaxLength, ErrorMessage = "CheckoutPropertyNotesTooLong")]
     public string? PropertyNotes { get; set; }
 }
 
@@ -395,7 +416,7 @@ public class CompleteCheckoutWizardResponse
 
 public class ConfirmPropertyReadyRequest
 {
-    [MaxLength(1000, ErrorMessage = "CheckoutNotesTooLong")]
+    [MaxLength(StayCheckoutRules.PropertyNotesMaxLength, ErrorMessage = "CheckoutPropertyNotesTooLong")]
     public string? Notes { get; set; }
 }
 

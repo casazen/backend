@@ -356,7 +356,7 @@ public class BookingsController(
         var canRetry = status.CanRetry
                        && booking.Property is { } property
                        && await hostAuthorization.IsAuthorizedAsync(User, HostResource.ForProperty(property), BookingOperations.Write);
-        return BookingOctorateSyncDto.From(status, canRetry);
+        return BookingOctorateSyncDto.From(status, canRetry, booking);
     }
 
     private async Task<ActionResult?> DenyPropertyFilterAsync(Guid? propertyId, IAuthorizationService hostAuthorization)

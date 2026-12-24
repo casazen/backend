@@ -207,6 +207,7 @@ public class ConfigurationFeatureFlagsTests
                 "RoutineProposals",
                 "ReportsSuite",
                 "ComplianceWorkbench",
+                "CheckoutOnePage",
             },
             FeatureFlags.All);
     }

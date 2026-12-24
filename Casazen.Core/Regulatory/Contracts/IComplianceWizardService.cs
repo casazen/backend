@@ -134,6 +134,8 @@ public sealed record CheckoutWizardState(
     CheckoutTouristTaxSummary TouristTax,
     CheckoutGuestNotification? GuestNotification = null)
 {
+    public CheckoutCleaningProposal? CleaningProposal { get; init; }
+
     public CheckoutWizardStep CurrentStep =>
         Booking.Status == BookingStatus.CheckedOut
             ? CheckoutWizardStep.PropertyReady

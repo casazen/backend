@@ -322,6 +322,7 @@ public class BookingsControllerReadModelTests
         Assert.Equal(new DateTime(2026, 11, 23, 0, 0, 0, DateTimeKind.Utc), version.CheckOut);
         Assert.Equal(1, version.Guests);
         Assert.Equal(240.50m, version.Lodging);
+        Assert.Equal(240.50m + (booking.TotalPrice - booking.BasePrice), version.Total);
 
         var failed = (await DetailAsync(
             booking, reader: Mirror(booking, OctorateSyncState.Failed, "octorate_unavailable", OctorateSyncOperation.Update, held))).OctorateSync!;

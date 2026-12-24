@@ -2508,6 +2508,9 @@
   <data name="CheckoutNotesTooLong" xml:space="preserve">
     <value>Le note possono avere al massimo 1000 caratteri.</value>
   </data>
+  <data name="CheckoutPropertyNotesTooLong" xml:space="preserve">
+    <value>Le note sulla proprietà possono avere al massimo 500 caratteri.</value>
+  </data>
   <data name="CheckoutStepStaySummary" xml:space="preserve">
     <value>Riepilogo soggiorno</value>
   </data>
