@@ -180,9 +180,18 @@ public class StayJourneyRulesTests
         Assert.Null(cleaning.Task);
     }
 
+    [Fact]
+    public void Compute_CleaningOnTheCalendarWithoutAPerson_WaitsForTheRoutine()
+    {
+        var journey = StayJourneyRules.Compute(
+            Facts(cleaningFact: StayCleaningFact.Unassigned, cleaningByRoutine: true), StayJourneyPolicy.Default, Arrival.AddDays(-2));
+
+        Assert.Equal("cleaning_routine", journey.Step(StayStepKeys.Cleaning)!.Text.Code);
+    }
+
     [Theory]
     [InlineData(StayCleaningFact.None, false, "cleaning_to_schedule")]
-    [InlineData(StayCleaningFact.Unassigned, true, "cleaning_unassigned")]
+    [InlineData(StayCleaningFact.Unassigned, false, "cleaning_unassigned")]
     public void Compute_CleaningTheHostMustHandle_StaysTheHostsTurn(StayCleaningFact fact, bool byRoutine, string code)
     {
         var journey = StayJourneyRules.Compute(Facts(cleaningFact: fact, cleaningByRoutine: byRoutine), StayJourneyPolicy.Default, Arrival.AddDays(-2));

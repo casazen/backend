@@ -1105,11 +1105,9 @@ public sealed partial class FiscalDocumentService(
 
         await db.SaveChangesAsync(ct);
 
+        await CloseReviewTodoAsync(document.OrgId, document.Id, ct);
         if (credited is not null)
-        {
-            await CloseReviewTodoAsync(document.OrgId, document.Id, ct);
             await CloseReviewTodoAsync(document.OrgId, credited.Id, ct);
-        }
 
         if (transaction is not null)
             await transaction.CommitAsync(ct);
@@ -1740,11 +1738,11 @@ public sealed partial class FiscalDocumentService(
         var record = await records
             .AsNoTracking()
             .Where(t => t.BookingId == bookingId)
-            .Select(t => new { t.CollectionStatus, t.CollectedAmount, t.RefundedAmount })
+            .Select(t => new { t.CollectionStatus, t.CollectedAmount, GivenBack = t.RefundedAmount + t.ReturnedAmount })
             .FirstOrDefaultAsync(ct);
         document.TouristTaxCollected = record is null
             ? 0m
-            : FiscalDocumentPortalCollection.CollectedOf(document, record.CollectionStatus, record.CollectedAmount, record.RefundedAmount);
+            : FiscalDocumentPortalCollection.CollectedOf(document, record.CollectionStatus, record.CollectedAmount, record.GivenBack);
     }
 
     private async Task<FiscalDocument> RequireAsync(Guid documentId, CancellationToken ct) =>

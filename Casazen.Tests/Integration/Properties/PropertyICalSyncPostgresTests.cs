@@ -188,6 +188,7 @@ public class PropertyICalSyncPostgresTests : IClassFixture<PropertyICalSyncPostg
         protected override void ConfigureWebHost(IWebHostBuilder builder)
         {
             base.ConfigureWebHost(builder);
+            builder.UseSetting("Features:DashboardTodayCards", "true");
             builder.ConfigureTestServices(services =>
             {
                 services.RemoveAll<ISafeExternalHttpClient>();

@@ -202,6 +202,22 @@ public sealed class OwnerCollaborationController(
         return StatusCode(StatusCodes.Status201Created, conversation);
     }
 
+    [HttpPost("ask")]
+    [FeatureGate(FeatureFlags.DashboardTodayCards)]
+    [Authorize(Policy = CasazenPolicies.AgencyOwnerManage)]
+    [EnableRateLimiting(RateLimitPolicies.OwnerPortalWrite)]
+    [ProducesResponseType(typeof(OwnerAskResult), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status422UnprocessableEntity)]
+    public async Task<ActionResult<OwnerAskResult>> AskOwner([FromBody] StartOwnerConversationBody body, CancellationToken cancellationToken)
+    {
+        if (await OrgAsync(cancellationToken) is not { } orgId || User.GetUserId() is not { } userId)
+            return Forbidden();
+
+        return Ok(await collaboration.AskOwnerAsync(orgId, body.ToCommand(body.OwnerId), userId, cancellationToken));
+    }
+
     [HttpGet("conversations/{conversationId:guid}/messages")]
     [ProducesResponseType(typeof(IReadOnlyList<OwnerMessageView>), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]

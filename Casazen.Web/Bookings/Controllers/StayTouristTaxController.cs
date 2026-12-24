@@ -4,6 +4,7 @@ using Casazen.Web.Authorization;
 using Casazen.Web.DTOs.CheckIn;
 using Casazen.Web.DTOs.TouristTax;
 using Casazen.Web.Infrastructure;
+using Casazen.Web.TouristTax.DTOs;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -61,6 +62,27 @@ public class StayTouristTaxController(
             return Unauthorized();
 
         var view = await touristTaxCollection.RecordPaidAtPropertyAsync(bookingId, userId, cancellationToken);
+        return Ok(TouristTaxCollectionDto.From(view));
+    }
+
+    [HttpPost("bookings/{bookingId:guid}/tourist-tax/refund")]
+    [FeatureGate(FeatureFlags.TouristTaxOnlinePayment)]
+    [Authorize(Policy = CasazenPolicies.PaymentWrite)]
+    [ProducesResponseType(typeof(TouristTaxCollectionDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    [ProducesResponseType(StatusCodes.Status422UnprocessableEntity)]
+    public async Task<ActionResult<TouristTaxCollectionDto>> RecordRefund(
+        Guid bookingId,
+        [FromBody] RecordTouristTaxRefundRequest request,
+        CancellationToken cancellationToken)
+    {
+        if (touristTaxCollection is null || !await CanUseBookingAsync(bookingId, PaymentOperations.Write, cancellationToken))
+            return BookingNotFound();
+        if (User.GetUserId() is not { Length: > 0 } userId)
+            return Unauthorized();
+
+        var view = await touristTaxCollection.RecordRefundAsync(bookingId, request.Amount, request.Method!.Value, userId, cancellationToken);
         return Ok(TouristTaxCollectionDto.From(view));
     }
 

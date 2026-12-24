@@ -27,8 +27,9 @@ public sealed class RoutineProposalService(
         [nameof(ActivityType.MessageToReply)] = RecurringWorkAutomation.Replies,
         [nameof(ActivityType.MessageToApprove)] = RecurringWorkAutomation.Replies,
         [nameof(ActivityType.AlloggiatiDeadline)] = RecurringWorkAutomation.Alloggiati,
-        [nameof(ActivityType.CheckInPending)] = RecurringWorkAutomation.CheckInLink,
-        [nameof(ActivityType.CheckInLinkToSend)] = RecurringWorkAutomation.CheckInLink,
+        [nameof(ActivityType.CheckInPending)] = RecurringWorkAutomation.GuestDocuments,
+        [nameof(ActivityType.CheckInLinkToSend)] = RecurringWorkAutomation.GuestDocuments,
+        [nameof(ActivityType.OwnerDocumentExpiring)] = RecurringWorkAutomation.OwnerDocuments,
     };
 
     private bool MessagesCarryLinks => featureFlags.IsEnabled(FeatureFlags.ScheduledMessages);
@@ -129,9 +130,6 @@ public sealed class RoutineProposalService(
             .Take(MaxRecurring)
             .ToListAsync(ct);
 
-        return [.. counts.Select(row => new RecurringWork(row.Type, row.Count, AutomationOf(row.Type)))];
+        return [.. counts.Select(row => new RecurringWork(row.Type, row.Count, Automations.TryGetValue(row.Type, out var automation) ? automation : null))];
     }
-
-    private RecurringWorkAutomation? AutomationOf(string type) =>
-        Automations.TryGetValue(type, out var automation) && (automation != RecurringWorkAutomation.CheckInLink || MessagesCarryLinks) ? automation : null;
 }

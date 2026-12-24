@@ -38,6 +38,7 @@ public enum TouristTaxNotPayableReason
 /// <param name="Stored">The state the record keeps (<see cref="StayTouristTax.CollectionStatus"/>): only <c>PaidAtProperty</c> is a fact of its own.</param>
 /// <param name="CollectedOnline">What the guest paid online (<see cref="StayTouristTax.CollectedAmount"/>).</param>
 /// <param name="RefundedOnline">What was refunded of it (<see cref="StayTouristTax.RefundedAmount"/>).</param>
+/// <param name="ReturnedByHost">What the host gave back outside the online payment (<see cref="StayTouristTax.ReturnedAmount"/>).</param>
 public sealed record TouristTaxCollectionFacts(
     bool StayActive,
     bool EndedBeforeAnyNight,
@@ -47,7 +48,8 @@ public sealed record TouristTaxCollectionFacts(
     decimal IncludedInBooking,
     TouristTaxCollectionStatus Stored,
     decimal CollectedOnline,
-    decimal RefundedOnline);
+    decimal RefundedOnline,
+    decimal ReturnedByHost = 0m);
 
 /// <summary>The collection of the tourist tax of a stay as it is now.</summary>
 /// <param name="Status">The effective state.</param>
@@ -83,23 +85,26 @@ public static class TouristTaxCollectionRules
         var collected = Money(Math.Max(0m, facts.CollectedOnline - facts.RefundedOnline));
         var paidOrToCollect = collected > 0m ? TouristTaxCollectionStatus.PaidOnline : TouristTaxCollectionStatus.ToCollect;
 
+        var returned = Money(Math.Max(0m, facts.ReturnedByHost));
+        var held = Math.Max(0m, collected - returned);
+
         // One online payment per stay, even when it was refunded since: what is left is collected at the property.
         var paidOnce = facts.CollectedOnline > 0m;
 
         if (!facts.StayActive)
         {
             if (facts.EndedBeforeAnyNight)
-                return new TouristTaxCollectionDue(TouristTaxCollectionStatus.NotDue, 0m, 0m, collected, TouristTaxNotPayableReason.StayNotActive);
+                return new TouristTaxCollectionDue(TouristTaxCollectionStatus.NotDue, 0m, 0m, held, TouristTaxNotPayableReason.StayNotActive);
 
             var kept = facts.Stored == TouristTaxCollectionStatus.PaidAtProperty ? TouristTaxCollectionStatus.PaidAtProperty : paidOrToCollect;
             return new TouristTaxCollectionDue(kept, 0m, 0m, 0m, TouristTaxNotPayableReason.StayNotActive);
         }
 
         if (facts.Stored == TouristTaxCollectionStatus.PaidAtProperty)
-            return new TouristTaxCollectionDue(TouristTaxCollectionStatus.PaidAtProperty, 0m, 0m, collected, TouristTaxNotPayableReason.PaidAtProperty);
+            return new TouristTaxCollectionDue(TouristTaxCollectionStatus.PaidAtProperty, 0m, 0m, held, TouristTaxNotPayableReason.PaidAtProperty);
 
         if (facts.Collector == TouristTaxCollector.Channel)
-            return new TouristTaxCollectionDue(TouristTaxCollectionStatus.CollectedByChannel, 0m, 0m, collected, TouristTaxNotPayableReason.ChannelCollects);
+            return new TouristTaxCollectionDue(TouristTaxCollectionStatus.CollectedByChannel, 0m, 0m, held, TouristTaxNotPayableReason.ChannelCollects);
 
         if (facts.Collector is null)
             return new TouristTaxCollectionDue(paidOrToCollect, 0m, 0m, 0m, TouristTaxNotPayableReason.CollectorUnknown);
@@ -111,7 +116,7 @@ public static class TouristTaxCollectionRules
             if (facts.ConfirmedAmountDue is not { } confirmed)
                 return new TouristTaxCollectionDue(settled, 0m, 0m, 0m, TouristTaxNotPayableReason.AwaitingConfirmation);
 
-            return Balance(Money(confirmed) - included - collected, paidOnce, settled);
+            return Balance(Money(confirmed) - included - collected + returned, paidOnce, settled);
         }
 
         if (facts.AmountDue is not { } due)
@@ -120,7 +125,7 @@ public static class TouristTaxCollectionRules
         if (due <= 0m && collected == 0m)
             return new TouristTaxCollectionDue(TouristTaxCollectionStatus.NotDue, 0m, 0m, 0m, TouristTaxNotPayableReason.NothingDue);
 
-        return Balance(Money(due) - collected, paidOnce, paidOrToCollect);
+        return Balance(Money(due) - collected + returned, paidOnce, paidOrToCollect);
     }
 
     /// <summary>

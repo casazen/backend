@@ -34,6 +34,9 @@ public class User
     [MaxLength(64)]
     public string? LastUsedContextKey { get; set; }
 
+    [MaxLength(64)]
+    public string? TodayOrder { get; set; }
+
     public bool IsActive { get; set; } = true;
 
     /// <summary>

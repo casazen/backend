@@ -398,7 +398,8 @@ public interface IServiceRequestService
     /// while it is <c>Richiesto</c>, with no backup group, no proposed time and no quote waiting (422 <c>service_request_invalid_transition</c> otherwise: the host
     /// then decides with the existing actions). The new interval is checked as a take is, under the supplier's calendar lock: it must not overlap a job the supplier
     /// already took (409 <c>supplier_commitment_conflict</c>). The request stays as it is, with the new time; saved only if nobody changed it since it was read
-    /// (409 <c>service_request_state_changed</c>). Another org's request, and one from a supplier's showcase, is not found.
+    /// (409 <c>service_request_state_changed</c>). Another org's request, and one from a supplier's showcase, is not found. With
+    /// <paramref name="acceptedCleaning"/> the host asked in person to move a cleaning the supplier already took: it is moved while the work has not started.
     /// </summary>
     Task<ServiceRequest> RescheduleAsHostAsync(
         Guid id,
@@ -406,7 +407,8 @@ public interface IServiceRequestService
         DateTime startUtc,
         DateTime endUtc,
         CancellationToken cancellationToken = default,
-        bool lateCheckout = false);
+        bool lateCheckout = false,
+        bool acceptedCleaning = false);
 
     Task<ServiceRequest> ProposeTimeAsync(
         Guid id,

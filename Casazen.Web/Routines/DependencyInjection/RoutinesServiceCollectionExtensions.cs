@@ -3,6 +3,7 @@ using Casazen.Core.Routines.Contracts;
 using Casazen.Core.Services;
 using Casazen.Infrastructure.Events;
 using Casazen.Infrastructure.Routines.Services;
+using Casazen.Infrastructure.Routines.Services.HostAutomations;
 using Casazen.Infrastructure.Services;
 
 namespace Casazen.Web.Extensions;
@@ -19,6 +20,11 @@ public static class RoutinesServiceCollectionExtensions
         services.AddScoped<IPropertyCleaningSetupService, PropertyCleaningSetupService>();
         services.AddScoped<ICleaningAutomationService, CleaningAutomationService>();
         services.AddScoped<Casazen.Infrastructure.Cleaning.Services.UsualCleaningPlanner>();
+        services.AddScoped<IHostAutomationWork, BalanceAutomation>();
+        services.AddScoped<IHostAutomationWork, GuestDocumentsAutomation>();
+        services.AddScoped<IHostAutomationWork, OwnerDocumentsAutomation>();
+        services.AddScoped<IHostAutomationWork, BookingRequestAutomation>();
+        services.AddScoped<IHostAutomationService, HostAutomationService>();
         services.AddScoped<ICleaningCostSource, CleaningCostSource>();
         // FIX/BE-CLEANING-VAT: the question of the VAT of a cleaning company recharged to the owner (api/service-requests/{id}/cleaning-vat, no flag).
         services.AddScoped<ICleaningVatService, CleaningVatService>();

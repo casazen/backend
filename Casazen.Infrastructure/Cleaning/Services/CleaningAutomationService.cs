@@ -650,10 +650,20 @@ public sealed class CleaningAutomationService(
     private Task CloseCleaningDueAsync(Guid orgId, Guid bookingId, CancellationToken cancellationToken) =>
         CloseCleaningDueAsync(db, activities, orgId, bookingId, cancellationToken);
 
-    internal static async Task CloseCleaningDueAsync(
-        AppDbContext db, IInternalActivityService activities, Guid orgId, Guid bookingId, CancellationToken cancellationToken)
+    internal static Task CloseCleaningDueAsync(
+        AppDbContext db, IInternalActivityService activities, Guid orgId, Guid bookingId, CancellationToken cancellationToken) =>
+        CloseStayTodosAsync(db, activities, orgId, bookingId, ActivityType.CleaningDue, InternalActivity.ClosedBySystem, cancellationToken);
+
+    internal static async Task CloseStayTodosAsync(
+        AppDbContext db,
+        IInternalActivityService activities,
+        Guid orgId,
+        Guid bookingId,
+        ActivityType type,
+        string closedBy,
+        CancellationToken cancellationToken)
     {
-        var typeName = nameof(ActivityType.CleaningDue);
+        var typeName = type.ToString();
         var open = await db.InternalActivities
             .AsNoTracking()
             .Where(a => a.OrgId == orgId
@@ -666,7 +676,7 @@ public sealed class CleaningAutomationService(
             .ToListAsync(cancellationToken);
 
         foreach (var id in open)
-            await activities.CloseAsync(id, InternalActivity.ClosedBySystem, cancellationToken);
+            await activities.CloseAsync(id, closedBy, cancellationToken);
     }
 
     private async Task AlertAsync(Guid orgId, StayFacts stay, DateTime? deadline, CancellationToken cancellationToken)

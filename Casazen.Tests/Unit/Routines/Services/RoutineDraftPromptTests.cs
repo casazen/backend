@@ -15,10 +15,21 @@ public class RoutineDraftPromptTests
     }
 
     [Theory]
-    [InlineData("""{"event":"BookingConfirmed","days":3,"action":"SendAccessCode","minNights":0,"minGuests":9999}""")]
+    [InlineData("""{"event":"BookingConfirmed","days":3,"action":"Wait","minNights":0,"minGuests":9999}""")]
     [InlineData("""{"event":"BookingConfirmed","days":"3","action":17,"minNights":"7","minGuests":2.5,"directOnly":"true"}""")]
     public void Parse_StepsOutsideTheOnesOffered_AreDropped(string answer) =>
         Assert.Equal(RoutineDraft.Empty with { Event = RoutineEventType.BookingConfirmed }, RoutineDraftPrompt.Parse(answer));
+
+    [Fact]
+    public void Parse_WaitAfterAnEventWithoutDays_IsKeptApartFromTheDaysOfTheEvent()
+    {
+        var draft = RoutineDraftPrompt.Parse("{\"event\":\"BookingConfirmed\",\"waitDays\":2,\"action\":\"SendAccessCode\"}");
+
+        Assert.Equal(RoutineEventType.BookingConfirmed, draft.Event);
+        Assert.Equal(RoutineActionType.SendAccessCode, draft.Action);
+        Assert.Equal(2, draft.WaitDays);
+        Assert.Null(draft.Days);
+    }
 
     [Theory]
     [InlineData(null)]

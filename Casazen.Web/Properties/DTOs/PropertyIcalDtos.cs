@@ -16,6 +16,12 @@ public class PropertyIcalFeedCreateRequest
     public string ImportUrl { get; set; } = string.Empty;
 }
 
+public class PropertyIcalFeedUrlRequest
+{
+    [MaxLength(PropertyICalFeed.ImportUrlMaxLength, ErrorMessage = "ICalInvalidUrl")]
+    public string ImportUrl { get; set; } = string.Empty;
+}
+
 public class PropertyIcalFeedDto
 {
     public Guid Id { get; set; }

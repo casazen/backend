@@ -33,7 +33,8 @@ public enum RecurringWorkAutomation
     Cleaning,
     Replies,
     Alloggiati,
-    CheckInLink,
+    GuestDocuments,
+    OwnerDocuments,
 }
 
 public sealed record RoutineConversationTurn(bool FromHost, string Text);

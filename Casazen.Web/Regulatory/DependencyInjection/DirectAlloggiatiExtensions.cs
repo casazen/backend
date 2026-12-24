@@ -1,5 +1,6 @@
 using Hangfire;
 using Casazen.Web.BackgroundJobs;
+using Casazen.Core.Regulatory.Contracts;
 using Casazen.Core.Services;
 using Casazen.Infrastructure.External;
 using Casazen.Infrastructure.Regulatory.External;
@@ -34,6 +35,7 @@ public static class DirectAlloggiatiExtensions
         }).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
         services.AddScoped<IDirectAlloggiatiAccount, DirectAlloggiatiAccount>();
         services.AddScoped<DirectAlloggiatiDispatch>();
+        services.AddScoped<IDirectAlloggiatiSender, DirectAlloggiatiSender>();
         services.AddScoped<DirectAlloggiatiReceipts>();
         services.AddSingleton(new AlloggiatiReceiptDownloads(receiptDownloads));
         services.AddScoped<AlloggiatiAccountReceipts>();

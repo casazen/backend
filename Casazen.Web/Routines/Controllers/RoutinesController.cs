@@ -136,7 +136,7 @@ public sealed class RoutinesController(
 
         var draft = RoutineDraftPrompt.Parse(answer.Content);
         var action = draft.Action is { } type && RoutineActionCatalog.IsAvailable(type, featureFlags) ? type.ToString() : null;
-        return Ok(new RoutineDraftDto(draft.Event?.ToString(), draft.Days, action, draft.MinNights, draft.MinGuests, draft.DirectOnly));
+        return Ok(new RoutineDraftDto(draft.Event?.ToString(), draft.Days, action, draft.MinNights, draft.MinGuests, draft.DirectOnly, draft.WaitDays));
     }
 
     [HttpPost("proposals")]
@@ -287,6 +287,32 @@ public sealed class RoutinesController(
 
         Response.Headers["X-Total-Count"] = result.TotalCount.ToString(CultureInfo.InvariantCulture);
         return Ok(result.Items.Select(RoutineExecutionDto.From).ToList());
+    }
+
+    /// <summary>Asks for the cleaning of one stay at once, for a cleaning routine that is on: the event that would have asked for it has already passed.</summary>
+    [HttpPost("{id:guid}/start")]
+    [FeatureGate(FeatureFlags.DashboardTodayCards)]
+    [Authorize(Policy = CasazenPolicies.PropertyWrite)]
+    [ProducesResponseType(typeof(RoutineStartResultDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public async Task<ActionResult<RoutineStartResultDto>> Start(
+        Guid id, [FromBody] StartRoutineDto dto, [FromServices] ICleaningAutomationService cleanings, CancellationToken cancellationToken)
+    {
+        var scope = await ResolveWriterScopeAsync(cancellationToken);
+        if (scope.Problem is not null)
+            return scope.Problem;
+
+        var routine = await routines.GetAsync(scope.Value!.OrgId, id, cancellationToken);
+        if (!routine.Active || routine.TestMode
+            || !RoutineAction.TryParseList(routine.ActionsJson, out var actions) || actions is not [{ Type: RoutineActionType.CreateCleaningRequest }])
+            return this.ApiProblem(StatusCodes.Status409Conflict, HostAutomationCodes.NotActive, "HostAutomationNotActive");
+
+        var result = await cleanings.CreateForStayAsync(scope.Value.OrgId, dto.BookingId!.Value, cancellationToken);
+        return Ok(new RoutineStartResultDto(
+            result.Outcome is CleaningAutomationOutcome.Created or CleaningAutomationOutcome.AlreadyCreated or CleaningAutomationOutcome.AlreadyPlanned,
+            result.Outcome.ToString(), result.Code));
     }
 
     [HttpPost("{id:guid}/simulate")]

@@ -122,6 +122,8 @@ public static class ScheduledMessagePlanner
 
     public const string CampaignMarker = "isCampaign";
 
+    public const string MissingDocumentsMarker = "onlyMissingDocuments";
+
     public const string AiConditionMember = "aiCondition";
 
     private static bool HasAgentObjective(PlanningRoutine routine) => !string.IsNullOrWhiteSpace(routine.AgentObjective);

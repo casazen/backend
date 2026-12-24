@@ -2437,6 +2437,12 @@
   <data name="ReportInvalidCompare" xml:space="preserve">
     <value>Confronto non valido: usa compare=none oppure compare=previousYear.</value>
   </data>
+  <data name="ReportSuiteInvalidCompare" xml:space="preserve">
+    <value>Confronto non valido: usa compare=year, compare=previous oppure compare=none.</value>
+  </data>
+  <data name="ReportSuiteInvalidProperties" xml:space="preserve">
+    <value>Scegli immobili validi, al massimo {0}.</value>
+  </data>
   <data name="ReportInvalidBucket" xml:space="preserve">
     <value>Intervallo non valido: usa bucket=auto, bucket=week oppure bucket=month.</value>
   </data>
@@ -4367,6 +4373,24 @@
   </data>
   <data name="RoutinePayloadInvalid" xml:space="preserve">
     <value>L'evento di prova deve essere un oggetto JSON.</value>
+  </data>
+  <data name="HostAutomationInvalid" xml:space="preserve">
+    <value>L'automazione non è valida: controlla giorni, modo e scelte.</value>
+  </data>
+  <data name="HostAutomationNotActive" xml:space="preserve">
+    <value>Attiva l'automazione prima di usarla su un'attività.</value>
+  </data>
+  <data name="HostAutomationUnknownTarget" xml:space="preserve">
+    <value>Una casa o un proprietario scelti non esistono più.</value>
+  </data>
+  <data name="HostAutomationNeedsAi" xml:space="preserve">
+    <value>Per questa automazione serve il modulo AI.</value>
+  </data>
+  <data name="HostAutomationSubjectNotFound" xml:space="preserve">
+    <value>Il lavoro da fare non esiste più.</value>
+  </data>
+  <data name="TodayOrderInvalid" xml:space="preserve">
+    <value>L'ordine delle attività non è valido.</value>
   </data>
   <data name="RoutineNeedsOrgScope" xml:space="preserve">
     <value>Le routine agiscono su tutti gli immobili dell'organizzazione: servono i permessi su tutta l'organizzazione.</value>
@@ -7792,6 +7816,33 @@ Una volta attiva, la funzione lavora sui dati che il channel manager ha già.</v
   <data name="TouristTaxAlreadyPaidOnline" xml:space="preserve">
     <value>L'ospite ha già pagato online la tassa di soggiorno di questo soggiorno.</value>
   </data>
+  <data name="TouristTaxNothingToRefund" xml:space="preserve">
+    <value>Per questo soggiorno non c'è tassa di soggiorno da restituire.</value>
+  </data>
+  <data name="TouristTaxRefundAmountChanged" xml:space="preserve">
+    <value>L'importo da restituire è cambiato. Ricontrollalo e riprova.</value>
+  </data>
+  <data name="TouristTaxRefundNotOnCard" xml:space="preserve">
+    <value>Questa tassa non è stata pagata online con la carta: restituiscila in contanti o con un bonifico.</value>
+  </data>
+  <data name="TouristTaxRefundRefused" xml:space="preserve">
+    <value>Il rimborso sulla carta è stato rifiutato: non è stato restituito nulla. Restituisci la tassa in contanti o con un bonifico.</value>
+  </data>
+  <data name="TouristTaxRefundPending" xml:space="preserve">
+    <value>Il rimborso sulla carta è in corso: la voce si chiude da sola quando la banca lo conferma.</value>
+  </data>
+  <data name="AlloggiatiSendNotAccepted" xml:space="preserve">
+    <value>Alloggiati Web non ha accettato la comunicazione. Correggi i dati degli ospiti e riprova.</value>
+  </data>
+  <data name="AlloggiatiSendToVerify" xml:space="preserve">
+    <value>Alloggiati Web non ha confermato la ricezione. Controlla sul portale prima di inviare di nuovo.</value>
+  </data>
+  <data name="AlloggiatiSendNotReady" xml:space="preserve">
+    <value>Il soggiorno non è pronto per l'invio diretto: controlla l'arrivo, i dati degli ospiti e le credenziali.</value>
+  </data>
+  <data name="AlloggiatiPortalUnreachable" xml:space="preserve">
+    <value>Alloggiati Web non risponde: non è stato inviato nulla. Riprova tra poco.</value>
+  </data>
   <data name="TouristTaxCollectionNotApplicable" xml:space="preserve">
     <value>La tassa di soggiorno di questo soggiorno non si incassa in struttura: il soggiorno non è attivo oppure la riscuote il canale.</value>
   </data>
@@ -10199,6 +10250,15 @@ Una volta attiva, la funzione lavora sui dati che il channel manager ha già.</v
   <data name="BookingCleaningAlreadyAssigned" xml:space="preserve">
     <value>La pulizia di questa partenza è già stata chiesta a un altro fornitore. Cambia fornitore dalla pagina dell’intervento.</value>
   </data>
+  <data name="BookingCleaningAlreadyPlanned" xml:space="preserve">
+    <value>La pulizia di questa partenza è già affidata: controllala dalla pagina dell’intervento.</value>
+  </data>
+  <data name="BookingCleaningNothingToMove" xml:space="preserve">
+    <value>Per questa partenza non c’è una pulizia da spostare.</value>
+  </data>
+  <data name="BookingCleaningStartInPast" xml:space="preserve">
+    <value>L’orario scelto è già passato: scegline uno futuro.</value>
+  </data>
   <data name="BookingCleaningStayNotDue" xml:space="preserve">
     <value>La prenotazione è annullata o non si è presentata: non serve una pulizia.</value>
   </data>
@@ -10228,5 +10288,8 @@ Una volta attiva, la funzione lavora sui dati che il channel manager ha già.</v
   </data>
   <data name="OwnerPortalSettingRequired" xml:space="preserve">
     <value>Indica se la voce è visibile nel portale.</value>
+  </data>
+  <data name="ReportEmailNotAllowed" xml:space="preserve">
+    <value>Scegli almeno una parte e un destinatario che può vedere gli incassi.</value>
   </data>
 </root>

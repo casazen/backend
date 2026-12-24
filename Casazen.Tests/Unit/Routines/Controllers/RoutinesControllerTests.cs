@@ -76,6 +76,7 @@ public class RoutinesControllerTests : IAsyncLifetime
             $"PUT {{id:guid}}/active|SetActive|{CasazenPolicies.PropertyWrite}",
             $"PUT {{id:guid}}/test-mode|SetTestMode|{CasazenPolicies.PropertyWrite}",
             "GET {id:guid}/executions|Executions|",
+            $"POST {{id:guid}}/start|Start|{CasazenPolicies.PropertyWrite}",
             $"POST {{id:guid}}/simulate|Simulate|{CasazenPolicies.PropertyWrite}",
         ];
         Assert.Equal(expected.Order(StringComparer.Ordinal), endpoints);

@@ -82,17 +82,14 @@ public sealed class RoutineProposalServiceTests : IDisposable
         await _db.SaveChangesAsync();
 
         var read = await AskAsync("""{"outcome":"recurring"}""");
-        _flags.Set(FeatureFlags.ScheduledMessages, false);
-        var withoutLinks = await AskAsync("""{"outcome":"recurring"}""");
 
         Assert.Equal(
             [
                 new RecurringWork("CleaningDue", 5, RecurringWorkAutomation.Cleaning),
-                new RecurringWork("CheckInLinkToSend", 3, RecurringWorkAutomation.CheckInLink),
+                new RecurringWork("CheckInLinkToSend", 3, RecurringWorkAutomation.GuestDocuments),
                 new RecurringWork("BookingOverlap", 2, null),
             ],
             read!.Recurring!);
-        Assert.Null(withoutLinks!.Recurring![1].Automation);
     }
 
     [Fact]

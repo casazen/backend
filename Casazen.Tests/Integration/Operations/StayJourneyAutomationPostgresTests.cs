@@ -107,6 +107,80 @@ public class StayJourneyAutomationPostgresTests : IAsyncLifetime
     }
 
     [PostgresFact]
+    public async Task Cleaning_UnassignedOnTheCalendar_IsLeftToTheRoutine()
+    {
+        await AddCalendarCleaningAsync();
+        var alone = await CleaningStepAsync(Now);
+        await AddRoutineAsync(RoutineEventType.CheckinOccurred);
+
+        var cleaning = await CleaningStepAsync(Now);
+
+        Assert.Equal("cleaning_unassigned", alone.Text.Code);
+        Assert.Equal((StayStepState.Scheduled, "cleaning_routine"), (cleaning.State, cleaning.Text.Code));
+        Assert.DoesNotContain(await TasksAsync(), t => t.Type == StayTaskTypes.Cleaning && t.Booking.BookingId == _bookingId);
+    }
+
+    [PostgresFact]
+    public async Task Cleaning_TheSupplierRefused_IsTheHostsAlthoughARoutineIsOn()
+    {
+        await AddRoutineAsync(RoutineEventType.AfterCheckout);
+        await using (var db = _database!.CreateContext())
+        {
+            db.ServiceRequests.Add(new ServiceRequest
+            {
+                OrgId = _world.OrgId,
+                PropertyId = _world.Granted.Id,
+                BookingId = _bookingId,
+                SupplierOrgId = _world.SupplierOrgId,
+                Category = ServiceCategories.Cleaning,
+                Status = ServiceRequestStatus.Rifiutato,
+            });
+            await db.SaveChangesAsync();
+        }
+
+        Assert.Equal(StayStepState.YourTurn, (await CleaningStepAsync(Now)).State);
+    }
+
+    [PostgresFact]
+    public async Task Cleaning_TheAutomationFailed_IsTheHosts()
+    {
+        await AddRoutineAsync(RoutineEventType.AfterCheckout);
+        await using (var db = _database!.CreateContext())
+        {
+            db.InternalActivities.Add(new InternalActivity
+            {
+                OrgId = _world.OrgId,
+                PropertyId = _world.Granted.Id,
+                ActivityType = nameof(ActivityType.CleaningDue),
+                Action = ActivityAction.CompleteCheckOut,
+                EntityType = InternalActivity.BookingEntityType,
+                EntityId = _bookingId,
+                Status = InternalActivity.StatusPending,
+            });
+            await db.SaveChangesAsync();
+        }
+
+        Assert.Equal(StayStepState.YourTurn, (await CleaningStepAsync(Now)).State);
+    }
+
+    [PostgresFact]
+    public async Task Cleaning_StayBegunAndTheRoutineDidNotRun_IsListedAlthoughTheGuestArrivedBefore()
+    {
+        await AddRoutineAsync(RoutineEventType.CheckinOccurred);
+        await using var db = _database!.CreateContext();
+        async Task<IReadOnlyList<StayTask>> OnAsync(int day)
+        {
+            var journeys = Service(db, new DateTimeOffset(2026, 10, day, 8, 0, 0, TimeSpan.Zero), true);
+            var page = await new StayTaskService(db, journeys).ListAsync(
+                _world.OrgId, _world.OrgWide, new DateOnly(2026, 10, day), new DateOnly(2026, 10, 24), StayTaskWho.Me, null, null);
+            return page.Days.SelectMany(d => d.Tasks).Where(t => t.Type == StayTaskTypes.Cleaning && t.Booking.BookingId == _bookingId).ToList();
+        }
+
+        Assert.Empty(await OnAsync(10));
+        Assert.Single(await OnAsync(11));
+    }
+
+    [PostgresFact]
     public async Task Cleaning_AssignedToAMemberOfTheStaff_IsInProgress()
     {
         await using (var db = _database!.CreateContext())
@@ -159,6 +233,20 @@ public class StayJourneyAutomationPostgresTests : IAsyncLifetime
 
         Assert.Equal((StayStepState.Scheduled, "checkin_link_scheduled"), (early.State, early.Text.Code));
         Assert.Equal((StayActor.Host, "checkin_not_sent"), (late.Actor, late.Text.Code));
+    }
+
+    private async Task AddCalendarCleaningAsync()
+    {
+        await using var db = _database!.CreateContext();
+        db.InternalActivities.Add(new InternalActivity
+        {
+            OrgId = _world.OrgId,
+            PropertyId = _world.Granted.Id,
+            BookingId = _bookingId,
+            ActivityType = InternalActivity.CleaningActivityType,
+            Status = InternalActivity.StatusPending,
+        });
+        await db.SaveChangesAsync();
     }
 
     private async Task AddRoutineAsync(RoutineEventType eventType, string eventConfig = "{}", string condition = "{}", bool testMode = false)

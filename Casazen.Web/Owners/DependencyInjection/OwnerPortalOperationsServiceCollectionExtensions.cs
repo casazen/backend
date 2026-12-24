@@ -17,6 +17,7 @@ public static class OwnerPortalOperationsServiceCollectionExtensions
 
         services.AddScoped<IOwnerStayService, OwnerStayService>();
         services.AddScoped<IOwnerBookingNetService>(sp => (OwnerAccountingService)sp.GetRequiredService<IOwnerAccountingService>());
+        services.AddScoped<IOwnerReportLedger>(sp => (OwnerAccountingService)sp.GetRequiredService<IOwnerAccountingService>());
         services.AddScoped<IOwnerPortalBookingService, OwnerPortalBookingService>();
         services.AddScoped<IOwnerPortalSummaryService, OwnerPortalSummaryService>();
         services.AddScoped<IOwnerMonthlyStatementService>(sp => (OwnerAccountingService)sp.GetRequiredService<IOwnerAccountingService>());

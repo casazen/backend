@@ -283,7 +283,8 @@ public sealed record ComplianceEvaluatedUniverse(
     IReadOnlySet<Guid> PropertyIds,
     IReadOnlySet<string> Periods,
     DateTime? BookingWindowStartUtc = null,
-    IReadOnlySet<Guid>? ConnectionNotReadPropertyIds = null)
+    IReadOnlySet<Guid>? ConnectionNotReadPropertyIds = null,
+    IReadOnlySet<Guid>? PoliceNotificationPropertyIds = null)
 {
     public static ComplianceEvaluatedUniverse None { get; } =
         new(new HashSet<Guid>(), new HashSet<Guid>(), new HashSet<Guid>(), new HashSet<string>(StringComparer.Ordinal));

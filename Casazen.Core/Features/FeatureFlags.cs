@@ -868,6 +868,9 @@ public static class FeatureFlags
     // keeps coming back. It needs DashboardTodayCards, whose panels show it. Off, the wizard reads one sentence into the steps of the lists as before.
     public const string RoutineProposals = nameof(RoutineProposals);
 
+    // On, Report is one place with ten views under the same filters, and `GET api/reports/suite/*` answers. Off, the reports of before stay as they are.
+    public const string ReportsSuite = nameof(ReportsSuite);
+
     public static IReadOnlyList<string> All { get; } =
     [
         OtaPartnerApi,
@@ -1011,5 +1014,6 @@ public static class FeatureFlags
         OwnerPortalVisibility,
         DashboardTodayCards,
         RoutineProposals,
+        ReportsSuite,
     ];
 }
