@@ -50,7 +50,7 @@ namespace Casazen.Tests.Unit.Operations;
 /// <list type="bullet">
 /// <item><b>The real code, the external services replaced.</b> The channel manager (<see cref="Octorate"/>) and Stripe (<see cref="Stripe"/>) are mocks, nothing reaches a
 /// network; so is the AI provider the engine of the routines asks which operations to run (it answers «all of them»: <see cref="CreateWithoutAnAiProviderAsync"/> is the world
-/// without one, which closes every routine); the e-mail queue, the push queue and the Hangfire client record what they are given (<see cref="Emails"/>, <see cref="Pushes"/>, <see cref="Jobs"/>); the files are
+/// without one, where only a cleaning goes on); the e-mail queue, the push queue and the Hangfire client record what they are given (<see cref="Emails"/>, <see cref="Pushes"/>, <see cref="Jobs"/>); the files are
 /// in memory (<see cref="Storage"/>); the clock is the scenario's (<see cref="Clock"/>). The outbox is delivered by the real dispatcher over the real bus
 /// (<c>DeliverEventsAsync</c>): the handlers that run are the ones the application registers. The one door that cannot run in memory is the write of the
 /// conversation of a direct booking (the service updates the thread with a bulk <c>ExecuteUpdate</c>): it is a recorder (<see cref="DirectThread"/>), and the

@@ -1768,6 +1768,8 @@
   <data name="BookingArrivalBeforeTime" xml:space="preserve">
     <value>You can register arrival from {0} (property local time).</value>
   </data>
+  <data name="BookingCheckInPending" xml:space="preserve"><value>Complete check-in and enter all guest details before registering arrival.</value></data>
+  <data name="BookingIdentityPending" xml:space="preserve"><value>Verify the lead guest’s identity before registering arrival.</value></data>
   <data name="BookingAccessCodePending" xml:space="preserve">
     <value>Release the current access code to the guest before registering arrival.</value>
   </data>

@@ -444,7 +444,7 @@ public class OperationsChainTests
 
     [Fact]
     [Trait("Scenario", "B9 B10 B11")]
-    public async Task OperationsChain_RoutinesNeedAnAiProvider_Test()
+    public async Task OperationsChain_WithoutAnAiProvider_TheCleaningStillReachesItsRules_Test()
     {
         await using var world = await World.CreateWithoutAnAiProviderAsync();
 
@@ -454,8 +454,8 @@ public class OperationsChainTests
 
         await world.RunTheTimeTriggersAsync(World.InRome(World.CheckOutDay, 10, 5));
         var run = Assert.Single(await world.ExecutionsOfAsync("Pulizia al check-out"));
-        Assert.Equal(RoutineExecutionOutcomes.Failed, run.Outcome);
-        Assert.Equal(RoutineCodes.AiUnavailable, RoutineExecutionResult.Parse(run.ResultJson).Code);
+        Assert.Equal(RoutineExecutionOutcomes.Success, run.Outcome);
+        Assert.Equal(RoutineCodes.CleaningNotConfigured, Assert.Single(RoutineExecutionResult.Parse(run.ResultJson).Actions).Code);
         Assert.Empty(await world.CleaningsOfAsync(bookingId));
     }
 

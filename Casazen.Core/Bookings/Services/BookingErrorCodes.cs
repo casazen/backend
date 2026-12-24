@@ -40,6 +40,8 @@ public static class BookingErrorCodes
 
     public const string ArrivalTooEarly = "booking_arrival_too_early";
 
+    public const string CheckInPending = "booking_checkin_pending";
+    public const string IdentityPending = "booking_identity_pending";
     public const string AccessCodePending = "booking_access_code_pending";
 
     public const string ArrivalAfterDeparture = "booking_arrival_after_departure";

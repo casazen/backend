@@ -1768,6 +1768,8 @@
   <data name="BookingArrivalBeforeTime" xml:space="preserve">
     <value>Puoi registrare l’arrivo dalle {0} (ora locale dell’immobile).</value>
   </data>
+  <data name="BookingCheckInPending" xml:space="preserve"><value>Completa il check-in e i dati di tutti gli ospiti prima di registrare l’arrivo.</value></data>
+  <data name="BookingIdentityPending" xml:space="preserve"><value>Verifica l’identità dell’ospite principale prima di registrare l’arrivo.</value></data>
   <data name="BookingAccessCodePending" xml:space="preserve">
     <value>Prima di registrare l’arrivo, consegna all’ospite il codice di accesso aggiornato.</value>
   </data>

@@ -1,5 +1,7 @@
 using Casazen.Core.Entities;
+using Casazen.Core.Entities.Enums;
 using Casazen.Core.Exceptions;
+using Casazen.Core.Features;
 using Casazen.Core.Services;
 using Casazen.Infrastructure.Data;
 using Casazen.Infrastructure.Services;
@@ -249,6 +251,72 @@ public class StayLifecycleServiceTests
         _serviceRequests.Verify(
             s => s.CreateAsync(It.Is<CreateServiceRequestCommand>(c => c.BookingId == booking.Id && c.Category == "cleaning"), It.IsAny<CancellationToken>()),
             Times.Once);
+    }
+
+    [Theory]
+    [InlineData(false, false, false, BookingErrorCodes.CheckInPending)]
+    [InlineData(false, true, true, BookingErrorCodes.CheckInPending)]
+    [InlineData(true, false, true, BookingErrorCodes.CheckInPending)]
+    [InlineData(true, true, false, BookingErrorCodes.IdentityPending)]
+    [InlineData(true, true, true, null)]
+    [InlineData(true, true, false, null, true)]
+    [InlineData(false, false, false, null, true)]
+    [InlineData(false, false, false, BookingErrorCodes.CheckInPending, false, true)]
+    [InlineData(true, true, false, BookingErrorCodes.IdentityPending, false, true)]
+    public async Task ArrivalWithIdentification_RequiresCompletedSessionAllGuestsAndCurrentApproval(
+        bool completed, bool completeData, bool approved, string? errorCode, bool inPerson = false, bool demo = false)
+    {
+        await using var db = CreateDb();
+        var booking = await SeedAsync(db, BookingStatus.Confirmed, October1, October3);
+        CommercialTestWorkspace.Activate(await db.Orgs.SingleAsync(), "identification");
+        db.StayGuests.Add(StayGuest.FromBooker(booking, await db.Guests.SingleAsync()));
+        db.GuestCheckInSessions.Add(new GuestCheckInSession
+        {
+            OrgId = booking.OrgId,
+            BookingId = booking.Id,
+            IdentityChoice = inPerson || demo ? null : "automatic",
+            Status = completed ? GuestCheckInSessionStatus.Completo : GuestCheckInSessionStatus.InCompilazione,
+        });
+        if (approved)
+            db.BiometricVerificationLogs.Add(new BiometricVerificationLog
+            {
+                OrgId = booking.OrgId,
+                BookingId = booking.Id,
+                GuestId = booking.GuestId,
+                Outcome = BiometricOutcome.Accept,
+            });
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+        _alloggiati.Setup(a => a.IsStayDataCompleteAsync(booking.Id)).ReturnsAsync(completeData);
+        var flags = new Mock<IFeatureFlags>();
+        flags.Setup(f => f.IsEnabled(FeatureFlags.CheckInIdentityVerification)).Returns(true);
+        var site = new DemoBookingSite();
+        if (demo)
+            site.Enable(booking.OrgId, [booking.PropertyId]);
+        var service = new StayLifecycleService(db, _alloggiati.Object, _alloggiatiScheduler.Object, _serviceRequests.Object,
+            NullLogger<StayLifecycleService>.Instance, new FixedTimeProvider(new DateTimeOffset(October1.AddHours(16))),
+            configuration: CommercialTestWorkspace.Configuration, features: flags.Object, demoSite: site);
+
+        if (inPerson)
+        {
+            Assert.Null(await service.RegisterArrivalAutomaticallyAsync(booking.Id));
+            var arrival = await service.RegisterArrivalAsync(booking.Id);
+            Assert.Equal(BookingStatus.CheckedIn, arrival.Booking.Status);
+            return;
+        }
+
+        if (errorCode is null)
+        {
+            Assert.NotNull(await service.RegisterArrivalAutomaticallyAsync(booking.Id));
+            Assert.Equal(BookingStatus.CheckedIn, (await ReloadAsync(db, booking.Id)).Status);
+            return;
+        }
+
+        Assert.Null(await service.RegisterArrivalAutomaticallyAsync(booking.Id));
+        var error = await Assert.ThrowsAsync<DomainConflictException>(() => service.RegisterArrivalAsync(booking.Id));
+        Assert.Equal(errorCode, error.Code);
+        Assert.Equal(BookingStatus.Confirmed, (await ReloadAsync(db, booking.Id)).Status);
+        _alloggiatiScheduler.Verify(s => s.EnsureScheduledAsync(It.IsAny<Guid>()), Times.Never);
     }
 
     private StayLifecycleService CreateService(AppDbContext db, DateTimeOffset utcNow) =>

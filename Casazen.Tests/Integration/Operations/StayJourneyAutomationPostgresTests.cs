@@ -6,6 +6,7 @@ using Casazen.Core.Operations.Services;
 using Casazen.Core.Options;
 using Casazen.Core.Services;
 using Casazen.Core.Suppliers;
+using Casazen.Infrastructure.Cleaning.Services;
 using Casazen.Infrastructure.Data;
 using Casazen.Infrastructure.Operations.Services;
 using Casazen.Infrastructure.Services;
@@ -81,6 +82,20 @@ public class StayJourneyAutomationPostgresTests : IAsyncLifetime
         var cleaning = await CleaningStepAsync(new DateTimeOffset(2026, 10, 10, 8, 0, 0, TimeSpan.Zero));
 
         Assert.Equal((StayStepState.YourTurn, "cleaning_to_schedule"), (cleaning.State, cleaning.Text.Code));
+    }
+
+    [PostgresFact]
+    public async Task Cleaning_TheRoutineMissedTheStay_GoesToTheUsualCleaner()
+    {
+        await AddRoutineAsync(RoutineEventType.BeforeCheckout, eventConfig: """{"days":5}""");
+        await using var db = _database!.CreateContext();
+        var departure = await db.Bookings.Where(b => b.Id == _bookingId).Select(b => b.CheckOutDate).SingleAsync();
+        var clock = new FakeTimeProvider(new DateTimeOffset(DateTime.SpecifyKind(departure, DateTimeKind.Utc)).AddDays(-2));
+        var usual = new UsualCleaningPlanner(
+            db, new TestFeatureFlags(FeatureFlags.Routines, FeatureFlags.HostTaskAutomation), clock, new ConditionEvaluator(NullLogger<ConditionEvaluator>.Instance));
+
+        Assert.Contains(new UsualCleaningStay(_world.OrgId, _bookingId), await usual.DueAsync(default));
+        Assert.Contains(_bookingId, await usual.CoveredAsync(_world.OrgId, [_bookingId], default));
     }
 
     [PostgresFact]

@@ -40,7 +40,8 @@ public sealed class StayLifecycleService(
     IBookingFlowSettingsService? flowSettings = null,
     IPushNotificationService? pushNotifications = null,
     IConfiguration? configuration = null,
-    IFeatureFlags? features = null) : IStayLifecycleService
+    IFeatureFlags? features = null,
+    DemoBookingSite? demoSite = null) : IStayLifecycleService
 {
     private readonly TimeProvider _clock = timeProvider ?? TimeProvider.System;
 
@@ -444,6 +445,36 @@ public sealed class StayLifecycleService(
         if (now < times.RegistrationUtc(booking.CheckInDate, booking.Property.Timezone, booking.ExpectedArrivalTime))
             throw new DomainRuleException(BookingErrorCodes.ArrivalTooEarly, "BookingArrivalBeforeTime",
                 times.RegistrationTime(booking.ExpectedArrivalTime).ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture));
+
+        // A scheduled time or a released door code is not proof of check-in. This also covers
+        // arrivals registered together with checkout, under the same booking lock.
+        if (features?.IsEnabled(FeatureFlags.CheckInIdentityVerification) == true &&
+            await CommercialModuleAccess.HasAsync(db, booking.OrgId, "identification", configuration, ct))
+        {
+            var last = await db.BiometricVerificationLogs.AsNoTracking()
+                .Where(l => l.OrgId == booking.OrgId && l.BookingId == booking.Id)
+                .OrderByDescending(l => l.CreatedAt).ThenByDescending(l => l.Id)
+                .Select(l => new { l.GuestId, l.Outcome }).FirstOrDefaultAsync(ct);
+            // A host can still receive guests in person where identity is optional (StayJourneyService).
+            // A scheduled arrival has no such witness. Never override an existing review or rejection.
+            var needsApproval = origin == BookingEventOrigin.System || last is not null ||
+                demoSite?.Includes(booking.OrgId, booking.PropertyId) == true ||
+                await db.BiometricSettings.AsNoTracking().AnyAsync(s => s.OrgId == booking.OrgId && s.Enabled, ct) ||
+                await db.GuestCheckInSessions.AsNoTracking().AnyAsync(s => s.OrgId == booking.OrgId &&
+                    s.BookingId == booking.Id && s.IdentityChoice == Casazen.Core.Identity.IdentityChoices.Automatic, ct);
+            if (needsApproval)
+            {
+                var completed = await db.GuestCheckInSessions.AsNoTracking()
+                    .AnyAsync(s => s.OrgId == booking.OrgId && s.BookingId == booking.Id &&
+                        (s.Status == GuestCheckInSessionStatus.Completo || s.Status == GuestCheckInSessionStatus.AlloggiatiInviato), ct);
+                if (!completed || await db.StayGuests.CountAsync(g => g.OrgId == booking.OrgId && g.BookingId == booking.Id, ct) < booking.NumberOfGuests ||
+                    !await alloggiatiWebService.IsStayDataCompleteAsync(booking.Id))
+                    throw new DomainConflictException(BookingErrorCodes.CheckInPending, "BookingCheckInPending");
+
+                if (last is null || last.GuestId != booking.GuestId || last.Outcome != BiometricOutcome.Accept)
+                    throw new DomainConflictException(BookingErrorCodes.IdentityPending, "BookingIdentityPending");
+            }
+        }
 
         var codeUpdatedAt = await db.PropertyAccessCodes
             .Where(c => c.OrgId == booking.OrgId && c.PropertyId == booking.PropertyId)
