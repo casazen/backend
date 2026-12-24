@@ -310,14 +310,11 @@ public sealed class CleaningAutomationService(
 
         var duration = CleaningSchedule.DurationOf(setup.DurationMinutes);
         var left = CleaningSchedule.StartsLeftToday(now, duration, nextArrival, stay.Timezone).ToList();
-        foreach (var start in left)
-        {
-            if (!await ServiceRequestBackupSelector.OverlapsATakenJobAsync(db, setup.SupplierOrgId!.Value, start, start.AddMinutes(duration), null, ct))
-                return start;
-        }
+        if (left.Count == 0)
+            return null;
 
-        // A supplier with several teams can take two jobs at once: the request itself has the last word.
-        return left.Count > 0 ? left[0] : null;
+        // With the whole day taken the request is refused for its real reason, the agenda of the supplier.
+        return await serviceRequests.FirstFreeStartAsync(setup.SupplierOrgId!.Value, left, duration, ct) ?? left[0];
     }
 
     private Task<DateTime> StartForAsync(Guid orgId, StayFacts stay, PropertyCleaningSetup? setup, CancellationToken ct) =>

@@ -768,7 +768,7 @@ public class CleaningAutomationTests
 
         await rig.Automation.CreateForStayAsync(rig.OrgId, rig.BookingId);
 
-        Assert.Equal(CheckOutStart.AddHours(5), Assert.Single(await rig.RequestsAsync()).ScheduledStartUtc);
+        Assert.Equal(CheckOutStart.AddMinutes(330), Assert.Single(await rig.RequestsAsync()).ScheduledStartUtc);
     }
 
     [Theory]
