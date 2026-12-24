@@ -314,6 +314,7 @@ public sealed class StayLifecycleService(
             record.CleaningCategory = category;
             record.CleaningNotes = skipped ? null : Trimmed(progress.CleaningNotes);
             record.TouristTaxCollection = progress.TouristTaxCollection;
+            record.TouristTaxNotDueReason = NotDueReasonOf(progress.TouristTaxCollection, progress.TouristTaxNotDueReason);
             record.PropertyReady = progress.PropertyReady;
             record.PropertyNotes = Trimmed(progress.PropertyNotes);
             record.UpdatedAt = UtcNow();
@@ -383,10 +384,14 @@ public sealed class StayLifecycleService(
         }
 
         record.TouristTaxCollection = wizard.TouristTaxCollection;
+        record.TouristTaxNotDueReason = NotDueReasonOf(wizard.TouristTaxCollection, wizard.TouristTaxNotDueReason);
         record.PropertyReady = wizard.PropertyReady;
         record.PropertyNotes = Trimmed(wizard.PropertyNotes);
         record.PropertyReadyAt = wizard.PropertyReady ? now : null;
     }
+
+    private static TouristTaxNotDueReason? NotDueReasonOf(TouristTaxCollection? collection, TouristTaxNotDueReason? reason) =>
+        collection == TouristTaxCollection.NotDue ? reason : null;
 
     private async Task<StayCheckout> LoadOrCreateCheckoutAsync(Booking booking, CancellationToken cancellationToken)
     {

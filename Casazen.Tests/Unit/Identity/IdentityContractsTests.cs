@@ -97,7 +97,7 @@ public class IdentityContractsTests
     {
         Assert.Equal([(0, "Legacy"), (1, "Observation"), (2, "Automatic")], Values<IdentityDecisionMode>());
         Assert.Equal([(0, "Observation"), (1, "Automatic"), (2, "Suspended")], Values<IdentitySegmentMode>());
-        Assert.Equal([(0, "DocumentPortrait"), (1, "Frame"), (2, "DocumentFront"), (3, "DocumentBack"), (4, "Selfie"), (5, "Other")], Values<IdentityEvidenceKind>());
+        Assert.Equal([(0, "DocumentPortrait"), (1, "Frame"), (2, "DocumentFront"), (3, "DocumentBack"), (4, "Selfie"), (5, "Other"), (6, "DocumentReading")], Values<IdentityEvidenceKind>());
 
         Assert.Equal([(0, "Accept"), (1, "Escalate"), (2, "Reject")], Values<BiometricOutcome>());
     }

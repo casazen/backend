@@ -32,7 +32,11 @@ public enum BookingPayoutSource
     Host,
 }
 
-public sealed record BookingMoneyPayment(PaymentStatus Status, decimal Amount, decimal RefundedAmount, DateTime? ProcessedAt, bool ThroughStripe);
+public sealed record BookingMoneyPayment(PaymentStatus Status, decimal Amount, decimal RefundedAmount, DateTime? ProcessedAt, bool ThroughStripe)
+{
+    // What Stripe kept, only when it is in the currency of the booking.
+    public decimal? ProviderFee { get; init; }
+}
 
 // InPrice: chosen at the direct checkout and paid with the stay, so its amount is already in the total of the booking.
 public sealed record BookingMoneyCharge(
@@ -104,6 +108,8 @@ public sealed record BookingMoneyLine(BookingMoneyLineKind Kind, decimal Amount,
     public bool? Settled { get; init; }
 }
 
+public sealed record BookingCardCost(decimal Base, decimal Fee, decimal Net);
+
 public sealed record BookingPayout(decimal Amount, DateOnly? ExpectedOn, BookingPayoutSource Source);
 
 public sealed record BookingMoneySummary(
@@ -125,6 +131,8 @@ public sealed record BookingMoneySummary(
     public decimal? ChannelCommissionPercent { get; init; }
 
     public decimal? ChannelPaymentFee { get; init; }
+
+    public BookingCardCost? CardCost { get; init; }
 }
 
 public static class BookingMoney
@@ -134,19 +142,23 @@ public static class BookingMoney
         ArgumentNullException.ThrowIfNull(booking);
         // The base price of a booking includes the cleaning fee; the panel shows the two apart.
         var cleaning = Math.Clamp(booking.CleaningFee, 0m, Math.Max(booking.BasePrice, 0m));
+        var currency = StayCurrency.ForProperty(booking.Property);
         return new BookingMoneyFacts(
             booking.TotalPrice,
             booking.BasePrice - cleaning,
             cleaning,
             booking.TouristTax,
-            StayCurrency.ForProperty(booking.Property),
+            currency,
             OtaChannelActionPolicy.IsChannelBooking(booking),
             booking.OtaCompanyCollect,
             booking.OtaCommission,
             DateOnly.FromDateTime(booking.CheckInDate),
             booking.Property.Timezone,
             booking.Payments
-                .Select(p => new BookingMoneyPayment(p.Status, p.Amount, p.RefundedAmount, p.ProcessedAt, p.StripePaymentIntentId != null))
+                .Select(p => new BookingMoneyPayment(p.Status, p.Amount, p.RefundedAmount, p.ProcessedAt, p.StripePaymentIntentId != null)
+                {
+                    ProviderFee = string.Equals(p.ProviderBalanceCurrency, currency, StringComparison.OrdinalIgnoreCase) ? p.ProviderFeeAmount : null,
+                })
                 .ToList())
         {
             Nights = (booking.CheckOutDate.Date - booking.CheckInDate.Date).Days,
@@ -214,6 +226,7 @@ public static class BookingMoney
             GuestShare = (channelPays ? 0m : bookingShare) + guestExtra,
             ChannelCommissionPercent = commission is { } kept && bookingShare > 0m ? Math.Round(kept * 100m / bookingShare, 1) : null,
             ChannelPaymentFee = channelPays && PaymentFeeOf(facts, bookingShare) is > 0m and { } fee ? fee : null,
+            CardCost = CardCostOf(facts.Payments),
         };
     }
 
@@ -280,6 +293,21 @@ public static class BookingMoney
 
     private static decimal? PaymentFeeOf(BookingMoneyFacts facts, decimal bookingShare) =>
         facts.ChannelNet is { } net ? bookingShare - (facts.ChannelCommission ?? 0m) - net : null;
+
+    // Only the payments whose fee Stripe already told: a payment still waiting for it is not counted as free of cost.
+    private static BookingCardCost? CardCostOf(IReadOnlyList<BookingMoneyPayment> payments)
+    {
+        var known = payments
+            .Where(p => p.ThroughStripe && p.ProviderFee is > 0m
+                        && p.Status is (PaymentStatus.Completed or PaymentStatus.PartiallyRefunded))
+            .ToList();
+        if (known.Count == 0)
+            return null;
+
+        var charged = known.Sum(p => p.Amount);
+        var fee = known.Sum(p => p.ProviderFee ?? 0m);
+        return new BookingCardCost(charged, fee, charged - known.Sum(p => p.RefundedAmount) - fee);
+    }
 
     private static BookingPayout? PayoutOf(BookingMoneyFacts facts, BookingMoneyCollector collector, decimal bookingShare, decimal collected)
     {

@@ -332,7 +332,10 @@ public class BookingLifecycleController(
                 request.ServiceNotes,
                 request.TouristTaxCollection,
                 request.PropertyReady,
-                request.PropertyNotes),
+                request.PropertyNotes)
+            {
+                TouristTaxNotDueReason = request.TouristTaxNotDueReason,
+            },
             cancellationToken);
         return Ok(MapCheckoutWizard(state));
     }
@@ -370,6 +373,7 @@ public class BookingLifecycleController(
             {
                 CleaningChoice = request.CleaningChoice,
                 TouristTaxCollection = request.TouristTaxCollection,
+                TouristTaxNotDueReason = request.TouristTaxNotDueReason,
                 PropertyReady = request.PropertyReady,
                 PropertyNotes = request.PropertyNotes,
             },
@@ -468,6 +472,7 @@ public class BookingLifecycleController(
                 Currency = StayCurrency.ForProperty(booking.Property),
                 CollectedWithOnlinePayment = state.TouristTax.CollectedWithOnlinePayment,
                 Collection = state.TouristTax.Collection,
+                NotDueReason = state.TouristTax.NotDueReason,
             },
             PropertyReady = new CheckoutPropertyReadyDto
             {

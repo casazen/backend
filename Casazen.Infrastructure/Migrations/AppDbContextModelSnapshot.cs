@@ -18723,6 +18723,9 @@ namespace Casazen.Infrastructure.Migrations
                     b.Property<int?>("TouristTaxCollection")
                         .HasColumnType("integer");
 
+                    b.Property<int?>("TouristTaxNotDueReason")
+                        .HasColumnType("integer");
+
                     b.Property<DateTime>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");
 

@@ -29,7 +29,7 @@ namespace Casazen.Infrastructure.Services;
 /// <para><b>Settings</b>: the <see cref="BiometricSettings"/> row of the org, or the ADR-013-R13 default (enabled on the Agency plan only,
 /// thresholds 0.80 / 0.70, 3 attempts, provisional). Switched off: no biometric processing, the operator takes over.</para>
 /// <para><b>Document</b>: read once per upload (the MRZ, then the printed fields). Its checks against the check-in data are kept on the session
-/// as flags and the SHA-256 of the picture (<see cref="GuestCheckInSession.DocumentCheckJson"/>), never a value read. Outside Ticino, after the
+/// as flags and the SHA-256 of the picture (<see cref="GuestCheckInSession.DocumentCheckJson"/>), never a value read on the session. Outside Ticino, after the
 /// consent, the picture is kept encrypted (Data Protection, purpose <see cref="DocumentImageContentPurpose"/>) in the private bucket with a
 /// <see cref="DocumentImage"/> row, and deleted as soon as the verification is over (passed, or with the operator) or replaced. In Ticino nothing
 /// is kept (ADR-013-R6) and the photo comes again with the selfie, recognised by its hash.</para>
@@ -513,6 +513,10 @@ public sealed partial class IdentityVerificationFlowService(
                 if (WorkbenchOn && session.BiometricOutcome != BiometricOutcome.Accept && (InOperatorPath(session, context) || forTicinoOperator))
                     await KeepSideForOperatorAsync(session, side, bytes, ct);
             }
+
+            if (consented && picture.Mrz is not null && !check.HolderIsMinor && session.BiometricOutcome != BiometricOutcome.Accept
+                && !OtherSideDecides(side == DocumentSide.Back ? front?.Mrz : back?.Mrz, picture.Mrz))
+                await KeepReadingForOperatorAsync(session, reading.Fields, ct);
 
             await db.SaveChangesAsync(ct);
             logger.LogInformation(
@@ -1098,6 +1102,9 @@ public sealed partial class IdentityVerificationFlowService(
         var minor = front?.HolderIsMinor == true || back?.HolderIsMinor == true;
         return minor && !chosen.HolderIsMinor ? chosen with { HolderIsMinor = true } : chosen;
     }
+
+    // The same choice as CombineChecks: the values kept must be those of the side the comparison comes from.
+    private static bool OtherSideDecides(DocumentCheck? other, DocumentCheck latest) => other is { Valid: true } && !latest.Valid;
 
     private static bool? FaceOf(CaptureAssessment? assessment, DocumentSide side)
     {

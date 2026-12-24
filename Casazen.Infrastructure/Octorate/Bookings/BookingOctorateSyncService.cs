@@ -625,7 +625,7 @@ public sealed class BookingOctorateSyncService(
     }
 
     /// <summary>
-    /// Octorate refused the change because the reservation holds another version: it is read again, the dates and the guests Octorate holds are kept on the
+    /// Octorate refused the change because the reservation holds another version: it is read again, the dates, the guests and the lodging price Octorate holds are kept on the
     /// row (<see cref="OctorateBookingSync.OctorateVersionJson"/>) with its <c>updateTime</c>, the state is <c>Conflict</c> and the host gets a «To do» on the
     /// booking. Neither version is lost, and nothing is sent again by itself.
     /// </summary>
@@ -784,7 +784,7 @@ public sealed class BookingOctorateSyncService(
         var checkIn = StayMapper.ToStayDate(reservation.CheckIn, null) is { } arrival ? DateOnly.FromDateTime(arrival) : (DateOnly?)null;
         var checkOut = StayMapper.ToStayDate(reservation.CheckOut, null) is { } departure ? DateOnly.FromDateTime(departure) : (DateOnly?)null;
         int? guests = reservation.TotalGuests is >= 1 ? reservation.TotalGuests : null;
-        return checkIn is null && checkOut is null && guests is null ? null : new OctorateVersionSnapshot(checkIn, checkOut, guests);
+        return checkIn is null && checkOut is null && guests is null ? null : new OctorateVersionSnapshot(checkIn, checkOut, guests, reservation.RoomGross);
     }
 
     public async Task<OctorateSyncState> RequeueAsync(Guid bookingId, bool overwrite, CancellationToken ct)

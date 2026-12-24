@@ -151,6 +151,25 @@ public sealed partial class IdentityVerificationFlowService
         }
     }
 
+    private async Task KeepReadingForOperatorAsync(GuestCheckInSession session, DocumentReadingFields? fields, CancellationToken ct)
+    {
+        if (reviewEvidence is null || !WorkbenchOn || fields is null)
+            return;
+
+        try
+        {
+            await reviewEvidence.KeepReadingAsync(
+                session.OrgId, session.BookingId, session.Id, session.IdentityGuestId ?? session.Booking.GuestId,
+                new DocumentReadingEvidence(
+                    fields.GivenNames, fields.Surname, fields.DateOfBirth, fields.DocumentNumber, fields.Nationality, fields.ExpirationDate),
+                ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogError("Session {SessionId}: the values of the document were not kept for the operator ({ErrorType})", session.Id, ex.GetType().Name);
+        }
+    }
+
     private static IdentityEvidenceKind SideKind(DocumentSide side) =>
         side == DocumentSide.Back ? IdentityEvidenceKind.DocumentBack : IdentityEvidenceKind.DocumentFront;
 

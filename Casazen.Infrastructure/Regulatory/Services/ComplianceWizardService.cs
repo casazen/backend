@@ -605,7 +605,10 @@ public class ComplianceWizardService(
                 cleaning == CheckoutCleaningChoice.Skip,
                 input.TouristTaxCollection,
                 input.PropertyReady == true,
-                input.PropertyNotes),
+                input.PropertyNotes)
+            {
+                TouristTaxNotDueReason = input.TouristTaxNotDueReason,
+            },
         };
         await stayLifecycle.CheckOutAsync(bookingId, checkOut, cancellationToken);
 
@@ -650,7 +653,8 @@ public class ComplianceWizardService(
         var touristTax = new CheckoutTouristTaxSummary(
             RecordedTouristTax(booking),
             await IsTouristTaxCollectedOnlineAsync(booking, cancellationToken),
-            checkout?.TouristTaxCollection);
+            checkout?.TouristTaxCollection,
+            checkout?.TouristTaxNotDueReason);
         var guestNotification = await CheckoutGuestNotificationAsync(booking, alloggiatiStatus.GuestNotification, cancellationToken);
 
         return new CheckoutWizardState(

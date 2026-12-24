@@ -77,9 +77,73 @@ public sealed class IdentityOperatorWorkbenchTests
         });
         await world.Db.SaveChangesAsync();
 
-        var found = await world.Workbench().GetCaseAsync(world.Scope, world.BookingId, Ct);
+        var found = await world.Workbench().GetCaseAsync(world.Scope, world.BookingId, Operator, Ct);
 
         Assert.Equal(shown ? check : null, found!.DocumentCheck);
+    }
+
+    private static readonly DocumentReadingEvidence ReadOnTheDocument =
+        new("MARIO", "PROVA", new DateOnly(1980, 5, 4), "CA00000TEST", "ITA", new DateOnly(2031, 5, 4));
+
+    private static async Task<Guid> ComparedSessionAsync(World world, bool mrzRead = true)
+    {
+        var session = new GuestCheckInSession
+        {
+            OrgId = world.Scope.OrgId,
+            BookingId = world.BookingId,
+            TokenHash = "TEST",
+            CreatedAt = Now.UtcDateTime,
+            DocumentCheckJson = JsonSerializer.Serialize(
+                new StoredDocumentCheck(new DocumentCheck(mrzRead, true, false, true, true, false, null, false), "", Now.UtcDateTime), new JsonSerializerOptions(JsonSerializerDefaults.Web)),
+        };
+        world.Db.GuestCheckInSessions.Add(session);
+        await world.Db.SaveChangesAsync();
+        return session.Id;
+    }
+
+    [Fact]
+    public async Task GetCaseAsync_TheValuesReadAreKept_ShowsThem_NeverAmongThePictures_AndDeletesThemAtTheDecision()
+    {
+        await using var world = World.Create();
+        var sessionId = await ComparedSessionAsync(world);
+        await world.Store().KeepReadingAsync(world.OrgId, world.BookingId, sessionId, null, ReadOnTheDocument with { DocumentNumber = "OLD" }, Ct);
+        await world.Store().KeepReadingAsync(world.OrgId, world.BookingId, sessionId, null, ReadOnTheDocument, Ct);
+
+        var item = await world.Workbench().GetCaseAsync(world.Scope, world.BookingId, Operator, Ct);
+        await world.Workbench().GetCaseAsync(world.Scope, world.BookingId, Operator, Ct);
+
+        Assert.Equal(ReadOnTheDocument, item!.Reading);
+        Assert.Empty(item.Evidence);
+        Assert.Empty(await world.Workbench().LiveEvidenceAsync(world.OrgId, world.BookingId, Ct));
+        var stored = Assert.Single(world.Storage.Objects.Values);
+        Assert.DoesNotContain("CA00000TEST", System.Text.Encoding.UTF8.GetString(stored), StringComparison.Ordinal);
+        var row = await world.Db.IdentityReviewEvidences.SingleAsync(e => e.DeletedAt == null);
+        Assert.Null(row.ContentSha256);
+        Assert.Null(await world.Store().ReadAsync(world.Scope, world.BookingId, row.Id, Operator, Ct));
+        Assert.Equal(1, await world.Db.OrgActivityEntries.CountAsync(e => e.Type == OrgActivityType.IdentityEvidenceViewed && e.ActorUserId == Operator));
+
+        world.Clock.Advance(TimeSpan.FromHours(2));
+        await world.Workbench().GetCaseAsync(world.Scope, world.BookingId, Operator, Ct);
+        Assert.Equal(2, await world.Db.OrgActivityEntries.CountAsync(e => e.Type == OrgActivityType.IdentityEvidenceViewed));
+
+        await world.Workbench().DecideAsync(
+            world.Scope, world.BookingId, new WorkbenchDecision(false, IdentityVerificationMethods.OnlineReview, "Dati diversi", null), Operator, Ct);
+        Assert.Empty(world.Storage.Objects);
+        Assert.Null((await world.Workbench().GetCaseAsync(world.Scope, world.BookingId, Operator, Ct))!.Reading);
+    }
+
+    [Fact]
+    public async Task GetCaseAsync_TheReadingIsOfAnotherSessionOrTheLastPictureWasNotRead_ShowsNoValue()
+    {
+        await using var world = World.Create();
+        var sessionId = await ComparedSessionAsync(world, mrzRead: false);
+        await world.Store().KeepReadingAsync(world.OrgId, world.BookingId, sessionId, null, ReadOnTheDocument, Ct);
+        Assert.Null((await world.Workbench().GetCaseAsync(world.Scope, world.BookingId, Operator, Ct))!.Reading);
+        Assert.Null(await world.Store().ReadReadingAsync(world.Scope, world.BookingId, Guid.NewGuid(), Operator, Ct));
+        Assert.Null(await world.Store().ReadReadingAsync(new HostScope(Guid.NewGuid()), world.BookingId, sessionId, Operator, Ct));
+
+        world.Flags.Set(FeatureFlags.IdentityOperatorWorkbench, false);
+        Assert.Null(await world.Store().ReadReadingAsync(world.Scope, world.BookingId, sessionId, Operator, Ct));
     }
 
     [Fact]
@@ -257,7 +321,7 @@ public sealed class IdentityOperatorWorkbenchTests
         var reopened = await workbench.ReopenAsync(world.Scope, world.BookingId, "  L'ospite ha mandato su WhatsApp un documento leggibile ", Operator, Ct);
 
         Assert.Null(reopened.Error);
-        var item = await workbench.GetCaseAsync(world.Scope, world.BookingId, Ct);
+        var item = await workbench.GetCaseAsync(world.Scope, world.BookingId, Operator, Ct);
         Assert.Null(item!.Outcome);
         Assert.True(item.CanDecide);
         Assert.Contains(await VerificationHandOff.PendingInScope(world.Db, world.Scope).ToListAsync(), s => s.BookingId == world.BookingId);
@@ -271,7 +335,7 @@ public sealed class IdentityOperatorWorkbenchTests
             new WorkbenchDecision(true, IdentityVerificationMethods.WhatsApp, "Documento verificato su WhatsApp", SeenDocument, SendAccessCode: false), Operator, Ct);
         Assert.Null(approved.Error);
         Assert.Empty(await VerificationHandOff.PendingInScope(world.Db, world.Scope).ToListAsync());
-        Assert.Equal(BiometricOutcome.Accept, (await workbench.GetCaseAsync(world.Scope, world.BookingId, Ct))!.Outcome);
+        Assert.Equal(BiometricOutcome.Accept, (await workbench.GetCaseAsync(world.Scope, world.BookingId, Operator, Ct))!.Outcome);
     }
 
     [Fact]
@@ -319,7 +383,7 @@ public sealed class IdentityOperatorWorkbenchTests
         await using var world = World.Create();
         var outsider = new HostScope(Guid.NewGuid());
 
-        Assert.Null(await world.Workbench().GetCaseAsync(outsider, world.BookingId, Ct));
+        Assert.Null(await world.Workbench().GetCaseAsync(outsider, world.BookingId, Operator, Ct));
         Assert.Equal(WorkbenchErrors.NotFound, (await world.Workbench().DecideAsync(
             outsider, world.BookingId, new WorkbenchDecision(true, IdentityVerificationMethods.InPerson, "Visto all'arrivo", SeenDocument), Operator, Ct)).Error);
         Assert.Equal(AccessCodeDeliveryStatuses.NotFound, (await world.Workbench().RevealAccessCodeAsync(outsider, world.BookingId, Operator, Ct)).Status);
@@ -335,7 +399,7 @@ public sealed class IdentityOperatorWorkbenchTests
         var added = await world.Workbench().AddEvidenceAsync(world.Scope, world.BookingId, IdentityEvidenceKind.DocumentFront, IdentityEvidenceSources.WhatsApp, picture, Operator, Ct);
 
         Assert.Null(added.Error);
-        var item = Assert.Single((await world.Workbench().GetCaseAsync(world.Scope, world.BookingId, Ct))!.Evidence);
+        var item = Assert.Single((await world.Workbench().GetCaseAsync(world.Scope, world.BookingId, Operator, Ct))!.Evidence);
         Assert.Equal((IdentityEvidenceKind.DocumentFront, IdentityEvidenceSources.WhatsApp), (item.Kind, item.Source));
         var hash = Convert.ToHexStringLower(SHA256.HashData(picture));
         Assert.Equal(hash, item.ContentSha256);
@@ -344,7 +408,7 @@ public sealed class IdentityOperatorWorkbenchTests
         await world.Workbench().DecideAsync(
             world.Scope, world.BookingId, new WorkbenchDecision(true, IdentityVerificationMethods.WhatsApp, "Foto del documento arrivata su WhatsApp", SeenDocument), Operator, Ct);
 
-        Assert.Empty((await world.Workbench().GetCaseAsync(world.Scope, world.BookingId, Ct))!.Evidence);
+        Assert.Empty((await world.Workbench().GetCaseAsync(world.Scope, world.BookingId, Operator, Ct))!.Evidence);
         Assert.Empty(world.Storage.Objects);
         var approved = (await world.Register().ListAsync(world.Scope, Query(), Ct)).Items.Single(i => i.Action == IdentityRegisterActions.Approved);
         Assert.Equal(hash, Assert.Single(approved.Payload!.Evidence).Sha256);

@@ -4,10 +4,10 @@ using Casazen.Web.Operations.Mapping;
 
 namespace Casazen.Web.Operations.DTOs;
 
-public sealed record StayStepDto(string Key, string Label, StayStepState State, StayActor? Actor, DateTime? DueAt, string Text, string? Task)
+public sealed record StayStepDto(string Key, string Label, StayStepState State, StayActor? Actor, DateTime? DueAt, string Text, string? Task, string? ShortText = null)
 {
     public static StayStepDto From(StayStep step, bool inSwitzerland, StayJourneyTexts texts) =>
-        new(step.Key, texts.Label(step.Key, inSwitzerland), step.State, step.Actor, step.DueAt, texts.Text(step.Text), step.Task);
+        new(step.Key, texts.Label(step.Key, inSwitzerland), step.State, step.Actor, step.DueAt, texts.Text(step.Text), step.Task, texts.Short(step.Text));
 }
 
 public sealed record StayNextActionDto(string Step, StayActor Actor, DateTime? DueAt, string Text);

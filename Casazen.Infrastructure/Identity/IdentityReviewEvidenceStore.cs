@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using System.Text.Json;
 using Casazen.Core.Authorization;
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
@@ -28,7 +29,10 @@ namespace Casazen.Infrastructure.Identity;
 /// each side, its longest side at most <c>Evidence:MaxSide</c>, written as a PNG by <see cref="CardPngEncoder"/>) and at most <c>Evidence:MaxFrames</c> of the frames the server
 /// chose for the match (0 keeps the crop only): a frame whose longest side fits <c>Evidence:MaxSide</c> as the JPEG received, with every application segment and comment taken
 /// out (<see cref="JpegMetadata"/>: no EXIF, no data of the device); a larger frame, or one the browser turned with an EXIF tag, as a PNG of the frame the server decoded,
-/// scaled. Never an embedding, a score, a value read on the document or the whole document.</para>
+/// scaled. Never an embedding, a score or the whole document.</para>
+/// <para><b>The values read</b> (<see cref="KeepReadingAsync"/>, <see cref="ReadReadingAsync"/>), only with the operator workbench: names, birth date, number, nationality and expiry, so the
+/// operator compares them with the check-in data. They live as a picture does: encrypted, deleted at the decision or at the expiry, each reading in the activity log. They are not in the
+/// list of the pictures and have no hash of the content, which a short text would not protect.</para>
 /// <para><b>How</b>: each picture is encrypted with Data Protection (purpose <see cref="ContentPurpose"/>, the id of the evidence as sub-purpose) and written to the private
 /// bucket at <c>identity-evidence/{orgId}/{bookingId}/{evidenceId}</c>; one <see cref="IdentityReviewEvidence"/> row each, with the kind, the key, the content type, the
 /// SHA-256 of the stored ciphertext (the entity's rule: a hash of the encrypted object, which says nothing of the picture, checked again before a read) and
@@ -62,11 +66,15 @@ public sealed class IdentityReviewEvidenceStore(
 
     public const string PdfContentType = "application/pdf";
 
+    public const string ReadingContentType = "application/json";
+
     public const double PortraitMargin = 0.25;
 
     private const string StoredContentType = "application/octet-stream";
 
     public const int MaxUploadBytes = IdentityVerificationFlowService.MaxImageBytes;
+
+    private static readonly JsonSerializerOptions ReadingJson = new(JsonSerializerDefaults.Web);
 
     public bool EvidenceOn => IsOn(featureFlags);
 
@@ -243,7 +251,8 @@ public sealed class IdentityReviewEvidenceStore(
         var now = UtcNow();
         return await db.IdentityReviewEvidences
             .AsNoTracking()
-            .Where(evidence => evidence.OrgId == scope.OrgId && evidence.BookingId == bookingId && evidence.DeletedAt == null && evidence.ExpiresAt > now)
+            .Where(evidence => evidence.OrgId == scope.OrgId && evidence.BookingId == bookingId && evidence.DeletedAt == null && evidence.ExpiresAt > now
+                               && evidence.Kind != IdentityEvidenceKind.DocumentReading)
             .OrderBy(evidence => evidence.Kind)
             .ThenBy(evidence => evidence.CreatedAt)
             .Select(evidence => new IdentityEvidenceItem(evidence.Id, evidence.Kind, evidence.CreatedAt, evidence.ExpiresAt, evidence.Source, evidence.ContentSha256, evidence.ContentType))
@@ -267,6 +276,7 @@ public sealed class IdentityReviewEvidenceStore(
             .Where(evidence => evidence.Id == evidenceId
                                && evidence.OrgId == scope.OrgId
                                && evidence.BookingId == bookingId
+                               && evidence.Kind != IdentityEvidenceKind.DocumentReading
                                && evidence.DeletedAt == null
                                && evidence.ExpiresAt > now
                                && bookings.Any(booking => booking.Id == evidence.BookingId))
@@ -274,6 +284,32 @@ public sealed class IdentityReviewEvidenceStore(
         if (row is null || !StorageKeys.IsValid(row.StorageKey))
             return null;
 
+        var plain = await OpenAsync(row, ct);
+        if (plain is null)
+            return null;
+
+        try
+        {
+            activityLog.Record(OrgActivity.Of(
+                scope.OrgId,
+                OrgActivityType.IdentityEvidenceViewed,
+                actorUserId,
+                row.BookingId.ToString(),
+                (OrgActivityDetailKeys.Part, IdentityEvidenceKinds.Code(row.Kind))));
+            await db.SaveChangesAsync(ct);
+        }
+        catch
+        {
+            Array.Clear(plain);
+            throw;
+        }
+
+        logger.LogInformation("Review evidence {EvidenceId} of booking {BookingId} read by {UserId}", row.Id, row.BookingId, actorUserId);
+        return new IdentityEvidenceContent(row.Id, row.Kind, row.ContentType, plain);
+    }
+
+    private async Task<byte[]?> OpenAsync(IdentityReviewEvidence row, CancellationToken ct)
+    {
         byte[]? cipher = null;
         try
         {
@@ -294,40 +330,113 @@ public sealed class IdentityReviewEvidenceStore(
                 return null;
             }
 
-            byte[] plain;
             try
             {
-                plain = Protector(row.Id).Unprotect(cipher);
+                return Protector(row.Id).Unprotect(cipher);
             }
             catch (CryptographicException)
             {
                 logger.LogWarning("Review evidence {EvidenceId} not served: it cannot be decrypted (evidence_undecryptable)", row.Id);
                 return null;
             }
-
-            try
-            {
-                activityLog.Record(OrgActivity.Of(
-                    scope.OrgId,
-                    OrgActivityType.IdentityEvidenceViewed,
-                    actorUserId,
-                    row.BookingId.ToString(),
-                    (OrgActivityDetailKeys.Part, IdentityEvidenceKinds.Code(row.Kind))));
-                await db.SaveChangesAsync(ct);
-            }
-            catch
-            {
-                Array.Clear(plain);
-                throw;
-            }
-
-            logger.LogInformation("Review evidence {EvidenceId} of booking {BookingId} read by {UserId}", row.Id, row.BookingId, actorUserId);
-            return new IdentityEvidenceContent(row.Id, row.Kind, row.ContentType, plain);
         }
         finally
         {
             ImageBytes.Zero(cipher);
         }
+    }
+
+    // One reading per booking: the document sent again replaces the values of the one before.
+    public async Task KeepReadingAsync(Guid orgId, Guid bookingId, Guid checkInSessionId, Guid? guestId, DocumentReadingEvidence reading, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(reading);
+        if (!WorkbenchOn)
+            return;
+
+        var checkOut = await db.Bookings.IgnoreQueryFilters().AsNoTracking()
+            .Where(b => b.Id == bookingId && b.OrgId == orgId)
+            .Select(b => (DateTime?)b.CheckOutDate)
+            .FirstOrDefaultAsync(ct);
+        if (checkOut is null)
+            return;
+
+        var now = UtcNow();
+        await DeleteLiveAsync(orgId, bookingId, IdentityEvidenceDeletionReasons.Replaced, now, ct, IdentityEvidenceKind.DocumentReading);
+
+        var bytes = JsonSerializer.SerializeToUtf8Bytes(reading, ReadingJson);
+        try
+        {
+            await WriteRowsAsync(
+                new ReviewEvidenceInput(orgId, bookingId, checkInSessionId, guestId, null, false, null, null, null),
+                [new EvidencePicture(IdentityEvidenceKind.DocumentReading, ReadingContentType, bytes)],
+                now, WorkbenchExpiry(now, checkOut.Value, identityOptions.Value.Evidence.RetentionHours), IdentityEvidenceSources.CheckIn, null, ct);
+        }
+        finally
+        {
+            Array.Clear(bytes);
+        }
+    }
+
+    public async Task<DocumentReadingEvidence?> ReadReadingAsync(HostScope scope, Guid bookingId, Guid checkInSessionId, string actorUserId, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(scope);
+        ArgumentException.ThrowIfNullOrWhiteSpace(actorUserId);
+        if (!WorkbenchOn || activityLog is null)
+            return null;
+
+        var now = UtcNow();
+        var bookings = db.Bookings.Where(booking => booking.OrgId == scope.OrgId).InScope(scope);
+        var row = await db.IdentityReviewEvidences
+            .AsNoTracking()
+            .Where(evidence => evidence.OrgId == scope.OrgId
+                               && evidence.BookingId == bookingId
+                               && evidence.CheckInSessionId == checkInSessionId
+                               && evidence.Kind == IdentityEvidenceKind.DocumentReading
+                               && evidence.DeletedAt == null
+                               && evidence.ExpiresAt > now
+                               && bookings.Any(booking => booking.Id == evidence.BookingId))
+            .OrderByDescending(evidence => evidence.CreatedAt)
+            .FirstOrDefaultAsync(ct);
+        if (row is null || !StorageKeys.IsValid(row.StorageKey))
+            return null;
+
+        var plain = await OpenAsync(row, ct);
+        if (plain is null)
+            return null;
+
+        try
+        {
+            var reading = JsonSerializer.Deserialize<DocumentReadingEvidence>(plain, ReadingJson);
+            await RecordReadingViewAsync(scope.OrgId, bookingId, actorUserId, now, ct);
+            return reading;
+        }
+        catch (JsonException)
+        {
+            logger.LogWarning("Review evidence {EvidenceId} not served: it is not a reading (evidence_unreadable)", row.Id);
+            return null;
+        }
+        finally
+        {
+            Array.Clear(plain);
+        }
+    }
+
+    // The page of the case reads itself again while it is open: one line per person and hour says who saw the values without filling the log.
+    private async Task RecordReadingViewAsync(Guid orgId, Guid bookingId, string actorUserId, DateTime now, CancellationToken ct)
+    {
+        var activity = OrgActivity.Of(
+            orgId, OrgActivityType.IdentityEvidenceViewed, actorUserId, bookingId.ToString(),
+            (OrgActivityDetailKeys.Part, IdentityEvidenceKinds.DocumentReading));
+        var details = OrgActivityDetails.Serialize(activity.Details);
+        var since = now.AddHours(-1);
+        var subject = activity.SubjectId;
+        if (await db.OrgActivityEntries.AsNoTracking().AnyAsync(
+                entry => entry.OrgId == orgId && entry.Type == OrgActivityType.IdentityEvidenceViewed && entry.SubjectId == subject
+                         && entry.ActorUserId == actorUserId && entry.When > since && entry.DetailsJson == details, ct))
+            return;
+
+        activityLog!.Record(activity);
+        await db.SaveChangesAsync(ct);
     }
 
     public async Task<IReadOnlyDictionary<Guid, PendingEvidenceSummary>> SummariesAsync(Guid orgId, IReadOnlyCollection<Guid> bookingIds, CancellationToken ct)
@@ -340,7 +449,8 @@ public sealed class IdentityReviewEvidenceStore(
         var ids = bookingIds.ToList();
         var groups = await db.IdentityReviewEvidences
             .AsNoTracking()
-            .Where(evidence => evidence.OrgId == orgId && ids.Contains(evidence.BookingId) && evidence.DeletedAt == null && evidence.ExpiresAt > now)
+            .Where(evidence => evidence.OrgId == orgId && ids.Contains(evidence.BookingId) && evidence.DeletedAt == null && evidence.ExpiresAt > now
+                               && evidence.Kind != IdentityEvidenceKind.DocumentReading)
             .GroupBy(evidence => evidence.BookingId)
             .Select(group => new { BookingId = group.Key, Count = group.Count(), ExpiresAt = group.Min(evidence => evidence.ExpiresAt) })
             .ToListAsync(ct);
@@ -364,11 +474,12 @@ public sealed class IdentityReviewEvidenceStore(
         return deleted;
     }
 
-    private async Task<int> DeleteLiveAsync(Guid orgId, Guid bookingId, string reason, DateTime now, CancellationToken ct)
+    private async Task<int> DeleteLiveAsync(
+        Guid orgId, Guid bookingId, string reason, DateTime now, CancellationToken ct, IdentityEvidenceKind? only = null)
     {
         var live = await db.IdentityReviewEvidences
             .IgnoreQueryFilters()
-            .Where(evidence => evidence.OrgId == orgId && evidence.BookingId == bookingId && evidence.DeletedAt == null)
+            .Where(evidence => evidence.OrgId == orgId && evidence.BookingId == bookingId && evidence.DeletedAt == null && (only == null || evidence.Kind == only))
             .ToListAsync(ct);
         if (live.Count == 0)
             return 0;
@@ -416,7 +527,7 @@ public sealed class IdentityReviewEvidenceStore(
                     ContentType = picture.ContentType,
                     CreatedAt = now,
                     ExpiresAt = expiresAt,
-                    ContentSha256 = Convert.ToHexString(SHA256.HashData(picture.Bytes)).ToLowerInvariant(),
+                    ContentSha256 = picture.Kind == IdentityEvidenceKind.DocumentReading ? null : Convert.ToHexString(SHA256.HashData(picture.Bytes)).ToLowerInvariant(),
                     Source = source,
                     AddedByUserId = string.IsNullOrWhiteSpace(addedByUserId) ? null : addedByUserId,
                 };
@@ -595,6 +706,14 @@ public sealed record KeepEvidenceInput(
     string? AddedByUserId,
     IReadOnlyList<EvidencePictureInput> Pictures);
 
+public sealed record DocumentReadingEvidence(
+    string? FirstName,
+    string? LastName,
+    DateOnly? BirthDate,
+    string? DocumentNumber,
+    string? Nationality,
+    DateOnly? ExpiryDate);
+
 public sealed record IdentityEvidenceContent(Guid Id, IdentityEvidenceKind Kind, string ContentType, byte[] Bytes);
 
 public static class IdentityEvidenceKinds
@@ -605,6 +724,7 @@ public static class IdentityEvidenceKinds
     public const string DocumentBack = "documentBack";
     public const string Selfie = "selfie";
     public const string Other = "other";
+    public const string DocumentReading = "documentReading";
 
     public static string Code(IdentityEvidenceKind kind) => kind switch
     {
@@ -614,6 +734,7 @@ public static class IdentityEvidenceKinds
         IdentityEvidenceKind.DocumentBack => DocumentBack,
         IdentityEvidenceKind.Selfie => Selfie,
         IdentityEvidenceKind.Other => Other,
+        IdentityEvidenceKind.DocumentReading => DocumentReading,
         _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "Unknown kind of evidence"),
     };
 
