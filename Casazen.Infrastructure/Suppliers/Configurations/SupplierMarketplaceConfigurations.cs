@@ -1,5 +1,6 @@
 using Casazen.Core.Entities;
 using Casazen.Core.Options;
+using Casazen.Core.ServiceRequests;
 using Casazen.Core.Suppliers;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
@@ -152,6 +153,9 @@ internal sealed class ServiceRequestConfiguration : IEntityTypeConfiguration<Ser
                 "(\"ProposedStartUtc\" IS NULL AND \"ProposedEndUtc\" IS NULL AND \"ProposedAt\" IS NULL) OR "
                 + "(\"ProposedStartUtc\" IS NOT NULL AND \"ProposedEndUtc\" IS NOT NULL AND \"ProposedAt\" IS NOT NULL "
                 + "AND \"ProposedEndUtc\" > \"ProposedStartUtc\")");
+            t.HasCheckConstraint(
+                "CK_ServiceRequests_HostRating",
+                $"(\"HostRating\" IS NULL AND \"HostRatedAt\" IS NULL) OR (\"HostRating\" IS NOT NULL AND \"HostRating\" BETWEEN {InterventionRatingRules.Min} AND {InterventionRatingRules.Max} AND \"HostRatedAt\" IS NOT NULL)");
             t.HasCheckConstraint(
                 "CK_ServiceRequests_Amounts",
                 $"(\"EstimatedAmountCents\" IS NULL OR \"EstimatedAmountCents\" BETWEEN 1 AND {ServiceRequestLimits.MaxAmountCents}) AND "

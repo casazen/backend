@@ -1,3 +1,4 @@
+using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Features;
 using Casazen.Core.Services;
@@ -119,12 +120,44 @@ public partial class SupplierKpiService(
     }
 
     public Task<int> CountJobsDoneAsync(Guid supplierOrgId, CancellationToken cancellationToken = default) =>
+        JobsDone(db).CountAsync(r => r.SupplierOrgId == supplierOrgId, cancellationToken);
+
+    public async Task<IReadOnlyDictionary<Guid, int>> CountJobsDoneBatchAsync(
+        IReadOnlyCollection<Guid> supplierOrgIds,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(supplierOrgIds);
+        if (supplierOrgIds.Count == 0)
+            return new Dictionary<Guid, int>();
+
+        var ids = supplierOrgIds.Distinct().ToList();
+        return await JobsDone(db)
+            .Where(r => ids.Contains(r.SupplierOrgId))
+            .GroupBy(r => r.SupplierOrgId)
+            .ToDictionaryAsync(g => g.Key, g => g.Count(), cancellationToken);
+    }
+
+    public async Task<IReadOnlyDictionary<Guid, SupplierRating>> GetRatingsBatchAsync(
+        IReadOnlyCollection<Guid> supplierOrgIds,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(supplierOrgIds);
+        if (supplierOrgIds.Count == 0)
+            return new Dictionary<Guid, SupplierRating>();
+
+        var ids = supplierOrgIds.Distinct().ToList();
+        var votes = await JobsDone(db)
+            .Where(r => ids.Contains(r.SupplierOrgId) && r.HostRating != null)
+            .GroupBy(r => r.SupplierOrgId)
+            .Select(g => new { g.Key, Average = g.Average(r => (double)r.HostRating!.Value), Count = g.Count() })
+            .ToListAsync(cancellationToken);
+        return votes.ToDictionary(v => v.Key, v => SupplierRating.From(v.Average, v.Count));
+    }
+
+    private static IQueryable<ServiceRequest> JobsDone(AppDbContext db) =>
         db.ServiceRequests
             .AsNoTracking()
-            .Where(r => r.SupplierOrgId == supplierOrgId)
-            .CountAsync(
-                r => r.Status == ServiceRequestStatus.Completato || r.Status == ServiceRequestStatus.Pagato,
-                cancellationToken);
+            .Where(r => r.Status == ServiceRequestStatus.Completato || r.Status == ServiceRequestStatus.Pagato);
 
     public async Task<int?> GetMedianResponseMinutesAsync(Guid supplierOrgId, CancellationToken cancellationToken = default)
     {

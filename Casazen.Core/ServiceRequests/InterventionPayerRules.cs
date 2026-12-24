@@ -42,6 +42,8 @@ public static class ServiceRequestInterventionErrors
 
     public const string ReassignSameSupplier = "service_request_reassign_same_supplier";
 
+    public const string RatingNotAllowed = "service_request_rating_not_allowed";
+
     public static string MessageKeyOf(string code) => code switch
     {
         PayerInvalid => "ServiceRequestPayerInvalid",
@@ -49,9 +51,10 @@ public static class ServiceRequestInterventionErrors
         PayerLocked => "ServiceRequestPayerLocked",
         ReassignNotAllowed => "ServiceRequestReassignNotAllowed",
         ReassignSameSupplier => "ServiceRequestReassignSameSupplier",
+        RatingNotAllowed => "ServiceRequestRatingNotAllowed",
         _ => throw new ArgumentOutOfRangeException(nameof(code), code, "Not an intervention error code."),
     };
 
     public static IReadOnlyList<string> Codes { get; } =
-        [PayerInvalid, PayerOwnerMissing, PayerLocked, ReassignNotAllowed, ReassignSameSupplier];
+        [PayerInvalid, PayerOwnerMissing, PayerLocked, ReassignNotAllowed, ReassignSameSupplier, RatingNotAllowed];
 }
