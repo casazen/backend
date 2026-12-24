@@ -10184,6 +10184,15 @@ Una volta attiva, la funzione lavora sui dati che il channel manager ha già.</v
   <data name="BookingCleaningAlreadyAssigned" xml:space="preserve">
     <value>La pulizia di questa partenza è già stata chiesta a un altro fornitore. Cambia fornitore dalla pagina dell’intervento.</value>
   </data>
+  <data name="BookingCleaningAlreadyPlanned" xml:space="preserve">
+    <value>La pulizia di questa partenza è già affidata: controllala dalla pagina dell’intervento.</value>
+  </data>
+  <data name="BookingCleaningNothingToMove" xml:space="preserve">
+    <value>Per questa partenza non c’è una pulizia da spostare.</value>
+  </data>
+  <data name="BookingCleaningStartInPast" xml:space="preserve">
+    <value>L’orario scelto è già passato: scegline uno futuro.</value>
+  </data>
   <data name="BookingCleaningStayNotDue" xml:space="preserve">
     <value>La prenotazione è annullata o non si è presentata: non serve una pulizia.</value>
   </data>

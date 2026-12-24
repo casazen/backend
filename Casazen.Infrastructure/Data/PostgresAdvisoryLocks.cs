@@ -77,6 +77,8 @@ internal static class PostgresAdvisoryLocks
 
         ArrivalAccessDelivery = 2_104,
 
+        OwnerNotice = 2_161,
+
         OrgConnectAccount = 1_012,
 
         SeasonalPriceSuggestions = 1_019,
