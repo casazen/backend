@@ -622,6 +622,9 @@ public static partial class DemoShowcaseCatalog
         // Template only (Features:DashboardTodayCards): what a host writes to hand work over, with the steps it becomes.
         public const string DashboardTodayCards = "dashboard-today-cards";
 
+        // Template only (Features:ReportsSuite): the year of a house in the views on margin, collections and guests.
+        public const string ReportsMoney = "reports-money";
+
         // Template only (Features:GuestListInsights): the guest list narrowed to the guests of one marketing group.
         public const string GuestListGroupFilter = "guest-list-group-filter";
 
@@ -852,6 +855,7 @@ public static partial class DemoShowcaseCatalog
         Scenario.BookingLabels,
         Scenario.OwnerPortalVisibility,
         Scenario.DashboardTodayCards,
+        Scenario.ReportsMoney,
         Scenario.GuestListGroupFilter,
         Scenario.AgencyLateArrival,
         Scenario.PlanCatalogV38,

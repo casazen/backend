@@ -3219,6 +3219,32 @@ public class DemoShowcaseTests
     }
 
     [Fact]
+    public void ReportsMoney_TheYearSaysSomethingInEveryView()
+    {
+        Assert.Contains(DemoShowcaseCatalog.Scenario.ReportsMoney, DemoShowcaseCatalog.Scenarios);
+        var year = DemoShowcaseCatalog.ReportYear;
+        var house = Guid.NewGuid();
+        Assert.Contains(DemoShowcaseCatalog.Properties, p => p.Key == year.PropertyKey);
+        Assert.All(year.Costs, c => Assert.Contains("TEST", c.Supplier, StringComparison.Ordinal));
+
+        var facts = new Casazen.Core.Dashboard.Reports.ReportMarginFacts(
+            [new(house, year.Revenue, 0m, year.ChannelCosts, false)],
+            year.Costs.Select(c => new Casazen.Core.Dashboard.Reports.ReportMarginCost(
+                Guid.NewGuid(), house, c.Day, c.Category, null, c.Supplier, c.Amount, "EUR")).ToList(),
+            [new(house, year.OwnersNet, 0m)],
+            null,
+            "EUR");
+        var total = Casazen.Core.Dashboard.Reports.ReportMarginRules.TotalOf(facts, 1, ownersHidden: false);
+        Assert.Equal((290m, 120m, 1), (total.Amounts.ServiceCosts, total.Amounts.ToAgency, total.ExtraordinaryCount));
+
+        var today = new DateOnly(2026, 12, 17);
+        Assert.Equal(
+            year.Balances.Select(b => b.DaysSinceDeparture),
+            year.Balances.Select(b => Casazen.Core.Dashboard.Reports.ReportCollectionsRules.DaysOverdue(today.AddDays(-b.DaysSinceDeparture), today)));
+        Assert.Contains(Casazen.Core.Dashboard.Reports.ReportGuestRules.OriginsOf(year.GuestsByCountry), o => o.CountryCode is null);
+    }
+
+    [Fact]
     public void PropertyStartingValues_TheExampleIsValidForTheRulesOfTheHouses()
     {
         Assert.Contains(DemoShowcaseCatalog.Scenario.PropertyStartingValues, DemoShowcaseCatalog.Scenarios);
