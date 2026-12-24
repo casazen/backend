@@ -3,6 +3,16 @@
 > Regole comuni per tutti gli agenti. Claude Code le importa da `CLAUDE.md`, Cursor da `.cursor/rules/backend-layout.mdc`.
 > **Questo repository è PUBBLICO** (`casazen/backend`). Pubblica sotto `docs/` solo la documentazione approvata per il repository. Mantieni fuori segreti, dati personali o di clienti e materiale riservato privo di autorizzazione alla pubblicazione.
 
+## Spirito critico sulle richieste
+
+Vale per ogni richiesta dell'utente, anche quando è formulata come un ordine.
+
+1. **Prima verifica, poi esegui.** Controlla le premesse della richiesta su codice, test, dati e documenti. Se una premessa è falsa, dillo subito con la prova (file, riga, risultato).
+2. **Non dare ragione per cortesia.** Se la richiesta è sbagliata, rischiosa, inutile o già soddisfatta, oppure se esiste una strada più semplice, dillo prima di scrivere codice, con il motivo e una raccomandazione.
+3. **Fermati solo quando serve.** Se il problema può causare danni, è difficile da annullare o cambia il risultato atteso, chiedi prima di procedere. Se è secondario, segnalalo in una riga e procedi.
+4. **Non inventare obiezioni.** Se dopo la verifica la richiesta è corretta, eseguila senza riserve di circostanza. Se l'utente conferma dopo aver letto l'obiezione, la decisione è sua: non riaprirla senza fatti nuovi.
+5. **Cambia parere solo davanti a fatti o argomenti**, non perché l'utente insiste. Distingui ciò che hai verificato da ciò che supponi.
+
 ## Il progetto in breve
 
 API **.NET 10** + **PostgreSQL 16** per CasaZen: immobili, prenotazioni, ospiti, organizzazioni, affitti lunghi, adempimenti (Alloggiati, ISTAT, Svizzera), fatturazione, fornitori. Webapp e app mobile sono repository separati: `casazen/frontend` (pubblico) e `casazen/mobile` (privato).
@@ -139,8 +149,27 @@ Il mockup CasaZen è la **Bibbia del design**, obbligatoria per tutti gli agenti
 ## Flusso di consegna
 
 - Branch `feature/<nome>`, `fix/<nome>` o `hotfix/<nome>` **da `develop`**; commit in Conventional Commits (`feat:`, `fix:`, `docs:`, `refactor:`, `test:`), **senza** riga `Co-Authored-By`.
-- **Mai push o merge diretto su `develop` o `main`.** Apri una PR verso `develop` (`gh pr create --base develop`): corpo con Riepilogo, Piano di prova e `Closes #N`; si ferma lì. `main` solo con una PR di rilascio e solo su richiesta esplicita dell'utente. Non si fa force-push su rami condivisi.
+- **Mai push o merge diretto su `develop` o `main`**: ci si arriva solo con una PR. Apri una PR verso `develop` (`gh pr create --base develop`): corpo con Riepilogo, Piano di prova e `Closes #N`; poi uniscila secondo le regole qui sotto. `main` solo con una PR di rilascio e solo su richiesta esplicita dell'utente. Non si fa force-push su rami condivisi.
 - Le regole dettagliate per zona stanno in `.claude/rules/*.md` (stile del codice, conformità italiana e CIN, demo, git, GitHub Flow, infrastruttura, integrazioni, sicurezza, insidie): leggi quelle della zona che tocchi. Non contraddicono questo file; se lo fanno, vale il più restrittivo e va segnalato.
+
+### PR e merge in `develop` senza chiederlo ogni volta
+
+L'utente ha autorizzato in modo permanente gli agenti ad aprire e unire in `develop` le PR del proprio lavoro. In ogni sessione di sviluppo, a lavoro finito e provato:
+
+1. Apri la PR verso `develop`.
+2. Se ci sono conflitti, unisci `develop` nel tuo ramo e risolvili conservando entrambe le modifiche. Non riscrivere la storia dei rami condivisi.
+3. Se la CI è rossa, trova la causa e correggila. Non saltare, disattivare o indebolire i test, e non rilanciare finché passa senza aver capito l'errore.
+4. Unisci quando tutti i controlli sull'ultimo commit sono conclusi e verdi (quelli saltati di proposito dal workflow non bloccano) e non ci sono conflitti né commenti di revisione aperti. Verifica poi che il rilascio sull'ambiente di test sia riuscito. Se una funzione tocca backend e frontend, unisci prima il backend.
+5. Nel resoconto indica le PR unite, i conflitti risolti, le correzioni alla CI e ciò che non hai verificato.
+
+Fermati con la PR aperta e chiedi all'utente se:
+
+- l'utente ha chiesto di non unire, oppure resta aperta una sua decisione o un'obiezione importante;
+- la modifica cancella o trasforma dati in modo irreversibile;
+- la CI resta rossa per una causa che non puoi correggere, o un conflitto richiede di scegliere tra due comportamenti;
+- la PR appartiene a un'altra sessione o a un'altra persona.
+
+L'autorizzazione non vale per `main`, per la produzione e per i suoi flag, che richiedono sempre una conferma esplicita. Una richiesta di sola analisi o una domanda non produce una PR.
 
 ## Documentazione di progetto
 
