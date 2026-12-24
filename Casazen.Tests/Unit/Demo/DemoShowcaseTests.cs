@@ -944,6 +944,7 @@ public class DemoShowcaseTests
             .Concat(DemoShowcaseCatalog.BookingLabelExamples.Select(example => example.Scenario))
             .Append(DemoShowcaseCatalog.OwnerPortalVisibilityExample.Scenario)
             .Concat(DemoShowcaseCatalog.RoutineInstructionExamples.Select(example => example.Scenario))
+            .Concat(DemoShowcaseCatalog.ReportStays.Select(stay => stay.Scenario))
             .Concat(DemoShowcaseCatalog.GuestGroupFilterExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.AgencyLateArrivalExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.PrepaidServiceBookingExamples.Select(example => example.Scenario))
@@ -979,6 +980,7 @@ public class DemoShowcaseTests
             .Concat(DemoShowcaseCatalog.PayoutFactsExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.OwnerSettlementExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.YearEndExportExamples.Select(example => example.Scenario))
+            .Append(DemoShowcaseCatalog.ReportYear.Scenario)
             .ToHashSet(StringComparer.Ordinal);
 
         Assert.All(DemoShowcaseCatalog.Scenarios, scenario => Assert.Contains(scenario, covered));
