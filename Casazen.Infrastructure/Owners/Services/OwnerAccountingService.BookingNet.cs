@@ -26,10 +26,10 @@ public sealed partial class OwnerAccountingService : IOwnerBookingNetService
         if (!hasOwners)
             return new OwnerBookingNet(booking.Id, false, OwnerNetStatus.Estimate, booking.Currency, period.Year, period.Month, [], 0m, []);
 
-        var (shares, issues) = await SharesAsync(orgId, period, booking.PropertyId, [booking], null, ct);
+        var (shares, issues, entries) = await SharesAsync(orgId, period, booking.PropertyId, [booking], null, ct);
         var owners = new List<OwnerNetShare>();
         foreach (var share in shares.GetValueOrDefault(booking.Id) ?? [])
-            owners.Add(share with { Withholding = await WithholdingOfAsync(orgId, share.OwnerId, booking, ct) });
+            owners.Add(share with { Withholding = await WithholdingOfShareAsync(orgId, share, booking, entries, ct) });
         var status = owners.Count > 0 && owners.All(o => o.Status == OwnerNetStatus.Final) ? OwnerNetStatus.Final : OwnerNetStatus.Estimate;
         return new OwnerBookingNet(
             booking.Id, true, status, booking.Currency, period.Year, period.Month, owners, owners.Sum(o => o.Net),
@@ -53,7 +53,7 @@ public sealed partial class OwnerAccountingService : IOwnerBookingNetService
         var rows = new List<OwnerPortalBookingRow>();
         foreach (var group in bookings.GroupBy(b => (b.PropertyId, Period: Period.Of(DateOnly.FromDateTime(b.CheckOut)))))
         {
-            var (shares, _) = await SharesAsync(orgId, group.Key.Period, group.Key.PropertyId, group.ToList(), ownerId, ct);
+            var (shares, _, _) = await SharesAsync(orgId, group.Key.Period, group.Key.PropertyId, group.ToList(), ownerId, ct);
             foreach (var booking in group)
             {
                 if (shares.GetValueOrDefault(booking.Id)?.SingleOrDefault(s => s.OwnerId == ownerId) is not { } share)
@@ -81,7 +81,7 @@ public sealed partial class OwnerAccountingService : IOwnerBookingNetService
         var booking = (await NetBookingsAsync(orgId, b => b.BookingCode == code && ids.Contains(b.PropertyId), ct)).SingleOrDefault();
         if (booking is null)
             return null;
-        var (shares, _) = await SharesAsync(orgId, Period.Of(DateOnly.FromDateTime(booking.CheckOut)), booking.PropertyId, [booking], ownerId, ct);
+        var (shares, _, _) = await SharesAsync(orgId, Period.Of(DateOnly.FromDateTime(booking.CheckOut)), booking.PropertyId, [booking], ownerId, ct);
         return shares.GetValueOrDefault(booking.Id)?.SingleOrDefault(s => s.OwnerId == ownerId);
     }
 
@@ -95,18 +95,60 @@ public sealed partial class OwnerAccountingService : IOwnerBookingNetService
         return booking is null ? null : await WithholdingOfAsync(orgId, ownerId, booking, ct);
     }
 
-    private async Task<OwnerNetWithholding?> WithholdingOfAsync(Guid orgId, Guid ownerId, NetBooking booking, CancellationToken ct)
+    private async Task<OwnerFiscalResolution?> FiscalOfAsync(Guid orgId, Guid ownerId, NetBooking booking, CancellationToken ct)
     {
-        OwnerFiscalResolution resolution;
         try
         {
-            resolution = await fiscal.ResolveAsync(orgId, ownerId, DateOnly.FromDateTime(booking.CheckOut), ct);
+            return await fiscal.ResolveAsync(orgId, ownerId, DateOnly.FromDateTime(booking.CheckOut), ct);
         }
         catch (Casazen.Core.Exceptions.DomainRuleException)
         {
             return null;
         }
+    }
 
+    // The same judgement of the transfer, so the booking and the payment slip never say two different withholdings.
+    private async Task<OwnerNetWithholding?> WithholdingOfShareAsync(
+        Guid orgId, OwnerNetShare share, NetBooking booking, IReadOnlyCollection<OwnerLedgerEntry> entries, CancellationToken ct)
+    {
+        if (await FiscalOfAsync(orgId, share.OwnerId, booking, ct) is not { } resolution)
+            return null;
+
+        var general = GeneralWithholding(resolution, booking);
+        if (!general.Applies || payoutFacts is null)
+            return general;
+
+        PayoutStayFact? stay;
+        WithholdingDecision decision;
+        try
+        {
+            stay = await payoutFacts.JudgeStayAsync(
+                orgId, share.OwnerId, booking.Id, entries.Where(e => e.PropertyOwnerId == share.OwnerId).ToList(),
+                DateOnly.FromDateTime(booking.CheckOut), resolution.Parameters, resolution.Profile, ct);
+            if (stay is null || stay.Collection == PayoutStayReasons.PaymentNotRecorded)
+                return general;
+            if (stay.WithheldByPortal)
+                return general with { WithheldByPortal = true };
+            decision = PayoutFactRules.Decide(resolution.Parameters, [stay]);
+        }
+        catch (Casazen.Core.Exceptions.DomainRuleException)
+        {
+            return general;
+        }
+
+        if (decision.Decision != TaxDecision.Applicable)
+            return new OwnerNetWithholding(false, null, false);
+        var told = general with { RatePercent = decision.RatePercent, WithheldByPortal = false };
+        return StayCurrency.Normalize(share.Currency) == StayCurrency.Euro
+            ? told with { BaseAmount = decision.GrossBase, Amount = decision.Amount, NetAfter = share.Net - decision.Amount }
+            : told;
+    }
+
+    private async Task<OwnerNetWithholding?> WithholdingOfAsync(Guid orgId, Guid ownerId, NetBooking booking, CancellationToken ct) =>
+        await FiscalOfAsync(orgId, ownerId, booking, ct) is { } resolution ? GeneralWithholding(resolution, booking) : null;
+
+    private OwnerNetWithholding GeneralWithholding(OwnerFiscalResolution resolution, NetBooking booking)
+    {
         var rule = resolution.Parameters;
         if (!rule.WithholdingApplies)
             return new OwnerNetWithholding(false, null, false);
@@ -126,7 +168,7 @@ public sealed partial class OwnerAccountingService : IOwnerBookingNetService
             .ToListAsync(ct);
 
     // The same planner as the monthly statement, read for one property: an owner whose month is published or closed reads what was posted.
-    private async Task<(Dictionary<Guid, List<OwnerNetShare>> Shares, IReadOnlyList<OwnerReadinessIssue> Issues)> SharesAsync(
+    private async Task<(Dictionary<Guid, List<OwnerNetShare>> Shares, IReadOnlyList<OwnerReadinessIssue> Issues, IReadOnlyList<OwnerLedgerEntry> Entries)> SharesAsync(
         Guid orgId, Period period, Guid propertyId, IReadOnlyList<NetBooking> bookings, Guid? onlyOwner, CancellationToken ct)
     {
         var bookingIds = bookings.Select(b => b.Id).ToList();
@@ -190,11 +232,12 @@ public sealed partial class OwnerAccountingService : IOwnerBookingNetService
                         g.Select(e => e.Entry), authors))
                 {
                     AgencyRule = agencyRules(g.Select(e => e.Entry), bookings.Single(b => b.Id == g.Key.Booking)),
+                    Costs = OwnerBookingNetRules.CostsOf(g.Select(e => e.Entry)),
                 });
             })
             .GroupBy(s => s.Booking)
             .ToDictionary(g => g.Key, g => g.Select(s => s.Share).OrderBy(s => s.OwnerName, StringComparer.Ordinal).ToList());
-        return (shares, plan.Issues);
+        return (shares, plan.Issues, entries.Select(e => e.Entry).ToList());
     }
 
     private async Task<Func<IEnumerable<OwnerLedgerEntry>, NetBooking, OwnerNetAgencyRule?>> AgencyRulesAsync(

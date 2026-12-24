@@ -3,6 +3,7 @@ using Casazen.Core.Entities.Enums;
 using Casazen.Core.Exceptions;
 using Casazen.Core.Multitenancy;
 using Casazen.Core.Options;
+using Casazen.Core.Owners.Contracts;
 using Casazen.Core.Services;
 using Casazen.Infrastructure.Data;
 using Casazen.Infrastructure.Services;
@@ -315,6 +316,31 @@ public class OwnerPayoutFactsTests
         Assert.Equal((TaxDecision.Applicable, 1000m, 210m), (decision.Decision, decision.GrossBase!.Value, decision.Amount!.Value));
         var fact = Assert.Single(TaxObligationEvidenceDto.FactsOf(decision.FactsJson)!.Stays);
         Assert.Equal((stay, true, PayoutStayReasons.InBase), (fact.BookingId, fact.Qualifying, fact.Reason));
+    }
+
+    [Fact]
+    public async Task OwnerNet_Withholding_IsTheOneOfThePayout()
+    {
+        var world = new FactsWorld();
+        var owner = await world.OwnerAsync();
+        var house = await world.PropertyAsync(owner);
+        await world.AgencyHoldsAccountAsync(house, BookingSource.Airbnb);
+        var direct = await world.StayAsync(house, BookingSource.Manual, 1000m, paid: true, touristTax: 18m);
+        var airbnb = await world.StayAsync(house, BookingSource.Airbnb, 500m);
+        var unpaid = await world.StayAsync(house, BookingSource.Manual, 400m);
+        var net = new OwnerAccountingService(
+            world.Db, world.Fiscal, world.Clock, NullLogger<OwnerAccountingService>.Instance, OptionsFactory.Create(FactsWorld.Committed()), payoutFacts: world.Facts);
+
+        var ofDirect = (await net.GetAsync(world.OrgId, direct))!.Owners.Single();
+        Assert.Equal(
+            new OwnerNetWithholding(true, 21m, false) { BaseAmount = 1000m, Amount = 210m, NetAfter = ofDirect.Net - 210m }, ofDirect.Withholding);
+        Assert.Equal(new OwnerNetWithholding(true, 21m, true), (await net.GetAsync(world.OrgId, airbnb))!.Owners.Single().Withholding);
+        Assert.Equal(new OwnerNetWithholding(true, 21m, false), (await net.GetAsync(world.OrgId, unpaid))!.Owners.Single().Withholding);
+
+        var registry = world.Db.PropertyOwners.Single(o => o.Id == owner);
+        registry.EntityKind = OwnerEntityKind.LegalEntity;
+        await world.Db.SaveChangesAsync();
+        Assert.Equal(new OwnerNetWithholding(false, null, false), (await net.GetAsync(world.OrgId, direct))!.Owners.Single().Withholding);
     }
 
     [Fact]
