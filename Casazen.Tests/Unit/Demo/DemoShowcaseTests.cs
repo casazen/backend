@@ -943,6 +943,8 @@ public class DemoShowcaseTests
             .Append(DemoShowcaseCatalog.PropertyStartingValuesExample.Scenario)
             .Concat(DemoShowcaseCatalog.BookingLabelExamples.Select(example => example.Scenario))
             .Append(DemoShowcaseCatalog.OwnerPortalVisibilityExample.Scenario)
+            .Concat(DemoShowcaseCatalog.CleaningMoveExamples.Select(example => example.Scenario))
+            .Concat(DemoShowcaseCatalog.OwnerQuestionExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.RoutineInstructionExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.GuestGroupFilterExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.AgencyLateArrivalExamples.Select(example => example.Scenario))
@@ -3169,6 +3171,21 @@ public class DemoShowcaseTests
         var arrival = Assert.Single(examples, e => e.Task == DemoDashboardPlannerTask.IdentityToVerify);
         Assert.Equal((departure.PropertyKey, 0), (arrival.PropertyKey, arrival.DayOffset));
         Assert.Equal(0, departure.DayOffset);
+    }
+
+    [Fact]
+    public void DashboardWorkPanels_FollowTheRulesOfTheCleaningAndOfTheOwnerInbox()
+    {
+        Assert.Contains(DemoShowcaseCatalog.Scenario.DashboardWorkPanels, DemoShowcaseCatalog.Scenarios);
+        Assert.NotEmpty(DemoShowcaseCatalog.CleaningMoveExamples);
+        Assert.All(DemoShowcaseCatalog.CleaningMoveExamples, e => Assert.Equal(e.CanMove, Casazen.Core.Cleaning.BookingCleaningScheduleRules.CanMove(
+            new Casazen.Core.Entities.ServiceRequest { Status = e.Status, StartedAt = e.Started ? DateTime.UtcNow : null })));
+        Assert.NotEmpty(DemoShowcaseCatalog.OwnerQuestionExamples);
+        Assert.All(DemoShowcaseCatalog.OwnerQuestionExamples, e =>
+        {
+            Assert.InRange(e.Subject.Length, 1, Casazen.Core.Entities.OwnerConversation.SubjectMaxLength);
+            Assert.Contains("TEST", e.Subject, StringComparison.Ordinal);
+        });
     }
 
     [Fact]
