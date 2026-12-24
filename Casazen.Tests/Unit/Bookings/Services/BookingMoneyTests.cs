@@ -134,6 +134,30 @@ public class BookingMoneyTests
         Assert.Equal((45m, 0m, 960m), (money.Collected, money.ToCollectFromGuest, money.ToCollectFromChannel));
     }
 
+    // The stay is worth 243,30 and the tax 18: whichever way the tax reaches CasaZen, what came in never reads as more than what was owed.
+    [Theory]
+    [InlineData(243.30, 261.30, false, 261.30, 18, 261.30)]
+    [InlineData(261.30, 261.30, false, 279.30, 0, 279.30)]
+    [InlineData(261.30, 261.30, false, 279.30, 18, 279.30)]
+    [InlineData(261.30, 261.30, false, 261.30, 18, 279.30)]
+    [InlineData(261.30, 261.30, true, 279.30, 0, 279.30)]
+    public void Summarize_TaxPaidWithTheStay_IsCountedOnceAndStaysInTheTotal(
+        double stay, double total, bool portal, double paid, double taxCollected, double expected)
+    {
+        var facts = new BookingMoneyFacts(
+            (decimal)total, (decimal)stay, 0m, 18m, "EUR", portal, portal ? true : null, null, new DateOnly(2026, 12, 26), "Europe/Rome",
+            [new BookingMoneyPayment(PaymentStatus.Completed, (decimal)paid, 0m, null, false)])
+        {
+            Tax = new BookingMoneyTax(portal ? TouristTaxCollector.Channel : TouristTaxCollector.Host, 18m, (decimal)taxCollected, false, null, 2, 0, 3, 3m),
+        };
+
+        var money = BookingMoney.Summarize(facts);
+
+        Assert.Equal(((decimal)expected, (decimal)expected, 0m), (money.Total, money.Collected, money.ToCollect));
+        Assert.Equal(money.Total, money.Lines.Sum(l => l.Amount));
+        Assert.Equal(18m, Assert.Single(money.Lines, l => l.Kind == BookingMoneyLineKind.TouristTax).Amount);
+    }
+
     [Fact]
     public void Summarize_ChannelGivesTheNet_TheRestIsItsPaymentFee()
     {

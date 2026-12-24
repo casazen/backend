@@ -63,17 +63,9 @@ public sealed class OwnerPayoutFacts(
         ArgumentNullException.ThrowIfNull(version);
         var orgId = version.OrgId;
         var ownerId = version.PropertyOwnerId;
-        var defaults = accountingOptions.Value.ItalianShortLetRule;
-        var portals = PayoutFactRules.PortalsOf(rule?.PortalsWithholding ?? defaults.PortalsWithholding);
-        var settings = new PayoutFactSettings(
-            fiscalOptions.Value.MaxStayNights,
-            portals,
-            rule?.RequiresAgencyCollection ?? true,
-            rule?.RequiresQualifyingShortLet ?? true);
+        var settings = SettingsOf(rule);
 
-        var rates = await db.OwnerFxRates.AsNoTracking()
-            .Where(r => r.OrgId == orgId && r.RateDate >= paidOn.AddDays(-OwnerAccountingService.FxMaxAgeDays) && r.RateDate <= paidOn)
-            .ToListAsync(ct);
+        var rates = await RatesOfAsync(orgId, paidOn, ct);
         var currency = StayCurrency.Normalize(version.Currency);
         var fx = string.Equals(currency, StayCurrency.Euro, StringComparison.Ordinal)
             ? null
@@ -82,6 +74,74 @@ public sealed class OwnerPayoutFacts(
                 : null;
 
         var stays = await StaysOfAsync(version, ct);
+        var facts = await JudgeAsync(orgId, ownerId, stays, rates, settings, profile, paidOn, ct);
+
+        var inBase = facts.Where(s => s.InBase).ToList();
+        return new PayoutFacts
+        {
+            Currency = currency,
+            AgencyCollected = facts.Count == 0 ? null : facts.Any(s => s.CollectedByAgency),
+            QualifyingShortLet = facts.Count == 0 ? null : facts.Any(s => s.Qualifying),
+            Components = new Dictionary<string, decimal>(StringComparer.Ordinal) { [PayoutFactRules.StayGross] = inBase.Sum(s => s.BaseAmount ?? 0m) },
+            StayIds = [.. facts.Select(s => s.BookingId)],
+            DecidedEntryIds = [.. stays.Values.SelectMany(s => s.EntryIds).Order()],
+            Stays = facts,
+            PortalsWithholding = [.. settings.PortalsWithholding.Select(p => p.ToString()).Order(StringComparer.Ordinal)],
+            Fx = fx,
+            Parameters = rule,
+        };
+    }
+
+    /// <summary>
+    /// The facts of one stay from the revenue lines of the owner, planned or posted, as the payout would judge them on <paramref name="day"/>; <c>null</c> without revenue.
+    /// </summary>
+    public async Task<PayoutStayFact?> JudgeStayAsync(
+        Guid orgId,
+        Guid ownerId,
+        Guid bookingId,
+        IReadOnlyCollection<OwnerLedgerEntry> entries,
+        DateOnly day,
+        OwnerAccountingRuleParameters? rule,
+        OwnerFiscalProfile? profile,
+        CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(entries);
+        var lines = entries
+            .Where(e => e.PropertyOwnerId == ownerId && e.EntryType == OwnerLedgerEntryType.BookingRevenue
+                && e.SourceType is OwnerLedgerSourceType.Payment or OwnerLedgerSourceType.Booking)
+            .Select(e => new RevenueLine(
+                e.Id, e.SourceType, e.SourceId, e.SourceReference, e.PropertyId, e.OriginalCurrency, e.WithholdingBaseOriginalAmount ?? e.OriginalAmount, e.SharePercent,
+                e.PeriodYear, e.PeriodMonth, e.PostedAt))
+            .ToList();
+        if (RevenueOf(lines) is not { } revenue)
+            return null;
+
+        var rates = await RatesOfAsync(orgId, day, ct);
+        var stays = new Dictionary<Guid, StayRevenue> { [bookingId] = revenue };
+        return (await JudgeAsync(orgId, ownerId, stays, rates, SettingsOf(rule), profile, day, ct)).Single();
+    }
+
+    private PayoutFactSettings SettingsOf(OwnerAccountingRuleParameters? rule) => new(
+        fiscalOptions.Value.MaxStayNights,
+        PayoutFactRules.PortalsOf(rule?.PortalsWithholding ?? accountingOptions.Value.ItalianShortLetRule.PortalsWithholding),
+        rule?.RequiresAgencyCollection ?? true,
+        rule?.RequiresQualifyingShortLet ?? true);
+
+    private Task<List<OwnerFxRate>> RatesOfAsync(Guid orgId, DateOnly paidOn, CancellationToken ct) =>
+        db.OwnerFxRates.AsNoTracking()
+            .Where(r => r.OrgId == orgId && r.RateDate >= paidOn.AddDays(-OwnerAccountingService.FxMaxAgeDays) && r.RateDate <= paidOn)
+            .ToListAsync(ct);
+
+    private async Task<List<PayoutStayFact>> JudgeAsync(
+        Guid orgId,
+        Guid ownerId,
+        Dictionary<Guid, StayRevenue> stays,
+        IReadOnlyList<OwnerFxRate> rates,
+        PayoutFactSettings settings,
+        OwnerFiscalProfile? profile,
+        DateOnly paidOn,
+        CancellationToken ct)
+    {
         var facts = new List<PayoutStayFact>(stays.Count);
         if (stays.Count > 0)
         {
@@ -134,20 +194,7 @@ public sealed class OwnerPayoutFacts(
             }
         }
 
-        var inBase = facts.Where(s => s.InBase).ToList();
-        return new PayoutFacts
-        {
-            Currency = currency,
-            AgencyCollected = facts.Count == 0 ? null : facts.Any(s => s.CollectedByAgency),
-            QualifyingShortLet = facts.Count == 0 ? null : facts.Any(s => s.Qualifying),
-            Components = new Dictionary<string, decimal>(StringComparer.Ordinal) { [PayoutFactRules.StayGross] = inBase.Sum(s => s.BaseAmount ?? 0m) },
-            StayIds = [.. facts.Select(s => s.BookingId)],
-            DecidedEntryIds = [.. stays.Values.SelectMany(s => s.EntryIds).Order()],
-            Stays = facts,
-            PortalsWithholding = [.. portals.Select(p => p.ToString()).Order(StringComparer.Ordinal)],
-            Fx = fx,
-            Parameters = rule,
-        };
+        return facts;
     }
 
     private async Task<Dictionary<Guid, StayRevenue>> StaysOfAsync(OwnerStatementVersion version, CancellationToken ct)
@@ -197,28 +244,34 @@ public sealed class OwnerPayoutFacts(
         foreach (var group in open.GroupBy(StayOf))
         {
             var stayId = group.Key ?? throw Unresolved("stays");
-            var currencies = group.Select(l => StayCurrency.Normalize(l.Currency)).Distinct(StringComparer.Ordinal).ToList();
-            if (currencies.Count != 1)
-                throw Unresolved("stays");
-
-            // Nothing left to decide (cancelled, refunded, or a reversal whose replacement is not posted yet): its lines stay open, so a replacement posted later
-            // nets with them instead of being withheld a second time.
-            var gross = group.Sum(l => l.Amount);
-            if (gross <= 0m)
-                continue;
-
-            var fromPayments = group.Where(l => l.SourceType == OwnerLedgerSourceType.Payment).Sum(l => l.Amount) > 0m;
-            stays[stayId] = new StayRevenue(
-                group.Select(l => l.PropertyId).FirstOrDefault(p => p is not null),
-                currencies[0],
-                gross,
-                group.Where(l => l.Amount > 0m).Select(l => l.SharePercent).DefaultIfEmpty(100m).Max(),
-                fromPayments,
-                [.. group.Where(l => l.SourceType == OwnerLedgerSourceType.Payment && l.SourceId is not null).Select(l => l.SourceId!.Value).Distinct()],
-                [.. group.Select(l => l.Id)]);
+            if (RevenueOf(group.ToList()) is { } revenue)
+                stays[stayId] = revenue;
         }
 
         return stays;
+    }
+
+    private static StayRevenue? RevenueOf(IReadOnlyCollection<RevenueLine> lines)
+    {
+        // Nothing left to decide (cancelled, refunded, or a reversal whose replacement is not posted yet): its lines stay open, so a replacement posted later
+        // nets with them instead of being withheld a second time.
+        var currencies = lines.Select(l => StayCurrency.Normalize(l.Currency)).Distinct(StringComparer.Ordinal).ToList();
+        if (currencies.Count == 0)
+            return null;
+        if (currencies.Count != 1)
+            throw Unresolved("stays");
+        var gross = lines.Sum(l => l.Amount);
+        if (gross <= 0m)
+            return null;
+
+        return new StayRevenue(
+            lines.Select(l => l.PropertyId).FirstOrDefault(p => p is not null),
+            currencies[0],
+            gross,
+            lines.Where(l => l.Amount > 0m).Select(l => l.SharePercent).DefaultIfEmpty(100m).Max(),
+            lines.Where(l => l.SourceType == OwnerLedgerSourceType.Payment).Sum(l => l.Amount) > 0m,
+            [.. lines.Where(l => l.SourceType == OwnerLedgerSourceType.Payment && l.SourceId is not null).Select(l => l.SourceId!.Value).Distinct()],
+            [.. lines.Select(l => l.Id)]);
     }
 
     private static decimal InEuro(StayRevenue stay, IReadOnlyList<OwnerFxRate> rates, DateOnly paidOn)
