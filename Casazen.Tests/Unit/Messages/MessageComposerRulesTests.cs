@@ -156,12 +156,12 @@ public class MessageComposerRulesTests
     }
 
     [Fact]
-    public void VariablesOf_ListsEachVariableOnce_InTheOrderTheyAppear_AndKnowsExactlyEight()
+    public void VariablesOf_ListsEachVariableOnce_InTheOrderTheyAppear_AndKnowsEachOnce()
     {
         Assert.Equal(["host_name", "guest_name"], MessageTemplateRenderer.VariablesOf("{{host_name}} {{guest_name}} {{host_name}}"));
         Assert.Empty(MessageTemplateRenderer.VariablesOf("Nessuna variabile"));
-        Assert.Equal(13, MessageTemplateRenderer.Variables.Count);
-        Assert.Equal(13, MessageTemplateRenderer.Variables.Distinct().Count());
+        Assert.Equal(14, MessageTemplateRenderer.Variables.Count);
+        Assert.Equal(14, MessageTemplateRenderer.Variables.Distinct().Count());
     }
 
     [Fact]

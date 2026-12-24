@@ -18,15 +18,16 @@ public sealed record MessageTemplateValues(
     string? AccessCode = null,
     string? PropertyAddress = null,
     string? ReviewLink = null,
-    IReadOnlyDictionary<string, string?>? Fields = null);
+    IReadOnlyDictionary<string, string?>? Fields = null,
+    string? GuestPortalLink = null);
 
 /// <summary>
 /// Replaces the variables of a template of the host with the values of a conversation (E05/F02/US02/T02, NF-63), pure: no database, no clock. A
-/// variable is <c>{{name}}</c> (spaces inside the braces are allowed, the case of the name is not); the names are the thirteen of <see cref="Variables"/>: the eight of a conversation and, since
-/// the scheduled messages (E05/F07/US01), the check-in method, the check-in link, the access code, the address of the property and the review link.
+/// variable is <c>{{name}}</c> (spaces inside the braces are allowed, the case of the name is not); the names are the ones of <see cref="Variables"/>: the eight of a conversation and, since
+/// the scheduled messages (E05/F07/US01), the check-in method, the check-in link, the access code, the address of the property and the review link, then the link of the guest portal.
 /// </summary>
 /// <remarks>
-/// <para><b>Never a literal variable in the text.</b> A name that is not one of the thirteen, or a brace that opens or closes nothing, is 422
+/// <para><b>Never a literal variable in the text.</b> A name that is not one of them, or a brace that opens or closes nothing, is 422
 /// <c>template_variable_unknown</c>; a variable the conversation has no value for is 422 <c>template_variable_missing</c> naming it. The text that comes
 /// out has no <c>{{</c> of the template left in it: the replacement is made in one pass, so a value that looks like a variable (a guest called
 /// <c>{{host_name}}</c>) is not replaced again.</para>
@@ -55,6 +56,8 @@ public static partial class MessageTemplateRenderer
 
     public const string ReviewLinkVariable = "review_link";
 
+    public const string GuestPortalLinkVariable = "guest_portal_link";
+
     public const string UnknownCode = "template_variable_unknown";
 
     public const string MissingCode = "template_variable_missing";
@@ -76,6 +79,7 @@ public static partial class MessageTemplateRenderer
         AccessCodeVariable,
         PropertyAddressVariable,
         ReviewLinkVariable,
+        GuestPortalLinkVariable,
     ];
 
     public static IReadOnlyList<string> VariablesOf(string body) => VariablesOf(body, null);
@@ -183,6 +187,7 @@ public static partial class MessageTemplateRenderer
         AccessCodeVariable => values.AccessCode,
         PropertyAddressVariable => values.PropertyAddress,
         ReviewLinkVariable => values.ReviewLink,
+        GuestPortalLinkVariable => values.GuestPortalLink,
         _ => values.Fields?.GetValueOrDefault(name),
     };
 
