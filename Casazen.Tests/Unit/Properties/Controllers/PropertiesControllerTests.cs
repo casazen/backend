@@ -178,6 +178,29 @@ public class PropertiesControllerTests
         VerifyHostAuthorization(property, SharedPropertyOperations.Read);
     }
 
+    [Theory]
+    [InlineData("013250", "CO")]
+    [InlineData("013999", null)]
+    [InlineData(null, null)]
+    public async Task GetById_ReturnsTheProvinceOfTheStoredComune(string? istatCode, string? expected)
+    {
+        const string userId = "auth0|owner_user_123";
+        SetupUserClaims(userId);
+        AllowAuthorization();
+        var comuni = new Mock<IComuneDirectory>();
+        comuni.Setup(x => x.FindByIstatCodeAsync("013250", false, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new Comune { IstatCode = "013250", Name = "Bellagio", ProvinceCode = "CO", IsActive = false });
+        _controller.ControllerContext.HttpContext.RequestServices = new ServiceCollection().AddSingleton(comuni.Object).BuildServiceProvider();
+        var propertyId = Guid.NewGuid();
+        _mockService.Setup(x => x.GetPropertyRecordAsync(propertyId))
+            .ReturnsAsync(new Property { Id = propertyId, Name = "Villa TEST", OwnerId = userId, City = "Bellagio", ComuneIstatCode = istatCode });
+
+        var result = await _controller.GetById(propertyId);
+
+        var response = Assert.IsType<PropertyResponse>(Assert.IsType<OkObjectResult>(result.Result).Value);
+        Assert.Equal(expected, response.ProvinceCode);
+    }
+
     [Fact]
     public async Task GetById_WithNonExistentId_ReturnsNotFound()
     {
@@ -1555,6 +1578,34 @@ public class PropertiesControllerTests
         var dto = Assert.IsType<PropertyDocumentDto>(created.Value);
         Assert.Equal(ApeUploadCheck.NotRecognized, dto.ApeCheck);
         Assert.Empty(dto.ApeUnreadFields!);
+    }
+
+    [Fact]
+    public async Task ReadApeIdentification_ReturnsWhatWasReadBesideTheValuesTheLandlordTyped()
+    {
+        const string userId = "auth0|owner_user_123";
+        SetupUserClaims(userId);
+        AllowAuthorization();
+        var propertyId = Guid.NewGuid();
+        var document = new PropertyDocument
+        {
+            Id = Guid.NewGuid(),
+            PropertyId = propertyId,
+            FileName = "ape.pdf",
+            DocumentType = DocumentType.Ape,
+            ApeCode = "TEST-APE-0458",
+            ApeEnergyClass = "E",
+        };
+        _mockService.Setup(x => x.GetPropertyAsync(propertyId)).ReturnsAsync(new Property { Id = propertyId, OwnerId = userId });
+        _mockDocumentService.Setup(x => x.GetDocumentAsync(document.Id)).ReturnsAsync(document);
+        _mockDocumentService.Setup(x => x.ReadApeIdentificationAsync(document))
+            .ReturnsAsync(new PropertyDocumentUpload(document, new ApeUploadCheck(ApeUploadCheck.Verified, []) { CertificateCode = " TEST-APE-0459 ", EnergyClass = "c" }));
+
+        var result = await _controller.ReadApeIdentification(propertyId, document.Id);
+
+        var dto = Assert.IsType<PropertyDocumentDto>(Assert.IsType<OkObjectResult>(result.Result).Value);
+        Assert.Equal(("TEST-APE-0458", "E"), (dto.ApeCode, dto.ApeEnergyClass));
+        Assert.Equal(("TEST-APE-0459", "C"), (dto.ApeReadCode, dto.ApeReadEnergyClass));
     }
 
     [Fact]

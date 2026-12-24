@@ -83,12 +83,12 @@ public sealed record ListingStatusResponse(Guid PropertyId, IReadOnlyList<Listin
     }
 }
 
-public sealed record ListingPropertySummaryDto(Guid PropertyId, ChannelPublishStatus WorstStatus, bool SyncAlert)
+public sealed record ListingPropertySummaryDto(Guid PropertyId, ChannelPublishStatus WorstStatus, bool SyncAlert, IReadOnlyList<string> Channels)
 {
     public static ListingPropertySummaryDto From(ListingPropertySummary summary)
     {
         ArgumentNullException.ThrowIfNull(summary);
-        return new ListingPropertySummaryDto(summary.PropertyId, summary.WorstStatus, summary.SyncAlert);
+        return new ListingPropertySummaryDto(summary.PropertyId, summary.WorstStatus, summary.SyncAlert, summary.Channels);
     }
 }
 

@@ -82,6 +82,14 @@ public class PropertyDocumentDto
     /// on the file) or <c>Registry</c> (the public register of the region, the file did not show it legibly); null otherwise.
     /// </summary>
     public string? ApeIdentificationSource { get; set; }
+
+    /// <summary>
+    /// Only with <see cref="ApeCheck"/>: the code this reading found, also when <see cref="ApeCode"/> keeps another one the landlord typed.
+    /// </summary>
+    public string? ApeReadCode { get; set; }
+
+    /// <summary>Only with <see cref="ApeCheck"/>: the energy class this reading found, as <see cref="ApeReadCode"/>.</summary>
+    public string? ApeReadEnergyClass { get; set; }
 }
 
 public class OtaIntegrationSummaryDto
