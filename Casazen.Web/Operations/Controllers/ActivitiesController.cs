@@ -2,7 +2,9 @@ using Casazen.Core.Authorization;
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Exceptions;
+using Casazen.Core.Platform;
 using Casazen.Core.Services;
+using Casazen.Infrastructure.Messages.Services;
 using Casazen.Infrastructure.Services;
 using Casazen.Web.Authorization;
 using Casazen.Web.Infrastructure;
@@ -36,7 +38,9 @@ public class ActivitiesController(
     OnboardingTodoReconciler? onboardingTodos = null,
     ImportedListingTodoReconciler? importedListings = null,
     IAuthorizationService? authorization = null,
-    ArrivalIdentityTodoReconciler? arrivalIdentity = null) : ControllerBase
+    ArrivalIdentityTodoReconciler? arrivalIdentity = null,
+    AnsweredMessageTodoReconciler? answeredMessages = null,
+    OutsideDelivery? delivery = null) : ControllerBase
 {
     [HttpGet]
     [ProducesResponseType(typeof(IReadOnlyList<TodoActivityDto>), StatusCodes.Status200OK)]
@@ -56,6 +60,8 @@ public class ActivitiesController(
             await importedListings.ReconcileAsync(scope, cancellationToken);
         if (arrivalIdentity is not null)
             await arrivalIdentity.ReconcileAsync(scope, cancellationToken);
+        if (answeredMessages is not null)
+            await answeredMessages.ReconcileAsync(scope, cancellationToken);
 
         var items = await activities.GetPendingAsync(scope, cancellationToken, excludeRoutineTasks, await HiddenTypesAsync(scope, cancellationToken));
         return Ok(items.Select(TodoActivityDto.From).ToList());
@@ -79,6 +85,8 @@ public class ActivitiesController(
             await importedListings.ReconcileAsync(scope, cancellationToken);
         if (arrivalIdentity is not null)
             await arrivalIdentity.ReconcileAsync(scope, cancellationToken);
+        if (answeredMessages is not null)
+            await answeredMessages.ReconcileAsync(scope, cancellationToken);
 
         return Ok(new TodoCountDto(await activities.CountUrgentAsync(scope, cancellationToken, excludeRoutineTasks, await HiddenTypesAsync(scope, cancellationToken))));
     }
@@ -109,6 +117,9 @@ public class ActivitiesController(
         return NoContent();
     }
 
+    private static readonly ActivityType[] PoliceSendTypes =
+        [ActivityType.AlloggiatiDeadline, ActivityType.ReceiptToRetrieve, ActivityType.CredentialsToRenew];
+
     private async Task<HostScope?> ScopeAsync(CancellationToken cancellationToken)
     {
         var orgId = await orgContextResolver.GetOrProvisionOrgIdAsync(cancellationToken);
@@ -122,13 +133,14 @@ public class ActivitiesController(
     /// </summary>
     private async Task<IReadOnlyCollection<ActivityType>?> HiddenTypesAsync(HostScope scope, CancellationToken cancellationToken)
     {
+        IReadOnlyCollection<ActivityType>? unsendable = (delivery ?? OutsideDelivery.Default).Real ? null : PoliceSendTypes;
         if (!scope.IsOrgWide || !await activities.AnyOpenAsync(scope.OrgId, SelfBillingTodos.ActivityTypes, cancellationToken))
-            return null;
+            return unsendable;
 
         if (authorization is not null && (await authorization.AuthorizeAsync(User, CasazenPolicies.AgencyInvoiceManage)).Succeeded)
-            return null;
+            return unsendable;
 
-        return SelfBillingTodos.ActivityTypes;
+        return [.. SelfBillingTodos.ActivityTypes, .. unsendable ?? []];
     }
 }
 

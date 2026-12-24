@@ -2,12 +2,13 @@ using Casazen.Core.Authorization;
 using Casazen.Core.GuestPortal;
 using Casazen.Core.Operations.Contracts;
 using Casazen.Core.Operations.Services;
+using Casazen.Core.Platform;
 using Casazen.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
 
 namespace Casazen.Infrastructure.Operations.Services;
 
-public sealed class StayTaskService(AppDbContext db, IStayJourneyService journeys) : IStayTaskService
+public sealed class StayTaskService(AppDbContext db, IStayJourneyService journeys, OutsideDelivery? delivery = null) : IStayTaskService
 {
     public async Task<StayTaskPage> ListAsync(
         Guid orgId, HostScope scope, DateOnly from, DateOnly to, StayTaskWho who, IReadOnlySet<string>? types, Guid? propertyId, CancellationToken ct = default)
@@ -15,7 +16,9 @@ public sealed class StayTaskService(AppDbContext db, IStayJourneyService journey
         var entries = (await journeys.ListAsync(orgId, scope, from, to, propertyId, includeClosed: false, ct)).Where(e => !e.Booking.Cancelled).ToList();
         var byId = entries.ToDictionary(e => e.Booking.BookingId);
         var ids = byId.Keys.ToList();
-        var tasks = entries.SelectMany(StayTaskRules.FromJourney).ToList();
+        var tasks = entries.SelectMany(StayTaskRules.FromJourney)
+            .Where(t => (delivery ?? OutsideDelivery.Default).Real || !StayTaskRules.IsAlloggiatiSend(t))
+            .ToList();
 
         var extras = await db.GuestHostExtraOrders.AsNoTracking()
             .Where(o => o.OrgId == orgId && ids.Contains(o.BookingId) && o.Status == GuestHostExtraStatus.Requested)

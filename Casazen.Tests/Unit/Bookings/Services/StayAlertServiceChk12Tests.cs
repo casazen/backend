@@ -46,7 +46,7 @@ public class StayAlertServiceChk12Tests : IDisposable
 
     public void Dispose() => _db.Dispose();
 
-    private StayAlertService Service(bool withModule = true) =>
+    private StayAlertService Service(bool withModule = true, bool sendIsReal = true) =>
         withModule
             ? new StayAlertService(
                 _db,
@@ -59,7 +59,8 @@ public class StayAlertServiceChk12Tests : IDisposable
                 _flags.Object,
                 _status.Object,
                 _senders.Object,
-                _followUp.Object)
+                _followUp.Object,
+                delivery: new Casazen.Core.Platform.OutsideDelivery(sendIsReal))
             : new StayAlertService(
                 _db,
                 _alloggiati.Object,
@@ -172,6 +173,19 @@ public class StayAlertServiceChk12Tests : IDisposable
                 It.IsAny<CancellationToken>()),
             Times.Once);
         _followUp.Verify(f => f.PopupAsync(It.IsAny<ComplianceAlertPopup>(), It.IsAny<DateTime>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task RunAsync_WhereNothingReachesAlloggiatiWeb_NobodyIsToldAndNoTaskIsOpened()
+    {
+        var booking = await SeedStayAsync();
+        Status(booking, AlloggiatiWebStatus.InviatoManualmente, reportedAt: CheckIn);
+        EngineSays(booking, AlloggiatiWebStatus.InviatoManualmente, communicatedAt: CheckIn);
+
+        var run = await Service(sendIsReal: false).RunAsync();
+
+        Assert.Equal(0, run.Sent);
+        _followUp.Verify(f => f.OpenTodoAsync(It.IsAny<CreateTodoRequest>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Fact]

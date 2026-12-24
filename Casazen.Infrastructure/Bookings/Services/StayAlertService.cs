@@ -4,6 +4,7 @@ using Casazen.Core.Entities.Enums;
 using Casazen.Core.Enums;
 using Casazen.Core.Features;
 using Casazen.Core.Options;
+using Casazen.Core.Platform;
 using Casazen.Core.Regulatory;
 using Casazen.Core.Services;
 using Casazen.Core.Utilities;
@@ -58,7 +59,8 @@ public sealed class StayAlertService(
     IPropertySenderStore? senders = null,
     IComplianceAlertFollowUp? followUp = null,
     IStayGuestService? stayGuests = null,
-    CheckInNoticeCleanup? checkInNoticeCleanup = null) : IStayAlertService
+    CheckInNoticeCleanup? checkInNoticeCleanup = null,
+    OutsideDelivery? delivery = null) : IStayAlertService
 {
     private const string RunLockKey = "stay-alerts";
 
@@ -359,6 +361,9 @@ public sealed class StayAlertService(
 
     private async Task<int> DeliverAsync(Booking booking, StayAlertStep step, DateTime now, CancellationToken cancellationToken)
     {
+        if (!(delivery ?? OutsideDelivery.Default).Real && step.Alert.Kind is not (StayAlertKind.GuestDataMissing or StayAlertKind.CheckoutReminder))
+            return 0;
+
         if (!await ClaimAsync(booking, step, now, cancellationToken))
             return 0;
 

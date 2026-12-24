@@ -6,6 +6,7 @@ using Casazen.Core.Enums;
 using Casazen.Core.Exceptions;
 using Casazen.Core.Features;
 using Casazen.Core.Options;
+using Casazen.Core.Platform;
 using Casazen.Core.Regulatory;
 using Casazen.Core.Regulatory.GuestRegistration;
 using Casazen.Core.Services;
@@ -33,7 +34,8 @@ public class ComplianceWizardService(
     IBookingFlowSettingsService? flowSettings = null,
     ITicinoNotificationService? ticinoNotifications = null,
     ISwissNotificationService? swissNotifications = null,
-    IOptions<SwissTouristTaxOptions>? swissTouristTax = null) : IComplianceWizardService
+    IOptions<SwissTouristTaxOptions>? swissTouristTax = null,
+    OutsideDelivery? delivery = null) : IComplianceWizardService
 {
     internal const int StatusSectionMaxItems = 50;
 
@@ -81,6 +83,7 @@ public class ComplianceWizardService(
         ArgumentNullException.ThrowIfNull(scope);
         var orgId = scope.OrgId;
         var today = _clock.TodayInRome();
+        var policeSendIsReal = (delivery ?? OutsideDelivery.Default).Real;
 
         // AM-03: every section is the caller's own (the properties and stays it reaches), not the whole org's.
         // "Activate the property": the short-rent ones only (PM-01). A property in long-term mode has no listing to
@@ -109,6 +112,8 @@ public class ComplianceWizardService(
             .Where(AlloggiatiStatusRules.ItalianProperties) // casazen/backend#979: Alloggiati data, an Italian duty; Ticino has its own section
             .Where(b => b.NoShowAt == null)
             .Where(b => b.CheckInDate.Date <= today.AddDays(1))
+            // Once the guest is in the house the data only serve the police.
+            .Where(b => policeSendIsReal || b.Status == BookingStatus.Confirmed)
             .ToListAsync(cancellationToken);
 
         var checkInDecisions = await ListedStays.OfAsync(
@@ -163,6 +168,8 @@ public class ComplianceWizardService(
 
         var lights = statusService is not null && featureFlags is not null && featureFlags.IsEnabled(FeatureFlags.ComplianceTrafficLight);
         var status = lights ? await statusService!.EvaluateAsync(scope, cancellationToken) : null;
+        if (status is not null && !policeSendIsReal)
+            status = status with { Items = status.Items.Where(i => !IsAboutThePolice(i)).ToList() };
         var statusOfStay = (status?.Items ?? [])
             .Where(i => i.Kind == ComplianceItemKind.Alloggiati && i.BookingId is not null)
             .ToDictionary(i => i.BookingId!.Value);
@@ -171,8 +178,9 @@ public class ComplianceWizardService(
             .Select(i => i.BookingId!.Value)
             .ToHashSet();
 
-        var (alloggiatiFailures, alloggiatiManualRequired) =
-            await GetAlloggiatiSectionsAsync(scope, today, status is null ? null : statusOfStay, supersededByStatus, cancellationToken);
+        var (alloggiatiFailures, alloggiatiManualRequired) = policeSendIsReal
+            ? await GetAlloggiatiSectionsAsync(scope, today, status is null ? null : statusOfStay, supersededByStatus, cancellationToken)
+            : (ComplianceSummarySection.Empty, ComplianceSummarySection.Empty);
         var turnoversPending = await GetTurnoversPendingAsync(scope, flow, cancellationToken);
         var ticinoDays = await GetTicinoNotificationsAsync(scope, cancellationToken);
         var swissDays = await GetSwissNotificationsAsync(scope, cancellationToken);
@@ -226,6 +234,9 @@ public class ComplianceWizardService(
 
         return summary;
     }
+
+    private static bool IsAboutThePolice(ComplianceStatusItem item) =>
+        item.Kind is ComplianceItemKind.Alloggiati or ComplianceItemKind.Connection or ComplianceItemKind.Credentials;
 
     // Two reads for the whole summary: the properties of the stays, then the properties named by the items. Both already in the caller's scope.
     private async Task<ComplianceSummaryResult> WithPlacesAsync(Guid orgId, ComplianceSummaryResult summary, CancellationToken cancellationToken)

@@ -10,6 +10,7 @@ public static class CalendarSyncServiceCollectionExtensions
     {
         services.AddScoped<IInternalActivityService, InternalActivityService>();
         services.AddScoped<ArrivalIdentityTodoReconciler>();
+        services.AddScoped<Casazen.Infrastructure.Messages.Services.AnsweredMessageTodoReconciler>();
         services.AddScoped<IPropertyImportReviewService, PropertyImportReviewService>();
         services.AddScoped<PropertyActivationServices>();
         services.AddScoped<PropertyActivationAccounts>();

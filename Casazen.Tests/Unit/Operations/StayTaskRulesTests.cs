@@ -30,6 +30,18 @@ public class StayTaskRulesTests
         Assert.All(tasks, t => Assert.Equal(StayActor.Host, t.Actor));
     }
 
+    [Theory]
+    [InlineData("alloggiati_to_send", true)]
+    [InlineData("alloggiati_failed", true)]
+    [InlineData("canton_to_send", false)]
+    public void IsAlloggiatiSend_LeavesOutTheNoticeToASwissCanton(string code, bool expected)
+    {
+        var booking = Entry(new DateOnly(2026, 12, 30), StayCheckInFact.Completed, StayIdentityFact.Approved, Arrival).Booking;
+
+        Assert.Equal(expected, StayTaskRules.IsAlloggiatiSend(
+            new StayTask("x", StayTaskTypes.Alloggiati, booking, null, StayActor.Host, false, new StayStepText(code, []), null)));
+    }
+
     [Fact]
     public void FromJourney_CancelledBooking_HasNoTasks()
     {
