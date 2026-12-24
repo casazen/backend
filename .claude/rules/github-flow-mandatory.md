@@ -6,7 +6,7 @@
 
 | Branch | Role | Who merges into it |
 |---|---|---|
-| `develop` | Integration / test deploys | Approved PR (`feature/*` → `develop`) |
+| `develop` | Integration / test deploys | PR (`feature/*` → `develop`) with green CI |
 | `main` | Production deploys | Release PR (`develop` → `main`) after human approval |
 
 ## Workflow (features)
@@ -14,7 +14,7 @@
 1. `git checkout develop && git pull && git checkout -b feature/<name>`
 2. Implement, commit (Conventional Commits)
 3. `git push origin feature/<name>`
-4. `gh pr create --base develop` — STOP, wait for approval
+4. `gh pr create --base develop`, then merge once CI is green and there are no conflicts
 5. After merge to `develop`: Railway test + Vercel staging deploy automatically
 
 ## Workflow (release)
