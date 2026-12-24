@@ -16,6 +16,7 @@ public static class RoutinesServiceCollectionExtensions
         services.AddScoped<IRoutineService, RoutineService>();
         services.AddScoped<PresetAgentTrainer>();
         services.AddScoped<IRoutineManagementService, RoutineManagementService>();
+        services.AddScoped<IRoutineProposalService, RoutineProposalService>();
         services.AddScoped<IPropertyCleaningSetupService, PropertyCleaningSetupService>();
         services.AddScoped<ICleaningAutomationService, CleaningAutomationService>();
         services.AddScoped<Casazen.Infrastructure.Cleaning.Services.UsualCleaningPlanner>();

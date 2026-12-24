@@ -7,6 +7,8 @@ using Casazen.Core.Entities.Enums;
 using Casazen.Core.Features;
 using Casazen.Core.Models;
 using Casazen.Core.Multitenancy;
+using Casazen.Core.Routines.Contracts;
+using Casazen.Core.Routines.Models;
 using Casazen.Core.Services;
 using Casazen.Infrastructure.Data;
 using Casazen.Tests.Unit.Assistant;
@@ -14,6 +16,7 @@ using Casazen.Tests.Unit.Services;
 using Casazen.Web.Authorization;
 using Casazen.Web.Controllers;
 using Casazen.Web.DTOs.Routines;
+using Casazen.Web.Routines.DTOs;
 using Casazen.Web.Infrastructure;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
@@ -66,6 +69,7 @@ public class RoutinesControllerTests : IAsyncLifetime
             "GET {id:guid}|Get|",
             $"POST suggest-action|SuggestAction|{CasazenPolicies.PropertyWrite}",
             $"POST draft|Draft|{CasazenPolicies.PropertyWrite}",
+            $"POST proposals|Propose|{CasazenPolicies.PropertyWrite}",
             $"POST |Create|{CasazenPolicies.PropertyWrite}",
             $"PUT {{id:guid}}|Update|{CasazenPolicies.PropertyWrite}",
             $"DELETE {{id:guid}}|Delete|{CasazenPolicies.PropertyWrite}",
@@ -119,6 +123,7 @@ public class RoutinesControllerTests : IAsyncLifetime
             ProblemOf(await controller.SetTestMode(id, new SetRoutineTestModeDto { TestMode = true }, Ct)),
             ProblemOf(await controller.SuggestAction(new RoutineInstructionDto("Organizza le pulizie"), new Mock<IAiProvider>(MockBehavior.Strict).Object, Ct)),
             ProblemOf(await controller.Draft(new RoutineInstructionDto("Organizza le pulizie"), new Mock<IAiProvider>(MockBehavior.Strict).Object, Ct)),
+            ProblemOf(await controller.Propose(new RoutineConversationDto([new("host", "Organizza le pulizie")]), new Mock<IRoutineProposalService>(MockBehavior.Strict).Object, Ct)),
             ProblemOf(await controller.Simulate(id, RoutineRig.Json("""{"bookingId":"b"}"""), Ct)),
         };
 
@@ -383,6 +388,29 @@ public class RoutinesControllerTests : IAsyncLifetime
         var unavailable = await controller.Draft(dto, ai.Object, Ct);
 
         Assert.Equal(new RoutineDraftDto("BookingConfirmed", null, "NotifyTeam", null, 6, false), Assert.IsType<OkObjectResult>(read.Result).Value);
+        Assert.Equal(StatusCodes.Status503ServiceUnavailable, Assert.IsType<StatusCodeResult>(unavailable.Result).StatusCode);
+    }
+
+    [Fact]
+    public async Task Propose_PassesTheConversationInTheOrgOfTheCaller_AndSaysUnavailableWithoutAProvider()
+    {
+        var proposal = new RoutineProposal(
+            RoutineProposalOutcome.Impossible, "Non posso pagare", RoutineRefusalReason.SupplierPayment, ["Avvisa il team"]);
+        var proposals = new Mock<IRoutineProposalService>(MockBehavior.Strict);
+        proposals.SetupSequence(p => p.ProposeAsync(_world.OrgId, It.IsAny<IReadOnlyList<RoutineConversationTurn>>(), Ct))
+            .ReturnsAsync(proposal)
+            .ReturnsAsync((RoutineProposal?)null);
+        var controller = Controller(Mock.Of<IRoutineManagementService>(), Mock.Of<IRoutineService>(), administrator: true);
+        var dto = new RoutineConversationDto([new("host", "Paga"), new("casazen", "Chi?"), new("host", "I fornitori")]);
+
+        var answer = await controller.Propose(dto, proposals.Object, Ct);
+        var unavailable = await controller.Propose(dto, proposals.Object, Ct);
+
+        var seen = (IReadOnlyList<RoutineConversationTurn>)proposals.Invocations[0].Arguments[1];
+        Assert.Equal([true, false, true], seen.Select(turn => turn.FromHost));
+        var read = Assert.IsType<RoutineProposalDto>(Assert.IsType<OkObjectResult>(answer.Result).Value);
+        Assert.Equal(("Impossible", "SupplierPayment", "Non posso pagare"), (read.Outcome, read.Reason, read.Message));
+        Assert.Equal(["Avvisa il team"], read.Options);
         Assert.Equal(StatusCodes.Status503ServiceUnavailable, Assert.IsType<StatusCodeResult>(unavailable.Result).StatusCode);
     }
 

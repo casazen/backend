@@ -1,0 +1,36 @@
+using Casazen.Core.Routines.Models;
+
+namespace Casazen.Core.Demo;
+
+public static partial class DemoShowcaseCatalog
+{
+    public static IReadOnlyList<DemoRoutineRequestTemplate> RoutineRequestExamples { get; } =
+    [
+        new(
+            "Invia il link per il portale ospiti automaticamente dopo la conferma della prenotazione",
+            """
+            {"outcome":"proposal","routine":{"name":"Link del portale ospiti (TEST)","summary":"Quando una prenotazione è confermata, manda all'ospite il link del portale ospiti.",
+            "event":"BookingConfirmed","property":null,"channels":[],
+            "actions":[{"type":"MessageToGuest","language":"it","body":"Ciao {{guest_name}}, qui trovi tutto per il tuo soggiorno: {{guest_portal_link}} (TEST)"}],"notCovered":null}}
+            """,
+            RoutineProposalOutcome.Proposal, null, Scenario.RoutineProposals),
+        new(
+            "Scrivi agli ospiti prima dell'arrivo",
+            """{"outcome":"question","message":"Quanti giorni prima dell'arrivo?","options":["Un giorno prima","Tre giorni prima"]}""",
+            RoutineProposalOutcome.Question, null, Scenario.RoutineProposals),
+        new(
+            "Paga i fornitori in automatico quando confermano il lavoro",
+            """
+            {"outcome":"impossible","reason":"supplier_payment","message":"Una routine non può pagare i fornitori.","options":["Avvisa il team quando un fornitore finisce un lavoro"]}
+            """,
+            RoutineProposalOutcome.Impossible, RoutineRefusalReason.SupplierPayment, Scenario.RoutineProposals),
+        new(
+            "Ho troppe attività da fare, possiamo automatizzarne qualcuna?",
+            """{"outcome":"recurring"}""",
+            RoutineProposalOutcome.Recurring, null, Scenario.RoutineProposals),
+    ];
+}
+
+/// <param name="Answer">The answer the AI is expected to give, read by the same code that reads the real one.</param>
+public sealed record DemoRoutineRequestTemplate(
+    string Text, string Answer, RoutineProposalOutcome Outcome, RoutineRefusalReason? Reason, string Scenario);
