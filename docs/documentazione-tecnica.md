@@ -255,6 +255,19 @@ Le funzioni di questo paragrafo sono dietro flag spenti di default e sono verifi
 
 `POST /api/routines/draft` richiede il flag, la scrittura degli immobili e il modulo `ai_operations`, con lo stesso limite di frequenza delle altre chiamate AI. Accetta dal modello solo eventi, azioni e numeri previsti e non salva nulla. Senza fornitore AI risponde 503 e i passi si scelgono a mano. La prova usa sempre una bozza spenta e in modalità di prova, simulata sulle ultime prenotazioni; una routine già esistente cambia solo con «Attiva». Se il pannello si chiude prima, la bozza viene eliminata. Una routine di pulizia in prova non ferma la pulizia abituale. «Chiedi a CasaZen» apre le stesse procedure. Identità, documenti fiscali, imposte e cancellazione dei dati non si affidano all’AI. Lo scenario della demo è `dashboard-today-cards`. [Lettura dei passi](../Casazen.Infrastructure/Routines/Services/RoutineDraftPrompt.cs)
 
+**Lavori che si aprono dalle schede (`Features__DashboardTodayCards`).** Una scheda di pulizie, soldi, immobili, canali o proprietari apre il lavoro nel Cruscotto. I pannelli usano le stesse API e gli stessi permessi delle pagine. Con il flag spento le API qui sotto rispondono 404.
+
+| API | Permesso | Che cosa fa |
+|---|---|---|
+| `GET` e `PUT /api/bookings/{id}/cleaning/schedule` | `ServiceRequestWrite`, ambito dell’immobile | Propone il nuovo orario e sposta la pulizia. Il fornitore riceve un solo avviso. Un orario occupato risponde 409 |
+| `POST /api/bookings/{id}/cleaning/cancel` | come sopra | Annulla la pulizia con un motivo. La seconda richiesta risponde `alreadyCancelled` |
+| `POST /api/bookings/{id}/cleaning/own` | come sopra | Segna la pulizia fatta dal gruppo, senza richiesta a un fornitore |
+| `PUT /api/properties/{id}/ical/feeds/{feedId}/url` | `PropertyWrite`, ambito dell’immobile | Sostituisce l’indirizzo con gli stessi controlli della creazione. Le date importate restano bloccate finché il nuovo calendario non viene letto |
+| `GET` e `POST /api/owner-accounting/versions/{versionId}/notice` | lettura del rendiconto e `AgencyStatementPublish` | Mostra i destinatari e rimanda l’avviso non partito, una volta sola |
+| `POST /api/owner-collaboration/ask` | `AgencyOwnerManage` | Scrive al proprietario nel suo portale. La stessa domanda entro 24 ore non parte di nuovo |
+
+`GET /api/bookings/{id}/cleaning` accetta `start` e aggiunge orario proposto, prezzo concordato e disponibilità. `PUT` accetta `start` e `notes`. Se l’emissione automatica è spenta, il job dei documenti crea l’attività `fiscal_document_to_issue` per la bozza pronta e la chiude all’emissione. L’attività sulla scadenza di un documento del proprietario si chiude con una versione che scade più avanti o con il ritiro.
+
 **Attività automatiche dell’host (`Features__HostTaskAutomation`, spento di default).** Con il flag acceso CasaZen svolge da sola ciò che può e lo chiede solo se non riesce.
 
 | Attività | Comportamento |
