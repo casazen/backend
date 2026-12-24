@@ -7,6 +7,7 @@ using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Enums;
 using Casazen.Core.Exceptions;
+using Casazen.Core.Features;
 using Casazen.Core.Options;
 using Casazen.Core.Regulatory;
 using Casazen.Core.Repositories;
@@ -1399,6 +1400,41 @@ public class PropertiesController(
 
         QueueIcalFeedSync(feed.Id, backgroundJobClient);
         return Accepted(BuildIcalFeedDto(feed, blockCount: 0, localizer));
+    }
+
+    [HttpPut("{id:guid}/ical/feeds/{feedId:guid}/url")]
+    [FeatureGate(FeatureFlags.DashboardTodayCards)]
+    [Authorize(Policy = CasazenPolicies.PropertyWrite)]
+    [ProducesResponseType(typeof(PropertyIcalFeedDto), StatusCodes.Status202Accepted)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public async Task<ActionResult<PropertyIcalFeedDto>> ReplaceIcalFeedUrl(
+        Guid id,
+        Guid feedId,
+        [FromBody] PropertyIcalFeedUrlRequest request,
+        [FromServices] IAuthorizationService hostAuthorization,
+        [FromServices] IBackgroundJobClient backgroundJobClient,
+        [FromServices] IStringLocalizer<SharedResources> localizer,
+        CancellationToken cancellationToken)
+    {
+        var (_, denied) = await AuthorizeIcalAsync(id, PropertyOperations.Write, hostAuthorization);
+        if (denied is not null)
+            return denied;
+
+        PropertyICalFeed feed;
+        try
+        {
+            feed = await propertyICalSyncService.ReplaceFeedUrlAsync(id, feedId, request.ImportUrl, cancellationToken);
+        }
+        catch (DomainRuleException ex) when (ex.Code is ICalErrorCodes.InvalidUrl)
+        {
+            return this.ApiProblem(StatusCodes.Status400BadRequest, ex.Code, ex.MessageKey, [.. ex.MessageArgs]);
+        }
+
+        QueueIcalFeedSync(feed.Id, backgroundJobClient);
+        var counts = await propertyICalSyncService.GetBlockCountsByFeedAsync(id, cancellationToken);
+        return Accepted(BuildIcalFeedDto(feed, counts.GetValueOrDefault(feed.Id), localizer));
     }
 
     [HttpDelete("{id:guid}/ical/feeds/{feedId:guid}")]
