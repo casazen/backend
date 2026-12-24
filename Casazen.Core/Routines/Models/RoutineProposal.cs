@@ -1,5 +1,6 @@
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
+using Casazen.Core.Routines.Services;
 
 namespace Casazen.Core.Routines.Models;
 
@@ -42,7 +43,8 @@ public sealed record RoutineConversationTurn(bool FromHost, string Text);
 public sealed record ProposedMessage(string Body, string Language);
 
 public sealed record ProposedAction(
-    RoutineActionType Type, string? Text = null, int? DueInDays = null, int? Days = null, int? Hours = null, string? Tag = null, ProposedMessage? Message = null);
+    RoutineActionType Type, string? Text = null, int? DueInDays = null, int? Days = null, int? Hours = null, string? Tag = null, ProposedMessage? Message = null,
+    StayChangeLimits? StayChange = null);
 
 public sealed record ProposedConditions(
     Guid? PropertyId = null, string? PropertyName = null, IReadOnlyList<BookingSource>? Channels = null,

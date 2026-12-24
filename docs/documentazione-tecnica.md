@@ -282,6 +282,16 @@ La notifica alla polizia del Ticino è ora anche un’attività (`PoliceNotifica
 
 La lettura della risposta è rigida: un solo passo, limite o segnaposto non eseguibile rende `Unclear` l’intera risposta, così non viene proposta una routine diversa da quella richiesta. L’immobile si cerca per nome solo dentro l’organizzazione. La webapp salva i messaggi come modelli al momento della prova e li elimina con la bozza se la routine non viene attivata. Il segnaposto `guest_portal_link` inserisce il link firmato del portale ospiti, richiede `Features__GuestPortal` e viene creato solo all’invio; se non si può creare, il messaggio non parte. Nessuna routine paga i fornitori: la richiesta riceve `Impossible` con motivo `SupplierPayment`. Lo scenario della demo è `routine-proposals`. [Regole della proposta](../Casazen.Infrastructure/Routines/Services/RoutineProposalPrompt.cs)
 
+**Cambio di soggiorno dal portale (`Features__RoutineStayChanges`, spento di default).** Richiede anche `Features__GuestPortal`, `Features__Routines` e `Features__RoutineProposals`. Il paragrafo è verificato il 2026-12-24 con test su PostgreSQL, non ancora in un ambiente. La richiesta dell’ospite registra l’evento `GuestStayChangeRequested` nello stesso salvataggio, con chiave unica per richiesta. L’evento avvia le routine `StayChangeRequested`, il cui passo `ApplyStayChange` ha tre limiti.
+
+| Campo | Significato |
+|---|---|
+| `kinds` | Obbligatorio. Tipi ammessi: `Extend` (notti in più), `Shorten` (notti in meno), `Move` (altre date), `Guests` (altro numero di ospiti). Una richiesta con due tipi li richiede entrambi |
+| `maxExtraNights` | Da 1 a 365. Assente significa nessun limite |
+| `maxPriceDrop` | Quanto può scendere il totale, nella valuta della prenotazione. Assente vale 0, perché una riduzione può diventare un rimborso |
+
+Il passo usa lo stesso percorso dell’approvazione manuale: ricontrolla date e prezzo accettato sotto lock, aggiorna la prenotazione, regola la differenza e invia l’e-mail. Se la richiesta è fuori dai limiti, è già stata rifiutata o non è più applicabile, l’esito è `blocked` e la richiesta resta in attesa dell’host. Due ospiti che chiedono la stessa notte non la ottengono entrambi. Creare, modificare o attivare una routine con questo passo e toglierla dalla modalità test richiede anche il permesso `payment.write`, altrimenti l’API risponde 403. Restano fuori i soggiorni già iniziati e le prenotazioni dei portali. [Limiti](../Casazen.Core/Routines/Services/StayChangeRules.cs) · [Azione](../Casazen.Infrastructure/Routines/Services/RoutineStayChangeAction.cs)
+
 **Automazioni di CasaZen (`Features__DashboardTodayCards`).** Quattro procedure pronte affiancano le routine. Le prime tre non usano l’AI e non richiedono il modulo. Servono la scrittura degli immobili e la visibilità su tutta l’organizzazione: chi vede solo alcune case riceve 403.
 
 | Automazione | Quando | Che cosa fa | Quando l’attività torna all’host |

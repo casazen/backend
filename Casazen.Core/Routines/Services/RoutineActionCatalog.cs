@@ -31,6 +31,7 @@ public static class RoutineActionCatalog
             [nameof(RoutineActionType.NotifyTeam)] = static _ => true,
             [nameof(RoutineActionType.SendAccessCode)] = static _ => true,
             [nameof(RoutineActionType.AddTag)] = static flags => flags.IsEnabled(FeatureFlags.CrmMarketing),
+            [nameof(RoutineActionType.ApplyStayChange)] = static flags => flags.IsEnabled(FeatureFlags.RoutineStayChanges) && flags.IsEnabled(FeatureFlags.GuestPortal),
         };
 
     public static IReadOnlyList<RoutineActionAvailability> All(IFeatureFlags featureFlags)

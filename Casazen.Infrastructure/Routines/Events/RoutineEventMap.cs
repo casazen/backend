@@ -30,6 +30,7 @@ public static class RoutineEventMap
             [DomainEventType.PaymentFailed] = RoutineEventType.PaymentFailed,
             [DomainEventType.GuestMessageReceived] = RoutineEventType.GuestMessageReceived,
             [DomainEventType.ReviewReceived] = RoutineEventType.ReviewReceived,
+            [DomainEventType.GuestStayChangeRequested] = RoutineEventType.StayChangeRequested,
         };
 
     private static readonly IReadOnlyDictionary<string, RoutineEventType> TimeTriggerKinds =

@@ -4,6 +4,7 @@ using Casazen.Core.Entities.Enums;
 using Casazen.Core.Exceptions;
 using Casazen.Core.Models;
 using Casazen.Core.Routines.Models;
+using Casazen.Core.Routines.Services;
 using Casazen.Core.Services;
 using Casazen.Core.SiteProfile;
 using Casazen.Infrastructure.Services;
@@ -53,6 +54,7 @@ public static class RoutineProposalPrompt
         (RoutineEventType.ReviewReceived, "a guest leaves a review"),
         (RoutineEventType.PaymentSucceeded, "a payment of a guest is received"),
         (RoutineEventType.ActivityCompleted, "a supplier marks a job as done"),
+        (RoutineEventType.StayChangeRequested, "the guest of a direct booking asks in the guest portal, before the arrival, for more or fewer nights, other dates or another number of guests"),
     ];
 
     private static readonly IReadOnlyList<(RoutineActionType Action, string Meaning)> Actions =
@@ -67,6 +69,7 @@ public static class RoutineProposalPrompt
         (RoutineActionType.NotifyOwner, "alerts the owner of the property"),
         (RoutineActionType.AddTag, "adds a tag to the guest's profile; needs tag"),
         (RoutineActionType.Wait, "waits before the next step; needs days and/or hours"),
+        (RoutineActionType.ApplyStayChange, "applies the change the guest asked for; only with the event StayChangeRequested; needs kinds, any of Extend (more nights), Shorten (fewer nights), Move (other dates), Guests; maxExtraNights and maxPriceDrop (whole amount in the currency of the booking) are optional"),
     ];
 
     private static readonly IReadOnlyDictionary<string, string> VariableMeanings = new Dictionary<string, string>(StringComparer.Ordinal)
@@ -122,7 +125,7 @@ public static class RoutineProposalPrompt
         "impossible": the steps below cannot do it. Fill reason, say why in one sentence in message, and in options give up to three complete requests, in the words of the host, that the steps below can do and come close.
         "recurring": the host does not name a job but asks for help with too much work, or asks what could be automated.
 
-        reason: supplier_payment (paying suppliers), fiscal (invoices, taxes, ISTAT), identity (approving documents or identities), data_deletion, prices (prices, discounts, availability),
+        reason: supplier_payment (paying suppliers), fiscal (invoices, taxes, ISTAT), identity (approving documents or identities), data_deletion, prices (changing price lists, discounts or the availability of the calendar),
         schedule (at fixed days or hours not tied to a booking), promotional (offers and advertising: they need the consent of the guest and are sent as campaigns), other.
 
         routine: {"name": short title, "summary": one sentence that says when it starts, for which bookings and everything it does, "event": ..., "days": n, "hours": n,
@@ -131,7 +134,7 @@ public static class RoutineProposalPrompt
         Use null, or an empty list, for a limit the host did not set. "More than 6 guests" is minGuests 7.
 
         event:
-        {{{Lines(Events.Select(e => (e.Event.ToString(), e.Meaning)))}}}
+        {{{Lines(Events.Where(e => Offers(abilities, e.Event)).Select(e => (e.Event.ToString(), e.Meaning)))}}}
         days and hours only with the first four.
 
         channels: {{{string.Join(", ", Channels)}}}.
@@ -139,6 +142,7 @@ public static class RoutineProposalPrompt
         actions, in the order they happen, at most {{{MaxSteps}}}:
         {{{Lines(Actions.Where(a => abilities.Actions.Contains(a.Action)).Select(a => (a.Action.ToString(), a.Meaning)))}}}
 
+        {{{(abilities.Actions.Contains(RoutineActionType.ApplyStayChange) ? StayChangeCase : string.Empty)}}}
         In body, polite and short, use only these variables, written with double braces like {{guest_name}}:
         {{{Lines(VariableMeanings.Where(v => abilities.Variables.Contains(v.Key)).Select(v => (v.Key, v.Value)))}}}
         If the host asks to send something none of them holds, such as a link, do not invent it: ask, or say it is impossible.
@@ -147,6 +151,19 @@ public static class RoutineProposalPrompt
 
         {"outcome": ..., "message": ..., "reason": ..., "options": [...], "routine": {...}}
         """;
+
+    // What CasaZen already does around the step, so that a host who describes the whole case is not told that part of it is missing.
+    private const string StayChangeCase = """
+        A host who describes how to handle a guest who wants to add or remove nights, move the dates or change the guests asks for StayChangeRequested with ApplyStayChange.
+        Around that step CasaZen already does by itself, so it is covered and never goes in notCovered: the guest portal checks the calendar, shows the new price and lets the
+        guest accept it; ApplyStayChange checks calendar and price again, changes the booking and e-mails the guest, with the payment link of a difference to pay.
+        Put in kinds only what the host named. maxPriceDrop is how much less the stay may cost, which can become a refund: with Shorten, ask for it when the host did not say it.
+        What is outside the limits, or no longer free, waits for the host. Not covered: stays already started, bookings of the channels, holding the dates while the guest decides.
+
+        """;
+
+    private static bool Offers(RoutineProposalAbilities abilities, RoutineEventType trigger) =>
+        trigger != RoutineEventType.StayChangeRequested || abilities.Actions.Contains(RoutineActionType.ApplyStayChange);
 
     private static string Lines(IEnumerable<(string Name, string Meaning)> items) =>
         string.Join("\n", items.Select(item => $"- {item.Name}: {item.Meaning}"));
@@ -187,7 +204,7 @@ public static class RoutineProposalPrompt
             || Cut(json, "summary", MaxTextLength) is not { } summary
             || (Text(json, "property", MaxTextLength) is null && json.TryGetProperty("property", out var property) && property.ValueKind != JsonValueKind.Null)
             || Named<RoutineEventType>(json, "event") is not { } trigger
-            || !Events.Any(e => e.Event == trigger)
+            || !Events.Any(e => e.Event == trigger) || !Offers(abilities, trigger)
             || !json.TryGetProperty("actions", out var steps) || steps.ValueKind != JsonValueKind.Array
             || steps.GetArrayLength() is 0 or > MaxSteps)
         {
@@ -217,8 +234,11 @@ public static class RoutineProposalPrompt
             actions.Add(action);
         }
 
-        if (actions[^1].Type == RoutineActionType.Wait)
+        if (actions[^1].Type == RoutineActionType.Wait
+            || (trigger != RoutineEventType.StayChangeRequested && actions.Any(action => action.Type == RoutineActionType.ApplyStayChange)))
+        {
             return null;
+        }
 
         return new ProposedRoutine(
             name, summary, trigger, days, hours,
@@ -243,11 +263,22 @@ public static class RoutineProposalPrompt
                 return TryWhole(step, "days", 0, MaxOffsetDays, out var days) && TryWhole(step, "hours", 0, MaxOffsetHours, out var hours) && (days ?? 0) + (hours ?? 0) > 0
                     ? new ProposedAction(type, Days: days, Hours: hours)
                     : null;
+            case RoutineActionType.ApplyStayChange:
+                return StayChangeOf(step) is { } limits ? new ProposedAction(type, StayChange: limits) : null;
             case RoutineActionType.AddTag:
                 return CrmProfileRules.TryNormalizeTags([Text(step, "tag", MaxNameLength)], out var tags) && tags.Count == 1 ? new ProposedAction(type, Tag: tags[0]) : null;
             default:
                 return new ProposedAction(type);
         }
+    }
+
+    private static StayChangeLimits? StayChangeOf(JsonElement step)
+    {
+        var config = step.EnumerateObject().Where(member => member.Name != "type" && member.Value.ValueKind != JsonValueKind.Null)
+            .ToDictionary(member => member.Name, member => member.Value);
+        return RoutineAction.TryParse(JsonSerializer.SerializeToElement(new { type = nameof(RoutineActionType.ApplyStayChange), config }), out var action)
+            ? StayChangeRules.Read(action)
+            : null;
     }
 
     private static ProposedMessage? MessageOf(JsonElement step, RoutineProposalAbilities abilities)

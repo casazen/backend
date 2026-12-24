@@ -15,6 +15,14 @@ public static partial class DemoShowcaseCatalog
             """,
             RoutineProposalOutcome.Proposal, null, Scenario.RoutineProposals),
         new(
+            "Se un ospite vuole aggiungere una notte, controlla se è libera, manda il preventivo dal portale ospiti con una email e, quando accetta, allunga il soggiorno",
+            """
+            {"outcome":"proposal","routine":{"name":"Notti in più (TEST)","summary":"Quando un ospite chiede altre notti dal portale ospiti, applica la modifica se le date sono libere e il prezzo è quello accettato.",
+            "event":"StayChangeRequested","property":null,"channels":[],
+            "actions":[{"type":"ApplyStayChange","kinds":["Extend"],"maxExtraNights":null,"maxPriceDrop":null}],"notCovered":null}}
+            """,
+            RoutineProposalOutcome.Proposal, null, Scenario.RoutineProposals),
+        new(
             "Scrivi agli ospiti prima dell'arrivo",
             """{"outcome":"question","message":"Quanti giorni prima dell'arrivo?","options":["Un giorno prima","Tre giorni prima"]}""",
             RoutineProposalOutcome.Question, null, Scenario.RoutineProposals),

@@ -51,6 +51,12 @@ public static class RoutineCodes
 
     public const string BookingNotActive = "routine_booking_not_active";
 
+    public const string StayChangeMissing = "routine_stay_change_missing";
+
+    public const string StayChangeOutsideLimits = "routine_stay_change_outside_limits";
+
+    public const string StayChangeClosed = "routine_stay_change_closed";
+
     public const string NameInvalid = "routine_name_invalid";
 
     public const string EventTypeInvalid = "routine_event_type_invalid";
@@ -66,6 +72,8 @@ public static class RoutineCodes
     public const string SimulationPayloadInvalid = "routine_payload_invalid";
 
     public const string NeedsOrgScope = "routines_need_org_scope";
+
+    public const string NeedsPaymentPermission = "routine_needs_payment_permission";
 
     public const string AccessCodeNeedsIdVerification = "access_code_needs_id_verification";
 

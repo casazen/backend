@@ -18,7 +18,9 @@ public enum RoutineActionType
 
     Wait,
 
-    CreateCleaningRequest
+    CreateCleaningRequest,
+
+    ApplyStayChange
 }
 
 public enum RoutineEventType
@@ -49,5 +51,7 @@ public enum RoutineEventType
 
     ActivityCompleted,
 
-    WeeklyRecurrence
+    WeeklyRecurrence,
+
+    StayChangeRequested
 }

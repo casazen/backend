@@ -5,11 +5,14 @@ using Casazen.Core.Exceptions;
 using Casazen.Core.Features;
 using Casazen.Core.Models;
 using Casazen.Core.Options;
+using Casazen.Core.Routines.Services;
 using Casazen.Core.Scheduling;
 using Casazen.Core.Services;
+using Casazen.Core.Utilities;
 using Casazen.Infrastructure.CheckIn.Services;
 using Casazen.Infrastructure.Data;
 using Casazen.Infrastructure.Jobs;
+using Casazen.Infrastructure.Routines.Services;
 using Hangfire;
 using Microsoft.Extensions.Configuration;
 using Microsoft.EntityFrameworkCore;
@@ -59,6 +62,7 @@ public class RoutineService(
     IHostReviewService? reviews = null,
     IAiProvider? ai = null,
     RoutineBookingActions? bookingActions = null,
+    RoutineStayChangeAction? stayChanges = null,
     IScheduledMessageService? scheduledMessages = null,
     ICrmContactIndex? contactIndex = null,
     IOptions<CrmOptions>? crmOptions = null,
@@ -244,6 +248,8 @@ public class RoutineService(
             CleaningAutomationTarget? cleaningTarget = null;
             if (!blocks && matched && action.Type == RoutineActionType.CreateCleaningRequest)
                 (reason, blocks, cleaningTarget) = await PreviewCleaningAsync(orgId, run.Payload, cancellationToken);
+            if (!blocks && action.Type == RoutineActionType.ApplyStayChange && !await CanChangeStayAsync(orgId, run.Payload, cancellationToken))
+                (reason, blocks) = (RoutineCodes.StayChangeClosed, true);
 
             simulated.Add(new RoutineSimulatedAction(index, action.Type, action.ConfigElement, blocks, reason, cleaningTarget));
         }
@@ -255,6 +261,11 @@ public class RoutineService(
         var wouldExecute = matched && actionsValid && agentAccess && plan is not { Runs: false } && (plan?.Selected.Count > 0 || actions.Count == 0);
         return new RoutineSimulationResult(routine.Id, routine.Name, matched, wouldExecute, simulated, code, routine.TestMode, routine.Active);
     }
+
+    private async Task<bool> CanChangeStayAsync(Guid orgId, IReadOnlyDictionary<string, object?> payload, CancellationToken cancellationToken) =>
+        RoutinePayload.TryGetId(payload, "bookingId", out var bookingId)
+        && await db.Bookings.AsNoTracking().SingleOrDefaultAsync(b => b.Id == bookingId && b.OrgId == orgId, cancellationToken) is { } booking
+        && StayChangeRules.IsOpen(booking, timeProvider.TodayInRome());
 
     private async Task<(string? Code, bool Blocks, CleaningAutomationTarget? Target)> PreviewCleaningAsync(
         Guid orgId,
@@ -647,6 +658,8 @@ public class RoutineService(
                     return await CreateActivityAsync(routine, actionIndex, action, payload, cancellationToken);
                 case RoutineActionType.CreateCleaningRequest:
                     return await CreateCleaningRequestAsync(routine, actionIndex, action, payload, cancellationToken);
+                case RoutineActionType.ApplyStayChange when stayChanges is not null:
+                    return await stayChanges.ExecuteAsync(routine.OrgId, actionIndex, action, payload, cancellationToken);
                 case RoutineActionType.RequestReview:
                     return await RequestReviewAsync(routine, actionIndex, action, payload, cancellationToken);
                 case RoutineActionType.MessageToGuest when scheduledMessages is not null && featureFlags.IsEnabled(FeatureFlags.ScheduledMessages):

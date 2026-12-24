@@ -12,10 +12,12 @@ public sealed record RoutineTurnDto([Required, RegularExpression("^(host|casazen
 
 public sealed record RecurringWorkDto(string ActivityType, int Count, string? Automation);
 
-public sealed record ProposedActionDto(string Type, string? Text, int? DueInDays, int? Days, int? Hours, string? Tag, string? Body, string? Language)
+public sealed record ProposedActionDto(string Type, string? Text, int? DueInDays, int? Days, int? Hours, string? Tag, string? Body, string? Language,
+    IReadOnlyList<string>? Kinds, int? MaxExtraNights, int? MaxPriceDrop)
 {
     public static ProposedActionDto From(ProposedAction action) => new(
-        action.Type.ToString(), action.Text, action.DueInDays, action.Days, action.Hours, action.Tag, action.Message?.Body, action.Message?.Language);
+        action.Type.ToString(), action.Text, action.DueInDays, action.Days, action.Hours, action.Tag, action.Message?.Body, action.Message?.Language,
+        action.StayChange?.Kinds.Select(kind => kind.ToString()).ToList(), action.StayChange?.MaxExtraNights, action.StayChange?.MaxPriceDrop);
 }
 
 public sealed record ProposedRoutineDto(

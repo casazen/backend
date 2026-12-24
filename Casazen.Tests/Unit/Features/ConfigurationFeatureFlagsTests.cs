@@ -205,6 +205,7 @@ public class ConfigurationFeatureFlagsTests
                 "OwnerPortalVisibility",
                 "DashboardTodayCards",
                 "RoutineProposals",
+                "RoutineStayChanges",
                 "ReportsSuite",
             },
             FeatureFlags.All);

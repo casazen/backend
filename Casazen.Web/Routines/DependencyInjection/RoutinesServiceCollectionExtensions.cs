@@ -13,6 +13,7 @@ public static class RoutinesServiceCollectionExtensions
     public static IServiceCollection AddCasazenRoutineServices(this IServiceCollection services)
     {
         services.AddScoped<RoutineBookingActions>();
+        services.AddScoped<RoutineStayChangeAction>();
         services.AddScoped<IRoutineService, RoutineService>();
         services.AddScoped<PresetAgentTrainer>();
         services.AddScoped<IRoutineManagementService, RoutineManagementService>();

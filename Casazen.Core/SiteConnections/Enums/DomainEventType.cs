@@ -123,4 +123,6 @@ public enum DomainEventType
     LateCheckoutConfirmed = 211,
     CleaningCompletionReminder = 212,
     CleaningCompletionEscalation = 213,
+
+    GuestStayChangeRequested = 220,
 }

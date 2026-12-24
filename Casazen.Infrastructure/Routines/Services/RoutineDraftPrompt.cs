@@ -22,10 +22,10 @@ public static class RoutineDraftPrompt
     private static readonly RoutineEventType[] TimedEvents =
         [RoutineEventType.BeforeCheckin, RoutineEventType.AfterCheckin, RoutineEventType.BeforeCheckout, RoutineEventType.AfterCheckout];
 
-    // Nothing starts a weekly routine yet, and waiting is not a thing to do: it only comes before one.
-    private static readonly RoutineEventType[] Events = [.. Enum.GetValues<RoutineEventType>().Where(type => type != RoutineEventType.WeeklyRecurrence)];
+    // Nothing starts a weekly routine yet, and waiting is not a thing to do: it only comes before one. A change of the stay needs limits these steps do not have.
+    private static readonly RoutineEventType[] Events = [.. Enum.GetValues<RoutineEventType>().Where(type => type is not (RoutineEventType.WeeklyRecurrence or RoutineEventType.StayChangeRequested))];
 
-    private static readonly RoutineActionType[] Actions = [.. Enum.GetValues<RoutineActionType>().Where(type => type != RoutineActionType.Wait)];
+    private static readonly RoutineActionType[] Actions = [.. Enum.GetValues<RoutineActionType>().Where(type => type is not (RoutineActionType.Wait or RoutineActionType.ApplyStayChange))];
 
     public static AiRequest Build(string instruction) => new(JsonSerializer.Serialize(new { instruction }), [], """
         You read what a holiday-rental host wants CasaZen to do by itself, and answer with the steps of one routine as a single JSON object:

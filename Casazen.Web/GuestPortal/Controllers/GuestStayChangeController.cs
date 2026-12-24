@@ -1,6 +1,9 @@
 using System.ComponentModel.DataAnnotations;
 using Casazen.Core.Entities;
+using Casazen.Core.Entities.Enums;
+using Casazen.Core.GuestPortal.Events;
 using Casazen.Core.Exceptions;
+using Casazen.Core.Routines.Services;
 using Casazen.Core.Services;
 using Casazen.Core.Utilities;
 using Casazen.Infrastructure.Data;
@@ -14,7 +17,7 @@ using Npgsql;
 namespace Casazen.Web.Controllers;
 
 public sealed class GuestStayChangeController(AppDbContext db, IHostBookingService bookings,
-    GuestPortalHostNotifications notifications, TimeProvider clock) : GuestPortalControllerBase
+    GuestPortalHostNotifications notifications, TimeProvider clock, IDomainEventRecorder domainEvents) : GuestPortalControllerBase
 {
     internal const string NotificationType = "guest-stay-change-requested";
 
@@ -96,6 +99,8 @@ public sealed class GuestStayChangeController(AppDbContext db, IHostBookingServi
             CreatedAt = clock.GetUtcNow().UtcDateTime
         };
         db.GuestStayChanges.Add(change);
+        domainEvents.Record(DomainEventType.GuestStayChangeRequested, booking.Id,
+            new GuestStayChangeRequestedPayload(booking.Id, booking.PropertyId, change.Id), $"guest-stay-change:{change.Id}", booking.OrgId);
         try
         {
             await db.SaveChangesAsync(ct);
@@ -135,8 +140,7 @@ public sealed class GuestStayChangeController(AppDbContext db, IHostBookingServi
     private IQueryable<GuestStayChange> Changes() => db.GuestStayChanges.AsNoTracking()
         .Where(change => change.BookingId == Portal.BookingId && change.OrgId == Portal.OrgId);
 
-    private bool Eligible(Booking booking) => booking.Source == BookingSource.Direct && booking.Status == BookingStatus.Confirmed
-        && booking.NoShowAt is null && booking.CheckInDate.Date >= clock.TodayInRome();
+    private bool Eligible(Booking booking) => StayChangeRules.IsOpen(booking, clock.TodayInRome());
 
     private static DateTime UtcDate(DateOnly date) => date.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
 

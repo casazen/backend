@@ -84,7 +84,16 @@ public sealed record HostBookingUpdate(
     string? RequestedByUserId = null,
     bool CanMoveMoney = false,
     Guid? GuestStayChangeId = null,
-    bool GuestWillPay = false);
+    bool GuestWillPay = false)
+{
+    public static HostBookingUpdate ForGuestChange(GuestStayChange change, string? requestedByUserId, bool canMoveMoney)
+    {
+        ArgumentNullException.ThrowIfNull(change);
+
+        return new HostBookingUpdate(change.BookingId, change.Arrival, change.Departure, change.Adults + change.ChildrenAges.Length, change.ChildrenAges.Length,
+            change.ChildrenAges, SpecialRequests: null, RequestedByUserId: requestedByUserId, CanMoveMoney: canMoveMoney, GuestStayChangeId: change.Id, GuestWillPay: true);
+    }
+}
 
 public sealed record OtaAmountsInput(decimal? Commission, decimal? Net, decimal? Paid, decimal? Balance)
 {

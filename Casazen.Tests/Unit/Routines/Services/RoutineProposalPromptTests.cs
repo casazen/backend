@@ -72,6 +72,12 @@ public class RoutineProposalPromptTests
     [InlineData("""
         "event":"BookingNew","actions":[{"type":"MessageToGuest","body":"Ciao"}]
         """)]
+    [InlineData("""
+        "event":"StayChangeRequested","actions":[{"type":"ApplyStayChange"}]
+        """)]
+    [InlineData("""
+        "event":"BookingModified","actions":[{"type":"ApplyStayChange","kinds":["Extend"]}]
+        """)]
     public void Parse_AStepOrALimitCasaZenCannotRun_RefusesTheWholeProposal(string routine) =>
         Assert.Same(RoutineProposal.Unclear, RoutineProposalPrompt.Parse(Proposal(routine), Everything));
 
@@ -95,6 +101,24 @@ public class RoutineProposalPromptTests
         Assert.DoesNotContain("AddTag", prompt, StringComparison.Ordinal);
         Assert.Contains("{{guest_name}}", prompt, StringComparison.Ordinal);
         Assert.DoesNotContain("AlloggiatiReceiptArrived", prompt, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Parse_AWholeCaseOfAStayChange_KeepsTheLimits_AndIsOfferedOnlyWhenItCanRun()
+    {
+        const string more = """
+            "event":"StayChangeRequested","actions":[{"type":"ApplyStayChange","kinds":["Extend","Shorten"],"maxExtraNights":3,"maxPriceDrop":null}]
+            """;
+        var without = Everything with { Actions = Everything.Actions.Where(a => a != RoutineActionType.ApplyStayChange).ToHashSet() };
+
+        var limits = RoutineProposalPrompt.Parse(Proposal(more), Everything).Routine!.Actions.Single().StayChange!;
+        Assert.Equal([Casazen.Core.Routines.Services.StayChangeKind.Extend, Casazen.Core.Routines.Services.StayChangeKind.Shorten], limits.Kinds);
+        Assert.Equal((3, 0), (limits.MaxExtraNights, limits.MaxPriceDrop));
+        Assert.Same(RoutineProposal.Unclear, RoutineProposalPrompt.Parse(Proposal(more), without));
+
+        string PromptOf(RoutineProposalAbilities abilities) => RoutineProposalPrompt.Build([new RoutineConversationTurn(true, "Prova")], abilities).SystemPrompt!;
+        Assert.Contains("StayChangeRequested", PromptOf(Everything), StringComparison.Ordinal);
+        Assert.DoesNotContain("StayChange", PromptOf(without), StringComparison.Ordinal);
     }
 
     [Fact]
