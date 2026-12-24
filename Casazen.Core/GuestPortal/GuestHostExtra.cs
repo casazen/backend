@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using Casazen.Core.Entities;
 using Casazen.Core.Multitenancy;
 using Microsoft.EntityFrameworkCore;
 
@@ -58,6 +59,19 @@ public sealed class GuestHostExtraOrder : ITenantOwned
     public DateTime? ClosedAt { get; set; }
     public DateTime? PaidAt { get; set; }
 
+    // Set when the host adds the charge from the booking: the guest can pay it but neither drop nor change it.
+    [MaxLength(AddedByUserIdMaxLength)] public string? AddedByUserId { get; set; }
+    public PaymentMethod? CollectedWith { get; set; }
+    public DateTime? ProviderAvailableOn { get; set; }
+    public int ProviderFeeFetchAttempts { get; set; }
+
+    public bool IsHostCharge => AddedByUserId is not null;
+
+    // Bundled in the payment of a direct checkout: such an order never has a payment of its own.
+    public bool IsPaidWithBooking => !IsHostCharge && StripeIntentId is null && CollectedWith is null
+        && Status is GuestHostExtraStatus.Paid or GuestHostExtraStatus.Fulfilled or GuestHostExtraStatus.PendingBookingPayment;
+
+    public const int AddedByUserIdMaxLength = 255;
     public const int GuestNoteMaxLength = 300;
     public const int DeclineMessageMaxLength = 500;
 }

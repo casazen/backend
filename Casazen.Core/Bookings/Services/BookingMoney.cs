@@ -1,4 +1,5 @@
 using Casazen.Core.Entities;
+using Casazen.Core.GuestPortal;
 using Casazen.Core.Services;
 
 namespace Casazen.Core.Bookings.Services;
@@ -33,6 +34,40 @@ public enum BookingPayoutSource
 
 public sealed record BookingMoneyPayment(PaymentStatus Status, decimal Amount, decimal RefundedAmount, DateTime? ProcessedAt, bool ThroughStripe);
 
+// InPrice: chosen at the direct checkout and paid with the stay, so its amount is already in the total of the booking.
+public sealed record BookingMoneyCharge(
+    Guid Id,
+    string Name,
+    decimal Amount,
+    bool InPrice,
+    bool Settled,
+    bool AddedByHost = false,
+    DateTime? SettledAt = null,
+    BookingChargeSettlement? SettledWith = null,
+    TimeOnly? AgreedTime = null,
+    GuestHostExtraCalendar? AgreedCalendar = null)
+{
+    public DateOnly? CreditedOn { get; init; }
+}
+
+public enum BookingChargeSettlement
+{
+    Card,
+    Cash,
+    BankTransfer,
+}
+
+public sealed record BookingMoneyTax(
+    TouristTaxCollector? Collector,
+    decimal? AmountDue,
+    decimal Collected,
+    bool PaidAtProperty,
+    DateTime? CollectedAt,
+    int TaxedGuests,
+    int ExemptGuests,
+    int Nights,
+    decimal? RatePerNight);
+
 public sealed record BookingMoneyFacts(
     decimal Total,
     decimal Stay,
@@ -44,9 +79,30 @@ public sealed record BookingMoneyFacts(
     decimal? ChannelCommission,
     DateOnly Arrival,
     string Timezone,
-    IReadOnlyList<BookingMoneyPayment> Payments);
+    IReadOnlyList<BookingMoneyPayment> Payments)
+{
+    public int Nights { get; init; }
 
-public sealed record BookingMoneyLine(BookingMoneyLineKind Kind, decimal Amount, BookingMoneyPayer Payer, BookingLineFiscal? Fiscal = null);
+    public decimal? ChannelNet { get; init; }
+
+    public IReadOnlyList<BookingMoneyCharge> Charges { get; init; } = [];
+
+    public BookingMoneyTax? Tax { get; init; }
+}
+
+public sealed record BookingMoneyLine(BookingMoneyLineKind Kind, decimal Amount, BookingMoneyPayer Payer, BookingLineFiscal? Fiscal = null)
+{
+    public BookingMoneyCharge? Charge { get; init; }
+
+    public BookingMoneyTax? Tax { get; init; }
+
+    public int? Nights { get; init; }
+
+    public decimal? PricePerNight { get; init; }
+
+    // Null when the line is paid with the booking as a whole; otherwise whether the guest already paid this line on its own.
+    public bool? Settled { get; init; }
+}
 
 public sealed record BookingPayout(decimal Amount, DateOnly? ExpectedOn, BookingPayoutSource Source);
 
@@ -60,17 +116,28 @@ public sealed record BookingMoneySummary(
     BookingMoneyCollector Collector,
     decimal? ChannelCommission,
     BookingPayout? ExpectedPayout,
-    IReadOnlyList<BookingMoneyLine> Lines);
+    IReadOnlyList<BookingMoneyLine> Lines)
+{
+    public decimal ChannelShare { get; init; }
+
+    public decimal GuestShare { get; init; }
+
+    public decimal? ChannelCommissionPercent { get; init; }
+
+    public decimal? ChannelPaymentFee { get; init; }
+}
 
 public static class BookingMoney
 {
     public static BookingMoneyFacts FactsOf(Booking booking)
     {
         ArgumentNullException.ThrowIfNull(booking);
+        // The base price of a booking includes the cleaning fee; the panel shows the two apart.
+        var cleaning = Math.Clamp(booking.CleaningFee, 0m, Math.Max(booking.BasePrice, 0m));
         return new BookingMoneyFacts(
             booking.TotalPrice,
-            booking.BasePrice,
-            booking.CleaningFee,
+            booking.BasePrice - cleaning,
+            cleaning,
             booking.TouristTax,
             StayCurrency.ForProperty(booking.Property),
             OtaChannelActionPolicy.IsChannelBooking(booking),
@@ -80,18 +147,26 @@ public static class BookingMoney
             booking.Property.Timezone,
             booking.Payments
                 .Select(p => new BookingMoneyPayment(p.Status, p.Amount, p.RefundedAmount, p.ProcessedAt, p.StripePaymentIntentId != null))
-                .ToList());
+                .ToList())
+        {
+            Nights = (booking.CheckOutDate.Date - booking.CheckInDate.Date).Days,
+            ChannelNet = booking.OtaNetAmount,
+        };
     }
 
+    public static BookingMoneyFacts FactsOf(Booking booking, IEnumerable<BookingMoneyCharge> charges, BookingMoneyTax? tax = null) =>
+        FactsOf(booking) with { Charges = charges.ToList(), Tax = tax };
+
     // What the host still has to collect from the guest, as the booking's money panel says it; a cancelled booking has nothing left to collect.
-    public static decimal ToCollectFromGuest(Booking booking, IEnumerable<BookingPaymentFact> payments)
+    public static decimal ToCollectFromGuest(
+        Booking booking, IEnumerable<BookingPaymentFact> payments, IEnumerable<BookingMoneyCharge>? charges = null)
     {
         ArgumentNullException.ThrowIfNull(booking);
         ArgumentNullException.ThrowIfNull(payments);
         if (booking.Status == BookingStatus.Cancelled)
             return 0m;
 
-        var facts = FactsOf(booking) with
+        var facts = FactsOf(booking, charges ?? []) with
         {
             Payments = payments.Select(p => new BookingMoneyPayment(p.Status, p.Amount, p.RefundedAmount, null, false)).ToList(),
         };
@@ -101,8 +176,7 @@ public static class BookingMoney
     public static BookingMoneySummary Summarize(BookingMoneyFacts facts)
     {
         ArgumentNullException.ThrowIfNull(facts);
-        var collected = BookingListRules.PaidAmount(facts.Payments.Select(p => new BookingPaymentFact(p.Status, p.Amount, p.RefundedAmount)));
-        var toCollect = Math.Max(0m, facts.Total - collected);
+        var paid = BookingListRules.PaidAmount(facts.Payments.Select(p => new BookingPaymentFact(p.Status, p.Amount, p.RefundedAmount)));
         var collector = !facts.ChannelBooking
             ? BookingMoneyCollector.Host
             : facts.ChannelCollects switch
@@ -114,35 +188,105 @@ public static class BookingMoney
         var channelPays = collector == BookingMoneyCollector.Channel;
         var payer = channelPays ? BookingMoneyPayer.Channel : BookingMoneyPayer.Guest;
 
-        var lines = new List<BookingMoneyLine> { new(BookingMoneyLineKind.Stay, facts.Stay, payer) };
-        if (facts.Cleaning != 0m)
-            lines.Add(new(BookingMoneyLineKind.Cleaning, facts.Cleaning, payer));
-        // The tourist tax is the guest's to pay at the property unless the channel says it collected it with the stay.
-        if (facts.TouristTax != 0m)
-            lines.Add(new(BookingMoneyLineKind.TouristTax, facts.TouristTax, payer));
-        var extra = facts.Total - facts.Stay - facts.Cleaning - facts.TouristTax;
-        if (extra > 0m)
-            lines.Add(new(BookingMoneyLineKind.Extra, extra, payer));
+        var tax = TaxOf(facts, channelPays);
+        var ownCharges = facts.Charges.Where(c => !c.InPrice).ToList();
+        var bookingShare = facts.Total - (tax.InTotal && tax.OnItsOwn ? tax.Amount : 0m);
+        var bookingDue = Math.Max(0m, bookingShare - paid);
+        var guestExtra = ownCharges.Sum(c => c.Amount) + (tax.OnItsOwn ? tax.Amount : 0m);
+        var guestExtraPaid = ownCharges.Where(c => c.Settled).Sum(c => c.Amount) + (tax.OnItsOwn ? tax.Settled : 0m);
+        var fromGuest = (channelPays ? 0m : bookingDue) + guestExtra - guestExtraPaid;
+        var fromChannel = channelPays ? bookingDue : 0m;
+        var commission = facts.ChannelBooking ? facts.ChannelCommission : null;
 
         return new BookingMoneySummary(
             facts.Currency,
-            facts.Total,
-            collected,
-            toCollect,
-            channelPays ? 0m : toCollect,
-            channelPays ? toCollect : 0m,
+            bookingShare + guestExtra,
+            paid + guestExtraPaid,
+            fromGuest + fromChannel,
+            fromGuest,
+            fromChannel,
             collector,
-            facts.ChannelBooking ? facts.ChannelCommission : null,
-            PayoutOf(facts, collector, collected),
-            lines);
+            commission,
+            PayoutOf(facts, collector, bookingShare, paid),
+            LinesOf(facts, payer, tax))
+        {
+            ChannelShare = channelPays ? bookingShare : 0m,
+            GuestShare = (channelPays ? 0m : bookingShare) + guestExtra,
+            ChannelCommissionPercent = commission is { } kept && bookingShare > 0m ? Math.Round(kept * 100m / bookingShare, 1) : null,
+            ChannelPaymentFee = channelPays && PaymentFeeOf(facts, bookingShare) is > 0m and { } fee ? fee : null,
+        };
     }
 
-    private static BookingPayout? PayoutOf(BookingMoneyFacts facts, BookingMoneyCollector collector, decimal collected)
+    private readonly record struct TaxShare(decimal Amount, bool InTotal, bool OnItsOwn, decimal Settled, BookingMoneyPayer Payer);
+
+    private static TaxShare TaxOf(BookingMoneyFacts facts, bool channelPays)
+    {
+        var hostCollects = facts.Tax?.Collector == TouristTaxCollector.Host;
+        var priced = facts.TouristTax > 0m;
+        var amount = priced ? facts.TouristTax : hostCollects ? facts.Tax?.AmountDue ?? 0m : 0m;
+        // A portal gives the tax beside its total when the host is the one who collects it.
+        var inTotal = priced && (!facts.ChannelBooking || facts.Stay + facts.Cleaning + facts.TouristTax <= facts.Total);
+        var paidApart = facts.Tax is { } own && (own.PaidAtProperty || own.Collected > 0m);
+        var onItsOwn = amount > 0m && (!inTotal || (channelPays && hostCollects) || paidApart);
+        var payer = channelPays && !(hostCollects && onItsOwn) ? BookingMoneyPayer.Channel : BookingMoneyPayer.Guest;
+        // A tax the portal keeps outside its total and collects itself never passes through the host.
+        if (onItsOwn && payer == BookingMoneyPayer.Channel)
+            return new TaxShare(0m, false, false, 0m, payer);
+        var settled = facts.Tax is null ? 0m : facts.Tax.PaidAtProperty ? amount : Math.Clamp(facts.Tax.Collected, 0m, amount);
+        return new TaxShare(amount, inTotal, onItsOwn, settled, payer);
+    }
+
+    private static List<BookingMoneyLine> LinesOf(BookingMoneyFacts facts, BookingMoneyPayer payer, TaxShare tax)
+    {
+        var lines = new List<BookingMoneyLine>
+        {
+            new(BookingMoneyLineKind.Stay, facts.Stay, payer)
+            {
+                Nights = facts.Nights > 0 ? facts.Nights : null,
+                PricePerNight = PricePerNight(facts.Stay, facts.Nights),
+            },
+        };
+        if (facts.Cleaning != 0m)
+            lines.Add(new(BookingMoneyLineKind.Cleaning, facts.Cleaning, payer));
+        if (tax.Amount != 0m)
+        {
+            lines.Add(new(BookingMoneyLineKind.TouristTax, tax.Amount, tax.Payer)
+            {
+                Tax = facts.Tax,
+                Settled = tax.OnItsOwn ? tax.Settled >= tax.Amount : null,
+            });
+        }
+
+        var inPrice = facts.Charges.Where(c => c.InPrice).ToList();
+        lines.AddRange(inPrice.Select(c => new BookingMoneyLine(BookingMoneyLineKind.Extra, c.Amount, payer) { Charge = c }));
+        var rest = facts.Total - facts.Stay - facts.Cleaning - (tax.InTotal ? tax.Amount : 0m) - inPrice.Sum(c => c.Amount);
+        if (rest > 0m)
+            lines.Add(new(BookingMoneyLineKind.Extra, rest, payer));
+        lines.AddRange(facts.Charges.Where(c => !c.InPrice)
+            .Select(c => new BookingMoneyLine(BookingMoneyLineKind.Extra, c.Amount, BookingMoneyPayer.Guest) { Charge = c, Settled = c.Settled }));
+        return lines;
+    }
+
+    // Guests taxed at different rates (reduced or seasonal) have no single rate to show.
+    public static decimal? RatePerNight(IEnumerable<(decimal Amount, int Nights)> guests)
+    {
+        var rates = guests.Select(g => PricePerNight(g.Amount, g.Nights)).Distinct().ToList();
+        return rates is [{ } rate] ? rate : null;
+    }
+
+    // Nights at different prices have no single price: nothing is shown rather than an average the guest was never quoted.
+    private static decimal? PricePerNight(decimal stay, int nights) =>
+        nights > 0 && stay > 0m && Math.Round(stay / nights, 2) * nights == stay ? Math.Round(stay / nights, 2) : null;
+
+    private static decimal? PaymentFeeOf(BookingMoneyFacts facts, decimal bookingShare) =>
+        facts.ChannelNet is { } net ? bookingShare - (facts.ChannelCommission ?? 0m) - net : null;
+
+    private static BookingPayout? PayoutOf(BookingMoneyFacts facts, BookingMoneyCollector collector, decimal bookingShare, decimal collected)
     {
         if (collector == BookingMoneyCollector.Channel)
         {
             // The portals pay out the day after the arrival, in the property's own calendar.
-            return new BookingPayout(facts.Total - (facts.ChannelCommission ?? 0m), facts.Arrival.AddDays(1), BookingPayoutSource.Channel);
+            return new BookingPayout(facts.ChannelNet ?? bookingShare - (facts.ChannelCommission ?? 0m), facts.Arrival.AddDays(1), BookingPayoutSource.Channel);
         }
 
         if (collected <= 0m)

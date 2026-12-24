@@ -240,7 +240,8 @@ public sealed record BookingFiscalDocumentDto(
     string Currency,
     string PaymentState,
     DateOnly? IssueDate,
-    Guid? CreditedDocumentId)
+    Guid? CreditedDocumentId,
+    string Source)
 {
     public static BookingFiscalDocumentDto From(FiscalDocument document)
     {
@@ -254,7 +255,8 @@ public sealed record BookingFiscalDocumentDto(
             document.Currency,
             document.PaymentState.ToString(),
             document.IssueDate,
-            document.CreditedDocumentId);
+            document.CreditedDocumentId,
+            document.Source.ToString());
     }
 }
 

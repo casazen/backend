@@ -19,6 +19,8 @@ public interface IPaymentProviderFeeService
     Task<PaymentProviderFeeOutcome> CaptureAsync(Guid paymentId, CancellationToken ct = default);
 
     Task<IReadOnlyList<Guid>> DuePaymentIdsAsync(int max, CancellationToken ct = default);
+
+    Task<int> CaptureExtraCreditDatesAsync(int max, CancellationToken ct = default);
 }
 
 public enum PaymentProviderFeeOutcome

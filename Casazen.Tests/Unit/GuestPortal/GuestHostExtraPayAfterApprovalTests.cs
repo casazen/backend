@@ -1,3 +1,4 @@
+using Casazen.Core.Entities;
 using Casazen.Core.Exceptions;
 using Casazen.Core.Features;
 using Casazen.Core.GuestPortal;
@@ -11,6 +12,7 @@ using Microsoft.Extensions.Configuration;
 using Moq;
 using Stripe;
 using Xunit;
+using PaymentMethod = Casazen.Core.Entities.PaymentMethod;
 
 namespace Casazen.Tests.Unit.GuestPortal;
 
@@ -190,6 +192,53 @@ public sealed class GuestHostExtraPayAfterApprovalTests : IDisposable
             RequiresApproval = true,
         }, true, _ => Task.FromResult(true), default);
         return (portal, service, extra!.Value);
+    }
+
+    [Fact]
+    public async Task AddHostChargeAsync_GuestPaysItButCannotDropIt()
+    {
+        var (portal, service, _) = await SetupAsync();
+        var charge = await service.AddHostChargeAsync(portal.OrgId, portal.BookingId, new("Late check-out", 45m), "auth0|host", default);
+        _stripe.Setup(s => s.CreateConnectedAccountPaymentIntentAsync("acct_extra", 4500, "eur", It.IsAny<Dictionary<string, string>>(),
+            It.IsAny<string>(), "Late check-out", It.IsAny<CancellationToken>())).ReturnsAsync(Intent(charge.Id, portal.OrgId, "requires_payment_method"));
+
+        await Assert.ThrowsAsync<DomainConflictException>(() =>
+            service.ChangeStatusAsync(portal.OrgId, portal.BookingId, charge.Id, GuestHostExtraStatus.Cancelled, false, default));
+        var payment = await service.PayAsync(portal, charge.Id, default);
+
+        Assert.Equal("pi_after_approval_secret_mock", payment.ClientSecret);
+        Assert.True((await service.ListAsync(portal, default)).Orders.Single(o => o.Id == charge.Id).AddedByHost);
+    }
+
+    [Fact]
+    public async Task CollectAsync_PaymentPageOpen_ClosesItBeforeRecordingTheCash()
+    {
+        var (portal, service, _) = await SetupAsync();
+        var charge = await service.AddHostChargeAsync(portal.OrgId, portal.BookingId, new("Late check-out", 45m), "auth0|host", default);
+        var stored = await _world.Db.GuestHostExtraOrders.SingleAsync(o => o.Id == charge.Id);
+        stored.StripeIntentId = "pi_after_approval";
+        stored.StripeAccountId = "acct_extra";
+        await _world.Db.SaveChangesAsync();
+        var intent = Intent(charge.Id, portal.OrgId, "requires_payment_method");
+        _stripe.Setup(s => s.GetPaymentIntentAsync(intent.Id, "acct_extra", It.IsAny<CancellationToken>())).ReturnsAsync(intent);
+        _stripe.Setup(s => s.CancelPaymentIntentAsync(intent.Id, "acct_extra", It.IsAny<string>(), It.IsAny<CancellationToken>())).ReturnsAsync(intent);
+
+        var paid = await service.CollectAsync(portal.OrgId, portal.BookingId, charge.Id, new(PaymentMethod.CashOnArrival, null), default);
+
+        Assert.Equal((GuestHostExtraStatus.Paid, PaymentMethod.CashOnArrival), (paid.Status, paid.CollectedWith));
+        Assert.False(paid.IsPaidWithBooking);
+        Assert.Null(paid.StripeIntentId);
+        _stripe.Verify(s => s.CancelPaymentIntentAsync(intent.Id, "acct_extra", It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task AddHostChargeAsync_InvalidAmountOrName_IsRefused()
+    {
+        var (portal, service, _) = await SetupAsync();
+
+        await Assert.ThrowsAsync<DomainRuleException>(() => service.AddHostChargeAsync(portal.OrgId, portal.BookingId, new("Extra", 0m), "auth0|host", default));
+        await Assert.ThrowsAsync<DomainRuleException>(() => service.AddHostChargeAsync(portal.OrgId, portal.BookingId, new("Extra", 1.234m), "auth0|host", default));
+        await Assert.ThrowsAsync<DomainRuleException>(() => service.AddHostChargeAsync(portal.OrgId, portal.BookingId, new("  ", 5m), "auth0|host", default));
     }
 
     private static async Task<GuestHostExtraOrderView> ApprovedAsync(PortalContext portal, GuestHostExtraService service, Guid extra)

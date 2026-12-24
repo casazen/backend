@@ -1,4 +1,5 @@
 using Casazen.Core.Entities;
+using Casazen.Core.GuestPortal;
 using Casazen.Core.Multitenancy;
 using Casazen.Core.Services;
 using Casazen.Infrastructure.Data;
@@ -121,6 +122,51 @@ public class PaymentProviderFeeProofTests
         Assert.DoesNotContain(recent.Id, ids);
         Assert.DoesNotContain(pendingStatus.Id, ids);
         Assert.DoesNotContain(cash.Id, ids);
+    }
+
+    [Fact]
+    public async Task CaptureExtraCreditDates_ReadsOnlyTheExtrasPaidByCardAndStopsAfterTheAttempts()
+    {
+        await using var db = NewDb();
+        var paid = SeedExtra(db, "pi_TEST_paid", GuestHostExtraStatus.Paid);
+        var cash = SeedExtra(db, null, GuestHostExtraStatus.Paid);
+        var open = SeedExtra(db, "pi_TEST_open", GuestHostExtraStatus.ReadyToPay);
+        await db.SaveChangesAsync();
+        var availableOn = Now.UtcDateTime.AddDays(3);
+        var stripe = new Mock<IStripeService>();
+        stripe.SetupSequence(s => s.GetChargeBalanceTransactionAsync("pi_TEST_paid", "acct_TEST", It.IsAny<CancellationToken>()))
+            .ReturnsAsync((StripeBalanceTransactionInfo?)null)
+            .ReturnsAsync(new StripeBalanceTransactionInfo("txn_TEST", 75, 2925, "eur", availableOn));
+        var service = Service(db, stripe.Object);
+
+        Assert.Equal(0, await service.CaptureExtraCreditDatesAsync(10));
+        Assert.Equal(1, paid.ProviderFeeFetchAttempts);
+        Assert.Equal(1, await service.CaptureExtraCreditDatesAsync(10));
+        Assert.Equal(0, await service.CaptureExtraCreditDatesAsync(10));
+
+        Assert.Equal(availableOn, paid.ProviderAvailableOn);
+        Assert.Null(cash.ProviderAvailableOn);
+        Assert.Null(open.ProviderAvailableOn);
+        stripe.Verify(s => s.GetChargeBalanceTransactionAsync(It.IsAny<string>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()), Times.Exactly(2));
+    }
+
+    private static GuestHostExtraOrder SeedExtra(AppDbContext db, string? intent, GuestHostExtraStatus status)
+    {
+        var order = new GuestHostExtraOrder
+        {
+            OrgId = OrgId,
+            BookingId = Guid.NewGuid(),
+            Name = "Late check-out TEST",
+            Quantity = 1,
+            Amount = 30m,
+            Currency = "EUR",
+            Status = status,
+            StripeIntentId = intent,
+            StripeAccountId = "acct_TEST",
+            PaidAt = Now.UtcDateTime.AddHours(-1),
+        };
+        db.GuestHostExtraOrders.Add(order);
+        return order;
     }
 
     [Fact]

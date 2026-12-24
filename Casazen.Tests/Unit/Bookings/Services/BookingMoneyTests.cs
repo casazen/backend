@@ -1,6 +1,7 @@
 using Casazen.Core.Bookings.Services;
 using Casazen.Core.Entities;
 using Casazen.Core.Services;
+using Casazen.Core.TouristTax;
 using Xunit;
 
 namespace Casazen.Tests.Unit.Bookings.Services;
@@ -99,5 +100,87 @@ public class BookingMoneyTests
         booking.OtaCompanyCollect = true;
 
         Assert.Equal(0m, BookingMoney.ToCollectFromGuest(booking, []));
+    }
+
+    // Three nights at 290 with a 90 cleaning fee collected by the portal; the host collects the tourist tax and the late check-out.
+    private static BookingMoneyFacts PortalStay(bool taxPaid = false) =>
+        new(960m, 870m, 90m, 0m, "EUR", true, true, 144m, new DateOnly(2026, 12, 22), "Europe/Rome", [])
+        {
+            Nights = 3,
+            Tax = new BookingMoneyTax(TouristTaxCollector.Host, 15m, 0m, taxPaid, null, 2, 1, 3, 2.5m),
+            Charges = [new BookingMoneyCharge(Guid.NewGuid(), "Late check-out", 30m, false, true, AddedByHost: true)],
+        };
+
+    [Fact]
+    public void Summarize_PortalStayWithTaxAndCharge_SplitsWhoPaysWhat()
+    {
+        var money = BookingMoney.Summarize(PortalStay());
+
+        Assert.Equal((1005m, 960m, 45m), (money.Total, money.ChannelShare, money.GuestShare));
+        Assert.Equal((30m, 15m, 960m), (money.Collected, money.ToCollectFromGuest, money.ToCollectFromChannel));
+        Assert.Equal((15m, 816m), (money.ChannelCommissionPercent, money.ExpectedPayout!.Amount));
+        Assert.Null(money.ChannelPaymentFee);
+        Assert.Equal(money.Total, money.Lines.Sum(l => l.Amount));
+        Assert.Equal((3, 290m), (money.Lines[0].Nights, money.Lines[0].PricePerNight));
+        Assert.Equal([BookingMoneyPayer.Channel, BookingMoneyPayer.Channel, BookingMoneyPayer.Guest, BookingMoneyPayer.Guest], money.Lines.Select(l => l.Payer));
+        Assert.Equal([null, null, false, true], money.Lines.Select(l => l.Settled));
+    }
+
+    [Fact]
+    public void Summarize_TaxPaidAtTheProperty_LeavesNothingToTheGuest()
+    {
+        var money = BookingMoney.Summarize(PortalStay(taxPaid: true));
+
+        Assert.Equal((45m, 0m, 960m), (money.Collected, money.ToCollectFromGuest, money.ToCollectFromChannel));
+    }
+
+    [Fact]
+    public void Summarize_ChannelGivesTheNet_TheRestIsItsPaymentFee()
+    {
+        var money = BookingMoney.Summarize(PortalStay() with { ChannelNet = 802.56m });
+
+        Assert.Equal((13.44m, 802.56m), (money.ChannelPaymentFee, money.ExpectedPayout!.Amount));
+    }
+
+    [Fact]
+    public void Summarize_ExtraPaidWithTheBooking_IsNotCountedTwice()
+    {
+        var facts = new BookingMoneyFacts(400m, 300m, 50m, 0m, "EUR", false, null, null, new DateOnly(2026, 12, 22), "Europe/Rome", [])
+        {
+            Charges = [new BookingMoneyCharge(Guid.NewGuid(), "Colazione", 50m, true, true)],
+        };
+
+        var money = BookingMoney.Summarize(facts);
+
+        Assert.Equal(400m, money.Total);
+        Assert.Equal(400m, money.Lines.Sum(l => l.Amount));
+        Assert.Equal("Colazione", Assert.Single(money.Lines, l => l.Kind == BookingMoneyLineKind.Extra).Charge!.Name);
+    }
+
+    [Fact]
+    public void Summarize_NightsAtDifferentPrices_ShowsNoSinglePrice()
+    {
+        var facts = PortalStay() with { Stay = 871m, Total = 961m };
+
+        Assert.Null(BookingMoney.Summarize(facts).Lines[0].PricePerNight);
+    }
+
+    [Fact]
+    public void FactsOf_BasePriceIncludesTheCleaning_LinesAddUpToTheTotal()
+    {
+        var booking = DirectBooking();
+        booking.TotalPrice = 300m;
+
+        var money = BookingMoney.Summarize(BookingMoney.FactsOf(booking));
+
+        Assert.Equal([250m, 50m], money.Lines.Select(l => l.Amount));
+        Assert.Equal(300m, money.Total);
+    }
+
+    [Fact]
+    public void RatePerNight_DifferentRates_IsUnknown()
+    {
+        Assert.Equal(2.5m, BookingMoney.RatePerNight([(7.5m, 3), (7.5m, 3)]));
+        Assert.Null(BookingMoney.RatePerNight([(7.5m, 3), (3m, 3)]));
     }
 }

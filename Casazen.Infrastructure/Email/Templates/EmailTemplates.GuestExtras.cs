@@ -7,6 +7,7 @@ public static partial class EmailTemplates
     public static partial class Names
     {
         public const string GuestExtraApproved = "guest-extra-approved";
+        public const string GuestCharge = "guest-charge";
         public const string GuestExtraPaymentReminder = "guest-extra-payment-reminder";
         public const string GuestExtraDeclined = "guest-extra-declined";
         public const string GuestExtraLapsed = "guest-extra-lapsed";
@@ -25,6 +26,15 @@ public static partial class EmailTemplates
                 details?.HostName is { Length: > 0 } host ? ("Guest_ExtraApproved_Pill", host) : null,
                 ("Guest_ExtraApproved_Title", "Guest_ExtraApproved_Body", due))
             .Build("Guest_ExtraApproved_Subject", extraName);
+    }
+
+    public static EmailContent GuestCharge(CultureInfo culture, string guestName, string chargeName, int amountCents,
+        string? currency, string servicesUrl, GuestEmailBranding? branding = null, GuestExtraPaymentDetails? details = null)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(servicesUrl);
+        return PaymentRequest(new EmailHtmlBuilder(culture, branding), details, guestName, chargeName, amountCents, currency, servicesUrl, null,
+                ("Guest_Charge_Title", "Guest_Charge_Body", string.Empty))
+            .Build("Guest_Charge_Subject", chargeName);
     }
 
     public static EmailContent GuestExtraPaymentReminder(CultureInfo culture, string guestName, string extraName, int amountCents,

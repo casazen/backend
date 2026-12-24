@@ -1,4 +1,5 @@
 using Casazen.Core.Entities;
+using Casazen.Core.GuestPortal;
 using Casazen.Core.Services;
 using Casazen.Infrastructure.Data;
 using Casazen.Infrastructure.External;
@@ -94,6 +95,48 @@ public sealed class PaymentProviderFeeService(
         await db.SaveChangesAsync(ct);
         logger.LogInformation("Provider fees of payment {PaymentId} captured from {BalanceTransactionId}", payment.Id, transaction.Id);
         return PaymentProviderFeeOutcome.Captured;
+    }
+
+    public async Task<int> CaptureExtraCreditDatesAsync(int max, CancellationToken ct = default)
+    {
+        if (max <= 0)
+            return 0;
+
+        var settledBefore = timeProvider.GetUtcNow().UtcDateTime - PaymentProviderFees.SettleDelay;
+        var due = await db.GuestHostExtraOrders
+            .IgnoreQueryFilters([AppDbContext.TenantQueryFilter])
+            .Where(o => o.StripeIntentId != null
+                && (o.Status == GuestHostExtraStatus.Paid || o.Status == GuestHostExtraStatus.Fulfilled)
+                && o.PaidAt != null
+                && o.PaidAt < settledBefore
+                && o.ProviderAvailableOn == null
+                && o.ProviderFeeFetchAttempts < PaymentProviderFees.MaxAttempts)
+            .OrderBy(o => o.PaidAt)
+            .ThenBy(o => o.Id)
+            .Take(max)
+            .ToListAsync(ct);
+
+        var captured = 0;
+        foreach (var order in due)
+        {
+            try
+            {
+                var transaction = await stripe.GetChargeBalanceTransactionAsync(order.StripeIntentId!, order.StripeAccountId, ct);
+                order.ProviderAvailableOn = transaction?.AvailableOnUtc;
+            }
+            catch (StripeException ex)
+            {
+                logger.LogWarning("Credit date of extra {OrderId} not read (Stripe {ErrorCode})", order.Id, ex.StripeError?.Code ?? "unknown");
+            }
+
+            if (order.ProviderAvailableOn is null)
+                order.ProviderFeeFetchAttempts++;
+            else
+                captured++;
+            await db.SaveChangesAsync(ct);
+        }
+
+        return captured;
     }
 
     private async Task CountMissAsync(Payment payment, CancellationToken ct)

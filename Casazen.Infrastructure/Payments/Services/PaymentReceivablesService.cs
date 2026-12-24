@@ -4,6 +4,7 @@ using Casazen.Core.Payments.Contracts;
 using Casazen.Core.Payments.Services;
 using Casazen.Core.Services;
 using Casazen.Core.Utilities;
+using Casazen.Infrastructure.Bookings.Services;
 using Casazen.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
 
@@ -26,13 +27,14 @@ public sealed class PaymentReceivablesService(AppDbContext db, TimeProvider time
         if (query.PropertyId is { } propertyId)
             bookings = bookings.Where(b => b.PropertyId == propertyId);
 
-        var stays = (await bookings
+        var found = await bookings
                 .Include(b => b.Property)
                 .Include(b => b.Guest)
                 .Include(b => b.Payments)
                 .AsSplitQuery()
-                .ToListAsync(cancellationToken))
-            .Select(b => new PaymentReceivableStay(
+                .ToListAsync(cancellationToken);
+        var charges = await BookingMoneyCharges.OfAsync(db, scope.OrgId, found.Select(b => b.Id).ToList(), cancellationToken);
+        var stays = found.Select(b => new PaymentReceivableStay(
                 b.Id,
                 BookingCodes.Format(b.BookingCode),
                 b.PropertyId,
@@ -42,7 +44,7 @@ public sealed class PaymentReceivablesService(AppDbContext db, TimeProvider time
                 b.CheckInDate,
                 b.CheckOutDate,
                 b.PaymentLinkSentAt,
-                BookingMoney.Summarize(BookingMoney.FactsOf(b))));
+                BookingMoney.Summarize(BookingMoney.FactsOf(b, charges[b.Id]))));
 
         var all = PaymentReceivableRules.Build(stays, nowUtc);
         var receivables = PaymentReceivableRules.Filter(all, query.Filter).ToList();

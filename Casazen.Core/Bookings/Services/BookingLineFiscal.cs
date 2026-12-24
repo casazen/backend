@@ -11,7 +11,12 @@ public enum BookingLineFiscalState
 
 public sealed record BookingLineFiscal(BookingLineFiscalState State, string? DocumentNumber);
 
-public sealed record BookingIssuedFiscalLine(FiscalLineType LineType, string? DocumentNumber, DateOnly? IssueDate);
+public sealed record BookingIssuedFiscalLine(FiscalLineType LineType, string? DocumentNumber, DateOnly? IssueDate)
+{
+    public string? Description { get; init; }
+
+    public Guid? ExtraOrderId { get; init; }
+}
 
 public static class BookingLineFiscalRules
 {
@@ -36,8 +41,13 @@ public static class BookingLineFiscalRules
     public static BookingMoneySummary WithFiscal(BookingMoneySummary money, IReadOnlyCollection<BookingIssuedFiscalLine> issued, bool stayCancelled)
     {
         ArgumentNullException.ThrowIfNull(money);
-        return money with { Lines = money.Lines.Select(l => l with { Fiscal = Of(l.Kind, issued, stayCancelled) }).ToList() };
+        return money with { Lines = money.Lines.Select(l => l with { Fiscal = Of(l.Kind, l.Charge is { } charge ? issued.Where(i => IsOf(i, charge)).ToList() : issued, stayCancelled) }).ToList() };
     }
+
+    private static bool IsOf(BookingIssuedFiscalLine line, BookingMoneyCharge charge) =>
+        line.ExtraOrderId is { } order
+            ? order == charge.Id
+            : line.Description?.Contains(charge.Name.Split(" × ")[0], StringComparison.OrdinalIgnoreCase) == true;
 
     private static FiscalLineType[] TypesOf(BookingMoneyLineKind kind) => kind switch
     {

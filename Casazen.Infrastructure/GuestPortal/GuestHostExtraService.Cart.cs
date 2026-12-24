@@ -74,9 +74,7 @@ public sealed partial class GuestHostExtraService
 
         foreach (var order in orders)
         {
-            var extra = await db.GuestHostExtras.SingleOrDefaultAsync(x => x.OrgId == portal.OrgId &&
-                x.Id == order.ExtraId && x.PropertyIds.Contains(portal.PropertyId), ct);
-            if (extra is null || !await IsAvailableAsync(extra, booking, order.Quantity, order.Id, ct, approved: order.ApprovedAt is not null))
+            if (!await IsStillPayableAsync(portal, order, booking, ct))
                 throw Unavailable();
         }
 

@@ -1194,7 +1194,10 @@ public sealed partial class IdentityVerificationFlowService(
         return DocumentNumberProof(stored.ProofKey ?? session.TokenHash, guests.ElementAtOrDefault(position)?.DocumentNumber) == proof ? null : position;
     }
 
-    private static StoredDocumentCheck? ReadCheck(GuestCheckInSession session)
+    internal static string DocumentCheckOf(DocumentCheck check, DateTime at) =>
+        JsonSerializer.Serialize(new StoredDocumentCheck(check, string.Empty, at), Json);
+
+    internal static StoredDocumentCheck? ReadCheck(GuestCheckInSession session)
     {
         if (string.IsNullOrWhiteSpace(session.DocumentCheckJson))
             return null;

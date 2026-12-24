@@ -3,10 +3,12 @@ using Casazen.Core.Demo;
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Identity;
+using Casazen.Core.Identity.Contracts;
 using Casazen.Core.Services;
 using Casazen.Core.Utilities;
 using Casazen.Infrastructure.Demo.Services;
 using Casazen.Infrastructure.Identity;
+using Casazen.Infrastructure.Identity.Services;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 
@@ -103,6 +105,8 @@ public partial class DemoEnvironmentService
                 session.BiometricAttempts = 2;
                 session.BiometricOutcome = BiometricOutcome.Escalate;
                 session.IdentityOutcomeCode = IdentityOutcomeCodes.Review;
+                session.DocumentCheckJson = IdentityVerificationFlowService.DocumentCheckOf(
+                    new DocumentCheck(MrzRead: true, CheckDigitsValid: true, Expired: false, NamesConsistent: true, BirthDateConsistent: true, DocumentNumberConsistent: true, NationalityConsistent: true, HolderIsMinor: false), handedOver);
                 pictures =
                 [
                     new(IdentityEvidenceKind.DocumentFront, DemoIdentityPictures.ContentType, DemoIdentityPictures.Document(seed)),

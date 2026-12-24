@@ -96,6 +96,7 @@ public static partial class DemoShowcaseCatalog
         public const string BookingMoneyFiscal = "booking-money-fiscal";
 
         public const string OwnerNetAdjustment = "owner-net-adjustment";
+        public const string BookingCharges = "booking-charges";
 
         public const string InboxCounts = "inbox-counts";
 
@@ -687,6 +688,7 @@ public static partial class DemoShowcaseCatalog
         Scenario.BookingStayTerms,
         Scenario.BookingMoneyFiscal,
         Scenario.OwnerNetAdjustment,
+        Scenario.BookingCharges,
         Scenario.InboxCounts,
         Scenario.DashboardMoney,
         Scenario.PaymentReminder,
