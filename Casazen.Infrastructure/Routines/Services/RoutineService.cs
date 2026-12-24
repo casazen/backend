@@ -5,7 +5,9 @@ using Casazen.Core.Exceptions;
 using Casazen.Core.Features;
 using Casazen.Core.Models;
 using Casazen.Core.Options;
+using Casazen.Core.Scheduling;
 using Casazen.Core.Services;
+using Casazen.Infrastructure.CheckIn.Services;
 using Casazen.Infrastructure.Data;
 using Casazen.Infrastructure.Jobs;
 using Hangfire;
@@ -772,6 +774,10 @@ public class RoutineService(
                 if (booking is null || (booking.Source == BookingSource.Airbnb && !IsConfirmed(booking.Status)))
                     return RoutineCodes.AirbnbNotConfirmed;
 
+                if (await RemindsDocumentsAsync(run, action, cancellationToken)
+                    && await GuestDocumentsState.AreSentAsync(run.Db, run.OrgId, booking.Id, cancellationToken))
+                    return RoutineCodes.DocumentsComplete;
+
                 if (!action.IsOnUnlessFalse("isCampaign"))
                     return null;
 
@@ -786,6 +792,21 @@ public class RoutineService(
             default:
                 return null;
         }
+    }
+
+    private static async Task<bool> RemindsDocumentsAsync(Run run, RoutineAction action, CancellationToken cancellationToken)
+    {
+        if (action.IsOnUnlessFalse(ScheduledMessagePlanner.MissingDocumentsMarker))
+            return true;
+
+        if (!Guid.TryParse(action.GetString("templateId"), out var templateId))
+            return false;
+
+        var body = await run.Db.MessageTemplates.AsNoTracking()
+            .Where(t => t.Id == templateId && t.OrgId == run.OrgId)
+            .Select(t => t.Body)
+            .FirstOrDefaultAsync(cancellationToken);
+        return body?.Contains(MessageTemplateRenderer.CheckInLinkVariable, StringComparison.Ordinal) == true;
     }
 
     private static bool IsConfirmed(BookingStatus status) =>

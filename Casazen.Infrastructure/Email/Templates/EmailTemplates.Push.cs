@@ -155,6 +155,9 @@ public static partial class EmailTemplates
     public static PushText GuestCheckInCompletedPush(CultureInfo culture, string propertyName) =>
         Push(culture, "Push_GuestCheckInCompleted", propertyName);
 
+    public static PushText BookingRequestExpiringPush(CultureInfo culture, string propertyName) =>
+        Push(culture, "Push_BookingRequestExpiring", propertyName);
+
     public static PushText CheckInLinkFailedPush(CultureInfo culture, string propertyName) =>
         Push(culture, "Push_CheckInLinkFailed", propertyName);
 

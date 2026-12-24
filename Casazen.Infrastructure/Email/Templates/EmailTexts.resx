@@ -2968,6 +2968,24 @@
   <data name="OwnerContactInvitation_Expires" xml:space="preserve">
     <value>L'invito scade il &lt;strong&gt;{0}&lt;/strong&gt; (ora italiana).</value>
   </data>
+  <data name="OwnerDocumentRenewal_Subject" xml:space="preserve">
+    <value>Serve il documento aggiornato: {0}</value>
+  </data>
+  <data name="OwnerDocumentRenewal_Body" xml:space="preserve">
+    <value>Gentile {0},
+
+il documento «{1}» scade il {2}.
+
+Quando ha quello nuovo, lo alleghi rispondendo a questo messaggio.
+
+Grazie.</value>
+  </data>
+  <data name="Push_BookingRequestExpiring_Title" xml:space="preserve">
+    <value>Una richiesta scade tra un’ora</value>
+  </data>
+  <data name="Push_BookingRequestExpiring_Body" xml:space="preserve">
+    <value>Rispondi a chi vuole prenotare {0}: tra un’ora la richiesta scade.</value>
+  </data>
   <data name="OwnerInboxMessage_Subject" xml:space="preserve">
     <value>Nuovo messaggio da {0}</value>
   </data>

@@ -4353,6 +4353,24 @@
   <data name="RoutinePayloadInvalid" xml:space="preserve">
     <value>L'evento di prova deve essere un oggetto JSON.</value>
   </data>
+  <data name="HostAutomationInvalid" xml:space="preserve">
+    <value>L'automazione non è valida: controlla giorni, modo e scelte.</value>
+  </data>
+  <data name="HostAutomationNotActive" xml:space="preserve">
+    <value>Attiva l'automazione prima di usarla su un'attività.</value>
+  </data>
+  <data name="HostAutomationUnknownTarget" xml:space="preserve">
+    <value>Una casa o un proprietario scelti non esistono più.</value>
+  </data>
+  <data name="HostAutomationNeedsAi" xml:space="preserve">
+    <value>Per questa automazione serve il modulo AI.</value>
+  </data>
+  <data name="HostAutomationSubjectNotFound" xml:space="preserve">
+    <value>Il lavoro da fare non esiste più.</value>
+  </data>
+  <data name="TodayOrderInvalid" xml:space="preserve">
+    <value>L'ordine delle attività non è valido.</value>
+  </data>
   <data name="RoutineNeedsOrgScope" xml:space="preserve">
     <value>Le routine agiscono su tutti gli immobili dell'organizzazione: servono i permessi su tutta l'organizzazione.</value>
   </data>

@@ -2968,6 +2968,24 @@
   <data name="OwnerContactInvitation_Expires" xml:space="preserve">
     <value>The invitation expires on &lt;strong&gt;{0}&lt;/strong&gt; (Italian time).</value>
   </data>
+  <data name="OwnerDocumentRenewal_Subject" xml:space="preserve">
+    <value>We need the updated document: {0}</value>
+  </data>
+  <data name="OwnerDocumentRenewal_Body" xml:space="preserve">
+    <value>Dear {0},
+
+the document “{1}” expires on {2}.
+
+When you have the new one, attach it by replying to this message.
+
+Thank you.</value>
+  </data>
+  <data name="Push_BookingRequestExpiring_Title" xml:space="preserve">
+    <value>A request expires in an hour</value>
+  </data>
+  <data name="Push_BookingRequestExpiring_Body" xml:space="preserve">
+    <value>Answer the guest who wants to book {0}: the request expires in an hour.</value>
+  </data>
   <data name="OwnerInboxMessage_Subject" xml:space="preserve">
     <value>New message from {0}</value>
   </data>
