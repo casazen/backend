@@ -259,8 +259,9 @@ public class StayLifecycleServiceTests
     [InlineData(true, false, true, BookingErrorCodes.CheckInPending)]
     [InlineData(true, true, false, BookingErrorCodes.IdentityPending)]
     [InlineData(true, true, true, null)]
+    [InlineData(true, true, false, null, true)]
     public async Task ArrivalWithIdentification_RequiresCompletedSessionAllGuestsAndCurrentApproval(
-        bool completed, bool completeData, bool approved, string? errorCode)
+        bool completed, bool completeData, bool approved, string? errorCode, bool inPerson = false)
     {
         await using var db = CreateDb();
         var booking = await SeedAsync(db, BookingStatus.Confirmed, October1, October3);
@@ -270,6 +271,7 @@ public class StayLifecycleServiceTests
         {
             OrgId = booking.OrgId,
             BookingId = booking.Id,
+            IdentityChoice = inPerson ? null : "automatic",
             Status = completed ? GuestCheckInSessionStatus.Completo : GuestCheckInSessionStatus.InCompilazione,
         });
         if (approved)
@@ -288,6 +290,14 @@ public class StayLifecycleServiceTests
         var service = new StayLifecycleService(db, _alloggiati.Object, _alloggiatiScheduler.Object, _serviceRequests.Object,
             NullLogger<StayLifecycleService>.Instance, new FixedTimeProvider(new DateTimeOffset(October1.AddHours(16))),
             configuration: CommercialTestWorkspace.Configuration, features: flags.Object);
+
+        if (inPerson)
+        {
+            Assert.Null(await service.RegisterArrivalAutomaticallyAsync(booking.Id));
+            var arrival = await service.RegisterArrivalAsync(booking.Id);
+            Assert.Equal(BookingStatus.CheckedIn, arrival.Booking.Status);
+            return;
+        }
 
         if (errorCode is null)
         {

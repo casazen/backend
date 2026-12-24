@@ -40,7 +40,8 @@ public sealed class StayLifecycleService(
     IBookingFlowSettingsService? flowSettings = null,
     IPushNotificationService? pushNotifications = null,
     IConfiguration? configuration = null,
-    IFeatureFlags? features = null) : IStayLifecycleService
+    IFeatureFlags? features = null,
+    DemoBookingSite? demoSite = null) : IStayLifecycleService
 {
     private readonly TimeProvider _clock = timeProvider ?? TimeProvider.System;
 
@@ -456,7 +457,14 @@ public sealed class StayLifecycleService(
                 .Where(l => l.OrgId == booking.OrgId && l.BookingId == booking.Id)
                 .OrderByDescending(l => l.CreatedAt).ThenByDescending(l => l.Id)
                 .Select(l => new { l.GuestId, l.Outcome }).FirstOrDefaultAsync(ct);
-            if (last is null || last.GuestId != booking.GuestId || last.Outcome != BiometricOutcome.Accept)
+            // A host can still receive guests in person where identity is optional (StayJourneyService).
+            // A scheduled arrival has no such witness. Never override an existing review or rejection.
+            var needsApproval = origin == BookingEventOrigin.System || last is not null ||
+                demoSite?.Includes(booking.OrgId, booking.PropertyId) == true ||
+                await db.BiometricSettings.AsNoTracking().AnyAsync(s => s.OrgId == booking.OrgId && s.Enabled, ct) ||
+                await db.GuestCheckInSessions.AsNoTracking().AnyAsync(s => s.OrgId == booking.OrgId &&
+                    s.BookingId == booking.Id && s.IdentityChoice == Casazen.Core.Identity.IdentityChoices.Automatic, ct);
+            if (needsApproval && (last is null || last.GuestId != booking.GuestId || last.Outcome != BiometricOutcome.Accept))
                 throw new DomainConflictException(BookingErrorCodes.IdentityPending, "BookingIdentityPending");
         }
 
