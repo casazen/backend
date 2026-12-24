@@ -186,7 +186,10 @@ public class PropertiesController(
         // confirmation. Reading never stores it.
         var swissPlaces = HttpContext?.RequestServices?.GetService<IPropertySwissPlaceResolver>();
         var swissPlace = swissPlaces is null ? null : await swissPlaces.ResolveAsync(property, HttpContext!.RequestAborted);
-        var response = PropertyResponse.From(property, swissPlace: swissPlace);
+        // A stored code stays resolvable after a merger of comuni: the province is only shown.
+        var comuni = string.IsNullOrWhiteSpace(property.ComuneIstatCode) ? null : HttpContext?.RequestServices?.GetService<IComuneDirectory>();
+        var comune = comuni is null ? null : await comuni.FindByIstatCodeAsync(property.ComuneIstatCode, activeOnly: false, HttpContext!.RequestAborted);
+        var response = PropertyResponse.From(property, swissPlace: swissPlace, provinceCode: comune?.ProvinceCode);
         if (GeneralDetailsEnabled())
         {
             var supplement = await SheetActions().FindLateArrivalSupplementAsync(property, HttpContext!.RequestAborted);
@@ -1099,7 +1102,8 @@ public class PropertiesController(
     /// Reads the code and the energy class of a stored APE again, from the file (OCR) and, for a code the file does not show
     /// legibly, from the public register of the region (CENED, Lombardy): for an APE uploaded before they were read automatically.
     /// Fills only what is empty, never a value the landlord typed. The answer is the document with <c>apeCheck</c>,
-    /// <c>apeUnreadFields</c> and <c>apeIdentificationSource</c> (<c>Document</c>, <c>Registry</c>). 422 <c>document_not_ape</c>.
+    /// <c>apeUnreadFields</c>, <c>apeIdentificationSource</c> (<c>Document</c>, <c>Registry</c>) and what was read, <c>apeReadCode</c> and
+    /// <c>apeReadEnergyClass</c>: the landlord sees a value that differs from the stored one and decides. 422 <c>document_not_ape</c>.
     /// </summary>
     /// <response code="200">The document, with what was read.</response>
     /// <response code="403">The caller may not edit this property.</response>
@@ -1136,6 +1140,8 @@ public class PropertiesController(
             dto.ApeCheck = check.Outcome;
             dto.ApeUnreadFields = [.. check.UnreadFields.Select(field => HttpContext.RequestServices.GetRequiredService<IStringLocalizer<SharedResources>>()[$"ApeField_{field}"].Value)];
             dto.ApeIdentificationSource = check.CodeSource;
+            dto.ApeReadCode = check.CertificateCode?.Trim();
+            dto.ApeReadEnergyClass = check.EnergyClass?.Trim().ToUpperInvariant();
         }
         return dto;
     }

@@ -53,7 +53,12 @@ public sealed record ListingChannelStatus(
 /// <param name="CinNotSentTo">The content channels the CIN is not sent to: the CIN stays in CasaZen until D2 is answered, so every content channel says it (AC-NF30-2).</param>
 public sealed record ListingStatusView(Guid PropertyId, IReadOnlyList<ListingChannelStatus> Channels, IReadOnlyList<string> CinNotSentTo);
 
-public sealed record ListingPropertySummary(Guid PropertyId, ChannelPublishStatus WorstStatus, bool SyncAlert);
+/// <summary>The channels of one property in the list of the host.</summary>
+/// <param name="PropertyId">The property.</param>
+/// <param name="WorstStatus">The state that needs the host the most among its channels.</param>
+/// <param name="SyncAlert">At least one channel was not confirmed for more than 24 hours.</param>
+/// <param name="Channels">The codes of its portals, in alphabetical order.</param>
+public sealed record ListingPropertySummary(Guid PropertyId, ChannelPublishStatus WorstStatus, bool SyncAlert, IReadOnlyList<string> Channels);
 
 public enum OutsideChangeChoice
 {
