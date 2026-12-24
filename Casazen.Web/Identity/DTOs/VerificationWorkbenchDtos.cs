@@ -2,6 +2,7 @@ using System.ComponentModel.DataAnnotations;
 using Casazen.Core.Identity.Contracts;
 using Casazen.Core.Services;
 using Casazen.Infrastructure.CheckIn.Services;
+using Casazen.Infrastructure.Identity;
 using Casazen.Infrastructure.Identity.Services;
 
 namespace Casazen.Web.DTOs.Verification;
@@ -53,11 +54,22 @@ public sealed class VerificationDocumentDto
     private static string? Clean(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 }
 
+public sealed record DocumentReadingDto(
+    string? FirstName, string? LastName, DateOnly? BirthDate, string? DocumentNumber, string? Nationality, DateOnly? ExpiryDate);
+
 public sealed record DocumentComparisonDto(bool Read, bool? Names, bool? BirthDate, bool? DocumentNumber, bool? Nationality, bool? Expired)
 {
-    public static DocumentComparisonDto? From(DocumentCheck? check) => check is null
+    /// <summary>The values read on the document, while the evidence of the review is kept; null after the decision or when they were not kept.</summary>
+    public DocumentReadingDto? Values { get; init; }
+
+    public static DocumentComparisonDto? From(DocumentCheck? check, DocumentReadingEvidence? reading) => check is null
         ? null
-        : new(check.MrzRead, check.NamesConsistent, check.BirthDateConsistent, check.DocumentNumberConsistent, check.NationalityConsistent, check.Expired);
+        : new(check.MrzRead, check.NamesConsistent, check.BirthDateConsistent, check.DocumentNumberConsistent, check.NationalityConsistent, check.Expired)
+        {
+            Values = reading is null
+                ? null
+                : new(reading.FirstName, reading.LastName, reading.BirthDate, reading.DocumentNumber, reading.Nationality, reading.ExpiryDate),
+        };
 }
 
 public sealed class VerificationCaseDto
@@ -98,7 +110,7 @@ public sealed class VerificationCaseDto
         CanDecide = item.CanDecide,
         Prefill = VerificationDocumentDto.From(item.Prefill) ?? new(),
         Evidence = item.Evidence.Select(IdentityEvidenceItemDto.From).ToList(),
-        Comparison = DocumentComparisonDto.From(item.DocumentCheck),
+        Comparison = DocumentComparisonDto.From(item.DocumentCheck, item.Reading),
     };
 }
 

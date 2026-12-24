@@ -94,6 +94,9 @@ public sealed record BookingMoneyDto(
 
     public decimal? ChannelPaymentFee { get; init; }
 
+    /// <summary>What Stripe kept on the card payments of the booking: what was charged, the fee and what reaches the account (refunds taken out).</summary>
+    public BookingCardCost? CardCost { get; init; }
+
     public static BookingMoneyDto From(BookingMoneySummary money, Func<BookingMoneyLineKind, string> label) => new(
         money.Currency,
         money.Total,
@@ -117,5 +120,6 @@ public sealed record BookingMoneyDto(
         GuestShare = money.GuestShare,
         ChannelCommissionPercent = money.ChannelCommissionPercent,
         ChannelPaymentFee = money.ChannelPaymentFee,
+        CardCost = money.CardCost,
     };
 }

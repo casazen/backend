@@ -112,7 +112,11 @@ public sealed record StayCheckoutDeclaration(
     bool CleaningSkipped,
     TouristTaxCollection? TouristTaxCollection,
     bool PropertyReady,
-    string? PropertyNotes);
+    string? PropertyNotes)
+{
+    /// <summary>Why the tax is not due; ignored for any other <see cref="TouristTaxCollection"/>.</summary>
+    public TouristTaxNotDueReason? TouristTaxNotDueReason { get; init; }
+}
 
 /// <summary>Progress of the check-out wizard, saved as the host moves between the steps (CO-17).</summary>
 /// <param name="CurrentStep">The step the host is on.</param>
@@ -133,6 +137,10 @@ public sealed record StayCheckoutProgress(
     string? CleaningNotes,
     TouristTaxCollection? TouristTaxCollection,
     bool? PropertyReady,
-    string? PropertyNotes);
+    string? PropertyNotes)
+{
+    /// <summary>Why the tax is not due; ignored for any other <see cref="TouristTaxCollection"/>.</summary>
+    public TouristTaxNotDueReason? TouristTaxNotDueReason { get; init; }
+}
 
 public sealed record StayTurnoverRequest(string UserId, Guid SupplierOrgId, string? Category, string? Notes);

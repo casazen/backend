@@ -65,7 +65,7 @@ public partial class VerificationController
         if (scope == null)
             return Unauthorized();
 
-        var item = await workbench.GetCaseAsync(scope, bookingId, cancellationToken);
+        var item = await workbench.GetCaseAsync(scope, bookingId, userId, cancellationToken);
         if (item is null)
             return WorkbenchProblem(WorkbenchErrors.NotFound);
 

@@ -59,7 +59,7 @@ public class OctorateBookingSync : ITenantOwned
     /// <summary>
     /// The dates and the number of guests of the reservation as Octorate holds them, read again after a 409 (jsonb), so the host can see
     /// what differs before deciding; <c>null</c> otherwise. Never a name or a contact. The form is that of <see cref="Services.OctorateVersionSnapshot"/>
-    /// (<c>{"checkIn":"yyyy-MM-dd","checkOut":"yyyy-MM-dd","guests":n}</c>): whoever writes it uses <see cref="Services.OctorateVersionSnapshot.ToJson"/>, and the
+    /// (<c>{"checkIn":"yyyy-MM-dd","checkOut":"yyyy-MM-dd","guests":n,"lodging":n}</c>): whoever writes it uses <see cref="Services.OctorateVersionSnapshot.ToJson"/>, and the
     /// booking answer (<c>octorateSync.octorateVersion</c>, E08/F03/US03/T02) reads it with <see cref="Services.OctorateVersionSnapshot.Parse"/>, only in the
     /// <see cref="OctorateSyncState.Conflict"/> state.
     /// </summary>

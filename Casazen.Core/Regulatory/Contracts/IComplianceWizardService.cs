@@ -84,6 +84,8 @@ public record CompleteCheckoutWizardInput(
 
     public TouristTaxCollection? TouristTaxCollection { get; init; }
 
+    public TouristTaxNotDueReason? TouristTaxNotDueReason { get; init; }
+
     public bool? PropertyReady { get; init; }
 
     public string? PropertyNotes { get; init; }
@@ -173,7 +175,8 @@ public sealed record CheckoutGuestNotification(
 public sealed record CheckoutTouristTaxSummary(
     decimal? RecordedAmount,
     bool CollectedWithOnlinePayment,
-    TouristTaxCollection? Collection);
+    TouristTaxCollection? Collection,
+    TouristTaxNotDueReason? NotDueReason = null);
 
 public interface IComplianceWizardService
 {

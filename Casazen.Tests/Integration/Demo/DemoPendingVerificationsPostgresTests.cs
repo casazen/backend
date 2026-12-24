@@ -134,6 +134,11 @@ public class DemoPendingVerificationsPostgresTests : IAsyncLifetime
             (await store.ListAsync(scope, bookings["verifica-consenso-negato"], CancellationToken.None))!.Select(e => e.Kind));
         Assert.Empty((await store.ListAsync(scope, bookings["verifica-aiuto-operatore"], CancellationToken.None))!);
 
+        var session = await db.GuestCheckInSessions.IgnoreQueryFilters().SingleAsync(s => s.BookingId == bookings["verifica-confronto-incerto"]);
+        var guest = (await db.Bookings.IgnoreQueryFilters().Include(b => b.Guest).SingleAsync(b => b.Id == session.BookingId)).Guest;
+        var reading = await store.ReadReadingAsync(scope, session.BookingId, session.Id, ownerId, CancellationToken.None);
+        Assert.Equal((guest.FirstName, guest.LastName), (reading!.FirstName, reading.LastName));
+
         var selfie = (await store.ListAsync(scope, bookings["verifica-confronto-incerto"], CancellationToken.None))!
             .Single(e => e.Kind == IdentityEvidenceKind.Selfie);
         var content = await store.ReadAsync(scope, bookings["verifica-confronto-incerto"], selfie.Id, ownerId, CancellationToken.None);

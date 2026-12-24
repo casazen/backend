@@ -93,6 +93,12 @@ public class DeferredChargePostgresTests : IClassFixture<CasazenWebApplicationFa
         Assert.Equal(BookingStatus.Confirmed, booking.Status);
         Assert.Equal(1, booking.DeferredChargeAttempts);
         Assert.NotNull(booking.DeferredChargeFailedAt);
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var failure = await scope.ServiceProvider.GetRequiredService<AppDbContext>().OutboxEvents.IgnoreQueryFilters().AsNoTracking()
+                .SingleAsync(e => e.EventType == DomainEventType.PaymentFailed && e.EntityId == payment.Id);
+            Assert.Equal(booking.OrgId, failure.OrgId);
+        }
 
         var emails = EmailsOf(seeded);
         Assert.Equal(2, emails.Count);

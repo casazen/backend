@@ -130,6 +130,9 @@ public sealed class OctorateVersionDto
 
     public int? Guests { get; init; }
 
+    /// <summary>The price of the lodging alone, without cleaning and tourist tax.</summary>
+    public decimal? Lodging { get; init; }
+
     public static OctorateVersionDto From(OctorateVersionSnapshot snapshot)
     {
         ArgumentNullException.ThrowIfNull(snapshot);
@@ -139,6 +142,7 @@ public sealed class OctorateVersionDto
             CheckIn = StayDay(snapshot.CheckIn),
             CheckOut = StayDay(snapshot.CheckOut),
             Guests = snapshot.Guests,
+            Lodging = snapshot.Lodging,
         };
     }
 

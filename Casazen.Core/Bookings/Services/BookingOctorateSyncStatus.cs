@@ -29,15 +29,17 @@ public interface IBookingOctorateSyncReader
 }
 
 /// <summary>
-/// The dates and the number of guests of a reservation as Octorate holds them (<c>OctorateBookingSync.OctorateVersionJson</c>, read again after a 409): what
+/// The dates, the number of guests and the price of the lodging of a reservation as Octorate holds them (<c>OctorateBookingSync.OctorateVersionJson</c>, read again after a 409): what
 /// a host compares with their booking before they choose which version stays. The stored form is a JSON object, <c>{"checkIn":"2026-11-20","checkOut":
-/// "2026-11-22","guests":2}</c> (stay dates as <c>yyyy-MM-dd</c>, a member that is not known is left out), written by <see cref="ToJson"/> and read by
-/// <see cref="Parse"/>. Never a name, a contact or an amount.
+/// "2026-11-22","guests":2,"lodging":300.00}</c> (stay dates as <c>yyyy-MM-dd</c>, a member that is not known is left out), written by <see cref="ToJson"/> and read by
+/// <see cref="Parse"/>. Never a name or a contact.
+/// The price is that of the lodging alone: Octorate does not hold the cleaning fee and the tourist tax of CasaZen, so it compares with the base price of the booking.
 /// </summary>
 /// <param name="CheckIn">The arrival day; <c>null</c> when it was not kept.</param>
 /// <param name="CheckOut">The departure day; <c>null</c> when it was not kept.</param>
 /// <param name="Guests">All the guests; <c>null</c> when it was not kept.</param>
-public sealed record OctorateVersionSnapshot(DateOnly? CheckIn, DateOnly? CheckOut, int? Guests)
+/// <param name="Lodging">The price of the lodging in the currency of the booking; <c>null</c> when it was not kept.</param>
+public sealed record OctorateVersionSnapshot(DateOnly? CheckIn, DateOnly? CheckOut, int? Guests, decimal? Lodging = null)
 {
     private const string DateFormat = "yyyy-MM-dd";
 
@@ -57,6 +59,9 @@ public sealed record OctorateVersionSnapshot(DateOnly? CheckIn, DateOnly? CheckO
         if (Guests is { } guests)
             members["guests"] = guests;
 
+        if (Lodging is { } lodging)
+            members["lodging"] = lodging;
+
         return JsonSerializer.Serialize(members);
     }
 
@@ -75,7 +80,7 @@ public sealed record OctorateVersionSnapshot(DateOnly? CheckIn, DateOnly? CheckO
             var checkIn = DayOf(Member(root, CheckInNames));
             var checkOut = DayOf(Member(root, CheckOutNames));
             var guests = CountOf(Member(root, GuestsNames));
-            return checkIn is null && checkOut is null && guests is null ? null : new OctorateVersionSnapshot(checkIn, checkOut, guests);
+            return checkIn is null && checkOut is null && guests is null ? null : new OctorateVersionSnapshot(checkIn, checkOut, guests, AmountOf(Member(root, ["lodging"])));
         }
         catch (JsonException)
         {
@@ -104,6 +109,9 @@ public sealed record OctorateVersionSnapshot(DateOnly? CheckIn, DateOnly? CheckO
 
         return DateOnly.TryParseExact(text.GetString(), DateFormat, CultureInfo.InvariantCulture, DateTimeStyles.None, out var day) ? day : null;
     }
+
+    private static decimal? AmountOf(JsonElement? value) =>
+        value is { ValueKind: JsonValueKind.Number } element && element.TryGetDecimal(out var amount) && amount >= 0m ? amount : null;
 
     private static int? CountOf(JsonElement? value)
     {

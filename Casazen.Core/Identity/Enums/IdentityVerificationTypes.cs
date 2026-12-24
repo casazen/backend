@@ -33,6 +33,9 @@ public enum IdentityEvidenceKind
     Selfie = 4,
 
     Other = 5,
+
+    // The values read on the document, not a picture: never listed with the pictures nor cited by the register.
+    DocumentReading = 6,
 }
 
 public enum IdentitySegmentMode

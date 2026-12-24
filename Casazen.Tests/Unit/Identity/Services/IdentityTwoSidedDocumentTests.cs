@@ -409,14 +409,16 @@ public class IdentityTwoSidedDocumentTests
 
         await flow.RequestOperatorAsync(session, CancellationToken.None);
 
-        var kept = await world.LiveEvidenceAsync();
+        var live = await world.LiveEvidenceAsync();
+        Assert.Null(Assert.Single(live, e => e.Kind == IdentityEvidenceKind.DocumentReading).ContentSha256);
+        var kept = live.Where(e => e.Kind != IdentityEvidenceKind.DocumentReading).ToList();
         Assert.Equal(
             [(IdentityEvidenceKind.DocumentFront, Hex(front)), (IdentityEvidenceKind.DocumentBack, Hex(back))],
             kept.OrderBy(e => e.Kind).Select(e => (e.Kind, e.ContentSha256)).ToList());
         Assert.Equal(VerificationAlertReasons.GuestRequest, Assert.Single(world.Alerts).Reason);
 
         await flow.RequestOperatorAsync(session, CancellationToken.None);
-        Assert.Equal(2, (await world.LiveEvidenceAsync()).Count);
+        Assert.Equal(3, (await world.LiveEvidenceAsync()).Count);
     }
 
     [Fact]
@@ -450,7 +452,9 @@ public class IdentityTwoSidedDocumentTests
         Assert.True(first.DocumentNotArchived);
         Assert.False(second.DocumentStored);
         Assert.Empty(await world.Db.DocumentImages.ToListAsync());
-        var kept = await world.LiveEvidenceAsync();
+        var live = await world.LiveEvidenceAsync();
+        Assert.Null(Assert.Single(live, e => e.Kind == IdentityEvidenceKind.DocumentReading).ContentSha256);
+        var kept = live.Where(e => e.Kind != IdentityEvidenceKind.DocumentReading).ToList();
         Assert.Equal(
             [(IdentityEvidenceKind.DocumentFront, Hex(front)), (IdentityEvidenceKind.DocumentBack, Hex(back))],
             kept.OrderBy(e => e.Kind).Select(e => (e.Kind, e.ContentSha256)).ToList());
