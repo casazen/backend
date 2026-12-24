@@ -358,7 +358,8 @@ public class DeferredChargePostgresTests : IClassFixture<CasazenWebApplicationFa
         await using var scope = _factory.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         var service = TestDeferredCharges.Create(
-            db, _stripe, _emails, scope.ServiceProvider.GetRequiredService<IConfiguration>(), Clock(day));
+            db, _stripe, _emails, scope.ServiceProvider.GetRequiredService<IConfiguration>(), Clock(day),
+            scope.ServiceProvider.GetRequiredService<IDomainEventRecorder>());
         await new DirectBookingChargeJob(service, NullLogger<DirectBookingChargeJob>.Instance).ExecuteAsync();
     }
 
