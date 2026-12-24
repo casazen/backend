@@ -3,6 +3,7 @@ using Casazen.Core.Entities.Enums;
 using Casazen.Core.Features;
 using Casazen.Core.Models;
 using Casazen.Core.Regulatory;
+using Casazen.Core.Routines.Services;
 using Casazen.Core.Services;
 using Casazen.Core.Suppliers;
 using Casazen.Core.Utilities;
@@ -16,10 +17,11 @@ public sealed record UsualCleaningStay(Guid OrgId, Guid BookingId);
 
 /// <summary>
 /// The stays whose cleaning goes to the usual cleaner of the property without anyone asking (<c>Features:HostTaskAutomation</c>): the host chose the
-/// supplier, the price and the time once. An organization with a cleaning routine, also a paused one, decides with that routine and is left alone;
+/// supplier, the price and the time once. An organization with a cleaning routine, also a paused one, decides with that routine: only the stays an
+/// active routine was meant for and missed (<see cref="RoutineCleaningCoverage.MissedAsync"/>) are taken here;
 /// with <see cref="FeatureFlags.DashboardTodayCards"/> a routine in test mode sends nothing, so it decides nothing.
 /// </summary>
-public sealed class UsualCleaningPlanner(AppDbContext db, IFeatureFlags flags, TimeProvider clock)
+public sealed class UsualCleaningPlanner(AppDbContext db, IFeatureFlags flags, TimeProvider clock, IConditionEvaluator? conditions = null)
 {
     public const int DaysBeforeDeparture = 7;
 
@@ -38,21 +40,50 @@ public sealed class UsualCleaningPlanner(AppDbContext db, IFeatureFlags flags, T
             .Select(b => new UsualCleaningStay(b.OrgId, b.Id))
             .ToListAsync(ct);
         var decidedByRoutine = await OrgsWithCleaningRoutineAsync(stays.Select(s => s.OrgId).Distinct().ToList(), ct);
-        return stays.Where(s => !decidedByRoutine.Contains(s.OrgId)).ToList();
+        var missed = new HashSet<Guid>();
+        foreach (var org in stays.Where(s => decidedByRoutine.Contains(s.OrgId)).GroupBy(s => s.OrgId))
+            missed.UnionWith(await MissedByRoutineAsync(org.Key, org.Select(s => s.BookingId).ToList(), ct));
+
+        return stays.Where(s => !decidedByRoutine.Contains(s.OrgId) || missed.Contains(s.BookingId)).ToList();
     }
 
     /// <summary>The stays of <paramref name="bookingIds"/> CasaZen will still send to the usual cleaner: nothing is missing for them yet.</summary>
     public async Task<IReadOnlySet<Guid>> CoveredAsync(Guid orgId, IReadOnlyCollection<Guid> bookingIds, CancellationToken ct)
     {
-        if (!Enabled || bookingIds.Count == 0 || (await OrgsWithCleaningRoutineAsync([orgId], ct)).Count > 0)
+        if (!Enabled || bookingIds.Count == 0)
             return new HashSet<Guid>();
 
         var today = clock.TodayInRome();
-        return (await Automatic(db.Bookings.AsNoTracking().Where(b => b.OrgId == orgId && bookingIds.Contains(b.Id)))
+        var automatic = (await Automatic(db.Bookings.AsNoTracking().Where(b => b.OrgId == orgId && bookingIds.Contains(b.Id)))
                 .Where(b => b.CheckOutDate >= today)
                 .Select(b => b.Id)
                 .ToListAsync(ct))
             .ToHashSet();
+        return automatic.Count > 0 && (await OrgsWithCleaningRoutineAsync([orgId], ct)).Count > 0
+            ? await MissedByRoutineAsync(orgId, automatic, ct)
+            : automatic;
+    }
+
+    private async Task<IReadOnlySet<Guid>> MissedByRoutineAsync(Guid orgId, IReadOnlyCollection<Guid> bookingIds, CancellationToken ct)
+    {
+        if (conditions is null)
+            return new HashSet<Guid>();
+
+        var stays = (await db.Bookings.IgnoreQueryFilters([AppDbContext.TenantQueryFilter]).AsNoTracking()
+                .Where(b => b.OrgId == orgId && bookingIds.Contains(b.Id))
+                .Select(b => new
+                {
+                    b.Id, b.PropertyId, b.Source, b.CheckInDate, b.CheckOutDate, b.NumberOfGuests, b.CreatedAt, b.Status, b.ArrivedAt,
+                    b.Property.Timezone, b.Property.CheckInFrom, b.Property.CheckOutBy,
+                })
+                .ToListAsync(ct))
+            .Select(b => new RoutineCleaningStay(
+                b.Id, b.PropertyId, b.Source, b.CheckInDate, b.CheckOutDate, b.NumberOfGuests, b.CreatedAt,
+                new StayTriggerClock(
+                    DateOnly.FromDateTime(b.CheckInDate), DateOnly.FromDateTime(b.CheckOutDate), b.CheckInFrom, b.CheckOutBy, RomeCalendar.ZoneOf(b.Timezone),
+                    b.Status == BookingStatus.CheckedIn || b.ArrivedAt is not null, false, b.ArrivedAt, b.CreatedAt)))
+            .ToList();
+        return await RoutineCleaningCoverage.MissedAsync(db, conditions, orgId, stays, clock.GetUtcNow().UtcDateTime, ct);
     }
 
     // Any earlier request counts, a cancelled or refused one too: the host dealt with that cleaning. A «To do» already raised says the automation failed.

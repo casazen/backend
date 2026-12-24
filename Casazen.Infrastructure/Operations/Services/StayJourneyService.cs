@@ -315,18 +315,17 @@ public sealed class StayJourneyService(
         if (open.Count == 0 || !operations)
             return new HashSet<Guid>();
 
-        if (usualCleaning is not null && await usualCleaning.CoveredAsync(orgId, open.Select(r => r.Id).ToList(), ct) is { Count: > 0 } usual)
-            return usual;
+        IReadOnlySet<Guid> usual = usualCleaning is null ? new HashSet<Guid>() : await usualCleaning.CoveredAsync(orgId, open.Select(r => r.Id).ToList(), ct);
 
         if (conditions is null || featureFlags?.IsEnabled(FeatureFlags.Routines) != true
             || !await CommercialModuleAccess.HasAsync(db, orgId, CommercialAddon.Ai, configuration, ct))
-            return new HashSet<Guid>();
+            return usual;
 
         var stays = open.Select(r => new RoutineCleaningStay(
             r.Id, r.PropertyId, r.Source, r.CheckIn, r.CheckOut, r.Guests, r.BookedAt,
             new StayTriggerClock(DateOnly.FromDateTime(r.CheckIn), DateOnly.FromDateTime(r.CheckOut), r.CheckInFrom, r.CheckOutBy, RomeCalendar.ZoneOf(r.Timezone),
-                r.Status == BookingStatus.CheckedIn || r.ArrivedAt is not null || r.Status == BookingStatus.CheckedOut, r.Status == BookingStatus.CheckedOut, r.ArrivedAt))).ToList();
-        return await RoutineCleaningCoverage.CoveredAsync(db, conditions, orgId, stays, now, ct);
+                r.Status == BookingStatus.CheckedIn || r.ArrivedAt is not null || r.Status == BookingStatus.CheckedOut, r.Status == BookingStatus.CheckedOut, r.ArrivedAt, r.BookedAt))).ToList();
+        return usual.Union(await RoutineCleaningCoverage.CoveredAsync(db, conditions, orgId, stays, now, ct)).ToHashSet();
     }
 
     // GuestCheckInSendJob sends the link of a confirmed stay on its own from this many days before the arrival: until then nothing is missing.

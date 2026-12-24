@@ -5,6 +5,7 @@ using Casazen.Core.Events;
 using Casazen.Core.Exceptions;
 using Casazen.Core.Features;
 using Casazen.Core.GuestPortal;
+using Casazen.Core.Models;
 using Casazen.Core.Services;
 using Casazen.Core.Suppliers;
 using Casazen.Infrastructure.Email.Templates;
@@ -289,6 +290,58 @@ public class CleaningAutomationTests
         rig.Scenario.Flags.Set(FeatureFlags.DashboardTodayCards, true);
         Assert.Single(await PlannerOf(rig).DueAsync(default));
         Assert.Contains(rig.BookingId, await PlannerOf(rig).CoveredAsync(rig.OrgId, [rig.BookingId], default));
+    }
+
+    [Theory]
+    [InlineData(RoutineEventType.BookingConfirmed, true, null, true)]
+    [InlineData(RoutineEventType.BookingConfirmed, true, RoutineCodes.AiNotSelected, false)]
+    [InlineData(RoutineEventType.BookingConfirmed, true, RoutineCodes.AiPlanInvalid, true)]
+    [InlineData(RoutineEventType.BookingConfirmed, false, null, false)]
+    [InlineData(RoutineEventType.CheckoutOccurred, true, null, false)]
+    [InlineData(RoutineEventType.ReviewReceived, true, null, false)]
+    public async Task UsualCleaning_AStayTheRoutineMissed_IsTakenByTheUsualCleaner(RoutineEventType eventType, bool active, string? answer, bool taken)
+    {
+        using var rig = await Rig.CreateAsync();
+        rig.Scenario.Flags.Set(FeatureFlags.HostTaskAutomation, true);
+        await rig.SupplierSetupAsync();
+        await rig.ChangeStayAsync(b => b.CreatedAt = rig.Scenario.Clock.GetUtcNow().UtcDateTime.AddDays(-3));
+        await AddRoutineAsync(rig, active);
+        var routine = await rig.Scenario.Db.Routines.SingleAsync();
+        routine.EventType = eventType;
+        if (answer is not null)
+        {
+            var confirmed = new OutboxEvent { OrgId = rig.OrgId, EventType = DomainEventType.BookingConfirmed, EntityId = rig.BookingId, OccurredAt = rig.Scenario.Clock.GetUtcNow().UtcDateTime.AddDays(-3) };
+            rig.Scenario.Db.OutboxEvents.Add(confirmed);
+            rig.Scenario.Db.RoutineExecutions.Add(new RoutineExecution
+            {
+                OrgId = rig.OrgId,
+                RoutineId = routine.Id,
+                EventId = confirmed.Id.ToString("D"),
+                Outcome = RoutineExecutionOutcomes.Success,
+                ResultJson = new RoutineExecutionResult([RoutineActionResult.Skipped(0, RoutineActionType.CreateCleaningRequest, answer)], null, 1).ToJson(),
+            });
+        }
+
+        await rig.Scenario.Db.SaveChangesAsync();
+        var planner = new UsualCleaningPlanner(
+            rig.Scenario.Db, rig.Scenario.Flags, rig.Scenario.Clock, new ConditionEvaluator(NullLogger<ConditionEvaluator>.Instance));
+
+        Assert.Equal(taken, (await planner.DueAsync(default)).Contains(new UsualCleaningStay(rig.OrgId, rig.BookingId)));
+        Assert.Equal(taken, (await planner.CoveredAsync(rig.OrgId, [rig.BookingId], default)).Contains(rig.BookingId));
+    }
+
+    [Fact]
+    public async Task UsualCleaning_AStayJustConfirmed_WaitsForTheRoutine()
+    {
+        using var rig = await Rig.CreateAsync();
+        rig.Scenario.Flags.Set(FeatureFlags.HostTaskAutomation, true);
+        await rig.SupplierSetupAsync();
+        await rig.ChangeStayAsync(b => b.CreatedAt = rig.Scenario.Clock.GetUtcNow().UtcDateTime.AddMinutes(-10));
+        await AddRoutineAsync(rig, active: true);
+        var planner = new UsualCleaningPlanner(
+            rig.Scenario.Db, rig.Scenario.Flags, rig.Scenario.Clock, new ConditionEvaluator(NullLogger<ConditionEvaluator>.Instance));
+
+        Assert.Empty(await planner.DueAsync(default));
     }
 
     [Fact]
