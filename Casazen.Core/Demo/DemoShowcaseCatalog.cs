@@ -25,7 +25,7 @@ namespace Casazen.Core.Demo;
 /// </remarks>
 public static partial class DemoShowcaseCatalog
 {
-    public const string Version = "2026-12-23.2";
+    public const string Version = "2026-12-23.3";
 
     public const string ResetConfirmation = "RESET";
 
@@ -583,6 +583,9 @@ public static partial class DemoShowcaseCatalog
         // Template only (Features:MarketplaceQuoteRequest): a price asked of a marketplace supplier without choosing a service, answered with a quote.
         public const string MarketplaceQuoteRequest = "marketplace-quote-request";
 
+        // Template only: what the card of a supplier says beyond its name, the jobs done and whether it has a free slot in the next seven days.
+        public const string MarketplaceSupplierFacts = "marketplace-supplier-facts";
+
         // Template only (Features:ServiceRequestPhotos): the photos of a request, from the host and from the supplier with its quote.
         public const string ServiceRequestPhotos = "service-request-photos";
 
@@ -840,6 +843,7 @@ public static partial class DemoShowcaseCatalog
         Scenario.PublicExactPosition,
         Scenario.PropertyGeneralDetails,
         Scenario.MarketplaceQuoteRequest,
+        Scenario.MarketplaceSupplierFacts,
         Scenario.ServiceRequestPhotos,
         Scenario.InterventionPayer,
         Scenario.PaymentReceivables,
@@ -1091,6 +1095,13 @@ public static partial class DemoShowcaseCatalog
             Scenario.MarketplaceQuoteRequest),
         new("preventivo-giardino-in-attesa", "villa-lago", "TEST Giardini", ServiceCategories.Gardening, "TEST - potatura delle siepi prima dell'estate", QuoteCents: null,
             Scenario.MarketplaceQuoteRequest),
+    ];
+
+    public static IReadOnlyList<DemoMarketplaceSupplierFactsTemplate> MarketplaceSupplierFactsExamples { get; } =
+    [
+        new("TEST Pulizie Lago", ServiceCategories.Cleaning, CompletedJobs: 38, FreeThisWeek: true, Scenario.MarketplaceSupplierFacts),
+        new("TEST Idraulica", ServiceCategories.Plumbing, CompletedJobs: 12, FreeThisWeek: false, Scenario.MarketplaceSupplierFacts),
+        new("TEST Giardini", ServiceCategories.Gardening, CompletedJobs: 0, FreeThisWeek: true, Scenario.MarketplaceSupplierFacts),
     ];
 
     public static IReadOnlyList<DemoServiceRequestPhotosTemplate> ServiceRequestPhotosExamples { get; } =
@@ -3524,6 +3535,8 @@ public sealed record DemoServiceRequestPhotosTemplate(
     IReadOnlyList<string> HostPhotos,
     IReadOnlyList<string> SupplierPhotos,
     string Scenario);
+
+public sealed record DemoMarketplaceSupplierFactsTemplate(string SupplierName, string Category, int CompletedJobs, bool FreeThisWeek, string Scenario);
 
 public sealed record DemoMarketplaceQuoteRequestTemplate(
     string Key,

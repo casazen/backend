@@ -22,6 +22,10 @@ public interface ISupplierKpiService
 
     Task<int> CountJobsDoneAsync(Guid supplierOrgId, CancellationToken cancellationToken = default);
 
+    Task<IReadOnlyDictionary<Guid, int>> CountJobsDoneBatchAsync(
+        IReadOnlyCollection<Guid> supplierOrgIds,
+        CancellationToken cancellationToken = default);
+
     /// <summary>
     /// The typical time the supplier takes to answer, for the public showcase (SP-09): the <b>median</b> of
     /// <c>TakenAt − CreatedAt</c> over the requests taken in the last <see cref="SupplierEarningsSummary.ResponseWindowDays"/>

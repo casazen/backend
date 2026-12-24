@@ -5,6 +5,7 @@ using Casazen.Core.Entities.Enums;
 using Casazen.Core.Features;
 using Casazen.Core.Services;
 using Casazen.Core.Suppliers;
+using Casazen.Core.Suppliers.Contracts;
 using Casazen.Core.Utilities;
 using Casazen.Infrastructure.Data;
 using Casazen.Web.Authorization;
@@ -285,6 +286,7 @@ public class SuppliersController(
         var orgIds = suppliers.Select(sp => sp.OrgId).ToList();
         var services = await catalog.ListPickerServicesAsync(orgIds, cancellationToken);
         var medians = await kpis.GetMedianResponseMinutesBatchAsync(orgIds, cancellationToken);
+        var jobsDone = await kpis.CountJobsDoneBatchAsync(orgIds, cancellationToken);
 
         var scores = sort == SupplierPickerSort.Recommended
             ? await matcher.ScoresAsync(suppliers, ServiceRequestUrgency.Normal, cancellationToken)
@@ -295,7 +297,8 @@ public class SuppliersController(
                 sp,
                 listed,
                 services.TryGetValue(sp.OrgId, out var published) ? published : [],
-                medians.GetValueOrDefault(sp.OrgId), hostOrigin: hostOriginIds?.Contains(sp.OrgId))),
+                medians.GetValueOrDefault(sp.OrgId), hostOrigin: hostOriginIds?.Contains(sp.OrgId),
+                completedJobs: jobsDone.GetValueOrDefault(sp.OrgId))),
             query.Q,
             sort,
             services,
@@ -345,7 +348,38 @@ public class SuppliersController(
             listed,
             services.TryGetValue(orgId, out var published) ? published : [],
             medians.GetValueOrDefault(orgId),
-            maxServices: int.MaxValue, hostOrigin: choices.HostOriginIds?.Contains(orgId)));
+            maxServices: int.MaxValue, hostOrigin: choices.HostOriginIds?.Contains(orgId),
+            completedJobs: await kpis.CountJobsDoneAsync(orgId, cancellationToken)));
+    }
+
+    /// <summary>
+    /// Which suppliers of the same search as <c>GET /api/suppliers</c> have a free slot from today to six days from now (Rome). Read on its own
+    /// because it plans the calendar of every supplier: the list does not wait for it.
+    /// </summary>
+    [HttpGet("availability")]
+    [Authorize(Policy = CasazenPolicies.PropertyRead)]
+    [ProducesResponseType(typeof(SupplierWeekAvailabilityDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status422UnprocessableEntity)]
+    public async Task<ActionResult<SupplierWeekAvailabilityDto>> GetWeekAvailability(
+        [FromQuery] GetSuppliersQuery query,
+        [FromServices] ISupplierWeekAvailabilityService availability,
+        [FromServices] IHostScopeResolver hostScopeResolver,
+        CancellationToken cancellationToken)
+    {
+        var (targets, failure) = await ResolveSearchTargetsAsync(
+            query.PropertyId, query.Comune, query.AccountScope, hostScopeResolver, cancellationToken);
+        if (failure is not null)
+            return failure;
+
+        var choices = await PickerSuppliersAsync(
+            query.IncludeTrusted, query.PropertyId, query.AccountScope, hostScopeResolver, targets, query.Category, cancellationToken);
+        var week = await availability.FindAsync(choices.Suppliers.Select(sp => sp.OrgId).ToList(), query.Category, cancellationToken);
+
+        return Ok(new SupplierWeekAvailabilityDto(week.From, week.To, week.SupplierOrgIds));
     }
 
     private async Task<PropertySupplierChoices> PickerSuppliersAsync(bool includeTrusted, Guid? propertyId, bool accountScope,

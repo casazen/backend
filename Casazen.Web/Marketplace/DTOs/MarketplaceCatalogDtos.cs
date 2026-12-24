@@ -41,6 +41,7 @@ public sealed record MarketplaceCostDto(string? Text, MarketplaceCostInvoicer In
 /// <c>octoratePortalCode</c> are the partner's own and <c>null</c> on every other card. <c>connectByPropertyId</c> is true for a sales channel whose
 /// connection CasaZen creates from the id of the property on the portal («Collega da CasaZen»: the host types the id, then approves the channel
 /// manager on the extranet of the OTA), and false on every other card, which keeps the hand-over to the panel of the channel manager.
+/// <c>recommended</c> is true for the portals the channel manager itself marks as preferred.
 /// </summary>
 public sealed record MarketplaceCatalogEntryDto(
     MarketplaceActivationKind Kind,
@@ -59,7 +60,8 @@ public sealed record MarketplaceCatalogEntryDto(
     IReadOnlyList<string>? ServiceCategories,
     string? OctoratePortalCode,
     bool ConnectByPropertyId,
-    bool RequiresCredentials = false)
+    bool RequiresCredentials = false,
+    bool Recommended = false)
 {
     public static MarketplaceCatalogEntryDto From(MarketplaceCatalogEntry entry)
     {
@@ -81,7 +83,8 @@ public sealed record MarketplaceCatalogEntryDto(
             entry.ServiceCategories,
             entry.OctoratePortalCode,
             entry.ConnectByPropertyId,
-            entry.RequiresCredentials);
+            entry.RequiresCredentials,
+            entry.Recommended);
     }
 }
 
