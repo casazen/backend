@@ -882,6 +882,10 @@ public static class FeatureFlags
     // On, Report is one place with ten views under the same filters, and `GET api/reports/suite/*` answers. Off, the reports of before stay as they are.
     public const string ReportsSuite = nameof(ReportsSuite);
 
+    // On, Adempimenti has the status per property, the register to download and the ROSS1000 month day by day. Off, those endpoints answer 404.
+    // It opens no way to an authority: the sends keep their own gates (production, credentials, delegation, `Ross1000:Enabled`).
+    public const string ComplianceWorkbench = nameof(ComplianceWorkbench);
+
     // On, the check-out is one page with three questions and proposes the usual cleaner of the property with its time and price, which the request then keeps.
     // Off, the check-out stays the wizard of five steps and the request to the cleaner carries no agreed price.
     public const string CheckoutOnePage = nameof(CheckoutOnePage);
@@ -1033,6 +1037,7 @@ public static class FeatureFlags
         RoutineStayChanges,
         RoutineCases,
         ReportsSuite,
+        ComplianceWorkbench,
         CheckoutOnePage,
     ];
 }

@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using Casazen.Infrastructure.Data;
 using Casazen.Core.Authorization;
 using Casazen.Core.Entities;
+using Casazen.Core.Features;
 using Casazen.Core.Regulatory;
 using Casazen.Core.Regulatory.Contracts;
 using Casazen.Core.Services;
@@ -70,7 +71,48 @@ public class AlloggiatiController(
             return Forbid();
 
         var summaries = await alloggiatiWebService.GetSummaryAsync(scope, propertyId);
-        return Ok(summaries.Select(MapSummary));
+        var ready = directSender is null
+            ? new HashSet<Guid>()
+            : await directSender.ReadyAsync(
+                scope.OrgId,
+                summaries.Where(s => s.Status == AlloggiatiWebStatus.DaInviareManualmente).Select(s => s.BookingId).ToList(),
+                HttpContext.RequestAborted);
+        return Ok(summaries.Select(s => MapSummary(s, ready.Contains(s.BookingId))));
+    }
+
+    /// <summary>The register of the communications of the arrivals in the period (both days included, at most 24 months) as a CSV: no document or birth data.</summary>
+    [HttpGet("register/export")]
+    [FeatureGate(FeatureFlags.ComplianceWorkbench)]
+    public async Task<IActionResult> ExportRegister(
+        [FromQuery(Name = "from")] DateOnly? fromDay, [FromQuery(Name = "to")] DateOnly? toDay, [FromQuery] Guid? propertyId)
+    {
+        if (this.CheckPeriod(fromDay, toDay, out var from, out var to) is { } periodProblem)
+            return periodProblem;
+        var orgId = await orgContextResolver.GetOrProvisionOrgIdAsync(HttpContext.RequestAborted);
+        if (orgId is null)
+            return Unauthorized();
+        if (await hostScopeResolver.ResolveHostScopeAsync(User, orgId.Value, HttpContext.RequestAborted) is not { } scope)
+            return Forbid();
+        if (propertyId.HasValue && !await CanAccessPropertyAsync(propertyId.Value))
+            return Forbid();
+
+        var rows = (await alloggiatiWebService.GetSummaryAsync(scope, propertyId))
+            .Select(s => (Info: s, Arrival: Casazen.Core.Utilities.RomeCalendar.DateInRome(s.CheckInDate)))
+            .Where(r => r.Arrival >= from && r.Arrival <= to)
+            .Select(r => (IReadOnlyList<object?>)
+            [
+                r.Arrival, r.Info.BookingCode, r.Info.GuestName, r.Info.PropertyName, r.Info.GuestCount,
+                localizer[$"AlloggiatiRegisterStatus{r.Info.Status}"].Value,
+                Casazen.Core.Utilities.RomeCalendar.DateInRome(r.Info.DeadlineAt),
+                r.Info.SentAt is { } sent ? Casazen.Core.Utilities.RomeCalendar.DateInRome(sent) : null,
+            ]);
+        IReadOnlyList<object?> header =
+        [
+            .. new[] { "Arrival", "Booking", "Guest", "Property", "Cards", "Status", "Deadline", "SentOn" }
+                .Select(column => localizer[$"AlloggiatiRegister{column}"].Value),
+        ];
+        Response.Headers.CacheControl = "private, no-store";
+        return File(Casazen.Core.Utilities.CsvWriter.Write(rows.Prepend(header)), "text/csv", $"registro-alloggiati-{from:yyyy-MM-dd}-{to:yyyy-MM-dd}.csv");
     }
 
     /// <summary>
@@ -442,7 +484,7 @@ public class AlloggiatiController(
     private IEnumerable<string> GetUserRoles() =>
         User.FindAll(ClaimTypes.Role).Select(c => c.Value);
 
-    private static AlloggiatiSummaryDto MapSummary(AlloggiatiSummaryInfo info) =>
+    private static AlloggiatiSummaryDto MapSummary(AlloggiatiSummaryInfo info, bool readyToSend) =>
         new()
         {
             BookingId = info.BookingId,
@@ -455,5 +497,9 @@ public class AlloggiatiController(
             HoursUntilDeadline = info.HoursUntilDeadline,
             DeadlineAt = info.DeadlineAt,
             IsShortStay = info.IsShortStay,
+            PropertyId = info.PropertyId,
+            BookingCode = info.BookingCode,
+            GuestCount = info.GuestCount,
+            ReadyToSend = readyToSend,
         };
 }

@@ -10312,4 +10312,67 @@ Once active, the function works on the data the channel manager already holds.</
   <data name="ReportEmailNotAllowed" xml:space="preserve">
     <value>Choose at least one part and a recipient who can see the payments.</value>
   </data>
+  <data name="AlloggiatiRegisterArrival" xml:space="preserve">
+    <value>Arrival</value>
+  </data>
+  <data name="AlloggiatiRegisterBooking" xml:space="preserve">
+    <value>Booking</value>
+  </data>
+  <data name="AlloggiatiRegisterGuest" xml:space="preserve">
+    <value>Guest</value>
+  </data>
+  <data name="AlloggiatiRegisterProperty" xml:space="preserve">
+    <value>Property</value>
+  </data>
+  <data name="AlloggiatiRegisterCards" xml:space="preserve">
+    <value>Guest cards</value>
+  </data>
+  <data name="AlloggiatiRegisterStatus" xml:space="preserve">
+    <value>Status</value>
+  </data>
+  <data name="AlloggiatiRegisterDeadline" xml:space="preserve">
+    <value>Deadline</value>
+  </data>
+  <data name="AlloggiatiRegisterSentOn" xml:space="preserve">
+    <value>Sent on</value>
+  </data>
+  <data name="AlloggiatiRegisterStatusDaInviare" xml:space="preserve">
+    <value>To send</value>
+  </data>
+  <data name="AlloggiatiRegisterStatusDaInviareManualmente" xml:space="preserve">
+    <value>To send</value>
+  </data>
+  <data name="AlloggiatiRegisterStatusInviato" xml:space="preserve">
+    <value>Sent</value>
+  </data>
+  <data name="AlloggiatiRegisterStatusErrore" xml:space="preserve">
+    <value>Send error</value>
+  </data>
+  <data name="AlloggiatiRegisterStatusRifiutato" xml:space="preserve">
+    <value>Rejected</value>
+  </data>
+  <data name="AlloggiatiRegisterStatusInviatoManualmente" xml:space="preserve">
+    <value>Sent by the host</value>
+  </data>
+  <data name="AlloggiatiRegisterStatusSentReceiptPending" xml:space="preserve">
+    <value>Sent, receipt pending</value>
+  </data>
+  <data name="AlloggiatiRegisterStatusSending" xml:space="preserve">
+    <value>Sending</value>
+  </data>
+  <data name="AlloggiatiRegisterStatusPartiallyAccepted" xml:space="preserve">
+    <value>Partly accepted</value>
+  </data>
+  <data name="AlloggiatiRegisterStatusToVerify" xml:space="preserve">
+    <value>Outcome to verify</value>
+  </data>
+  <data name="AlloggiatiRegisterStatusNotDue" xml:space="preserve">
+    <value>Not due</value>
+  </data>
+  <data name="AlloggiatiRegisterStatusEntrustedToChannelManager" xml:space="preserve">
+    <value>Entrusted to the channel manager</value>
+  </data>
+  <data name="AlloggiatiRegisterStatusChannelManagerWriteFailed" xml:space="preserve">
+    <value>Not delivered to the channel manager</value>
+  </data>
 </root>

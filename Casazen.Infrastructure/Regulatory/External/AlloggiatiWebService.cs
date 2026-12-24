@@ -130,7 +130,11 @@ public class AlloggiatiWebService(
                     IsOverdue(deadline, status, now),
                     HoursUntil(deadline, now),
                     deadline,
-                    AlloggiatiTerms.IsShortStay(booking.CheckInDate, booking.CheckOutDate));
+                    AlloggiatiTerms.IsShortStay(booking.CheckInDate, booking.CheckOutDate),
+                    booking.PropertyId,
+                    BookingCodes.Format(booking.BookingCode),
+                    booking.NumberOfGuests,
+                    AlloggiatiStatusRules.IsSent(status) ? report?.ReportedAt : null);
             })
             .ToList();
     }

@@ -173,6 +173,12 @@ public class AlloggiatiSummaryDto
     public double HoursUntilDeadline { get; set; }
     public DateTime DeadlineAt { get; set; }
     public bool IsShortStay { get; set; }
+    public Guid PropertyId { get; set; }
+    public string BookingCode { get; set; } = string.Empty;
+    public int GuestCount { get; set; }
+
+    /// <summary>A send would be taken now: complete, due and with a working account. What is not ready says why on the stay.</summary>
+    public bool ReadyToSend { get; set; }
 }
 
 public class MarkAlloggiatiSentManuallyRequest
