@@ -29,6 +29,7 @@ public class CleaningAutomationPostgresTests : IAsyncLifetime
     private PostgresTestDatabase? _database;
     private HostScopeWorld _world = null!;
     private Guid _bookingId;
+    private DateTimeOffset _morningOfDeparture;
 
     public async Task InitializeAsync()
     {
@@ -37,7 +38,9 @@ public class CleaningAutomationPostgresTests : IAsyncLifetime
         _world = await HostScopeScenario.SeedAsync(db);
         CommercialTestWorkspace.Activate(await db.Orgs.SingleAsync(o => o.Id == _world.OrgId));
 
-        _bookingId = (await db.Bookings.AsNoTracking().SingleAsync(b => b.PropertyId == _world.Granted.Id && b.Status == BookingStatus.CheckedOut)).Id;
+        var stay = await db.Bookings.AsNoTracking().SingleAsync(b => b.PropertyId == _world.Granted.Id && b.Status == BookingStatus.CheckedOut);
+        _bookingId = stay.Id;
+        _morningOfDeparture = new DateTimeOffset(DateTime.SpecifyKind(stay.CheckOutDate.Date, DateTimeKind.Utc)).AddHours(5);
         db.SupplierProfiles.Add(new SupplierProfile
         {
             GuestPortalMarketplaceEnabled = true,
@@ -90,7 +93,7 @@ public class CleaningAutomationPostgresTests : IAsyncLifetime
             .Select(async _ =>
             {
                 await using var db = _database!.CreateContext();
-                var clock = new FakeTimeProvider(ServiceRequestScenario.Instant);
+                var clock = new FakeTimeProvider(_morningOfDeparture);
                 using var kit = new ServiceRequestTestKit(db, emails, clock: clock);
                 kit.Flags.Set(FeatureFlags.Routines, true);
                 var automation = new CleaningAutomationService(
