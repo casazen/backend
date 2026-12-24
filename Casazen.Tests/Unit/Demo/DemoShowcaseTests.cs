@@ -958,6 +958,8 @@ public class DemoShowcaseTests
             .Append(DemoShowcaseCatalog.PropertyStartingValuesExample.Scenario)
             .Concat(DemoShowcaseCatalog.BookingLabelExamples.Select(example => example.Scenario))
             .Append(DemoShowcaseCatalog.OwnerPortalVisibilityExample.Scenario)
+            .Concat(DemoShowcaseCatalog.CleaningMoveExamples.Select(example => example.Scenario))
+            .Concat(DemoShowcaseCatalog.OwnerQuestionExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.RoutineInstructionExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.ReportStays.Select(stay => stay.Scenario))
             .Concat(DemoShowcaseCatalog.GuestGroupFilterExamples.Select(example => example.Scenario))
@@ -3204,6 +3206,21 @@ public class DemoShowcaseTests
                 IncludedInBooking: 0m, Casazen.Core.Entities.Enums.TouristTaxCollectionStatus.PaidOnline, e.CollectedOnline, RefundedOnline: 0m);
             Assert.Equal(e.Refund, Casazen.Core.TouristTax.TouristTaxCollectionRules.Evaluate(facts).RefundDue);
             Assert.Equal(0m, Casazen.Core.TouristTax.TouristTaxCollectionRules.Evaluate(facts with { ReturnedByHost = e.Refund }).RefundDue);
+        });
+    }
+
+    [Fact]
+    public void DashboardWorkPanels_FollowTheRulesOfTheCleaningAndOfTheOwnerInbox()
+    {
+        Assert.Contains(DemoShowcaseCatalog.Scenario.DashboardWorkPanels, DemoShowcaseCatalog.Scenarios);
+        Assert.NotEmpty(DemoShowcaseCatalog.CleaningMoveExamples);
+        Assert.All(DemoShowcaseCatalog.CleaningMoveExamples, e => Assert.Equal(e.CanMove, Casazen.Core.Cleaning.BookingCleaningScheduleRules.CanMove(
+            new Casazen.Core.Entities.ServiceRequest { Status = e.Status, StartedAt = e.Started ? DateTime.UtcNow : null })));
+        Assert.NotEmpty(DemoShowcaseCatalog.OwnerQuestionExamples);
+        Assert.All(DemoShowcaseCatalog.OwnerQuestionExamples, e =>
+        {
+            Assert.InRange(e.Subject.Length, 1, Casazen.Core.Entities.OwnerConversation.SubjectMaxLength);
+            Assert.Contains("TEST", e.Subject, StringComparison.Ordinal);
         });
     }
 

@@ -235,12 +235,76 @@ public sealed class OwnerStatementDocuments(
             await RaiseNoticeFailedAsync(version, ct);
     }
 
+    public async Task<OwnerStatementNotice> GetNoticeAsync(Guid orgId, Guid versionId, CancellationToken ct = default)
+    {
+        var version = await PublishedVersionAsync(orgId, versionId, ct);
+        return new OwnerStatementNotice(version.Id, await OpenNoticeTodoAsync(version, ct) is not null, await NoticeAddressesAsync(version, ct));
+    }
+
+    public async Task<OwnerStatementNoticeOutcome> ResendNoticeAsync(
+        Guid orgId, Guid versionId, string? message, string actorUserId, CancellationToken ct = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(actorUserId);
+        var version = await PublishedVersionAsync(orgId, versionId, ct);
+
+        await using var transaction = await PostgresAdvisoryLocks.BeginLockedTransactionAsync(
+            db, ct, (PostgresAdvisoryLocks.Scope.OwnerNotice, version.Id.ToString("N")));
+        if (await OpenNoticeTodoAsync(version, ct) is not { } todoId)
+            return OwnerStatementNoticeOutcome.AlreadySent;
+
+        var addresses = await NoticeAddressesAsync(version, ct);
+        if (addresses.Count == 0)
+            return OwnerStatementNoticeOutcome.NoRecipients;
+
+        if (!await QueueNoticeAsync(version, addresses, message, ct))
+            return OwnerStatementNoticeOutcome.Failed;
+
+        await activities.CloseAsync(todoId, actorUserId, ct);
+        if (transaction is not null)
+            await transaction.CommitAsync(ct);
+        return OwnerStatementNoticeOutcome.Sent;
+    }
+
+    private async Task<OwnerStatementVersion> PublishedVersionAsync(Guid orgId, Guid versionId, CancellationToken ct)
+    {
+        var version = await VersionAsync(orgId, versionId, ct);
+        return version.PublishedAt is not null
+            ? version
+            : throw new NotFoundException($"Owner statement version {versionId} is not published")
+            {
+                Code = OwnerStatementFileErrors.NotPublished,
+                MessageKey = OwnerStatementFileErrors.NotPublishedMessageKey,
+            };
+    }
+
+    private Task<Guid?> OpenNoticeTodoAsync(OwnerStatementVersion version, CancellationToken ct)
+    {
+        var type = nameof(ActivityType.OwnerStatementNoticeFailed);
+        return db.InternalActivities
+            .IgnoreQueryFilters([AppDbContext.TenantQueryFilter])
+            .AsNoTracking()
+            .Where(a => a.OrgId == version.OrgId
+                        && a.Action != null
+                        && a.CompletedAt == null
+                        && a.ActivityType == type
+                        && a.EntityType == OwnerStatementVersionEntityType
+                        && a.EntityId == version.Id)
+            .Select(a => (Guid?)a.Id)
+            .FirstOrDefaultAsync(ct);
+    }
+
     private async Task<bool> QueueNoticeAsync(OwnerStatementVersion version, CancellationToken ct)
+    {
+        var addresses = await NoticeAddressesAsync(version, ct);
+        return addresses.Count == 0 || await QueueNoticeAsync(version, addresses, null, ct);
+    }
+
+    private async Task<IReadOnlyList<string>> NoticeAddressesAsync(OwnerStatementVersion version, CancellationToken ct)
     {
         if (!(await OwnerPortalVisibility.OfAsync(db, featureFlags, version.OrgId, ct)).ShowStatements)
         {
             logger.LogInformation("Owner statement version {VersionId}: the statements are off in the owner portal of org {OrgId}, nobody is told", version.Id, version.OrgId);
-            return true;
+            return [];
         }
 
         var now = time.GetUtcNow().UtcDateTime;
@@ -262,27 +326,32 @@ public sealed class OwnerStatementDocuments(
         if (people.Count == 0)
         {
             logger.LogInformation("Owner statement version {VersionId}: nobody in the owner portal to tell", version.Id);
-            return true;
+            return [];
         }
 
+        return await db.OwnerUsers.AsNoTracking()
+            .Where(u => people.Contains(u.Id))
+            .Select(u => u.Email)
+            .Distinct()
+            .ToListAsync(ct);
+    }
+
+    private async Task<bool> QueueNoticeAsync(
+        OwnerStatementVersion version, IReadOnlyList<string> addresses, string? message, CancellationToken ct)
+    {
         if (!links.IsConfigured)
         {
             logger.LogWarning("Owner statement version {VersionId} of owner {OwnerId} (org {OrgId}): no e-mail, the public address of the web app is not configured", version.Id, version.PropertyOwnerId, version.OrgId);
             return false;
         }
 
-        var addresses = await db.OwnerUsers.AsNoTracking()
-            .Where(u => people.Contains(u.Id))
-            .Select(u => u.Email)
-            .Distinct()
-            .ToListAsync(ct);
         var agency = await db.Orgs.AsNoTracking()
             .Where(o => o.Id == version.OrgId)
             .Select(o => new { o.Name, o.DefaultLanguage })
             .FirstOrDefaultAsync(ct);
 
         var accounting = (await agencyLinks.ForOrgOrPlatformAsync(links, version.OrgId, ct)).OwnerPortalAccounting();
-        var content = EmailTemplates.OwnerStatementPublished(OrgInvitationEmails.CultureOf(agency?.DefaultLanguage), agency?.Name ?? string.Empty, accounting);
+        var content = EmailTemplates.OwnerStatementPublished(OrgInvitationEmails.CultureOf(agency?.DefaultLanguage), agency?.Name ?? string.Empty, accounting, message);
         var queued = 0;
         foreach (var address in addresses)
         {

@@ -54,8 +54,27 @@ public interface IOwnerStatementDocuments
     /// </summary>
     Task TellOwnerPublishedAsync(OwnerStatementVersion version, CancellationToken ct = default);
 
+    Task<OwnerStatementNotice> GetNoticeAsync(Guid orgId, Guid versionId, CancellationToken ct = default);
+
+    /// <summary>
+    /// Sends again the e-mail of a published statement that did not leave: only while the «To do» about it is open, so a second click, or a retry after a
+    /// lost answer, sends nothing (<see cref="OwnerStatementNoticeOutcome.AlreadySent"/>).
+    /// </summary>
+    Task<OwnerStatementNoticeOutcome> ResendNoticeAsync(
+        Guid orgId, Guid versionId, string? message, string actorUserId, CancellationToken ct = default);
+
     Task<OwnerStatementFile?> GetOwnerInvoicePdfAsync(Guid orgId, Guid documentId, string? language = null, CancellationToken ct = default);
 }
+
+public enum OwnerStatementNoticeOutcome
+{
+    Sent,
+    AlreadySent,
+    NoRecipients,
+    Failed,
+}
+
+public sealed record OwnerStatementNotice(Guid VersionId, bool Pending, IReadOnlyList<string> Recipients);
 
 public sealed record OwnerStatementFile(byte[] Content, string FileName, string ContentType);
 
@@ -262,6 +281,10 @@ public static class OwnerStatementFileErrors
     public const string PdfNotAvailable = "owner_statement_pdf_not_available";
 
     public const string PdfNotAvailableMessageKey = "OwnerStatementPdfNotAvailable";
+
+    public const string NotPublished = "owner_statement_not_published";
+
+    public const string NotPublishedMessageKey = "OwnerStatementNotPublished";
 
     public const string InvoiceNotFound = "owner_portal_invoice_not_found";
 

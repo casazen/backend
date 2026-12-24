@@ -134,6 +134,7 @@ public class PropertyICalMultiFeedPostgresTests : IClassFixture<PropertyICalSync
             await other.PostAsJsonAsync($"{basePath}/feeds", new { importUrl = "https://www.airbnb.it/calendar/ical/x.ics" }),
             await other.PostAsync($"{basePath}/feeds/{feed.Id}/sync", null),
             await other.DeleteAsync($"{basePath}/feeds/{feed.Id}"),
+            await other.PutAsJsonAsync($"{basePath}/feeds/{feed.Id}/url", new { importUrl = "https://www.airbnb.it/calendar/ical/y.ics" }),
         };
         Assert.All(responses, r => Assert.Equal(HttpStatusCode.NotFound, r.StatusCode));
 
@@ -146,6 +147,56 @@ public class PropertyICalMultiFeedPostgresTests : IClassFixture<PropertyICalSync
         var feeds = await db.PropertyICalFeeds.AsNoTracking().Where(f => f.PropertyId == property.Id).ToListAsync();
         Assert.Equal(feed.Id, Assert.Single(feeds).Id);
         Assert.Equal(1, await db.CalendarBlocks.CountAsync(b => b.FeedId == feed.Id));
+    }
+
+    [PostgresFact]
+    public async Task ReplaceUrl_KeepsTheDatesBlocked_UntilTheNewCalendarWorks()
+    {
+        var property = await PublishedPropertyTests.SeedAsync(_factory, "ical-replace");
+        var from = PublicAvailabilityPostgresTests.NextYear(8, 1);
+        var run = Guid.NewGuid().ToString("N");
+        using var owner = _factory.CreateAuthenticatedClient(property.OwnerId, "PropertyOwner");
+        var feed = await AddFeedAsync(owner, property.Id, $"https://www.airbnb.it/calendar/ical/{run}.ics?s=old", from, 1, 3);
+        await SyncAsync(feed.Id);
+        var path = $"/api/properties/{property.Id}/ical/feeds/{feed.Id}/url";
+        var newUrl = $"https://www.airbnb.it/calendar/ical/{run}-new.ics?s=new";
+
+        var replaced = await owner.PutAsJsonAsync(path, new { importUrl = newUrl });
+        await SyncAsync(feed.Id);
+
+        Assert.Equal(HttpStatusCode.Accepted, replaced.StatusCode);
+        Assert.DoesNotContain("s=new", await replaced.Content.ReadAsStringAsync());
+        Assert.Equal([Day(from, 1), Day(from, 2)], await BookedDatesAsync(property.Id, from, from.AddDays(10)));
+        Assert.Equal("Failure", Assert.Single(await GetFeedsAsync(owner, property.Id)).GetProperty("lastImportStatus").GetString());
+
+        _factory.Feeds[newUrl] = () =>
+            "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Test//Test//EN\r\n"
+            + $"BEGIN:VEVENT\r\nUID:{run}@new\r\nDTSTART;VALUE=DATE:{from.AddDays(5):yyyyMMdd}\r\n"
+            + $"DTEND;VALUE=DATE:{from.AddDays(6):yyyyMMdd}\r\nSUMMARY:Reserved\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
+        await SyncAsync(feed.Id);
+
+        Assert.Equal([Day(from, 5)], await BookedDatesAsync(property.Id, from, from.AddDays(10)));
+    }
+
+    [PostgresTheory]
+    [InlineData("http://www.airbnb.it/calendar/ical/x.ics")]
+    [InlineData("https://127.0.0.1/x.ics")]
+    [InlineData("https://169.254.169.254/latest/meta-data")]
+    [InlineData("https://user:secret@www.airbnb.it/x.ics")]
+    [InlineData("not a link")]
+    public async Task ReplaceUrl_AnAddressThatIsNotAPublicHttpsOne_IsRefusedAndChangesNothing(string importUrl)
+    {
+        var property = await _factory.SeedPropertyAsync($"auth0|ical-replace-{Guid.NewGuid():N}");
+        using var owner = _factory.CreateAuthenticatedClient(property.OwnerId, "PropertyOwner");
+        var url = $"https://www.airbnb.it/calendar/ical/{Guid.NewGuid():N}.ics";
+        var feed = await AddFeedAsync(owner, property.Id, url, PublicAvailabilityPostgresTests.NextYear(9, 1), 1, 2);
+
+        var response = await owner.PutAsJsonAsync($"/api/properties/{property.Id}/ical/feeds/{feed.Id}/url", new { importUrl });
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        await using var scope = _factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        Assert.Equal(url, (await db.PropertyICalFeeds.AsNoTracking().SingleAsync(f => f.Id == feed.Id)).ImportUrl);
     }
 
     private async Task<FeedRef> AddFeedAsync(HttpClient owner, Guid propertyId, string url, DateTime from, int startOffset, int endOffset)

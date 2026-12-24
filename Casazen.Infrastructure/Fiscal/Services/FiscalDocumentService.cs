@@ -1105,11 +1105,9 @@ public sealed partial class FiscalDocumentService(
 
         await db.SaveChangesAsync(ct);
 
+        await CloseReviewTodoAsync(document.OrgId, document.Id, ct);
         if (credited is not null)
-        {
-            await CloseReviewTodoAsync(document.OrgId, document.Id, ct);
             await CloseReviewTodoAsync(document.OrgId, credited.Id, ct);
-        }
 
         if (transaction is not null)
             await transaction.CommitAsync(ct);
