@@ -23,13 +23,18 @@ namespace Casazen.Infrastructure.Services;
 /// <summary>Read-only demo scope once the test installation and its fixtures have been verified.</summary>
 public sealed class DemoBookingSite
 {
-    private sealed record Target(Guid OrgId, HashSet<Guid> Properties, bool Sandbox, TouristTaxRate[] Rates);
+    private sealed record Target(Guid OrgId, HashSet<Guid> Properties, bool Sandbox, TouristTaxRate[] Rates, Dictionary<Guid, string> MapAddresses);
     private volatile Target? _target;
 
     internal Channel<Guid> Confirmations { get; } = Channel.CreateBounded<Guid>(128);
 
-    internal void Enable(Guid orgId, IEnumerable<Guid> properties, bool sandbox = false, TouristTaxRate[]? rates = null) =>
-        _target = new(orgId, [.. properties], sandbox, rates ?? []);
+    internal void Enable(Guid orgId, IEnumerable<Guid> properties, bool sandbox = false, TouristTaxRate[]? rates = null,
+        Dictionary<Guid, string>? mapAddresses = null) =>
+        _target = new(orgId, [.. properties], sandbox, rates ?? [], mapAddresses ?? []);
+
+    internal string? MapAddress(Guid orgId, Guid propertyId) =>
+        _target is { } target && target.OrgId == orgId && target.Properties.Contains(propertyId)
+            ? target.MapAddresses.GetValueOrDefault(propertyId) : null;
 
     // Only explicitly public demo fixtures. Never expose a host's private declarations on a public page.
     internal IEnumerable<TouristTaxRate> Rates(Guid orgId, TouristTaxComune comune) =>
@@ -127,7 +132,11 @@ public sealed class DemoBookingSiteWorker(IServiceScopeFactory scopes, IConfigur
                         (b.SpecialRequests == "TEST" && b.Guest.Email == DemoBookingSite.SampleGuest.Email)))
                 .Select(b => b.Id).ToListAsync(stoppingToken);
             var seasons = JsonSerializer.Deserialize<DemoSeason[]>(config["DemoSite:Seasons"] ?? "[]") ?? [];
-            site.Enable(orgId, properties.Select(p => p.Id), sandbox, seasons.Select(s => s.AsRate()).ToArray());
+            // Only explicitly published listing addresses, never the private address of another property.
+            var addresses = config.GetSection("DemoSite:MapAddresses").GetChildren()
+                .Where(entry => Guid.TryParse(entry.Key, out _) && !string.IsNullOrWhiteSpace(entry.Value))
+                .ToDictionary(entry => Guid.Parse(entry.Key), entry => entry.Value!.Trim());
+            site.Enable(orgId, properties.Select(p => p.Id), sandbox, seasons.Select(s => s.AsRate()).ToArray(), addresses);
             try
             {
                 // Complete only expressly simulated fixtures. Never create an approval or touch real documents.

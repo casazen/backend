@@ -113,6 +113,20 @@ public class CheckInWizardServiceTests
     }
 
     [Theory]
+    [InlineData("lastName", CheckInWizardSteps.Guests)]
+    [InlineData(CheckInReadinessRules.FieldResidence, CheckInWizardSteps.Documents)]
+    [InlineData(CheckInReadinessRules.FieldResidenceComune, CheckInWizardSteps.Documents)]
+    [InlineData(CheckInReadinessRules.FieldResidenceCountry, CheckInWizardSteps.Documents)]
+    public void SuggestedStep_AMissingResidence_IsAskedWithTheDocument(string field, string expected)
+    {
+        var step = CheckInWizardService.SuggestedStep(
+            savedGuests: 1, [new CheckInIssue(0, CheckInIssueCodes.GuestFieldMissing, field, true)], tax: null, octorateReceivesGuests: false,
+            new OctorateCheckInView(true, [], []), StayAttendance.Expected);
+
+        Assert.Equal(expected, step);
+    }
+
+    [Theory]
     [InlineData("ca test 001", null)]
     [InlineData("", CheckInIssueCodes.GuestFieldMissing)]
     [InlineData("CA TEST /001", CheckInIssueCodes.DocumentNumberInvalid)]

@@ -106,7 +106,7 @@ public sealed class BookingOctorateSyncDto
 
     public OctorateVersionDto? OctorateVersion { get; init; }
 
-    public static BookingOctorateSyncDto From(BookingSyncStatus status, bool canRetry)
+    public static BookingOctorateSyncDto From(BookingSyncStatus status, bool canRetry, Booking booking)
     {
         ArgumentNullException.ThrowIfNull(status);
 
@@ -117,7 +117,7 @@ public sealed class BookingOctorateSyncDto
             LastSyncedAt = status.LastSyncedAt,
             ErrorCode = status.ErrorCode,
             CanRetry = canRetry,
-            OctorateVersion = status.OctorateVersion is null ? null : OctorateVersionDto.From(status.OctorateVersion),
+            OctorateVersion = status.OctorateVersion is null ? null : OctorateVersionDto.From(status.OctorateVersion, booking),
         };
     }
 }
@@ -133,9 +133,16 @@ public sealed class OctorateVersionDto
     /// <summary>The price of the lodging alone, without cleaning and tourist tax.</summary>
     public decimal? Lodging { get; init; }
 
-    public static OctorateVersionDto From(OctorateVersionSnapshot snapshot)
+    /// <summary>
+    /// <see cref="Lodging"/> plus what CasaZen asks beside the lodging for this booking (cleaning, tourist tax, supplements): Octorate holds the lodging only, so
+    /// the rest is that of the booking here, not of Octorate. <c>null</c> when the price of the lodging was not kept.
+    /// </summary>
+    public decimal? Total { get; init; }
+
+    public static OctorateVersionDto From(OctorateVersionSnapshot snapshot, Booking booking)
     {
         ArgumentNullException.ThrowIfNull(snapshot);
+        ArgumentNullException.ThrowIfNull(booking);
 
         return new OctorateVersionDto
         {
@@ -143,6 +150,7 @@ public sealed class OctorateVersionDto
             CheckOut = StayDay(snapshot.CheckOut),
             Guests = snapshot.Guests,
             Lodging = snapshot.Lodging,
+            Total = snapshot.Lodging + (booking.TotalPrice - booking.BasePrice),
         };
     }
 

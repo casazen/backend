@@ -312,7 +312,10 @@ public class PropertyService(
     private PublicPropertyDetailDto WithExactPosition(PublicPropertyDetailDto page, PublicPropertyDetailRow row)
     {
         if (row.IsTestData && demoSite?.Includes(row.OrgId, row.Id) == true)
+        {
             page.AcceptsBookings = true;
+            page.MapAddress = demoSite.MapAddress(row.OrgId, row.Id);
+        }
         if (featureFlags?.IsEnabled(FeatureFlags.PublicExactPosition) == true)
             page.ExactPosition = PublicPropertyPosition.Exact(row.Latitude, row.Longitude);
         return page;

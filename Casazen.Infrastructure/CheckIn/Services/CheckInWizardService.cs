@@ -139,7 +139,9 @@ public sealed class CheckInWizardService(
         return CheckInWizardSteps.Result;
     }
 
-    private static bool IsDocumentField(string? field) => field is not null && CheckInReadinessRules.DocumentFields.Contains(field);
+    // The wizard asks the residence with the document.
+    private static bool IsDocumentField(string? field) => field is not null
+        && (CheckInReadinessRules.DocumentFields.Contains(field) || field.StartsWith("residence", StringComparison.Ordinal));
 
     private async Task<CheckInState> BuildStateAsync(Booking booking, CancellationToken cancellationToken)
     {

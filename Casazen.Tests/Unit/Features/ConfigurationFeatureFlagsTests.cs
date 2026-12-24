@@ -208,6 +208,7 @@ public class ConfigurationFeatureFlagsTests
                 "RoutineStayChanges",
                 "RoutineCases",
                 "ReportsSuite",
+                "CheckoutOnePage",
             },
             FeatureFlags.All);
     }

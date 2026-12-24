@@ -34,6 +34,9 @@ public class StayCheckout : ITenantOwned
 
     public bool DepartureConfirmed { get; set; }
 
+    // When the host confirmed the departure: before the stay is closed, Booking.CheckedOutAt is still empty.
+    public DateTime? DepartureConfirmedAt { get; set; }
+
     public CheckoutCleaningChoice? CleaningChoice { get; set; }
 
     public Guid? CleaningSupplierOrgId { get; set; }
@@ -63,6 +66,12 @@ public class StayCheckout : ITenantOwned
 
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
+}
+
+public static class StayCheckoutRules
+{
+    // The column keeps 1000: notes written before the limit went down are not cut.
+    public const int PropertyNotesMaxLength = 500;
 }
 
 public enum CheckoutWizardStep
