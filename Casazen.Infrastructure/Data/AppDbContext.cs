@@ -1,6 +1,8 @@
 using Casazen.Core.GuestPortal;
+using Casazen.Infrastructure.Dashboard.Configurations;
 using Casazen.Infrastructure.Data.Configurations;
 using System.Reflection;
+using Casazen.Core.Dashboard.Entities;
 using Casazen.Core.Entities;
 using Casazen.Core.Multitenancy;
 using Casazen.Core.Owners.Entities;
@@ -98,6 +100,8 @@ public class AppDbContext(
     public DbSet<AlloggiatiReceipt> AlloggiatiReceipts { get; set; } = null!;
 
     public DbSet<ComplianceAlertState> ComplianceAlertStates { get; set; } = null!;
+    public DbSet<ReportEmailSubscription> ReportEmailSubscriptions => Set<ReportEmailSubscription>();
+    public DbSet<ReportEmailDelivery> ReportEmailDeliveries => Set<ReportEmailDelivery>();
     public DbSet<ComplianceMonthlySummaryLog> ComplianceMonthlySummaryLogs { get; set; } = null!;
     public DbSet<ComplianceSendLogEntry> ComplianceSendLogEntries { get; set; } = null!;
     public DbSet<ManualComplianceProof> ManualComplianceProofs { get; set; } = null!;
@@ -634,6 +638,8 @@ public class AppDbContext(
 
         modelBuilder.ApplyConfiguration(new ComplianceAlertStateConfiguration());
         modelBuilder.ApplyConfiguration(new ComplianceMonthlySummaryLogConfiguration());
+        modelBuilder.ApplyConfiguration(new ReportEmailSubscriptionConfiguration());
+        modelBuilder.ApplyConfiguration(new ReportEmailDeliveryConfiguration());
         modelBuilder.ApplyConfiguration(new ComplianceSendLogEntryConfiguration());
         modelBuilder.ApplyConfiguration(new ManualComplianceProofConfiguration());
 

@@ -23,11 +23,18 @@ public abstract class ReportSuiteControllerBase(
     private const int MaxProperties = 200;
 
     /// <summary>Checks the filters, resolves what the caller reaches and answers with <paramref name="view"/>, or with the problem of the request.</summary>
-    protected async Task<IActionResult> ViewAsync<T>(
+    protected Task<IActionResult> ViewAsync<T>(
         ReportSuiteRequest request, Func<ReportSuiteContext, Task<T>> view, CancellationToken cancellationToken)
     {
-        ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(view);
+        return AnswerAsync(request, async context => Ok(await view(context)), cancellationToken);
+    }
+
+    protected async Task<IActionResult> AnswerAsync(
+        ReportSuiteRequest request, Func<ReportSuiteContext, Task<IActionResult>> answer, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(answer);
 
         if (this.CheckPeriod(request.From, request.To, out var first, out var last) is { } periodProblem)
             return periodProblem;
@@ -45,7 +52,7 @@ public abstract class ReportSuiteControllerBase(
 
         var context = await reader.OpenAsync(scope, new ReportSuiteQuery(first, last, compare, properties, currency), cancellationToken);
         Response.Headers.CacheControl = "no-store";
-        return Ok(await view(context));
+        return await answer(context);
     }
 
     private static ReportComparison? ComparisonOf(string? word) => word?.Trim().ToLowerInvariant() switch

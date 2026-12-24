@@ -10220,4 +10220,7 @@ Una volta attiva, la funzione lavora sui dati che il channel manager ha già.</v
   <data name="OwnerPortalSettingRequired" xml:space="preserve">
     <value>Indica se la voce è visibile nel portale.</value>
   </data>
+  <data name="ReportEmailNotAllowed" xml:space="preserve">
+    <value>Scegli almeno una parte e un destinatario che può vedere gli incassi.</value>
+  </data>
 </root>

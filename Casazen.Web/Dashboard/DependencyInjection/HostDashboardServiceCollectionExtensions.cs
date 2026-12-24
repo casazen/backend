@@ -1,6 +1,7 @@
 using Casazen.Core.Dashboard.Contracts;
 using Casazen.Core.Services;
 using Casazen.Infrastructure.Dashboard.Reports;
+using Casazen.Web.Dashboard.Jobs;
 using Casazen.Infrastructure.Services;
 
 namespace Casazen.Web.Extensions;
@@ -15,8 +16,19 @@ public static class HostDashboardServiceCollectionExtensions
         services.AddScoped<IChannelCostsReportService, ChannelCostsReportService>();
         services.AddScoped<IReportSuiteReader, ReportSuiteReader>();
         services.AddScoped<IReportCommissionReader, ReportCommissionReader>();
-        services.AddScoped<IReportAgencyShareReader, UnavailableAgencyShareReader>();
-        services.AddScoped<IReportRatingsReader, UnavailableRatingsReader>();
+        services.AddScoped<ReportMarginsService>();
+        services.AddScoped<IReportMarginsService>(sp => sp.GetRequiredService<ReportMarginsService>());
+        services.AddScoped<IReportAgencyShareReader>(sp => sp.GetRequiredService<ReportMarginsService>());
+        services.AddScoped<ReportGuestsService>();
+        services.AddScoped<IReportGuestsService>(sp => sp.GetRequiredService<ReportGuestsService>());
+        services.AddScoped<IReportRatingsReader>(sp => sp.GetRequiredService<ReportGuestsService>());
+        services.AddScoped<IReportCollectionsService, ReportCollectionsService>();
+        services.AddScoped<IReportOperationsService, ReportOperationsService>();
+        services.AddScoped<IReportOwnersService, ReportOwnersService>();
+        services.AddScoped<IReportFilesService, ReportFilesService>();
+        services.AddScoped<ReportEmailDocument>();
+        services.AddScoped<IReportEmailService, ReportEmailService>();
+        services.AddScoped<ReportEmailJob>();
         services.AddScoped<IHostTodayService, HostTodayService>();
         services.AddScoped<IComplianceMissingService, ComplianceMissingService>();
         services.AddScoped<IHostCalendarService, HostCalendarService>();

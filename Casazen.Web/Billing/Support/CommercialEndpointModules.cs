@@ -78,6 +78,8 @@ internal static class CommercialEndpointModules
             "OwnerIssuerProfiles" or "OwnerTaxDecisions" or "AgencyInvoices" or "SelfBilling" or
             "Withholding" or "InvoiceData" or "OwnerFiscalProfiles" => "fiscal",
             "PricingAdapter" or "PropertyPriceSuggestion" or "Reports" or "CollectionsReports" or "ChannelCostsReports" or "OwnerReports" => "revenue",
+            "ReportSuiteMoney" => "revenue",
+            "ReportSuiteFiles" when action == "MarginsFile" => "revenue",
             "PropertyListingData" when action is "GetStayDiscounts" or "PutStayDiscounts" => "revenue",
             "MarketingImport" or "Crm" or "CrmContacts" or "Campaigns" or "PropertyWelcomeLinks" => "crm",
             _ => null,

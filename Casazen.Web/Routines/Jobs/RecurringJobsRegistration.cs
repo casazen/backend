@@ -27,6 +27,7 @@ public static partial class RecurringJobsRegistration
         RegisterEventJobs(recurringJobManager, routineOptions);
         RegisterSupplierJobs(recurringJobManager, featureFlags);
         RegisterComplianceJobs(recurringJobManager);
+        RegisterReportJobs(recurringJobManager);
         RegisterOrgTeamJobs(recurringJobManager);
         RegisterLongRentJobs(recurringJobManager, featureFlags);
         RegisterBookingJobs(recurringJobManager);
