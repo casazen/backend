@@ -1,11 +1,13 @@
 using System.Globalization;
 using Casazen.Core.Entities;
+using Casazen.Core.Entities.Enums;
 using Casazen.Core.Exceptions;
 using Casazen.Core.Features;
 using Casazen.Core.GuestPortal;
 using Casazen.Core.Services;
 using Casazen.Core.Utilities;
 using Casazen.Infrastructure.Data;
+using Casazen.Infrastructure.Events;
 using Casazen.Infrastructure.External;
 using Casazen.Infrastructure.GuestPortal.Services;
 using Casazen.Infrastructure.Services;
@@ -213,6 +215,8 @@ public sealed partial class GuestHostExtraService(AppDbContext db, IStripeServic
             });
         }
         db.GuestHostExtraOrders.AddRange(orders);
+        foreach (var order in orders.Where(x => x.Status == GuestHostExtraStatus.Requested))
+            RecordRequested(order);
         return collected;
     }
 
@@ -273,6 +277,8 @@ public sealed partial class GuestHostExtraService(AppDbContext db, IStripeServic
         };
         order.ServiceStartsAt = ServiceStartsAt(order, extra, booking);
         db.GuestHostExtraOrders.Add(order);
+        if (order.Status == GuestHostExtraStatus.Requested)
+            RecordRequested(order);
         await db.SaveChangesAsync(ct);
         if (tx is not null) await tx.CommitAsync(ct);
         if (order.Status == GuestHostExtraStatus.Requested)
@@ -671,6 +677,10 @@ public sealed partial class GuestHostExtraService(AppDbContext db, IStripeServic
             order.ServiceStartsAt = ServiceStartsAt(order, extra, booking);
     }
 
+    private void RecordRequested(GuestHostExtraOrder order) =>
+        DomainEventRecorder.Add(db, order.OrgId, DomainEventType.GuestExtraRequested, order.BookingId,
+            new { order.BookingId, OrderId = order.Id }, clock.GetUtcNow().UtcDateTime, dedupKey: null);
+
     private async Task FlushEmailsAsync(CancellationToken ct)
     {
         var notices = hostOutbox.ToList();
@@ -827,7 +837,10 @@ public sealed partial class GuestHostExtraService(AppDbContext db, IStripeServic
         }
         order.Status = status;
         if (status == GuestHostExtraStatus.Requested)
+        {
+            RecordRequested(order);
             hostOutbox.Add((order, GuestExtraHostNotice.Requested));
+        }
         else if (wasRequested)
             hostOutbox.Add((order, null));
         await db.SaveChangesAsync(ct);

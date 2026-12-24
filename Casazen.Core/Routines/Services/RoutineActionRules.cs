@@ -1,5 +1,6 @@
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Models;
+using Casazen.Core.Routines.Services;
 
 namespace Casazen.Core.Services;
 
@@ -68,6 +69,7 @@ public static class RoutineActionRules
         {
             RoutineActionType.Wait => WaitDelay(action) is not null,
             RoutineActionType.CreateActivity => TryReadActivity(action, out _, out _),
+            RoutineActionType.ApplyStayChange => StayChangeRules.Read(action) is not null,
             _ => true,
         };
     }

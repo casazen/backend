@@ -4403,6 +4403,9 @@
   <data name="RoutineNeedsOrgScope" xml:space="preserve">
     <value>Routines act on every property of the organization: they need access to the whole organization.</value>
   </data>
+  <data name="RoutineNeedsPaymentPermission" xml:space="preserve">
+    <value>This routine can refund guests: switching it on or changing it needs permission to handle payments.</value>
+  </data>
   <data name="RoutineActiveRequired" xml:space="preserve">
     <value>Say whether the routine is active.</value>
   </data>

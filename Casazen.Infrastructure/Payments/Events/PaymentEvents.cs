@@ -59,6 +59,13 @@ public static class PaymentEvents
         recorder.Record(DomainEventType.PaymentSucceeded, payment.Id, PaymentEventPayload.Of(payment, currency), key, payment.OrgId);
     }
 
+    // No dedup key: the caller writes it once for each charge that starts failing, and a later charge of the same payment can fail again.
+    public static void RecordFailed(IDomainEventRecorder? recorder, Payment payment, string? currency)
+    {
+        ArgumentNullException.ThrowIfNull(payment);
+        recorder?.Record(DomainEventType.PaymentFailed, payment.Id, PaymentEventPayload.Of(payment, currency), orgId: payment.OrgId);
+    }
+
     /// <summary>The dedup key of the refund that brings what was refunded of <paramref name="paymentId"/> to <paramref name="refundedAmount"/> in all.</summary>
     public static string RefundedKeyOf(Guid paymentId, decimal refundedAmount) =>
         string.Create(CultureInfo.InvariantCulture, $"payment-refunded:{paymentId:N}:{refundedAmount:0.00}");

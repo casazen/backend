@@ -1,4 +1,5 @@
 using Casazen.Core.Entities;
+using Casazen.Core.Entities.Enums;
 using Casazen.Core.Exceptions;
 using Casazen.Core.Features;
 using Casazen.Core.GuestPortal;
@@ -36,6 +37,8 @@ public sealed class GuestHostExtraPayAfterApprovalTests : IDisposable
         var order = await service.OrderAsync(portal, extra, 1, Guid.NewGuid(), default);
 
         Assert.Equal(GuestHostExtraStatus.Requested, order.Status);
+        var asked = await _world.Db.OutboxEvents.AsNoTracking().SingleAsync(e => e.EventType == DomainEventType.GuestExtraRequested);
+        Assert.Equal((portal.OrgId, portal.BookingId), (asked.OrgId, asked.EntityId));
         Assert.False(order.CardHeld);
         Assert.Null(order.PaymentDueAt);
         await Assert.ThrowsAsync<DomainConflictException>(() => service.PayAsync(portal, order.Id, default));

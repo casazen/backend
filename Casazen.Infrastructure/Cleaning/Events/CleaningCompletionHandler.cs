@@ -38,6 +38,8 @@ public sealed class CleaningCompletionHandler(AppDbContext db, ServiceRequestNot
             {
                 r.Id,
                 r.OrgId,
+                r.BookingId,
+                r.PropertyId,
                 End = r.ScheduledEndUtc!.Value,
                 Reminded = events.Any(e => e.OrgId == r.OrgId && e.EntityId == r.Id
                     && e.EventType == DomainEventType.CleaningCompletionReminder && e.OccurredAt >= r.ScheduledEndUtc),
@@ -46,7 +48,7 @@ public sealed class CleaningCompletionHandler(AppDbContext db, ServiceRequestNot
         foreach (var job in due)
         {
             var type = job.Reminded ? DomainEventType.CleaningCompletionEscalation : DomainEventType.CleaningCompletionReminder;
-            DomainEventRecorder.Add(db, job.OrgId, type, job.Id, new { job.End }, now,
+            DomainEventRecorder.Add(db, job.OrgId, type, job.Id, new { job.End, job.BookingId, job.PropertyId }, now,
                 $"cleaning:{job.Id:N}:{job.End.Ticks}:{(int)type}");
         }
         if (due.Count > 0)

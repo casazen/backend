@@ -56,13 +56,28 @@ public class ServiceRequestEventsAndRescheduleTests
         var completed = await scenario.CompleteAfterWorkAsync(taken.Id, scenario.SupplierOrgId, new CompleteServiceRequestCommand(FinalAmountCents: 6500));
 
         var events = await EventsAsync(scenario);
-        Assert.Equal([DomainEventType.ServiceRequestCreated, DomainEventType.ServiceRequestCompleted], events.Select(e => e.EventType));
+        Assert.Equal([DomainEventType.ServiceRequestCreated, DomainEventType.ServiceRequestCompleted, DomainEventType.ServiceRequestAgreed], events.Select(e => e.EventType));
         var done = events[1];
         Assert.Equal((completed.Id, scenario.HostOrgId, $"service-request-completed:{completed.Id:N}"), (done.EntityId, done.OrgId, done.DedupKey));
         var payload = JsonSerializer.Deserialize<ServiceRequestEventPayload>(done.PayloadJson, ReadOptions)!;
         Assert.Equal((ServiceRequestStatus.Completato, scenario.BookingId), (payload.Status, payload.BookingId));
         using var recorded = JsonDocument.Parse(done.PayloadJson);
         Assert.DoesNotContain("6500", JsonValuesOf(recorded.RootElement));
+    }
+
+    [Fact]
+    public async Task Reject_RecordsTheAnswerOfTheSupplier_WithoutItsReason()
+    {
+        using var scenario = await ServiceRequestScenario.CreateAsync(recordEvents: true);
+        var request = await scenario.RequestAsync();
+
+        await scenario.Service.RejectAsync(request.Id, scenario.SupplierOrgId, "Sono in ferie");
+
+        var declined = Assert.Single(await EventsAsync(scenario), e => e.EventType == DomainEventType.ServiceRequestDeclined);
+        Assert.Equal((request.Id, scenario.HostOrgId), (declined.EntityId, declined.OrgId));
+        var payload = JsonSerializer.Deserialize<ServiceRequestEventPayload>(declined.PayloadJson, ReadOptions)!;
+        Assert.Equal((ServiceRequestStatus.Rifiutato, scenario.BookingId), (payload.Status, payload.BookingId));
+        Assert.DoesNotContain("ferie", declined.PayloadJson, StringComparison.Ordinal);
     }
 
     [Fact]

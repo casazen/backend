@@ -246,6 +246,7 @@ public class RoutinesControllerTests : IAsyncLifetime
             .Setup(m => m.UpdateAsync(_world.OrgId, routine.Id, It.IsAny<RoutineCommand>(), It.IsAny<CancellationToken>()))
             .Callback<Guid, Guid, RoutineCommand, CancellationToken>((_, _, command, _) => seen = command)
             .ReturnsAsync(routine);
+        management.Setup(m => m.GetAsync(_world.OrgId, routine.Id, It.IsAny<CancellationToken>())).ReturnsAsync(routine);
         management.Setup(m => m.DeleteAsync(_world.OrgId, routine.Id, It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
         management.Setup(m => m.SetActiveAsync(_world.OrgId, routine.Id, true, It.IsAny<CancellationToken>())).ReturnsAsync(routine);
         management.Setup(m => m.SetTestModeAsync(_world.OrgId, routine.Id, false, It.IsAny<CancellationToken>())).ReturnsAsync(routine);
@@ -414,12 +415,42 @@ public class RoutinesControllerTests : IAsyncLifetime
         Assert.Equal(StatusCodes.Status503ServiceUnavailable, Assert.IsType<StatusCodeResult>(unavailable.Result).StatusCode);
     }
 
+    [Fact]
+    public async Task AStayChangeRoutine_WithoutThePaymentPermission_IsNeitherMadeNorSwitchedOn()
+    {
+        var routine = NewRoutine("Notti in più TEST");
+        routine.ActionsJson = "[{\"type\":\"ApplyStayChange\",\"config\":{\"kinds\":[\"Extend\"]}}]";
+        var management = new Mock<IRoutineManagementService>(MockBehavior.Strict);
+        management.Setup(m => m.GetAsync(_world.OrgId, routine.Id, It.IsAny<CancellationToken>())).ReturnsAsync(routine);
+        var controller = Controller(management.Object, Mock.Of<IRoutineService>(), administrator: true, handlesPayments: false);
+        var create = new CreateRoutineDto { Name = "TEST", EventType = "StayChangeRequested", Actions = [new RoutineActionDto { Type = " applystaychange " }] };
+
+        ActionResult<RoutineDto>[] answers =
+        [
+            await controller.Create(create, Ct),
+            await controller.Update(routine.Id, new UpdateRoutineDto { Name = "TEST" }, Ct),
+            await controller.SetActive(routine.Id, new SetRoutineActiveDto { Active = true }, Ct),
+            await controller.SetTestMode(routine.Id, new SetRoutineTestModeDto { TestMode = false }, Ct),
+        ];
+
+        Assert.All(answers, answer => Assert.Equal(StatusCodes.Status403Forbidden, Assert.IsAssignableFrom<ObjectResult>(answer.Result).StatusCode));
+    }
+
+    private static IAuthorizationService Authorization(bool handlesPayments)
+    {
+        var authorization = new Mock<IAuthorizationService>();
+        authorization.Setup(a => a.AuthorizeAsync(It.IsAny<System.Security.Claims.ClaimsPrincipal>(), It.IsAny<object?>(), CasazenPolicies.PaymentWrite))
+            .ReturnsAsync(handlesPayments ? AuthorizationResult.Success() : AuthorizationResult.Failed());
+        return authorization.Object;
+    }
+
     private RoutinesController Controller(
         IRoutineManagementService management,
         IRoutineService engine,
         bool administrator,
         bool withOrg = true,
-        IHostScopeResolver? scopes = null)
+        IHostScopeResolver? scopes = null,
+        bool handlesPayments = true)
     {
         var tenant = new Mock<ITenantContext>();
         tenant.SetupGet(t => t.OrgId).Returns(withOrg ? _world.OrgId : null);
@@ -430,6 +461,7 @@ public class RoutinesControllerTests : IAsyncLifetime
             new TestFeatureFlags(FeatureFlags.Routines),
             tenant.Object,
             scopes ?? AssistantTestKit.ScopeOf(_world, administrator),
+            Authorization(handlesPayments),
             NullLogger<RoutinesController>.Instance)
         {
             ControllerContext = AssistantTestKit.ContextOf(caller),

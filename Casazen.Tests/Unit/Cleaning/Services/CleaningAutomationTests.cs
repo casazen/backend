@@ -1053,6 +1053,7 @@ public class CleaningAutomationTests
         await CleaningCompletionHandler.ScheduleAsync(db, CheckOutEnd.AddHours(1), default);
         await CleaningCompletionHandler.ScheduleAsync(db, CheckOutEnd.AddHours(2), default);
         var escalation = await db.OutboxEvents.SingleAsync(e => e.EventType == DomainEventType.CleaningCompletionEscalation);
+        Assert.Contains(rig.BookingId.ToString(), escalation.PayloadJson, StringComparison.Ordinal);
         if (completed)
             await rig.Scenario.ChangeRequestAsync(id, r => r.Status = ServiceRequestStatus.Completato);
         await handler.HandleAsync(DomainEventTypeMap.Create(escalation), default);

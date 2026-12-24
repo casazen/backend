@@ -77,7 +77,8 @@ public sealed class RoutineProposalService(
 
         return new RoutineProposalAbilities(
             Enum.GetValues<RoutineActionType>().Where(type => RoutineActionCatalog.IsAvailable(type, featureFlags)).ToHashSet(),
-            variables.ToHashSet(StringComparer.Ordinal));
+            variables.ToHashSet(StringComparer.Ordinal),
+            featureFlags.IsEnabled(FeatureFlags.RoutineCases));
     }
 
     private async Task<RoutineProposal> OnPropertyAsync(Guid orgId, ProposedRoutine routine, CancellationToken ct)

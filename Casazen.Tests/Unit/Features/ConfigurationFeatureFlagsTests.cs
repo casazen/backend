@@ -205,6 +205,8 @@ public class ConfigurationFeatureFlagsTests
                 "OwnerPortalVisibility",
                 "DashboardTodayCards",
                 "RoutineProposals",
+                "RoutineStayChanges",
+                "RoutineCases",
                 "ReportsSuite",
                 "ComplianceWorkbench",
                 "CheckoutOnePage",

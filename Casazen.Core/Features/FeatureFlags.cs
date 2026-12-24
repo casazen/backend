@@ -871,6 +871,14 @@ public static class FeatureFlags
     // keeps coming back. It needs DashboardTodayCards, whose panels show it. Off, the wizard reads one sentence into the steps of the lists as before.
     public const string RoutineProposals = nameof(RoutineProposals);
 
+    // On, a routine can apply by itself the change of a stay the guest asked for and accepted in the guest portal, within the limits of the host. It needs
+    // GuestPortal and Routines. Off, every request waits for the host.
+    public const string RoutineStayChanges = nameof(RoutineStayChanges);
+
+    // On, a routine can start from what suppliers and guests do around a stay: a job agreed or declined, a quote, a late cleaning, an extra asked for, a late
+    // check-out. It needs Routines. Off, those starts are neither proposed nor saved.
+    public const string RoutineCases = nameof(RoutineCases);
+
     // On, Report is one place with ten views under the same filters, and `GET api/reports/suite/*` answers. Off, the reports of before stay as they are.
     public const string ReportsSuite = nameof(ReportsSuite);
 
@@ -1026,6 +1034,8 @@ public static class FeatureFlags
         OwnerPortalVisibility,
         DashboardTodayCards,
         RoutineProposals,
+        RoutineStayChanges,
+        RoutineCases,
         ReportsSuite,
         ComplianceWorkbench,
         CheckoutOnePage,

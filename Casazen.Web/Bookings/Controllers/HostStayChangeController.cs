@@ -45,10 +45,7 @@ public sealed class HostStayChangeController(AppDbContext db, IHostResourceLooku
             return NoContent();
 
         var canMoveMoney = await authorization.IsAuthorizedAsync(User, resource!, PaymentOperations.Write);
-        await bookings.UpdateAsync(new HostBookingUpdate(bookingId, change.Arrival, change.Departure,
-            change.Adults + change.ChildrenAges.Length, change.ChildrenAges.Length, change.ChildrenAges, booking!.SpecialRequests,
-            RequestedByUserId: User.GetUserId(), CanMoveMoney: canMoveMoney, GuestStayChangeId: id, GuestWillPay: true),
-            CancellationToken.None);
+        await bookings.UpdateAsync(HostBookingUpdate.ForGuestChange(change, User.GetUserId(), canMoveMoney), CancellationToken.None);
         return NoContent();
     }
 

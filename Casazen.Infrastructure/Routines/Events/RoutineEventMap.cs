@@ -9,8 +9,7 @@ namespace Casazen.Infrastructure.Events;
 /// </summary>
 /// <remarks>
 /// The arrival of the guests, registered by the host or automatically, is <see cref="DomainEventType.CheckInCompleted"/>: it starts the
-/// routines the host configures on "Check-in effettuato" (<see cref="RoutineEventType.CheckinOccurred"/>). No event is written when the
-/// guest only completes the online check-in, so <see cref="RoutineEventType.OnlineCheckinCompleted"/> starts nothing yet.
+/// routines the host configures on "Check-in effettuato" (<see cref="RoutineEventType.CheckinOccurred"/>), not the ones on the online check-in.
 /// </remarks>
 public static class RoutineEventMap
 {
@@ -30,6 +29,14 @@ public static class RoutineEventMap
             [DomainEventType.PaymentFailed] = RoutineEventType.PaymentFailed,
             [DomainEventType.GuestMessageReceived] = RoutineEventType.GuestMessageReceived,
             [DomainEventType.ReviewReceived] = RoutineEventType.ReviewReceived,
+            [DomainEventType.OnlineCheckInCompleted] = RoutineEventType.OnlineCheckinCompleted,
+            [DomainEventType.GuestStayChangeRequested] = RoutineEventType.StayChangeRequested,
+            [DomainEventType.ServiceRequestAgreed] = RoutineEventType.SupplierJobAgreed,
+            [DomainEventType.ServiceRequestDeclined] = RoutineEventType.SupplierJobDeclined,
+            [DomainEventType.ServiceRequestQuoteSent] = RoutineEventType.SupplierQuoteReceived,
+            [DomainEventType.CleaningCompletionEscalation] = RoutineEventType.CleaningOverdue,
+            [DomainEventType.GuestExtraRequested] = RoutineEventType.ExtraRequested,
+            [DomainEventType.LateCheckoutConfirmed] = RoutineEventType.LateCheckoutConfirmed,
         };
 
     private static readonly IReadOnlyDictionary<string, RoutineEventType> TimeTriggerKinds =

@@ -1,5 +1,6 @@
 using Casazen.Core.GuestPortal;
 using Casazen.Core.Exceptions;
+using Casazen.Infrastructure.Events;
 using Casazen.Infrastructure.GuestPortal;
 using System.Net.Mail;
 using System.Security.Cryptography;
@@ -623,6 +624,8 @@ public class GuestCheckInService(
         session.CompletedAt = now;
         session.AcceptedHouseRulesVersion = houseRulesVersion;
         session.UpdatedAt = now;
+        DomainEventRecorder.Add(db, session.Booking.OrgId, DomainEventType.OnlineCheckInCompleted, session.BookingId,
+            new { session.BookingId, session.Booking.PropertyId }, now, dedupKey: null);
 
         await db.SaveChangesAsync();
 

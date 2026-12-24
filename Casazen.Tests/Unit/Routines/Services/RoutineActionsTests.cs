@@ -349,9 +349,8 @@ public class RoutineActionsTests
 
         Assert.Equal(Enum.GetValues<RoutineActionType>(), all.Select(a => a.Type));
         Assert.All(all.Where(a => a.Available), a => Assert.Null(a.Code));
-        var crm = Assert.Single(all, action => !action.Available);
-        Assert.Equal(RoutineActionType.AddTag, crm.Type);
-        Assert.Equal(RoutineCodes.ActionNotAvailable, crm.Code);
+        Assert.Equal([RoutineActionType.AddTag, RoutineActionType.ApplyStayChange], all.Where(action => !action.Available).Select(action => action.Type));
+        Assert.All(all.Where(action => !action.Available), action => Assert.Equal(RoutineCodes.ActionNotAvailable, action.Code));
     }
 
     [Fact]
@@ -369,7 +368,7 @@ public class RoutineActionsTests
     [Fact]
     public void Catalog_AllActionsAreAvailableWhenCrmIsEnabled()
     {
-        Assert.All(RoutineActionCatalog.All(new TestFeatureFlags(FeatureFlags.CrmMarketing)),
+        Assert.All(RoutineActionCatalog.All(new TestFeatureFlags(FeatureFlags.CrmMarketing, FeatureFlags.RoutineStayChanges, FeatureFlags.GuestPortal)),
             action => Assert.True(action.Available));
     }
 

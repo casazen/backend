@@ -58,7 +58,8 @@ internal static class TestDeferredCharges
         IStripeService? stripe = null,
         IEmailQueue? emails = null,
         IConfiguration? configuration = null,
-        TimeProvider? timeProvider = null) =>
+        TimeProvider? timeProvider = null,
+        IDomainEventRecorder? domainEvents = null) =>
         new(
             db,
             stripe ?? Mock.Of<IStripeService>(),
@@ -71,6 +72,7 @@ internal static class TestDeferredCharges
             configuration ?? EmptyConfiguration,
             NullLogger<DeferredChargeService>.Instance,
             timeProvider,
+            domainEvents,
             refundService: new PaymentRefundService(
                 db,
                 stripe ?? Mock.Of<IStripeService>(),

@@ -5,6 +5,7 @@ using Casazen.Core.Entities.Enums;
 using Casazen.Core.Exceptions;
 using Casazen.Core.Features;
 using Casazen.Core.Models;
+using Casazen.Core.Routines.Services;
 using Casazen.Core.Services;
 using Casazen.Core.Validation;
 using Casazen.Infrastructure.Data;
@@ -40,8 +41,6 @@ public class RoutineManagementService(
     ILogger<RoutineManagementService> logger) : IRoutineManagementService
 {
     private static readonly RoutineEventType[] TimeEvents = [.. TimeTrigger.StayKinds.Keys];
-
-    private static readonly RoutineEventType[] EventsNotStartedYet = [RoutineEventType.WeeklyRecurrence];
 
     public async Task<IReadOnlyList<Routine>> ListAsync(Guid orgId, CancellationToken cancellationToken = default) =>
         await db.Routines
@@ -190,7 +189,7 @@ public class RoutineManagementService(
         var eventType = command.EventType is { } rawType
             ? ParseEventType(rawType)
             : existing?.EventType ?? throw new DomainRuleException(RoutineCodes.EventTypeInvalid, "RoutineEventTypeInvalid");
-        if (EventsNotStartedYet.Contains(eventType))
+        if (!RoutineEventCatalog.IsAvailable(eventType, featureFlags))
             throw new DomainRuleException(RoutineCodes.EventNotAvailable, "RoutineEventNotAvailable");
 
         var eventConfig = command.EventConfig is { } configuration ? ConfigurationText(configuration) : existing?.EventConfig ?? "{}";
@@ -206,6 +205,9 @@ public class RoutineManagementService(
         else if (existing is not null)
             (actionsJson, actions) = (existing.ActionsJson, StoredActions(existing));
         else
+            throw ActionsInvalid();
+
+        if (actions.Any(action => !RoutineEventCatalog.Allows(eventType, action.Type)))
             throw ActionsInvalid();
 
         var testMode = command.TestMode ?? existing?.TestMode ?? false;

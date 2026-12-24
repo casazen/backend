@@ -1,6 +1,8 @@
 using System.Text.Json;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Events;
+using Casazen.Core.Models;
+using Casazen.Core.Routines.Services;
 using Casazen.Core.Services;
 using Microsoft.Extensions.Logging;
 
@@ -49,6 +51,10 @@ public sealed class RoutineEventHandler(IRoutineService routineService, ILogger<
         }
 
         if (domainEvent.Type == DomainEventType.GuestMessageReceived && IsDirectMessage(payload))
+            return;
+
+        // A job for a property without a stay would only fail each step: they all work on a booking.
+        if (RoutineEventCatalog.IsCase(routineEventType) && !RoutinePayload.TryGetId(RoutinePayload.Normalize(payload), "bookingId", out _))
             return;
 
         await routineService.TriggerAsync(domainEvent.OrgId, routineEventType, ExecutionKeyOf(domainEvent), payload, ct);

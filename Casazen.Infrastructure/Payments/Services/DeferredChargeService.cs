@@ -759,6 +759,7 @@ public sealed class DeferredChargeService(
                 booking.DeferredChargeFailedAt = now;
                 booking.CheckoutTokenHash = CheckoutOutcomes.HashToken(token);
                 booking.UpdatedAt = now;
+                PaymentEvents.RecordFailed(domainEvents, payment, paymentIntent.Currency);
                 return new DeferredChargeNotice(
                     booking.Id,
                     DeferredChargeNoticeKind.GuestMustPay,

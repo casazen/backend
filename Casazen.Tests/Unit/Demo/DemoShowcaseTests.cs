@@ -3293,7 +3293,7 @@ public class DemoShowcaseTests
         Assert.Contains(Casazen.Core.Features.FeatureFlags.RoutineProposals, Casazen.Core.Features.FeatureFlags.All);
         Assert.Contains(DemoShowcaseCatalog.HostMessageTemplates, t => t.Body.Contains("{{guest_portal_link}}", StringComparison.Ordinal));
         var abilities = new Casazen.Infrastructure.Routines.Services.RoutineProposalAbilities(
-            Enum.GetValues<RoutineActionType>().ToHashSet(), Casazen.Core.Services.MessageTemplateRenderer.Variables.ToHashSet());
+            Enum.GetValues<RoutineActionType>().ToHashSet(), Casazen.Core.Services.MessageTemplateRenderer.Variables.ToHashSet(), Cases: true);
         var examples = DemoShowcaseCatalog.RoutineRequestExamples;
         Assert.Equal(
             Enum.GetValues<Casazen.Core.Routines.Models.RoutineProposalOutcome>().Where(o => o != Casazen.Core.Routines.Models.RoutineProposalOutcome.Unclear).Order(),

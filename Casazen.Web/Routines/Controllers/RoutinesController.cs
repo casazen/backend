@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.Json;
 using Casazen.Core.Authorization;
+using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Features;
 using Casazen.Infrastructure.Routines.Services;
@@ -9,6 +10,7 @@ using Casazen.Core.Models;
 using Casazen.Core.Multitenancy;
 using Casazen.Core.Routines.Contracts;
 using Casazen.Core.Services;
+using Casazen.Core.Validation;
 using Casazen.Web.Authorization;
 using Casazen.Web.DTOs.Routines;
 using Casazen.Web.Routines.DTOs;
@@ -45,6 +47,7 @@ public sealed class RoutinesController(
     IFeatureFlags featureFlags,
     ITenantContext tenantContext,
     IHostScopeResolver hostScopeResolver,
+    IAuthorizationService authorization,
     ILogger<RoutinesController> logger) : ControllerBase
 {
     private const int MaxBodyBytes = 131072;
@@ -189,6 +192,9 @@ public sealed class RoutinesController(
         if (scope.Problem is not null)
             return scope.Problem;
 
+        if (await RefuseStayChangesAsync(NamesStayChange(dto.Actions)) is { } refused)
+            return refused;
+
         var routine = await routines.CreateAsync(scope.Value!.OrgId, dto.ToCommand(), cancellationToken);
 
         logger.LogInformation("User {UserId} created routine {RoutineId}", User.GetUserId(), routine.Id);
@@ -207,6 +213,9 @@ public sealed class RoutinesController(
         var scope = await ResolveWriterScopeAsync(cancellationToken);
         if (scope.Problem is not null)
             return scope.Problem;
+
+        if (await RefuseStayChangesAsync(NamesStayChange(dto.Actions) || AppliesStayChange(await routines.GetAsync(scope.Value!.OrgId, id, cancellationToken))) is { } refused)
+            return refused;
 
         var routine = await routines.UpdateAsync(scope.Value!.OrgId, id, dto.ToCommand(), cancellationToken);
 
@@ -243,6 +252,9 @@ public sealed class RoutinesController(
         if (scope.Problem is not null)
             return scope.Problem;
 
+        if (dto.Active == true && await RefuseStayChangesAsync(AppliesStayChange(await routines.GetAsync(scope.Value!.OrgId, id, cancellationToken))) is { } refused)
+            return refused;
+
         var routine = await routines.SetActiveAsync(scope.Value!.OrgId, id, dto.Active!.Value, cancellationToken);
 
         logger.LogInformation("User {UserId} switched routine {RoutineId} {State}", User.GetUserId(), id, routine.Active ? "on" : "off");
@@ -260,6 +272,9 @@ public sealed class RoutinesController(
         var scope = await ResolveWriterScopeAsync(cancellationToken);
         if (scope.Problem is not null)
             return scope.Problem;
+
+        if (dto.TestMode == false && await RefuseStayChangesAsync(AppliesStayChange(await routines.GetAsync(scope.Value!.OrgId, id, cancellationToken))) is { } refused)
+            return refused;
 
         var routine = await routines.SetTestModeAsync(scope.Value!.OrgId, id, dto.TestMode!.Value, cancellationToken);
 
@@ -359,6 +374,18 @@ public sealed class RoutinesController(
 
         return (null, this.ApiProblem(StatusCodes.Status403Forbidden, RoutineCodes.NeedsOrgScope, "RoutineNeedsOrgScope"));
     }
+
+    // The step moves money (a refund, a payment link) with nobody watching: only who may handle payments decides that it runs.
+    private async Task<ObjectResult?> RefuseStayChangesAsync(bool applies) =>
+        applies && !(await authorization.AuthorizeAsync(User, CasazenPolicies.PaymentWrite)).Succeeded
+            ? this.ApiProblem(StatusCodes.Status403Forbidden, RoutineCodes.NeedsPaymentPermission, "RoutineNeedsPaymentPermission")
+            : null;
+
+    private static bool NamesStayChange(IReadOnlyList<RoutineActionDto?>? actions) =>
+        actions?.Any(action => EnumNames.TryParseDefined<RoutineActionType>(action?.Type, out var type) && type == RoutineActionType.ApplyStayChange) == true;
+
+    private static bool AppliesStayChange(Routine routine) =>
+        RoutineAction.TryParseList(routine.ActionsJson, out var actions) && actions.Any(action => action.Type == RoutineActionType.ApplyStayChange);
 
     private ObjectResult RoutineNotFound() =>
         this.ApiProblem(StatusCodes.Status404NotFound, RoutineCodes.NotFound, "RoutineNotFound");
