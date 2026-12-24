@@ -206,6 +206,7 @@ public class ConfigurationFeatureFlagsTests
                 "DashboardTodayCards",
                 "RoutineProposals",
                 "ReportsSuite",
+                "ComplianceWorkbench",
                 "CheckoutOnePage",
             },
             FeatureFlags.All);

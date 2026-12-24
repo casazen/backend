@@ -65,6 +65,7 @@ public sealed class DirectAlloggiatiPostgresTests(CasazenWebApplicationFactory f
         var arrivedAt = b.ArrivedAt;
         b.ArrivedAt = arrivedAt!.Value.AddDays(-1);
         await db.SaveChangesAsync();
+        Assert.Empty(await dispatch.ReadyAsync(b.OrgId, [b.Id], default));
         await dispatch.ProcessAsync(report.Id, default);
         Assert.Equal(0, handler.Sends);
         b.ArrivedAt = arrivedAt;
@@ -72,11 +73,15 @@ public sealed class DirectAlloggiatiPostgresTests(CasazenWebApplicationFactory f
         var sender = new DirectAlloggiatiSender(db, dispatch, route.Object, live, NullLogger<DirectAlloggiatiSender>.Instance);
         Assert.Equal(DirectAlloggiatiSendOutcome.NotAvailable, await sender.SendAsync(Guid.NewGuid(), b.Id));
         Assert.Equal(0, handler.Sends);
+        Assert.Equal([b.Id], await sender.ReadyAsync(b.OrgId, [b.Id]));
+        Assert.Empty(await sender.ReadyAsync(Guid.NewGuid(), [b.Id]));
+        Assert.Equal(0, handler.Sends);
         var expected = lostResponse ? DirectAlloggiatiSendOutcome.ToVerify : DirectAlloggiatiSendOutcome.Accepted;
         Assert.Equal(expected, await sender.SendAsync(b.OrgId, b.Id));
         Assert.Equal(expected, await sender.SendAsync(b.OrgId, b.Id));
         await dispatch.ProcessAsync(report.Id, default);
         Assert.Equal(1, handler.Sends);
+        Assert.Empty(await sender.ReadyAsync(b.OrgId, [b.Id]));
         var attempt = await db.AlloggiatiSendAttempts.SingleAsync(a => a.BookingId == b.Id);
         Assert.Equal(lostResponse ? AlloggiatiAttemptStatus.ToVerify : AlloggiatiAttemptStatus.Accepted, attempt.Status);
         Assert.Equal(lostResponse ? AlloggiatiWebStatus.ToVerify : AlloggiatiWebStatus.SentReceiptPending, report.Status);

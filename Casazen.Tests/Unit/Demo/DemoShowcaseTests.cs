@@ -1002,6 +1002,7 @@ public class DemoShowcaseTests
             .Concat(DemoShowcaseCatalog.YearEndExportExamples.Select(example => example.Scenario))
             .Append(DemoShowcaseCatalog.ReportYear.Scenario)
             .Concat(DemoShowcaseCatalog.HostAutomationExamples.Select(example => example.Scenario))
+            .Concat(DemoShowcaseCatalog.Ross1000Days.Select(example => example.Scenario))
             .ToHashSet(StringComparer.Ordinal);
 
         Assert.All(DemoShowcaseCatalog.Scenarios, scenario => Assert.Contains(scenario, covered));
@@ -3267,6 +3268,21 @@ public class DemoShowcaseTests
             Assert.Equal(
                 new Casazen.Infrastructure.Routines.Services.RoutineDraft(e.Event, e.Days, e.Action, e.MinNights, e.MinGuests, false),
                 Casazen.Infrastructure.Routines.Services.RoutineDraftPrompt.Parse(answer));
+        });
+    }
+
+    [Fact]
+    public void ComplianceWorkbench_TheDaysMakeAMonthFileTheOfficialRulesAccept()
+    {
+        Assert.Contains(DemoShowcaseCatalog.Scenario.ComplianceWorkbench, DemoShowcaseCatalog.Scenarios);
+        Assert.Contains(Casazen.Core.Features.FeatureFlags.ComplianceWorkbench, Casazen.Core.Features.FeatureFlags.All);
+        Assert.Contains(DemoShowcaseCatalog.Ross1000Days, d => !d.Open);
+        Assert.Contains(DemoShowcaseCatalog.Ross1000Days, d => d is { Open: true, OccupiedRooms: 0 });
+        Assert.Contains(DemoShowcaseCatalog.Ross1000Days, d => d.OccupiedRooms > 0);
+        Assert.All(DemoShowcaseCatalog.Ross1000Days, d =>
+        {
+            Assert.Equal(DemoShowcaseCatalog.Scenario.ComplianceWorkbench, d.Scenario);
+            Casazen.Infrastructure.Ross1000.Ross1000MovementBuilder.Validate(new(d.Open, d.OccupiedRooms, d.AvailableRooms, d.AvailableBeds));
         });
     }
 

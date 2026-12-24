@@ -3,6 +3,8 @@ namespace Casazen.Core.Regulatory.Contracts;
 public interface IDirectAlloggiatiSender
 {
     Task<DirectAlloggiatiSendOutcome> SendAsync(Guid orgId, Guid bookingId, CancellationToken ct = default);
+
+    Task<IReadOnlySet<Guid>> ReadyAsync(Guid orgId, IReadOnlyCollection<Guid> bookingIds, CancellationToken ct = default);
 }
 
 public enum DirectAlloggiatiSendOutcome

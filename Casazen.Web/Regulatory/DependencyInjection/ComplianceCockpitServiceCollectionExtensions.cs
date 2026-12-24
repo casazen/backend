@@ -19,6 +19,7 @@ public static class ComplianceCockpitServiceCollectionExtensions
         // only with an archived proof; the feeder keeps one To do per item and closes it when the item turns green. Both are read-side of the
         // cockpit (ComplianceWizardService.GetSummaryAsync); nothing is sent to an authority or to Octorate.
         services.AddScoped<IComplianceStatusService, ComplianceStatusService>();
+        services.AddScoped<IPropertyObligationsService, PropertyObligationsService>();
         services.AddScoped<IComplianceSendLog, ComplianceSendLog>();
         services.AddScoped<IComplianceArchiveService, ComplianceArchiveService>();
         services.AddScoped<Casazen.Infrastructure.Jobs.ComplianceProofRetentionJob>();
