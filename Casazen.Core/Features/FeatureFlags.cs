@@ -864,6 +864,10 @@ public static class FeatureFlags
     // the steps of a routine. It needs DashboardPlanner. Off, the dashboard stays the list of before and the endpoint answers 404.
     public const string DashboardTodayCards = nameof(DashboardTodayCards);
 
+    // On, `POST api/routines/proposals` turns a conversation into a whole routine, asks what is missing, says what CasaZen cannot do and lists the work that
+    // keeps coming back. It needs DashboardTodayCards, whose panels show it. Off, the wizard reads one sentence into the steps of the lists as before.
+    public const string RoutineProposals = nameof(RoutineProposals);
+
     public static IReadOnlyList<string> All { get; } =
     [
         OtaPartnerApi,
@@ -1006,5 +1010,6 @@ public static class FeatureFlags
         BookingLabels,
         OwnerPortalVisibility,
         DashboardTodayCards,
+        RoutineProposals,
     ];
 }

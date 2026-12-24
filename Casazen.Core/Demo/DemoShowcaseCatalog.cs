@@ -25,7 +25,7 @@ namespace Casazen.Core.Demo;
 /// </remarks>
 public static partial class DemoShowcaseCatalog
 {
-    public const string Version = "2026-12-23.2";
+    public const string Version = "2026-12-24.1";
 
     public const string ResetConfirmation = "RESET";
 
@@ -624,6 +624,9 @@ public static partial class DemoShowcaseCatalog
         // Template only (Features:DashboardTodayCards): what a host writes to hand work over, with the steps it becomes.
         public const string DashboardTodayCards = "dashboard-today-cards";
 
+        // Template only (Features:RoutineProposals): what a host asks in its own words, with the proposal, the question or the refusal it gets.
+        public const string RoutineProposals = "routine-proposals";
+
         // Template only (Features:GuestListInsights): the guest list narrowed to the guests of one marketing group.
         public const string GuestListGroupFilter = "guest-list-group-filter";
 
@@ -855,6 +858,7 @@ public static partial class DemoShowcaseCatalog
         Scenario.BookingLabels,
         Scenario.OwnerPortalVisibility,
         Scenario.DashboardTodayCards,
+        Scenario.RoutineProposals,
         Scenario.GuestListGroupFilter,
         Scenario.AgencyLateArrival,
         Scenario.PlanCatalogV38,
@@ -2878,6 +2882,12 @@ public static partial class DemoShowcaseCatalog
             "Grazie e recensione (TEST)",
             "it",
             "Grazie {{guest_name}} per aver soggiornato a {{property_name}}! Se ti va, racconta com'è andata: {{review_link}} (TEST)",
+            Scenario.MessageTemplates),
+        new(
+            "portale-ospiti-it",
+            "Link del portale ospiti (TEST)",
+            "it",
+            "Ciao {{guest_name}}, grazie per aver prenotato {{property_name}}! Qui trovi tutto quello che ti serve per il soggiorno: {{guest_portal_link}} (TEST)",
             Scenario.MessageTemplates),
     ];
 

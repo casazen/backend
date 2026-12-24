@@ -1,6 +1,8 @@
 using Casazen.Core.Events;
+using Casazen.Core.Routines.Contracts;
 using Casazen.Core.Services;
 using Casazen.Infrastructure.Events;
+using Casazen.Infrastructure.Routines.Services;
 using Casazen.Infrastructure.Services;
 
 namespace Casazen.Web.Extensions;
@@ -13,6 +15,7 @@ public static class RoutinesServiceCollectionExtensions
         services.AddScoped<IRoutineService, RoutineService>();
         services.AddScoped<PresetAgentTrainer>();
         services.AddScoped<IRoutineManagementService, RoutineManagementService>();
+        services.AddScoped<IRoutineProposalService, RoutineProposalService>();
         services.AddScoped<IPropertyCleaningSetupService, PropertyCleaningSetupService>();
         services.AddScoped<ICleaningAutomationService, CleaningAutomationService>();
         services.AddScoped<Casazen.Infrastructure.Cleaning.Services.UsualCleaningPlanner>();

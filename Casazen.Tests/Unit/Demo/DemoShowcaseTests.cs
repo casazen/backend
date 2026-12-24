@@ -958,6 +958,7 @@ public class DemoShowcaseTests
             .Concat(DemoShowcaseCatalog.BookingLabelExamples.Select(example => example.Scenario))
             .Append(DemoShowcaseCatalog.OwnerPortalVisibilityExample.Scenario)
             .Concat(DemoShowcaseCatalog.RoutineInstructionExamples.Select(example => example.Scenario))
+            .Concat(DemoShowcaseCatalog.RoutineRequestExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.GuestGroupFilterExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.AgencyLateArrivalExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.PrepaidServiceBookingExamples.Select(example => example.Scenario))
@@ -3207,6 +3208,25 @@ public class DemoShowcaseTests
             Assert.Equal(
                 new Casazen.Infrastructure.Routines.Services.RoutineDraft(e.Event, e.Days, e.Action, e.MinNights, e.MinGuests, false),
                 Casazen.Infrastructure.Routines.Services.RoutineDraftPrompt.Parse(answer));
+        });
+    }
+
+    [Fact]
+    public void RoutineProposals_EveryKindOfAnswerHasAnExampleTheAppReads()
+    {
+        Assert.Contains(DemoShowcaseCatalog.Scenario.RoutineProposals, DemoShowcaseCatalog.Scenarios);
+        Assert.Contains(Casazen.Core.Features.FeatureFlags.RoutineProposals, Casazen.Core.Features.FeatureFlags.All);
+        Assert.Contains(DemoShowcaseCatalog.HostMessageTemplates, t => t.Body.Contains("{{guest_portal_link}}", StringComparison.Ordinal));
+        var abilities = new Casazen.Infrastructure.Routines.Services.RoutineProposalAbilities(
+            Enum.GetValues<RoutineActionType>().ToHashSet(), Casazen.Core.Services.MessageTemplateRenderer.Variables.ToHashSet());
+        var examples = DemoShowcaseCatalog.RoutineRequestExamples;
+        Assert.Equal(
+            Enum.GetValues<Casazen.Core.Routines.Models.RoutineProposalOutcome>().Where(o => o != Casazen.Core.Routines.Models.RoutineProposalOutcome.Unclear).Order(),
+            examples.Select(e => e.Outcome).Distinct().Order());
+        Assert.All(examples, e =>
+        {
+            var read = Casazen.Infrastructure.Routines.Services.RoutineProposalPrompt.Parse(e.Answer, abilities);
+            Assert.Equal((e.Outcome, e.Reason), (read.Outcome, read.Reason));
         });
     }
 

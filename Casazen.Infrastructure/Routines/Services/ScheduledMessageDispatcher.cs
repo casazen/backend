@@ -13,6 +13,7 @@ using Casazen.Core.SiteProfile;
 using Casazen.Core.Utilities;
 using Casazen.Infrastructure.Data;
 using Casazen.Infrastructure.Email;
+using Casazen.Infrastructure.GuestPortal;
 using Casazen.Infrastructure.Octorate;
 using Casazen.Infrastructure.Properties.Services;
 using Microsoft.EntityFrameworkCore;
@@ -62,7 +63,8 @@ public sealed class ScheduledMessageDispatcher(
     ICrmContactIndex? contactIndex = null,
     IOptions<CrmOptions>? crmOptions = null,
     IConfiguration? configuration = null,
-    AccessFieldTemplateFields? accessFields = null) : IScheduledMessageDispatcher
+    AccessFieldTemplateFields? accessFields = null,
+    IGuestStayLinkProvider? stayLinks = null) : IScheduledMessageDispatcher
 {
     internal const string UnexpectedErrorCode = "scheduled_message_error";
 
@@ -204,6 +206,7 @@ public sealed class ScheduledMessageDispatcher(
             AccessCode = "[" + MessageTemplateRenderer.AccessCodeVariable + "]",
             ReviewLink = CanMakeReviewLink(facts) ? "[" + MessageTemplateRenderer.ReviewLinkVariable + "]" : null,
             Fields = await FieldsOfAsync(row, language, body.Text, preview: true, ct),
+            GuestPortalLink = CanMakePortalLink ? "[" + MessageTemplateRenderer.GuestPortalLinkVariable + "]" : null,
         };
         try
         {
@@ -261,10 +264,13 @@ public sealed class ScheduledMessageDispatcher(
         }
 
         var missing = used
-            .Where(name => name is not (MessageTemplateRenderer.CheckInLinkVariable or MessageTemplateRenderer.AccessCodeVariable or MessageTemplateRenderer.ReviewLinkVariable))
+            .Where(name => name is not (MessageTemplateRenderer.CheckInLinkVariable or MessageTemplateRenderer.AccessCodeVariable or MessageTemplateRenderer.ReviewLinkVariable
+                or MessageTemplateRenderer.GuestPortalLinkVariable))
             .FirstOrDefault(name => string.IsNullOrWhiteSpace(ValueOf(name, values)));
         if (missing is null && used.Contains(MessageTemplateRenderer.ReviewLinkVariable) && !CanMakeReviewLink(facts))
             missing = MessageTemplateRenderer.ReviewLinkVariable;
+        if (missing is null && used.Contains(MessageTemplateRenderer.GuestPortalLinkVariable) && !CanMakePortalLink)
+            missing = MessageTemplateRenderer.GuestPortalLinkVariable;
         if (missing is not null)
             return await BlockAsync(row, ScheduledMessageReasons.VariableMissing(missing), wasBlocked, previousReason, now, ct);
 
@@ -341,6 +347,8 @@ public sealed class ScheduledMessageDispatcher(
         var reviewLink = used.Contains(MessageTemplateRenderer.ReviewLinkVariable) ? ReviewLinkOf(facts, conversation) : null;
         if (values.Fields is not null)
             values = values with { Fields = await FieldsOfAsync(row, language, body.Text, preview: false, ct) };
+        if (used.Contains(MessageTemplateRenderer.GuestPortalLinkVariable))
+            values = values with { GuestPortalLink = await stayLinks.UrlOrNullAsync(row.OrgId, row.BookingId, ct) };
         var standIn = checkInLinks?.GuestCheckIn(new string('0', CheckInTokenLength));
         var trial = RenderOrReason(body, values with { CheckInLink = standIn, AccessCode = accessCode, ReviewLink = reviewLink }, out var trialReason);
         if (trial is null)
@@ -368,6 +376,8 @@ public sealed class ScheduledMessageDispatcher(
 
         return await SendAsync(row, scope, channel, text, codeChannel, now, mode, userId, facts, held.IsCampaign, ct);
     }
+
+    private bool CanMakePortalLink => stayLinks is not null && links.IsConfigured && featureFlags.IsEnabled(FeatureFlags.GuestPortal);
 
     private const int CheckInTokenLength = 64;
 

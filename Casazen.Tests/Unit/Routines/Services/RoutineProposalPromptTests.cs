@@ -1,0 +1,120 @@
+using Casazen.Core.Entities;
+using Casazen.Core.Entities.Enums;
+using Casazen.Core.Routines.Models;
+using Casazen.Core.Services;
+using Casazen.Infrastructure.Routines.Services;
+using Xunit;
+
+namespace Casazen.Tests.Unit.Routines.Services;
+
+public class RoutineProposalPromptTests
+{
+    private static readonly RoutineProposalAbilities Everything = new(
+        Enum.GetValues<RoutineActionType>().ToHashSet(), MessageTemplateRenderer.Variables.ToHashSet());
+
+    private static string Proposal(string routine) =>
+        "{\"outcome\":\"proposal\",\"routine\":{\"name\":\"Prova\",\"summary\":\"Prova TEST\"," + routine + "}}";
+
+    [Fact]
+    public void Parse_AProposal_KeepsEveryStepAndEveryLimit()
+    {
+        var read = RoutineProposalPrompt.Parse("```json\n" + Proposal(
+            """
+            "event":"BeforeCheckin","days":3,"hours":null,"property":"Casa TEST","channels":["Airbnb","Direct","Airbnb"],"minNights":7,"maxNights":null,"minGuests":3,"notCovered":"Non telefono all'ospite",
+            "actions":[{"type":"MessageToGuest","language":"it","body":"Ciao {{guest_name}}"},{"type":"Wait","days":1},{"type":"CreateActivity","text":"Prepara la culla","dueInDays":0},{"type":"AddTag","tag":"Famiglia"},{"type":"NotifyTeam"}]
+            """) + "\n```", Everything);
+
+        Assert.Equal(RoutineProposalOutcome.Proposal, read.Outcome);
+        var routine = read.Routine!;
+        Assert.Equal((RoutineEventType.BeforeCheckin, 3, null, "Non telefono all'ospite"), (routine.Event, routine.Days, routine.Hours, routine.NotCovered));
+        Assert.Equal(("Casa TEST", 7, null, 3), (routine.Conditions.PropertyName, routine.Conditions.MinNights, routine.Conditions.MaxNights, routine.Conditions.MinGuests));
+        Assert.Equal([BookingSource.Airbnb, BookingSource.Direct], routine.Conditions.Channels!);
+        Assert.Equal(
+            [RoutineActionType.MessageToGuest, RoutineActionType.Wait, RoutineActionType.CreateActivity, RoutineActionType.AddTag, RoutineActionType.NotifyTeam],
+            routine.Actions.Select(a => a.Type));
+        Assert.Equal(new ProposedMessage("Ciao {{guest_name}}", "it"), routine.Actions[0].Message);
+    }
+
+    [Theory]
+    [InlineData("""
+        "event":"AlloggiatiReceiptArrived","actions":[{"type":"NotifyTeam"}]
+        """)]
+    [InlineData("""
+        "event":"WeeklyRecurrence","actions":[{"type":"NotifyTeam"}]
+        """)]
+    [InlineData("""
+        "event":"BeforeCheckin","actions":[{"type":"NotifyTeam"}]
+        """)]
+    [InlineData("""
+        "event":"BookingNew","actions":[]
+        """)]
+    [InlineData("""
+        "event":"BookingNew","actions":[{"type":"NotifyTeam"},{"type":"PaySupplier"}]
+        """)]
+    [InlineData("""
+        "event":"BookingNew","actions":[{"type":"NotifyTeam"},{"type":"Wait","days":1}]
+        """)]
+    [InlineData("""
+        "event":"BookingNew","minNights":"sette","actions":[{"type":"NotifyTeam"}]
+        """)]
+    [InlineData("""
+        "event":"BookingNew","minNights":7,"maxNights":3,"actions":[{"type":"NotifyTeam"}]
+        """)]
+    [InlineData("""
+        "event":"BookingNew","channels":["Subito"],"actions":[{"type":"NotifyTeam"}]
+        """)]
+    [InlineData("""
+        "event":"BookingNew","property":["Casa TEST"],"actions":[{"type":"NotifyTeam"}]
+        """)]
+    [InlineData("""
+        "event":"BookingNew","actions":[{"type":"MessageToGuest","language":"it","body":"Il wifi è {{wifi_password}}"}]
+        """)]
+    [InlineData("""
+        "event":"BookingNew","actions":[{"type":"MessageToGuest","body":"Ciao"}]
+        """)]
+    public void Parse_AStepOrALimitCasaZenCannotRun_RefusesTheWholeProposal(string routine) =>
+        Assert.Same(RoutineProposal.Unclear, RoutineProposalPrompt.Parse(Proposal(routine), Everything));
+
+    [Fact]
+    public void Parse_AnActionOrAVariableSwitchedOff_IsRefused_AndNotOffered()
+    {
+        var limited = new RoutineProposalAbilities(new HashSet<RoutineActionType> { RoutineActionType.MessageToGuest }, new HashSet<string> { "guest_name" });
+        const string link = """
+            "event":"BookingConfirmed","actions":[{"type":"MessageToGuest","language":"it","body":"{{guest_portal_link}}"}]
+            """;
+        const string tag = """
+            "event":"BookingConfirmed","actions":[{"type":"AddTag","tag":"vip"}]
+            """;
+
+        Assert.Equal(RoutineProposalOutcome.Proposal, RoutineProposalPrompt.Parse(Proposal(link), Everything).Outcome);
+        Assert.Same(RoutineProposal.Unclear, RoutineProposalPrompt.Parse(Proposal(link), limited));
+        Assert.Same(RoutineProposal.Unclear, RoutineProposalPrompt.Parse(Proposal(tag), limited));
+
+        var prompt = RoutineProposalPrompt.Build([new RoutineConversationTurn(true, "Prova")], limited).SystemPrompt!;
+        Assert.DoesNotContain("guest_portal_link", prompt, StringComparison.Ordinal);
+        Assert.DoesNotContain("AddTag", prompt, StringComparison.Ordinal);
+        Assert.Contains("{{guest_name}}", prompt, StringComparison.Ordinal);
+        Assert.DoesNotContain("AlloggiatiReceiptArrived", prompt, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Parse_QuestionsAndRefusals_KeepTheirWordsAndAtMostThreeOptions()
+    {
+        var question = RoutineProposalPrompt.Parse("""{"outcome":"question","message":"Quanti giorni prima?","options":["Uno","Uno","Due","Tre","Quattro",5]}""", Everything);
+        var refusal = RoutineProposalPrompt.Parse("""{"outcome":"impossible","reason":"supplier_payment","message":"No","options":[]}""", Everything);
+        var unknownReason = RoutineProposalPrompt.Parse("""{"outcome":"impossible","reason":"boh"}""", Everything);
+
+        Assert.Equal((RoutineProposalOutcome.Question, "Quanti giorni prima?"), (question.Outcome, question.Message));
+        Assert.Equal(["Uno", "Due", "Tre"], question.Options!);
+        Assert.Equal(RoutineRefusalReason.SupplierPayment, refusal.Reason);
+        Assert.Equal(RoutineRefusalReason.Other, unknownReason.Reason);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("Non ho capito")]
+    [InlineData("[1]")]
+    [InlineData("""{"outcome":"question"}""")]
+    [InlineData("""{"outcome":"proposal"}""")]
+    public void Parse_AnUnusableAnswer_IsUnclear(string? answer) => Assert.Same(RoutineProposal.Unclear, RoutineProposalPrompt.Parse(answer, Everything));
+}

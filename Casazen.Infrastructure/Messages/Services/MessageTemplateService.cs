@@ -7,6 +7,7 @@ using Casazen.Core.Services;
 using Casazen.Core.SiteProfile;
 using Casazen.Core.Utilities;
 using Casazen.Infrastructure.Data;
+using Casazen.Infrastructure.GuestPortal;
 using Casazen.Infrastructure.Octorate;
 using Casazen.Infrastructure.Properties.Services;
 using Microsoft.EntityFrameworkCore;
@@ -32,7 +33,8 @@ public sealed class MessageTemplateService(
     IFeatureFlags featureFlags,
     ILogger<MessageTemplateService> logger,
     TimeProvider? timeProvider = null,
-    AccessFieldTemplateFields? accessFields = null) : IMessageTemplateService
+    AccessFieldTemplateFields? accessFields = null,
+    IGuestStayLinkProvider? stayLinks = null) : IMessageTemplateService
 {
     public const string NotFoundCode = "message_template_not_found";
 
@@ -147,7 +149,10 @@ public sealed class MessageTemplateService(
             conversation.HostNameForTemplates,
             Fields: accessFields is null
                 ? null
-                : await accessFields.FieldsAsync(scope.OrgId, conversation.PropertyId, conversation.BookingId, template.Language, template.Body, preview: false, ct));
+                : await accessFields.FieldsAsync(scope.OrgId, conversation.PropertyId, conversation.BookingId, template.Language, template.Body, preview: false, ct),
+            GuestPortalLink: conversation.BookingId is { } bookingId && UsesPortalLink(template.Body)
+                ? await stayLinks.UrlOrNullAsync(scope.OrgId, bookingId, ct)
+                : null);
         return MessageTemplateRenderer.Render(template.Body, values, CultureOf(template.Language));
     }
 
@@ -168,6 +173,9 @@ public sealed class MessageTemplateService(
 
         return found.Select(template => new ChannelTemplateItem(template.Name, template.Language, template.Text)).ToList();
     }
+
+    private static bool UsesPortalLink(string body) =>
+        body.Contains(MessageTemplateRenderer.GuestPortalLinkVariable, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>The culture of the language of a template (how its dates are written); the invariant one for a code the platform has no culture for.</summary>
     internal static CultureInfo CultureOf(string language)

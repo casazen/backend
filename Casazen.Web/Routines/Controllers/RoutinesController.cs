@@ -7,9 +7,11 @@ using Casazen.Infrastructure.Routines.Services;
 using Casazen.Infrastructure.Services;
 using Casazen.Core.Models;
 using Casazen.Core.Multitenancy;
+using Casazen.Core.Routines.Contracts;
 using Casazen.Core.Services;
 using Casazen.Web.Authorization;
 using Casazen.Web.DTOs.Routines;
+using Casazen.Web.Routines.DTOs;
 using Casazen.Web.Infrastructure;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -46,6 +48,7 @@ public sealed class RoutinesController(
     ILogger<RoutinesController> logger) : ControllerBase
 {
     private const int MaxBodyBytes = 131072;
+    private const int MaxConversationBytes = 32768;
 
     [HttpGet]
     [ProducesResponseType(typeof(IReadOnlyList<RoutineDto>), StatusCodes.Status200OK)]
@@ -134,6 +137,24 @@ public sealed class RoutinesController(
         var draft = RoutineDraftPrompt.Parse(answer.Content);
         var action = draft.Action is { } type && RoutineActionCatalog.IsAvailable(type, featureFlags) ? type.ToString() : null;
         return Ok(new RoutineDraftDto(draft.Event?.ToString(), draft.Days, action, draft.MinNights, draft.MinGuests, draft.DirectOnly));
+    }
+
+    [HttpPost("proposals")]
+    [FeatureGate(FeatureFlags.RoutineProposals)]
+    [Authorize(Policy = CasazenPolicies.PropertyWrite)]
+    [AiRateLimit]
+    [RequestSizeLimit(MaxConversationBytes)]
+    [ProducesResponseType(typeof(RoutineProposalDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status503ServiceUnavailable)]
+    public async Task<ActionResult<RoutineProposalDto>> Propose(
+        RoutineConversationDto dto, [FromServices] IRoutineProposalService proposals, CancellationToken cancellationToken)
+    {
+        var scope = await ResolveWriterScopeAsync(cancellationToken);
+        if (scope.Problem is not null)
+            return scope.Problem;
+
+        var proposal = await proposals.ProposeAsync(scope.Value!.OrgId, dto.ToTurns(), cancellationToken);
+        return proposal is null ? StatusCode(StatusCodes.Status503ServiceUnavailable) : Ok(RoutineProposalDto.From(proposal));
     }
 
     [HttpGet("{id:guid}")]
