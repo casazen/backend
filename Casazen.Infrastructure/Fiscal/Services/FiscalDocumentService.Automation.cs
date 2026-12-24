@@ -153,6 +153,9 @@ public sealed partial class FiscalDocumentService
             }
         }
 
+        if (!autoIssue && featureFlags.IsEnabled(FeatureFlags.DashboardTodayCards))
+            await TellTheDraftsToIssueAsync(orgId, todayStart, since, limit, ct);
+
         var changesTold = await TellTheChangesOfEndedPortalStaysAsync(orgId, todayStart, since, limit, ct);
 
         logger.LogInformation(
@@ -164,6 +167,38 @@ public sealed partial class FiscalDocumentService
             skipped,
             changesTold);
         return new FiscalDocumentsDueResult(null, examined, created, issued, skipped, changesTold);
+    }
+
+    // Without the automatic issue a draft waits for the host: it is said once, and said again only if CasaZen closed the item to make the draft again, never after a person did.
+    private async Task TellTheDraftsToIssueAsync(Guid orgId, DateTime todayStart, DateTime since, int limit, CancellationToken ct)
+    {
+        var drafts = await db.FiscalDocuments
+            .AsNoTracking()
+            .Where(d => d.OrgId == orgId
+                        && d.Source == FiscalDocumentSource.CasaZen
+                        && d.Purpose == FiscalDocumentPurpose.GuestStay
+                        && d.Status == FiscalDocumentStatus.Draft
+                        && (d.Kind == DocumentKind.Invoice || d.Kind == DocumentKind.Receipt)
+                        && d.BookingId != null
+                        && db.Bookings.Any(b => b.Id == d.BookingId
+                                                && AlloggiatiStatusRules.ActiveBookingStatuses.Contains(b.Status)
+                                                && b.NoShowAt == null
+                                                && b.CheckOutDate < todayStart
+                                                && b.CheckOutDate >= since)
+                        && !db.InternalActivities.Any(a => a.EntityType == FiscalDocumentTodos.EntityType
+                                                          && a.EntityId == d.Id
+                                                          && (a.CompletedAt == null || a.ClosedBy != InternalActivity.ClosedBySystem)))
+            .OrderBy(d => d.CreatedAt)
+            .ThenBy(d => d.Id)
+            .Take(Math.Max(0, limit))
+            .Select(d => new { d.Id, d.BookingId })
+            .ToListAsync(ct);
+
+        foreach (var draft in drafts)
+        {
+            ct.ThrowIfCancellationRequested();
+            await TellTheHostAsync(await BookingOfAsync(draft.BookingId, ct), draft.Id, FiscalDocumentTodos.ToIssueReason, ct);
+        }
     }
 
     /// <summary>

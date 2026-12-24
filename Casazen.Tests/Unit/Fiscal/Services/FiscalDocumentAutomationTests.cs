@@ -162,6 +162,47 @@ public class FiscalDocumentAutomationTests
         Assert.Equal(FiscalDocumentStatus.Draft, (await manual.FiscalDocuments.AsNoTracking().SingleAsync()).Status);
     }
 
+    [Fact]
+    public async Task DueJob_WithoutTheAutomaticIssue_TellsOnceThatTheDraftWaits_AndTheIssueClosesTheToDo()
+    {
+        await using var db = NewDb();
+        await SeedOrgAsync(db, autoIssue: false);
+        var property = await AddPropertyAsync(db, "auth0|host");
+        await AddBookingAsync(db, property, BookingStatus.CheckedOut, BookingSource.Direct, checkOut: new DateTime(2026, 11, 17));
+
+        await ServiceOf(db).ProcessDueDocumentsAsync(OrgId, 500, 31);
+        Assert.Empty(await db.InternalActivities.AsNoTracking().ToListAsync());
+
+        var service = ServiceOf(db, todayCards: true);
+        await service.ProcessDueDocumentsAsync(OrgId, 500, 31);
+        await service.ProcessDueDocumentsAsync(OrgId, 500, 31);
+        var todo = await db.InternalActivities.AsNoTracking().SingleAsync();
+        var draft = await db.FiscalDocuments.AsNoTracking().SingleAsync();
+        Assert.Equal((FiscalDocumentTodos.EntityType, (Guid?)draft.Id, FiscalDocumentTodos.ToIssueReason), (todo.EntityType, todo.EntityId, todo.Reason));
+
+        await service.IssueAsync(draft.Id, confirm: true);
+        await service.ProcessDueDocumentsAsync(OrgId, 500, 31);
+        Assert.NotNull((await db.InternalActivities.AsNoTracking().SingleAsync()).CompletedAt);
+    }
+
+    [Fact]
+    public async Task DueJob_ADraftTheHostPutAside_IsNotToldAgain()
+    {
+        await using var db = NewDb();
+        await SeedOrgAsync(db, autoIssue: false);
+        var property = await AddPropertyAsync(db, "auth0|host");
+        await AddBookingAsync(db, property, BookingStatus.CheckedOut, BookingSource.Direct, checkOut: new DateTime(2026, 11, 17));
+        var service = ServiceOf(db, todayCards: true);
+        await service.ProcessDueDocumentsAsync(OrgId, 500, 31);
+        var todo = await db.InternalActivities.SingleAsync();
+        (todo.CompletedAt, todo.ClosedBy) = (DateTime.UtcNow, "auth0|host");
+        await db.SaveChangesAsync();
+
+        await service.ProcessDueDocumentsAsync(OrgId, 500, 31);
+
+        Assert.Single(await db.InternalActivities.AsNoTracking().ToListAsync());
+    }
+
     /// <summary>
     /// PROOF TEST: money rule. The automatic issue issues what the booking bills now: a draft made earlier (by the check-out event) is made again first, because the tourist tax the host
     /// confirmed since is no change of the booking that the corrections follow and nobody checks a document issued here.
@@ -646,9 +687,11 @@ public class FiscalDocumentAutomationTests
         bool issuanceOn = true,
         IPushNotificationService? push = null,
         Func<Guid, InvoiceDataView?>? recipient = null,
-        IBillingSetupService? billingSetup = null)
+        IBillingSetupService? billingSetup = null,
+        bool todayCards = false)
     {
-        var flags = issuanceOn ? new TestFeatureFlags(FeatureFlags.FiscalDocumentIssuance) : new TestFeatureFlags();
+        var flags = todayCards ? new TestFeatureFlags(FeatureFlags.FiscalDocumentIssuance, FeatureFlags.DashboardTodayCards)
+            : issuanceOn ? new TestFeatureFlags(FeatureFlags.FiscalDocumentIssuance) : new TestFeatureFlags();
         var rules = TaxRuleCatalogs.Resolver();
         var environment = new Mock<IHostEnvironment>();
         environment.SetupGet(e => e.EnvironmentName).Returns("Test");
