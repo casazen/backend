@@ -295,10 +295,54 @@ public class HostAutomationsPostgresTests(TodayCardsFactory factory) : IClassFix
         await ActivateAsync(org.Id, HostAutomationMode.Automatic);
         var work = new StubWork { Result = new AutomationResult(HostAutomationOutcome.Failed, HostAutomationCodes.PaymentUnavailable, Retry: true) };
 
-        for (var i = 0; i < 5; i++)
-            await WithServiceAsync(work, s => s.RunDueAsync(org.Id));
+        foreach (var hour in new[] { 8, 9, 11, 14, 17 })
+            await WithServiceAsync(work, s => s.RunDueAsync(org.Id), hour);
 
         Assert.Equal(HostAutomationRun.MaxAttempts, work.Acted);
+    }
+
+    [PostgresFact]
+    public async Task RunDueAsync_GuestAskedShortlyBefore_DoesNotUseUpTheAttempts()
+    {
+        var org = await factory.SeedOrgForOwnerAsync(NewUser());
+        await ActivateAsync(org.Id, HostAutomationMode.Automatic);
+        var work = new StubWork { Result = new AutomationResult(HostAutomationOutcome.Skipped, HostAutomationCodes.AskedRecently, Retry: true, Tried: false) };
+
+        foreach (var hour in new[] { 8, 9, 11, 14, 17 })
+            await WithServiceAsync(work, s => s.RunDueAsync(org.Id), hour);
+
+        Assert.Equal(4, work.Acted);
+    }
+
+    [PostgresFact]
+    public async Task Run_StayOfAHomeLeftOutOfTheAutomation_IsRefused()
+    {
+        var hostId = NewUser();
+        var chosen = await factory.SeedPropertyAsync(hostId);
+        var leftOut = await factory.SeedPropertyAsync(hostId);
+        await ConnectPaymentsAsync(chosen.OrgId);
+        var stay = await factory.SeedBookingAsync(leftOut, Today.AddDays(2), b => b.Source = BookingSource.Direct);
+        using var host = factory.CreateAuthenticatedClient(hostId, Manager);
+        (await host.PutAsJsonAsync("/api/host-automations/Balances", Settings(propertyIds: [chosen.Id]))).EnsureSuccessStatusCode();
+
+        var response = await host.PostAsJsonAsync("/api/host-automations/Balances/run", new { subjectId = stay.Id, send = true });
+
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+    }
+
+    [PostgresFact]
+    public async Task OwnerDocuments_PropertyManagerWhoMayNotWriteToOwners_NeitherSeesNorStartsThem()
+    {
+        var (_, orgId) = await OrgTeamHttp.SeedOwnerWithTeamRowsAsync(factory);
+        var managerId = await OrgTeamHttp.AddMemberAsync(factory, orgId, OrgRole.PropertyManager, ["short-rent"]);
+        using var manager = factory.CreateAuthenticatedClient(managerId);
+
+        var list = await manager.GetFromJsonAsync<JsonElement>("/api/host-automations");
+
+        Assert.DoesNotContain(list.EnumerateArray(), a => a.GetProperty("kind").GetString() == "OwnerDocuments");
+        Assert.Contains(list.EnumerateArray(), a => a.GetProperty("kind").GetString() == "Balances");
+        Assert.Equal(HttpStatusCode.Forbidden, (await manager.PutAsJsonAsync("/api/host-automations/OwnerDocuments", Settings(days: 30))).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await manager.PostAsJsonAsync("/api/host-automations/OwnerDocuments/run", new { subjectId = Guid.NewGuid(), send = true })).StatusCode);
     }
 
     [PostgresTheory]

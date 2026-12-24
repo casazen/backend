@@ -154,6 +154,20 @@ public sealed class ReportSuitePostgresTests : IClassFixture<ReportSuitePostgres
     }
 
     [PostgresFact]
+    public async Task Overview_AccountantWithoutTheStatementsOfTheOwners_DoesNotSeeTheShareOfTheAgency()
+    {
+        var world = await SeedYearAsync();
+        var accountant = await OrgTeamHttp.AddMemberAsync(_factory, world.OrgId, OrgRole.Accountant, ["short-rent"]);
+        using var client = _factory.CreateAuthenticatedClient(accountant);
+
+        var overview = (await GetAsync(client, "overview", Year)).GetProperty("overview");
+
+        Assert.Equal(1200m, overview.GetProperty("current").GetProperty("revenue").GetDecimal());
+        Assert.False(overview.TryGetProperty("agencyShare", out var share) && share.ValueKind != JsonValueKind.Null);
+        Assert.False(overview.TryGetProperty("previousAgencyShare", out var before) && before.ValueKind != JsonValueKind.Null);
+    }
+
+    [PostgresFact]
     public async Task Suite_CollaboratorOfOneProperty_ReadsOnlyThatOneAndNoMoney()
     {
         var world = await SeedYearAsync();

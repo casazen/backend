@@ -58,7 +58,7 @@ public sealed record ReportWatch(ReportPropertyBelow? Below, ReportIsolatedNight
 public sealed record ReportOverview(
     ReportMeasures Current,
     ReportMeasures? Previous,
-    ReportAgencyAmount AgencyShare,
+    ReportAgencyAmount? AgencyShare,
     decimal? PreviousAgencyShare,
     ReportBooked Booked,
     bool ByMonth,

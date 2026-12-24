@@ -20,14 +20,14 @@ public sealed class ReportOverviewService(
 
     private const int OverdueDays = 30;
 
-    public async Task<ReportOverview> GetAsync(ReportSuiteContext context, CancellationToken cancellationToken = default)
+    public async Task<ReportOverview> GetAsync(ReportSuiteContext context, bool ownersHidden, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(context);
 
         var figures = await ReportMoneyFigures.ReadAsync(reader, context, cancellationToken);
         var (byMonth, buckets) = figures.Buckets();
-        var share = await agencyShares.AgencyShareAsync(context, context.Period, cancellationToken);
-        var shareBefore = context.Comparison is { } before ? await agencyShares.AgencyShareAsync(context, before, cancellationToken) : null;
+        var share = ownersHidden ? null : await agencyShares.AgencyShareAsync(context, context.Period, cancellationToken);
+        var shareBefore = !ownersHidden && context.Comparison is { } before ? await agencyShares.AgencyShareAsync(context, before, cancellationToken) : null;
         var nextMonth = new DateTime(context.Today.Year, context.Today.Month, 1, 0, 0, 0, DateTimeKind.Utc).AddMonths(1);
         var booked = await forward.BookedAsync(
             context, [new HostDashboardPeriod(HostDashboardPeriodKind.Custom, nextMonth, nextMonth.AddMonths(BookedMonths))], cancellationToken);
@@ -37,7 +37,7 @@ public sealed class ReportOverviewService(
         return new ReportOverview(
             ReportMeasures.Of(figures.Current),
             figures.Previous is { } previous ? ReportMeasures.Of(previous) : null,
-            new ReportAgencyAmount(share.Amount, share.Estimated),
+            share is null ? null : new ReportAgencyAmount(share.Amount, share.Estimated),
             shareBefore?.Amount,
             booked[0],
             byMonth,

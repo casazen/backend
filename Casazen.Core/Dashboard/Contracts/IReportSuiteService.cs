@@ -4,7 +4,7 @@ namespace Casazen.Core.Dashboard.Contracts;
 
 public interface IReportOverviewService
 {
-    Task<ReportOverview> GetAsync(ReportSuiteContext context, CancellationToken cancellationToken = default);
+    Task<ReportOverview> GetAsync(ReportSuiteContext context, bool ownersHidden, CancellationToken cancellationToken = default);
 }
 
 public interface IReportRevenueService

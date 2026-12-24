@@ -9,7 +9,8 @@ public sealed class ReportEmailJob(IReportEmailService reportEmails, IBackground
 {
     public const string RecurringJobId = "report-email";
 
-    public const string Cron = "20 7 * * *";
+    // The later run recovers a delivery whose job was lost while the provider still remembers its key.
+    public const string Cron = "20 7,13 * * *";
 
     public const int MaxAttempts = 5;
 

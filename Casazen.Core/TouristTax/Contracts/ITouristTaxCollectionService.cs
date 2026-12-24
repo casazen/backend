@@ -166,7 +166,8 @@ public sealed record TouristTaxCollectionView(
     DateTime? CollectedAt,
     bool OnlinePaymentAvailable,
     decimal Held = 0m,
-    decimal CardRefundable = 0m);
+    decimal CardRefundable = 0m,
+    decimal ReturnedAmount = 0m);
 
 public sealed record TouristTaxSettingsView(bool Enabled, bool RequiredBeforeAccessCode, bool PaymentsReady);
 

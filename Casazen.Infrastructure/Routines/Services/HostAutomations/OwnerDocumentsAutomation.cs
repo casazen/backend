@@ -139,7 +139,7 @@ public sealed class OwnerDocumentsAutomation(
         Expiring(new HostAutomation { OrgId = orgId, Kind = Kind }).FirstAsync(r => r.Version.Id == versionId, ct);
 
     private static AutomationSubject SubjectOf(Row row) => new(
-        row.Version.Id, $"owner-document:{row.Version.Id:N}:{row.Version.ExpiresOn:yyyyMMdd}", row.Document.PropertyId, null, null);
+        row.Version.Id, $"owner-document:{row.Version.Id:N}:{row.Version.ExpiresOn:yyyyMMdd}", row.Document.PropertyId, null, null, row.Document.PropertyOwnerId);
 
     private static string BodyOf(Row row) => string.Format(
         OwnerCulture, EmailTexts.Get("OwnerDocumentRenewal_Body", OwnerCulture),

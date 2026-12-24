@@ -376,7 +376,8 @@ public class AlloggiatiController(
 
         var outcome = directSender is null
             ? DirectAlloggiatiSendOutcome.NotAvailable
-            : await directSender.SendAsync(booking!.OrgId, bookingId, HttpContext.RequestAborted);
+            // A page closed halfway must not cut a submission the portal may already have accepted.
+            : await directSender.SendAsync(booking!.OrgId, bookingId, CancellationToken.None);
         logger.LogInformation("Alloggiati communication of booking {BookingId} asked by {UserId}: {Outcome}", bookingId, User.GetUserId(), outcome);
 
         return outcome switch

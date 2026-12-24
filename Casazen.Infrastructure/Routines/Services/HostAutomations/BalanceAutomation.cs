@@ -63,7 +63,7 @@ public sealed class BalanceAutomation(AppDbContext db, IBookingPaymentLinkServic
         }
         catch (DomainTooManyRequestsException)
         {
-            return new AutomationResult(HostAutomationOutcome.Skipped, HostAutomationCodes.AskedRecently, Retry: true);
+            return new AutomationResult(HostAutomationOutcome.Skipped, HostAutomationCodes.AskedRecently, Retry: true, Tried: false);
         }
         catch (DomainException)
         {

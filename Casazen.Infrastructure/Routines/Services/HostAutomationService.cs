@@ -27,7 +27,9 @@ public sealed class HostAutomationService(
 {
     private const int HistoryDays = 30;
     private const int HistoryLimit = 50;
+    private const int FollowUpDays = 120;
     private static readonly TimeSpan RunningLimit = TimeSpan.FromHours(1);
+    private static readonly TimeSpan RetryAfter = TimeSpan.FromHours(3);
 
     public async Task<IReadOnlyList<HostAutomationView>> ListAsync(Guid orgId, CancellationToken ct = default)
     {
@@ -84,6 +86,9 @@ public sealed class HostAutomationService(
 
         var work = WorkOf(kind);
         var subject = await work.SubjectAsync(orgId, subjectId, ct) ?? throw Unknown();
+        if (!subject.IsIn(settings))
+            throw new DomainConflictException(HostAutomationCodes.NotActive, "HostAutomationNotActive");
+
         var act = settings.Mode == HostAutomationMode.Automatic || (send && kind != HostAutomationKind.BookingRequests);
         return await DoAsync(work, settings, subject, act, userId, ct);
     }
@@ -102,7 +107,7 @@ public sealed class HostAutomationService(
         {
             var work = WorkOf(run.Kind);
             var subject = await work.SubjectAsync(orgId, run.SubjectId, ct);
-            if (subject is null || subject.Key != run.Key || !(await work.CheckAsync(active[run.Kind], subject, ct)).Go)
+            if (subject is null || subject.Key != run.Key || !subject.IsIn(active[run.Kind]) || !(await work.CheckAsync(active[run.Kind], subject, ct)).Go)
                 continue;
 
             var (amount, currency) = run.Kind == HostAutomationKind.Balances ? await BalanceOfAsync(orgId, run.SubjectId, ct) : (null, null);
@@ -117,8 +122,9 @@ public sealed class HostAutomationService(
     public async Task<IReadOnlyList<HostAutomationFollowUp>> FollowingAsync(Guid orgId, CancellationToken ct = default)
     {
         var now = clock.GetUtcNow().UtcDateTime;
+        var since = now.AddDays(-FollowUpDays);
         var sent = await db.HostAutomationRuns.AsNoTracking()
-            .Where(r => r.OrgId == orgId && r.Outcome == HostAutomationOutcome.Sent
+            .Where(r => r.OrgId == orgId && r.Outcome == HostAutomationOutcome.Sent && r.StartedAt >= since
                 && db.HostAutomations.Any(a => a.OrgId == orgId && a.Kind == r.Kind && a.Enabled))
             .Select(r => new { r.Kind, r.SubjectId, r.BookingId, r.Key })
             .ToListAsync(ct);
@@ -224,7 +230,7 @@ public sealed class HostAutomationService(
         IHostAutomationWork work, HostAutomation settings, AutomationSubject subject, bool act, string? userId, CancellationToken ct)
     {
         var existing = await FindAsync(settings, subject, ct);
-        if (Settled(existing, settings, act, userId) is { } settled)
+        if (Settled(existing, settings, act, userId, clock.GetUtcNow().UtcDateTime) is { } settled)
             return settled;
 
         var check = await work.CheckAsync(settings, subject, ct);
@@ -252,7 +258,7 @@ public sealed class HostAutomationService(
         return new HostAutomationRunResult(result.Outcome, result.Code);
     }
 
-    private static HostAutomationRunResult? Settled(HostAutomationRun? run, HostAutomation settings, bool act, string? userId)
+    private static HostAutomationRunResult? Settled(HostAutomationRun? run, HostAutomation settings, bool act, string? userId, DateTime nowUtc)
     {
         if (run is null)
             return null;
@@ -265,7 +271,8 @@ public sealed class HostAutomationService(
             HostAutomationOutcome.Prepared or HostAutomationOutcome.LeftToHost => act && userId is not null ? null : new HostAutomationRunResult(run.Outcome, run.Code),
             HostAutomationOutcome.Trial => settings.Mode == HostAutomationMode.Trial ? new HostAutomationRunResult(run.Outcome, run.Code) : null,
             HostAutomationOutcome.Failed when run.Code == HostAutomationCodes.OutcomeUnknown => new HostAutomationRunResult(run.Outcome, run.Code),
-            _ => userId is null && run.Attempts >= HostAutomationRun.MaxAttempts ? new HostAutomationRunResult(run.Outcome, run.Code) : null,
+            // The job runs every quarter of an hour: spaced tries outlast a payment page that is down for a while.
+            _ => userId is null && (run.Attempts >= HostAutomationRun.MaxAttempts || run.CompletedAt > nowUtc - RetryAfter) ? new HostAutomationRunResult(run.Outcome, run.Code) : null,
         };
     }
 
@@ -345,6 +352,8 @@ public sealed class HostAutomationService(
         run.CompletedAt = clock.GetUtcNow().UtcDateTime;
         if (!result.Retry && result.Outcome is HostAutomationOutcome.Failed or HostAutomationOutcome.Skipped)
             run.Attempts = Math.Max(run.Attempts, HostAutomationRun.MaxAttempts);
+        else if (!result.Tried)
+            run.Attempts--;
         await db.SaveChangesAsync(ct);
     }
 

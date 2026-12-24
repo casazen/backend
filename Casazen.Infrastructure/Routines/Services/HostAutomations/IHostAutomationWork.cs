@@ -4,13 +4,17 @@ using Casazen.Core.Routines.Enums;
 
 namespace Casazen.Infrastructure.Routines.Services.HostAutomations;
 
-public sealed record AutomationSubject(Guid Id, string Key, Guid? PropertyId, Guid? BookingId, string? TimeZone);
+public sealed record AutomationSubject(Guid Id, string Key, Guid? PropertyId, Guid? BookingId, string? TimeZone, Guid? OwnerId = null)
+{
+    public bool IsIn(HostAutomation settings) =>
+        OwnerId is { } owner ? settings.CoversOwner(owner) : settings.Covers(PropertyId);
+}
 
 /// <param name="Go">The work is still to do; otherwise <paramref name="Code"/> says why not.</param>
 public sealed record AutomationCheck(bool Go, string Code);
 
 public sealed record AutomationResult(
-    HostAutomationOutcome Outcome, string Code, bool Recommended = false, IReadOnlyList<string>? Reasons = null, string? Text = null, bool Retry = false);
+    HostAutomationOutcome Outcome, string Code, bool Recommended = false, IReadOnlyList<string>? Reasons = null, string? Text = null, bool Retry = false, bool Tried = true);
 
 public interface IHostAutomationWork
 {

@@ -224,7 +224,7 @@ public class ComplianceWizardService(
         {
             try
             {
-                await activityFeeder.FeedAsync(scope, WithTicinoDays(status, ticinoDays, ticinoProperties), cancellationToken);
+                await activityFeeder.FeedAsync(scope, featureFlags?.IsEnabled(FeatureFlags.DashboardTodayCards) == true ? WithTicinoDays(status, ticinoDays, ticinoProperties) : status, cancellationToken);
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {

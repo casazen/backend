@@ -479,6 +479,30 @@ public class TouristTaxCollectionTests
     }
 
     [Fact]
+    public async Task TouristTaxCancellation_AfterTheHostGaveBackAPart_RefundsOnlyWhatIsStillHeld()
+    {
+        await using var db = NewDb();
+        var world = await SeedAsync(db, status: BookingStatus.Cancelled, cancelledAt: CheckIn.AddDays(-5));
+        var record = await SeedRecordAsync(db, world.Booking, intentId: "pi_tax_part", collected: 20.00m);
+        var tracked = await db.StayTouristTaxes.SingleAsync(t => t.Id == record.Id);
+        tracked.ReturnedAmount = 5.00m;
+        await db.SaveChangesAsync();
+        var rig = Rig(db, (world.Booking.Id, Calculated(world.Booking.Id, 20.00m)));
+        var asked = new List<StripeRefundCreateRequest>();
+        rig.Stripe
+            .Setup(s => s.CreateRefundAsync(It.IsAny<StripeRefundCreateRequest>(), It.IsAny<CancellationToken>()))
+            .Callback<StripeRefundCreateRequest, CancellationToken>((request, _) => asked.Add(request))
+            .ReturnsAsync(new Refund { Id = "re_part", Status = "succeeded" });
+
+        await rig.Service.ApplyStayEndedAsync(world.Booking.Id, CheckIn.AddDays(-5));
+        await rig.Service.ApplyStayEndedAsync(world.Booking.Id, CheckIn.AddDays(-5));
+
+        Assert.Equal(1500L, Assert.Single(asked).AmountCents);
+        var stored = await ReloadAsync(db, record.Id);
+        Assert.Equal((15.00m, 5.00m), (stored.RefundedAmount, stored.ReturnedAmount));
+    }
+
+    [Fact]
     public async Task TouristTaxCancellation_BeforeAnyNight_RefundsTheOnlineTaxOnTheConnectedAccount()
     {
         await using var db = NewDb();
