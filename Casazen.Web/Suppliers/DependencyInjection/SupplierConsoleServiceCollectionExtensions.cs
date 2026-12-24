@@ -1,5 +1,7 @@
 using Casazen.Core.Services;
+using Casazen.Core.Suppliers.Contracts;
 using Casazen.Infrastructure.Services;
+using Casazen.Infrastructure.Suppliers.Services;
 using Microsoft.Extensions.Options;
 
 namespace Casazen.Web.Extensions;
@@ -21,6 +23,7 @@ public static class SupplierConsoleServiceCollectionExtensions
         services.AddSingleton<IValidateOptions<Casazen.Core.Options.SupplierRankingOptions>, Casazen.Core.Options.SupplierRankingOptionsValidator>();
         services.AddScoped<ISupplierReliabilityService, SupplierReliabilityService>();
         services.AddScoped<ISupplierMatchService, SupplierMatchService>();
+        services.AddScoped<ISupplierWeekAvailabilityService, SupplierWeekAvailabilityService>();
         services.AddScoped<IServiceRequestAssistService, ServiceRequestAssistService>();
 
         return services;

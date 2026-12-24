@@ -945,6 +945,7 @@ public class DemoShowcaseTests
             .Concat(DemoShowcaseCatalog.ServiceRequestWithoutPropertyExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.PropertyGeneralDetailsExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.MarketplaceQuoteRequestExamples.Select(example => example.Scenario))
+            .Concat(DemoShowcaseCatalog.MarketplaceSupplierFactsExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.ServiceRequestPhotosExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.InterventionPayerExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.PaymentReceivableExamples.Select(example => example.Scenario))
@@ -3045,6 +3046,27 @@ public class DemoShowcaseTests
         });
         Assert.Contains(DemoShowcaseCatalog.MarketplaceQuoteRequestExamples, example => example.QuoteCents is null);
         Assert.Contains(DemoShowcaseCatalog.MarketplaceQuoteRequestExamples, example => example.QuoteCents is not null);
+    }
+
+    [Fact]
+    public void MarketplaceSupplierFacts_CoverFreeAndBusySuppliers_AndOneWithoutJobsYet()
+    {
+        Assert.Contains(DemoShowcaseCatalog.Scenario.MarketplaceSupplierFacts, DemoShowcaseCatalog.Scenarios);
+        Assert.All(DemoShowcaseCatalog.MarketplaceSupplierFactsExamples, example =>
+        {
+            Assert.Equal(DemoShowcaseCatalog.Scenario.MarketplaceSupplierFacts, example.Scenario);
+            Assert.True(ServiceCategories.IsKnown(example.Category), example.SupplierName);
+            Assert.Contains("TEST", example.SupplierName, StringComparison.Ordinal);
+            Assert.InRange(example.HostRatings.Count, 0, example.CompletedJobs);
+            Assert.All(example.HostRatings, rating =>
+                Assert.InRange(rating, Casazen.Core.ServiceRequests.InterventionRatingRules.Min, Casazen.Core.ServiceRequests.InterventionRatingRules.Max));
+        });
+        Assert.Contains(Casazen.Core.Features.FeatureFlags.SupplierRatings, Casazen.Core.Features.FeatureFlags.All);
+        Assert.Contains(DemoShowcaseCatalog.MarketplaceSupplierFactsExamples, example => example.HostRatings.Count > 0);
+        Assert.Contains(DemoShowcaseCatalog.MarketplaceSupplierFactsExamples, example => example.HostRatings.Count == 0);
+        Assert.Contains(DemoShowcaseCatalog.MarketplaceSupplierFactsExamples, example => example.FreeThisWeek);
+        Assert.Contains(DemoShowcaseCatalog.MarketplaceSupplierFactsExamples, example => !example.FreeThisWeek);
+        Assert.Contains(DemoShowcaseCatalog.MarketplaceSupplierFactsExamples, example => example.CompletedJobs == 0);
     }
 
     [Fact]

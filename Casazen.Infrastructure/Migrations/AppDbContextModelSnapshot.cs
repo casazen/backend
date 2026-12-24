@@ -17511,6 +17511,12 @@ namespace Casazen.Infrastructure.Migrations
                     b.Property<int>("GroupRole")
                         .HasColumnType("integer");
 
+                    b.Property<DateTime?>("HostRatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int?>("HostRating")
+                        .HasColumnType("integer");
+
                     b.Property<decimal?>("HostSurchargePercent")
                         .HasColumnType("numeric");
 
@@ -17796,6 +17802,8 @@ namespace Casazen.Infrastructure.Migrations
                             t.HasCheckConstraint("CK_ServiceRequests_Context", "(\"RentalContext\" = 2 AND \"PropertyId\" IS NULL AND \"BookingId\" IS NULL AND \"Source\" = 1 AND \"CustomerId\" IS NOT NULL AND \"PublicCode\" IS NOT NULL AND \"LocationCity\" IS NOT NULL AND \"Location\" IS NULL) OR (\"RentalContext\" IN (0, 1) AND ((\"PropertyId\" IS NOT NULL AND \"Location\" IS NULL) OR (\"PropertyId\" IS NULL AND \"RentalContext\" = 0 AND \"BookingId\" IS NULL AND \"LeaseContractId\" IS NULL)) AND \"Source\" = 0 AND \"CustomerId\" IS NULL AND \"PublicCode\" IS NULL AND \"LocationComuneIstat\" IS NULL AND \"LocationCity\" IS NULL AND \"LocationPostalCode\" IS NULL AND \"LocationAddress\" IS NULL AND \"LocationFloor\" IS NULL AND \"LocationAccessNotes\" IS NULL)");
 
                             t.HasCheckConstraint("CK_ServiceRequests_GroupRole", "(\"GroupId\" IS NULL AND \"GroupRole\" = 0 AND \"BackupAcceptedAt\" IS NULL AND \"BackupAcceptedByUserId\" IS NULL) OR (\"GroupId\" IS NOT NULL AND \"GroupRole\" BETWEEN 1 AND 4)");
+
+                            t.HasCheckConstraint("CK_ServiceRequests_HostRating", "(\"HostRating\" IS NULL AND \"HostRatedAt\" IS NULL) OR (\"HostRating\" IS NOT NULL AND \"HostRating\" BETWEEN 1 AND 5 AND \"HostRatedAt\" IS NOT NULL)");
 
                             t.HasCheckConstraint("CK_ServiceRequests_Kind", "\"Kind\" = 0 OR (\"Kind\" = 1 AND \"RentalContext\" = 2) OR (\"Kind\" = 2 AND \"RentalContext\" = 0 AND \"ServiceListingId\" IS NULL)");
 

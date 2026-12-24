@@ -192,6 +192,7 @@ public class ConfigurationFeatureFlagsTests
                 "MobileNotificationCenter",
                 "PropertyGeneralDetails",
                 "MarketplaceQuoteRequest",
+                "SupplierRatings",
                 "InterventionPayer",
                 "PaymentReceivables",
                 "DashboardCleaningAssign",

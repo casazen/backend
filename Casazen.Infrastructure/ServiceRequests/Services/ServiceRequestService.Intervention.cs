@@ -47,6 +47,27 @@ public partial class ServiceRequestService : IServiceRequestInterventionActions
         return request;
     }
 
+    public async Task<ServiceRequest> RateSupplierAsync(
+        Guid id, Guid hostOrgId, int rating, CancellationToken cancellationToken = default)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(rating, InterventionRatingRules.Min);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(rating, InterventionRatingRules.Max);
+
+        var request = await GetRequestOfHostOrThrow(id, hostOrgId, cancellationToken);
+        if (!InterventionRatingRules.CanRate(request.Status))
+            throw Refused(ServiceRequestInterventionErrors.RatingNotAllowed);
+
+        if (request.HostRating == rating)
+            return request;
+
+        request.HostRating = rating;
+        request.HostRatedAt = Now();
+
+        await SaveAsync(request, "supplier rated", cancellationToken);
+        logger.LogInformation("ServiceRequest {Id}: supplier rated {Rating}", request.Id, rating);
+        return request;
+    }
+
     public async Task<ServiceRequest> ReassignAsync(
         Guid id, Guid hostOrgId, Guid newSupplierOrgId, string userId, CancellationToken cancellationToken = default)
     {

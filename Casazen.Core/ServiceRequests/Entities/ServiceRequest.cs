@@ -83,6 +83,11 @@ public class ServiceRequest
 
     public Guid? PreviousSupplierOrgId { get; set; }
 
+    // Stars the host gave the supplier for this job once it was done; only the average of all of them is ever shown.
+    public int? HostRating { get; set; }
+
+    public DateTime? HostRatedAt { get; set; }
+
     [MaxLength(500)]
     public string? RejectionReason { get; set; }
 

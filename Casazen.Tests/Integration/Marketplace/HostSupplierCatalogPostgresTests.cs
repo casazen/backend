@@ -148,6 +148,53 @@ public class HostSupplierCatalogPostgresTests : IClassFixture<PublicShowcaseFact
         Assert.Equal(0, far.GetProperty("slots").GetArrayLength());
     }
 
+    [PostgresFact]
+    public async Task WeekAvailability_ListsOnlyTheSuppliersWithAFreeSlotInTheNextSevenDays_AndTheListCountsTheJobsDone()
+    {
+        var host = await SeedHostAsync();
+        var free = await PublicShowcaseTestData.SeedSupplierAsync(_factory, marketplace: true);
+        var service = await SeedServiceAsync(free.OrgId, "Pulizia profonda");
+        var away = await PublicShowcaseTestData.SeedSupplierAsync(_factory, marketplace: true);
+        await SeedServiceAsync(away.OrgId, "Pulizia profonda");
+        var withoutServices = await PublicShowcaseTestData.SeedSupplierAsync(_factory, marketplace: true);
+        using var client = _factory.CreateAuthenticatedClient(host.OwnerId, Host);
+        Assert.Equal(
+            HttpStatusCode.Created,
+            (await CreateAsync(client, host, free.OrgId, service.Id, new DateTime(2026, 10, 13, 7, 0, 0, DateTimeKind.Utc))).StatusCode);
+        await using (var scope = _factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            db.SupplierTimeOff.Add(new SupplierTimeOff { OrgId = away.OrgId, FromDate = new DateOnly(2026, 10, 1), ToDate = new DateOnly(2026, 10, 18) });
+            await db.SaveChangesAsync();
+            await db.ServiceRequests.IgnoreQueryFilters().Where(r => r.SupplierOrgId == free.OrgId)
+                .ExecuteUpdateAsync(set => set.SetProperty(r => r.Status, ServiceRequestStatus.Completato));
+        }
+
+        var week = await ReadJsonAsync(await client.GetAsync($"/api/suppliers/availability?propertyId={host.PropertyId}"));
+
+        Assert.Equal("2026-10-12", week.GetProperty("from").GetString());
+        Assert.Equal("2026-10-18", week.GetProperty("to").GetString());
+        var available = week.GetProperty("supplierOrgIds").EnumerateArray().Select(id => id.GetGuid()).ToList();
+        Assert.Contains(free.OrgId, available);
+        Assert.DoesNotContain(away.OrgId, available);
+        Assert.DoesNotContain(withoutServices.OrgId, available);
+
+        var plumbing = await ReadJsonAsync(await client.GetAsync($"/api/suppliers/availability?propertyId={host.PropertyId}&category=plumbing"));
+        Assert.Equal(0, plumbing.GetProperty("supplierOrgIds").GetArrayLength());
+
+        var items = await ItemsAsync(client, $"/api/suppliers?propertyId={host.PropertyId}");
+        Assert.Equal(1, Jobs(items, free.OrgId));
+        Assert.Equal(0, Jobs(items, away.OrgId));
+
+        var outsider = $"auth0|sr08a-outsider-{Guid.NewGuid():N}";
+        await _factory.SeedOrgForOwnerAsync(outsider);
+        using var other = _factory.CreateAuthenticatedClient(outsider, Host);
+        await AssertProblemAsync(await other.GetAsync($"/api/suppliers/availability?propertyId={host.PropertyId}"), HttpStatusCode.NotFound, "not_found");
+
+        static int Jobs(List<JsonElement> suppliers, Guid orgId) =>
+            suppliers.Single(item => item.GetProperty("orgId").GetGuid() == orgId).GetProperty("completedJobs").GetInt32();
+    }
+
     private sealed record HostWorld(string OwnerId, Guid PropertyId);
 
     private sealed record ServiceRow(Guid Id, string Slug);

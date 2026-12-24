@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using Casazen.Core.ServiceRequests;
 using Casazen.Core.ServiceRequests.Enums;
 using Casazen.Core.Validation;
 
@@ -8,6 +9,13 @@ public class SetServiceRequestPayerRequest
 {
     [Required(ErrorMessage = "ServiceRequestPayerRequired")]
     public ServiceRequestPayer? Payer { get; set; }
+}
+
+public class RateServiceRequestSupplierRequest
+{
+    [Required(ErrorMessage = "ServiceRequestRatingInvalid")]
+    [Range(InterventionRatingRules.Min, InterventionRatingRules.Max, ErrorMessage = "ServiceRequestRatingInvalid")]
+    public int? Rating { get; set; }
 }
 
 public class ReassignServiceRequestRequest
