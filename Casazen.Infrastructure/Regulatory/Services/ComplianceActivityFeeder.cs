@@ -45,6 +45,8 @@ public sealed class ComplianceActivityFeeder(
 {
     internal const string PropertyEntityType = "Property";
 
+    internal const string DayEntityTypePrefix = "PropertyDay:";
+
     internal const string PeriodEntityTypePrefix = "PropertyPeriod:";
 
     internal static readonly TimeSpan Throttle = TimeSpan.FromSeconds(60);
@@ -60,6 +62,7 @@ public sealed class ComplianceActivityFeeder(
         Booking,
         Property,
         PropertyPeriod,
+        PropertyDay,
     }
 
     private sealed record Mapping(ActivityType Type, ActivityAction Action, Level Level);
@@ -86,6 +89,7 @@ public sealed class ComplianceActivityFeeder(
         [ComplianceCockpitAction.EnterMunicipalityTaxRate] = new(ActivityType.MunicipalityTaxRateMissing, ActivityAction.EnterMunicipalityTaxRate, Level.Property),
         [ComplianceCockpitAction.UploadIstatProof] = new(ActivityType.IstatDeadline, ActivityAction.UploadIstatProof, Level.PropertyPeriod),
         [ComplianceCockpitAction.DeclareTouristTax] = new(ActivityType.TouristTaxDeadline, ActivityAction.DeclareTouristTax, Level.PropertyPeriod),
+        [ComplianceCockpitAction.NotifyTicinoPolice] = new(ActivityType.PoliceNotificationDue, ActivityAction.NotifyTicinoPolice, Level.PropertyDay),
     };
 
     internal static IReadOnlyCollection<ComplianceCockpitAction> FedActions => Fed.Keys.ToList();
@@ -99,7 +103,6 @@ public sealed class ComplianceActivityFeeder(
         ComplianceCockpitAction.CompleteGuestCheckIn,
         ComplianceCockpitAction.CheckOut,
         ComplianceCockpitAction.ConfirmPropertyReady,
-        ComplianceCockpitAction.NotifyTicinoPolice,
 
         ComplianceCockpitAction.NotifyGuestsAuthority,
     ];
@@ -229,6 +232,10 @@ public sealed class ComplianceActivityFeeder(
                     entityType = PeriodEntityTypePrefix + item.Period;
                     entityId = item.PropertyId;
                     break;
+                case Level.PropertyDay when !string.IsNullOrEmpty(item.Period):
+                    entityType = DayEntityTypePrefix + item.Period;
+                    entityId = item.PropertyId;
+                    break;
                 default:
                     continue;
             }
@@ -280,6 +287,9 @@ public sealed class ComplianceActivityFeeder(
                         PropertyEntityType,
                         mapping.Action == ActivityAction.ActivateOctorateSend ? universe.PropertyIds.Where(id => !notRead.Contains(id)).ToList() : universe.PropertyIds);
                     break;
+                case Level.PropertyDay:
+                    await AddOpenDaysAsync(mapping.Action);
+                    break;
                 default:
                     foreach (var period in universe.Periods)
                         await AddOpenAsync(mapping.Action, PeriodEntityTypePrefix + period, universe.PropertyIds);
@@ -288,6 +298,24 @@ public sealed class ComplianceActivityFeeder(
         }
 
         return open;
+
+        async Task AddOpenDaysAsync(ActivityAction action)
+        {
+            if (universe.PoliceNotificationPropertyIds is not { Count: > 0 } propertyIds)
+                return;
+
+            var found = await db.InternalActivities
+                .Where(a => a.OrgId == orgId
+                            && a.Action == action
+                            && a.CompletedAt == null
+                            && a.EntityId != null
+                            && propertyIds.Contains(a.EntityId.Value)
+                            && a.EntityType != null
+                            && a.EntityType.StartsWith(DayEntityTypePrefix))
+                .ToListAsync(ct);
+            foreach (var activity in found)
+                open[new TodoKey(action, activity.EntityType!, activity.EntityId!.Value)] = activity;
+        }
 
         async Task AddOpenAsync(ActivityAction action, string entityType, IReadOnlyCollection<Guid> ids)
         {

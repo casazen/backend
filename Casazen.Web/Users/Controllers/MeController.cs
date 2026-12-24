@@ -1,5 +1,7 @@
 using System.Security.Claims;
+using Casazen.Core.Features;
 using Casazen.Core.Services;
+using Casazen.Core.Users.Services;
 using Casazen.Web.DTOs.Auth;
 using Casazen.Web.Infrastructure;
 using Microsoft.AspNetCore.Authorization;
@@ -95,6 +97,31 @@ public class MeController(
 
         await userService.SetLastUsedContextAsync(sub, context.ContextKey, cancellationToken);
         return Ok(new LastContextResponse(context.ContextKey));
+    }
+
+    [HttpGet("today-order")]
+    [FeatureGate(FeatureFlags.DashboardTodayCards)]
+    public async Task<ActionResult<TodayOrderResponse>> GetTodayOrder()
+    {
+        var sub = GetSub();
+        if (string.IsNullOrWhiteSpace(sub))
+            return Unauthorized();
+
+        return Ok(new TodayOrderResponse(TodayOrder.Parse((await GetCurrentUserAsync(sub)).TodayOrder)));
+    }
+
+    [HttpPut("today-order")]
+    [FeatureGate(FeatureFlags.DashboardTodayCards)]
+    public async Task<ActionResult<TodayOrderResponse>> PutTodayOrder([FromBody] SetTodayOrderRequest request, CancellationToken cancellationToken)
+    {
+        var sub = GetSub();
+        if (string.IsNullOrWhiteSpace(sub))
+            return Unauthorized();
+
+        if (!(await GetCurrentUserAsync(sub)).IsActive)
+            return this.ApiProblem(StatusCodes.Status403Forbidden, ProblemCodes.AccountInactive, "AccountInactive");
+
+        return Ok(new TodayOrderResponse(await userService.SetTodayOrderAsync(sub, request.Order!, cancellationToken)));
     }
 
     private Task<Casazen.Core.Entities.User> GetCurrentUserAsync(string sub)

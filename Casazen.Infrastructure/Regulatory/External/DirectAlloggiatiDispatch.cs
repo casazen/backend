@@ -30,7 +30,7 @@ public sealed class DirectAlloggiatiDispatch(AppDbContext db, DirectAlloggiatiSo
             .Select(r => new AlloggiatiJobTarget(r.OrgId, r.Id)).ToListAsync(ct);
     }
 
-    public async Task ProcessAsync(Guid reportId, CancellationToken ct)
+    public async Task ProcessAsync(Guid reportId, CancellationToken ct, string trigger = AlloggiatiAttemptTriggers.ArrivalDayJob)
     {
         if (!environment.Live) return;
         var report = await db.AlloggiatiWebReports.Include(r => r.Booking).SingleAsync(r => r.Id == reportId, ct);
@@ -64,7 +64,7 @@ public sealed class DirectAlloggiatiDispatch(AppDbContext db, DirectAlloggiatiSo
             CredentialVersion = account.CredentialVersion,
             Mode = AlloggiatiMode.Live,
             SnapshotHash = hash,
-            Trigger = AlloggiatiAttemptTriggers.ArrivalDayJob,
+            Trigger = trigger,
             GuestCount = rows.Length,
             ReservedAt = now,
             LeaseExpiresAt = now.AddMinutes(2),

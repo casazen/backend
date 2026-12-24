@@ -50,6 +50,9 @@ public interface IStayJourneyService
     Task<IReadOnlyList<StayJourneyEntry>> ListAsync(
         Guid orgId, HostScope scope, DateOnly from, DateOnly to, Guid? propertyId, bool includeClosed, CancellationToken ct = default);
 
+    /// <summary>The stays that arrived before <paramref name="day"/> and have not left yet.</summary>
+    Task<IReadOnlyList<StayJourneyEntry>> InHouseAsync(Guid orgId, HostScope scope, DateOnly day, Guid? propertyId, CancellationToken ct = default);
+
     Task<IReadOnlyDictionary<Guid, StayJourney>> ForBookingsAsync(Guid orgId, IReadOnlyCollection<Guid> bookingIds, CancellationToken ct = default);
 
     Task<StayJourneySettingsView> GetSettingsAsync(Guid orgId, CancellationToken ct = default);

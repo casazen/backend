@@ -1,9 +1,11 @@
 using System.Globalization;
 using Casazen.Core.Authorization;
+using Casazen.Core.Dashboard.Contracts;
 using Casazen.Core.Features;
 using Casazen.Core.Services;
 using Casazen.Core.Validation;
 using Casazen.Web.Authorization;
+using Casazen.Web.Dashboard.DTOs;
 using Casazen.Web.DTOs;
 using Casazen.Web.Infrastructure;
 using Casazen.Web.Resources;
@@ -138,6 +140,19 @@ public class DashboardController(
             new HostTodayOptions(await CanReadPaymentsAsync(), features?.IsEnabled(FeatureFlags.DashboardQueues) == true),
             cancellationToken);
         return Ok(HostTodayDto.From(today));
+    }
+
+    [HttpGet("work-log")]
+    [FeatureGate(FeatureFlags.DashboardTodayCards)]
+    [ProducesResponseType(typeof(WorkLogSummaryDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    public async Task<ActionResult<WorkLogSummaryDto>> GetWorkLog([FromServices] IWorkLogService workLog, CancellationToken cancellationToken)
+    {
+        var scope = await GetScopeAsync(cancellationToken);
+        if (scope is null)
+            return this.ApiProblem(StatusCodes.Status403Forbidden, ProblemCodes.Forbidden, "Forbidden");
+
+        return Ok(WorkLogSummaryDto.From(await workLog.SummaryAsync(scope, cancellationToken)));
     }
 
     [HttpGet("ical-feeds")]

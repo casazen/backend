@@ -137,6 +137,7 @@ public class QuesturaCredentialsPostgresIntegrationTests : IClassFixture<Casazen
         using var client = _factory.CreateAuthenticatedClient(outsider, OwnerRole);
         Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync(Url(property.Id))).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await client.PutAsJsonAsync(Url(property.Id), new { username = "X", password = "Y", wsKey = "Z" })).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.PostAsync($"{Url(property.Id)}/verify", null)).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await client.DeleteAsync(Url(property.Id))).StatusCode);
 
         using var status = await ReadJsonAsync(await ownerClient.GetAsync(Url(property.Id)));
@@ -158,6 +159,19 @@ public class QuesturaCredentialsPostgresIntegrationTests : IClassFixture<Casazen
         using var scope = _factory.Services.CreateScope();
         var credentials = scope.ServiceProvider.GetRequiredService<IQuesturaCredentialsService>();
         Assert.False((await credentials.GetStatusAsync(property.Id)).Configured);
+    }
+
+    [PostgresFact]
+    public async Task Verify_WhereThePoliceServiceIsNotReached_SaysItCannotTell_AndReturnsNoValue()
+    {
+        var owner = NewOwner();
+        var property = await _factory.SeedPropertyAsync(owner);
+        using var client = _factory.CreateAuthenticatedClient(owner, OwnerRole);
+        Assert.Equal(HttpStatusCode.OK, (await client.PutAsJsonAsync(Url(property.Id), new { username = Username, password = Password, wsKey = WsKey })).StatusCode);
+
+        using var answer = await ReadJsonAsync(await client.PostAsync($"{Url(property.Id)}/verify", null));
+
+        Assert.Equal("NotVerifiable", Assert.Single(answer.RootElement.EnumerateObject()).Value.GetString());
     }
 
     private static string Url(Guid propertyId) => $"/api/properties/{propertyId}/questura-credentials";

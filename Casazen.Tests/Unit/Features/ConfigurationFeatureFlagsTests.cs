@@ -203,6 +203,7 @@ public class ConfigurationFeatureFlagsTests
                 "BookingLabels",
                 "OwnerPortalVisibility",
                 "DashboardTodayCards",
+                "ReportsSuite",
             },
             FeatureFlags.All);
     }

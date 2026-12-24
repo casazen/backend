@@ -9,7 +9,14 @@ public enum BookingCleaningAssignOutcome
     Reassigned,
 }
 
-public sealed record BookingCleaningCandidate(Guid SupplierOrgId, string Name, bool Own, bool IsDefault);
+public sealed record BookingCleaningCandidate(
+    Guid SupplierOrgId,
+    string Name,
+    bool Own,
+    bool IsDefault,
+    int? AgreedPriceCents = null,
+    bool? Free = null,
+    DateTime? FreeFrom = null);
 
 public sealed record BookingCleaningState(Guid ServiceRequestId, ServiceRequestStatus Status, Guid SupplierOrgId, string? SupplierName);
 
@@ -18,7 +25,13 @@ public sealed record BookingCleaningOptions(
     Guid PropertyId,
     DateTime CheckOutDate,
     BookingCleaningState? Cleaning,
-    IReadOnlyList<BookingCleaningCandidate> Candidates);
+    IReadOnlyList<BookingCleaningCandidate> Candidates,
+    DateTime? SuggestedStart = null,
+    int? DurationMinutes = null,
+    string? Currency = null);
+
+// What the person changed before sending: the time on the clock of the property and the notes for the supplier.
+public sealed record BookingCleaningDetails(DateTime? LocalStart = null, string? Notes = null);
 
 public sealed record BookingCleaningAssignment(BookingCleaningAssignOutcome Outcome, BookingCleaningState Cleaning);
 
@@ -26,8 +39,14 @@ public sealed record BookingCleaningAssignment(BookingCleaningAssignOutcome Outc
 // for orgId only, so a booking of another org is not found.
 public interface IBookingCleaningAssignmentService
 {
-    Task<BookingCleaningOptions> GetOptionsAsync(Guid orgId, Guid bookingId, CancellationToken cancellationToken = default);
+    Task<BookingCleaningOptions> GetOptionsAsync(
+        Guid orgId, Guid bookingId, CancellationToken cancellationToken = default, DateTime? localStart = null);
 
     Task<BookingCleaningAssignment> AssignAsync(
-        Guid orgId, Guid bookingId, Guid supplierOrgId, string userId, CancellationToken cancellationToken = default);
+        Guid orgId,
+        Guid bookingId,
+        Guid supplierOrgId,
+        string userId,
+        CancellationToken cancellationToken = default,
+        BookingCleaningDetails? details = null);
 }

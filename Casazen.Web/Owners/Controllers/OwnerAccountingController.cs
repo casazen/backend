@@ -4,10 +4,12 @@ using Casazen.Core.Authorization;
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Exceptions;
+using Casazen.Core.Features;
 using Casazen.Core.Services;
 using Casazen.Web.Authorization;
 using Casazen.Web.DTOs.OwnerPortal;
 using Casazen.Web.Infrastructure;
+using Casazen.Web.Owners.DTOs;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -143,6 +145,33 @@ public class OwnerAccountingController(
         if (await OrgAsync() is not { } orgId)
             return Forbid();
         return Ok(OwnerStatementVersionDto.From(await accounting.PublishVersionAsync(orgId, versionId, User.GetUserId(), HttpContext.RequestAborted)));
+    }
+
+    [HttpGet("versions/{versionId:guid}/notice")]
+    [FeatureGate(FeatureFlags.DashboardTodayCards)]
+    [ProducesResponseType(typeof(OwnerStatementNotice), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<OwnerStatementNotice>> Notice(Guid versionId, [FromServices] IOwnerStatementDocuments files)
+    {
+        if (await OrgAsync() is not { } orgId)
+            return Forbid();
+        return Ok(await files.GetNoticeAsync(orgId, versionId, HttpContext.RequestAborted));
+    }
+
+    [HttpPost("versions/{versionId:guid}/notice")]
+    [FeatureGate(FeatureFlags.DashboardTodayCards)]
+    [Authorize(Policy = CasazenPolicies.AgencyStatementPublish)]
+    [ProducesResponseType(typeof(OwnerStatementNoticeResultDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<OwnerStatementNoticeResultDto>> ResendNotice(
+        Guid versionId, [FromBody] ResendOwnerStatementNoticeRequest request, [FromServices] IOwnerStatementDocuments files)
+    {
+        if (await OrgAsync() is not { } orgId || User.GetUserId() is not { } userId)
+            return Forbid();
+        var outcome = await files.ResendNoticeAsync(orgId, versionId, request.Message, userId, HttpContext.RequestAborted);
+        return Ok(OwnerStatementNoticeResultDto.From(outcome));
     }
 
     [HttpGet("versions/{versionId:guid}/published")]

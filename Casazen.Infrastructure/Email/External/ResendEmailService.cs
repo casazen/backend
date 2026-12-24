@@ -32,6 +32,9 @@ public sealed class ResendEmailService(
     public Task<EmailSendResult> SendOnceAsync(string to, string subject, string htmlContent, string deliveryKey) =>
         SendAsync(to, subject, htmlContent, replyTo: null, idempotencyKey: deliveryKey);
 
+    public Task<EmailSendResult> SendOnceWithFileAsync(string to, string subject, string htmlContent, EmailFile file, string deliveryKey) =>
+        SendAsync(to, subject, htmlContent, replyTo: null, idempotencyKey: deliveryKey, file: file);
+
     public Task<EmailSendResult> SendEmailWithHeadersAsync(
         string to,
         string subject,
@@ -59,7 +62,8 @@ public sealed class ResendEmailService(
         string htmlContent,
         string? replyTo,
         IReadOnlyDictionary<string, string>? headers = null,
-        string? fromName = null, Guid? deliveryId = null, string? idempotencyKey = null, bool promotional = false)
+        string? fromName = null, Guid? deliveryId = null, string? idempotencyKey = null, bool promotional = false,
+        EmailFile? file = null)
     {
         var settings = options.Value;
         if (!settings.IsConfigured)
@@ -78,6 +82,8 @@ public sealed class ResendEmailService(
             var client = marketingAccount ? marketingResend! : resend;
             var message = BuildMessage(settings, to, subject, htmlContent, replyTo, headers, fromName,
                 marketingAccount ? settings.MarketingFromAddress : null);
+            if (file is not null)
+                message.Attachments = [new EmailAttachment { Filename = file.Name, ContentType = file.ContentType, Content = file.Content }];
             // The tag is the only way back from a Resend event to the delivery. Resend's open and click tracking must stay off: it is a
             // setting of the sending domain, so it would add a pixel to, and rewrite the links of, every e-mail of that domain.
             if (deliveryId.HasValue)

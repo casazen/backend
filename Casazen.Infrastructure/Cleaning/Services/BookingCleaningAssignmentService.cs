@@ -7,6 +7,7 @@ using Casazen.Core.Features;
 using Casazen.Core.ServiceRequests.Contracts;
 using Casazen.Core.Services;
 using Casazen.Core.Suppliers;
+using Casazen.Core.Utilities;
 using Casazen.Infrastructure.Events;
 using Casazen.Infrastructure.Data;
 using Casazen.Infrastructure.Services;
@@ -22,16 +23,20 @@ public sealed class BookingCleaningAssignmentService(
     ISupplierService suppliers,
     IInternalActivityService activities,
     IFeatureFlags featureFlags,
+    ISupplierAgendaService agenda,
+    TimeProvider timeProvider,
     ILogger<BookingCleaningAssignmentService> logger) : IBookingCleaningAssignmentService
 {
-    public async Task<BookingCleaningOptions> GetOptionsAsync(Guid orgId, Guid bookingId, CancellationToken cancellationToken = default)
+    public async Task<BookingCleaningOptions> GetOptionsAsync(
+        Guid orgId, Guid bookingId, CancellationToken cancellationToken = default, DateTime? localStart = null)
     {
-        var stay = await ReadStayOrThrowAsync(orgId, bookingId, cancellationToken);
+        var stay = await BookingCleaningReader.StayAsync(db, orgId, bookingId, cancellationToken);
         var property = await db.Properties
             .IgnoreQueryFilters([AppDbContext.TenantQueryFilter])
             .AsNoTracking()
             .FirstAsync(p => p.Id == stay.PropertyId && p.OrgId == orgId, cancellationToken);
-        var defaultSupplier = (await ActiveSetupAsync(orgId, stay.PropertyId, cancellationToken))?.SupplierOrgId;
+        var setup = await BookingCleaningReader.ActiveSetupAsync(db, orgId, stay.PropertyId, cancellationToken);
+        var defaultSupplier = setup?.SupplierOrgId;
 
         var choices = await suppliers.GetActiveForPropertyAsync(
             orgId, property.Id, [ComuneTarget.ForProperty(property)], ServiceCategories.Cleaning, cancellationToken);
@@ -43,30 +48,52 @@ public sealed class BookingCleaningAssignmentService(
             .ToHashSetAsync(cancellationToken);
 
         var candidates = choices.Suppliers
-            .Select(sp => new BookingCleaningCandidate(sp.OrgId, sp.LegalName, own.Contains(sp.OrgId), sp.OrgId == defaultSupplier))
+            .Select(sp => new BookingCleaningCandidate(sp.OrgId, sp.LegalName, own.Contains(sp.OrgId), sp.OrgId == defaultSupplier, AgreedPriceOf(setup, sp.OrgId)))
             .OrderByDescending(c => c.IsDefault)
             .ThenByDescending(c => c.Own)
             .ThenBy(c => c.Name, StringComparer.CurrentCultureIgnoreCase)
             .ThenBy(c => c.SupplierOrgId)
             .ToList();
 
-        var current = await ReadCurrentAsync(orgId, bookingId, cancellationToken);
+        var current = await BookingCleaningReader.CurrentAsync(db, orgId, bookingId, cancellationToken);
+        var duration = CleaningSchedule.DurationOf(setup?.DurationMinutes);
+        var zone = RomeCalendar.ZoneOf(stay.Timezone);
+        var suggested = await CleaningAutomationService.StartForAsync(db, orgId, stay, setup, cancellationToken);
+        if (featureFlags.IsEnabled(FeatureFlags.DashboardTodayCards))
+        {
+            var start = localStart is { } asked ? BookingCleaningReader.ToUtc(asked, zone) : suggested;
+            for (var i = 0; i < candidates.Count; i++)
+                candidates[i] = await WithAvailabilityAsync(candidates[i], start, duration, zone, current?.ServiceRequestId, cancellationToken);
+        }
+
         return new BookingCleaningOptions(
             bookingId,
             stay.PropertyId,
             stay.CheckOutDate,
-            current is null ? null : await StateAsync(current.ServiceRequestId, current.Status, current.SupplierOrgId, cancellationToken),
-            candidates);
+            current is null ? null : await BookingCleaningReader.StateAsync(db, current.ServiceRequestId, current.Status, current.SupplierOrgId, cancellationToken),
+            candidates,
+            TimeZoneInfo.ConvertTimeFromUtc(suggested, zone),
+            duration,
+            StayCurrency.Normalize(stay.Currency));
     }
 
     public async Task<BookingCleaningAssignment> AssignAsync(
-        Guid orgId, Guid bookingId, Guid supplierOrgId, string userId, CancellationToken cancellationToken = default)
+        Guid orgId,
+        Guid bookingId,
+        Guid supplierOrgId,
+        string userId,
+        CancellationToken cancellationToken = default,
+        BookingCleaningDetails? details = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(userId);
 
-        var stay = await ReadStayOrThrowAsync(orgId, bookingId, cancellationToken);
+        var stay = await BookingCleaningReader.StayAsync(db, orgId, bookingId, cancellationToken);
         if (!CleaningAutomationService.IsDue(stay))
             throw new DomainRuleException(BookingCleaningAssignRules.StayNotDue, BookingCleaningAssignRules.StayNotDueMessageKey);
+
+        var askedStart = details?.LocalStart is { } localStart
+            ? BookingCleaningReader.FutureStart(localStart, RomeCalendar.ZoneOf(stay.Timezone), timeProvider)
+            : (DateTime?)null;
 
         BookingCleaningAssignOutcome outcome;
         ServiceRequest? changed = null;
@@ -77,7 +104,7 @@ public sealed class BookingCleaningAssignmentService(
         await using (var transaction = await PostgresAdvisoryLocks.BeginLockedTransactionAsync(
                          db, cancellationToken, CleaningAutomationService.StayLock(bookingId)))
         {
-            current = await ReadCurrentAsync(orgId, bookingId, cancellationToken);
+            current = await BookingCleaningReader.CurrentAsync(db, orgId, bookingId, cancellationToken);
             var decision = BookingCleaningAssignRules.Decide(
                 current, supplierOrgId, featureFlags.IsEnabled(FeatureFlags.InterventionPayer));
 
@@ -93,7 +120,7 @@ public sealed class BookingCleaningAssignmentService(
                     outcome = BookingCleaningAssignOutcome.Reassigned;
                     break;
                 default:
-                    changed = await CreateAsync(orgId, stay, supplierOrgId, userId, cancellationToken);
+                    changed = await CreateAsync(orgId, stay, supplierOrgId, userId, askedStart, details?.Notes, cancellationToken);
                     outcome = BookingCleaningAssignOutcome.Created;
                     break;
             }
@@ -110,21 +137,27 @@ public sealed class BookingCleaningAssignmentService(
             bookingId, orgId, supplierOrgId, userId, outcome);
 
         var state = changed is null
-            ? await StateAsync(current!.ServiceRequestId, current.Status, current.SupplierOrgId, cancellationToken)
-            : await StateAsync(changed.Id, changed.Status, changed.SupplierOrgId, cancellationToken);
+            ? await BookingCleaningReader.StateAsync(db, current!.ServiceRequestId, current.Status, current.SupplierOrgId, cancellationToken)
+            : await BookingCleaningReader.StateAsync(db, changed.Id, changed.Status, changed.SupplierOrgId, cancellationToken);
         return new BookingCleaningAssignment(outcome, state);
     }
 
     private async Task<ServiceRequest> CreateAsync(
-        Guid orgId, CleaningAutomationService.StayFacts stay, Guid supplierOrgId, string userId, CancellationToken cancellationToken)
+        Guid orgId,
+        CleaningAutomationService.StayFacts stay,
+        Guid supplierOrgId,
+        string userId,
+        DateTime? askedStart,
+        string? askedNotes,
+        CancellationToken cancellationToken)
     {
-        var setup = await ActiveSetupAsync(orgId, stay.PropertyId, cancellationToken);
-        var start = await CleaningAutomationService.StartForAsync(db, orgId, stay, setup, cancellationToken);
+        var setup = await BookingCleaningReader.ActiveSetupAsync(db, orgId, stay.PropertyId, cancellationToken);
+        var start = askedStart ?? await CleaningAutomationService.StartForAsync(db, orgId, stay, setup, cancellationToken);
 
         // The agreed price of the setup is the one of its supplier: another supplier answers with its own.
-        var agreed = setup is { SupplierOrgId: { } setupSupplier, PriceCents: { } price } && setupSupplier == supplierOrgId ? price : (int?)null;
-        var notes = agreed is null
-            ? null
+        var agreed = AgreedPriceOf(setup, supplierOrgId);
+        var notes = !string.IsNullOrWhiteSpace(askedNotes) ? askedNotes.Trim()
+            : agreed is null ? null
             : await BookingTodoItems.ReasonAsync(db, orgId, CleaningAutomationService.RequestNoteKey, cancellationToken);
 
         return await serviceRequests.CreateAsync(
@@ -148,42 +181,23 @@ public sealed class BookingCleaningAssignmentService(
             cancellationToken);
     }
 
-    private async Task<CleaningAutomationService.StayFacts> ReadStayOrThrowAsync(Guid orgId, Guid bookingId, CancellationToken cancellationToken) =>
-        await CleaningAutomationService.ReadStayAsync(db, orgId, bookingId, cancellationToken)
-        ?? throw new NotFoundException($"Booking {bookingId} not found for the cleaning")
+    private static int? AgreedPriceOf(PropertyCleaningSetup? setup, Guid supplierOrgId) =>
+        setup is { SupplierOrgId: { } setupSupplier, PriceCents: { } price } && setupSupplier == supplierOrgId ? price : null;
+
+    private async Task<BookingCleaningCandidate> WithAvailabilityAsync(
+        BookingCleaningCandidate candidate,
+        DateTime start,
+        int durationMinutes,
+        TimeZoneInfo zone,
+        Guid? exceptRequestId,
+        CancellationToken cancellationToken)
+    {
+        var freeFrom = await BookingCleaningReader.FreeFromAsync(
+            agenda, candidate.SupplierOrgId, start, durationMinutes, exceptRequestId, cancellationToken);
+        return candidate with
         {
-            Code = BookingCleaningAssignRules.BookingNotFound,
-            MessageKey = BookingCleaningAssignRules.BookingNotFoundMessageKey,
+            Free = freeFrom == start,
+            FreeFrom = freeFrom is { } at ? TimeZoneInfo.ConvertTimeFromUtc(at, zone) : null,
         };
-
-    private Task<PropertyCleaningSetup?> ActiveSetupAsync(Guid orgId, Guid propertyId, CancellationToken cancellationToken) =>
-        db.PropertyCleaningSetups
-            .AsNoTracking()
-            .FirstOrDefaultAsync(s => s.OrgId == orgId && s.PropertyId == propertyId && s.Active, cancellationToken);
-
-    private async Task<BookingCleaningCurrent?> ReadCurrentAsync(Guid orgId, Guid bookingId, CancellationToken cancellationToken)
-    {
-        var requests = await db.ServiceRequests
-            .IgnoreQueryFilters([AppDbContext.TenantQueryFilter])
-            .AsNoTracking()
-            .OnlyVisibleToHost()
-            .Where(r => r.OrgId == orgId
-                        && r.RentalContext == ServiceRequestRentalContext.ShortRent
-                        && r.Category == ServiceCategories.Cleaning
-                        && r.BookingId == bookingId)
-            .Select(r => new BookingCleaningCurrent(r.Id, r.SupplierOrgId, r.Status, r.CreatedAt))
-            .ToListAsync(cancellationToken);
-        return BookingCleaningAssignRules.CurrentOf(requests);
-    }
-
-    private async Task<BookingCleaningState> StateAsync(
-        Guid serviceRequestId, ServiceRequestStatus status, Guid supplierOrgId, CancellationToken cancellationToken)
-    {
-        var name = await db.SupplierProfiles
-            .AsNoTracking()
-            .Where(sp => sp.OrgId == supplierOrgId)
-            .Select(sp => sp.LegalName)
-            .FirstOrDefaultAsync(cancellationToken);
-        return new BookingCleaningState(serviceRequestId, status, supplierOrgId, name);
     }
 }

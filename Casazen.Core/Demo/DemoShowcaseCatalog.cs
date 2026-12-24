@@ -624,6 +624,21 @@ public static partial class DemoShowcaseCatalog
         // Template only (Features:DashboardTodayCards): what a host writes to hand work over, with the steps it becomes.
         public const string DashboardTodayCards = "dashboard-today-cards";
 
+        // Template only (Features:ReportsSuite): the stays of two years that make every figure of Report say something.
+        public const string ReportsSuite = "reports-suite";
+
+        // Template only (Features:ReportsSuite): the year of a house in the views on margin, collections and guests.
+        public const string ReportsMoney = "reports-money";
+
+        // Template only (Features:DashboardTodayCards): the automations CasaZen runs by its own rules, and three requests with what they lead to.
+        public const string HostAutomations = "host-automations";
+
+        // Template only (Features:DashboardTodayCards): the tourist tax a host gives back from the card, in cash or on the card of the guest.
+        public const string DashboardGuestPanels = "dashboard-guest-panels";
+
+        // Template only (Features:DashboardTodayCards): the work a card opens, with the data its panel finds ready.
+        public const string DashboardWorkPanels = "dashboard-work-panels";
+
         // Template only (Features:GuestListInsights): the guest list narrowed to the guests of one marketing group.
         public const string GuestListGroupFilter = "guest-list-group-filter";
 
@@ -855,6 +870,11 @@ public static partial class DemoShowcaseCatalog
         Scenario.BookingLabels,
         Scenario.OwnerPortalVisibility,
         Scenario.DashboardTodayCards,
+        Scenario.ReportsSuite,
+        Scenario.ReportsMoney,
+        Scenario.HostAutomations,
+        Scenario.DashboardGuestPanels,
+        Scenario.DashboardWorkPanels,
         Scenario.GuestListGroupFilter,
         Scenario.AgencyLateArrival,
         Scenario.PlanCatalogV38,

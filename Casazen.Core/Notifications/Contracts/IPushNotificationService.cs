@@ -229,6 +229,9 @@ public static class PushDeliveryKeys
             : prefix + Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(userId)));
     }
 
+    public static string BookingRequestExpiring(Guid bookingId, DateTime expiresAt, string userId) =>
+        $"booking-request:{bookingId:N}:{expiresAt.Ticks}:{Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(userId)))}";
+
     /// <summary>
     /// The guest completed the online check-in, to the hosts of the booking: one per completed session, stable across retries
     /// (a link issued again and completed again is another event).
@@ -483,6 +486,8 @@ public static class PushTypes
     public const string SocialPostFailed = "social-post-failed";
 
     public const string GuestCheckInCompleted = "guest-checkin-completed";
+
+    public const string BookingRequestExpiring = "booking-request-expiring";
 
     public const string BookingFlowStep = "booking-flow-step";
     public const string GuestDataMissing = "guest-data-missing";

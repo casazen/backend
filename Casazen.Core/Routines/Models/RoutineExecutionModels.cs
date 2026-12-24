@@ -19,6 +19,8 @@ public static class RoutineCodes
     public const string AiConditionFalse = "routine_ai_condition_false";
     public const string AiUnavailable = "routine_ai_unavailable";
 
+    public const string DocumentsComplete = "routine_documents_complete";
+
     public const string ConditionInvalid = "routine_condition_invalid";
 
     public const string ActionNotAvailable = "routine_action_not_available";

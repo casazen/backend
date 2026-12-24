@@ -6,6 +6,7 @@ using Casazen.Core.Entities.Enums;
 using Casazen.Core.Features;
 using Casazen.Core.Services;
 using Casazen.Core.TouristTax;
+using Casazen.Core.TouristTax.Enums;
 using Casazen.Tests.Unit.Services;
 using Casazen.Web.Authorization;
 using Casazen.Web.Controllers;
@@ -13,6 +14,7 @@ using Casazen.Web.DTOs.CheckIn;
 using Casazen.Web.DTOs.TouristTax;
 using Casazen.Web.Infrastructure;
 using Casazen.Web.Resources;
+using Casazen.Web.TouristTax.DTOs;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -94,6 +96,29 @@ public class StayTouristTaxCollectionControllerTests
         var action = type.GetMethod(nameof(StayTouristTaxController.RecordPaidAtProperty))!;
         Assert.Equal(CasazenPolicies.PaymentWrite, Assert.Single(action.GetCustomAttributes<AuthorizeAttribute>()).Policy);
         Assert.Equal(FeatureFlags.TouristTaxOnlinePayment, Assert.Single(action.GetCustomAttributes<FeatureGateAttribute>()).Flag);
+    }
+
+    [Fact]
+    public async Task TouristTaxRefund_NeedsPaymentWriteOnTheBooking_Test()
+    {
+        var collection = new Mock<ITouristTaxCollectionService>();
+        collection
+            .Setup(c => c.RecordRefundAsync(BookingId, 3m, TouristTaxRefundMethod.Cash, "auth0|host", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new TouristTaxCollectionView(
+                TouristTaxCollectionStatus.PaidAtProperty, TouristTaxNotPayableReason.PaidAtProperty, 0m, 0m, 0m, 15m, 0m, 0m, 0m, "EUR", null, true, 9m));
+        var request = new RecordTouristTaxRefundRequest { Amount = 3m, Method = TouristTaxRefundMethod.Cash };
+
+        var denied = Controller(Mock.Of<IStayTouristTaxService>(), collection.Object, allowed: true, deniedOperation: PaymentOperations.Write);
+        var refused = await denied.RecordRefund(BookingId, request, CancellationToken.None);
+        Assert.Equal(StatusCodes.Status404NotFound, Assert.IsType<ObjectResult>(refused.Result).StatusCode);
+        collection.VerifyNoOtherCalls();
+
+        var allowed = Controller(Mock.Of<IStayTouristTaxService>(), collection.Object, allowed: true);
+        var done = await allowed.RecordRefund(BookingId, request, CancellationToken.None);
+        Assert.Equal(9m, Assert.IsType<TouristTaxCollectionDto>(Assert.IsType<OkObjectResult>(done.Result).Value).Held);
+
+        var action = typeof(StayTouristTaxController).GetMethod(nameof(StayTouristTaxController.RecordRefund))!;
+        Assert.Equal(CasazenPolicies.PaymentWrite, Assert.Single(action.GetCustomAttributes<AuthorizeAttribute>()).Policy);
     }
 
     [Fact]

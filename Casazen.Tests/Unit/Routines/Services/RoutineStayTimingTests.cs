@@ -54,6 +54,24 @@ public class RoutineStayTimingTests
     [InlineData(RoutineEventType.BookingNew, false, false)]
     public void StillToRun_AnEventOfTheStay_RunsOnlyIfItHasNotHappened(RoutineEventType type, bool departed, bool expected)
     {
-        Assert.Equal(expected, RoutineStayTiming.StillToRun(type, null, Stay(arrived: departed, departed: departed), new DateTime(2026, 12, 21, 0, 0, 0, DateTimeKind.Utc)));
+        Assert.Equal(expected, RoutineStayTiming.StillToRun(type, null, Stay(arrived: departed, departed: departed), new DateTime(2026, 12, 20, 9, 0, 0, DateTimeKind.Utc)));
+    }
+
+    [Fact]
+    public void StillToRun_CheckInRoutine_WaitsForItsOutcomeThenGivesTheWorkBack()
+    {
+        var arrivedAt = new DateTime(2026, 12, 20, 15, 0, 0, DateTimeKind.Utc);
+        var arrived = Stay(arrived: true) with { ArrivedAtUtc = arrivedAt };
+
+        Assert.True(RoutineStayTiming.StillToRun(RoutineEventType.CheckinOccurred, null, arrived, arrivedAt.AddMinutes(20)));
+        Assert.False(RoutineStayTiming.StillToRun(RoutineEventType.CheckinOccurred, null, arrived, arrivedAt.AddHours(2)));
+    }
+
+    [Theory]
+    [InlineData(RoutineEventType.CheckinOccurred, 21)]
+    [InlineData(RoutineEventType.CheckoutOccurred, 24)]
+    public void StillToRun_NobodyRecordedTheEventOnItsDay_GivesTheWorkBack(RoutineEventType type, int day)
+    {
+        Assert.False(RoutineStayTiming.StillToRun(type, null, Stay(), new DateTime(2026, 12, day, 8, 0, 0, DateTimeKind.Utc)));
     }
 }

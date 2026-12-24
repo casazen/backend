@@ -140,24 +140,71 @@ public sealed partial class OwnerCollaborationService
         var (subject, body) = Words(command.Subject, command.Body, attachment: false);
         var target = await AgencyTargetAsync(orgId, command, cancellationToken);
 
+        var conversation = await OpenByAgencyAsync(target, subject, body, actorUserId, cancellationToken);
+        await TellOwnerSideAsync(conversation, cancellationToken);
+        return ConversationView(conversation);
+    }
+
+    public async Task<OwnerAskResult> AskOwnerAsync(
+        Guid orgId,
+        StartOwnerConversation command,
+        string actorUserId,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+        ArgumentException.ThrowIfNullOrWhiteSpace(actorUserId);
+        var (subject, body) = Words(command.Subject, command.Body, attachment: false);
+        var target = await AgencyTargetAsync(orgId, command, cancellationToken);
+
+        OwnerConversation conversation;
+        await using (var transaction = await PostgresAdvisoryLocks.BeginLockedTransactionAsync(
+                         db, cancellationToken, (PostgresAdvisoryLocks.Scope.OwnerNotice, target.PropertyOwnerId.ToString("N"))))
+        {
+            var since = Now() - OwnerCollaborationRules.AskAgainAfter;
+            // The subject is encrypted in the database with a value that changes at each write, so it is compared here.
+            var asked = (await Conversations().AsNoTracking()
+                .Where(c => c.OrgId == orgId
+                            && c.PropertyOwnerId == target.PropertyOwnerId
+                            && c.Topic == target.Topic
+                            && c.PropertyId == target.PropertyId
+                            && c.OwnerStayRequestId == target.OwnerStayId
+                            && c.OwnerDocumentId == target.DocumentId
+                            && c.OwnerStatementVersionId == target.StatementVersionId
+                            && c.CreatedByUserId != null
+                            && c.CreatedAt > since)
+                .OrderByDescending(c => c.CreatedAt)
+                .ToListAsync(cancellationToken))
+                .FirstOrDefault(c => c.Subject == subject);
+            if (asked is not null)
+                return new OwnerAskResult(true, 0, ConversationView(asked));
+
+            conversation = await OpenByAgencyAsync(target, subject, body, actorUserId, cancellationToken);
+            if (transaction is not null)
+                await transaction.CommitAsync(cancellationToken);
+        }
+
+        return new OwnerAskResult(false, await TellOwnerSideAsync(conversation, cancellationToken), ConversationView(conversation));
+    }
+
+    private async Task<OwnerConversation> OpenByAgencyAsync(
+        ConversationTarget target, string subject, string body, string actorUserId, CancellationToken cancellationToken)
+    {
         var now = Now();
         var conversation = NewConversation(target, subject, now);
         conversation.CreatedByUserId = actorUserId;
         db.OwnerConversations.Add(conversation);
         db.OwnerMessages.Add(new OwnerMessage
         {
-            OrgId = orgId,
+            OrgId = target.OrgId,
             ConversationId = conversation.Id,
             Sender = OwnerMessageSender.Agency,
             SenderUserId = actorUserId,
             Body = body,
             CreatedAt = now,
         });
-        Audit(orgId, conversation.Id, OwnerPortalParts.Conversation, OwnerPortalAuditStatuses.Opened, actorUserId);
+        Audit(target.OrgId, conversation.Id, OwnerPortalParts.Conversation, OwnerPortalAuditStatuses.Opened, actorUserId);
         await db.SaveChangesAsync(cancellationToken);
-
-        await TellOwnerSideAsync(conversation, cancellationToken);
-        return ConversationView(conversation);
+        return conversation;
     }
 
     public async Task<IReadOnlyList<OwnerMessageView>> ListMessagesForAgencyAsync(Guid orgId, Guid conversationId, CancellationToken cancellationToken = default)
@@ -452,19 +499,19 @@ public sealed partial class OwnerCollaborationService
     /// Tells the owner side that the agency wrote: the owners of the owner profile (an ownership in force) and its active contacts with <c>inbox.use</c>, each
     /// unless it opted out. The e-mail names the agency and links to the conversation: nothing of the message.
     /// </summary>
-    private async Task TellOwnerSideAsync(OwnerConversation conversation, CancellationToken cancellationToken)
+    private async Task<int> TellOwnerSideAsync(OwnerConversation conversation, CancellationToken cancellationToken)
     {
         if (!links.IsConfigured)
         {
             logger.LogWarning("Owner conversation {ConversationId}: no e-mail, the public address of the web app is not configured", conversation.Id);
-            return;
+            return 0;
         }
 
         var settings = await OwnerPortalVisibility.OfAsync(db, featureFlags, conversation.OrgId, cancellationToken);
         if (!settings.AllowMessages)
         {
             logger.LogInformation("Owner conversation {ConversationId}: no e-mail, the messages are off in the owner portal of org {OrgId}", conversation.Id, conversation.OrgId);
-            return;
+            return 0;
         }
 
         var now = timeProvider.GetUtcNow().UtcDateTime;
@@ -491,8 +538,7 @@ public sealed partial class OwnerCollaborationService
         var agency = await db.Orgs.AsNoTracking().Where(o => o.Id == conversation.OrgId).Select(o => o.Name).FirstOrDefaultAsync(cancellationToken) ?? string.Empty;
         var conversationLink = (await agencyLinks.ForOrgOrPlatformAsync(links, conversation.OrgId, cancellationToken)).OwnerPortalConversation(conversation.Id);
         var content = EmailTemplates.OwnerInboxMessage(new CultureInfo("it-IT"), agency, conversationLink);
-        foreach (var address in addresses)
-            emailQueue.Enqueue(address, content, EmailTemplates.Names.OwnerInboxMessage);
+        return addresses.Count(address => emailQueue.Enqueue(address, content, EmailTemplates.Names.OwnerInboxMessage));
     }
 
     private async Task TellAgencyAsync(OwnerConversation conversation, CancellationToken cancellationToken)

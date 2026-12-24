@@ -11,6 +11,7 @@ using Casazen.Core.Scheduling;
 using Casazen.Core.Services;
 using Casazen.Core.SiteProfile;
 using Casazen.Core.Utilities;
+using Casazen.Infrastructure.CheckIn.Services;
 using Casazen.Infrastructure.Data;
 using Casazen.Infrastructure.Email;
 using Casazen.Infrastructure.Octorate;
@@ -267,6 +268,9 @@ public sealed class ScheduledMessageDispatcher(
             missing = MessageTemplateRenderer.ReviewLinkVariable;
         if (missing is not null)
             return await BlockAsync(row, ScheduledMessageReasons.VariableMissing(missing), wasBlocked, previousReason, now, ct);
+
+        if (held.OnlyMissingDocuments && await GuestDocumentsState.AreSentAsync(db, row.OrgId, row.BookingId, ct))
+            return await SkipBySystemAsync(row, ScheduledMessageReasons.CheckInCompleted, now, ct, alert: false, counted: false);
 
         MessageContactOptions channel;
         if (held.IsCampaign)
@@ -798,7 +802,7 @@ public sealed class ScheduledMessageDispatcher(
                 b.GuestId))
             .FirstOrDefaultAsync(ct);
 
-    private sealed record HeldAction(Guid RoutineId, string ConditionJson, bool IsCampaign);
+    private sealed record HeldAction(Guid RoutineId, string ConditionJson, bool IsCampaign, bool OnlyMissingDocuments);
 
     /// <summary>The routine of the row with its condition, when the routine is still active, not in test mode, and still holds a <c>MessageToGuest</c> at that place; <c>null</c> otherwise.</summary>
     private async Task<HeldAction?> ActionOfAsync(ScheduledMessage row, CancellationToken ct)
@@ -816,7 +820,8 @@ public sealed class ScheduledMessageDispatcher(
             return null;
 
         return row.ActionIndex >= 0 && row.ActionIndex < actions.Count && actions[row.ActionIndex].Type == RoutineActionType.MessageToGuest
-            ? new HeldAction(routineId, routine.ConditionJson, actions[row.ActionIndex].IsOnUnlessFalse(ScheduledMessagePlanner.CampaignMarker))
+            ? new HeldAction(routineId, routine.ConditionJson, actions[row.ActionIndex].IsOnUnlessFalse(ScheduledMessagePlanner.CampaignMarker),
+                actions[row.ActionIndex].IsOnUnlessFalse(ScheduledMessagePlanner.MissingDocumentsMarker))
             : null;
     }
 

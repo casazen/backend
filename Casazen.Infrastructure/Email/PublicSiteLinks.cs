@@ -315,6 +315,8 @@ public sealed class PublicSiteLinks(IOptions<PublicSiteOptions> options)
 
     public string HostCompliance() => Build("/app/short-rent/compliance");
 
+    public string HostReports() => Build("/app/short-rent/reports");
+
     public const string BillingPagePath = "/app/short-rent/settings/plan";
 
     public const string AccountBillingPagePath = "/app/account/billing";
