@@ -4359,6 +4359,24 @@
   <data name="RoutinePayloadInvalid" xml:space="preserve">
     <value>The test event must be a JSON object.</value>
   </data>
+  <data name="HostAutomationInvalid" xml:space="preserve">
+    <value>The automation is not valid: check the days, the mode and the choices.</value>
+  </data>
+  <data name="HostAutomationNotActive" xml:space="preserve">
+    <value>Turn the automation on before using it on a task.</value>
+  </data>
+  <data name="HostAutomationUnknownTarget" xml:space="preserve">
+    <value>A chosen property or owner no longer exists.</value>
+  </data>
+  <data name="HostAutomationNeedsAi" xml:space="preserve">
+    <value>This automation needs the AI module.</value>
+  </data>
+  <data name="HostAutomationSubjectNotFound" xml:space="preserve">
+    <value>The work to do no longer exists.</value>
+  </data>
+  <data name="TodayOrderInvalid" xml:space="preserve">
+    <value>The order of the tasks is not valid.</value>
+  </data>
   <data name="RoutineNeedsOrgScope" xml:space="preserve">
     <value>Routines act on every property of the organization: they need access to the whole organization.</value>
   </data>

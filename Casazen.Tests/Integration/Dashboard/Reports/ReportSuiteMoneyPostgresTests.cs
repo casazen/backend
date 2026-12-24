@@ -89,6 +89,7 @@ public sealed class ReportSuiteMoneyPostgresTests(ReportSuiteMoneyPostgresTests.
 
         Assert.DoesNotContain("Casa Ulivo", guests.GetRawText() + operations.GetRawText(), StringComparison.Ordinal);
         Assert.DoesNotContain(world.Supplier, operations.GetRawText(), StringComparison.Ordinal);
+        Assert.All(operations.GetProperty("view").GetProperty("doneByMonth").EnumerateArray(), m => Assert.Equal(0, m.GetProperty("byTeam").GetInt32()));
         Assert.True(guests.GetProperty("view").GetProperty("amountsHidden").GetBoolean());
         Assert.True(operations.GetProperty("view").GetProperty("amountsHidden").GetBoolean());
         using var hidden = await client.GetAsync($"/api/reports/suite/operations?{Year}&propertyId={world.Ulivo}");
@@ -112,7 +113,9 @@ public sealed class ReportSuiteMoneyPostgresTests(ReportSuiteMoneyPostgresTests.
         Assert.Equal((world.Supplier, 1, 1m, 45, 150m), (
             supplier.GetProperty("supplierName").GetString(), supplier.GetProperty("jobs").GetInt32(), supplier.GetProperty("onTimeRate").GetDecimal(),
             supplier.GetProperty("medianAnswerMinutes").GetInt32(), supplier.GetProperty("averageCost").GetDecimal()));
-        Assert.Equal(12, view.GetProperty("doneByMonth").GetArrayLength());
+        var months = view.GetProperty("doneByMonth").EnumerateArray().ToList();
+        Assert.Equal(12, months.Count);
+        Assert.Equal((1, 0), (months[5].GetProperty("byTeam").GetInt32(), months[5].GetProperty("byCasaZen").GetInt32()));
     }
 
     [PostgresFact]
@@ -226,6 +229,11 @@ public sealed class ReportSuiteMoneyPostgresTests(ReportSuiteMoneyPostgresTests.
             OrgId = ulivo.OrgId, PropertyId = ulivo.Id, SupplierOrgId = supplier.Id, Category = ServiceCategories.Maintenance,
             Status = ServiceRequestStatus.Completato, Currency = "EUR", CreatedAt = Day(6, 9, 8), TakenAt = Day(6, 9, 8, 45),
             ScheduledStartUtc = Day(6, 10, 8), ScheduledEndUtc = Day(6, 10, 10), CompletedAt = Day(6, 10, 9, 30), FinalAmountCents = 15000,
+        });
+        db.InternalActivities.Add(new InternalActivity
+        {
+            OrgId = ulivo.OrgId, PropertyId = ulivo.Id, ActivityType = "Manutenzione", Status = InternalActivity.StatusCompleted, StaffUserId = host,
+            ScheduledAt = Day(6, 12, 8), CreatedAt = Day(6, 11), CompletedAt = Day(6, 12, 10),
         });
         await db.SaveChangesAsync();
         return new World(host, ulivo.OrgId, ulivo.Id, properties[1].Id, supplier.Name);

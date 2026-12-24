@@ -35,6 +35,7 @@ public static class HostDashboardServiceCollectionExtensions
         services.AddScoped<IReportEmailService, ReportEmailService>();
         services.AddScoped<ReportEmailJob>();
         services.AddScoped<IHostTodayService, HostTodayService>();
+        services.AddScoped<Casazen.Core.Dashboard.Contracts.IWorkLogService, Casazen.Infrastructure.Dashboard.Services.WorkLogService>();
         services.AddScoped<IComplianceMissingService, ComplianceMissingService>();
         services.AddScoped<IHostCalendarService, HostCalendarService>();
         services.AddScoped<IBookingSearchService, BookingSearchService>();

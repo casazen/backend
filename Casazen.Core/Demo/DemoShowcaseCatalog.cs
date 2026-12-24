@@ -628,6 +628,9 @@ public static partial class DemoShowcaseCatalog
         // Template only (Features:ReportsSuite): the year of a house in the views on margin, collections and guests.
         public const string ReportsMoney = "reports-money";
 
+        // Template only (Features:DashboardTodayCards): the automations CasaZen runs by its own rules, and three requests with what they lead to.
+        public const string HostAutomations = "host-automations";
+
         // Template only (Features:GuestListInsights): the guest list narrowed to the guests of one marketing group.
         public const string GuestListGroupFilter = "guest-list-group-filter";
 
@@ -860,6 +863,7 @@ public static partial class DemoShowcaseCatalog
         Scenario.DashboardTodayCards,
         Scenario.ReportsSuite,
         Scenario.ReportsMoney,
+        Scenario.HostAutomations,
         Scenario.GuestListGroupFilter,
         Scenario.AgencyLateArrival,
         Scenario.PlanCatalogV38,

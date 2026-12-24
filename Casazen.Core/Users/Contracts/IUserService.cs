@@ -120,6 +120,8 @@ public interface IUserService
         string lastName);
 
     Task<User> SetLastUsedContextAsync(string userId, string contextKey, CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyList<string>> SetTodayOrderAsync(string userId, IReadOnlyList<string> order, CancellationToken cancellationToken = default);
 }
 
 /// <summary>

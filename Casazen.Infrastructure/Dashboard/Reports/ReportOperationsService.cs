@@ -12,7 +12,7 @@ using Microsoft.EntityFrameworkCore;
 namespace Casazen.Infrastructure.Dashboard.Reports;
 
 public sealed class ReportOperationsService(
-    AppDbContext db, IComplianceArchiveService compliance, TimeProvider? timeProvider = null) : IReportOperationsService
+    AppDbContext db, IComplianceArchiveService compliance, IWorkLogService workLog, TimeProvider? timeProvider = null) : IReportOperationsService
 {
     private readonly TimeProvider _clock = timeProvider ?? TimeProvider.System;
 
@@ -197,32 +197,14 @@ public sealed class ReportOperationsService(
         _ => ReportFilingKind.Alloggiati,
     };
 
+    // The same register the dashboard reads: «Fatto da te» and «Fatto da CasaZen» say one number on both pages.
     private async Task<IReadOnlyList<ReportDoneAction>> DoneAsync(ReportSuiteContext context, DateTime from, DateTime until, CancellationToken ct)
     {
-        var orgId = context.Scope.OrgId;
-        var ids = context.PropertyIds;
-        var channelMessages = await (
-            from message in db.OtaMessages.AsNoTracking()
-            join thread in db.OtaMessageThreads on message.ThreadId equals thread.Id
-            where message.OrgId == orgId && thread.PropertyId != null && ids.Contains(thread.PropertyId.Value)
-                && message.Direction == OtaMessageDirection.Outbound && message.DeliveryState != OtaMessageDeliveryState.Error
-                && message.SentAt >= @from && message.SentAt < until
-            select new { At = message.SentAt, Auto = message.Origin == MessageOrigin.Automation || message.Origin == MessageOrigin.Assistant }).ToListAsync(ct);
-        var portalMessages = await db.GuestMessages.AsNoTracking()
-            .Where(m => m.OrgId == orgId && ids.Contains(m.Thread.PropertyId) && m.Sender == GuestMessageSender.Host && m.CreatedAt >= from && m.CreatedAt < until)
-            .Select(m => new { At = m.CreatedAt, Auto = m.Origin == MessageOrigin.Automation || m.Origin == MessageOrigin.Assistant })
-            .ToListAsync(ct);
-        var activities = await db.InternalActivities.AsNoTracking()
-            .Where(a => a.OrgId == orgId && a.PropertyId != null && ids.Contains(a.PropertyId.Value) && a.Status == InternalActivity.StatusCompleted
-                && a.CompletedAt >= from && a.CompletedAt < until)
-            .Select(a => new { At = a.CompletedAt!.Value, Auto = a.ClosedBy == InternalActivity.ClosedBySystem })
-            .ToListAsync(ct);
-        var filings = await db.ComplianceSendLogEntries.AsNoTracking()
-            .Where(s => s.OrgId == orgId && ids.Contains(s.PropertyId) && s.Sender != ComplianceSender.ChannelManager && s.SentAt >= from && s.SentAt < until)
-            .Select(s => new { At = s.SentAt, Auto = s.Sender == ComplianceSender.CasaZen })
-            .ToListAsync(ct);
-        return channelMessages.Concat(portalMessages).Concat(activities).Concat(filings)
-            .Select(a => new ReportDoneAction(RomeCalendar.DateInRome(a.At), a.Auto))
+        var ids = context.PropertyIds.ToHashSet();
+        var entries = await workLog.ReadAsync(context.Scope, from, until, ct);
+        return entries
+            .Where(e => e.PropertyId is { } id && ids.Contains(id))
+            .Select(e => new ReportDoneAction(RomeCalendar.DateInRome(e.At), e.Actor == WorkActor.CasaZen))
             .ToList();
     }
 }

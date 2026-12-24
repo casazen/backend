@@ -2,6 +2,7 @@ using Casazen.Core.Entities;
 using Casazen.Core.Exceptions;
 using Casazen.Core.Repositories;
 using Casazen.Core.Services;
+using Casazen.Core.Users.Services;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 
@@ -573,6 +574,19 @@ public class UserService(
         user.LastUsedContextKey = contextKey;
         await repository.UpdateAsync(user);
         return user;
+    }
+
+    public async Task<IReadOnlyList<string>> SetTodayOrderAsync(string userId, IReadOnlyList<string> order, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(userId);
+        cancellationToken.ThrowIfCancellationRequested();
+        if (!TodayOrder.IsValid(order))
+            throw new DomainRuleException(TodayOrder.InvalidCode, "TodayOrderInvalid");
+
+        var user = await repository.GetByIdAsync(userId) ?? throw new NotFoundException($"User {userId} not found");
+        user.TodayOrder = TodayOrder.Format(order);
+        await repository.UpdateAsync(user);
+        return order;
     }
 
     private static IReadOnlyList<UserRole> MapRentalTypeToRoles(RentalType rentalType) =>
