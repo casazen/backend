@@ -57,7 +57,8 @@ public sealed partial class OwnerAccountingService(
     IInternalActivityService? activities = null,
     IPortalAccountHolderResolver? holders = null,
     IFiscalTaxRuleResolver? taxRules = null,
-    IFeatureFlags? featureFlags = null) : IOwnerAccountingService
+    IFeatureFlags? featureFlags = null,
+    OwnerPayoutFacts? payoutFacts = null) : IOwnerAccountingService
 {
     public const int FxMaxAgeDays = 7;
 

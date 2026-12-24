@@ -208,6 +208,22 @@ public class OwnerBookingNetServiceTests
     }
 
     [Fact]
+    public async Task GetAsync_CostsOfTheMandate_AreNamedOneByOne()
+    {
+        var world = await OwnerMonthEndWorld.CreateAsync();
+        var (owner, _, stay) = await OwnerWithAStayAsync(world);
+        var mandate = world.Db.OwnerMandates.Single(m => m.PropertyOwnerId == owner);
+        mandate.CleaningFlatRate = 45m;
+        mandate.LinenFlatRate = 12m;
+        await world.Db.SaveChangesAsync();
+
+        var share = (await world.Service.GetAsync(world.OrgId, stay))!.Owners.Single();
+
+        Assert.Equal([(OwnerNetCostKind.Cleaning, -45m), (OwnerNetCostKind.Linen, -12m)], share.Costs.Select(c => (c.Kind, c.Amount)));
+        Assert.Equal(Line(share, OwnerNetLineKind.Costs), share.Costs.Sum(c => c.Amount));
+    }
+
+    [Fact]
     public async Task CreateChargeAsync_ACostOfAStay_NeedsTheFlagAndTheStaysOwnProperty()
     {
         var world = await OwnerMonthEndWorld.CreateAsync();
