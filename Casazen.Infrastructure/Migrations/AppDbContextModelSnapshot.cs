@@ -18993,6 +18993,20 @@ namespace Casazen.Infrastructure.Migrations
                     b.Property<DateOnly>("RetainUntil")
                         .HasColumnType("date");
 
+                    b.Property<decimal>("ReturnedAmount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<DateTime?>("ReturnedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("ReturnedByUserId")
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)");
+
+                    b.Property<int?>("ReturnedMethod")
+                        .HasColumnType("integer");
+
                     b.Property<int>("Status")
                         .HasColumnType("integer");
 
@@ -19036,6 +19050,8 @@ namespace Casazen.Infrastructure.Migrations
                             t.HasCheckConstraint("CK_StayTouristTaxes_ConfirmedHasHash", "\"ConfirmedAt\" IS NULL OR (\"CalculationHash\" IS NOT NULL AND \"ConfirmedByUserId\" IS NOT NULL)");
 
                             t.HasCheckConstraint("CK_StayTouristTaxes_RefundedWithinCollected", "\"CollectedAmount\" >= 0 AND \"RefundedAmount\" >= 0 AND \"RefundedAmount\" <= \"CollectedAmount\"");
+
+                            t.HasCheckConstraint("CK_StayTouristTaxes_ReturnedNotNegative", "\"ReturnedAmount\" >= 0");
                         });
                 });
 
