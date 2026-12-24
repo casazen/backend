@@ -252,7 +252,11 @@ public sealed record PublicStayCard(
     StayCancellation? Cancellation = null,
     string? OrgSlug = null,
     string? HostName = null,
-    string? Country = null);
+    string? Country = null)
+{
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? MapAddress { get; init; }
+}
 
 /// <summary>Whether a house is free for the stay asked.</summary>
 /// <param name="Available">Free for the stay (and bookable); <c>true</c> when no dates were chosen, since there is nothing to be taken.</param>
