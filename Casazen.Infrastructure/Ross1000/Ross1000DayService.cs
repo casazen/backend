@@ -11,8 +11,8 @@ using Microsoft.Extensions.Hosting;
 namespace Casazen.Infrastructure.Ross1000;
 
 public sealed record Ross1000Preview(string Hash, int Arrivals, int Departures, string State, int Accepted, int Rejected, IReadOnlyList<Ross1000RecordOutcome> Records);
-public sealed record Ross1000Ledger(string Hash, string State, int Accepted, int Rejected, string RecordKeys, string Outcomes);
-public sealed class Ross1000DayService(AppDbContext db, IRoss1000DirectRoute route, IConfiguration configuration,
+public sealed record Ross1000Ledger(DateOnly Day, string Hash, string State, int Accepted, int Rejected, string RecordKeys, string Outcomes);
+public sealed partial class Ross1000DayService(AppDbContext db, IRoss1000DirectRoute route, IConfiguration configuration,
     Ross1000Client client, TimeProvider clock, IHostEnvironment environment)
 {
     public static bool IsEnabled(IConfiguration configuration, IHostEnvironment environment) =>
@@ -21,57 +21,22 @@ public sealed class Ross1000DayService(AppDbContext db, IRoss1000DirectRoute rou
     public async Task<Ross1000Preview> RunAsync(Guid org, Guid property, DateOnly day, Ross1000Capacity capacity,
         string? confirmedHash, CancellationToken ct)
     {
-        var eligible = await db.Properties.AsNoTracking().AnyAsync(p => p.Id == property && p.OrgId == org &&
-            p.Country == "IT" && p.ComuneIstatCode != null && p.ComuneIstatCode.StartsWith("013"), ct);
-        if (!eligible) throw new Ross1000Problem("unsupported");
+        await RequireSupportedAsync(org, property, ct);
         var enabled = IsEnabled(configuration, environment);
         if (confirmedHash != null && !enabled) throw new Ross1000Problem("disabled");
         await using var guard = confirmedHash == null ? null : await PropertyIstatCredentialsService.LockAsync(db, property, ct);
         var first = await route.EffectiveFromAsync(org, property, ct);
         if ((confirmedHash != null && (!first.HasValue || day < first)) || day > clock.TodayInRomeAsDateOnly()) throw new Ross1000Problem("route_or_day");
         var credentials = await db.PropertyIstatCredentials.AsNoTracking().SingleOrDefaultAsync(c => c.PropertyId == property && c.OrgId == org, ct);
-        // A local developer can preview fixture stays without storing dummy portal credentials.
-        // The send gate above always rejects Development and Testing, including when LocalPreview is enabled.
-        var localPreview = confirmedHash == null && (environment.IsDevelopment() || environment.IsEnvironment("Testing")) &&
-            configuration.GetValue<bool>("Ross1000:LocalPreview");
-        string? structure = localPreview ? "CASAZEN-LOCAL" : credentials?.StructureCode;
+        var structure = StructureCode(credentials, sending: confirmedHash != null);
         if (string.IsNullOrWhiteSpace(structure)) throw new Ross1000Problem("credentials_missing");
-        var start = RomeCalendar.ToUtc(day, TimeOnly.MinValue, RomeCalendar.TimeZone);
-        var end = RomeCalendar.ToUtc(day.AddDays(1), TimeOnly.MinValue, RomeCalendar.TimeZone);
-        var atDay = day.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
-        var nextDay = atDay.AddDays(1);
-        var candidates = db.Bookings.AsNoTracking().Where(b => b.OrgId == org && b.PropertyId == property &&
-            b.NoShowAt == null && (b.Status == BookingStatus.CheckedIn || b.Status == BookingStatus.CheckedOut));
-        var uncertain = await candidates.AnyAsync(b =>
-            (b.ArrivedAt == null && (b.CheckInDate >= atDay && b.CheckInDate < nextDay || b.CheckedOutAt >= start && b.CheckedOutAt < end)) ||
-            (b.Status == BookingStatus.CheckedOut && b.CheckedOutAt == null && b.CheckOutDate >= atDay && b.CheckOutDate < nextDay), ct);
-        if (uncertain) throw new Ross1000Problem("missing_actual_date");
-        var bookings = await candidates.Where(b => (b.ArrivedAt >= start && b.ArrivedAt < end) ||
-            (b.CheckedOutAt >= start && b.CheckedOutAt < end)).Include(b => b.StayGuests).ToListAsync(ct);
-        var movement = Ross1000MovementBuilder.Build(structure, day, first ?? DateOnly.MinValue, capacity, bookings);
-        string keys = string.Join(',', movement.RecordKeys);
-        var previous = await db.Database.SqlQuery<Ross1000Ledger>($"""
-            SELECT "Hash", "State", "Accepted", "Rejected", "RecordKeys", "Outcomes" FROM "Ross1000Days"
-            WHERE "OrgId" = {org} AND "PropertyId" = {property} AND "Day" = {day}
-            """).SingleOrDefaultAsync(ct);
-
-        Ross1000Preview Preview(string state, int accepted = 0, int rejected = 0, IReadOnlyList<Ross1000RecordOutcome>? records = null) =>
-            new(movement.Hash, movement.Arrivals, movement.Departures, state, accepted, rejected, records ?? []);
-        var savedOutcomes = previous == null ? [] : JsonSerializer.Deserialize<List<Ross1000RecordOutcome>>(previous.Outcomes) ?? [];
-        if (previous?.State is "sending" or "unknown" or "partial")
-            return Preview(previous.State, previous.Accepted, previous.Rejected, savedOutcomes);
-        if (previous?.State == "accepted")
-        {
-            if (previous.Hash == movement.Hash) return Preview("accepted", previous.Accepted, 0, savedOutcomes);
-            if (previous.RecordKeys.Split(',', StringSplitOptions.RemoveEmptyEntries).Except(movement.RecordKeys).Any())
-                throw new Ross1000Problem("manual_correction");
-        }
-
-        if (confirmedHash == null && (!enabled || !first.HasValue || day < first)) return Preview("preview_only");
-        if (confirmedHash == null)
-            return Preview(previous?.Hash == movement.Hash ? previous.State : previous?.State == "accepted" ? "correction" : "ready");
+        var stays = await StaysAsync(org, property, day, day, ct);
+        var previous = (await LedgerAsync(org, property, day, day, ct)).SingleOrDefault();
+        var (movement, preview, settled) = Evaluate(day, capacity, structure, first, enabled, stays, previous);
+        if (confirmedHash == null || settled) return preview;
         if (confirmedHash != movement.Hash) throw new Ross1000Problem("preview_changed");
 
+        string keys = string.Join(',', movement.RecordKeys);
         int claimed = previous == null
             ? await db.Database.ExecuteSqlInterpolatedAsync($"""
                 INSERT INTO "Ross1000Days" ("OrgId","PropertyId","Day","Hash","State","RecordKeys")
@@ -84,12 +49,85 @@ public sealed class Ross1000DayService(AppDbContext db, IRoss1000DirectRoute rou
                 """, ct);
         if (claimed != 1) throw new Ross1000Problem("already_processing");
 
+        await StoreCapacityAsync(org, property, day, capacity, ct);
         var result = await client.SendAsync(credentials!, movement, ct);
         await db.Database.ExecuteSqlInterpolatedAsync($"""
             UPDATE "Ross1000Days" SET "State" = {result.State}, "Accepted" = {result.Accepted},
                 "Rejected" = {result.Rejected}, "Outcomes" = {JsonSerializer.Serialize(result.Records)}, "UpdatedAt" = now()
             WHERE "OrgId" = {org} AND "PropertyId" = {property} AND "Day" = {day} AND "Hash" = {movement.Hash} AND "State" = 'sending'
             """, CancellationToken.None);
-        return Preview(result.State, result.Accepted, result.Rejected, result.Records);
+        return PreviewOf(movement, result.State, result.Accepted, result.Rejected, result.Records);
+    }
+
+    private async Task RequireSupportedAsync(Guid org, Guid property, CancellationToken ct)
+    {
+        var eligible = await db.Properties.AsNoTracking().AnyAsync(p => p.Id == property && p.OrgId == org &&
+            p.Country == "IT" && p.ComuneIstatCode != null && p.ComuneIstatCode.StartsWith("013"), ct);
+        if (!eligible) throw new Ross1000Problem("unsupported");
+    }
+
+    private string? StructureCode(PropertyIstatCredentials? credentials, bool sending)
+    {
+        // A local developer can preview fixture stays without storing dummy portal credentials.
+        // The send gate always rejects Development and Testing, including when LocalPreview is enabled.
+        var localPreview = !sending && (environment.IsDevelopment() || environment.IsEnvironment("Testing")) &&
+            configuration.GetValue<bool>("Ross1000:LocalPreview");
+        return localPreview ? "CASAZEN-LOCAL" : credentials?.StructureCode;
+    }
+
+    private static (DateTime Start, DateTime End) RomeDays(DateOnly from, DateOnly to) =>
+        (RomeCalendar.ToUtc(from, TimeOnly.MinValue, RomeCalendar.TimeZone), RomeCalendar.ToUtc(to.AddDays(1), TimeOnly.MinValue, RomeCalendar.TimeZone));
+
+    private static (DateTime Start, DateTime End) StoredDays(DateOnly from, DateOnly to) =>
+        (from.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc), to.AddDays(1).ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc));
+
+    private async Task<List<Booking>> StaysAsync(Guid org, Guid property, DateOnly from, DateOnly to, CancellationToken ct)
+    {
+        var (start, end) = RomeDays(from, to);
+        var (storedStart, storedEnd) = StoredDays(from, to);
+        return await db.Bookings.AsNoTracking().Where(b => b.OrgId == org && b.PropertyId == property &&
+                b.NoShowAt == null && (b.Status == BookingStatus.CheckedIn || b.Status == BookingStatus.CheckedOut))
+            .Where(b => (b.ArrivedAt < end && (b.CheckedOutAt == null || b.CheckedOutAt >= start)) ||
+                (b.ArrivedAt == null && (b.CheckInDate >= storedStart && b.CheckInDate < storedEnd || b.CheckedOutAt >= start && b.CheckedOutAt < end)) ||
+                (b.Status == BookingStatus.CheckedOut && b.CheckedOutAt == null && b.CheckOutDate >= storedStart && b.CheckOutDate < storedEnd))
+            .Include(b => b.StayGuests).AsSplitQuery().ToListAsync(ct);
+    }
+
+    private Task<List<Ross1000Ledger>> LedgerAsync(Guid org, Guid property, DateOnly from, DateOnly to, CancellationToken ct) =>
+        db.Database.SqlQuery<Ross1000Ledger>($"""
+            SELECT "Day", "Hash", "State", "Accepted", "Rejected", "RecordKeys", "Outcomes" FROM "Ross1000Days"
+            WHERE "OrgId" = {org} AND "PropertyId" = {property} AND "Day" >= {from} AND "Day" <= {to}
+            """).ToListAsync(ct);
+
+    private static bool LacksActualDate(Booking b, DateOnly day)
+    {
+        var (start, end) = RomeDays(day, day);
+        var (storedStart, storedEnd) = StoredDays(day, day);
+        return (b.ArrivedAt == null && (b.CheckInDate >= storedStart && b.CheckInDate < storedEnd || b.CheckedOutAt >= start && b.CheckedOutAt < end)) ||
+            (b.Status == BookingStatus.CheckedOut && b.CheckedOutAt == null && b.CheckOutDate >= storedStart && b.CheckOutDate < storedEnd);
+    }
+
+    private static Ross1000Preview PreviewOf(Ross1000Movement movement, string state, int accepted = 0, int rejected = 0,
+        IReadOnlyList<Ross1000RecordOutcome>? records = null) =>
+        new(movement.Hash, movement.Arrivals, movement.Departures, state, accepted, rejected, records ?? []);
+
+    /// <summary>What a day says now, by the one rule of the single day, of the month and of the send. Settled: the day must not be sent again.</summary>
+    private static (Ross1000Movement Movement, Ross1000Preview Preview, bool Settled) Evaluate(DateOnly day, Ross1000Capacity capacity,
+        string structure, DateOnly? first, bool enabled, IReadOnlyCollection<Booking> stays, Ross1000Ledger? previous)
+    {
+        if (stays.Any(b => LacksActualDate(b, day))) throw new Ross1000Problem("missing_actual_date");
+        var movement = Ross1000MovementBuilder.Build(structure, day, first ?? DateOnly.MinValue, capacity, stays);
+        var savedOutcomes = previous == null ? [] : JsonSerializer.Deserialize<List<Ross1000RecordOutcome>>(previous.Outcomes) ?? [];
+        if (previous?.State is "sending" or "unknown" or "partial")
+            return (movement, PreviewOf(movement, previous.State, previous.Accepted, previous.Rejected, savedOutcomes), true);
+        if (previous?.State == "accepted")
+        {
+            if (previous.Hash == movement.Hash) return (movement, PreviewOf(movement, "accepted", previous.Accepted, 0, savedOutcomes), true);
+            if (previous.RecordKeys.Split(',', StringSplitOptions.RemoveEmptyEntries).Except(movement.RecordKeys).Any())
+                throw new Ross1000Problem("manual_correction");
+        }
+
+        if (!enabled || !first.HasValue || day < first) return (movement, PreviewOf(movement, "preview_only"), false);
+        return (movement, PreviewOf(movement, previous?.Hash == movement.Hash ? previous.State : previous?.State == "accepted" ? "correction" : "ready"), false);
     }
 }

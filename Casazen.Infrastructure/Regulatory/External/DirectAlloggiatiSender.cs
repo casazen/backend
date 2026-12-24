@@ -16,6 +16,9 @@ public sealed class DirectAlloggiatiSender(
     AlloggiatiTransportEnvironment environment,
     ILogger<DirectAlloggiatiSender> logger) : IDirectAlloggiatiSender
 {
+    public Task<IReadOnlySet<Guid>> ReadyAsync(Guid orgId, IReadOnlyCollection<Guid> bookingIds, CancellationToken ct = default) =>
+        dispatch.ReadyAsync(orgId, bookingIds, ct);
+
     public async Task<DirectAlloggiatiSendOutcome> SendAsync(Guid orgId, Guid bookingId, CancellationToken ct = default)
     {
         var booking = await db.Bookings.AsNoTracking()

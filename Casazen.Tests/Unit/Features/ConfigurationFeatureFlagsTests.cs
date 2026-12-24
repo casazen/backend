@@ -205,6 +205,7 @@ public class ConfigurationFeatureFlagsTests
                 "OwnerPortalVisibility",
                 "DashboardTodayCards",
                 "ReportsSuite",
+                "ComplianceWorkbench",
             },
             FeatureFlags.All);
     }

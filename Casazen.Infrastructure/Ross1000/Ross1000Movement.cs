@@ -18,14 +18,19 @@ public static class Ross1000MovementBuilder
 {
     private const string Italy = "100000100";
 
-    public static Ross1000Movement Build(string structure, DateOnly day, DateOnly effectiveFrom, Ross1000Capacity capacity,
-        IEnumerable<Booking> bookings)
+    public static void Validate(Ross1000Capacity capacity)
     {
         if (capacity is not { OccupiedRooms: >= 0, AvailableRooms: >= 0, AvailableBeds: >= 0 } ||
             capacity.OccupiedRooms > capacity.AvailableRooms || capacity.AvailableBeds < capacity.AvailableRooms ||
             (!capacity.Open && (capacity.AvailableRooms != 0 || capacity.AvailableBeds != 0)) ||
             (capacity.Open && capacity.AvailableRooms == 0))
             throw new Ross1000Problem("invalid_capacity");
+    }
+
+    public static Ross1000Movement Build(string structure, DateOnly day, DateOnly effectiveFrom, Ross1000Capacity capacity,
+        IEnumerable<Booking> bookings)
+    {
+        Validate(capacity);
 
         var arrivals = new List<XElement>();
         var departures = new List<XElement>();
@@ -86,6 +91,14 @@ public static class Ross1000MovementBuilder
                 arrivals.Count == 0 ? null : new XElement("arrivi", arrivals),
                 departures.Count == 0 ? null : new XElement("partenze", departures)));
         return new Ross1000Movement(xml, keys.Order(StringComparer.Ordinal).ToArray(), arrivals.Count, departures.Count);
+    }
+
+    /// <summary>The file a host uploads on the portal: root <c>movimenti</c> (the web service wants <c>movimentazione</c>), one <c>movimento</c> per day, days ascending.</summary>
+    public static byte[] File(string structure, IEnumerable<Ross1000Movement> days)
+    {
+        var root = new XElement("movimenti", new XElement("codice", structure), new XElement("prodotto", "CasaZen"),
+            days.Select(d => new XElement(d.Xml.Element("movimento")!)));
+        return Encoding.UTF8.GetBytes("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n" + root);
     }
 
     internal static string DateCode(DateOnly day) => day.ToString("yyyyMMdd", CultureInfo.InvariantCulture);

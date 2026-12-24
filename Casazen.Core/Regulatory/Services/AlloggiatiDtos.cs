@@ -29,7 +29,11 @@ public record AlloggiatiSummaryInfo(
     bool IsOverdue,
     double HoursUntilDeadline,
     DateTime DeadlineAt,
-    bool IsShortStay);
+    bool IsShortStay,
+    Guid PropertyId,
+    string BookingCode,
+    int GuestCount,
+    DateTime? SentAt);
 
 /// <summary>
 /// Data of one guest of the stay (<see cref="StayGuest"/>, CO-12) in the order of the Alloggiati Web record

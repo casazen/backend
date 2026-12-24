@@ -35,22 +35,7 @@ public sealed class DirectAlloggiatiDispatch(AppDbContext db, DirectAlloggiatiSo
         if (!environment.Live) return;
         var report = await db.AlloggiatiWebReports.Include(r => r.Booking).SingleAsync(r => r.Id == reportId, ct);
         var booking = report.Booking;
-        if (report.Status != AlloggiatiWebStatus.DaInviareManualmente || report.ManuallyCompleted || report.GuestId != booking.GuestId
-            || booking.ArrivedAt == null || !AlloggiatiStatusRules.IsDue(booking) || !await EligibleAsync(booking, ct)) return;
-
-        var account = await db.PropertyQuesturaCredentials.AsNoTracking().SingleOrDefaultAsync(c =>
-            c.PropertyId == booking.PropertyId && c.OrgId == booking.OrgId && c.LastVerificationOk == true, ct);
-        if (account == null) return;
-        var summary = await reports.GetGuestSummaryAsync(booking.Id);
-        if (!summary.ExportReady || summary.Guests.Count != booking.NumberOfGuests || summary.Guests.Any(g => !g.StayGuestId.HasValue)) return;
-        var actualArrival = RomeCalendar.DateInRome(booking.ArrivedAt.Value);
-        if (summary.Guests.Any(g => DateOnly.FromDateTime(g.ArrivalDate) != actualArrival)) return;
-        var file = AlloggiatiRecordFile.Build(summary.Guests);
-        if (file.Text == null || !file.Success) return;
-        var rows = file.Text.Split("\r\n", StringSplitOptions.None);
-        var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(file.Text)));
-        if (await db.AlloggiatiSendAttempts.AnyAsync(a => a.BookingId == booking.Id && a.Mode == AlloggiatiMode.Live
-            && (a.Status != AlloggiatiAttemptStatus.TestRejected || (a.SnapshotHash == hash && a.CredentialVersion == account.CredentialVersion)), ct)) return;
+        if (await PrepareAsync(report, ct) is not var (account, summary, file, rows, hash)) return;
 
         var token = await soap.TokenAsync(account, ct);
         var tested = await soap.RowsAsync(account, token, rows, false, ct);
@@ -88,7 +73,7 @@ public sealed class DirectAlloggiatiDispatch(AppDbContext db, DirectAlloggiatiSo
         if (ownership == null) return;
         var currentSummary = await reports.GetGuestSummaryAsync(booking.Id);
         if (!currentSummary.ExportReady || !summary.Guests.Select(g => g.StayGuestId).SequenceEqual(currentSummary.Guests.Select(g => g.StayGuestId)) ||
-            !string.Equals(file.Text, AlloggiatiRecordFile.Build(currentSummary.Guests).Text, StringComparison.Ordinal)) return;
+            !string.Equals(file, AlloggiatiRecordFile.Build(currentSummary.Guests).Text, StringComparison.Ordinal)) return;
         // Once Sending commits, the attempt itself prevents a no-show. Release the stay before contacting the portal.
         await using (var stayLock = await PostgresAdvisoryLocks.TryAcquireSessionLockAsync(db,
             PostgresAdvisoryLocks.Scope.BookingCancellation, booking.Id.ToString("N"), ct))
@@ -130,6 +115,47 @@ public sealed class DirectAlloggiatiDispatch(AppDbContext db, DirectAlloggiatiSo
         report.ErrorMessage = attempt.ErrorCode;
         await db.SaveChangesAsync(CancellationToken.None);
     }
+
+    /// <summary>The stays a send would take now, by the same checks as the send itself and without contacting the portal.</summary>
+    public async Task<IReadOnlySet<Guid>> ReadyAsync(Guid orgId, IReadOnlyCollection<Guid> bookingIds, CancellationToken ct)
+    {
+        var ready = new HashSet<Guid>();
+        if (!environment.Live || bookingIds.Count == 0) return ready;
+        var yesterdayStart = RomeCalendar.StartOfDayUtc(clock.TodayInRomeAsDateOnly().AddDays(-1));
+        var reportsDue = await db.AlloggiatiWebReports.AsNoTracking().Include(r => r.Booking)
+            .Where(r => r.OrgId == orgId && bookingIds.Contains(r.BookingId) && r.Status == AlloggiatiWebStatus.DaInviareManualmente
+                && r.GuestId == r.Booking.GuestId && r.Booking.ArrivedAt >= yesterdayStart)
+            .ToListAsync(ct);
+        foreach (var report in reportsDue)
+        {
+            if (await PrepareAsync(report, ct) is not null) ready.Add(report.BookingId);
+        }
+        return ready;
+    }
+
+    private async Task<PreparedSend?> PrepareAsync(AlloggiatiWebReport report, CancellationToken ct)
+    {
+        var booking = report.Booking;
+        if (report.Status != AlloggiatiWebStatus.DaInviareManualmente || report.ManuallyCompleted || report.GuestId != booking.GuestId
+            || booking.ArrivedAt == null || !AlloggiatiStatusRules.IsDue(booking) || !await EligibleAsync(booking, ct)) return null;
+
+        var account = await db.PropertyQuesturaCredentials.AsNoTracking().SingleOrDefaultAsync(c =>
+            c.PropertyId == booking.PropertyId && c.OrgId == booking.OrgId && c.LastVerificationOk == true, ct);
+        if (account == null) return null;
+        var summary = await reports.GetGuestSummaryAsync(booking.Id);
+        if (!summary.ExportReady || summary.Guests.Count != booking.NumberOfGuests || summary.Guests.Any(g => !g.StayGuestId.HasValue)) return null;
+        var actualArrival = RomeCalendar.DateInRome(booking.ArrivedAt.Value);
+        if (summary.Guests.Any(g => DateOnly.FromDateTime(g.ArrivalDate) != actualArrival)) return null;
+        var file = AlloggiatiRecordFile.Build(summary.Guests);
+        if (file.Text == null || !file.Success) return null;
+        var rows = file.Text.Split("\r\n", StringSplitOptions.None);
+        var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(file.Text)));
+        if (await db.AlloggiatiSendAttempts.AnyAsync(a => a.BookingId == booking.Id && a.Mode == AlloggiatiMode.Live
+            && (a.Status != AlloggiatiAttemptStatus.TestRejected || (a.SnapshotHash == hash && a.CredentialVersion == account.CredentialVersion)), ct)) return null;
+        return new PreparedSend(account, summary, file.Text, rows, hash);
+    }
+
+    private sealed record PreparedSend(PropertyQuesturaCredentials Account, AlloggiatiGuestSummaryInfo Summary, string File, string[] Rows, string Hash);
 
     private async Task<bool> EligibleAsync(Booking booking, CancellationToken ct)
     {

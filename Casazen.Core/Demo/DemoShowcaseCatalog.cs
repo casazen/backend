@@ -639,6 +639,9 @@ public static partial class DemoShowcaseCatalog
         // Template only (Features:DashboardTodayCards): the tourist tax a host gives back from the card, in cash or on the card of the guest.
         public const string DashboardGuestPanels = "dashboard-guest-panels";
 
+        // Template only (Features:ComplianceWorkbench): the rooms a host confirms day by day before the ROSS1000 month goes out.
+        public const string ComplianceWorkbench = "compliance-workbench";
+
         // Template only (Features:DashboardTodayCards): the work a card opens, with the data its panel finds ready.
         public const string DashboardWorkPanels = "dashboard-work-panels";
 
@@ -878,6 +881,7 @@ public static partial class DemoShowcaseCatalog
         Scenario.ReportsMoney,
         Scenario.HostAutomations,
         Scenario.DashboardGuestPanels,
+        Scenario.ComplianceWorkbench,
         Scenario.DashboardWorkPanels,
         Scenario.GuestListGroupFilter,
         Scenario.AgencyLateArrival,

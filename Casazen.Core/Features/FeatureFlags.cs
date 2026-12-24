@@ -870,6 +870,10 @@ public static class FeatureFlags
     // On, Report is one place with ten views under the same filters, and `GET api/reports/suite/*` answers. Off, the reports of before stay as they are.
     public const string ReportsSuite = nameof(ReportsSuite);
 
+    // On, Adempimenti has the status per property, the register to download and the ROSS1000 month day by day. Off, those endpoints answer 404.
+    // It opens no way to an authority: the sends keep their own gates (production, credentials, delegation, `Ross1000:Enabled`).
+    public const string ComplianceWorkbench = nameof(ComplianceWorkbench);
+
     public static IReadOnlyList<string> All { get; } =
     [
         OtaPartnerApi,
@@ -1014,5 +1018,6 @@ public static class FeatureFlags
         OwnerPortalVisibility,
         DashboardTodayCards,
         ReportsSuite,
+        ComplianceWorkbench,
     ];
 }
