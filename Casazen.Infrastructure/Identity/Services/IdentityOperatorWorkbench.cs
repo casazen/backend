@@ -35,7 +35,7 @@ public sealed class IdentityOperatorWorkbench(
 
     public const int MessageMaxLength = 1000;
 
-    public async Task<WorkbenchCase?> GetCaseAsync(HostScope scope, Guid bookingId, CancellationToken ct)
+    public async Task<WorkbenchCase?> GetCaseAsync(HostScope scope, Guid bookingId, string operatorUserId, CancellationToken ct)
     {
         var booking = await BookingInScope(scope, bookingId).AsNoTracking().Include(b => b.Guest).Include(b => b.Property).FirstOrDefaultAsync(ct);
         if (booking is null)
@@ -50,6 +50,7 @@ public sealed class IdentityOperatorWorkbench(
             ? new IdentityRegisterDocument(booking.Guest.FirstName, booking.Guest.LastName, null, null, null, null, null, null, null)
             : DocumentOf(head);
 
+        var compared = await ComparedSessionAsync(booking.OrgId, bookingId, ct);
         return new WorkbenchCase(
             booking.Id,
             booking.PropertyId,
@@ -61,18 +62,21 @@ public sealed class IdentityOperatorWorkbench(
             CanDecide(booking),
             prefill,
             await evidence.ListAsync(scope, bookingId, ct) ?? [],
-            await ComparisonWithDocumentAsync(booking.OrgId, bookingId, ct));
+            compared?.Check,
+            compared is { Check.MrzRead: true } ? await evidence.ReadReadingAsync(scope, bookingId, compared.SessionId, operatorUserId, ct) : null);
     }
 
-    // The session keeps how the document compared with the check-in data, never the values read on it. The case shows the head of the stay, so a
+    private sealed record ComparedSession(Guid SessionId, DocumentCheck Check);
+
+    // The session keeps how the document compared with the check-in data; the values read are with the evidence of the review. The case shows the head of the stay, so a
     // comparison made for another guest is not shown next to their data.
-    private async Task<DocumentCheck?> ComparisonWithDocumentAsync(Guid orgId, Guid bookingId, CancellationToken ct)
+    private async Task<ComparedSession?> ComparedSessionAsync(Guid orgId, Guid bookingId, CancellationToken ct)
     {
         var session = await db.GuestCheckInSessions.AsNoTracking()
             .Where(s => s.OrgId == orgId && s.BookingId == bookingId && s.DocumentCheckJson != null)
             .OrderByDescending(s => s.CreatedAt)
             .FirstOrDefaultAsync(ct);
-        return session is not null && IdentityVerificationFlowService.ReadCheck(session) is { VerifyingGuestPosition: 0 } stored ? stored.Check : null;
+        return session is not null && IdentityVerificationFlowService.ReadCheck(session) is { VerifyingGuestPosition: 0 } stored ? new(session.Id, stored.Check) : null;
     }
 
     public async Task<WorkbenchDecisionResult> DecideAsync(HostScope scope, Guid bookingId, WorkbenchDecision decision, string operatorUserId, CancellationToken ct)
@@ -407,7 +411,8 @@ public sealed class IdentityOperatorWorkbench(
     {
         var now = clock.GetUtcNow().UtcDateTime;
         var rows = await db.IdentityReviewEvidences.AsNoTracking()
-            .Where(e => e.OrgId == orgId && e.BookingId == bookingId && e.DeletedAt == null && e.ExpiresAt > now)
+            .Where(e => e.OrgId == orgId && e.BookingId == bookingId && e.DeletedAt == null && e.ExpiresAt > now
+                        && e.Kind != IdentityEvidenceKind.DocumentReading)
             .OrderBy(e => e.CreatedAt)
             .Select(e => new IdentityEvidenceItem(e.Id, e.Kind, e.CreatedAt, e.ExpiresAt, e.Source, e.ContentSha256, e.ContentType))
             .ToListAsync(ct);
@@ -516,4 +521,5 @@ public sealed record WorkbenchCase(
     bool CanDecide,
     IdentityRegisterDocument Prefill,
     IReadOnlyList<IdentityEvidenceItem> Evidence,
-    DocumentCheck? DocumentCheck = null);
+    DocumentCheck? DocumentCheck = null,
+    DocumentReadingEvidence? Reading = null);

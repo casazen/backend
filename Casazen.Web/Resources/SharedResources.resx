@@ -9939,6 +9939,9 @@ Una volta attiva, la funzione lavora sui dati che il channel manager ha già.</v
   <data name="StayJourney_checkin_expired" xml:space="preserve">
     <value>Link del check-in scaduto</value>
   </data>
+  <data name="StayJourneyShort_checkin_progress" xml:space="preserve">
+    <value>Ospite · {0} di {1}</value>
+  </data>
   <data name="StayJourney_checkin_progress" xml:space="preserve">
     <value>{0} di {1} ospiti completati</value>
   </data>

@@ -310,7 +310,7 @@ public class BookingsControllerReadModelTests
     public async Task BookingDetail_AConflict_CarriesWhatOctorateHolds_AndOnlyAConflictDoes()
     {
         var booking = ChannelBooking(BookingSource.Manual, reservationId: "7004");
-        var held = new OctorateVersionSnapshot(new DateOnly(2026, 11, 21), new DateOnly(2026, 11, 23), 1).ToJson();
+        var held = new OctorateVersionSnapshot(new DateOnly(2026, 11, 21), new DateOnly(2026, 11, 23), 1, 240.50m).ToJson();
 
         var conflict = (await DetailAsync(
             booking,
@@ -321,6 +321,7 @@ public class BookingsControllerReadModelTests
         Assert.Equal(new DateTime(2026, 11, 21, 0, 0, 0, DateTimeKind.Utc), version.CheckIn);
         Assert.Equal(new DateTime(2026, 11, 23, 0, 0, 0, DateTimeKind.Utc), version.CheckOut);
         Assert.Equal(1, version.Guests);
+        Assert.Equal(240.50m, version.Lodging);
 
         var failed = (await DetailAsync(
             booking, reader: Mirror(booking, OctorateSyncState.Failed, "octorate_unavailable", OctorateSyncOperation.Update, held))).OctorateSync!;

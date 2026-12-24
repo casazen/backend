@@ -2897,7 +2897,8 @@ public partial class DemoEnvironmentService(
         return new OctorateVersionSnapshot(
             DateOnly.FromDateTime(booking.CheckInDate).AddDays(shift),
             DateOnly.FromDateTime(booking.CheckOutDate).AddDays(shift),
-            template.VersionGuests ?? booking.NumberOfGuests).ToJson();
+            template.VersionGuests ?? booking.NumberOfGuests,
+            booking.BasePrice).ToJson();
     }
 
     /// <summary>

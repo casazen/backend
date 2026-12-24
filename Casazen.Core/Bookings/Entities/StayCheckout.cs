@@ -49,6 +49,9 @@ public class StayCheckout : ITenantOwned
 
     public TouristTaxCollection? TouristTaxCollection { get; set; }
 
+    // Only with TouristTaxCollection.NotDue. A fixed list and not a text: it is a rule of the comune, never something about a guest.
+    public TouristTaxNotDueReason? TouristTaxNotDueReason { get; set; }
+
     public bool? PropertyReady { get; set; }
 
     [MaxLength(1000)]
@@ -92,4 +95,11 @@ public enum TouristTaxCollection
     NotCollected = 3,
 
     NotDue = 4,
+}
+
+public enum TouristTaxNotDueReason
+{
+    MunicipalExemption = 1,
+
+    BeyondMaxNights = 2,
 }

@@ -1,8 +1,12 @@
+using System.Globalization;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Casazen.Core.Entities;
+using Casazen.Core.Operations.Services;
 using Casazen.Tests.Integration.Postgres;
+using Casazen.Web.Operations.Mapping;
+using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
 namespace Casazen.Tests.Integration;
@@ -35,6 +39,27 @@ public class StayJourneyPostgresTests(WorkspaceFeaturesFactory factory) : IClass
         Assert.True(item.GetProperty("arrivalBlocked").GetBoolean());
         Assert.Equal("checkin", item.GetProperty("arrivalBlockedReason").GetString());
         Assert.False(string.IsNullOrWhiteSpace(item.GetProperty("arrivalBlockedText").GetString()));
+    }
+
+    [PostgresTheory]
+    [InlineData("it", "Ospite · 1 di 3")]
+    [InlineData("en", "Guest · 1 of 3")]
+    public void ShortText_OfTheCheckInUnderWay_CountsTheGuests_AndIsNullForAStepWithoutOne(string language, string expected)
+    {
+        var before = CultureInfo.CurrentUICulture;
+        CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(language);
+        try
+        {
+            using var scope = factory.Services.CreateScope();
+            var texts = scope.ServiceProvider.GetRequiredService<StayJourneyTexts>();
+
+            Assert.Equal(expected, texts.Short(new StayStepText("checkin_progress", [1, 3])));
+            Assert.Null(texts.Short(new StayStepText("checkin_expired", [])));
+        }
+        finally
+        {
+            CultureInfo.CurrentUICulture = before;
+        }
     }
 
     [PostgresFact]

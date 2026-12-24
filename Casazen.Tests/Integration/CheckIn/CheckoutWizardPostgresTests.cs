@@ -117,6 +117,7 @@ public class CheckoutWizardPostgresTests : IClassFixture<CheckoutWizardPostgresT
             confirmDeparture = true,
             cleaningChoice = "Skip",
             touristTaxCollection = "NotDue",
+            touristTaxNotDueReason = "MunicipalExemption",
             propertyReady = false,
             propertyNotes = "Manca una lampadina",
         });
@@ -147,6 +148,7 @@ public class CheckoutWizardPostgresTests : IClassFixture<CheckoutWizardPostgresT
         var record = await db.StayCheckouts.IgnoreQueryFilters().AsNoTracking().SingleAsync(c => c.BookingId == bookingId);
         Assert.Equal(CheckoutCleaningChoice.Skip, record.CleaningChoice);
         Assert.Equal(TouristTaxCollection.NotDue, record.TouristTaxCollection);
+        Assert.Equal(TouristTaxNotDueReason.MunicipalExemption, record.TouristTaxNotDueReason);
         Assert.NotNull(record.PropertyReadyAt);
         // Idempotent: the second declaration keeps the first one.
         Assert.Equal("Lampadina cambiata", record.PropertyNotes);

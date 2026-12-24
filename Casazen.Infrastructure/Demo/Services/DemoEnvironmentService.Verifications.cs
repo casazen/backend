@@ -161,6 +161,25 @@ public partial class DemoEnvironmentService
         await evidenceStore.KeepAsync(
             new KeepEvidenceInput(orgId, booking.Id, session.Id, booking.GuestId, false, IdentityEvidenceSources.CheckIn, null, pictures),
             cancellationToken);
+
+        // The seeded comparison finds every field equal, so what was «read» is what the guest wrote.
+        if (kind == DemoPendingVerificationKind.UncertainMatch)
+        {
+            var head = await db.StayGuests.IgnoreQueryFilters([Tenant]).AsNoTracking()
+                .Where(g => g.OrgId == orgId && g.BookingId == booking.Id)
+                .OrderBy(g => g.Position)
+                .FirstOrDefaultAsync(cancellationToken);
+            await evidenceStore.KeepReadingAsync(
+                orgId, booking.Id, session.Id, booking.GuestId,
+                new DocumentReadingEvidence(
+                    head?.FirstName ?? booking.Guest.FirstName,
+                    head?.LastName ?? booking.Guest.LastName,
+                    head?.DateOfBirth is { } born ? DateOnly.FromDateTime(born) : null,
+                    head?.DocumentNumber,
+                    head?.CitizenshipName,
+                    head?.DocumentExpiresOn),
+                cancellationToken);
+        }
     }
 
     // The log of a verification holds its stay (RESTRICT), and the pictures of a review live in storage: both go before the houses.
