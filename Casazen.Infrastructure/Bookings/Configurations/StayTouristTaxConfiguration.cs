@@ -43,6 +43,8 @@ internal sealed class StayTouristTaxConfiguration : IEntityTypeConfiguration<Sta
             t.HasCheckConstraint(
                 "CK_StayTouristTaxes_RefundedWithinCollected",
                 "\"CollectedAmount\" >= 0 AND \"RefundedAmount\" >= 0 AND \"RefundedAmount\" <= \"CollectedAmount\"");
+
+            t.HasCheckConstraint("CK_StayTouristTaxes_ReturnedNotNegative", "\"ReturnedAmount\" >= 0");
         });
     }
 }

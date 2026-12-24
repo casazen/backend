@@ -3,6 +3,7 @@ using System.ComponentModel.DataAnnotations.Schema;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Multitenancy;
 using Casazen.Core.TouristTax;
+using Casazen.Core.TouristTax.Enums;
 using Microsoft.EntityFrameworkCore;
 
 namespace Casazen.Core.Entities;
@@ -111,6 +112,16 @@ public class StayTouristTax : ITenantOwned
 
     [Precision(18, 2)]
     public decimal RefundedAmount { get; set; }
+
+    [Precision(18, 2)]
+    public decimal ReturnedAmount { get; set; }
+
+    public TouristTaxRefundMethod? ReturnedMethod { get; set; }
+
+    public DateTime? ReturnedAt { get; set; }
+
+    [MaxLength(UserIdMaxLength)]
+    public string? ReturnedByUserId { get; set; }
 
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 

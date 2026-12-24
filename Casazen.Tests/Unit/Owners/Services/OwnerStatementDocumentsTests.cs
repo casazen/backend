@@ -440,6 +440,46 @@ public class OwnerStatementDocumentsTests
     }
 
     [Fact]
+    public async Task ResendNotice_SendsOnceWithTheWords_AndClosesTheToDo()
+    {
+        var world = await World.CreateAsync(approved: true);
+        await world.AddPortalOwnerAsync("proprietario@example.com");
+        world.Queue.Accepts = false;
+        await world.Accounting().PublishVersionAsync(world.OrgId, world.VersionId, "auth0|publisher");
+        world.Queue.Sent.Clear();
+
+        Assert.Equal(
+            OwnerStatementNoticeOutcome.Failed, await world.Documents.ResendNoticeAsync(world.OrgId, world.VersionId, null, "auth0|host"));
+        Assert.Null((await world.Db.InternalActivities.AsNoTracking().SingleAsync()).CompletedAt);
+
+        world.Queue.Accepts = true;
+        world.Queue.Sent.Clear();
+        var notice = await world.Documents.GetNoticeAsync(world.OrgId, world.VersionId);
+        Assert.True(notice.Pending);
+        Assert.Equal(["proprietario@example.com"], notice.Recipients);
+
+        var first = await world.Documents.ResendNoticeAsync(world.OrgId, world.VersionId, "Ciao Ada, <b>eccolo</b>", "auth0|host");
+        var second = await world.Documents.ResendNoticeAsync(world.OrgId, world.VersionId, "Ciao Ada", "auth0|host");
+
+        Assert.Equal((OwnerStatementNoticeOutcome.Sent, OwnerStatementNoticeOutcome.AlreadySent), (first, second));
+        var sent = Assert.Single(world.Queue.Sent);
+        Assert.Contains("Ciao Ada", sent.Content.HtmlBody, StringComparison.Ordinal);
+        Assert.DoesNotContain("<b>eccolo</b>", sent.Content.HtmlBody, StringComparison.Ordinal);
+        Assert.NotNull((await world.Db.InternalActivities.AsNoTracking().SingleAsync()).CompletedAt);
+    }
+
+    [Fact]
+    public async Task ResendNotice_OfAnotherOrg_OrOfADraft_IsNotFound()
+    {
+        var draft = await World.CreateAsync(approved: true);
+        await Assert.ThrowsAsync<NotFoundException>(() => draft.Documents.ResendNoticeAsync(draft.OrgId, draft.VersionId, null, "auth0|host"));
+
+        await draft.Accounting().PublishVersionAsync(draft.OrgId, draft.VersionId, "auth0|publisher");
+        await Assert.ThrowsAsync<NotFoundException>(() => draft.Documents.ResendNoticeAsync(draft.OtherOrgId, draft.VersionId, null, "auth0|host"));
+        await Assert.ThrowsAsync<NotFoundException>(() => draft.Documents.GetNoticeAsync(draft.OtherOrgId, draft.VersionId));
+    }
+
+    [Fact]
     public async Task StatementPdf_PublishedFileIsNeverReplaced_Test()
     {
         var world = await World.CreateAsync(approved: true);

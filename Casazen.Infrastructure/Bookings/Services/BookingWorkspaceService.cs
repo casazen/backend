@@ -80,7 +80,7 @@ public sealed class BookingWorkspaceService(
         return new BookingMoneyTax(
             tax.Collector,
             tax.AmountDue,
-            Math.Max(0m, collection.CollectedAmount - collection.RefundedAmount),
+            Math.Max(0m, collection.CollectedAmount - collection.RefundedAmount - collection.ReturnedAmount),
             collection.Status == TouristTaxCollectionStatus.PaidAtProperty,
             collection.CollectedAt,
             taxed.Count,

@@ -10,7 +10,8 @@ public sealed record StayTriggerClock(
     TimeOnly? CheckOutBy,
     TimeZoneInfo Zone,
     bool Arrived,
-    bool Departed);
+    bool Departed,
+    DateTime? ArrivedAtUtc = null);
 
 public static class RoutineStayTiming
 {
@@ -30,10 +31,13 @@ public static class RoutineStayTiming
             RoutineEventType.AfterCheckin => Ahead(true, false),
             RoutineEventType.BeforeCheckout => Ahead(false, true),
             RoutineEventType.AfterCheckout => Ahead(false, false),
-            RoutineEventType.CheckinOccurred => !stay.Arrived && !stay.Departed,
-            RoutineEventType.CheckoutOccurred => !stay.Departed,
+            RoutineEventType.CheckinOccurred => !stay.Departed && (stay.Arrived ? nowUtc < stay.ArrivedAtUtc + RunLag : !DayOver(stay.CheckIn)),
+            RoutineEventType.CheckoutOccurred => !stay.Departed && !DayOver(stay.CheckOut),
             _ => false,
         };
+
+        // Nobody recorded the arrival or the departure on its day: the event may never come, and waiting for it would hide the work.
+        bool DayOver(DateOnly day) => nowUtc >= RomeCalendar.ToUtc(day.AddDays(1), TimeOnly.MinValue, stay.Zone);
 
         bool Ahead(bool checkIn, bool before) =>
             offsetHours is { } offset

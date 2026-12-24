@@ -282,7 +282,7 @@ public static class StayJourneyRules
             StayCleaningFact.Done => new(StayStepKeys.Cleaning, StayStepState.Done, null, null, Text("cleaning_done"), null),
             StayCleaningFact.Assigned => new(StayStepKeys.Cleaning, StayStepState.InProgress, StayActor.Supplier, f.DepartureAtUtc, Text("cleaning_assigned"), null),
             StayCleaningFact.Requested => new(StayStepKeys.Cleaning, StayStepState.InProgress, StayActor.Supplier, f.DepartureAtUtc, Text("cleaning_requested"), null),
-            StayCleaningFact.Unassigned => new(StayStepKeys.Cleaning, StayStepState.YourTurn, StayActor.Host, f.DepartureAtUtc, Text("cleaning_unassigned"),
+            StayCleaningFact.Unassigned when !f.CleaningByRoutine => new(StayStepKeys.Cleaning, StayStepState.YourTurn, StayActor.Host, f.DepartureAtUtc, Text("cleaning_unassigned"),
                 StayStepKeys.Cleaning),
             _ when f.CleaningByRoutine => new(StayStepKeys.Cleaning, StayStepState.Scheduled, StayActor.System, f.DepartureAtUtc, Text("cleaning_routine"), null),
             _ => new(StayStepKeys.Cleaning, StayStepState.YourTurn, StayActor.Host, f.DepartureAtUtc, Text("cleaning_to_schedule"), StayStepKeys.Cleaning),

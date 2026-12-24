@@ -34,7 +34,7 @@ namespace Casazen.Infrastructure.Services;
 /// a guest's data.</item>
 /// </list>
 /// </remarks>
-public sealed class TouristTaxCollectionService(
+public sealed partial class TouristTaxCollectionService(
     AppDbContext db,
     IStayTouristTaxService stayTouristTax,
     IStripeService stripe,
@@ -83,7 +83,7 @@ public sealed class TouristTaxCollectionService(
             due.Reason,
             due.OnlinePayable,
             figures.AmountDue,
-            Math.Max(0m, (record?.CollectedAmount ?? 0m) - (record?.RefundedAmount ?? 0m)),
+            Math.Max(0m, (record?.CollectedAmount ?? 0m) - (record?.RefundedAmount ?? 0m) - (record?.ReturnedAmount ?? 0m)),
             figures.Currency,
             figures.Lines,
             booking.Org.TouristTaxRequiredBeforeAccessCode);
@@ -353,6 +353,8 @@ public sealed class TouristTaxCollectionService(
         if (transaction is not null)
             await transaction.CommitAsync(ct);
 
+        await CloseSettledRefundTodoAsync(record, ct);
+
         logger.LogInformation(
             "Tourist tax of booking {BookingId}: {RefundedMinor} minor units refunded of intent {PaymentIntentId}",
             record.BookingId,
@@ -431,7 +433,8 @@ public sealed class TouristTaxCollectionService(
                     await stripe.CancelPaymentIntentAsync(openIntentId, record.StripeAccountId, $"tourist-tax-cancel:{record.Id:N}:{openIntentId}", ct);
             }
 
-            var held = record.CollectedAmount - record.RefundedAmount;
+            // What the host already gave back by hand is no longer held: refunding it on the card too would pay the guest twice.
+            var held = Math.Max(0m, record.CollectedAmount - record.RefundedAmount - record.ReturnedAmount);
             if (TouristTaxCollectionRules.EndedBeforeAnyNight(booking, endedAtUtc))
             {
                 if (held > 0m)
@@ -582,7 +585,8 @@ public sealed class TouristTaxCollectionService(
             figures.IncludedInBooking,
             record?.CollectionStatus ?? TouristTaxCollectionStatus.ToCollect,
             record?.CollectedAmount ?? 0m,
-            record?.RefundedAmount ?? 0m));
+            record?.RefundedAmount ?? 0m,
+            record?.ReturnedAmount ?? 0m));
         return (due, figures);
     }
 
@@ -694,7 +698,7 @@ public sealed class TouristTaxCollectionService(
     }
 
     /// <summary>
-    /// Refunds in full what the guest paid online, on the account of the intent, with the idempotency key of the stay's payment: a retry never refunds
+    /// Refunds what is still held of the online payment, on the account of the intent, with the idempotency key of the stay's payment: a retry never refunds
     /// twice. A refusal of the provider that will not pass (4xx) is logged with its code and returns the reason of the host's «To do»; one that may pass
     /// (no answer, 429, 5xx) is thrown again, so the event is delivered again.
     /// </summary>
@@ -717,7 +721,7 @@ public sealed class TouristTaxCollectionService(
                     }),
                 ct);
             if (string.Equals(refund.Status, "succeeded", StringComparison.Ordinal))
-                record.RefundedAmount = record.CollectedAmount;
+                record.RefundedAmount += held;
 
             logger.LogInformation(
                 "Tourist tax of booking {BookingId}: refund {RefundId} of the online payment {PaymentIntentId} is {Status}",
@@ -799,7 +803,10 @@ public sealed class TouristTaxCollectionService(
         record?.RefundedAmount ?? 0m,
         record?.Currency ?? figures.Currency,
         record?.CollectedAt,
-        featureFlags.IsEnabled(FeatureFlags.TouristTaxOnlinePayment) && IsOffered(booking.Org));
+        featureFlags.IsEnabled(FeatureFlags.TouristTaxOnlinePayment) && IsOffered(booking.Org),
+        HeldBy(record, figures),
+        CardRefundable(record),
+        record?.ReturnedAmount ?? 0m);
 
     private static TouristTaxSettingsView SettingsOf(Org org) =>
         new(org.TouristTaxOnlinePaymentEnabled, org.TouristTaxRequiredBeforeAccessCode, org.CanTakeDirectPayments);

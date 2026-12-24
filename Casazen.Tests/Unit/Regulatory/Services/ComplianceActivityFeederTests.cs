@@ -367,6 +367,38 @@ public class ComplianceActivityFeederTests
     }
 
     [Fact]
+    public async Task Feed_PoliceNotification_IsOneTodoForEachDayOfTheProperty_AndClosesOnlyForThePropertiesRead()
+    {
+        var world = await FeedWorld.SeedAsync();
+        await using var db = world.Db();
+        ComplianceStatusItem Day(string day, ComplianceVerdict verdict) =>
+            Property(world.Property, ComplianceCockpitAction.NotifyTicinoPolice, ComplianceItemKind.Alloggiati, verdict, period: day);
+        Task FeedAsync(ComplianceStatusResult result) => world.Feeder(db).FeedAsync(world.Scope, result, CancellationToken.None);
+        Task<List<InternalActivity>> OpenAsync() =>
+            db.InternalActivities.AsNoTracking().Where(a => a.CompletedAt == null).OrderBy(a => a.EntityType).ToListAsync();
+
+        await FeedAsync(Result(
+            [Day("2026-11-04", Red(ComplianceReasonCodes.AlloggiatiNotSent)), Day("2026-11-05", Red(ComplianceReasonCodes.AlloggiatiNotSent))],
+            properties: [world.Property.Id],
+            policeNotification: [world.Property.Id]));
+
+        var open = await OpenAsync();
+        Assert.Equal(["PropertyDay:2026-11-04", "PropertyDay:2026-11-05"], open.Select(a => a.EntityType));
+        Assert.All(open, a =>
+        {
+            Assert.Equal((nameof(ActivityType.PoliceNotificationDue), ActivityAction.NotifyTicinoPolice), (a.ActivityType, a.Action));
+            Assert.Equal((world.Property.Id, world.Property.Id), (a.EntityId, a.PropertyId));
+        });
+
+        await FeedAsync(Result([], properties: [world.Property.Id]));
+        Assert.Equal(2, (await OpenAsync()).Count);
+
+        await FeedAsync(Result(
+            [Day("2026-11-05", Red(ComplianceReasonCodes.AlloggiatiNotSent))], properties: [world.Property.Id], policeNotification: [world.Property.Id]));
+        Assert.Equal("PropertyDay:2026-11-05", Assert.Single(await OpenAsync()).EntityType);
+    }
+
+    [Fact]
     public void FedActions_AndTheOnesLeftToTheirOwnProducers_AreEveryActionOfTheCockpit()
     {
         var fed = ComplianceActivityFeeder.FedActions;
@@ -379,8 +411,6 @@ public class ComplianceActivityFeederTests
             {
                 ComplianceCockpitAction.ActivateProperty, ComplianceCockpitAction.CompleteGuestCheckIn,
                 ComplianceCockpitAction.CheckOut, ComplianceCockpitAction.ConfirmPropertyReady,
-                ComplianceCockpitAction.NotifyTicinoPolice,
-
                 ComplianceCockpitAction.NotifyGuestsAuthority,
             }.Order(),
             notFed.Order());
@@ -420,7 +450,8 @@ public class ComplianceActivityFeederTests
         Guid[]? properties = null,
         string[]? periods = null,
         DateTime? windowStart = null,
-        Guid[]? connectionNotRead = null) =>
+        Guid[]? connectionNotRead = null,
+        Guid[]? policeNotification = null) =>
         new(
             items,
             new ComplianceEvaluatedUniverse(
@@ -429,7 +460,8 @@ public class ComplianceActivityFeederTests
                 (properties ?? []).ToHashSet(),
                 (periods ?? []).ToHashSet(StringComparer.Ordinal),
                 windowStart,
-                (connectionNotRead ?? []).ToHashSet()));
+                (connectionNotRead ?? []).ToHashSet(),
+                (policeNotification ?? []).ToHashSet()));
 
     private static CreateTodoRequest Todo(Property property, ActivityType type, ActivityAction action, Guid bookingId) =>
         new()

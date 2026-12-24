@@ -112,6 +112,10 @@ public sealed class TouristTaxCollectionDto
 
     public bool OnlinePaymentAvailable { get; init; }
 
+    public decimal Held { get; init; }
+
+    public decimal CardRefundable { get; init; }
+
     public static TouristTaxCollectionDto From(TouristTaxCollectionView view)
     {
         ArgumentNullException.ThrowIfNull(view);
@@ -130,6 +134,8 @@ public sealed class TouristTaxCollectionDto
             Currency = view.Currency,
             CollectedAt = view.CollectedAt,
             OnlinePaymentAvailable = view.OnlinePaymentAvailable,
+            Held = view.Held,
+            CardRefundable = view.CardRefundable,
         };
     }
 }

@@ -828,6 +828,9 @@ public sealed partial class OtaReviewService(
         return (new OctorateHostReviewCommand(ratings, text, privateText), stored);
     }
 
+    internal static decimal? HostRatingOf(OtaReview row) =>
+        ReadHostReview(row) is { Ratings.Count: > 0 } review ? review.Ratings.Average(r => r.Value) : null;
+
     private static StoredHostReview? ReadHostReview(OtaReview row)
     {
         if (string.IsNullOrWhiteSpace(row.HostReviewJson))

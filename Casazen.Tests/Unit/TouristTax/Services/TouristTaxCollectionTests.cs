@@ -10,6 +10,7 @@ using Casazen.Core.Features;
 using Casazen.Core.Options;
 using Casazen.Core.Services;
 using Casazen.Core.TouristTax;
+using Casazen.Core.TouristTax.Enums;
 using Casazen.Infrastructure.Data;
 using Casazen.Infrastructure.Events;
 using Casazen.Infrastructure.External;
@@ -386,6 +387,71 @@ public class TouristTaxCollectionTests
     }
 
     [Fact]
+    public async Task TouristTaxHostRefund_ByHand_ClosesTheTodo_AndASecondOneIsRefused()
+    {
+        await using var db = NewDb();
+        var world = await SeedAsync(db, source: BookingSource.Direct, touristTaxAmount: 12.00m, payment: PaymentStatus.Completed);
+        var record = await SeedStayRecordAsync(db, world.Booking, confirmedAmount: 9.00m);
+        var rig = Rig(db, (world.Booking.Id, Calculated(world.Booking.Id, 4.50m, 4.50m)));
+        await rig.Service.ReconcileAfterChangeAsync(world.Booking.Id);
+
+        var changed = await Assert.ThrowsAsync<DomainConflictException>(
+            () => rig.Service.RecordRefundAsync(world.Booking.Id, 2.00m, TouristTaxRefundMethod.Cash, "auth0|host"));
+        Assert.Equal(TouristTaxCharges.RefundAmountChangedCode, changed.Code);
+        Assert.NotEmpty(await db.InternalActivities.AsNoTracking().Where(a => a.CompletedAt == null).ToListAsync());
+
+        var view = await rig.Service.RecordRefundAsync(world.Booking.Id, 3.00m, TouristTaxRefundMethod.Cash, "auth0|host");
+
+        Assert.Equal((0m, 9.00m), (view.RefundDue, view.Held));
+        var stored = await ReloadAsync(db, record.Id);
+        Assert.Equal((3.00m, 0m, "auth0|host"), (stored.ReturnedAmount, stored.RefundedAmount, stored.ReturnedByUserId));
+        Assert.Empty(await db.InternalActivities.AsNoTracking().Where(a => a.CompletedAt == null).ToListAsync());
+        var again = await Assert.ThrowsAsync<DomainConflictException>(
+            () => rig.Service.RecordRefundAsync(world.Booking.Id, 3.00m, TouristTaxRefundMethod.Cash, "auth0|host"));
+        Assert.Equal(TouristTaxCharges.NothingToRefundCode, again.Code);
+        rig.Stripe.Verify(s => s.CreateRefundAsync(It.IsAny<StripeRefundCreateRequest>(), It.IsAny<CancellationToken>()), Times.Never);
+
+        await rig.Service.ReconcileAfterChangeAsync(world.Booking.Id);
+        Assert.Empty(await db.InternalActivities.AsNoTracking().Where(a => a.CompletedAt == null).ToListAsync());
+    }
+
+    [Fact]
+    public async Task TouristTaxHostRefund_OnTheCard_IsRecordedOnlyWhenTheRefundSucceeded()
+    {
+        await using var db = NewDb();
+        var world = await SeedAsync(db, status: BookingStatus.Cancelled, cancelledAt: CheckIn.AddDays(1), arrivedAt: CheckIn.AddHours(15));
+        var record = await SeedRecordAsync(db, world.Booking, intentId: "pi_tax_host", collected: 15.00m);
+        var rig = Rig(db, (world.Booking.Id, Calculated(world.Booking.Id, 15.00m)));
+        await rig.Service.ApplyStayEndedAsync(world.Booking.Id, CheckIn.AddDays(1));
+        var asked = new List<StripeRefundCreateRequest>();
+        var status = "pending";
+        rig.Stripe
+            .Setup(s => s.CreateRefundAsync(It.IsAny<StripeRefundCreateRequest>(), It.IsAny<CancellationToken>()))
+            .Callback<StripeRefundCreateRequest, CancellationToken>((request, _) => asked.Add(request))
+            .ReturnsAsync(() => new Refund { Id = "re_host", Status = status });
+        Task<TouristTaxCollectionView> RefundAsync(decimal amount) =>
+            rig.Service.RecordRefundAsync(world.Booking.Id, amount, TouristTaxRefundMethod.Card, "auth0|host");
+
+        Assert.Equal(TouristTaxCharges.RefundPendingCode, (await Assert.ThrowsAsync<DomainConflictException>(() => RefundAsync(5.00m))).Code);
+        db.ChangeTracker.Clear();
+        status = "failed";
+        Assert.Equal(TouristTaxCharges.RefundRefusedCode, (await Assert.ThrowsAsync<DomainConflictException>(() => RefundAsync(5.00m))).Code);
+        db.ChangeTracker.Clear();
+        Assert.Equal(TouristTaxCharges.RefundAmountChangedCode, (await Assert.ThrowsAsync<DomainConflictException>(() => RefundAsync(15.01m))).Code);
+        Assert.Equal(0m, (await ReloadAsync(db, record.Id)).RefundedAmount);
+        Assert.Single(await db.InternalActivities.AsNoTracking().Where(a => a.CompletedAt == null).ToListAsync());
+
+        db.ChangeTracker.Clear();
+        status = "succeeded";
+        await RefundAsync(5.00m);
+
+        Assert.All(asked, request => Assert.Equal(("pi_tax_host", Account, 500L), (request.PaymentIntentId, request.ConnectedAccountId, request.AmountCents)));
+        Assert.Single(asked.Select(request => request.IdempotencyKey).Distinct());
+        Assert.Equal(5.00m, (await ReloadAsync(db, record.Id)).RefundedAmount);
+        Assert.Empty(await db.InternalActivities.AsNoTracking().Where(a => a.CompletedAt == null).ToListAsync());
+    }
+
+    [Fact]
     public async Task TouristTaxConfirmation_OfABookingCasaZenCollectedNothingFor_RaisesNoRefundTodo()
     {
         await using var db = NewDb();
@@ -410,6 +476,30 @@ public class TouristTaxCollectionTests
         await rig.Service.ReconcileAfterChangeAsync(world.Booking.Id);
 
         Assert.Empty(await db.InternalActivities.AsNoTracking().ToListAsync());
+    }
+
+    [Fact]
+    public async Task TouristTaxCancellation_AfterTheHostGaveBackAPart_RefundsOnlyWhatIsStillHeld()
+    {
+        await using var db = NewDb();
+        var world = await SeedAsync(db, status: BookingStatus.Cancelled, cancelledAt: CheckIn.AddDays(-5));
+        var record = await SeedRecordAsync(db, world.Booking, intentId: "pi_tax_part", collected: 20.00m);
+        var tracked = await db.StayTouristTaxes.SingleAsync(t => t.Id == record.Id);
+        tracked.ReturnedAmount = 5.00m;
+        await db.SaveChangesAsync();
+        var rig = Rig(db, (world.Booking.Id, Calculated(world.Booking.Id, 20.00m)));
+        var asked = new List<StripeRefundCreateRequest>();
+        rig.Stripe
+            .Setup(s => s.CreateRefundAsync(It.IsAny<StripeRefundCreateRequest>(), It.IsAny<CancellationToken>()))
+            .Callback<StripeRefundCreateRequest, CancellationToken>((request, _) => asked.Add(request))
+            .ReturnsAsync(new Refund { Id = "re_part", Status = "succeeded" });
+
+        await rig.Service.ApplyStayEndedAsync(world.Booking.Id, CheckIn.AddDays(-5));
+        await rig.Service.ApplyStayEndedAsync(world.Booking.Id, CheckIn.AddDays(-5));
+
+        Assert.Equal(1500L, Assert.Single(asked).AmountCents);
+        var stored = await ReloadAsync(db, record.Id);
+        Assert.Equal((15.00m, 5.00m), (stored.RefundedAmount, stored.ReturnedAmount));
     }
 
     [Fact]
