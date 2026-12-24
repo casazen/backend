@@ -207,7 +207,9 @@ public sealed class ReportSuiteMoneyPostgresTests(ReportSuiteMoneyPostgresTests.
         var guest = new Guest { OrgId = ulivo.OrgId, FirstName = "Anna", LastName = "Verdi", Email = $"anna.{Guid.NewGuid():N}@example.com" };
         var supplier = new Casazen.Core.Entities.Org
         {
-            Slug = $"supplier-{Guid.NewGuid():N}", Name = $"TEST Fornitore {Guid.NewGuid():N}", OrgType = OrgType.Supplier,
+            Slug = $"supplier-{Guid.NewGuid():N}",
+            Name = $"TEST Fornitore {Guid.NewGuid():N}",
+            OrgType = OrgType.Supplier,
         };
         db.Guests.Add(guest);
         db.Orgs.Add(supplier);
@@ -216,24 +218,50 @@ public sealed class ReportSuiteMoneyPostgresTests(ReportSuiteMoneyPostgresTests.
         db.Bookings.AddRange(stay, Stay(loft, guest, Day(5, 1), Day(5, 4), 900m, BookingSource.Direct, null));
         var payment = new Payment
         {
-            OrgId = ulivo.OrgId, BookingId = stay.Id, Amount = 400m, RefundedAmount = 50m, Currency = "EUR",
-            Method = PaymentMethod.BankTransfer, Status = PaymentStatus.PartiallyRefunded, ProcessedAt = Day(6, 14, 10), CreatedAt = Day(6, 14, 10),
+            OrgId = ulivo.OrgId,
+            BookingId = stay.Id,
+            Amount = 400m,
+            RefundedAmount = 50m,
+            Currency = "EUR",
+            Method = PaymentMethod.BankTransfer,
+            Status = PaymentStatus.PartiallyRefunded,
+            ProcessedAt = Day(6, 14, 10),
+            CreatedAt = Day(6, 14, 10),
         };
         db.Payments.Add(payment);
         db.PaymentRefunds.Add(new PaymentRefund
         {
-            OrgId = ulivo.OrgId, PaymentId = payment.Id, Amount = 50m, Status = PaymentRefundStatus.Succeeded, CompletedAt = Day(6, 20, 10),
+            OrgId = ulivo.OrgId,
+            PaymentId = payment.Id,
+            Amount = 50m,
+            Status = PaymentRefundStatus.Succeeded,
+            CompletedAt = Day(6, 20, 10),
         });
         db.ServiceRequests.Add(new ServiceRequest
         {
-            OrgId = ulivo.OrgId, PropertyId = ulivo.Id, SupplierOrgId = supplier.Id, Category = ServiceCategories.Maintenance,
-            Status = ServiceRequestStatus.Completato, Currency = "EUR", CreatedAt = Day(6, 9, 8), TakenAt = Day(6, 9, 8, 45),
-            ScheduledStartUtc = Day(6, 10, 8), ScheduledEndUtc = Day(6, 10, 10), CompletedAt = Day(6, 10, 9, 30), FinalAmountCents = 15000,
+            OrgId = ulivo.OrgId,
+            PropertyId = ulivo.Id,
+            SupplierOrgId = supplier.Id,
+            Category = ServiceCategories.Maintenance,
+            Status = ServiceRequestStatus.Completato,
+            Currency = "EUR",
+            CreatedAt = Day(6, 9, 8),
+            TakenAt = Day(6, 9, 8, 45),
+            ScheduledStartUtc = Day(6, 10, 8),
+            ScheduledEndUtc = Day(6, 10, 10),
+            CompletedAt = Day(6, 10, 9, 30),
+            FinalAmountCents = 15000,
         });
         db.InternalActivities.Add(new InternalActivity
         {
-            OrgId = ulivo.OrgId, PropertyId = ulivo.Id, ActivityType = "Manutenzione", Status = InternalActivity.StatusCompleted, StaffUserId = host,
-            ScheduledAt = Day(6, 12, 8), CreatedAt = Day(6, 11), CompletedAt = Day(6, 12, 10),
+            OrgId = ulivo.OrgId,
+            PropertyId = ulivo.Id,
+            ActivityType = "Manutenzione",
+            Status = InternalActivity.StatusCompleted,
+            StaffUserId = host,
+            ScheduledAt = Day(6, 12, 8),
+            CreatedAt = Day(6, 11),
+            CompletedAt = Day(6, 12, 10),
         });
         await db.SaveChangesAsync();
         return new World(host, ulivo.OrgId, ulivo.Id, properties[1].Id, supplier.Name);
