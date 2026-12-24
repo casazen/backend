@@ -345,6 +345,44 @@ public class ScheduledMessageDispatchTests
     }
 
     [Fact]
+    public async Task ThePortalLink_IsMadeAtTheMomentOfTheSend_AndNeverInAPreview()
+    {
+        var rig = new ScheduledMessageRig();
+        rig.Flags.Set(FeatureFlags.GuestPortal, true);
+        var (_, booking, _, _, row) = await SeedAsync(rig, "Portale: {{guest_portal_link}} (TEST)");
+        rig.StayLinks.Setup(l => l.UrlAsync(OrgA, booking.Id, It.IsAny<CancellationToken>())).ReturnsAsync("https://example.com/s/TEST");
+
+        await using (var db = rig.NewDb())
+        {
+            var view = Assert.Single(await rig.Service(db).ListForBookingAsync(new HostScope(OrgA), booking.Id));
+            Assert.Equal("Portale: [guest_portal_link] (TEST)", view.Text);
+            Assert.Empty(view.MissingVariables);
+        }
+
+        rig.StayLinks.Verify(l => l.UrlAsync(It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<CancellationToken>()), Times.Never);
+
+        var result = await DispatchAsync(rig, row.Id);
+
+        Assert.Equal(ScheduledMessageDispatchOutcome.Sent, result.Outcome);
+        Assert.Equal("Portale: https://example.com/s/TEST (TEST)", Assert.Single(rig.Sent).Text);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ThePortalLink_WithoutThePortalOrWithoutALink_TheMessageIsNotSent(bool portalOn)
+    {
+        var rig = new ScheduledMessageRig();
+        rig.Flags.Set(FeatureFlags.GuestPortal, portalOn);
+        var (_, _, _, _, row) = await SeedAsync(rig, "Portale: {{guest_portal_link}} (TEST)");
+
+        var result = await DispatchAsync(rig, row.Id);
+
+        Assert.NotEqual(ScheduledMessageDispatchOutcome.Sent, result.Outcome);
+        Assert.Empty(rig.Sent);
+    }
+
+    [Fact]
     public async Task TheTextIsTheTemplateInTheLanguageOfTheGuest_ElseItalian()
     {
         var german = new ScheduledMessageRig();

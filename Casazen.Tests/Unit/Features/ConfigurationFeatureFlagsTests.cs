@@ -204,6 +204,7 @@ public class ConfigurationFeatureFlagsTests
                 "BookingLabels",
                 "OwnerPortalVisibility",
                 "DashboardTodayCards",
+                "RoutineProposals",
                 "ReportsSuite",
                 "ComplianceWorkbench",
             },

@@ -234,7 +234,12 @@ public sealed class PublicSiteSearchService(
             _clock.GetUtcNow().UtcDateTime,
             swissTax);
 
-        return PublicStayPlanner.Search(houses, data, criteria, _clock.GetUtcNow().UtcDateTime);
+        var result = PublicStayPlanner.Search(houses, data, criteria, _clock.GetUtcNow().UtcDateTime);
+        if (org is null || demoSite?.Includes(org) != true) return result;
+        return result with
+        {
+            Items = result.Items.Select(card => card with { MapAddress = demoSite.MapAddress(org.Id, card.Id) }).ToArray(),
+        };
     }
 
     private async Task<Func<PublicStayHouse, TouristTaxStay, TouristTaxQuote>?> SwissTouristTaxOfAsync(

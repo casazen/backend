@@ -3717,6 +3717,9 @@
   <data name="SupplierCurrencyLocked" xml:space="preserve">
     <value>Non puoi cambiare valuta finché hai richieste o ordini non conclusi: nulla viene convertito, quindi la valuta cambia solo tra un lavoro e l'altro.</value>
   </data>
+  <data name="CleaningAutomationNoTimeLeft" xml:space="preserve">
+    <value>L'orario della pulizia è già passato e oggi non c'è più tempo prima del prossimo ospite o della sera: scegli tu quando farla.</value>
+  </data>
   <data name="CleaningAutomationSupplierCurrencyMismatch" xml:space="preserve">
     <value>Il fornitore scelto lavora in {0} e l'immobile in {1}: non si converte nulla, quindi la pulizia non può essere richiesta a lui. Scegli un fornitore che lavora in {1}.</value>
   </data>

@@ -30,6 +30,22 @@ public class DemoBookingSiteTests
     }
 
     [Fact]
+    public void MapAddress_RequiresTheConfiguredSitePropertyAndPublicAddress()
+    {
+        var site = new DemoBookingSite();
+        var org = Guid.NewGuid();
+        var house = Guid.NewGuid();
+        var other = Guid.NewGuid();
+        var unlisted = Guid.NewGuid();
+        Assert.Null(site.MapAddress(org, house));
+        site.Enable(org, [house, other], mapAddresses: new() { [house] = "Via Test 3", [unlisted] = "Not listed" });
+        Assert.Equal("Via Test 3", site.MapAddress(org, house));
+        Assert.Null(site.MapAddress(org, other));
+        Assert.Null(site.MapAddress(org, unlisted));
+        Assert.Null(site.MapAddress(Guid.NewGuid(), house));
+    }
+
+    [Fact]
     public void Sandbox_RequiresExplicitOptInAndBothTestKeys()
     {
         var config = new ConfigurationBuilder().AddInMemoryCollection().Build();

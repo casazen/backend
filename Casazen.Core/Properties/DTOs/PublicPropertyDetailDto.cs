@@ -33,6 +33,10 @@ public class PublicPropertyDetailDto : PublicPropertyDto
     /// </summary>
     public PublicExactPosition? ExactPosition { get; set; }
 
+    /// <summary>Street published for the demo map only. Never inferred from private location data.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? MapAddress { get; set; }
+
     public string? HostName { get; set; }
 
     public string? PublicPhone { get; set; }

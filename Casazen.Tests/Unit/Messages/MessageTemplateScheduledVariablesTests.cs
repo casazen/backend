@@ -27,12 +27,12 @@ public class MessageTemplateScheduledVariablesTests
         PropertyAddress: "Via Roma 1, 00100 Roma");
 
     [Fact]
-    public void TheVariables_AreThirteen_InTheOrderTheScreensListThem_TheFiveOfTheScheduledMessagesLast()
+    public void TheVariables_AreInTheOrderTheScreensListThem_ThePortalLinkLast()
     {
         Assert.Equal(
             [
                 "guest_name", "property_name", "booking_code", "check_in_date", "check_out_date", "check_in_time", "check_out_time", "host_name",
-                "check_in_link", "check_in_method", "access_code", "property_address", "review_link",
+                "check_in_link", "check_in_method", "access_code", "property_address", "review_link", "guest_portal_link",
             ],
             MessageTemplateRenderer.Variables);
     }
@@ -54,6 +54,7 @@ public class MessageTemplateScheduledVariablesTests
     [InlineData("{{check_in_link}}", "check_in_link")]
     [InlineData("Il codice è {{access_code}}", "access_code")]
     [InlineData("Recensione: {{review_link}}", "review_link")]
+    [InlineData("Portale: {{guest_portal_link}}", "guest_portal_link")]
     public void ATemplateThatNamesTheLinkOrTheCode_IsRefusedWhereThereIsNone_WithTheNameOfTheVariable(string body, string name)
     {
         var refused = Assert.Throws<DomainRuleException>(() => MessageTemplateRenderer.Render(body, OfAStay, Italian));

@@ -5,6 +5,7 @@ using Casazen.Core.Features;
 using Casazen.Core.Options;
 using Casazen.Core.Services;
 using Casazen.Infrastructure.Data;
+using Casazen.Infrastructure.GuestPortal;
 using Casazen.Infrastructure.Services;
 using Casazen.Tests.Unit.Email;
 using Casazen.Tests.Unit.Push;
@@ -134,6 +135,8 @@ internal sealed class ScheduledMessageRig
 
     public Mock<IGuestCheckInService> CheckIn { get; } = new();
 
+    public Mock<IGuestStayLinkProvider> StayLinks { get; } = new();
+
     public Mock<INotificationPreferenceService> Preferences { get; } = new();
 
     public Mock<IInAppNotificationPublisher> Publisher { get; } = new();
@@ -202,7 +205,8 @@ internal sealed class ScheduledMessageRig
         NullLogger<ScheduledMessageDispatcher>.Instance,
         contactIndex: ContactIndex,
         crmOptions: Microsoft.Extensions.Options.Options.Create(Crm),
-        configuration: CommercialTestWorkspace.Configuration);
+        configuration: CommercialTestWorkspace.Configuration,
+        stayLinks: StayLinks.Object);
 
     public ScheduledMessageService Service(AppDbContext db, TimeProvider? clock = null)
     {
