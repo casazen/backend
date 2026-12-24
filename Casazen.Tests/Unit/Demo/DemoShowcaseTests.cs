@@ -979,6 +979,7 @@ public class DemoShowcaseTests
             .Concat(DemoShowcaseCatalog.PayoutFactsExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.OwnerSettlementExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.YearEndExportExamples.Select(example => example.Scenario))
+            .Concat(DemoShowcaseCatalog.HostAutomationExamples.Select(example => example.Scenario))
             .ToHashSet(StringComparer.Ordinal);
 
         Assert.All(DemoShowcaseCatalog.Scenarios, scenario => Assert.Contains(scenario, covered));
@@ -3192,6 +3193,23 @@ public class DemoShowcaseTests
                 new Casazen.Infrastructure.Routines.Services.RoutineDraft(e.Event, e.Days, e.Action, e.MinNights, e.MinGuests, false),
                 Casazen.Infrastructure.Routines.Services.RoutineDraftPrompt.Parse(answer));
         });
+    }
+
+    [Fact]
+    public void HostAutomations_EveryKindHasSettingsTheRulesAccept_AndRequestsLeadWhereTheySay()
+    {
+        Assert.Contains(DemoShowcaseCatalog.Scenario.HostAutomations, DemoShowcaseCatalog.Scenarios);
+        Assert.Equal(
+            Enum.GetValues<Casazen.Core.Routines.Enums.HostAutomationKind>().Order(),
+            DemoShowcaseCatalog.HostAutomationExamples.Select(e => e.Kind).Order());
+        Assert.All(DemoShowcaseCatalog.HostAutomationExamples, e =>
+        {
+            var settings = Casazen.Core.Routines.Services.HostAutomationRules.Default(Guid.NewGuid(), e.Kind);
+            (settings.Mode, settings.DaysBefore) = (e.Mode, e.DaysBefore);
+            Assert.True(Casazen.Core.Routines.Services.HostAutomationRules.IsValid(settings));
+        });
+        Assert.All(DemoShowcaseCatalog.BookingRequestExamples, e => Assert.Equal(e.Recommended, Casazen.Core.Routines.Services.BookingRequestDecision
+            .Evaluate(e.Facts, Casazen.Core.Routines.Enums.BookingRequestCondition.AllChecks).Recommended));
     }
 
     [Fact]
