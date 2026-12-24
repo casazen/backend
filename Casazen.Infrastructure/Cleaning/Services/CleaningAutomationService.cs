@@ -171,7 +171,9 @@ public sealed class CleaningAutomationService(
             return new CleaningAutomationPreview(CleaningAutomationOutcome.Failed, supplierRefusal);
         }
 
-        return new CleaningAutomationPreview(CleaningAutomationOutcome.Created, null, await TargetAsync(orgId, stay, setup, cancellationToken));
+        return await UsableStartAsync(orgId, stay, setup, cancellationToken) is { } start
+            ? new CleaningAutomationPreview(CleaningAutomationOutcome.Created, null, await TargetAsync(orgId, stay, setup, start, cancellationToken))
+            : new CleaningAutomationPreview(CleaningAutomationOutcome.Failed, CleaningAutomationCodes.NoTimeLeft);
     }
 
     private sealed record StayPlan(CleaningAutomationResult? Settled, StayFacts? Stay, PropertyCleaningSetup? Setup);
@@ -249,9 +251,9 @@ public sealed class CleaningAutomationService(
             : ServiceRequestErrorCodes.SupplierOutsideComune;
     }
 
-    private async Task<CleaningAutomationTarget> TargetAsync(Guid orgId, StayFacts stay, PropertyCleaningSetup setup, CancellationToken cancellationToken)
+    private async Task<CleaningAutomationTarget> TargetAsync(
+        Guid orgId, StayFacts stay, PropertyCleaningSetup setup, DateTime start, CancellationToken cancellationToken)
     {
-        var start = await StartForAsync(orgId, stay, setup, cancellationToken);
         var duration = CleaningSchedule.DurationOf(setup.DurationMinutes);
         var currency = StayCurrency.Normalize(stay.Currency);
         var timeZone = RomeCalendar.ZoneOf(stay.Timezone).Id;
@@ -287,6 +289,34 @@ public sealed class CleaningAutomationService(
             mustAcceptCode);
     }
 
+    private async Task<DateTime?> UsableStartAsync(Guid orgId, StayFacts stay, PropertyCleaningSetup setup, CancellationToken ct)
+    {
+        var planned = await StartForAsync(orgId, stay, setup, ct);
+        var now = timeProvider.GetUtcNow().UtcDateTime;
+        if (!CleaningSchedule.HasPassed(planned, now))
+            return planned;
+
+        var checkOutDay = stay.CheckOutDate.Date;
+        var next = await db.Bookings
+            .AsNoTracking()
+            .Where(b => b.OrgId == orgId && b.PropertyId == stay.PropertyId && b.Id != stay.BookingId && b.NoShowAt == null
+                && AlloggiatiStatusRules.ActiveBookingStatuses.Contains(b.Status) && b.CheckInDate >= checkOutDay)
+            .OrderBy(b => b.CheckInDate)
+            .Select(b => new { b.CheckInDate, b.Property.CheckInFrom })
+            .FirstOrDefaultAsync(ct);
+        DateTime? nextArrival = next is null
+            ? null
+            : RomeCalendar.ToUtc(DateOnly.FromDateTime(next.CheckInDate), next.CheckInFrom ?? BookingFlowRules.FallbackCheckInTime, RomeCalendar.ZoneOf(stay.Timezone));
+
+        var duration = CleaningSchedule.DurationOf(setup.DurationMinutes);
+        var left = CleaningSchedule.StartsLeftToday(now, duration, nextArrival, stay.Timezone).ToList();
+        if (left.Count == 0)
+            return null;
+
+        // With the whole day taken the request is refused for its real reason, the agenda of the supplier.
+        return await serviceRequests.FirstFreeStartAsync(setup.SupplierOrgId!.Value, left, duration, ct) ?? left[0];
+    }
+
     private Task<DateTime> StartForAsync(Guid orgId, StayFacts stay, PropertyCleaningSetup? setup, CancellationToken ct) =>
         StartForAsync(db, orgId, stay, setup, ct);
 
@@ -319,7 +349,9 @@ public sealed class CleaningAutomationService(
             .AsNoTracking()
             .FirstOrDefaultAsync(s => s.OrgId == orgId && s.PropertyId == stay.PropertyId, cancellationToken);
         var start = await StartForAsync(orgId, stay, setup, cancellationToken);
-        if (start == cleaning.ScheduledStartUtc)
+        // A cleaning asked late has a time after the one of the setup: a change that leaves the day alone must not send it back to the past.
+        var askedLate = cleaning.ScheduledStartUtc > start && CleaningSchedule.HasPassed(start, cleaning.CreatedAt);
+        if (start == cleaning.ScheduledStartUtc || askedLate)
             return new CleaningAutomationResult(CleaningAutomationOutcome.Unchanged);
 
         var result = cleaning.CleanerKind == PropertyCleanerKind.Supplier
@@ -369,7 +401,8 @@ public sealed class CleaningAutomationService(
     {
         var supplierOrgId = setup.SupplierOrgId!.Value;
         var price = setup.PriceCents!.Value;
-        var start = await StartForAsync(orgId, stay, setup, cancellationToken);
+        var start = await UsableStartAsync(orgId, stay, setup, cancellationToken)
+            ?? throw new DomainRuleException(CleaningAutomationCodes.NoTimeLeft, "CleaningAutomationNoTimeLeft");
         var request = await serviceRequests.CreateAsync(
             new CreateServiceRequestCommand(
                 orgId,

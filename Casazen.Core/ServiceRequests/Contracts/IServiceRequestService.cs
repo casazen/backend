@@ -365,6 +365,10 @@ public interface IServiceRequestService
         int durationMinutes,
         CancellationToken cancellationToken = default);
 
+    /// <summary>The first of <paramref name="startsUtc"/> that fits the agenda of the supplier, by the rule a request is refused with; <c>null</c> when none does.</summary>
+    Task<DateTime?> FirstFreeStartAsync(
+        Guid supplierOrgId, IReadOnlyList<DateTime> startsUtc, int durationMinutes, CancellationToken cancellationToken = default);
+
     /// <summary>
     /// The supplier takes a new request: <c>Richiesto → PresoInCarico</c>. With a <paramref name="command"/> it also sets the
     /// time of a request that has none (checked with the slot planner under the supplier's calendar lock) and the price it

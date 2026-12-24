@@ -30,6 +30,22 @@ public partial class ServiceRequestService
         return await AgreedRequestBlockerAsync(hostOrgId, propertyId, supplier, start, start.AddMinutes(durationMinutes), cancellationToken);
     }
 
+    public async Task<DateTime?> FirstFreeStartAsync(
+        Guid supplierOrgId, IReadOnlyList<DateTime> startsUtc, int durationMinutes, CancellationToken cancellationToken = default)
+    {
+        if (startsUtc.Count == 0)
+            return null;
+
+        var input = await agenda.BuildPlanningInputAsync(
+            supplierOrgId,
+            RomeCalendar.DateInRome(startsUtc.Min()),
+            RomeCalendar.DateInRome(startsUtc.Max().AddMinutes(durationMinutes).AddTicks(-1)),
+            null,
+            cancellationToken);
+        return startsUtc.Order().Select(start => (DateTime?)start)
+            .FirstOrDefault(start => SupplierSlotPlanner.CanFit(input, start!.Value, start.Value.AddMinutes(durationMinutes)));
+    }
+
     // Called with the supplier's calendar lock held and the overlap with its taken jobs already checked, so the take is saved by the very transaction that
     // verified the time: an automatic acceptance never makes two jobs overlap. Unless every condition holds the request stays Richiesto, as ever.
     private async Task AcceptAutomaticallyIfRegularAsync(

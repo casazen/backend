@@ -3717,6 +3717,9 @@
   <data name="SupplierCurrencyLocked" xml:space="preserve">
     <value>You cannot change currency while you have requests or orders that are not over: nothing is converted, so the currency changes only between jobs.</value>
   </data>
+  <data name="CleaningAutomationNoTimeLeft" xml:space="preserve">
+    <value>The time of the cleaning has passed and there is no time left today before the next guest or the evening: choose when to do it.</value>
+  </data>
   <data name="CleaningAutomationSupplierCurrencyMismatch" xml:space="preserve">
     <value>The chosen supplier works in {0} and the property in {1}: nothing is converted, so the cleaning cannot be requested from it. Choose a supplier that works in {1}.</value>
   </data>

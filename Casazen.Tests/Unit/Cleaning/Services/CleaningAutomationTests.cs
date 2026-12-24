@@ -731,6 +731,77 @@ public class CleaningAutomationTests
         rig.VerifyAlerts(Times.Exactly(2));
     }
 
+    // Check-out at 10:00 in Rome (08:00 UTC), two hours of work.
+    [Theory]
+    [InlineData(8, 20, 8, 0)]
+    [InlineData(9, 35, 11, 0)]
+    [InlineData(10, 0, 11, 0)]
+    [InlineData(15, 0, 16, 0)]
+    public async Task ACleaningAskedLate_StartsAtTheFirstUsefulTimeOfTheDay(int hour, int minute, int expectedHour, int expectedMinute)
+    {
+        using var rig = await Rig.CreateAsync();
+        await rig.SupplierSetupAsync();
+        rig.Scenario.Clock.SetUtcNow(new DateTimeOffset(2026, 10, 12, hour, minute, 0, TimeSpan.Zero));
+        var expected = new DateTime(2026, 10, 12, expectedHour, expectedMinute, 0, DateTimeKind.Utc);
+
+        Assert.Equal(expected, (await rig.Automation.PreviewForStayAsync(rig.OrgId, rig.BookingId)).Target!.ScheduledStartUtc);
+        var result = await rig.Automation.CreateForStayAsync(rig.OrgId, rig.BookingId);
+
+        Assert.Equal(CleaningAutomationOutcome.Created, result.Outcome);
+        Assert.Equal(expected, Assert.Single(await rig.RequestsAsync()).ScheduledStartUtc);
+        Assert.Equal(expected, (await rig.KeyAsync()).ScheduledStartUtc);
+        Assert.Equal(CleaningAutomationOutcome.Unchanged, (await rig.Automation.FollowStayDatesAsync(rig.OrgId, rig.BookingId)).Outcome);
+    }
+
+    [Fact]
+    public async Task ACleaningAskedLate_WaitsForTheSupplierToBeFree()
+    {
+        using var rig = await Rig.CreateAsync();
+        await rig.SupplierSetupAsync();
+        await rig.Scenario.SeedAsync(ServiceRequestStatus.PresoInCarico, r =>
+        {
+            r.BookingId = null;
+            r.ScheduledStartUtc = CheckOutStart.AddHours(3);
+            r.ScheduledEndUtc = CheckOutStart.AddHours(5);
+        });
+        rig.Scenario.Clock.SetUtcNow(new DateTimeOffset(CheckOutStart.AddHours(2)));
+
+        await rig.Automation.CreateForStayAsync(rig.OrgId, rig.BookingId);
+
+        Assert.Equal(CheckOutStart.AddMinutes(330), Assert.Single(await rig.RequestsAsync()).ScheduledStartUtc);
+    }
+
+    [Theory]
+    [InlineData(17, false)]
+    [InlineData(11, true)]
+    public async Task ACleaningAskedTooLate_IsLeftToTheHost(int hour, bool guestArrivesToday)
+    {
+        using var rig = await Rig.CreateAsync();
+        await rig.SupplierSetupAsync();
+        if (guestArrivesToday)
+        {
+            await rig.ChangePropertyAsync(p => p.CheckInFrom = new TimeOnly(15, 0));
+            rig.Scenario.Db.Bookings.Add(new Booking
+            {
+                OrgId = rig.OrgId,
+                PropertyId = rig.Scenario.PropertyId,
+                Status = BookingStatus.Confirmed,
+                CheckInDate = new DateTime(2026, 10, 12, 0, 0, 0, DateTimeKind.Utc),
+                CheckOutDate = new DateTime(2026, 10, 15, 0, 0, 0, DateTimeKind.Utc),
+            });
+            await rig.Scenario.Db.SaveChangesAsync();
+        }
+
+        rig.Scenario.Clock.SetUtcNow(new DateTimeOffset(2026, 10, 12, hour, 0, 0, TimeSpan.Zero));
+
+        Assert.Equal(CleaningAutomationCodes.NoTimeLeft, (await rig.Automation.PreviewForStayAsync(rig.OrgId, rig.BookingId)).Code);
+        var result = await rig.Automation.CreateForStayAsync(rig.OrgId, rig.BookingId);
+
+        Assert.Equal((CleaningAutomationOutcome.Failed, CleaningAutomationCodes.NoTimeLeft), (result.Outcome, result.Code));
+        Assert.Empty(await rig.RequestsAsync());
+        Assert.Single(await rig.TodosAsync(nameof(ActivityType.CleaningDue)));
+    }
+
     [Fact]
     public async Task ASupplierBusyAtThatTime_FailsWithItsCode_AndLeavesNothingBehind()
     {
