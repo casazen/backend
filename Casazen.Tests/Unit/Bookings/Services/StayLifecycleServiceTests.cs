@@ -260,8 +260,11 @@ public class StayLifecycleServiceTests
     [InlineData(true, true, false, BookingErrorCodes.IdentityPending)]
     [InlineData(true, true, true, null)]
     [InlineData(true, true, false, null, true)]
+    [InlineData(false, false, false, null, true)]
+    [InlineData(false, false, false, BookingErrorCodes.CheckInPending, false, true)]
+    [InlineData(true, true, false, BookingErrorCodes.IdentityPending, false, true)]
     public async Task ArrivalWithIdentification_RequiresCompletedSessionAllGuestsAndCurrentApproval(
-        bool completed, bool completeData, bool approved, string? errorCode, bool inPerson = false)
+        bool completed, bool completeData, bool approved, string? errorCode, bool inPerson = false, bool demo = false)
     {
         await using var db = CreateDb();
         var booking = await SeedAsync(db, BookingStatus.Confirmed, October1, October3);
@@ -271,7 +274,7 @@ public class StayLifecycleServiceTests
         {
             OrgId = booking.OrgId,
             BookingId = booking.Id,
-            IdentityChoice = inPerson ? null : "automatic",
+            IdentityChoice = inPerson || demo ? null : "automatic",
             Status = completed ? GuestCheckInSessionStatus.Completo : GuestCheckInSessionStatus.InCompilazione,
         });
         if (approved)
@@ -287,9 +290,12 @@ public class StayLifecycleServiceTests
         _alloggiati.Setup(a => a.IsStayDataCompleteAsync(booking.Id)).ReturnsAsync(completeData);
         var flags = new Mock<IFeatureFlags>();
         flags.Setup(f => f.IsEnabled(FeatureFlags.CheckInIdentityVerification)).Returns(true);
+        var site = new DemoBookingSite();
+        if (demo)
+            site.Enable(booking.OrgId, [booking.PropertyId]);
         var service = new StayLifecycleService(db, _alloggiati.Object, _alloggiatiScheduler.Object, _serviceRequests.Object,
             NullLogger<StayLifecycleService>.Instance, new FixedTimeProvider(new DateTimeOffset(October1.AddHours(16))),
-            configuration: CommercialTestWorkspace.Configuration, features: flags.Object);
+            configuration: CommercialTestWorkspace.Configuration, features: flags.Object, demoSite: site);
 
         if (inPerson)
         {

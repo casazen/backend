@@ -446,13 +446,6 @@ public sealed class StayLifecycleService(
         if (features?.IsEnabled(FeatureFlags.CheckInIdentityVerification) == true &&
             await CommercialModuleAccess.HasAsync(db, booking.OrgId, "identification", configuration, ct))
         {
-            var completed = await db.GuestCheckInSessions.AsNoTracking()
-                .AnyAsync(s => s.OrgId == booking.OrgId && s.BookingId == booking.Id &&
-                    (s.Status == GuestCheckInSessionStatus.Completo || s.Status == GuestCheckInSessionStatus.AlloggiatiInviato), ct);
-            if (!completed || await db.StayGuests.CountAsync(g => g.OrgId == booking.OrgId && g.BookingId == booking.Id, ct) < booking.NumberOfGuests ||
-                !await alloggiatiWebService.IsStayDataCompleteAsync(booking.Id))
-                throw new DomainConflictException(BookingErrorCodes.CheckInPending, "BookingCheckInPending");
-
             var last = await db.BiometricVerificationLogs.AsNoTracking()
                 .Where(l => l.OrgId == booking.OrgId && l.BookingId == booking.Id)
                 .OrderByDescending(l => l.CreatedAt).ThenByDescending(l => l.Id)
@@ -464,8 +457,18 @@ public sealed class StayLifecycleService(
                 await db.BiometricSettings.AsNoTracking().AnyAsync(s => s.OrgId == booking.OrgId && s.Enabled, ct) ||
                 await db.GuestCheckInSessions.AsNoTracking().AnyAsync(s => s.OrgId == booking.OrgId &&
                     s.BookingId == booking.Id && s.IdentityChoice == Casazen.Core.Identity.IdentityChoices.Automatic, ct);
-            if (needsApproval && (last is null || last.GuestId != booking.GuestId || last.Outcome != BiometricOutcome.Accept))
-                throw new DomainConflictException(BookingErrorCodes.IdentityPending, "BookingIdentityPending");
+            if (needsApproval)
+            {
+                var completed = await db.GuestCheckInSessions.AsNoTracking()
+                    .AnyAsync(s => s.OrgId == booking.OrgId && s.BookingId == booking.Id &&
+                        (s.Status == GuestCheckInSessionStatus.Completo || s.Status == GuestCheckInSessionStatus.AlloggiatiInviato), ct);
+                if (!completed || await db.StayGuests.CountAsync(g => g.OrgId == booking.OrgId && g.BookingId == booking.Id, ct) < booking.NumberOfGuests ||
+                    !await alloggiatiWebService.IsStayDataCompleteAsync(booking.Id))
+                    throw new DomainConflictException(BookingErrorCodes.CheckInPending, "BookingCheckInPending");
+
+                if (last is null || last.GuestId != booking.GuestId || last.Outcome != BiometricOutcome.Accept)
+                    throw new DomainConflictException(BookingErrorCodes.IdentityPending, "BookingIdentityPending");
+            }
         }
 
         var codeUpdatedAt = await db.PropertyAccessCodes
