@@ -3466,7 +3466,7 @@ Grazie.</value>
     <value>Ricevi questo messaggio perché l'invio è attivo in Report, Fisco e file. Da lì puoi disattivarlo in ogni momento.</value>
   </data>
   <data name="ReportEmail_Pdf_Title" xml:space="preserve">
-    <value>Report</value>
+    <value>Report degli immobili</value>
   </data>
   <data name="ReportEmail_Pdf_Period" xml:space="preserve">
     <value>dal {0} al {1}</value>

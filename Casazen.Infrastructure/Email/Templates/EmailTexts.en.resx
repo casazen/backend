@@ -3466,7 +3466,7 @@ Thank you.</value>
     <value>You receive this message because the sending is on in Reports, Tax and files. You can turn it off there at any time.</value>
   </data>
   <data name="ReportEmail_Pdf_Title" xml:space="preserve">
-    <value>Report</value>
+    <value>Property report</value>
   </data>
   <data name="ReportEmail_Pdf_Period" xml:space="preserve">
     <value>from {0} to {1}</value>

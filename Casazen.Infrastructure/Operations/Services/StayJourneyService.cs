@@ -67,6 +67,16 @@ public sealed class StayJourneyService(
         return await EntriesAsync(orgId, await RowsAsync(query, ct), ct);
     }
 
+    public async Task<IReadOnlyList<StayJourneyEntry>> InHouseAsync(Guid orgId, HostScope scope, DateOnly day, Guid? propertyId, CancellationToken ct = default)
+    {
+        var start = day.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
+        var today = clock.TodayInRome();
+        var query = db.Bookings.InScope(scope)
+            .Where(b => b.OrgId == orgId && b.CheckInDate < start && b.CheckOutDate >= start && b.CheckOutDate >= today && (propertyId == null || b.PropertyId == propertyId))
+            .Where(b => AlloggiatiStatusRules.ActiveBookingStatuses.Contains(b.Status) && b.Status != BookingStatus.CheckedOut && b.NoShowAt == null);
+        return await EntriesAsync(orgId, await RowsAsync(query, ct), ct);
+    }
+
     public async Task<IReadOnlyDictionary<Guid, StayJourney>> ForBookingsAsync(Guid orgId, IReadOnlyCollection<Guid> bookingIds, CancellationToken ct = default)
     {
         if (bookingIds.Count == 0)
@@ -300,7 +310,8 @@ public sealed class StayJourneyService(
     private async Task<IReadOnlySet<Guid>> CleaningByRoutineAsync(
         Guid orgId, IReadOnlyList<Row> rows, IReadOnlyDictionary<Guid, StayCleaningFact> cleaningFacts, bool operations, DateTime now, CancellationToken ct)
     {
-        var open = rows.Where(r => cleaningFacts[r.Id] == StayCleaningFact.None && r.Status != BookingStatus.Cancelled).ToList();
+        // An unassigned entry of the calendar is only a placeholder: the automation takes its place.
+        var open = rows.Where(r => (cleaningFacts[r.Id] is StayCleaningFact.None or StayCleaningFact.Unassigned) && r.Status != BookingStatus.Cancelled).ToList();
         if (open.Count == 0 || !operations)
             return new HashSet<Guid>();
 
@@ -314,7 +325,7 @@ public sealed class StayJourneyService(
         var stays = open.Select(r => new RoutineCleaningStay(
             r.Id, r.PropertyId, r.Source, r.CheckIn, r.CheckOut, r.Guests, r.BookedAt,
             new StayTriggerClock(DateOnly.FromDateTime(r.CheckIn), DateOnly.FromDateTime(r.CheckOut), r.CheckInFrom, r.CheckOutBy, RomeCalendar.ZoneOf(r.Timezone),
-                r.Status == BookingStatus.CheckedIn || r.ArrivedAt is not null || r.Status == BookingStatus.CheckedOut, r.Status == BookingStatus.CheckedOut))).ToList();
+                r.Status == BookingStatus.CheckedIn || r.ArrivedAt is not null || r.Status == BookingStatus.CheckedOut, r.Status == BookingStatus.CheckedOut, r.ArrivedAt))).ToList();
         return await RoutineCleaningCoverage.CoveredAsync(db, conditions, orgId, stays, now, ct);
     }
 

@@ -19,6 +19,9 @@ public sealed class StayTaskService(AppDbContext db, IStayJourneyService journey
         var tasks = entries.SelectMany(StayTaskRules.FromJourney)
             .Where(t => (delivery ?? OutsideDelivery.Default).Real || !StayTaskRules.IsAlloggiatiSend(t))
             .ToList();
+        // Of a stay already begun only the cleaning is still work: without one the home is uncovered when the guest leaves.
+        tasks.AddRange((await journeys.InHouseAsync(orgId, scope, from, propertyId, ct)).SelectMany(StayTaskRules.FromJourney)
+            .Where(t => t.Type == StayTaskTypes.Cleaning));
 
         var extras = await db.GuestHostExtraOrders.AsNoTracking()
             .Where(o => o.OrgId == orgId && ids.Contains(o.BookingId) && o.Status == GuestHostExtraStatus.Requested)

@@ -3,6 +3,7 @@ using Casazen.Core.Entities.Enums;
 using Casazen.Core.Models;
 using Casazen.Core.Routines.Services;
 using Casazen.Core.Services;
+using Casazen.Core.Suppliers;
 using Casazen.Infrastructure.Data;
 using Casazen.Infrastructure.Events;
 using Casazen.Infrastructure.Services;
@@ -21,7 +22,8 @@ public sealed record RoutineCleaningStay(
     StayTriggerClock Clock);
 
 // The stays whose cleaning a routine will still create: the routine runs CreateCleaningRequest, its condition holds for the stay, the property has a
-// cleaner set up (without one the action creates nothing) and its trigger has not passed. A trigger that passed without a cleaning is the host's again.
+// cleaner set up (without one the action creates nothing) and its trigger has not passed, or the routine is paused on a wait. A trigger that passed without
+// a cleaning is the host's again, and so is a stay whose supplier refused or whose automation already failed.
 internal static class RoutineCleaningCoverage
 {
     public static async Task<IReadOnlySet<Guid>> CoveredAsync(
@@ -47,8 +49,35 @@ internal static class RoutineCleaningCoverage
                 .ToListAsync(ct))
             .ToHashSet();
 
-        foreach (var stay in stays.Where(s => setUp.Contains(s.PropertyId)))
+        var bookingIds = stays.Select(s => s.BookingId).ToList();
+        var raised = nameof(ActivityType.CleaningDue);
+        var gaveUp = (await db.ServiceRequests.AsNoTracking()
+                .Where(r => r.OrgId == orgId && r.BookingId != null && bookingIds.Contains(r.BookingId.Value)
+                    && r.Category == ServiceCategories.Cleaning && r.Status == ServiceRequestStatus.Rifiutato)
+                .Select(r => r.BookingId!.Value)
+                .ToListAsync(ct))
+            .Concat(await db.InternalActivities.AsNoTracking()
+                .Where(a => a.OrgId == orgId && a.ActivityType == raised && a.EntityId != null && bookingIds.Contains(a.EntityId.Value))
+                .Select(a => a.EntityId!.Value)
+                .ToListAsync(ct))
+            .ToHashSet();
+
+        var routineIds = routines.Select(r => r.Id).ToList();
+        var paused = (await db.RoutineExecutions.AsNoTracking()
+                .Where(e => e.OrgId == orgId && routineIds.Contains(e.RoutineId) && e.Outcome == RoutineExecutionOutcomes.Waiting)
+                .Select(e => e.ResultJson)
+                .ToListAsync(ct))
+            .Select(json => RoutinePayload.TryGetId(RoutinePayload.FromJson(RoutineExecutionResult.Parse(json).PayloadJson), "bookingId", out var id) ? id : Guid.Empty)
+            .ToHashSet();
+
+        foreach (var stay in stays.Where(s => setUp.Contains(s.PropertyId) && !gaveUp.Contains(s.BookingId)))
         {
+            if (paused.Contains(stay.BookingId))
+            {
+                covered.Add(stay.BookingId);
+                continue;
+            }
+
             var facts = RoutineConditionFacts.OfBooking(stay.PropertyId, stay.Source, stay.CheckInDate, stay.CheckOutDate, stay.Guests, stay.BookedAt);
             foreach (var routine in routines)
             {
