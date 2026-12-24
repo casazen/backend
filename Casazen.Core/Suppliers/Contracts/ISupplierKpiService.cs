@@ -20,7 +20,16 @@ public interface ISupplierKpiService
 
     Task<ShowcaseRequestStats> GetShowcaseRequestStatsAsync(Guid supplierOrgId, int days, CancellationToken cancellationToken = default);
 
+    // The suppliers nobody has rated are left out: no vote is not a low vote.
+    Task<IReadOnlyDictionary<Guid, SupplierRating>> GetRatingsBatchAsync(
+        IReadOnlyCollection<Guid> supplierOrgIds,
+        CancellationToken cancellationToken = default);
+
     Task<int> CountJobsDoneAsync(Guid supplierOrgId, CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyDictionary<Guid, int>> CountJobsDoneBatchAsync(
+        IReadOnlyCollection<Guid> supplierOrgIds,
+        CancellationToken cancellationToken = default);
 
     /// <summary>
     /// The typical time the supplier takes to answer, for the public showcase (SP-09): the <b>median</b> of

@@ -143,7 +143,8 @@ public sealed class MarketplaceCatalogService(
                     action.CanActivate,
                     action.Reason,
                     ConnectByPropertyId: MarketplaceCardRules.ConnectsByPropertyId(portal),
-                    RequiresCredentials: portal.RequiresPassword);
+                    RequiresCredentials: portal.RequiresPassword,
+                    Recommended: portal.Preferred);
             }),
         ];
     }

@@ -250,6 +250,9 @@ public class ServiceRequestDto
     // Who bears the cost (Agency, Owner, Guest) and when the host moved the request to another supplier: the host's only, null for the supplier.
     public string? Payer { get; set; }
     public DateTime? ReassignedAt { get; set; }
+
+    // The host's own vote: the supplier only ever learns the average.
+    public int? HostRating { get; set; }
     public string? RejectionReason { get; set; }
     public DateTime CreatedAt { get; set; }
     public DateTime UpdatedAt { get; set; }

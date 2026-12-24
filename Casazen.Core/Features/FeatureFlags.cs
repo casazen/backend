@@ -829,6 +829,9 @@ public static class FeatureFlags
     // Off, a host cannot send a supplier a quote request without a chosen service.
     public const string MarketplaceQuoteRequest = nameof(MarketplaceQuoteRequest);
 
+    // Off, a host cannot rate the supplier of a job that was done, and no supplier shows an average.
+    public const string SupplierRatings = nameof(SupplierRatings);
+
     // Off, a service request has no payer to choose (the agency pays, as before) and cannot be moved to another supplier once sent.
     public const string InterventionPayer = nameof(InterventionPayer);
 
@@ -998,6 +1001,7 @@ public static class FeatureFlags
         MobileNotificationCenter,
         PropertyGeneralDetails,
         MarketplaceQuoteRequest,
+        SupplierRatings,
         InterventionPayer,
         PaymentReceivables,
         DashboardCleaningAssign,
