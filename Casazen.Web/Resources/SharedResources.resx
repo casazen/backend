@@ -10147,6 +10147,12 @@ Una volta attiva, la funzione lavora sui dati che il channel manager ha già.</v
   <data name="ServiceRequestQuoteHasService" xml:space="preserve">
     <value>Una richiesta di preventivo non ha un servizio scelto: togli il servizio oppure invia una richiesta normale.</value>
   </data>
+  <data name="ServiceRequestRatingInvalid" xml:space="preserve">
+    <value>Scegli un voto da 1 a 5 stelle.</value>
+  </data>
+  <data name="ServiceRequestRatingNotAllowed" xml:space="preserve">
+    <value>Puoi dare un voto al fornitore solo a lavoro concluso.</value>
+  </data>
   <data name="ServiceRequestPayerRequired" xml:space="preserve">
     <value>Indica chi paga l'intervento: agenzia, proprietario oppure ospite.</value>
   </data>

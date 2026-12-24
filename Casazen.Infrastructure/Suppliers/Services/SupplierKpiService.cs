@@ -137,6 +137,23 @@ public partial class SupplierKpiService(
             .ToDictionaryAsync(g => g.Key, g => g.Count(), cancellationToken);
     }
 
+    public async Task<IReadOnlyDictionary<Guid, SupplierRating>> GetRatingsBatchAsync(
+        IReadOnlyCollection<Guid> supplierOrgIds,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(supplierOrgIds);
+        if (supplierOrgIds.Count == 0)
+            return new Dictionary<Guid, SupplierRating>();
+
+        var ids = supplierOrgIds.Distinct().ToList();
+        var votes = await JobsDone(db)
+            .Where(r => ids.Contains(r.SupplierOrgId) && r.HostRating != null)
+            .GroupBy(r => r.SupplierOrgId)
+            .Select(g => new { g.Key, Average = g.Average(r => (double)r.HostRating!.Value), Count = g.Count() })
+            .ToListAsync(cancellationToken);
+        return votes.ToDictionary(v => v.Key, v => SupplierRating.From(v.Average, v.Count));
+    }
+
     private static IQueryable<ServiceRequest> JobsDone(AppDbContext db) =>
         db.ServiceRequests
             .AsNoTracking()

@@ -11,4 +11,6 @@ public interface IServiceRequestInterventionActions
 
     Task<ServiceRequest> ReassignAsync(
         Guid id, Guid hostOrgId, Guid newSupplierOrgId, string userId, CancellationToken cancellationToken = default);
+
+    Task<ServiceRequest> RateSupplierAsync(Guid id, Guid hostOrgId, int rating, CancellationToken cancellationToken = default);
 }

@@ -287,6 +287,7 @@ public class SuppliersController(
         var services = await catalog.ListPickerServicesAsync(orgIds, cancellationToken);
         var medians = await kpis.GetMedianResponseMinutesBatchAsync(orgIds, cancellationToken);
         var jobsDone = await kpis.CountJobsDoneBatchAsync(orgIds, cancellationToken);
+        var ratings = await RatingsAsync(kpis, orgIds, cancellationToken);
 
         var scores = sort == SupplierPickerSort.Recommended
             ? await matcher.ScoresAsync(suppliers, ServiceRequestUrgency.Normal, cancellationToken)
@@ -298,7 +299,7 @@ public class SuppliersController(
                 listed,
                 services.TryGetValue(sp.OrgId, out var published) ? published : [],
                 medians.GetValueOrDefault(sp.OrgId), hostOrigin: hostOriginIds?.Contains(sp.OrgId),
-                completedJobs: jobsDone.GetValueOrDefault(sp.OrgId))),
+                completedJobs: jobsDone.GetValueOrDefault(sp.OrgId), rating: ratings.GetValueOrDefault(sp.OrgId))),
             query.Q,
             sort,
             services,
@@ -342,6 +343,7 @@ public class SuppliersController(
         var listed = await comuneDirectory.GetByIstatCodesAsync(SupplierComuniView.LookupCodes(supplier), cancellationToken);
         var services = await catalog.ListPickerServicesAsync([orgId], cancellationToken);
         var medians = await kpis.GetMedianResponseMinutesBatchAsync([orgId], cancellationToken);
+        var ratings = await RatingsAsync(kpis, [orgId], cancellationToken);
 
         return Ok(SupplierPickerDto.From(
             supplier,
@@ -349,7 +351,7 @@ public class SuppliersController(
             services.TryGetValue(orgId, out var published) ? published : [],
             medians.GetValueOrDefault(orgId),
             maxServices: int.MaxValue, hostOrigin: choices.HostOriginIds?.Contains(orgId),
-            completedJobs: await kpis.CountJobsDoneAsync(orgId, cancellationToken)));
+            completedJobs: await kpis.CountJobsDoneAsync(orgId, cancellationToken), rating: ratings.GetValueOrDefault(orgId)));
     }
 
     /// <summary>
@@ -381,6 +383,12 @@ public class SuppliersController(
 
         return Ok(new SupplierWeekAvailabilityDto(week.From, week.To, week.SupplierOrgIds));
     }
+
+    private async Task<IReadOnlyDictionary<Guid, SupplierRating>> RatingsAsync(
+        ISupplierKpiService kpis, IReadOnlyCollection<Guid> orgIds, CancellationToken cancellationToken) =>
+        features.IsEnabled(FeatureFlags.SupplierRatings)
+            ? await kpis.GetRatingsBatchAsync(orgIds, cancellationToken)
+            : new Dictionary<Guid, SupplierRating>();
 
     private async Task<PropertySupplierChoices> PickerSuppliersAsync(bool includeTrusted, Guid? propertyId, bool accountScope,
         IHostScopeResolver hostScopeResolver, IReadOnlyCollection<ComuneTarget> targets, string? category, CancellationToken ct)

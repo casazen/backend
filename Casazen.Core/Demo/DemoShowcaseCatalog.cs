@@ -25,7 +25,7 @@ namespace Casazen.Core.Demo;
 /// </remarks>
 public static partial class DemoShowcaseCatalog
 {
-    public const string Version = "2026-12-23.3";
+    public const string Version = "2026-12-24.1";
 
     public const string ResetConfirmation = "RESET";
 
@@ -1101,9 +1101,9 @@ public static partial class DemoShowcaseCatalog
 
     public static IReadOnlyList<DemoMarketplaceSupplierFactsTemplate> MarketplaceSupplierFactsExamples { get; } =
     [
-        new("TEST Pulizie Lago", ServiceCategories.Cleaning, CompletedJobs: 38, FreeThisWeek: true, Scenario.MarketplaceSupplierFacts),
-        new("TEST Idraulica", ServiceCategories.Plumbing, CompletedJobs: 12, FreeThisWeek: false, Scenario.MarketplaceSupplierFacts),
-        new("TEST Giardini", ServiceCategories.Gardening, CompletedJobs: 0, FreeThisWeek: true, Scenario.MarketplaceSupplierFacts),
+        new("TEST Pulizie Lago", ServiceCategories.Cleaning, CompletedJobs: 38, FreeThisWeek: true, HostRatings: [5, 5, 5, 5, 5, 5, 5, 5, 5, 4], Scenario.MarketplaceSupplierFacts),
+        new("TEST Idraulica", ServiceCategories.Plumbing, CompletedJobs: 12, FreeThisWeek: false, HostRatings: [5, 4, 5, 4, 5], Scenario.MarketplaceSupplierFacts),
+        new("TEST Giardini", ServiceCategories.Gardening, CompletedJobs: 0, FreeThisWeek: true, HostRatings: [], Scenario.MarketplaceSupplierFacts),
     ];
 
     public static IReadOnlyList<DemoServiceRequestPhotosTemplate> ServiceRequestPhotosExamples { get; } =
@@ -3538,7 +3538,7 @@ public sealed record DemoServiceRequestPhotosTemplate(
     IReadOnlyList<string> SupplierPhotos,
     string Scenario);
 
-public sealed record DemoMarketplaceSupplierFactsTemplate(string SupplierName, string Category, int CompletedJobs, bool FreeThisWeek, string Scenario);
+public sealed record DemoMarketplaceSupplierFactsTemplate(string SupplierName, string Category, int CompletedJobs, bool FreeThisWeek, IReadOnlyList<int> HostRatings, string Scenario);
 
 public sealed record DemoMarketplaceQuoteRequestTemplate(
     string Key,

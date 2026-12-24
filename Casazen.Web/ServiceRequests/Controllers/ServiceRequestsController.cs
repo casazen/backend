@@ -897,6 +897,31 @@ public class ServiceRequestsController(
             cancellationToken);
     }
 
+    /// <summary>
+    /// The stars the host gives the supplier for a job that was done (<c>Features:SupplierRatings</c>, 404 while off): <c>{ "rating": 1-5 }</c>, one
+    /// vote per request that a new one replaces. <c>servicerequest.write</c> on the request's property. 422
+    /// <c>service_request_rating_not_allowed</c> while the work is not completed; 404 <c>service_request_not_found</c> outside the caller's scope.
+    /// </summary>
+    [HttpPut("{id:guid}/rating")]
+    [FeatureGate(FeatureFlags.SupplierRatings)]
+    [Authorize(Policy = CasazenPolicies.ServiceRequestWrite)]
+    [ProducesResponseType(typeof(ServiceRequestDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status422UnprocessableEntity)]
+    public Task<ActionResult<ServiceRequestDto>> RateSupplier(
+        Guid id,
+        [FromBody] RateServiceRequestSupplierRequest request,
+        [FromServices] IServiceRequestInterventionActions interventions,
+        CancellationToken cancellationToken) =>
+        HostActionAsync(
+            id,
+            ServiceRequestOperations.Write,
+            hostOrgId => interventions.RateSupplierAsync(id, hostOrgId, request.Rating!.Value, cancellationToken),
+            cancellationToken);
+
     private Task<ActionResult<ServiceRequestDto>> HostActionAsync(
         Guid id,
         Func<Guid, Task<ServiceRequest>> action,
@@ -1195,6 +1220,7 @@ public class ServiceRequestsController(
             ChargeToGuest = r.ChargeToGuest,
             Payer = forSupplier ? null : r.Payer.ToString(),
             ReassignedAt = forSupplier ? null : r.ReassignedAt,
+            HostRating = forSupplier ? null : r.HostRating,
             RejectionReason = r.RejectionReason,
             CreatedAt = r.CreatedAt,
             UpdatedAt = r.UpdatedAt,

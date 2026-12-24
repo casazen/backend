@@ -320,6 +320,12 @@ public class SupplierPickerDto
 
     public int CompletedJobs { get; set; }
 
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public decimal? Rating { get; set; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? RatingCount { get; set; }
+
     /// <summary>
     /// The "Verificato" badge: an active profile with a VAT number (<see cref="SupplierVerification.IsProfileVerified"/>). Only the
     /// boolean is sent, never the VAT number; it does not depend on the Stripe account.
@@ -364,7 +370,7 @@ public class SupplierPickerDto
         IReadOnlyDictionary<string, Comune>? listed,
         IReadOnlyList<SupplierPickerService> services,
         int? medianResponseMinutes,
-        int maxServices = SupplierPickerLimits.MaxServices, bool? hostOrigin = null, int completedJobs = 0)
+        int maxServices = SupplierPickerLimits.MaxServices, bool? hostOrigin = null, int completedJobs = 0, SupplierRating? rating = null)
     {
         var dto = From(sp, listed);
         dto.HostOrigin = hostOrigin;
@@ -375,6 +381,8 @@ public class SupplierPickerDto
         dto.PriceFromUnit = cheapest?.PriceUnit;
         dto.MedianResponseMinutes = medianResponseMinutes;
         dto.CompletedJobs = completedJobs;
+        dto.Rating = rating?.Average;
+        dto.RatingCount = rating?.Count;
         return dto;
     }
 }
