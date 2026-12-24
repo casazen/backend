@@ -28,6 +28,7 @@ public sealed class BookingWorkspaceController(
     IAuthorizationService authorization,
     IBookingWorkspaceService workspace,
     IBookingNoteService notes,
+    IBookingChargeService charges,
     IPdfDocumentRenderer pdf,
     IStringLocalizer<SharedResources> t) : ControllerBase
 {
@@ -39,6 +40,45 @@ public sealed class BookingWorkspaceController(
         if (!await authorization.IsAuthorizedAsync(User, check.Resource!, PaymentOperations.Read)) return Forbid();
         var money = await workspace.GetMoneyAsync(check.Resource!.OrgId, id, ct);
         return money is null ? BookingNotFound() : Ok(BookingMoneyDto.From(money, kind => t[$"BookingMoneyLine{kind}"].Value));
+    }
+
+    [HttpPost("charges")]
+    [Authorize(Policy = CasazenPolicies.PaymentWrite)]
+    public async Task<IActionResult> AddCharge(Guid id, [FromBody] BookingChargeRequest request, CancellationToken ct)
+    {
+        var check = await WritableMoneyAsync(id, ct);
+        if (check.Denied is not null) return check.Denied;
+        var charge = await charges.AddAsync(check.OrgId, id, new BookingChargeInput(request.Name, request.Amount), User.GetUserId()!, ct);
+        return StatusCode(StatusCodes.Status201Created, BookingMoneyChargeDto.From(charge));
+    }
+
+    [HttpDelete("charges/{chargeId:guid}")]
+    [Authorize(Policy = CasazenPolicies.PaymentWrite)]
+    public async Task<IActionResult> RemoveCharge(Guid id, Guid chargeId, CancellationToken ct)
+    {
+        var check = await WritableMoneyAsync(id, ct);
+        if (check.Denied is not null) return check.Denied;
+        await charges.RemoveAsync(check.OrgId, id, chargeId, ct);
+        return NoContent();
+    }
+
+    [HttpPost("charges/{chargeId:guid}/collect")]
+    [Authorize(Policy = CasazenPolicies.PaymentWrite)]
+    public async Task<IActionResult> CollectCharge(Guid id, Guid chargeId, [FromBody] BookingChargeCollectRequest request, CancellationToken ct)
+    {
+        var check = await WritableMoneyAsync(id, ct);
+        if (check.Denied is not null) return check.Denied;
+        var charge = await charges.CollectAsync(check.OrgId, id, chargeId, new BookingChargeCollection(request.Method!.Value, request.ReceivedOn), ct);
+        return Ok(BookingMoneyChargeDto.From(charge));
+    }
+
+    [HttpPost("charges/{chargeId:guid}/payment-link")]
+    [Authorize(Policy = CasazenPolicies.PaymentWrite)]
+    public async Task<IActionResult> ShareChargeLink(Guid id, Guid chargeId, [FromBody] BookingChargeLinkRequest request, CancellationToken ct)
+    {
+        var check = await WritableMoneyAsync(id, ct);
+        if (check.Denied is not null) return check.Denied;
+        return Ok(await charges.ShareLinkAsync(check.OrgId, id, chargeId, request.Send, User.GetUserId()!, ct));
     }
 
     [HttpGet("summary.pdf")]
@@ -110,6 +150,16 @@ public sealed class BookingWorkspaceController(
         if (check.Denied is not null) return check.Denied;
         await notes.DeleteAsync(check.Resource!.OrgId, id, noteId, await CallerAsync(), ct);
         return NoContent();
+    }
+
+    private async Task<(IActionResult? Denied, Guid OrgId)> WritableMoneyAsync(Guid id, CancellationToken ct)
+    {
+        var check = await this.BookingAsync(resources, authorization, id, BookingOperations.Write, ct);
+        if (check.Denied is not null)
+            return (check.Denied, Guid.Empty);
+        return await authorization.IsAuthorizedAsync(User, check.Resource!, PaymentOperations.Write)
+            ? (null, check.Resource!.OrgId)
+            : (Forbid(), Guid.Empty);
     }
 
     private async Task<BookingNoteAuthor> CallerAsync() => new(

@@ -582,6 +582,7 @@ public class FiscalDocumentAutomationTests
         var rows = Assert.IsAssignableFrom<IReadOnlyList<BookingFiscalDocumentDto>>(Assert.IsType<OkObjectResult>(served.Result).Value);
         Assert.Equal([("Invoice", "Issued", "2026/1", 362m, "EUR"), ("Invoice", "Draft", null, 120m, "EUR")], rows.Select(r => (r.Kind, r.Status, r.Number, r.Total, r.Currency)).ToList());
         Assert.All(rows, r => Assert.Equal(nameof(FiscalDocumentPaymentState.ToCollect), r.PaymentState));
+        Assert.All(rows, r => Assert.Equal(nameof(FiscalDocumentSource.CasaZen), r.Source));
 
         var missing = await Controller(documents.Object, Mock.Of<IHostResourceLookup>(), allowed: true, new HostScope(OrgId)).ForBooking(Guid.NewGuid());
         Assert.Equal(StatusCodes.Status404NotFound, (missing.Result as IStatusCodeActionResult)?.StatusCode);

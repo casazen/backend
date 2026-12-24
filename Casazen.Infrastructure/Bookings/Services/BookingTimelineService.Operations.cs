@@ -7,6 +7,7 @@ using Casazen.Core.GuestPortal;
 using Casazen.Core.Models;
 using Casazen.Core.Services;
 using Casazen.Core.Suppliers;
+using Casazen.Infrastructure.Users.Services;
 using Microsoft.EntityFrameworkCore;
 using Kind = Casazen.Core.Services.BookingTimelineKind;
 
@@ -17,10 +18,10 @@ public sealed partial class BookingTimelineService
     private static readonly JsonSerializerOptions EventJson = new(JsonSerializerDefaults.Web);
 
     private async Task<BookingTimelineFacts> WithOperationsAsync(
-        BookingTimelineFacts facts, Booking stay, bool services, bool routines, bool agreedTimes, CancellationToken ct)
+        BookingTimelineFacts facts, Booking stay, bool services, bool routines, bool agreedTimes, bool includeAmounts, CancellationToken ct)
     {
         var operations = new List<BookingTimelineEvent>();
-        var actors = new Dictionary<Kind, string>();
+        var actors = new Dictionary<Kind, BookingTimelineActor>();
         var org = stay.OrgId;
         var id = stay.Id;
         var ready = await db.StayCheckouts.AsNoTracking()
@@ -31,26 +32,51 @@ public sealed partial class BookingTimelineService
 
         var changes = await db.GuestStayChanges.AsNoTracking()
             .Where(c => c.OrgId == org && c.BookingId == id)
-            .Select(c => new { c.CreatedAt, c.ApprovedAt, c.RejectedAt }).ToListAsync(ct);
+            .Select(c => new { c.CreatedAt, c.ApprovedAt, c.RejectedAt, c.OriginalArrival, c.OriginalDeparture, c.OriginalGuests, c.OriginalChildren, c.Arrival, c.Departure, c.Adults, c.ChildrenAges }).ToListAsync(ct);
         foreach (var change in changes)
         {
-            operations.Add(Entry(Kind.GuestChangeRequested, change.CreatedAt, new() { Actor = "Guest" }));
+            operations.Add(Entry(Kind.GuestChangeRequested, change.CreatedAt, new()
+            {
+                Actor = "Guest",
+                Change = Change(
+                    DateOnly.FromDateTime(change.OriginalArrival), DateOnly.FromDateTime(change.Arrival),
+                    DateOnly.FromDateTime(change.OriginalDeparture), DateOnly.FromDateTime(change.Departure),
+                    change.OriginalGuests, change.Adults + change.ChildrenAges.Length),
+            }));
             if (change.ApprovedAt is { } approved)
                 operations.Add(Entry(Kind.GuestChangeAccepted, approved, new() { Actor = "Host" }));
             if (change.RejectedAt is { } rejected)
                 operations.Add(Entry(Kind.GuestChangeDeclined, rejected, new() { Actor = "Host" }));
         }
 
+        var charges = new List<GuestHostExtraOrder>();
         var extras = await db.GuestHostExtraOrders.AsNoTracking()
             .Where(c => c.OrgId == org && c.BookingId == id)
-            .Select(c => new { c.CreatedAt, c.Name, c.Status, c.AgreedTime, c.AgreedCalendar }).ToListAsync(ct);
+            .ToListAsync(ct);
+        var payments = facts.Payments.ToList();
         foreach (var extra in extras)
         {
+            if (extra is { PaidAt: { } paidAt, IsPaidWithBooking: false } && extra.Status is GuestHostExtraStatus.Paid or GuestHostExtraStatus.Fulfilled)
+            {
+                payments.Add(new BookingTimelinePayment(PaymentStatus.Completed, extra.CollectedWith ?? PaymentMethod.CreditCard, extra.Amount, extra.PaidAt!.Value)
+                {
+                    ServiceName = extra.Name,
+                    ThroughStripe = extra.CollectedWith is null,
+                    WithPaymentLink = extra.IsHostCharge && extra.CollectedWith is null,
+                });
+            }
+            if (extra.IsHostCharge)
+            {
+                if (extra.Status != GuestHostExtraStatus.Cancelled)
+                    charges.Add(extra);
+                continue;
+            }
             var confirmed = agreedTimes && extra.Status is GuestHostExtraStatus.Paid or GuestHostExtraStatus.Fulfilled;
             operations.Add(Entry(Kind.GuestExtraRequested, extra.CreatedAt, new()
             {
                 Actor = "Guest",
                 ServiceName = extra.Name,
+                Amount = includeAmounts ? extra.Amount : null,
                 ExtraStatus = extra.Status.ToString(),
                 AgreedTime = confirmed ? extra.AgreedTime?.ToString("HH:mm", CultureInfo.InvariantCulture) : null,
                 AgreedCalendar = confirmed ? extra.AgreedCalendar?.ToString() : null,
@@ -67,7 +93,27 @@ public sealed partial class BookingTimelineService
                     db.GuestCheckInSessions.Any(s => s.OrgId == org && s.BookingId == id && s.Id == e.EntityId) ||
                     db.AlloggiatiWebReports.Any(a => a.OrgId == org && a.BookingId == id && a.Id == e.EntityId)))))
             .OrderBy(e => e.OccurredAt).ThenBy(e => e.Id)
-            .Select(e => new { e.Id, e.EventType, e.EntityId, e.OccurredAt, e.PayloadJson }).ToListAsync(ct);
+            .Select(e => new { e.Id, e.EventType, e.EntityId, e.OccurredAt, e.PayloadJson, e.ActorUserId }).ToListAsync(ct);
+        var requesters = requestIds.Length == 0
+            ? []
+            : await db.OutboxEvents.AsNoTracking()
+                .Where(e => e.OrgId == org && requestIds.Contains(e.EntityId) && e.EventType == DomainEventType.ServiceRequestCreated && e.ActorUserId != null)
+                .Select(e => new { e.EntityId, e.ActorUserId }).ToListAsync(ct);
+        var names = await UserShortNames.OfAsync(
+            db, outbox.Select(e => e.ActorUserId).Concat(requesters.Select(e => e.ActorUserId)).Concat(charges.Select(c => c.AddedByUserId)), ct);
+        string? NameOf(string? userId) => userId is null ? null : names.GetValueOrDefault(userId);
+        foreach (var charge in charges)
+            operations.Add(Entry(Kind.ChargeAdded, charge.CreatedAt, new()
+            {
+                Actor = nameof(BookingEventOrigin.Host),
+                ActorName = NameOf(charge.AddedByUserId),
+                ServiceName = charge.Name,
+                Amount = includeAmounts ? charge.Amount : null,
+            }));
+        operations = operations.Select(o => o.Kind == Kind.ServiceRequested && o.Data.Actor == nameof(ServiceRequestActorParty.Host)
+            && requesters.FirstOrDefault(q => q.EntityId == o.Data.ServiceRequestId) is { } requester
+                ? o with { Data = o.Data with { ActorName = NameOf(requester.ActorUserId) } }
+                : o).ToList();
         var noShow = outbox.FirstOrDefault(e => e.EntityId == id && e.EventType == DomainEventType.BookingNoShowMarked);
         foreach (var e in outbox.Where(e => e.EntityId == id))
         {
@@ -84,14 +130,24 @@ public sealed partial class BookingTimelineService
                 _ => null,
             };
             if (kind is null) continue;
-            var origin = Origin(e.PayloadJson, stay);
+            var payload = PayloadOf(e.PayloadJson, stay);
+            var origin = payload?.Origin.ToString();
+            var name = payload?.Origin == BookingEventOrigin.Host ? NameOf(e.ActorUserId) : null;
             if (kind is Kind.BookingModified or Kind.NoShowMarked ||
                 (kind == Kind.Arrived && origin == "System" && noShow is not null && e.OccurredAt <= noShow.OccurredAt))
-                operations.Add(Entry(kind.Value, e.OccurredAt, new() { Actor = origin }));
+                operations.Add(Entry(kind.Value, e.OccurredAt, new()
+                {
+                    Actor = origin,
+                    ActorName = name,
+                    Change = payload?.Changes is { } was
+                        ? Change(was.CheckInWas ?? payload.CheckIn, payload.CheckIn, was.CheckOutWas ?? payload.CheckOut, payload.CheckOut,
+                            was.GuestsWere, was.GuestsNow, was.PropertyWas is not null)
+                        : null,
+                }));
             else if (origin is not null)
             {
-                actors[kind.Value] = origin;
-                if (kind == Kind.Created) actors[Kind.RequestReceived] = origin;
+                actors[kind.Value] = new(origin, name);
+                if (kind == Kind.Created) actors[Kind.RequestReceived] = new(origin, name);
             }
         }
         if (noShow is null && stay.NoShowAt is { } marked)
@@ -114,16 +170,26 @@ public sealed partial class BookingTimelineService
                     new() { Actor = "Routine", RoutineId = run.RoutineId, RoutineName = run.Name, RoutineOutcome = run.Outcome, RoutineActions = actions }));
             }
         }
-        return facts with { Operations = operations, Actors = actors };
+        return facts with { Payments = payments, Operations = operations, Actors = actors };
     }
 
-    private static string? Origin(string json, Booking stay)
+    private static BookingTimelineChange Change(
+        DateOnly checkInWas, DateOnly checkIn, DateOnly checkOutWas, DateOnly checkOut, int? guestsWere, int? guests, bool propertyChanged = false)
+    {
+        var guestsChanged = guestsWere != guests;
+        return new(
+            checkInWas != checkIn ? checkInWas : null, checkInWas != checkIn ? checkIn : null,
+            checkOutWas != checkOut ? checkOutWas : null, checkOutWas != checkOut ? checkOut : null,
+            guestsChanged ? guestsWere : null, guestsChanged ? guests : null, propertyChanged);
+    }
+
+    private static BookingEventPayload? PayloadOf(string json, Booking stay)
     {
         try
         {
             var payload = JsonSerializer.Deserialize<BookingEventPayload>(json, EventJson);
             return payload?.BookingId == stay.Id && payload.PropertyId == stay.PropertyId && Enum.IsDefined(payload.Origin)
-                ? payload.Origin.ToString() : null;
+                ? payload : null;
         }
         catch (JsonException)
         {

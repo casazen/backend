@@ -29,6 +29,9 @@ internal sealed class GuestHostExtraOrderConfiguration : IEntityTypeConfiguratio
     public void Configure(EntityTypeBuilder<GuestHostExtraOrder> entity)
     {
         entity.HasOne<FiscalDocument>().WithMany().HasForeignKey(x => x.SupplementToDocumentId).OnDelete(DeleteBehavior.Restrict);
+        entity.Ignore(x => x.IsHostCharge);
+        entity.Ignore(x => x.IsPaidWithBooking);
+        entity.Property(x => x.CollectedWith).HasConversion<string>().HasMaxLength(20);
         entity.HasIndex(x => new { x.OrgId, x.BookingId });
         entity.HasIndex(x => new { x.OrgId, x.ExtraId });
         entity.HasIndex(x => new { x.Status, x.ServiceStartsAt }).HasFilter("\"NeedsApproval\"");

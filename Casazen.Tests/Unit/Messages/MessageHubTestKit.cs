@@ -102,14 +102,15 @@ internal static class MessageHubTestKit
         IGuestMessageService? guestMessages = null,
         IChannelMappingService? channelMapping = null,
         IOtaAttachmentFetcher? attachments = null,
-        Casazen.Core.Features.IFeatureFlags? flags = null) =>
+        Casazen.Core.Features.IFeatureFlags? flags = null,
+        Casazen.Core.Platform.OutsideDelivery? delivery = null) =>
         new(
             db,
             guestMessages ?? Mock.Of<IGuestMessageService>(),
             channelMapping ?? Mock.Of<IChannelMappingService>(),
             attachments ?? Mock.Of<IOtaAttachmentFetcher>(),
             NullLogger<MessageHubService>.Instance,
-            new FixedTimeProvider(Now), flags: flags);
+            new FixedTimeProvider(Now), flags: flags, delivery: delivery);
 
     private static Guest NewGuest(Guid orgId, string first, string last) => new()
     {

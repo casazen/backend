@@ -313,6 +313,9 @@
   <data name="MarketingEmail_BrandLink" xml:space="preserve"><value>Unsere Website besuchen</value></data>
   <data name="Guest_Extra_Greeting" xml:space="preserve"><value>Hallo {0},</value></data>
   <data name="Guest_Extra_PaymentNote" xml:space="preserve"><value>Du bezahlst sicher in deinem Gästebereich. Der Service ist erst nach der Zahlung bestätigt.</value></data>
+  <data name="Guest_Charge_Subject" xml:space="preserve"><value>Zahlung für „{0}“</value></data>
+  <data name="Guest_Charge_Title" xml:space="preserve"><value>Hallo {0}, die Zahlung für «{1}» steht noch aus</value></data>
+  <data name="Guest_Charge_Body" xml:space="preserve"><value>Dein Gastgeber hat &lt;strong&gt;{0}&lt;/strong&gt; zu deinem Aufenthalt hinzugefügt. Du kannst jederzeit online bezahlen.</value></data>
   <data name="Guest_ExtraApproved_Pill" xml:space="preserve"><value>Angenommen von {0}</value></data>
   <data name="Guest_ExtraApproved_Title" xml:space="preserve"><value>Hallo {0}, «{1}» wartet auf dich</value></data>
   <data name="Guest_ExtraReminder_Title" xml:space="preserve"><value>{0}, für «{1}» fehlt nur noch die Zahlung</value></data>

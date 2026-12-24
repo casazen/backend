@@ -60,7 +60,19 @@ public sealed class IdentityOperatorWorkbench(
             latest is { Method: VerificationMethod.Operator, Outcome: BiometricOutcome.Escalate } ? null : latest?.Outcome,
             CanDecide(booking),
             prefill,
-            await evidence.ListAsync(scope, bookingId, ct) ?? []);
+            await evidence.ListAsync(scope, bookingId, ct) ?? [],
+            await ComparisonWithDocumentAsync(booking.OrgId, bookingId, ct));
+    }
+
+    // The session keeps how the document compared with the check-in data, never the values read on it. The case shows the head of the stay, so a
+    // comparison made for another guest is not shown next to their data.
+    private async Task<DocumentCheck?> ComparisonWithDocumentAsync(Guid orgId, Guid bookingId, CancellationToken ct)
+    {
+        var session = await db.GuestCheckInSessions.AsNoTracking()
+            .Where(s => s.OrgId == orgId && s.BookingId == bookingId && s.DocumentCheckJson != null)
+            .OrderByDescending(s => s.CreatedAt)
+            .FirstOrDefaultAsync(ct);
+        return session is not null && IdentityVerificationFlowService.ReadCheck(session) is { VerifyingGuestPosition: 0 } stored ? stored.Check : null;
     }
 
     public async Task<WorkbenchDecisionResult> DecideAsync(HostScope scope, Guid bookingId, WorkbenchDecision decision, string operatorUserId, CancellationToken ct)
@@ -503,4 +515,5 @@ public sealed record WorkbenchCase(
     BiometricOutcome? Outcome,
     bool CanDecide,
     IdentityRegisterDocument Prefill,
-    IReadOnlyList<IdentityEvidenceItem> Evidence);
+    IReadOnlyList<IdentityEvidenceItem> Evidence,
+    DocumentCheck? DocumentCheck = null);

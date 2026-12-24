@@ -81,6 +81,12 @@ public static partial class DemoShowcaseCatalog
         new("villa-lago", "arrivo", BookingMoneyLineKind.Cleaning, BookingLineFiscalState.ToIssue, null, Scenario.BookingMoneyFiscal),
     ];
 
+    public static IReadOnlyList<DemoBookingChargeTemplate> BookingChargeExamples { get; } =
+    [
+        new("villa-lago", "arrivo", "Late check-out TEST", 30m, true, Scenario.BookingCharges),
+        new("villa-lago", "arrivo", "Noleggio biciclette TEST", 24m, false, Scenario.BookingCharges),
+    ];
+
     public static IReadOnlyList<DemoOwnerNetAdjustmentTemplate> OwnerNetAdjustmentExamples { get; } =
     [
         new("villa-lago", "arrivo", "Sostituzione lampadina TEST", 12m, true, Scenario.OwnerNetAdjustment),
@@ -143,6 +149,8 @@ public sealed record DemoOwnerBookingNetTemplate(
 
 public sealed record DemoFiscalLineTemplate(
     string PropertyKey, string BookingKey, BookingMoneyLineKind Line, BookingLineFiscalState State, string? DocumentNumber, string Scenario);
+
+public sealed record DemoBookingChargeTemplate(string PropertyKey, string BookingKey, string Name, decimal Amount, bool Settled, string Scenario);
 
 public sealed record DemoOwnerNetAdjustmentTemplate(string PropertyKey, string BookingKey, string Description, decimal Amount, bool Posted, string Scenario);
 

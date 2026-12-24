@@ -88,7 +88,7 @@ public static class BookingEvents
                 return;
         }
 
-        Add(recorder, type, booking, origin, key);
+        Add(recorder, type, booking, origin, key, type == DomainEventType.BookingModified ? ChangesOf(db, booking) : null);
     }
 
     public static void Withdraw(AppDbContext db, Guid bookingId)
@@ -103,12 +103,32 @@ public static class BookingEvents
         }
     }
 
-    private static void Add(IDomainEventRecorder recorder, DomainEventType type, Booking booking, BookingEventOrigin origin, string key)
+    private static void Add(IDomainEventRecorder recorder, DomainEventType type, Booking booking, BookingEventOrigin origin, string key, BookingEventChanges? changes = null)
     {
         var payload = BookingEventPayload.Of(booking, origin);
         if (type == DomainEventType.CheckInCompleted && origin == BookingEventOrigin.System)
             payload = payload with { AutomaticArrivalAt = booking.ArrivedAt };
+        if (changes is not null)
+            payload = payload with { Changes = changes };
         recorder.Record(type, booking.Id, payload, key, booking.OrgId);
+    }
+
+    private static BookingEventChanges? ChangesOf(AppDbContext db, Booking booking)
+    {
+        var entry = db.Entry(booking);
+        if (entry.State != EntityState.Modified)
+            return null;
+        var checkIn = entry.Property(b => b.CheckInDate).OriginalValue;
+        var checkOut = entry.Property(b => b.CheckOutDate).OriginalValue;
+        var guests = entry.Property(b => b.NumberOfGuests).OriginalValue;
+        var property = entry.Property(b => b.PropertyId).OriginalValue;
+        var changes = new BookingEventChanges(
+            checkIn.Date != booking.CheckInDate.Date ? DateOnly.FromDateTime(checkIn) : null,
+            checkOut.Date != booking.CheckOutDate.Date ? DateOnly.FromDateTime(checkOut) : null,
+            guests != booking.NumberOfGuests ? guests : null,
+            guests != booking.NumberOfGuests ? booking.NumberOfGuests : null,
+            property != booking.PropertyId ? property : null);
+        return changes.Any ? changes : null;
     }
 
     private static async Task<bool> IsTakenAsync(AppDbContext db, Guid orgId, string key, CancellationToken cancellationToken)

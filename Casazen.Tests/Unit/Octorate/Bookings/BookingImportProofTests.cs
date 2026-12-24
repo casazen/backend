@@ -541,9 +541,10 @@ public class BookingImportProofTests
             Assert.Equal((OrgA, booking.Id), (e.OrgId, e.EntityId));
             using var json = JsonDocument.Parse(e.PayloadJson);
             Assert.Equal("Octorate", json.RootElement.GetProperty("Origin").GetString());
-            Assert.Equal(
-                ["BookingId", "CheckIn", "CheckOut", "Origin", "PropertyId", "Source", "Status"],
-                json.RootElement.EnumerateObject().Select(p => p.Name).Order(StringComparer.Ordinal));
+            string[] expected = e.EventType == DomainEventType.BookingModified
+                ? ["BookingId", "Changes", "CheckIn", "CheckOut", "Origin", "PropertyId", "Source", "Status"]
+                : ["BookingId", "CheckIn", "CheckOut", "Origin", "PropertyId", "Source", "Status"];
+            Assert.Equal(expected, json.RootElement.EnumerateObject().Select(p => p.Name).Order(StringComparer.Ordinal));
             foreach (var forbidden in new[] { "Giulietta", "Capuleti", "gatti" })
                 Assert.DoesNotContain(forbidden, e.PayloadJson, StringComparison.OrdinalIgnoreCase);
         });

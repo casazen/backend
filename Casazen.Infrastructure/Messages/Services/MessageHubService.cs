@@ -1,12 +1,14 @@
-using Casazen.Core.Features;
 using Casazen.Core.Authorization;
 using Casazen.Core.Bookings;
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Exceptions;
+using Casazen.Core.Features;
+using Casazen.Core.Platform;
 using Casazen.Core.Services;
 using Casazen.Core.Utilities;
 using Casazen.Infrastructure.Data;
+using Casazen.Infrastructure.Messages.Services;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 
@@ -34,7 +36,8 @@ public sealed partial class MessageHubService(
     TimeProvider? timeProvider = null,
     IOtaReviewService? otaReviews = null,
     IFeatureFlags? flags = null,
-    WhatsAppChatService? whatsAppChat = null) : IMessageHubService
+    WhatsAppChatService? whatsAppChat = null,
+    OutsideDelivery? delivery = null) : IMessageHubService
 {
     public const string ThreadNotFoundCode = "thread_not_found";
 
@@ -315,6 +318,7 @@ public sealed partial class MessageHubService(
         // the stay it was linked to at the first one, which the caller may not reach (the detail applies the same rule). A conversation with no house is
         // listed to a scope that reaches every house, which may see any stay. The booking id, the code, the guest, the dates and the state of the
         // list, and so the filter by booking, all come from here.
+        var waiting = db.OtaMessageThreads.Where(OtaThreadReplies.Waiting(db, openFrom, delivery ?? OutsideDelivery.Default)).Select(t => t.Id);
         var ota = db.OtaMessageThreads
             .AsNoTracking()
             .Where(t => t.OrgId == orgId)
@@ -339,7 +343,7 @@ public sealed partial class MessageHubService(
                 IsArchived = x.Thread.IsArchived,
                 LastMessageAt = x.Thread.LastMessageAt,
                 UnreadCount = x.Thread.UnreadCount,
-                NeedsReply = !x.Thread.IsArchived && x.Thread.LastMessageDirection == OtaMessageDirection.Inbound,
+                NeedsReply = waiting.Contains(x.Thread.Id),
                 BusinessNumber = null,
             });
 
@@ -650,13 +654,15 @@ public sealed partial class MessageHubService(
                 t.Kind,
                 t.OctorateAccommodationId,
                 t.GuestDisplayName,
-                t.LastMessageDirection,
                 t.UnreadCount,
                 t.IsArchived,
                 t.AnonymizedAt,
             })
             .FirstOrDefaultAsync(cancellationToken)
             ?? throw ThreadNotFound();
+        var needsReply = await db.OtaMessageThreads
+            .Where(t => t.OrgId == scope.OrgId && t.Id == key.Id)
+            .AnyAsync(OtaThreadReplies.Waiting(db, OtaThreadReplies.OpenFrom(new DateTimeOffset(Now())), delivery ?? OutsideDelivery.Default), cancellationToken);
 
         var latest = await db.OtaMessages
             .AsNoTracking()
@@ -716,7 +722,7 @@ public sealed partial class MessageHubService(
             thread.PropertyId is null,
             thread.GuestDisplayName ?? card?.GuestName,
             thread.UnreadCount,
-            !thread.IsArchived && thread.LastMessageDirection == OtaMessageDirection.Inbound,
+            needsReply,
             thread.AnonymizedAt is not null,
             card?.Card,
             card?.GuestId,

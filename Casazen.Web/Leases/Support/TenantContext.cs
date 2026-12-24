@@ -91,6 +91,8 @@ public sealed class TenantContext(
         }
     }
 
+    public string? UserId => portal?.Current is null && !_backgroundOrgScope ? ResolveSub() : null;
+
     public bool IsCallerInactive => _callerInactive;
 
     public bool IsCallerOrgMemberDeactivated => _callerOrgMemberDeactivated;
