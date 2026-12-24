@@ -73,8 +73,18 @@ public sealed class UsualCleaningPlanner(AppDbContext db, IFeatureFlags flags, T
                 .Where(b => b.OrgId == orgId && bookingIds.Contains(b.Id))
                 .Select(b => new
                 {
-                    b.Id, b.PropertyId, b.Source, b.CheckInDate, b.CheckOutDate, b.NumberOfGuests, b.CreatedAt, b.Status, b.ArrivedAt,
-                    b.Property.Timezone, b.Property.CheckInFrom, b.Property.CheckOutBy,
+                    b.Id,
+                    b.PropertyId,
+                    b.Source,
+                    b.CheckInDate,
+                    b.CheckOutDate,
+                    b.NumberOfGuests,
+                    b.CreatedAt,
+                    b.Status,
+                    b.ArrivedAt,
+                    b.Property.Timezone,
+                    b.Property.CheckInFrom,
+                    b.Property.CheckOutBy,
                 })
                 .ToListAsync(ct))
             .Select(b => new RoutineCleaningStay(

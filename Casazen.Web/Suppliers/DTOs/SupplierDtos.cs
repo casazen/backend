@@ -289,6 +289,8 @@ public class GetSuppliersQuery
     public string? Sort { get; set; }
 }
 
+public sealed record SupplierWeekAvailabilityDto(DateOnly From, DateOnly To, IReadOnlyList<Guid> SupplierOrgIds);
+
 public class SupplierPickerDto
 {
     private static readonly JsonSerializerOptions JsonOpts = new(JsonSerializerDefaults.Web);
@@ -315,6 +317,14 @@ public class SupplierPickerDto
     public SupplierServicePriceUnit? PriceFromUnit { get; set; }
 
     public int? MedianResponseMinutes { get; set; }
+
+    public int CompletedJobs { get; set; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public decimal? Rating { get; set; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? RatingCount { get; set; }
 
     /// <summary>
     /// The "Verificato" badge: an active profile with a VAT number (<see cref="SupplierVerification.IsProfileVerified"/>). Only the
@@ -360,7 +370,7 @@ public class SupplierPickerDto
         IReadOnlyDictionary<string, Comune>? listed,
         IReadOnlyList<SupplierPickerService> services,
         int? medianResponseMinutes,
-        int maxServices = SupplierPickerLimits.MaxServices, bool? hostOrigin = null)
+        int maxServices = SupplierPickerLimits.MaxServices, bool? hostOrigin = null, int completedJobs = 0, SupplierRating? rating = null)
     {
         var dto = From(sp, listed);
         dto.HostOrigin = hostOrigin;
@@ -370,6 +380,9 @@ public class SupplierPickerDto
         dto.PriceFromCents = cheapest?.PriceFromCents;
         dto.PriceFromUnit = cheapest?.PriceUnit;
         dto.MedianResponseMinutes = medianResponseMinutes;
+        dto.CompletedJobs = completedJobs;
+        dto.Rating = rating?.Average;
+        dto.RatingCount = rating?.Count;
         return dto;
     }
 }

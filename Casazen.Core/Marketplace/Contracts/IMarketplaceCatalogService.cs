@@ -98,7 +98,8 @@ public sealed record MarketplaceCatalogEntry(
     IReadOnlyList<string>? ServiceCategories = null,
     string? OctoratePortalCode = null,
     bool ConnectByPropertyId = false,
-    bool RequiresCredentials = false);
+    bool RequiresCredentials = false,
+    bool Recommended = false);
 
 public sealed record MarketplaceGroup(string Id, bool UnchangedFlow, IReadOnlyList<MarketplaceCatalogEntry> Entries);
 
