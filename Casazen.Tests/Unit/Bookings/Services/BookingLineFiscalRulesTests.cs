@@ -58,4 +58,24 @@ public class BookingLineFiscalRulesTests
         Assert.Equal(BookingLineFiscalState.ToIssue, money.Lines.Single(l => l.Kind == BookingMoneyLineKind.Cleaning).Fiscal!.State);
         Assert.Equal(BookingLineFiscalState.NotRequired, money.Lines.Single(l => l.Kind == BookingMoneyLineKind.TouristTax).Fiscal!.State);
     }
+
+    [Fact]
+    public void WithFiscal_EachExtraReadsItsOwnDocument()
+    {
+        var issuedFor = Guid.NewGuid();
+        BookingMoneyCharge[] charges =
+        [
+            new(issuedFor, "Late check-out", 30m, false, true),
+            new(Guid.NewGuid(), "Culla", 12m, false, true),
+        ];
+        var money = BookingMoney.Summarize(new BookingMoneyFacts(
+            100m, 100m, 0m, 0m, "EUR", false, null, null, new DateOnly(2026, 12, 22), "Europe/Rome", [])
+        { Charges = charges });
+        BookingIssuedFiscalLine[] issued =
+            [new(FiscalLineType.ExtraService, "TEST-R-1", new DateOnly(2026, 12, 20)) { Description = "Extra", ExtraOrderId = issuedFor }];
+
+        var lines = BookingLineFiscalRules.WithFiscal(money, issued, false).Lines.Where(l => l.Charge is not null).ToList();
+
+        Assert.Equal([BookingLineFiscalState.Issued, BookingLineFiscalState.ToIssue], lines.Select(l => l.Fiscal!.State));
+    }
 }

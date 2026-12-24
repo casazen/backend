@@ -9,7 +9,7 @@ using Microsoft.Extensions.Logging;
 
 namespace Casazen.Infrastructure.GuestPortal;
 
-public enum GuestHostExtraEmail { Approved, PaymentReminder, Declined, Lapsed, Confirmed, Withdrawn, NotConfirmed }
+public enum GuestHostExtraEmail { Approved, PaymentReminder, Declined, Lapsed, Confirmed, Withdrawn, NotConfirmed, Charge }
 
 public sealed class GuestHostExtraEmails(
     AppDbContext db,
@@ -75,6 +75,8 @@ public sealed class GuestHostExtraEmails(
         {
             GuestHostExtraEmail.Approved => (EmailTemplates.GuestExtraApproved(culture, guest.FirstName, order.Name, cents, order.Currency, due, url, branding, details),
                 EmailTemplates.Names.GuestExtraApproved),
+            GuestHostExtraEmail.Charge => (EmailTemplates.GuestCharge(culture, guest.FirstName, order.Name, cents, order.Currency, url, branding, details with { RemindersLeft = 0 }),
+                EmailTemplates.Names.GuestCharge),
             GuestHostExtraEmail.PaymentReminder => (EmailTemplates.GuestExtraPaymentReminder(culture, guest.FirstName, order.Name, cents, order.Currency, due, url, branding, details),
                 EmailTemplates.Names.GuestExtraPaymentReminder),
             GuestHostExtraEmail.Declined => (EmailTemplates.GuestExtraDeclined(culture, guest.FirstName, order.Name, url, branding, order.DeclineReason, order.DeclineMessage),

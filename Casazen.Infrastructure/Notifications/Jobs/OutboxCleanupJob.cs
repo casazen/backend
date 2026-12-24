@@ -80,11 +80,12 @@ public class OutboxCleanupJob(
         Outbox()
             .Where(e => e.DeadLettered
                         && e.OccurredAt < cutoff
-                        && (e.PayloadJson != OutboxEvent.EmptyPayload || e.LastError != null || e.EntityId != Guid.Empty))
+                        && (e.PayloadJson != OutboxEvent.EmptyPayload || e.LastError != null || e.ActorUserId != null || e.EntityId != Guid.Empty))
             .ExecuteUpdateAsync(
                 set => set
                     .SetProperty(e => e.PayloadJson, OutboxEvent.EmptyPayload)
                     .SetProperty(e => e.LastError, (string?)null)
+                    .SetProperty(e => e.ActorUserId, (string?)null)
                     .SetProperty(e => e.EntityId, Guid.Empty),
                 cancellationToken);
 

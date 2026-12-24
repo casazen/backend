@@ -99,6 +99,42 @@ public class BookingWorkspacePostgresTests(WorkspaceFeaturesFactory factory) : I
     }
 
     [PostgresFact]
+    public async Task Charges_AddCollectAndRemove_MoveWhatIsDueAndStayInTheOrg()
+    {
+        var hostId = $"auth0|ws-charge-{Guid.NewGuid():N}";
+        var otherId = $"auth0|ws-charge-other-{Guid.NewGuid():N}";
+        var property = await factory.SeedPropertyAsync(hostId);
+        await factory.SeedPropertyAsync(otherId);
+        var booking = await factory.SeedBookingAsync(property, DateTime.UtcNow.AddDays(11));
+        using var host = factory.CreateAuthenticatedClient(hostId, Manager);
+        using var other = factory.CreateAuthenticatedClient(otherId, Manager);
+        var url = $"/api/bookings/{booking.Id}/charges";
+
+        var created = await host.PostAsJsonAsync(url, new { name = "Late check-out TEST", amount = 30m });
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        var id = (await created.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
+        Assert.Equal(HttpStatusCode.NotFound, (await other.PostAsJsonAsync(url, new { name = "Extra", amount = 1m })).StatusCode);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await host.PostAsJsonAsync(url, new { name = "Extra", amount = 0m })).StatusCode);
+
+        var due = await host.GetFromJsonAsync<JsonElement>($"/api/bookings/{booking.Id}/money");
+        Assert.Equal(380m, due.GetProperty("total").GetDecimal());
+        Assert.Equal(380m, due.GetProperty("toCollectFromGuest").GetDecimal());
+
+        var collected = await host.PostAsJsonAsync($"{url}/{id}/collect", new { method = "CashOnArrival" });
+        Assert.Equal(HttpStatusCode.OK, collected.StatusCode);
+        var after = await host.GetFromJsonAsync<JsonElement>($"/api/bookings/{booking.Id}/money");
+        Assert.Equal(30m, after.GetProperty("collected").GetDecimal());
+        var line = after.GetProperty("lines").EnumerateArray().Single(l => l.GetProperty("charge").ValueKind == JsonValueKind.Object);
+        Assert.Equal("Cash", line.GetProperty("charge").GetProperty("settledWith").GetString());
+        Assert.True(line.GetProperty("settled").GetBoolean());
+        Assert.Equal(HttpStatusCode.Conflict, (await host.DeleteAsync($"{url}/{id}")).StatusCode);
+
+        var second = await (await host.PostAsJsonAsync(url, new { name = "Culla TEST", amount = 12m })).Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(HttpStatusCode.NoContent, (await host.DeleteAsync($"{url}/{second.GetProperty("id").GetGuid()}")).StatusCode);
+        Assert.Equal(380m, (await host.GetFromJsonAsync<JsonElement>($"/api/bookings/{booking.Id}/money")).GetProperty("total").GetDecimal());
+    }
+
+    [PostgresFact]
     public async Task Money_EveryLineSaysWhetherItsFiscalDocumentIsIssued()
     {
         var hostId = $"auth0|ws-fiscal-{Guid.NewGuid():N}";

@@ -51,6 +51,11 @@ public class OutboxEvent : ITenantOwned
     [MaxLength(DedupKeyMaxLength)]
     public string? DedupKey { get; set; }
 
+    [MaxLength(ActorUserIdMaxLength)]
+    public string? ActorUserId { get; set; }
+
+    public const int ActorUserIdMaxLength = 255;
+
     public DateTime? DispatchedAt { get; set; }
 
     public int Attempts { get; set; }

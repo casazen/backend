@@ -1,3 +1,4 @@
+using Casazen.Core.Bookings.Services;
 using Casazen.Core.Entities;
 using Casazen.Core.Regulatory;
 using Casazen.Core.Utilities;
@@ -62,6 +63,7 @@ public enum BookingTimelineKind
     ServicePaid,
     PropertyReady,
     NoShowMarked,
+    ChargeAdded,
 }
 
 public enum BookingTimelineState
@@ -71,11 +73,24 @@ public enum BookingTimelineState
     Current,
 }
 
+public sealed record BookingTimelineChange(
+    DateOnly? CheckInWas, DateOnly? CheckIn, DateOnly? CheckOutWas, DateOnly? CheckOut, int? GuestsWere, int? Guests, bool PropertyChanged);
+
+public sealed record BookingTimelineActor(string Origin, string? Name = null);
+
 public sealed record BookingTimelineAction(string Type, string Outcome);
 
 public sealed record BookingTimelineData
 {
     public string? Actor { get; init; }
+    // The short name of the team member; never the guest's.
+    public string? ActorName { get; init; }
+    public string? ExternalCode { get; init; }
+    public bool? ThroughStripe { get; init; }
+    public bool? WithPaymentLink { get; init; }
+    public GuestDocumentType? DocumentType { get; init; }
+    public bool? WithSelfie { get; init; }
+    public BookingTimelineChange? Change { get; init; }
     public Guid? ServiceRequestId { get; init; }
     public string? ServiceCategory { get; init; }
     public string? ServiceName { get; init; }
@@ -122,11 +137,23 @@ public sealed record BookingTimelineData
 /// <param name="Data">What it says besides.</param>
 public sealed record BookingTimelineEvent(BookingTimelineKind Kind, DateTime? At, BookingTimelineState State, BookingTimelineData Data);
 
-public sealed record BookingTimelinePayment(PaymentStatus Status, PaymentMethod Method, decimal Amount, DateTime At);
+public sealed record BookingTimelinePayment(PaymentStatus Status, PaymentMethod Method, decimal Amount, DateTime At)
+{
+    public bool ThroughStripe { get; init; }
+
+    public bool WithPaymentLink { get; init; }
+
+    public string? ServiceName { get; init; }
+}
 
 public sealed record BookingTimelineRefund(PaymentRefundStatus Status, decimal Amount, DateTime At);
 
-public sealed record BookingTimelineCheckIn(HostTodayCheckInState State, DateTime? LinkAt, DateTime? CompletedAt);
+public sealed record BookingTimelineCheckIn(HostTodayCheckInState State, DateTime? LinkAt, DateTime? CompletedAt)
+{
+    public GuestDocumentType? DocumentType { get; init; }
+
+    public bool WithSelfie { get; init; }
+}
 
 /// <summary>The Alloggiati communication of the stay.</summary>
 /// <param name="Stored">The stored status of the report that stands for the booking; <c>null</c> when it has none yet.</param>
@@ -141,7 +168,7 @@ public sealed record BookingTimelineFacts(
     BookingTimelineAlloggiati? Alloggiati)
 {
     public IReadOnlyList<BookingTimelineEvent> Operations { get; init; } = [];
-    public IReadOnlyDictionary<BookingTimelineKind, string>? Actors { get; init; }
+    public IReadOnlyDictionary<BookingTimelineKind, BookingTimelineActor>? Actors { get; init; }
 }
 
 /// <summary>
@@ -181,7 +208,11 @@ public static class BookingTimeline
             BookingTimelineState.Done,
             booking.CreatedAt,
             booking.CreatedAt,
-            new BookingTimelineData { Source = booking.Source });
+            new BookingTimelineData
+            {
+                Source = booking.Source,
+                ExternalCode = BookingExternalCodes.Of(booking.ExternalId, booking.ICalFeedId, booking.OctorateReservationId),
+            });
 
         if (booking.Status == BookingStatus.Pending)
             AddPending(booking, now.UtcDateTime, Add);
@@ -196,7 +227,14 @@ public static class BookingTimeline
                 BookingTimelineState.Done,
                 payment.At,
                 payment.At,
-                new BookingTimelineData { Amount = includeAmounts ? payment.Amount : null, Method = payment.Method });
+                new BookingTimelineData
+                {
+                    Amount = includeAmounts ? payment.Amount : null,
+                    Method = payment.Method,
+                    ServiceName = payment.ServiceName,
+                    ThroughStripe = payment.ThroughStripe,
+                    WithPaymentLink = payment.WithPaymentLink,
+                });
         }
 
         foreach (var refund in facts.Refunds.Where(r => r.Status != PaymentRefundStatus.Canceled))
@@ -277,7 +315,7 @@ public static class BookingTimeline
             .OrderBy(e => e.SortAt)
             .ThenBy(e => e.Event.Kind)
             .Select(e => e.Event.Data.Actor is null && facts.Actors is { } actors && actors.TryGetValue(e.Event.Kind, out var actor)
-                ? e.Event with { Data = e.Event.Data with { Actor = actor } }
+                ? e.Event with { Data = e.Event.Data with { Actor = actor.Origin, ActorName = actor.Name } }
                 : e.Event)
             .ToList();
     }
@@ -326,7 +364,8 @@ public static class BookingTimeline
                 }
 
                 add(BookingTimelineKind.GuestDocumentsReceived, BookingTimelineState.Done, checkIn.CompletedAt,
-                    checkIn.CompletedAt ?? checkIn.LinkAt ?? booking.CreatedAt, null);
+                    checkIn.CompletedAt ?? checkIn.LinkAt ?? booking.CreatedAt,
+                    new BookingTimelineData { DocumentType = checkIn.DocumentType, WithSelfie = checkIn.WithSelfie ? true : null });
                 break;
 
             case HostTodayCheckInState.Sent or HostTodayCheckInState.InProgress or HostTodayCheckInState.Expired:

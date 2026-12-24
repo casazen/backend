@@ -140,7 +140,7 @@ public sealed class BookingPaymentLinkService(
             await transaction.CommitAsync(ct);
 
         var url = links.CheckoutOutcome(org.Slug!, booking.Id, token);
-        var queued = await QueueEmailAsync(booking, balance, currency, url, reason);
+        var queued = options?.Send != false && await QueueEmailAsync(booking, balance, currency, url, reason);
         logger.LogInformation(
             "Payment link of booking {BookingId} made on payment {PaymentId} (e-mail queued: {Queued})", booking.Id, prepared.Payment.Id, queued);
         return new BookingPaymentLink(booking.Id, url, balance, currency, now, queued);

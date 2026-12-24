@@ -12,7 +12,14 @@ public sealed record OwnerNetShare(
     OwnerNetStatus Status,
     IReadOnlyList<OwnerNetLine> Lines,
     decimal Net,
-    IReadOnlyList<OwnerNetAdjustment>? Adjustments = null);
+    IReadOnlyList<OwnerNetAdjustment>? Adjustments = null)
+{
+    public OwnerNetAgencyRule? AgencyRule { get; init; }
+
+    public OwnerNetWithholding? Withholding { get; init; }
+}
+
+public sealed record OwnerNetAgencyRule(decimal Percent, bool NetOfChannel, bool IncludesCleaning);
 
 // A pending cost is listed with its full amount but stays out of the net until it is approved.
 public sealed record OwnerNetAdjustment(

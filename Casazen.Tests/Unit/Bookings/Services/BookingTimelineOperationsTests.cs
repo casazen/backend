@@ -114,4 +114,113 @@ public sealed class BookingTimelineOperationsTests
         Assert.Equal(checkout.PropertyReadyAt, ready.At);
         Assert.Null(ready.Data.Actor);
     }
+
+    [Fact]
+    public async Task HostEvents_CarryTheShortNameAndWhatChanged()
+    {
+        await using var db = HostScopeScenario.NewInMemoryDb();
+        var world = await HostScopeScenario.SeedAsync(db);
+        var stay = await db.Bookings.FirstAsync(b => b.OrgId == world.OrgId);
+        db.Users.Add(new User { Id = "auth0|timeline-marta", FirstName = "Marta", LastName = "Rossi", Email = "marta.test@example.com" });
+        db.OutboxEvents.Add(new OutboxEvent
+        {
+            OrgId = world.OrgId,
+            EntityId = stay.Id,
+            EventType = DomainEventType.BookingModified,
+            OccurredAt = HostScopeScenario.Now.UtcDateTime,
+            ActorUserId = "auth0|timeline-marta",
+            PayloadJson = JsonSerializer.Serialize(
+                BookingEventPayload.Of(stay, BookingEventOrigin.Host) with { Changes = new BookingEventChanges(null, null, 2, 3, null) }),
+        });
+        db.GuestHostExtraOrders.Add(new Casazen.Core.GuestPortal.GuestHostExtraOrder
+        {
+            OrgId = world.OrgId,
+            BookingId = stay.Id,
+            Name = "Late check-out TEST",
+            Amount = 30m,
+            Currency = "EUR",
+            Quantity = 1,
+            Status = Casazen.Core.GuestPortal.GuestHostExtraStatus.Paid,
+            CreatedAt = HostScopeScenario.Now.UtcDateTime,
+            PaidAt = HostScopeScenario.Now.UtcDateTime.AddHours(1),
+            AddedByUserId = "auth0|timeline-marta",
+        });
+        await db.SaveChangesAsync();
+
+        var events = (await new BookingTimelineService(db).GetAsync(stay.Id, true, includeOperations: true))!;
+
+        var changed = Assert.Single(events, e => e.Kind == BookingTimelineKind.BookingModified);
+        Assert.Equal("Marta R.", changed.Data.ActorName);
+        Assert.Equal((2, 3), (changed.Data.Change!.GuestsWere, changed.Data.Change.Guests));
+        Assert.Equal("Marta R.", Assert.Single(events, e => e.Kind == BookingTimelineKind.ChargeAdded).Data.ActorName);
+        Assert.DoesNotContain(events, e => e.Kind == BookingTimelineKind.GuestExtraRequested);
+        var paid = Assert.Single(events, e => e.Kind == BookingTimelineKind.PaymentReceived && e.Data.ServiceName is not null);
+        Assert.Equal((30m, true, true), (paid.Data.Amount, paid.Data.ThroughStripe, paid.Data.WithPaymentLink));
+        Assert.DoesNotContain("marta.test", JsonSerializer.Serialize(events));
+    }
+
+    [Fact]
+    public async Task ChargeAdded_WithoutThePaymentPermission_HidesTheAmount()
+    {
+        await using var db = HostScopeScenario.NewInMemoryDb();
+        var world = await HostScopeScenario.SeedAsync(db);
+        var stay = await db.Bookings.FirstAsync(b => b.OrgId == world.OrgId);
+        db.GuestHostExtraOrders.Add(new Casazen.Core.GuestPortal.GuestHostExtraOrder
+        {
+            OrgId = world.OrgId,
+            BookingId = stay.Id,
+            Name = "Culla TEST",
+            Amount = 20m,
+            Currency = "EUR",
+            Quantity = 1,
+            Status = Casazen.Core.GuestPortal.GuestHostExtraStatus.ReadyToPay,
+            CreatedAt = HostScopeScenario.Now.UtcDateTime,
+            AddedByUserId = "auth0|timeline-marta",
+        });
+        await db.SaveChangesAsync();
+
+        var events = (await new BookingTimelineService(db).GetAsync(stay.Id, false, includeOperations: true))!;
+
+        var added = Assert.Single(events, e => e.Kind == BookingTimelineKind.ChargeAdded);
+        Assert.Equal(("Culla TEST", (decimal?)null), (added.Data.ServiceName, added.Data.Amount));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task CheckInCompleted_SaysWhichDocumentCameInAndWhetherASelfieDid(bool withSelfie)
+    {
+        await using var db = HostScopeScenario.NewInMemoryDb();
+        var world = await HostScopeScenario.SeedAsync(db);
+        var stay = await db.Bookings.Include(b => b.Guest).FirstAsync(b => b.OrgId == world.OrgId && b.Status == BookingStatus.Confirmed);
+        stay.Guest.DocumentType = GuestDocumentType.Passport;
+        db.GuestCheckInSessions.Add(new GuestCheckInSession
+        {
+            OrgId = world.OrgId,
+            BookingId = stay.Id,
+            TokenHash = "timeline-documents-TEST",
+            Status = GuestCheckInSessionStatus.Completo,
+            CreatedAt = HostScopeScenario.Now.UtcDateTime,
+            CompletedAt = HostScopeScenario.Now.UtcDateTime,
+            ExpiresAt = HostScopeScenario.Now.UtcDateTime.AddDays(1),
+        });
+        if (withSelfie)
+            db.BiometricVerificationLogs.Add(new BiometricVerificationLog
+            {
+                OrgId = world.OrgId,
+                BookingId = stay.Id,
+                GuestId = stay.GuestId,
+                Method = VerificationMethod.Biometric,
+                Outcome = BiometricOutcome.Escalate,
+                ModelName = "TEST",
+                ModelVersion = "TEST",
+                CreatedAt = HostScopeScenario.Now.UtcDateTime,
+            });
+        await db.SaveChangesAsync();
+
+        var events = (await new BookingTimelineService(db).GetAsync(stay.Id, true, includeOperations: true))!;
+
+        var completed = Assert.Single(events, e => e.Kind == BookingTimelineKind.GuestDocumentsReceived);
+        Assert.Equal((GuestDocumentType.Passport, withSelfie ? true : (bool?)null), (completed.Data.DocumentType, completed.Data.WithSelfie));
+    }
 }

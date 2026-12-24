@@ -35,7 +35,7 @@ public interface IBookingPaymentLinkService
     Task<GuestStayBalanceIntent> PrepareGuestBalanceAsync(Guid orgId, Guid bookingId, CancellationToken ct);
 }
 
-public sealed record BookingPaymentLinkOptions(decimal? Amount, string? Description, bool Reminder = false)
+public sealed record BookingPaymentLinkOptions(decimal? Amount, string? Description, bool Reminder = false, bool Send = true)
 {
     public const int DescriptionMaxLength = 120;
 

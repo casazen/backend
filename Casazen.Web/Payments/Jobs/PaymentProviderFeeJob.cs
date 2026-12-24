@@ -35,6 +35,10 @@ public class PaymentProviderFeeJob(
                 captured++;
         }
 
+        var extras = await fees.CaptureExtraCreditDatesAsync(PaymentProviderFees.BatchSize, ct);
+        if (extras > 0)
+            logger.LogInformation("Credit dates: {Captured} extras captured", extras);
+
         if (due.Count > 0)
             logger.LogInformation("Provider fees: {Captured} of {Due} payments captured", captured, due.Count);
     }

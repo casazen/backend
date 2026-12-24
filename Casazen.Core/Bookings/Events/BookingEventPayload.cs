@@ -52,6 +52,9 @@ public sealed record BookingEventPayload(
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public DateTime? AutomaticArrivalAt { get; init; }
 
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public BookingEventChanges? Changes { get; init; }
+
     public static BookingEventPayload Of(Booking booking, BookingEventOrigin origin)
     {
         ArgumentNullException.ThrowIfNull(booking);
@@ -65,4 +68,10 @@ public sealed record BookingEventPayload(
             DateOnly.FromDateTime(booking.CheckInDate),
             DateOnly.FromDateTime(booking.CheckOutDate));
     }
+}
+
+// What the stay was before a change; a value left out did not change.
+public sealed record BookingEventChanges(DateOnly? CheckInWas, DateOnly? CheckOutWas, int? GuestsWere, int? GuestsNow, Guid? PropertyWas)
+{
+    public bool Any => CheckInWas is not null || CheckOutWas is not null || GuestsWere is not null || PropertyWas is not null;
 }

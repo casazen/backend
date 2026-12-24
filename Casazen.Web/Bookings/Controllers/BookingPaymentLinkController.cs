@@ -50,7 +50,7 @@ public class BookingPaymentLinkController(
         }
 
         var options = features.IsEnabled(FeatureFlags.BookingWorkspace) && request is not null
-            ? new BookingPaymentLinkOptions(request.Amount, request.Description)
+            ? new BookingPaymentLinkOptions(request.Amount, request.Description, Send: request.Send)
             : null;
         var link = await paymentLinks.CreateAsync(id, options, cancellationToken);
         logger.LogInformation("Payment link of booking {BookingId} made by user {UserId}", id, User.GetUserId());
