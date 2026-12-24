@@ -139,9 +139,28 @@ public class RoutineEventHandlerTests
     [InlineData(DomainEventType.PaymentFailed, RoutineEventType.PaymentFailed)]
     [InlineData(DomainEventType.GuestMessageReceived, RoutineEventType.GuestMessageReceived)]
     [InlineData(DomainEventType.ReviewReceived, RoutineEventType.ReviewReceived)]
+    [InlineData(DomainEventType.OnlineCheckInCompleted, RoutineEventType.OnlineCheckinCompleted)]
+    [InlineData(DomainEventType.ServiceRequestAgreed, RoutineEventType.SupplierJobAgreed)]
+    [InlineData(DomainEventType.ServiceRequestDeclined, RoutineEventType.SupplierJobDeclined)]
+    [InlineData(DomainEventType.ServiceRequestQuoteSent, RoutineEventType.SupplierQuoteReceived)]
+    [InlineData(DomainEventType.CleaningCompletionEscalation, RoutineEventType.CleaningOverdue)]
+    [InlineData(DomainEventType.GuestExtraRequested, RoutineEventType.ExtraRequested)]
+    [InlineData(DomainEventType.LateCheckoutConfirmed, RoutineEventType.LateCheckoutConfirmed)]
     public void RoutineEventMap_DomainEvent_MapsToItsRoutineEvent(DomainEventType type, RoutineEventType expected)
     {
         Assert.Equal(expected, RoutineEventMap.Of(type));
+    }
+
+    [Fact]
+    public async Task HandleAsync_AJobWithoutAStay_StartsNoRoutine_AJobOfAStayDoes()
+    {
+        var routine = await SeedRoutineAsync(OrgA, RoutineEventType.SupplierJobDeclined);
+
+        await HandleAsync(Event(OrgA, DomainEventType.ServiceRequestDeclined, $$"""{"ServiceRequestId":"{{Guid.NewGuid()}}","BookingId":null}"""));
+        Assert.Empty(await ExecutionsAsync());
+
+        await HandleAsync(Event(OrgA, DomainEventType.ServiceRequestDeclined, $$"""{"ServiceRequestId":"{{Guid.NewGuid()}}","BookingId":"{{Guid.NewGuid()}}"}"""));
+        Assert.Equal(routine.Id, Assert.Single(await ExecutionsAsync()).RoutineId);
     }
 
     [Fact]

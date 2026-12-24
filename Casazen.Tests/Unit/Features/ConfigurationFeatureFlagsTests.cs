@@ -206,6 +206,7 @@ public class ConfigurationFeatureFlagsTests
                 "DashboardTodayCards",
                 "RoutineProposals",
                 "RoutineStayChanges",
+                "RoutineCases",
                 "ReportsSuite",
             },
             FeatureFlags.All);

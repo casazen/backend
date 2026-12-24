@@ -10,7 +10,7 @@ namespace Casazen.Tests.Unit.Routines.Services;
 public class RoutineProposalPromptTests
 {
     private static readonly RoutineProposalAbilities Everything = new(
-        Enum.GetValues<RoutineActionType>().ToHashSet(), MessageTemplateRenderer.Variables.ToHashSet());
+        Enum.GetValues<RoutineActionType>().ToHashSet(), MessageTemplateRenderer.Variables.ToHashSet(), Cases: true);
 
     private static string Proposal(string routine) =>
         "{\"outcome\":\"proposal\",\"routine\":{\"name\":\"Prova\",\"summary\":\"Prova TEST\"," + routine + "}}";
@@ -120,6 +120,33 @@ public class RoutineProposalPromptTests
         Assert.Contains("StayChangeRequested", PromptOf(Everything), StringComparison.Ordinal);
         Assert.DoesNotContain("StayChange", PromptOf(without), StringComparison.Ordinal);
     }
+
+    [Theory]
+    [InlineData("SupplierJobDeclined")]
+    [InlineData("SupplierJobAgreed")]
+    [InlineData("SupplierQuoteReceived")]
+    [InlineData("CleaningOverdue")]
+    [InlineData("ExtraRequested")]
+    [InlineData("LateCheckoutConfirmed")]
+    public void Parse_ACaseAroundAStay_IsReadAndOfferedOnlyWithTheFlag(string trigger)
+    {
+        var answer = Proposal($$"""
+            "event":"{{trigger}}","actions":[{"type":"NotifyTeam"},{"type":"CreateActivity","text":"Trova un altro fornitore","dueInDays":0}]
+            """);
+        IReadOnlyList<RoutineConversationTurn> asked = [new(true, "Se un fornitore rifiuta, avvisami")];
+
+        Assert.Equal(Enum.Parse<RoutineEventType>(trigger), RoutineProposalPrompt.Parse(answer, Everything).Routine!.Event);
+        Assert.Same(RoutineProposal.Unclear, RoutineProposalPrompt.Parse(answer, Everything with { Cases = false }));
+        Assert.Contains($"- {trigger}:", RoutineProposalPrompt.Build(asked, Everything).SystemPrompt, StringComparison.Ordinal);
+        Assert.DoesNotContain(trigger, RoutineProposalPrompt.Build(asked, Everything with { Cases = false }).SystemPrompt, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("""{"type":"MessageToGuest","language":"it","body":"La casa non è pronta"}""")]
+    [InlineData("""{"type":"SendAccessCode"}""")]
+    [InlineData("""{"type":"RequestReview"}""")]
+    public void Parse_ALateCleaning_NeverWritesToTheGuestWhoHasLeft(string step) =>
+        Assert.Same(RoutineProposal.Unclear, RoutineProposalPrompt.Parse(Proposal($"\"event\":\"CleaningOverdue\",\"actions\":[{step}]"), Everything));
 
     [Fact]
     public void Parse_QuestionsAndRefusals_KeepTheirWordsAndAtMostThreeOptions()

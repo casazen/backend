@@ -139,13 +139,14 @@ public class PublicCheckInInvoiceProofTests
         var saved = await seed.Db.BookingInvoiceData.AsNoTracking().SingleAsync();
         Assert.Equal((InvoiceDataSource.CheckIn, true, FiscalCode, "Luigi Verdi"), (saved.Source, saved.InvoiceRequested, saved.FiscalCode, saved.Name));
         Assert.Equal(seed.OrgId, saved.OrgId);
-        var raised = await seed.Db.OutboxEvents.AsNoTracking().SingleAsync();
-        Assert.Equal((DomainEventType.InvoiceDataSaved, seed.BookingId), (raised.EventType, raised.EntityId));
+        var raised = await seed.Db.OutboxEvents.AsNoTracking().OrderBy(e => e.EventType).Select(e => new { e.EventType, e.EntityId, e.OrgId }).ToListAsync();
+        Assert.Equal([DomainEventType.InvoiceDataSaved, DomainEventType.OnlineCheckInCompleted], raised.Select(e => e.EventType));
+        Assert.All(raised, e => Assert.Equal((seed.BookingId, seed.OrgId), (e.EntityId, e.OrgId)));
     }
 
     /// <summary>
     /// A «no» to «Ti serve la fattura?» is nothing, whatever else the block holds: the kind of recipient and the rest are not even read, so the
-    /// check-in completes, no invoice data is made and no event is recorded. The same block with a «yes» is refused on the kind, with the field.
+    /// check-in completes, no invoice data is made and only the completed check-in is recorded. The same block with a «yes» is refused on the kind, with the field.
     /// </summary>
     [Fact]
     public async Task PublicCheckIn_ANoWithABadKind_NeverBlocksTheCheckIn_AndAYesWithABadKindIsRefused()
@@ -168,7 +169,7 @@ public class PublicCheckInInvoiceProofTests
         seed.Db.ChangeTracker.Clear();
         Assert.Equal(GuestCheckInSessionStatus.Completo, (await seed.Db.GuestCheckInSessions.AsNoTracking().SingleAsync()).Status);
         Assert.Empty(await seed.Db.BookingInvoiceData.AsNoTracking().ToListAsync());
-        Assert.Empty(await seed.Db.OutboxEvents.AsNoTracking().ToListAsync());
+        Assert.Equal(DomainEventType.OnlineCheckInCompleted, (await seed.Db.OutboxEvents.AsNoTracking().SingleAsync()).EventType);
 
         var yes = new PublicCheckInInvoiceDto { NeedInvoice = true, RecipientKind = "not a kind" };
         var refusal = Assert.Throws<DomainRuleException>(() => yes.ToInput());

@@ -260,6 +260,17 @@ public class RoutineManagementServiceTests
         Assert.Equal((RoutineCodes.EventNotAvailable, "RoutineEventNotAvailable"), (error.Code, error.MessageKey));
     }
 
+    [Fact]
+    public async Task CreateAsync_ACaseAroundAStay_IsRefusedWithoutItsFlag()
+    {
+        var rig = new RoutineRig();
+        await using var db = rig.NewDb();
+
+        var error = await RefusedAsync(() => rig.Management(db).CreateAsync(OrgA, Command(eventType: "SupplierJobDeclined", eventConfig: "{}")));
+
+        Assert.Equal(RoutineCodes.EventNotAvailable, error.Code);
+    }
+
     [Theory]
     [InlineData("BeforeCheckin", """{"days":2}""")]
     [InlineData("AfterCheckin", """{"hours":48}""")]

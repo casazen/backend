@@ -98,6 +98,7 @@ public partial class ServiceRequestService
                 request.ResponseDueAt = now.AddMinutes(showcaseOptions.Value.ProposalResponseMinutes);
 
             request.UpdatedAt = now;
+            RecordAnswer(DomainEventType.ServiceRequestQuoteSent, request);
             await SaveAsync(request, "quote", cancellationToken);
             await CommitAsync(transaction, cancellationToken);
         }

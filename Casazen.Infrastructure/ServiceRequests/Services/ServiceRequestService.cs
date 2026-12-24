@@ -203,6 +203,8 @@ public partial class ServiceRequestService(
             }
 
             RecordEvent(DomainEventType.ServiceRequestCreated, request, request.Status, ServiceRequestEventPayload.CreatedKeyPrefix);
+            if (request.AutoAccepted)
+                RecordAnswer(DomainEventType.ServiceRequestAgreed, request);
             await repository.AddAsync(request, cancellationToken);
             await CommitAsync(transaction, cancellationToken);
         }
@@ -908,6 +910,10 @@ public partial class ServiceRequestService(
 
         ClearQuote(request);
         request.UpdatedAt = Now();
+        if (to == ServiceRequestStatus.PresoInCarico)
+            RecordAnswer(DomainEventType.ServiceRequestAgreed, request);
+        else if (to == ServiceRequestStatus.Rifiutato && request.GroupRole != ServiceRequestGroupRole.Backup)
+            RecordAnswer(DomainEventType.ServiceRequestDeclined, request);
 
         if (accepting && plan is null)
             plan = await payments.PlanTakeAsync(request, cancellationToken);
@@ -1199,6 +1205,10 @@ public partial class ServiceRequestService(
     }
 
     private DateTime Now() => _clock.GetUtcNow().UtcDateTime;
+
+    // No dedup key: a request can be reassigned and answered again. The save refuses the loser of two answers, and its event with it.
+    private void RecordAnswer(DomainEventType type, ServiceRequest request) =>
+        recorder?.Record(type, request.Id, ServiceRequestEventPayload.Of(request, request.Status), orgId: request.OrgId);
 
     private void RecordEvent(DomainEventType type, ServiceRequest request, ServiceRequestStatus status, string keyPrefix) =>
         recorder?.Record(type, request.Id, ServiceRequestEventPayload.Of(request, status), ServiceRequestEventPayload.KeyOf(keyPrefix, request.Id), request.OrgId);

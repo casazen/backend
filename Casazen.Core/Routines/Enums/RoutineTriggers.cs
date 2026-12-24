@@ -53,5 +53,13 @@ public enum RoutineEventType
 
     WeeklyRecurrence,
 
-    StayChangeRequested
+    StayChangeRequested,
+
+    SupplierJobAgreed,
+    SupplierJobDeclined,
+    SupplierQuoteReceived,
+    CleaningOverdue,
+
+    ExtraRequested,
+    LateCheckoutConfirmed
 }

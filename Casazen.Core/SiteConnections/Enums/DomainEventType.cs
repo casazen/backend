@@ -124,5 +124,11 @@ public enum DomainEventType
     CleaningCompletionReminder = 212,
     CleaningCompletionEscalation = 213,
 
+    OnlineCheckInCompleted = 214,
+
     GuestStayChangeRequested = 220,
+    ServiceRequestAgreed = 221,
+    ServiceRequestDeclined = 222,
+    ServiceRequestQuoteSent = 223,
+    GuestExtraRequested = 224,
 }

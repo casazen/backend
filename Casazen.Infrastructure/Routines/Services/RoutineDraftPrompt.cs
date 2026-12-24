@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Casazen.Core.Entities.Enums;
+using Casazen.Core.Routines.Services;
 using Casazen.Core.Services;
 using Casazen.Infrastructure.Services;
 
@@ -22,8 +23,8 @@ public static class RoutineDraftPrompt
     private static readonly RoutineEventType[] TimedEvents =
         [RoutineEventType.BeforeCheckin, RoutineEventType.AfterCheckin, RoutineEventType.BeforeCheckout, RoutineEventType.AfterCheckout];
 
-    // Nothing starts a weekly routine yet, and waiting is not a thing to do: it only comes before one. A change of the stay needs limits these steps do not have.
-    private static readonly RoutineEventType[] Events = [.. Enum.GetValues<RoutineEventType>().Where(type => type is not (RoutineEventType.WeeklyRecurrence or RoutineEventType.StayChangeRequested))];
+    // Waiting is not a thing to do: it only comes before one. A change of the stay needs limits these steps do not have, and the cases around a stay are asked for in a conversation.
+    private static readonly RoutineEventType[] Events = [.. Enum.GetValues<RoutineEventType>().Where(type => type is not (RoutineEventType.WeeklyRecurrence or RoutineEventType.StayChangeRequested) && !RoutineEventCatalog.IsCase(type))];
 
     private static readonly RoutineActionType[] Actions = [.. Enum.GetValues<RoutineActionType>().Where(type => type is not (RoutineActionType.Wait or RoutineActionType.ApplyStayChange))];
 

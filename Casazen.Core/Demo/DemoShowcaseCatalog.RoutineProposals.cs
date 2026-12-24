@@ -23,6 +23,21 @@ public static partial class DemoShowcaseCatalog
             """,
             RoutineProposalOutcome.Proposal, null, Scenario.RoutineProposals),
         new(
+            "Se un fornitore rifiuta un lavoro, avvisa il team e aggiungi l'attività di trovarne un altro entro oggi",
+            """
+            {"outcome":"proposal","routine":{"name":"Fornitore da sostituire (TEST)","summary":"Quando un fornitore rifiuta un lavoro per un soggiorno, avvisa il team e aggiunge l'attività di trovarne un altro.",
+            "event":"SupplierJobDeclined","property":null,"channels":[],
+            "actions":[{"type":"NotifyTeam"},{"type":"CreateActivity","text":"Trova un altro fornitore (TEST)","dueInDays":0}],"notCovered":null}}
+            """,
+            RoutineProposalOutcome.Proposal, null, Scenario.RoutineProposals),
+        new(
+            "Se la pulizia è in ritardo, avvisa chi lavora sull'immobile",
+            """
+            {"outcome":"proposal","routine":{"name":"Pulizia in ritardo (TEST)","summary":"Quando una pulizia doveva finire da più di un'ora e nessuno l'ha segnata, avvisa lo staff dell'immobile.",
+            "event":"CleaningOverdue","property":null,"channels":[],"actions":[{"type":"NotifyStaff"}],"notCovered":null}}
+            """,
+            RoutineProposalOutcome.Proposal, null, Scenario.RoutineProposals),
+        new(
             "Scrivi agli ospiti prima dell'arrivo",
             """{"outcome":"question","message":"Quanti giorni prima dell'arrivo?","options":["Un giorno prima","Tre giorni prima"]}""",
             RoutineProposalOutcome.Question, null, Scenario.RoutineProposals),

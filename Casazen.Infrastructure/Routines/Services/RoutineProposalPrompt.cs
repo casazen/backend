@@ -11,7 +11,7 @@ using Casazen.Infrastructure.Services;
 
 namespace Casazen.Infrastructure.Routines.Services;
 
-public sealed record RoutineProposalAbilities(IReadOnlySet<RoutineActionType> Actions, IReadOnlySet<string> Variables);
+public sealed record RoutineProposalAbilities(IReadOnlySet<RoutineActionType> Actions, IReadOnlySet<string> Variables, bool Cases = false);
 
 /// <summary>
 /// A conversation with the host read as one routine, a question, or a refusal with its reason. The answer of the model is taken whole or not at all: a step
@@ -49,10 +49,18 @@ public static class RoutineProposalPrompt
         (RoutineEventType.BookingCanceled, "a booking is cancelled"),
         (RoutineEventType.CheckinOccurred, "the guests have arrived"),
         (RoutineEventType.CheckoutOccurred, "the guests have left"),
+        (RoutineEventType.OnlineCheckinCompleted, "the guest completes the online check-in"),
         (RoutineEventType.IdVerificationCompleted, "the identity of the guest has been verified"),
         (RoutineEventType.GuestMessageReceived, "a guest writes a message"),
         (RoutineEventType.ReviewReceived, "a guest leaves a review"),
         (RoutineEventType.PaymentSucceeded, "a payment of a guest is received"),
+        (RoutineEventType.PaymentFailed, "the balance of a booking cannot be charged on the guest's card"),
+        (RoutineEventType.SupplierJobAgreed, "a job for a stay is agreed with the supplier"),
+        (RoutineEventType.SupplierJobDeclined, "the supplier turns down a job for a stay"),
+        (RoutineEventType.SupplierQuoteReceived, "the supplier sends a quote for a job of a stay"),
+        (RoutineEventType.CleaningOverdue, "a cleaning should have ended more than an hour ago and nobody marked it as done"),
+        (RoutineEventType.ExtraRequested, "a guest asks for an extra that needs the approval of the host"),
+        (RoutineEventType.LateCheckoutConfirmed, "a guest has paid for a late check-out"),
         (RoutineEventType.ActivityCompleted, "a supplier marks a job as done"),
         (RoutineEventType.StayChangeRequested, "the guest of a direct booking asks in the guest portal, before the arrival, for more or fewer nights, other dates or another number of guests"),
     ];
@@ -143,6 +151,7 @@ public static class RoutineProposalPrompt
         {{{Lines(Actions.Where(a => abilities.Actions.Contains(a.Action)).Select(a => (a.Action.ToString(), a.Meaning)))}}}
 
         {{{(abilities.Actions.Contains(RoutineActionType.ApplyStayChange) ? StayChangeCase : string.Empty)}}}
+        {{{(abilities.Cases ? CasesAroundAStay : string.Empty)}}}
         In body, polite and short, use only these variables, written with double braces like {{guest_name}}:
         {{{Lines(VariableMeanings.Where(v => abilities.Variables.Contains(v.Key)).Select(v => (v.Key, v.Value)))}}}
         If the host asks to send something none of them holds, such as a link, do not invent it: ask, or say it is impossible.
@@ -162,8 +171,16 @@ public static class RoutineProposalPrompt
 
         """;
 
+    private const string CasesAroundAStay = """
+        MessageToGuest writes to the guest of the booking the event is about. For a cleaning that is the guest who leaves, never the next one: with CleaningOverdue no step may write
+        to the guest, and a host who wants to warn the next guest gets "impossible". Accepting a quote, choosing another supplier and approving an extra stay with the host: alert the
+        team or add a task, and write in notCovered what is left to the host. A late check-out that is paid already moves the cleaning by itself: that part is covered.
+
+        """;
+
     private static bool Offers(RoutineProposalAbilities abilities, RoutineEventType trigger) =>
-        trigger != RoutineEventType.StayChangeRequested || abilities.Actions.Contains(RoutineActionType.ApplyStayChange);
+        trigger == RoutineEventType.StayChangeRequested ? abilities.Actions.Contains(RoutineActionType.ApplyStayChange)
+            : !RoutineEventCatalog.IsCase(trigger) || abilities.Cases;
 
     private static string Lines(IEnumerable<(string Name, string Meaning)> items) =>
         string.Join("\n", items.Select(item => $"- {item.Name}: {item.Meaning}"));
@@ -235,6 +252,7 @@ public static class RoutineProposalPrompt
         }
 
         if (actions[^1].Type == RoutineActionType.Wait
+            || actions.Any(action => !RoutineEventCatalog.Allows(trigger, action.Type))
             || (trigger != RoutineEventType.StayChangeRequested && actions.Any(action => action.Type == RoutineActionType.ApplyStayChange)))
         {
             return null;
