@@ -166,6 +166,7 @@ public class AppDbContext(
     public DbSet<Casazen.Core.Agents.Entities.AgentTokenUsage> AgentTokenUsages { get; set; } = null!;
     public DbSet<Casazen.Core.Agents.Entities.AgentMemory> AgentMemories { get; set; } = null!;
     public DbSet<Casazen.Core.Agents.Entities.AgentLesson> AgentLessons { get; set; } = null!;
+    public DbSet<Casazen.Core.Agents.Entities.AgentBuilderExperience> AgentBuilderExperiences { get; set; } = null!;
     public DbSet<Casazen.Core.Agents.Entities.AgentCandidate> AgentCandidates { get; set; } = null!;
     public DbSet<Casazen.Core.Agents.Entities.AgentTestCase> AgentTestCases { get; set; } = null!;
     public DbSet<Casazen.Core.Agents.Entities.OperatorAction> OperatorActions { get; set; } = null!;
@@ -624,6 +625,7 @@ public class AppDbContext(
         modelBuilder.ApplyConfiguration(new Casazen.Infrastructure.Agents.Configurations.AgentTokenUsageConfiguration());
         modelBuilder.ApplyConfiguration(new Casazen.Infrastructure.Agents.Configurations.AgentMemoryConfiguration());
         modelBuilder.ApplyConfiguration(new Casazen.Infrastructure.Agents.Configurations.AgentLessonConfiguration());
+        modelBuilder.ApplyConfiguration(new Casazen.Infrastructure.Agents.Configurations.AgentBuilderExperienceConfiguration());
         modelBuilder.ApplyConfiguration(new Casazen.Infrastructure.Agents.Configurations.AgentCandidateConfiguration());
         modelBuilder.ApplyConfiguration(new Casazen.Infrastructure.Agents.Configurations.AgentTestCaseConfiguration());
         modelBuilder.ApplyConfiguration(new Casazen.Infrastructure.Agents.Configurations.OperatorActionConfiguration());

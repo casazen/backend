@@ -112,6 +112,7 @@ public class ProductKnowledgeTests
     [InlineData(FeatureFlags.AutomationSuggestions, "suggerimenti")]
     [InlineData(FeatureFlags.AgentBrowser, "siti-collegati")]
     [InlineData(FeatureFlags.AgentImprovement, "miglioramenti")]
+    [InlineData(FeatureFlags.AgentDistillation, "meno-ai")]
     [InlineData(FeatureFlags.AgentMcp, "assistenti-esterni")]
     [InlineData(FeatureFlags.AgentWebhooks, "servizi-esterni")]
     public void PieceOfTheFlows_IsToldOnlyWithItsFunctionOn(string flag, string piece)

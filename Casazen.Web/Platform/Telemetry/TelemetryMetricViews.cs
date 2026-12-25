@@ -34,6 +34,7 @@ public static class TelemetryMetricViews
         [AgentMetrics.Blocked] = new(40, null, AgentTelemetryNames.Reason),
         [AgentMetrics.OutOfLimits] = new(10, null, AgentTelemetryNames.Reason),
         [AgentMetrics.Alerts] = new(10, null, AgentTelemetryNames.Alert),
+        [AgentMetrics.BuilderKnowledge] = new(70, null, AgentTelemetryNames.Knowledge, AgentTelemetryNames.Outcome),
         [AgentMetrics.StuckRuns] = new(1, null),
         ["gen_ai.client.operation.duration"] = new(20, Seconds, TelemetryAttributes.GenAiOperation, TelemetryAttributes.GenAiModel, AgentTelemetryNames.ErrorType),
         ["gen_ai.client.token.usage"] = new(20, TokenSizes, "gen_ai.token.type", TelemetryAttributes.GenAiModel),

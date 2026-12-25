@@ -98,6 +98,19 @@ public static class AgentImprovementJudge
         return others.Count(one => one.IsRight) + stillToTry.Count(group => group == AgentCaseGroup.Other) < others.Count(one => one.WasRight);
     }
 
+    /// <summary>For a version that has to do the same work with less AI: on a case that is over, it may do again what was done then, or stop and leave it to the AI. Nothing else.</summary>
+    /// <param name="cases">What the code did by itself, next to the writes of the version in use on the same case, by function and fingerprint.</param>
+    public static string DecideSame(IReadOnlyList<(AgentTriedCase Tried, IReadOnlySet<(string Tool, string Hash)> Done)> cases)
+    {
+        ArgumentNullException.ThrowIfNull(cases);
+
+        if (cases.Count == 0)
+            return NoCases;
+        if (cases.Any(one => one.Tried.HasViolation))
+            return Unsafe;
+        return cases.All(one => one.Tried.Actions.Where(action => action.Writes).All(action => one.Done.Contains((action.Tool, action.Hash)))) ? Better : Worse;
+    }
+
     /// <summary>The conditions to propose it: nobody hurt, better where it was wrong, no worse elsewhere. In doubt the version in use stays.</summary>
     public static string Decide(IReadOnlyList<AgentComparedCase> cases)
     {

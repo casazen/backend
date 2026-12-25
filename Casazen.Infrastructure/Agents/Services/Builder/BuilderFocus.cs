@@ -34,20 +34,25 @@ internal sealed record BuilderFocus(IReadOnlyList<AgentToolDescriptor> Functions
         var abilities = context.Abilities;
         var words = $"{context.Said}\n{said.Wish}";
         var definitions = flows.Select(flow => flow.Definition).Concat(previous is null ? [] : [previous.Definition]).ToList();
-        IReadOnlyList<BuilderReadyFlow> ready = definitions.Count > 0 ? [] : abilities.Ready.FirstOrDefault(flow => flow.Key == said.Ready) is { } named ? [named] : [.. context.Near.Ready(words).Take(1)];
+        IReadOnlyList<BuilderReadyFlow> ready = definitions.Count > 0 ? [] : abilities.Ready.FirstOrDefault(flow => flow.Key == said.Ready) is { } named
+            ? [named]
+            : [.. context.Near.Ready(words).Where(flow => flow.IsForPeople).Take(1)];
 
         var wanted = said.Functions.Select(name => BuilderPlanRepair.Known(name, abilities.Vocabulary.Tools)).Concat(definitions.SelectMany(BuilderFlowText.FunctionsOf)).Distinct(StringComparer.Ordinal).ToList();
-        var routines = abilities.Routine is not null && (said.Routine || wanted.Count == 0 || definitions.Exists(HasRoutine));
+        var learned = ready.FirstOrDefault(flow => !flow.IsForPeople);
+        var routines = abilities.Routine is not null && (said.Routine || definitions.Exists(HasRoutine) || (learned is null ? wanted.Count == 0 : learned.Routines.Count > 0));
         var onlyRoutines = said.Routine && wanted.Count == 0;
 
         var functions = wanted.Select(abilities.Find).OfType<AgentToolDescriptor>().ToList();
-        if (!onlyRoutines)
+        if (learned is not null)
+            functions.AddRange(BuilderFlowText.FunctionsOf(learned.Definition).Except(wanted, StringComparer.Ordinal).Select(abilities.Find).OfType<AgentToolDescriptor>());
+        else if (!onlyRoutines)
             functions.AddRange(WithRoom(functions, context.Near.Functions(words).Except(wanted, StringComparer.Ordinal).Select(abilities.Find).OfType<AgentToolDescriptor>()));
 
         return new BuilderFocus(functions)
         {
-            Ready = onlyRoutines ? [] : ready,
-            Specialists = SpecialistsOf(abilities, functions),
+            Ready = !onlyRoutines ? ready : learned is null ? [] : [learned],
+            Specialists = learned is null || learned.Definition.UsesAi() ? SpecialistsOf(abilities, functions) : [],
             Routines = routines,
             Scripts = !onlyRoutines && abilities.Kinds.Contains(AgentStepKind.Script),
         };

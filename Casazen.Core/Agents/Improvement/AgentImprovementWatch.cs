@@ -4,6 +4,9 @@ namespace Casazen.Core.Agents.Improvement;
 /// <param name="Violations">The cases in which the flow tried something it may not touch.</param>
 public sealed record AgentRunTally(int Total, int ToPerson, int Violations)
 {
+    /// <summary><c>null</c> without a case.</summary>
+    public int? TokensPerCase { get; init; }
+
     public double Rate => Total == 0 ? 0 : (double)ToPerson / Total;
 }
 

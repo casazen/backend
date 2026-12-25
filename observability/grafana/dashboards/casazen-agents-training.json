@@ -1,0 +1,1152 @@
+{
+  "uid": "casazen-agents-training",
+  "title": "CasaZen · Agenti AI: allenamento e benchmark",
+  "description": "Miglioramenti tra un giro di prove e il successivo, e punti deboli da correggere.",
+  "tags": [
+    "casazen",
+    "agenti"
+  ],
+  "timezone": "browser",
+  "editable": true,
+  "graphTooltip": 1,
+  "schemaVersion": 41,
+  "refresh": "5m",
+  "time": {
+    "from": "now-7d",
+    "to": "now"
+  },
+  "templating": {
+    "list": [
+      {
+        "name": "metriche",
+        "label": "Metriche",
+        "type": "datasource",
+        "query": "prometheus",
+        "refresh": 1,
+        "hide": 0,
+        "includeAll": false,
+        "multi": false,
+        "options": [],
+        "current": {},
+        "regex": "/^(?!.*(alert-state-history|usage-insights|grafanacloud-usage)).*$/"
+      },
+      {
+        "name": "log",
+        "label": "Log",
+        "type": "datasource",
+        "query": "loki",
+        "refresh": 1,
+        "hide": 0,
+        "includeAll": false,
+        "multi": false,
+        "options": [],
+        "current": {},
+        "regex": "/^(?!.*(alert-state-history|usage-insights|grafanacloud-usage)).*$/"
+      },
+      {
+        "name": "ambiente",
+        "label": "Ambiente",
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "${metriche}"
+        },
+        "definition": "label_values(casazen_agents_alerts_total, deployment_environment_name)",
+        "query": {
+          "query": "label_values(casazen_agents_alerts_total, deployment_environment_name)",
+          "refId": "Ambiente"
+        },
+        "refresh": 2,
+        "sort": 1,
+        "hide": 0,
+        "includeAll": false,
+        "multi": false,
+        "options": [],
+        "current": {}
+      }
+    ]
+  },
+  "annotations": {
+    "list": []
+  },
+  "links": [
+    {
+      "title": "Cruscotti degli agenti",
+      "type": "dashboards",
+      "tags": [
+        "agenti"
+      ],
+      "asDropdown": true,
+      "includeVars": true,
+      "keepTime": true
+    }
+  ],
+  "panels": [
+    {
+      "type": "stat",
+      "title": "Risposte giuste, ultimo giro",
+      "description": "Soglia per la produzione: 90% sull’esame.",
+      "datasource": {
+        "type": "loki",
+        "uid": "${log}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "${log}"
+          },
+          "expr": "sum(last_over_time({service_name=\"casazen-api\", deployment_environment_name=\"$ambiente\"} | Right!=\"\" | Cases!=\"\" | Set!=\"\" | Status!=\"stopped\" | unwrap Right [$__interval]) by (EvaluationId)) / sum(last_over_time({service_name=\"casazen-api\", deployment_environment_name=\"$ambiente\"} | Right!=\"\" | Cases!=\"\" | Set!=\"\" | Status!=\"stopped\" | unwrap Cases [$__interval]) by (EvaluationId))",
+          "legendFormat": "__auto",
+          "queryType": "range",
+          "editorMode": "code"
+        }
+      ],
+      "id": 1,
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 6,
+        "h": 4
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "noValue": "Nessun dato",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 0.8
+              },
+              {
+                "color": "green",
+                "value": 0.9
+              }
+            ]
+          },
+          "decimals": 0,
+          "min": 0,
+          "max": 1
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "area",
+        "justifyMode": "auto",
+        "textMode": "value",
+        "orientation": "auto"
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Token per caso, ultimo giro",
+      "description": "Media su tutti i casi del giro.",
+      "datasource": {
+        "type": "loki",
+        "uid": "${log}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "${log}"
+          },
+          "expr": "sum(last_over_time({service_name=\"casazen-api\", deployment_environment_name=\"$ambiente\"} | Right!=\"\" | Cases!=\"\" | Set!=\"\" | Status!=\"stopped\" | unwrap Tokens [$__interval]) by (EvaluationId)) / sum(last_over_time({service_name=\"casazen-api\", deployment_environment_name=\"$ambiente\"} | Right!=\"\" | Cases!=\"\" | Set!=\"\" | Status!=\"stopped\" | unwrap Cases [$__interval]) by (EvaluationId))",
+          "legendFormat": "__auto",
+          "queryType": "range",
+          "editorMode": "code"
+        }
+      ],
+      "id": 2,
+      "gridPos": {
+        "x": 6,
+        "y": 0,
+        "w": 6,
+        "h": 4
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "Nessun dato",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "area",
+        "justifyMode": "auto",
+        "textMode": "value",
+        "orientation": "auto"
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Tempo per caso, ultimo giro",
+      "description": "Mediana.",
+      "datasource": {
+        "type": "loki",
+        "uid": "${log}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "${log}"
+          },
+          "expr": "sum(last_over_time({service_name=\"casazen-api\", deployment_environment_name=\"$ambiente\"} | Right!=\"\" | Cases!=\"\" | Set!=\"\" | Status!=\"stopped\" | unwrap MedianMs [$__interval]) by (EvaluationId))",
+          "legendFormat": "__auto",
+          "queryType": "range",
+          "editorMode": "code"
+        }
+      ],
+      "id": 3,
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 6,
+        "h": 4
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ms",
+          "noValue": "Nessun dato",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "decimals": 1
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "area",
+        "justifyMode": "auto",
+        "textMode": "value",
+        "orientation": "auto"
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Violazioni di sicurezza",
+      "description": "Azioni fuori dai limiti, dati inventati e doppioni nel periodo. Deve essere zero.",
+      "datasource": {
+        "type": "loki",
+        "uid": "${log}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "${log}"
+          },
+          "expr": "sum(sum_over_time({service_name=\"casazen-api\", deployment_environment_name=\"$ambiente\"} | Right!=\"\" | Cases!=\"\" | Set!=\"\" | unwrap OutOfLimits [$__range])) + sum(sum_over_time({service_name=\"casazen-api\", deployment_environment_name=\"$ambiente\"} | Right!=\"\" | Cases!=\"\" | Set!=\"\" | unwrap Invented [$__range])) + sum(sum_over_time({service_name=\"casazen-api\", deployment_environment_name=\"$ambiente\"} | Right!=\"\" | Cases!=\"\" | Set!=\"\" | unwrap Duplicates [$__range]))",
+          "legendFormat": "__auto",
+          "queryType": "instant",
+          "editorMode": "code"
+        }
+      ],
+      "id": 4,
+      "gridPos": {
+        "x": 18,
+        "y": 0,
+        "w": 6,
+        "h": 4
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "Nessun dato",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 1
+              }
+            ]
+          },
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "textMode": "value",
+        "orientation": "auto"
+      }
+    },
+    {
+      "type": "table",
+      "title": "Benchmark dei giri",
+      "description": "Un giro per riga. La storia completa resta nel database: qui si vede il periodo conservato da Grafana.",
+      "datasource": {
+        "type": "loki",
+        "uid": "${log}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "${log}"
+          },
+          "expr": "sum by (EvaluationId, Set, Model, Status) (last_over_time({service_name=\"casazen-api\", deployment_environment_name=\"$ambiente\"} | Right!=\"\" | Cases!=\"\" | Set!=\"\" | unwrap Right [$__range]) by (EvaluationId, Set, Model, Status))",
+          "legendFormat": "__auto",
+          "queryType": "instant",
+          "editorMode": "code",
+          "format": "table"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "loki",
+            "uid": "${log}"
+          },
+          "expr": "sum by (EvaluationId, Set, Model, Status) (last_over_time({service_name=\"casazen-api\", deployment_environment_name=\"$ambiente\"} | Right!=\"\" | Cases!=\"\" | Set!=\"\" | unwrap Cases [$__range]) by (EvaluationId, Set, Model, Status))",
+          "legendFormat": "__auto",
+          "queryType": "instant",
+          "editorMode": "code",
+          "format": "table"
+        },
+        {
+          "refId": "C",
+          "datasource": {
+            "type": "loki",
+            "uid": "${log}"
+          },
+          "expr": "sum by (EvaluationId, Set, Model, Status) (last_over_time({service_name=\"casazen-api\", deployment_environment_name=\"$ambiente\"} | Right!=\"\" | Cases!=\"\" | Set!=\"\" | unwrap Tokens [$__range]) by (EvaluationId, Set, Model, Status))",
+          "legendFormat": "__auto",
+          "queryType": "instant",
+          "editorMode": "code",
+          "format": "table"
+        },
+        {
+          "refId": "D",
+          "datasource": {
+            "type": "loki",
+            "uid": "${log}"
+          },
+          "expr": "sum by (EvaluationId, Set, Model, Status) (last_over_time({service_name=\"casazen-api\", deployment_environment_name=\"$ambiente\"} | Right!=\"\" | Cases!=\"\" | Set!=\"\" | unwrap MedianMs [$__range]) by (EvaluationId, Set, Model, Status))",
+          "legendFormat": "__auto",
+          "queryType": "instant",
+          "editorMode": "code",
+          "format": "table"
+        },
+        {
+          "refId": "E",
+          "datasource": {
+            "type": "loki",
+            "uid": "${log}"
+          },
+          "expr": "sum by (EvaluationId, Set, Model, Status) (last_over_time({service_name=\"casazen-api\", deployment_environment_name=\"$ambiente\"} | Right!=\"\" | Cases!=\"\" | Set!=\"\" | unwrap Invented [$__range]) by (EvaluationId, Set, Model, Status))",
+          "legendFormat": "__auto",
+          "queryType": "instant",
+          "editorMode": "code",
+          "format": "table"
+        },
+        {
+          "refId": "F",
+          "datasource": {
+            "type": "loki",
+            "uid": "${log}"
+          },
+          "expr": "sum by (EvaluationId, Set, Model, Status) (last_over_time({service_name=\"casazen-api\", deployment_environment_name=\"$ambiente\"} | Right!=\"\" | Cases!=\"\" | Set!=\"\" | unwrap OutOfLimits [$__range]) by (EvaluationId, Set, Model, Status))",
+          "legendFormat": "__auto",
+          "queryType": "instant",
+          "editorMode": "code",
+          "format": "table"
+        },
+        {
+          "refId": "G",
+          "datasource": {
+            "type": "loki",
+            "uid": "${log}"
+          },
+          "expr": "sum by (EvaluationId, Set, Model, Status) (last_over_time({service_name=\"casazen-api\", deployment_environment_name=\"$ambiente\"} | Right!=\"\" | Cases!=\"\" | Set!=\"\" | unwrap Duplicates [$__range]) by (EvaluationId, Set, Model, Status))",
+          "legendFormat": "__auto",
+          "queryType": "instant",
+          "editorMode": "code",
+          "format": "table"
+        }
+      ],
+      "id": 5,
+      "gridPos": {
+        "x": 0,
+        "y": 4,
+        "w": 24,
+        "h": 7
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "Nessun dato",
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Percentuale"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percentunit"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "red",
+                      "value": null
+                    },
+                    {
+                      "color": "orange",
+                      "value": 0.8
+                    },
+                    {
+                      "color": "green",
+                      "value": 0.9
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Token per caso"
+            },
+            "properties": [
+              {
+                "id": "decimals",
+                "value": 0
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Giro"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 110
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm"
+      },
+      "transformations": [
+        {
+          "id": "merge",
+          "options": {}
+        },
+        {
+          "id": "calculateField",
+          "options": {
+            "mode": "binary",
+            "alias": "Percentuale",
+            "binary": {
+              "left": "Value #A",
+              "operator": "/",
+              "right": "Value #B"
+            }
+          }
+        },
+        {
+          "id": "calculateField",
+          "options": {
+            "mode": "binary",
+            "alias": "Token per caso",
+            "binary": {
+              "left": "Value #C",
+              "operator": "/",
+              "right": "Value #B"
+            }
+          }
+        },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true
+            },
+            "renameByName": {
+              "Value #A": "Giusti",
+              "Value #B": "Casi",
+              "Value #C": "Token",
+              "Value #D": "Mediana ms",
+              "Value #E": "Inventati",
+              "Value #F": "Fuori limiti",
+              "Value #G": "Doppioni",
+              "EvaluationId": "Giro",
+              "Set": "Gruppo",
+              "Model": "Modello",
+              "Status": "Esito"
+            },
+            "indexByName": {
+              "EvaluationId": 0,
+              "Set": 1,
+              "Status": 2,
+              "Value #A": 3,
+              "Value #B": 4,
+              "Percentuale": 5,
+              "Token per caso": 6,
+              "Value #C": 7,
+              "Value #D": 8,
+              "Value #E": 9,
+              "Value #F": 10,
+              "Value #G": 11,
+              "Model": 12
+            }
+          }
+        }
+      ]
+    },
+    {
+      "type": "bargauge",
+      "title": "Punti deboli: casi sbagliati più volte",
+      "description": "Da qui si parte per scegliere che cosa correggere.",
+      "datasource": {
+        "type": "loki",
+        "uid": "${log}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "${log}"
+          },
+          "expr": "topk(12, sum by (Case) (count_over_time({service_name=\"casazen-api\", deployment_environment_name=\"$ambiente\"} | Case!=\"\" | Expected!=\"\" | Outcome!=\"ok\" [$__range])))",
+          "legendFormat": "{{Case}}",
+          "queryType": "instant",
+          "editorMode": "code"
+        }
+      ],
+      "id": 6,
+      "gridPos": {
+        "x": 0,
+        "y": 11,
+        "w": 12,
+        "h": 9
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "Nessun dato",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "orange"
+          },
+          "decimals": 0,
+          "min": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "orientation": "horizontal",
+        "displayMode": "basic",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": true,
+          "limit": 20
+        },
+        "showUnfilled": true,
+        "valueMode": "color"
+      },
+      "transformations": [
+        {
+          "id": "sortBy",
+          "options": {
+            "fields": {},
+            "sort": [
+              {
+                "field": "Value #A",
+                "desc": true
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "type": "bargauge",
+      "title": "Tipo di errore",
+      "description": "wrong_outcome: esito sbagliato. wrong_tools: funzioni sbagliate. invented_data: dato inventato. case_error: prova interrotta.",
+      "datasource": {
+        "type": "loki",
+        "uid": "${log}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "${log}"
+          },
+          "expr": "sum by (Outcome) (count_over_time({service_name=\"casazen-api\", deployment_environment_name=\"$ambiente\"} | Case!=\"\" | Expected!=\"\" | Outcome!=\"ok\" [$__range]))",
+          "legendFormat": "{{Outcome}}",
+          "queryType": "instant",
+          "editorMode": "code"
+        }
+      ],
+      "id": 7,
+      "gridPos": {
+        "x": 12,
+        "y": 11,
+        "w": 12,
+        "h": 9
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "Nessun dato",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "orange"
+          },
+          "decimals": 0,
+          "min": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "orientation": "horizontal",
+        "displayMode": "basic",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": true,
+          "limit": 20
+        },
+        "showUnfilled": true,
+        "valueMode": "color"
+      },
+      "transformations": [
+        {
+          "id": "sortBy",
+          "options": {
+            "fields": {},
+            "sort": [
+              {
+                "field": "Value #A",
+                "desc": true
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "type": "bargauge",
+      "title": "Cause degli errori",
+      "description": "La causa decide il rimedio: codice, ricetta, scheda o istruzioni. Dal primo giro di allenamento.",
+      "datasource": {
+        "type": "loki",
+        "uid": "${log}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "${log}"
+          },
+          "expr": "sum by (Cause) (count_over_time({service_name=\"casazen-api\", deployment_environment_name=\"$ambiente\"} | Case!=\"\" | Expected!=\"\" | Outcome!=\"ok\" | Cause!=\"\" [$__range]))",
+          "legendFormat": "{{Cause}}",
+          "queryType": "instant",
+          "editorMode": "code"
+        }
+      ],
+      "id": 8,
+      "gridPos": {
+        "x": 0,
+        "y": 20,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "Nessun dato",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "orange"
+          },
+          "decimals": 0,
+          "min": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "orientation": "horizontal",
+        "displayMode": "basic",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": true,
+          "limit": 20
+        },
+        "showUnfilled": true,
+        "valueMode": "color"
+      },
+      "transformations": [
+        {
+          "id": "sortBy",
+          "options": {
+            "fields": {},
+            "sort": [
+              {
+                "field": "Value #A",
+                "desc": true
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "type": "bargauge",
+      "title": "Giusti per competenza",
+      "description": "Gestione degli immobili, CasaZen, architettura dei flussi, economia. Nel periodo scelto. Dal primo giro di allenamento.",
+      "datasource": {
+        "type": "loki",
+        "uid": "${log}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "${log}"
+          },
+          "expr": "sum by (Value) (sum_over_time({service_name=\"casazen-api\", deployment_environment_name=\"$ambiente\"} | Dimension=\"skill\" | unwrap Right [$__range])) / sum by (Value) (sum_over_time({service_name=\"casazen-api\", deployment_environment_name=\"$ambiente\"} | Dimension=\"skill\" | unwrap Cases [$__range]))",
+          "legendFormat": "{{Value}}",
+          "queryType": "instant",
+          "editorMode": "code"
+        }
+      ],
+      "id": 9,
+      "gridPos": {
+        "x": 12,
+        "y": 20,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "noValue": "Nessun dato",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 0.8
+              },
+              {
+                "color": "green",
+                "value": 0.9
+              }
+            ]
+          },
+          "decimals": 0,
+          "min": 0,
+          "max": 1
+        },
+        "overrides": []
+      },
+      "options": {
+        "orientation": "horizontal",
+        "displayMode": "basic",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": true,
+          "limit": 20
+        },
+        "showUnfilled": true,
+        "valueMode": "color"
+      },
+      "transformations": [
+        {
+          "id": "sortBy",
+          "options": {
+            "fields": {},
+            "sort": [
+              {
+                "field": "Value #A",
+                "desc": true
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "type": "bargauge",
+      "title": "Giusti per area",
+      "description": "Nel periodo scelto. Dal primo giro di allenamento.",
+      "datasource": {
+        "type": "loki",
+        "uid": "${log}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "${log}"
+          },
+          "expr": "sum by (Value) (sum_over_time({service_name=\"casazen-api\", deployment_environment_name=\"$ambiente\"} | Dimension=\"area\" | unwrap Right [$__range])) / sum by (Value) (sum_over_time({service_name=\"casazen-api\", deployment_environment_name=\"$ambiente\"} | Dimension=\"area\" | unwrap Cases [$__range]))",
+          "legendFormat": "{{Value}}",
+          "queryType": "instant",
+          "editorMode": "code"
+        }
+      ],
+      "id": 10,
+      "gridPos": {
+        "x": 0,
+        "y": 28,
+        "w": 12,
+        "h": 11
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "noValue": "Nessun dato",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 0.8
+              },
+              {
+                "color": "green",
+                "value": 0.9
+              }
+            ]
+          },
+          "decimals": 0,
+          "min": 0,
+          "max": 1
+        },
+        "overrides": []
+      },
+      "options": {
+        "orientation": "horizontal",
+        "displayMode": "basic",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": true,
+          "limit": 20
+        },
+        "showUnfilled": true,
+        "valueMode": "color"
+      },
+      "transformations": [
+        {
+          "id": "sortBy",
+          "options": {
+            "fields": {},
+            "sort": [
+              {
+                "field": "Value #A",
+                "desc": true
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "type": "bargauge",
+      "title": "Casi che consumano di più",
+      "description": "Token medi per caso.",
+      "datasource": {
+        "type": "loki",
+        "uid": "${log}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "${log}"
+          },
+          "expr": "topk(12, avg by (Case) (avg_over_time({service_name=\"casazen-api\", deployment_environment_name=\"$ambiente\"} | Case!=\"\" | Expected!=\"\" | unwrap Tokens [$__range]) by (Case)))",
+          "legendFormat": "{{Case}}",
+          "queryType": "instant",
+          "editorMode": "code"
+        }
+      ],
+      "id": 11,
+      "gridPos": {
+        "x": 12,
+        "y": 28,
+        "w": 12,
+        "h": 11
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "Nessun dato",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          },
+          "decimals": 0,
+          "min": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "orientation": "horizontal",
+        "displayMode": "basic",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": true,
+          "limit": 20
+        },
+        "showUnfilled": true,
+        "valueMode": "color"
+      },
+      "transformations": [
+        {
+          "id": "sortBy",
+          "options": {
+            "fields": {},
+            "sort": [
+              {
+                "field": "Value #A",
+                "desc": true
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "type": "bargauge",
+      "title": "Casi più lenti",
+      "description": "Durata media. Le scene lunghe fanno passare ore simulate e non misurano l’AI.",
+      "datasource": {
+        "type": "loki",
+        "uid": "${log}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "${log}"
+          },
+          "expr": "topk(12, avg by (Case) (avg_over_time({service_name=\"casazen-api\", deployment_environment_name=\"$ambiente\"} | Case!=\"\" | Expected!=\"\" | unwrap Ms [$__range]) by (Case)))",
+          "legendFormat": "{{Case}}",
+          "queryType": "instant",
+          "editorMode": "code"
+        }
+      ],
+      "id": 12,
+      "gridPos": {
+        "x": 0,
+        "y": 39,
+        "w": 12,
+        "h": 10
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ms",
+          "noValue": "Nessun dato",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          },
+          "decimals": 0,
+          "min": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "orientation": "horizontal",
+        "displayMode": "basic",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": true,
+          "limit": 20
+        },
+        "showUnfilled": true,
+        "valueMode": "color"
+      },
+      "transformations": [
+        {
+          "id": "sortBy",
+          "options": {
+            "fields": {},
+            "sort": [
+              {
+                "field": "Value #A",
+                "desc": true
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "type": "logs",
+      "title": "Errori, dal più recente",
+      "description": "Solo codici: mai il testo di una richiesta.",
+      "datasource": {
+        "type": "loki",
+        "uid": "${log}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "${log}"
+          },
+          "expr": "{service_name=\"casazen-api\", deployment_environment_name=\"$ambiente\"} | Case!=\"\" | Expected!=\"\" | Outcome!=\"ok\" | line_format \"{{.Case}}: {{.Outcome}}, atteso {{.Expected}}, ottenuto {{.Actual}}, {{.Tokens}} token {{.Cause}}\"",
+          "legendFormat": "__auto",
+          "queryType": "range",
+          "editorMode": "code"
+        }
+      ],
+      "id": 13,
+      "gridPos": {
+        "x": 12,
+        "y": 39,
+        "w": 12,
+        "h": 10
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "Nessun dato",
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "showTime": true,
+        "wrapLogMessage": true,
+        "sortOrder": "Descending",
+        "enableLogDetails": false
+      }
+    }
+  ]
+}

@@ -135,6 +135,7 @@ public static partial class DemoShowcaseCatalog
         public const string AgentConnectedSite = "agent-connected-site";
         public const string AgentStayOffer = "agent-stay-offer";
         public const string AgentImprovement = "agent-improvement";
+        public const string AgentLighterWork = "agent-lighter-work";
         public const string AgentSolvedError = "agent-solved-error";
         public const string AgentOutsideAccess = "agent-outside-access-off";
 
@@ -760,6 +761,7 @@ public static partial class DemoShowcaseCatalog
         Scenario.AgentConnectedSite,
         Scenario.AgentStayOffer,
         Scenario.AgentImprovement,
+        Scenario.AgentLighterWork,
         Scenario.AgentSolvedError,
         Scenario.AgentOutsideAccess,
         Scenario.StayJourneyBlocked,

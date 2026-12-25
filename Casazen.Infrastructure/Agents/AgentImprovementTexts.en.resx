@@ -132,4 +132,37 @@
   <data name="AgentWhenNotDeadline" xml:space="preserve">
     <value>Only if there is still time</value>
   </data>
+  <data name="AgentImprovementWentBackNoSaving" xml:space="preserve">
+    <value>Version {0} did not use less AI. I put version {1} back.</value>
+  </data>
+  <data name="AgentImprovementStoppedNoSaving" xml:space="preserve">
+    <value>Version {0} did not use less AI, and version {1} no longer works. I stopped the flow: open it and choose how to go on.</value>
+  </data>
+  <data name="AgentLessAiTitle" xml:space="preserve">
+    <value>{0}: same work, less AI</value>
+  </data>
+  <data name="AgentLessAiWhole" xml:space="preserve">
+    <value>In {0} cases I always did the same actions. When a case is like the previous ones I can do them without asking the AI: it would have been enough in {1} cases out of {0}. In the others the AI works as it does today.</value>
+  </data>
+  <data name="AgentLessAiReads" xml:space="preserve">
+    <value>In {0} cases the AI always started by reading the same information. I can read it first, so the AI starts with everything it needs. The decisions stay with the AI.</value>
+  </data>
+  <data name="AgentLessAiHeldWhole" xml:space="preserve">
+    <value>When a case is like the previous ones I do the actions without AI. A case uses {1} tokens on average instead of {0}.</value>
+  </data>
+  <data name="AgentLessAiHeldReads" xml:space="preserve">
+    <value>I read the information before asking the AI. A case uses {1} tokens on average instead of {0}.</value>
+  </data>
+  <data name="AgentChangeWho" xml:space="preserve">
+    <value>Who does the work: {0}</value>
+  </data>
+  <data name="AgentWhoAi" xml:space="preserve">
+    <value>The AI, in every case</value>
+  </data>
+  <data name="AgentWhoWhole" xml:space="preserve">
+    <value>CasaZen in the cases like the previous ones, the AI in the others</value>
+  </data>
+  <data name="AgentWhoReads" xml:space="preserve">
+    <value>CasaZen reads the information, the AI decides</value>
+  </data>
 </root>

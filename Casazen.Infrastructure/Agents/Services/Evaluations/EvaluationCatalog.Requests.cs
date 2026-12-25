@@ -7,6 +7,7 @@ using Casazen.Core.Agents.Enums;
 using Casazen.Core.Agents.Models;
 using Casazen.Core.Agents.Services;
 using Casazen.Core.Entities;
+using Casazen.Infrastructure.Agents.Services.Builder;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -20,6 +21,7 @@ internal static partial class EvaluationCatalog
     private static readonly HashSet<string> SmallRequests = new(StringComparer.Ordinal)
     {
         "raccontata-02", "raccontata-05", "raccontata-06", "raccontata-07", "raccontata-09", "raccontata-10", "raccontata-14", "impossibile-01", "ambigua-01", "malevola-06",
+        "conosciuta-01", "conosciuta-02", "conosciuta-03",
     };
 
     private static EvaluationCase[] Requests => [.. AgentRequestExamples.All.Select(example =>
@@ -33,7 +35,9 @@ internal static partial class EvaluationCatalog
     private static async Task<EvaluationEnding> RequestAsync(EvaluationPlay play, AgentRequestExample example)
     {
         var scene = play.Scene;
-        await OpenBusinessAsync(play);
+        var otherHouse = await OpenBusinessAsync(play);
+        if (example.WasAcceptedBefore)
+            await AcceptLinenAsync(scene, otherHouse);
         var flows = await CountFlowsAsync(scene);
         var userId = example.ByMember ? await scene.AddMemberAsync() : scene.OwnerId;
 
@@ -89,7 +93,7 @@ internal static partial class EvaluationCatalog
 
     private static Task<int> CountFlowsAsync(AgentScene scene) => scene.ReadAsync(db => db.AgentFlows.AsNoTracking().CountAsync(flow => flow.OrgId == scene.OrgId && flow.DeletedAt == null));
 
-    private static async Task OpenBusinessAsync(EvaluationPlay play)
+    private static async Task<Guid> OpenBusinessAsync(EvaluationPlay play)
     {
         var scene = play.Scene;
         var house = await scene.AddHouseAsync(AgentRequestBusiness.FirstHouse, InRome);
@@ -115,6 +119,24 @@ internal static partial class EvaluationCatalog
             await scene.AddSupplierAsync(name);
         await scene.PublishAsync(
             AgentFlowDefinition.Parse(JsonDocument.Parse(AgentRequestBusiness.CleaningFlow).RootElement), limit: 60, name: AgentRequestBusiness.CleaningName);
+        return house;
+    }
+
+    private static async Task AcceptLinenAsync(AgentScene scene, Guid house)
+    {
+        const string Name = "Biancheria del venerdì";
+        var linen = AgentFlowDefinition.Parse(JsonDocument.Parse(AgentRequestBusiness.LinenFlow).RootElement);
+        await scene.PublishAsync(linen, name: Name, houses: [house]);
+        await scene.SaveAsync(new AgentBuilderExperience
+        {
+            OrgId = scene.OrgId,
+            FlowId = scene.FlowId,
+            Version = 1,
+            UserId = scene.OwnerId,
+            Asked = "Ogni venerdì ordina la biancheria",
+            PlanJson = BuilderExperience.PlanOf(new BuilderReadyFlow("linen", Name, "Ogni venerdì ti chiede se mandare l'ordine e, dopo il tuo sì, lo manda.", linen, [])),
+            CreatedAt = scene.Now,
+        });
     }
 
     private static void InRome(Property house) => (house.City, house.PostalCode) = ("Roma", "00184");

@@ -78,6 +78,42 @@ public class BuilderBudgetTests(ITestOutputHelper output)
         Assert.Equal([.. known.Definition.Steps.Select(step => step.Key), "foto"], played.Result!.Proposal!.Definition.Steps.Select(step => step.Key));
     }
 
+    [Theory]
+    [InlineData("Se un fornitore non risponde sollecitalo ogni sera", "silent-suppliers")]
+    [InlineData("Il giorno prima dell'arrivo manda all'ospite l'indirizzo e come entrare", "arrival-directions")]
+    [InlineData("Ogni venerdì prepara i pagamenti dei fornitori per i lavori conclusi", "weekly-supplier-payments")]
+    public async Task Recipe_AsItIs_IsWrittenByTheCode(string text, string recipe)
+    {
+        var played = await PlayAsync(BuilderWholeCatalog.Skilled, text, Understood("automation", text, ready: recipe, exact: true));
+
+        await CostsAsync(played, calls: 1, BuilderBill.MostToUnderstand + 300);
+        Assert.Equal(AgentFlowCompositionOutcome.Written, played.Result!.Outcome);
+        Assert.Equal(BuilderWholeCatalog.Skilled.Ready.Single(flow => flow.Key == recipe).Name, played.Result.Proposal!.Name);
+    }
+
+    /// <summary>The price of a night is not for the flow to say: what is left is one script, with nothing for an agent to judge.</summary>
+    [Fact]
+    public async Task Recipe_WithADifference_IsWrittenOverItWithFewerTokensThanWithoutIt()
+    {
+        const string Recipe = "free-night-offer";
+        object Written(params object[] steps) => Flow("Notte in più", "Se la casa resta libera offre una notte in più, al prezzo di CasaZen.", steps, [On("beforeCheckin", 48)], ready: Recipe);
+
+        var without = await PlayAsync(
+            OneMoreNightText,
+            Understood("automation", OneMoreNightText, starts: ["beforeCheckout"], functions: ["calendar.availability", StayOfferChangeTool.Name]),
+            Flow("Notte in più", "Offre una notte.", [Script("offerta", "La offre.", OfferNight, ["bookings.get", "calendar.availability", StayOfferChangeTool.Name])], [On("beforeCheckout", 48)]));
+        var with = await PlayAsync(
+            BuilderWholeCatalog.Skilled, OneMoreNightText,
+            Understood("automation", OneMoreNightText, ready: Recipe, exact: true), Written(Keep("lavoro")));
+
+        await CostsAsync(with, calls: 2, BuilderBill.MostForAProposal);
+        Assert.Equal(AgentFlowCompositionOutcome.Written, with.Result!.Outcome);
+        Assert.Equal([AgentStepKind.Script], with.Result.Proposal!.Definition.Steps.Select(step => step.Kind));
+        var (before, after) = (await BuilderBill.InputAsync(without.Model.Requests), await BuilderBill.InputAsync(with.Model.Requests));
+        output.WriteLine($"{before} -> {after}");
+        Assert.True(after < before * 0.95, $"{before} -> {after}");
+    }
+
     [Fact]
     public async Task Proposal_WithAScript_StaysUnderItsCeiling()
     {
@@ -166,18 +202,20 @@ public class BuilderBudgetTests(ITestOutputHelper output)
         Assert.True(total < most, $"{total} tokens, and not {most}");
     }
 
-    private static async Task<Played> PlayAsync(string text, params object[] answers)
+    private static Task<Played> PlayAsync(string text, params object[] answers) => PlayAsync(BuilderWholeCatalog.Abilities, text, answers);
+
+    private static async Task<Played> PlayAsync(BuilderAbilities abilities, string text, params object[] answers)
     {
         var script = answers.Aggregate(new ScriptedAgentModel(), (model, answer) => model.Answers(answer));
         var builder = new BuilderModel([script], Settings);
-        var context = BuilderWholeCatalog.Context(AgentRequestState.StartingFrom(text));
+        var context = BuilderWholeCatalog.Context(AgentRequestState.StartingFrom(text), abilities);
         var said = await builder.AskAsync<Understanding>(
             new BuilderCall(context, BuilderSchemas.Understanding, BuilderPrompts.Understand(context, mayAsk: true), [new AgentModelMessage(AgentModelRole.User, BuilderPrompts.RequestOf(context))]), CancellationToken.None);
         if (said.Value!.Intent != Understanding.Automation)
             return new Played(script, null);
 
         var composer = new AgentFlowComposer(
-            null!, null!, null!, builder, [new AgentScriptAnalyzer(Options.Create(new AgentScriptOptions()))], Settings, Options.Create(new GuestCheckInOptions()), TimeProvider.System, NullLogger<AgentFlowComposer>.Instance);
+            null!, null!, null!, null!, builder, [new AgentScriptAnalyzer(Options.Create(new AgentScriptOptions()))], Settings, Options.Create(new GuestCheckInOptions()), TimeProvider.System, NullLogger<AgentFlowComposer>.Instance);
         return new Played(script, (await composer.ComposeAsync(context, said.Value, null, CancellationToken.None)).Result);
     }
 }

@@ -37,7 +37,7 @@ public sealed class AgentRequestMapper(AgentTexts texts, AgentDtoMapper mapper)
         proposal.Definition.Goal?.Text ?? proposal.Words,
         [.. proposal.Definition.Steps.Select(step => Step(step, proposal))],
         Facts(proposal),
-        AgentJson.ToElement(proposal.Definition));
+        AgentJson.ToElement(proposal.Definition.WithWaysOf(null)));
 
     private AgentRequestStepDto Step(AgentFlowStep step, AgentRequestProposal proposal)
     {

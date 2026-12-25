@@ -217,6 +217,8 @@ public class ConfigurationFeatureFlagsTests
                 "AgentFlowUpdates",
                 "AgentMemory",
                 "AgentImprovement",
+                "AgentBuilderSkill",
+                "AgentDistillation",
                 "AutomationSuggestions",
                 "AgentMcp",
                 "AgentBrowser",

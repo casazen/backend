@@ -9,6 +9,7 @@ using Casazen.Core.Authorization;
 using Casazen.Core.Exceptions;
 using Casazen.Core.Features;
 using Casazen.Core.Services;
+using Casazen.Core.Utilities;
 using Casazen.Infrastructure.Agents.Services.Builtins;
 using Casazen.Infrastructure.Agents.Services.Routines;
 using Casazen.Infrastructure.Data;
@@ -379,14 +380,17 @@ public sealed class AgentFlowService(
         AgentFlow flow, AgentFlowDefinition written, string? reason, AgentVersionAuthor author, string userId, IReadOnlyList<AgentScriptDraft>? scripts, CancellationToken ct)
     {
         var definition = await routineLinks.NormalizeAsync(flow.OrgId, written, ct);
-        EnsureValid(definition);
         var reasonText = reason?.Trim() ?? string.Empty;
         if (reasonText.Length > AgentFlowVersion.ReasonMaxLength)
             throw new DomainRuleException("agent_flow_reason_too_long", "AgentFlowReasonTooLong", AgentFlowVersion.ReasonMaxLength);
 
-        var previousId = flow.ActiveVersion == 0
+        var previous = flow.ActiveVersion == 0
             ? null
-            : await db.AgentFlowVersions.Where(v => v.FlowId == flow.Id && v.Number == flow.ActiveVersion).Select(v => (Guid?)v.Id).FirstOrDefaultAsync(ct);
+            : await db.AgentFlowVersions.Where(v => v.FlowId == flow.Id && v.Number == flow.ActiveVersion).Select(v => new { v.Id, v.DefinitionJson }).FirstOrDefaultAsync(ct);
+        var previousId = previous?.Id;
+        if (author != AgentVersionAuthor.System)
+            definition = definition.WithWaysOf(previous is null ? null : AgentFlowDefinition.FromStored(previous.DefinitionJson));
+        EnsureValid(definition);
         var version = new AgentFlowVersion
         {
             OrgId = flow.OrgId,
@@ -604,6 +608,8 @@ public sealed class AgentFlowService(
         var names = await AgentPeople.NamesAsync(db, flows.SelectMany(flow => new[] { flow.CreatedByUserId, flow.OwnerUserId }), ct);
 
         var since = clock.GetUtcNow().UtcDateTime.AddDays(-StatsDays);
+        var today = clock.TodayInRomeAsDateOnly();
+        var month = RomeCalendar.StartOfDayUtc(today.AddDays(1 - today.Day));
         var runs = await db.AgentRuns.AsNoTracking()
             .Where(run => run.OrgId == orgId && ids.Contains(run.FlowId) && !run.DryRun)
             .GroupBy(run => run.FlowId)
@@ -613,6 +619,8 @@ public sealed class AgentFlowService(
                 Done = group.Count(run => run.Status == AgentRunStatus.Done && run.EndedAt >= since),
                 Ended = group.Count(run => run.EndedAt >= since && (run.Status == AgentRunStatus.Done || run.Status == AgentRunStatus.Failed || run.Status == AgentRunStatus.HandedOver)),
                 Active = group.Count(run => run.Status == AgentRunStatus.Running || run.Status == AgentRunStatus.Waiting || run.Status == AgentRunStatus.WaitingPerson),
+                Tokens = group.Sum(run => run.EndedAt >= since && (run.Status == AgentRunStatus.Done || run.Status == AgentRunStatus.Failed || run.Status == AgentRunStatus.HandedOver) ? (long)run.TokensUsed : 0L),
+                TokensThisMonth = group.Sum(run => run.StartedAt >= month ? (long)run.TokensUsed : 0L),
             })
             .ToDictionaryAsync(row => row.FlowId, ct);
         var asked = await db.AgentWaits.AsNoTracking()
@@ -649,7 +657,11 @@ public sealed class AgentFlowService(
                     (numbers?.Done ?? 0) + (alone?.Done30Days ?? 0),
                     (numbers?.Ended ?? 0) + (alone?.Total30Days ?? 0),
                     asked.GetValueOrDefault(flow.Id),
-                    (numbers?.Active ?? 0) + (alone?.Running ?? 0)),
+                    (numbers?.Active ?? 0) + (alone?.Running ?? 0))
+                {
+                    TokensPerCase = numbers is { Ended: > 0 } ? (int)Math.Round((double)numbers.Tokens / numbers.Ended) : null,
+                    TokensThisMonth = numbers?.TokensThisMonth ?? 0,
+                },
                 names);
         }).ToList();
     }

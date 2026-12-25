@@ -227,6 +227,16 @@ public static class RoutineProposalPrompt
         trigger == RoutineEventType.StayChangeRequested ? abilities.Actions.Contains(RoutineActionType.ApplyStayChange)
             : !RoutineEventCatalog.IsCase(trigger) || abilities.Cases;
 
+    /// <summary>Whether a routine that was read some time ago could still be written today.</summary>
+    public static bool StillRuns(ProposedRoutine routine, RoutineProposalAbilities abilities)
+    {
+        ArgumentNullException.ThrowIfNull(routine);
+        ArgumentNullException.ThrowIfNull(abilities);
+        return Events.Any(e => e.Event == routine.Event) && Offers(abilities, routine.Event)
+            && routine.Actions.All(action => abilities.Actions.Contains(action.Type)
+                && (action.Message is not { } message || MessageTemplateRenderer.VariablesOf(message.Body).All(abilities.Variables.Contains)));
+    }
+
     private static string Lines(IEnumerable<(string Name, string Meaning)> items) =>
         string.Join("\n", items.Select(item => $"- {item.Name}: {item.Meaning}"));
 

@@ -117,4 +117,7 @@
   <data name="ComplianceMore" xml:space="preserve">
     <value>The other problems are in the open activities.</value>
   </data>
+  <data name="WayDone" xml:space="preserve">
+    <value>Done as in the previous cases.</value>
+  </data>
 </root>

@@ -59,5 +59,5 @@ public sealed class AgentReadyFlows(AppDbContext db, BuilderCatalog catalog, Age
     }
 
     // Without the module of the AI no flow can be switched on, not even one that never asks it.
-    private static IReadOnlyList<BuilderReadyFlow> UsableOf(BuilderAbilities abilities) => abilities.HasAi ? abilities.Ready : [];
+    private static IReadOnlyList<BuilderReadyFlow> UsableOf(BuilderAbilities abilities) => abilities.HasAi ? [.. abilities.Ready.Where(flow => flow.IsForPeople)] : [];
 }

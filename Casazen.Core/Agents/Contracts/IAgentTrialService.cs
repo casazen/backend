@@ -26,6 +26,9 @@ public sealed record AgentTrialDraft(string Name, AgentFlowDefinition Definition
     /// <summary>The cases to try it on; <c>null</c> for the last ones. Those out of the reach of who tries are left out.</summary>
     public IReadOnlyList<AgentSubject>? Subjects { get; init; }
 
+    /// <summary>Only what the code can do without the AI: the trial stops where the AI would be asked, and costs nothing.</summary>
+    public bool OnlyCode { get; init; }
+
     /// <summary>Keeps what the scripts would have done, for who compares two versions.</summary>
     public AgentTrialRecorder? Recorder { get; init; }
 }

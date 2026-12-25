@@ -17,14 +17,14 @@ public class BuilderPromptSizeTests(ITestOutputHelper output)
 
     private static readonly string LongestRequest = string.Join(' ', Enumerable.Repeat("Dopo ogni partenza trova chi pulisce, avvisa gli ospiti e prepara il pagamento.", 6));
 
-    public static IEnumerable<object[]> Requests => AgentRequestExamples.All.Select(example => new object[] { example.Id });
+    public static IEnumerable<object[]> Requests => AgentRequestExamples.All.SelectMany(example => new[] { new object[] { example.Id, false }, [example.Id, true] });
 
     [Theory]
     [MemberData(nameof(Requests))]
-    public async Task Instructions_WithEveryFunctionOn_StayUnderTheirCeiling(string id)
+    public async Task Instructions_WithEveryFunctionOn_StayUnderTheirCeiling(string id, bool withSkill)
     {
         var example = AgentRequestExamples.Find(id);
-        var context = BuilderWholeCatalog.Context(AgentRequestState.StartingFrom(example.Text));
+        var context = BuilderWholeCatalog.Context(AgentRequestState.StartingFrom(example.Text), withSkill ? BuilderWholeCatalog.Skilled : null);
         var said = new Understanding { Intent = Understanding.Automation, Wish = example.Text, Functions = example.Needs is { } needed ? [needed] : [] };
 
         var understanding = await SizeAsync("understand", context, BuilderSchemas.Understanding, BuilderPrompts.Understand(context, mayAsk: true));

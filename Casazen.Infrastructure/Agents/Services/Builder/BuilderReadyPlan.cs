@@ -19,14 +19,27 @@ internal static class BuilderReadyPlan
         }
 
         var names = context.State.Names;
-        if (names.Any(name => name.Kind != AgentRequestNameKind.House || name.Id is null) || SaysANumberOfItsOwn(context, ready))
+        if (!SpeaksOfTheSame(names, ready) || SaysANumberOfItsOwn(context, ready))
             return null;
 
-        if (!context.State.Place.Separate && BuilderFlowFinder.OfTheSameJob(context, ready.Definition) is { Count: > 0 } there)
+        // A routine of no flow on the same moment may already do it: the model compares the two.
+        if (ready.Routines.Any(draft => context.Refs.Routines.Values.Any(there => there.IsActive && there.Event == AgentVocabulary.NameOf(draft.Routine.Event))))
+            return null;
+
+        if (!context.State.Place.Separate)
         {
-            return there.FirstOrDefault(flow => HasTheSameSteps(flow.Definition, ready.Definition) && Covers(flow, names)) is { } same
-                ? new PlanAnswer { Relation = PlanAnswer.Covers, Flow = context.Refs.OfFlow(same.Flow.Id) }
-                : null;
+            var own = context.Flows.FirstOrDefault(flow => flow.Flow.Id == ready.FlowId);
+            IReadOnlyList<AgentFlowView> there =
+            [
+                .. BuilderFlowFinder.OfTheSameJob(context, ready.Definition).Concat(own is null ? [] : [own]).DistinctBy(flow => flow.Flow.Id)
+                    .Where(flow => !context.Abilities.HasSkill || !WorksElsewhere(flow, names)),
+            ];
+            if (there.Count > 0)
+            {
+                return there.FirstOrDefault(flow => HasTheSameSteps(flow.Definition, ready.Definition) && Covers(flow, names)) is { } same
+                    ? new PlanAnswer { Relation = PlanAnswer.Covers, Flow = context.Refs.OfFlow(same.Flow.Id) }
+                    : null;
+            }
         }
 
         return new PlanAnswer
@@ -35,20 +48,32 @@ internal static class BuilderReadyPlan
             Ready = ready.Key,
             Name = ready.Name,
             Words = ready.Description,
-            Houses = names.Count == 0 ? null : [.. names.Select(context.Refs.Of)],
+            Houses = names.All(name => name.Kind != AgentRequestNameKind.House) ? null : [.. names.Where(name => name.Kind == AgentRequestNameKind.House).Select(context.Refs.Of)],
             Steps = [.. ready.Definition.Steps.Select(step => new PlanStep { Key = step.Key, Keep = true })],
         };
     }
 
+    // A flow about one house or one supplier is right only for who speaks of them again.
+    private static bool SpeaksOfTheSame(IReadOnlyList<AgentRequestName> names, BuilderReadyFlow ready)
+    {
+        var written = ready.Origin == BuilderReadyOrigin.Experience ? BuilderExperience.IdsIn(ready) : [];
+        return names.All(name => name.Id is { } id && (name.Kind == AgentRequestNameKind.House || written.Contains(id, StringComparer.OrdinalIgnoreCase)))
+            && written.All(id => names.Any(name => id.Equals(name.Id, StringComparison.OrdinalIgnoreCase)));
+    }
+
     private static bool SaysANumberOfItsOwn(BuilderContext context, BuilderReadyFlow ready)
     {
-        var known = BuilderPlanReader.Numbers($"{ready.Definition.ToJson()} {ready.Description} {string.Join(' ', ready.Scripts.Select(script => $"{script.Code} {script.Explanation}"))}");
+        var known = BuilderPlanReader.Numbers($"{ready.Definition.ToJson()} {ready.Description} {string.Join(' ', ready.Scripts.Select(script => $"{script.Code} {script.Explanation}"))} {AgentJson.Serialize(ready.Routines)} {(ready.Origin == BuilderReadyOrigin.Experience ? ready.Asked : string.Empty)}");
         var houses = BuilderPlanReader.Numbers(string.Join(' ', context.State.Names.Select(name => $"{name.Words} {name.Label}")));
         return BuilderPlanReader.Numbers(context.Said).Any(number => !known.Contains(number) && !houses.Contains(number));
     }
 
     private static bool HasTheSameSteps(AgentFlowDefinition there, AgentFlowDefinition ready) => there.Steps.Select(step => (step.Key, step.Kind)).SequenceEqual(ready.Steps.Select(step => (step.Key, step.Kind)));
 
+    private static bool WorksElsewhere(AgentFlowView flow, IReadOnlyList<AgentRequestName> names) =>
+        flow.Flow.PropertyIds is { } works && names.Any(name => name.Kind == AgentRequestNameKind.House)
+        && !names.Any(name => works.Any(id => id.ToString("D").Equals(name.Id, StringComparison.OrdinalIgnoreCase)));
+
     private static bool Covers(AgentFlowView flow, IReadOnlyList<AgentRequestName> houses) =>
-        flow.Flow.PropertyIds is not { } works || (houses.Count > 0 && houses.All(house => works.Any(id => id.ToString("D").Equals(house.Id, StringComparison.OrdinalIgnoreCase))));
+        flow.Flow.PropertyIds is not { } works || (houses.Any(name => name.Kind == AgentRequestNameKind.House) && houses.Where(name => name.Kind == AgentRequestNameKind.House).All(house => works.Any(id => id.ToString("D").Equals(house.Id, StringComparison.OrdinalIgnoreCase))));
 }

@@ -31,9 +31,10 @@ public sealed class AgentLearningRetentionJob(AppDbContext db, BuilderDraftClean
         var asked = await AskAgainAsync(now, ct);
         var memories = await DeleteMemoriesAsync(now, ct);
         var lessons = await DeleteLessonsAsync(now, ct);
+        var experiences = await DeleteExperiencesAsync(now, ct);
         logger.LogInformation(
-            "Agent learning retention: {Actions} actions, {Suggestions} suggestions, {Requests} requests, {Memories} memories and {Lessons} lessons deleted, {Asked} memories to confirm again",
-            actions, suggestions, requests, memories, lessons, asked);
+            "Agent learning retention: {Actions} actions, {Suggestions} suggestions, {Requests} requests, {Memories} memories, {Lessons} lessons and {Experiences} experiences deleted, {Asked} memories to confirm again",
+            actions, suggestions, requests, memories, lessons, experiences, asked);
     }
 
     // Nobody can open them any more. The flow, the booking or the message they left stays in its own place, and so does the line of each write, without what it answered.
@@ -66,6 +67,16 @@ public sealed class AgentLearningRetentionJob(AppDbContext db, BuilderDraftClean
             .ExecuteDeleteAsync(ct);
         return await db.AgentLessons.IgnoreQueryFilters([AppDbContext.TenantQueryFilter])
             .Where(row => row.CreatedAt < oldest || (row.FlowId != null && !flows.Any(flow => flow.Id == row.FlowId && flow.OrgId == row.OrgId && flow.DeletedAt == null)))
+            .ExecuteDeleteAsync(ct);
+    }
+
+    // Nobody wanted to keep the flow: how it was asked is not something to start from again.
+    private async Task<int> DeleteExperiencesAsync(DateTime now, CancellationToken ct)
+    {
+        var oldest = now.AddDays(-AgentBuilderExperience.RetentionDays);
+        var flows = db.AgentFlows.IgnoreQueryFilters();
+        return await db.AgentBuilderExperiences.IgnoreQueryFilters([AppDbContext.TenantQueryFilter])
+            .Where(row => row.CreatedAt < oldest || !flows.Any(flow => flow.Id == row.FlowId && flow.OrgId == row.OrgId && flow.DeletedAt == null))
             .ExecuteDeleteAsync(ct);
     }
 

@@ -24,6 +24,7 @@ internal sealed class BuilderShortlist
     private readonly ProductSearch<string> _functions;
     private readonly ProductSearch<AgentPage> _pages;
     private readonly ProductSearch<BuilderReadyFlow> _ready;
+    private readonly ProductSearch<BuilderReadyFlow> _yours;
 
     public BuilderShortlist(BuilderAbilities abilities)
     {
@@ -31,7 +32,8 @@ internal sealed class BuilderShortlist
         _functions = Search(abilities.Tools.Concat(abilities.Blocked.Select(blocked => blocked.Tool)), tool => tool.Name, tool => (
             $"{tool.Name} {abilities.Words.GetValueOrDefault(tool.Name)?.Title}", $"{tool.Description} {abilities.Words.GetValueOrDefault(tool.Name)?.Detail}"));
         _pages = Search(abilities.Pages, page => page, page => (page.Key, page.Meaning));
-        _ready = Search(abilities.Ready, flow => flow, flow => (flow.Name, flow.Description));
+        _ready = SearchReady(abilities.Ready.Where(flow => flow.Origin != BuilderReadyOrigin.Experience));
+        _yours = SearchReady(abilities.Ready.Where(flow => flow.Origin == BuilderReadyOrigin.Experience));
     }
 
     /// <summary>
@@ -51,7 +53,13 @@ internal sealed class BuilderShortlist
 
     public IReadOnlyList<AgentPage> Pages(string words) => _pages.Find(BuilderWords.Plain(words), MostPages);
 
-    public IReadOnlyList<BuilderReadyFlow> Ready(string words) => _ready.Find(BuilderWords.Plain(words), MostReady);
+    /// <summary>What the organization accepted for a request like this comes first, and takes the place of the same flow of CasaZen.</summary>
+    public IReadOnlyList<BuilderReadyFlow> Ready(string words)
+    {
+        var plain = BuilderWords.Plain(words);
+        var yours = _yours.Find(plain, 1);
+        return [.. yours, .. _ready.Find(plain, MostReady).Where(flow => !yours.Any(accepted => DoesTheSame(accepted, flow)))];
+    }
 
     /// <summary>The flows of the organization worth describing. The others are named: with many of them the request would be longer than everything else.</summary>
     public IReadOnlyList<string> Flows(IReadOnlyDictionary<string, AgentFlowView> flows, string words, Guid? opened)
@@ -62,6 +70,13 @@ internal sealed class BuilderShortlist
         var near = Search(flows, flow => flow.Key, flow => (flow.Value.Flow.Name, $"{flow.Value.Definition.Goal?.Text} {WordsOf(flow.Value)}")).Find(BuilderWords.Plain(words), MostFlows);
         return [.. flows.Where(flow => flow.Value.Flow.Id == opened).Select(flow => flow.Key).Concat(near).Distinct(StringComparer.Ordinal)];
     }
+
+    private static bool DoesTheSame(BuilderReadyFlow accepted, BuilderReadyFlow ready) =>
+        accepted.Definition.Steps.Select(step => (step.Key, step.Kind)).SequenceEqual(ready.Definition.Steps.Select(step => (step.Key, step.Kind)))
+        && accepted.Scripts.Select(script => script.Code).SequenceEqual(ready.Scripts.Select(script => script.Code))
+        && accepted.Routines.Select(draft => draft.Routine.Event).SequenceEqual(ready.Routines.Select(draft => draft.Routine.Event));
+
+    private static ProductSearch<BuilderReadyFlow> SearchReady(IEnumerable<BuilderReadyFlow> flows) => Search(flows, flow => flow, flow => (flow.Name, $"{flow.Description} {flow.Asked}"));
 
     private static string AreaOf(string function) => function.Split('.')[0];
 

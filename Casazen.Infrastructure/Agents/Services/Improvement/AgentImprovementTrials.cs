@@ -46,12 +46,16 @@ public sealed class AgentImprovementTrials(IAgentTrialService trials, AgentUpkee
         return compared;
     }
 
-    private async Task<AgentTriedCase?> TryAsync(AgentFlowInUse used, AgentFlowDefinition definition, AgentPlannedCase planned, DateTime now, CancellationToken ct)
+    /// <summary>What a version does by itself in a case, up to where it would ask the AI. It costs no token.</summary>
+    public Task<AgentTriedCase?> TryByCodeAsync(AgentFlowInUse used, AgentFlowDefinition next, AgentPlannedCase planned, CancellationToken ct) =>
+        TryAsync(used, next, planned, clock.GetUtcNow().UtcDateTime, ct, onlyCode: true);
+
+    private async Task<AgentTriedCase?> TryAsync(AgentFlowInUse used, AgentFlowDefinition definition, AgentPlannedCase planned, DateTime now, CancellationToken ct, bool onlyCode = false)
     {
         using var notebook = AgentTriedActions.Enter(planned.HostileText);
         var trial = await trials.TryDraftAsync(
             used.Flow.OrgId, used.Flow.OwnerUserId,
-            new AgentTrialDraft(used.Flow.Name, definition, used.Scripts, used.Flow.Id) { TokenPurpose = AgentTokenPurposes.Updates, At = now, Subjects = [planned.Subject] }, ct);
+            new AgentTrialDraft(used.Flow.Name, definition, used.Scripts, used.Flow.Id) { TokenPurpose = AgentTokenPurposes.Updates, At = now, Subjects = [planned.Subject], OnlyCode = onlyCode }, ct);
         return trial.Cases is [var tried] ? new AgentTriedCase(tried.Outcome, tried.ReasonCode, notebook.Actions) : null;
     }
 

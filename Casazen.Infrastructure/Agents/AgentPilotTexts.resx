@@ -117,4 +117,7 @@
   <data name="ComplianceMore" xml:space="preserve">
     <value>Gli altri problemi sono nelle attività aperte.</value>
   </data>
+  <data name="WayDone" xml:space="preserve">
+    <value>Fatto come nei casi precedenti.</value>
+  </data>
 </root>

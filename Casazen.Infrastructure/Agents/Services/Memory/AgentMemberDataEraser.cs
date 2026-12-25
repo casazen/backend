@@ -28,6 +28,9 @@ public sealed class AgentMemberDataEraser(AppDbContext db) : IAgentMemberDataEra
                 memory.DecidedByUserId = null;
         }
 
+        foreach (var experience in await db.AgentBuilderExperiences.IgnoreQueryFilters([AppDbContext.TenantQueryFilter]).Where(e => e.OrgId == orgId && e.UserId == userId).ToListAsync(ct))
+            experience.UserId = null;
+
         return actions.Count + suggestions.Count + about.Count;
     }
 }

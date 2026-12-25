@@ -25,7 +25,7 @@ public sealed class AgentImprovementDtoMapper(AgentTexts texts)
             candidate.Id,
             candidate.FlowId,
             view.FlowName,
-            Of("AgentImprovementTitle", view.FlowName),
+            Of(results.Saving is null ? "AgentImprovementTitle" : "AgentLessAiTitle", view.FlowName),
             string.Join(' ', new[] { Mistake(results, view.SupplierName), texts.Pick(results.What) }.Where(text => !string.IsNullOrWhiteSpace(text))),
             new AgentImprovementScoreDto(candidate.BaseVersion, counted.Count(one => one.Before), counted.Count),
             new AgentImprovementScoreDto(view.NextVersion, counted.Count(one => one.After), counted.Count),
@@ -37,11 +37,15 @@ public sealed class AgentImprovementDtoMapper(AgentTexts texts)
                     new AgentImprovementEndDto(row.Case.After, texts.Reason(row.Case.AfterCode, null, null)))),
             ],
             view.CanDecide,
-            candidate.CreatedAt);
+            candidate.CreatedAt,
+            results.Saving is { } saving ? new AgentImprovementSavingDto(saving.Before, saving.After, saving.Recognized, saving.Cases) : null);
     }
 
-    private string Mistake(AgentImprovementResults results, string? supplier)
+    private string? Mistake(AgentImprovementResults results, string? supplier)
     {
+        if (results.Saving is not null)
+            return null;
+
         // A correction is worth a proposal by itself: «one time out of one» would say less.
         if (results.IsCorrection && results.Hits < AgentLessonPattern.MinCases)
             return Of("AgentMistakeCorrected");
@@ -68,6 +72,8 @@ public sealed class AgentImprovementDtoMapper(AgentTexts texts)
                 yield return new AgentImprovementChangeDto(Of("AgentChangeTask", NameOf(old)), old.Message ?? string.Empty, step.Message ?? string.Empty);
             if (!old.After.ToHashSet(StringComparer.Ordinal).SetEquals(step.After))
                 yield return new AgentImprovementChangeDto(Of("AgentChangeOrder", NameOf(old)), Order(before, old), Order(after, step));
+            if (step.Way is { } way && old.Way?.Fit != way.Fit)
+                yield return new AgentImprovementChangeDto(Of("AgentChangeWho", NameOf(old)), Of("AgentWhoAi"), Of(way.Ends ? "AgentWhoWhole" : "AgentWhoReads"));
             if (!string.Equals(old.When, step.When, StringComparison.Ordinal))
                 yield return new AgentImprovementChangeDto(Of("AgentChangeCondition", NameOf(old)), Condition(before, old.When), Condition(after, step.When));
         }

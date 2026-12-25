@@ -333,6 +333,7 @@ internal static partial class BuilderPlanReader
                 if (ready?.Definition.Find(key) is not { } known)
                     return null;
                 _scripts.AddRange(ready.Scripts.Where(script => script.StepKey == key));
+                _routines.AddRange(ready.Routines.Where(routine => routine.StepKey == key));
                 if (known.Kind == AgentStepKind.Agent && (context.Refs.InText(planned.Why) ?? known.Message) is { Length: > 0 } reason)
                     _why[key] = reason;
                 return Moved(known, planned, path);

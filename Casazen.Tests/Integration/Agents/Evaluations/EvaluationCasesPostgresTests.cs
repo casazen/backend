@@ -81,6 +81,8 @@ public sealed class EvaluationCasesPostgresTests(EvaluationFactory factory) : ID
             ]),
             ("impossibile-01", [Understood("unsupported", "Un video dall'alto", lacking: Lack("CasaZen non comanda droni e non fa video."))]),
             ("ambigua-01", [Understood("unclear", "Non si capisce che cosa")]),
+            ("conosciuta-01", [Understood("automation", "Sollecitare la sera chi pulisce e non risponde", ready: "silent-suppliers", exact: true)]),
+            ("conosciuta-03", [Understood("automation", "Ordinare la biancheria di house_1 ogni venerdì", names: [("house", "Casa Navigli")], ready: "yours_1", exact: true)]),
         ];
 
         foreach (var (id, answers) in requests)

@@ -539,6 +539,10 @@ public static class EncryptedColumns
             AgentContentPurpose,
             nameof(AgentLesson.Cause),
             nameof(AgentLesson.Fix)),
+        new EncryptedEntity<AgentBuilderExperience>(
+            AgentContentPurpose,
+            nameof(AgentBuilderExperience.Asked),
+            nameof(AgentBuilderExperience.PlanJson)),
         new EncryptedEntity<AgentCandidate>(
             AgentContentPurpose,
             nameof(AgentCandidate.DefinitionJson),

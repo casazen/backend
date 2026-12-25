@@ -321,6 +321,12 @@ public sealed class BuilderConversation(
         }
 
         var proposal = result.Proposal!;
+        if (context.Abilities.HasSkill)
+        {
+            state = state with { Learning = (state.Learning ?? new AgentRequestLearning()).After(proposal, state.Proposal is null, result.Refused, result.Tokens) };
+            context = context with { State = state };
+        }
+
         if (result.Conflict is { } conflict)
             return Conflicts(context, composition, proposal, conflict);
 

@@ -35,6 +35,9 @@ public sealed record AgentFlowComposition(AgentFlowCompositionOutcome Outcome)
     /// <summary>The code of the reason when there is no proposal, or the problems the definition still has.</summary>
     public IReadOnlyList<string> Problems { get; init; } = [];
 
+    /// <summary>The codes of what was refused before the flow was right.</summary>
+    public IReadOnlyList<string> Refused { get; init; } = [];
+
     public int Tokens { get; init; }
 }
 

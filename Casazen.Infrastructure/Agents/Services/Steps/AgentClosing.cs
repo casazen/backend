@@ -27,9 +27,9 @@ internal static class AgentClosing
     private static readonly ConcurrentDictionary<string, string> Schemas = new(StringComparer.Ordinal);
 
     /// <summary>A step whose values another step reads ends with its final JSON: a sentence would not carry them.</summary>
-    public static bool IsPossible(AgentStepContext context) =>
-        !context.Definition.Steps.Any(step => step.Kind != AgentStepKind.Check
-                                              && (step.Input.Contains(context.Step.Key, StringComparer.Ordinal) || (step.Input.Count == 0 && step.After.Contains(context.Step.Key, StringComparer.Ordinal))));
+    public static bool IsPossible(AgentFlowDefinition definition, string stepKey) =>
+        !definition.Steps.Any(step => step.Kind != AgentStepKind.Check
+                                      && (step.Input.Contains(stepKey, StringComparer.Ordinal) || (step.Input.Count == 0 && step.After.Contains(stepKey, StringComparer.Ordinal))));
 
     public static AgentToolDescriptor OfferedIn(AgentToolDescriptor tool) =>
         LastActions.Contains(tool.Name) ? tool with { InputSchema = Schemas.GetOrAdd(tool.InputSchema, With) } : tool;

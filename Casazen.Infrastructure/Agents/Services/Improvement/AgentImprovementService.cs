@@ -62,7 +62,9 @@ public sealed class AgentImprovementService(AppDbContext db, IAgentReachReader r
         var candidate = await DecidableAsync(orgId, userId, improvementId, ct);
         if (await inUse.FindAsync(orgId, candidate.FlowId, ct) is not { } used || used.Version.Number != candidate.BaseVersion
             || AgentFlowDefinition.FromStored(candidate.DefinitionJson) is not { } next
-            || AgentImprovementGuard.Problems(used.Definition, next, (await inUse.SuppliersAsync(orgId, ct)).Keys.ToHashSet()).Count > 0)
+            || (AgentImprovementResults.FromStored(candidate.ResultsJson).Saving is not null
+                ? AgentWayGuard.Problems(used.Definition, next)
+                : AgentImprovementGuard.Problems(used.Definition, next, (await inUse.SuppliersAsync(orgId, ct)).Keys.ToHashSet())).Count > 0)
         {
             await CloseAsync(candidate, userId, AgentCandidateStatus.Stale, ct);
             throw AgentErrors.ImprovementStale();

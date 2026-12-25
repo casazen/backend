@@ -1,0 +1,249 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="ArrivalInstructionsAsked" xml:space="preserve">
+    <value>instructions to get there, address, where the house is, how to get in, keys, message the day before</value>
+  </data>
+  <data name="ArrivalInstructionsDoes" xml:space="preserve">
+    <value>The day before the arrival writes to the guest the address, the hour of entry and how to get in.</value>
+  </data>
+  <data name="ArrivalInstructionsMessage" xml:space="preserve">
+    <value>Hello {{guest_name}}, we expect you tomorrow at {{property_name}}, {{property_address}}. You can come in from {{check_in_time}}. Everything you need is here: {{guest_portal_link}}. Have a good trip, {{host_name}}</value>
+  </data>
+  <data name="ArrivalInstructionsName" xml:space="preserve">
+    <value>Directions before the arrival</value>
+  </data>
+  <data name="CancellationAlertAsked" xml:space="preserve">
+    <value>cancellation, called off, the guest gives up, tell me if they cancel</value>
+  </data>
+  <data name="CancellationAlertDoes" xml:space="preserve">
+    <value>When a booking is cancelled alerts the team and adds the task of looking again at prices and cleanings of those days.</value>
+  </data>
+  <data name="CancellationAlertName" xml:space="preserve">
+    <value>Alert of a cancelled booking</value>
+  </data>
+  <data name="CancellationAlertTask" xml:space="preserve">
+    <value>Booking cancelled: look again at prices and cleanings of the days that are free again</value>
+  </data>
+  <data name="CheckInReminderAsked" xml:space="preserve">
+    <value>documents of the guests, details for the registration, check-in link, fill in before they come</value>
+  </data>
+  <data name="CheckInReminderDoes" xml:space="preserve">
+    <value>Two days before the arrival sends the guest the link to complete the online check-in.</value>
+  </data>
+  <data name="CheckInReminderMessage" xml:space="preserve">
+    <value>Hello {{guest_name}}, in two days we expect you at {{property_name}}. To come in without waiting, complete the online check-in: {{check_in_link}}. See you soon, {{host_name}}</value>
+  </data>
+  <data name="CheckInReminderName" xml:space="preserve">
+    <value>Reminder of the online check-in</value>
+  </data>
+  <data name="DepartureReminderAsked" xml:space="preserve">
+    <value>time to leave, check-out time, goodbye before they go, leave the keys</value>
+  </data>
+  <data name="DepartureReminderDoes" xml:space="preserve">
+    <value>The day before the departure reminds the guest at what time to leave the house.</value>
+  </data>
+  <data name="DepartureReminderMessage" xml:space="preserve">
+    <value>Hello {{guest_name}}, your stay at {{property_name}} ends tomorrow. Please leave the house by {{check_out_time}}. Thank you and have a safe trip home, {{host_name}}</value>
+  </data>
+  <data name="DepartureReminderName" xml:space="preserve">
+    <value>Reminder of the departure</value>
+  </data>
+  <data name="DocumentsCheckTaskAsked" xml:space="preserve">
+    <value>verify the details after the registration, check-in completed, documents received</value>
+  </data>
+  <data name="DocumentsCheckTaskDoes" xml:space="preserve">
+    <value>When a guest completes the online check-in adds the task of checking their documents.</value>
+  </data>
+  <data name="DocumentsCheckTaskName" xml:space="preserve">
+    <value>Check of the documents after the online check-in</value>
+  </data>
+  <data name="DocumentsCheckTaskTask" xml:space="preserve">
+    <value>Check the documents of the guest who completed the online check-in</value>
+  </data>
+  <data name="EmptyNightsDiscountAsked" xml:space="preserve">
+    <value>lower the price of the nights still free, last minute, gaps in the calendar, unsold</value>
+  </data>
+  <data name="EmptyNightsDiscountDoes" xml:space="preserve">
+    <value>Every Monday, for the houses with free nights in the next seven days, prepares a discount of 10%. It applies it only with your yes.</value>
+  </data>
+  <data name="EmptyNightsDiscountExplains" xml:space="preserve">
+    <value>Looks at which houses have free nights in the next seven days, works out the price lower by 10% and asks for your yes before writing it.</value>
+  </data>
+  <data name="EmptyNightsDiscountName" xml:space="preserve">
+    <value>Discount on the empty nights</value>
+  </data>
+  <data name="ExtraRequestAlertAsked" xml:space="preserve">
+    <value>additional services, early check-in, late check-out, cot, supplement</value>
+  </data>
+  <data name="ExtraRequestAlertDoes" xml:space="preserve">
+    <value>When a guest asks for an extra to approve alerts the team.</value>
+  </data>
+  <data name="ExtraRequestAlertName" xml:space="preserve">
+    <value>Alert of the request of an extra</value>
+  </data>
+  <data name="FailedPaymentAlertAsked" xml:space="preserve">
+    <value>card declined, charge failed, money not collected, balance not paid</value>
+  </data>
+  <data name="FailedPaymentAlertDoes" xml:space="preserve">
+    <value>When the balance of a booking cannot be charged alerts the team and adds the task of contacting the guest.</value>
+  </data>
+  <data name="FailedPaymentAlertName" xml:space="preserve">
+    <value>Alert of a failed payment</value>
+  </data>
+  <data name="FailedPaymentAlertTask" xml:space="preserve">
+    <value>Balance not charged: contact the guest about the payment</value>
+  </data>
+  <data name="FileAlloggiatiReceiptsAsked" xml:space="preserve">
+    <value>file the receipt of the police, match the reports, attach to the booking</value>
+  </data>
+  <data name="FileAlloggiatiReceiptsDoes" xml:space="preserve">
+    <value>When a receipt of Alloggiati arrives files it in the bookings of that day, if the number of guests is the same.</value>
+  </data>
+  <data name="FileAlloggiatiReceiptsExplains" xml:space="preserve">
+    <value>Matches the receipts that arrived with the bookings of the same day and leaves the ones that do not add up to be checked.</value>
+  </data>
+  <data name="FileAlloggiatiReceiptsName" xml:space="preserve">
+    <value>Alloggiati receipts in the bookings</value>
+  </data>
+  <data name="FreeNightOfferAsked" xml:space="preserve">
+    <value>if the house stays empty, when nobody arrives after, free night after the departure</value>
+  </data>
+  <data name="FreeNightOfferDoes" xml:space="preserve">
+    <value>Two days before the arrival, if the house stays free after the departure, offers the guest one more night at the price CasaZen works out.</value>
+  </data>
+  <data name="FreeNightOfferExplains" xml:space="preserve">
+    <value>Checks whether the night after the departure is free and the stay can be extended. If so it sends the offer, which the guest may accept or not.</value>
+  </data>
+  <data name="FreeNightOfferName" xml:space="preserve">
+    <value>Offer the free night after the departure</value>
+  </data>
+  <data name="HouseCheckTaskAsked" xml:space="preserve">
+    <value>inspection, verify that nothing is broken, meter readings, things left behind</value>
+  </data>
+  <data name="HouseCheckTaskDoes" xml:space="preserve">
+    <value>When the guests leave adds the task of checking damages, forgotten things and meters.</value>
+  </data>
+  <data name="HouseCheckTaskName" xml:space="preserve">
+    <value>Check of the house after the departure</value>
+  </data>
+  <data name="HouseCheckTaskTask" xml:space="preserve">
+    <value>Check the house: damages, forgotten things, meters</value>
+  </data>
+  <data name="LateCleaningAlertAsked" xml:space="preserve">
+    <value>cleaning not finished, late, overdue, not closed yet, alarm, let me know</value>
+  </data>
+  <data name="LateCleaningAlertDoes" xml:space="preserve">
+    <value>When a cleaning should have ended more than an hour ago and nobody closed it, alerts the team and who works on the house.</value>
+  </data>
+  <data name="LateCleaningAlertName" xml:space="preserve">
+    <value>Alert of a late cleaning</value>
+  </data>
+  <data name="LinenTaskAsked" xml:space="preserve">
+    <value>sheets, towels, welcome basket, things to prepare, reminder for the team</value>
+  </data>
+  <data name="LinenTaskDoes" xml:space="preserve">
+    <value>The day before the arrival adds the task of preparing linen and welcome kit.</value>
+  </data>
+  <data name="LinenTaskName" xml:space="preserve">
+    <value>Linen and welcome before the arrival</value>
+  </data>
+  <data name="LinenTaskTask" xml:space="preserve">
+    <value>Prepare linen and welcome kit for the arrival of tomorrow</value>
+  </data>
+  <data name="OwnerNewBookingAsked" xml:space="preserve">
+    <value>inform the owner of the bookings, keep who owns the house up to date</value>
+  </data>
+  <data name="OwnerNewBookingDoes" xml:space="preserve">
+    <value>When a booking is confirmed tells the owner of the house.</value>
+  </data>
+  <data name="OwnerNewBookingName" xml:space="preserve">
+    <value>New booking to the owner</value>
+  </data>
+  <data name="ReviewAnswerTaskAsked" xml:space="preserve">
+    <value>answer to the review received, new review, comment of the guest</value>
+  </data>
+  <data name="ReviewAnswerTaskDoes" xml:space="preserve">
+    <value>When a review arrives adds the task of answering within two days.</value>
+  </data>
+  <data name="ReviewAnswerTaskName" xml:space="preserve">
+    <value>Task to answer the reviews</value>
+  </data>
+  <data name="ReviewAnswerTaskTask" xml:space="preserve">
+    <value>Answer the review that has just arrived</value>
+  </data>
+  <data name="ReviewInvitationAsked" xml:space="preserve">
+    <value>ask for a review, feedback, opinion, stars, how was it</value>
+  </data>
+  <data name="ReviewInvitationDoes" xml:space="preserve">
+    <value>The day after the departure invites the guest of a direct booking to leave a review.</value>
+  </data>
+  <data name="ReviewInvitationName" xml:space="preserve">
+    <value>Invitation to leave a review</value>
+  </data>
+  <data name="SilentSuppliersAsked" xml:space="preserve">
+    <value>chase who has not replied, silent, waiting requests, no answer, gone quiet, give them a nudge</value>
+  </data>
+  <data name="SilentSuppliersDoes" xml:space="preserve">
+    <value>Every evening reminds once the suppliers that have not answered a request of cleaning for four hours.</value>
+  </data>
+  <data name="SilentSuppliersExplains" xml:space="preserve">
+    <value>Looks for the requests of cleaning with no answer for at least four hours and never reminded, and sends one reminder for each.</value>
+  </data>
+  <data name="SilentSuppliersName" xml:space="preserve">
+    <value>Reminders to the suppliers that do not answer</value>
+  </data>
+  <data name="StayCheckAsked" xml:space="preserve">
+    <value>message during the stay, after the first night, everything fine, all good, problems in the house</value>
+  </data>
+  <data name="StayCheckDoes" xml:space="preserve">
+    <value>The day after the arrival asks the guest whether everything is fine and whether they need anything.</value>
+  </data>
+  <data name="StayCheckMessage" xml:space="preserve">
+    <value>Hello {{guest_name}}, how was the first night at {{property_name}}? If you need anything, reply to this message. {{host_name}}</value>
+  </data>
+  <data name="StayCheckName" xml:space="preserve">
+    <value>How the stay is going</value>
+  </data>
+  <data name="WeekArrivalsAsked" xml:space="preserve">
+    <value>weekly summary, who arrives this week, schedule, list of the arrivals</value>
+  </data>
+  <data name="WeekArrivalsDoes" xml:space="preserve">
+    <value>Every Monday morning shows you the list of the arrivals of the next seven days, with house, date and number of guests.</value>
+  </data>
+  <data name="WeekArrivalsExplains" xml:space="preserve">
+    <value>Reads the arrivals of the next seven days and writes the list, without the names of the guests.</value>
+  </data>
+  <data name="WeekArrivalsGuests" xml:space="preserve">
+    <value>guests</value>
+  </data>
+  <data name="WeekArrivalsName" xml:space="preserve">
+    <value>Arrivals of the week</value>
+  </data>
+  <data name="WeekArrivalsQuestion" xml:space="preserve">
+    <value>Here are the arrivals of the next seven days. Have you seen them?</value>
+  </data>
+  <data name="WeeklySupplierPaymentsAsked" xml:space="preserve">
+    <value>pay the suppliers once a week, bills of the week, finished jobs</value>
+  </data>
+  <data name="WeeklySupplierPaymentsDoes" xml:space="preserve">
+    <value>Every Friday gets the payments of the finished jobs ready, after checking photos and list. You always pay.</value>
+  </data>
+  <data name="WeeklySupplierPaymentsExplains" xml:space="preserve">
+    <value>Takes the jobs that are finished and not paid yet and prepares for each the payment to confirm.</value>
+  </data>
+  <data name="WeeklySupplierPaymentsName" xml:space="preserve">
+    <value>Payments of the suppliers on Friday</value>
+  </data>
+</root>

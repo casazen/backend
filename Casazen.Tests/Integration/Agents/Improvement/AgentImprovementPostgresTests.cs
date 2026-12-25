@@ -20,19 +20,8 @@ using Xunit;
 
 namespace Casazen.Tests.Integration.Agents.Improvement;
 
-public sealed class AgentImprovementPostgresTests(ImprovementWorld world) : AgentEngineTestBase(world), IClassFixture<ImprovementWorld>
+public sealed class AgentImprovementPostgresTests(ImprovementWorld world) : ImprovementTestBase(world), IClassFixture<ImprovementWorld>
 {
-    private const string Manager = "PropertyOwner,PropertyManager";
-    private const string Improvements = "/api/agents/improvements";
-
-    private sealed record Case(Workspace Workspace, Guid Anna, Guid Marco, Guid FlowId);
-
-    private HttpClient Client(string userId) => Factory.CreateAuthenticatedClient(userId, Manager);
-
-    private DateTime NextThursday => Enumerable.Range(1, 7).Select(day => Now.Date.AddDays(day)).First(day => day.DayOfWeek == DayOfWeek.Thursday);
-
-    private static string TaskOf(Guid anna) => $"Trova chi pulisce la casa. Chiedi prima a Anna ({anna}).";
-
     private static object SundaysToMarco(Case at) => new
     {
         canHelp = true,
@@ -41,64 +30,12 @@ public sealed class AgentImprovementPostgresTests(ImprovementWorld world) : Agen
         starts = Array.Empty<object>(),
     };
 
-    private async Task<Case> OpenAsync(string? task = null)
-    {
-        var workspace = await SeedAsync();
-        var (anna, marco) = (await SupplierAsync(workspace, "Anna"), await SupplierAsync(workspace, "Marco"));
-        var definition = $$"""
-            {
-              "schema": 2,
-              "goal": { "text": "La casa è pulita", "checks": ["steps.completed"] },
-              "triggers": [{ "kind": "event", "event": "checkoutOccurred" }],
-              "steps": [{ "key": "lavoro", "kind": "agent", "agentName": "Pulizie", "message": "{{task ?? TaskOf(anna)}}", "tools": ["test.look", "test.hire", "test.order"] }],
-              "loop": { "kind": "delegated", "maxAiDecisions": 10, "maxRevisions": 1, "onTransientError": "retryOnce", "onFailure": "handOver" },
-              "limits": { "maxSteps": 12, "maxTokens": 60000, "maxAmount": 60, "currency": "EUR" },
-              "ask": ["amount.over_limit"]
-            }
-            """;
-        return new Case(workspace, anna, marco, await ActiveFlowAsync(workspace, definition, name: "Pulizie"));
-    }
-
-    private async Task<Guid> SupplierAsync(Workspace workspace, string name)
-    {
-        var (_, supplierId) = await SupplierCatalogTestData.SeedSupplierAsync(Factory);
-        await Factory.WithDbAsync(async db =>
-        {
-            db.TrustedSuppliers.Add(ServiceRequestWorlds.Invited(workspace.OrgId, supplierId));
-            (await db.SupplierProfiles.IgnoreQueryFilters().SingleAsync(profile => profile.OrgId == supplierId)).LegalName = name;
-            await db.SaveChangesAsync();
-        });
-        return supplierId;
-    }
-
-    /// <summary>Stays that end on a Sunday, or on a Wednesday, one a week.</summary>
-    private async Task<IReadOnlyList<Booking>> StaysAsync(Case at, int count, bool sunday, int firstWeek = 1)
-    {
-        var stays = new List<Booking>();
-        for (var week = firstWeek; week < firstWeek + count; week++)
-        {
-            var stay = await Factory.SeedBookingAsync(at.Workspace.Property, NextThursday.AddDays((7 * week) + (sunday ? 0 : 3)));
-            Assert.Equal(sunday ? DayOfWeek.Sunday : DayOfWeek.Wednesday, stay.CheckOutDate.DayOfWeek);
-            if (sunday)
-                world.Obedient.IsSunday(stay.Id);
-            stays.Add(stay);
-        }
-
-        return stays;
-    }
-
-    private async Task<AgentRun> RunCaseAsync(Case at, Booking stay)
-    {
-        var workspace = at.Workspace with { Booking = stay };
-        return await RunAsync(workspace, await StartAsync(workspace, at.FlowId));
-    }
-
     /// <summary>Anna says no on Sundays and yes on Wednesdays.</summary>
     private async Task RefusedSundaysAsync(Case at, int sundays = 4, int wednesdays = 3, int firstWeek = 1)
     {
         foreach (var stay in await StaysAsync(at, sundays, sunday: true, firstWeek))
         {
-            world.Services.GetRequiredService<SupplierHabits>().WillRefuse(at.Anna, stay.Id);
+            World.Services.GetRequiredService<SupplierHabits>().WillRefuse(at.Anna, stay.Id);
             Assert.Equal(AgentRunStatus.Done, (await RunCaseAsync(at, stay)).Status);
         }
 
@@ -106,40 +43,16 @@ public sealed class AgentImprovementPostgresTests(ImprovementWorld world) : Agen
             Assert.Equal(AgentRunStatus.Done, (await RunCaseAsync(at, stay)).Status);
     }
 
-    private Task NightAsync(Guid orgId) => JobAsync(job => job.ImproveAsync(orgId, CancellationToken.None));
-
-    private Task ObserveAsync(Guid orgId) => JobAsync(job => job.ObserveOrgAsync(orgId, CancellationToken.None));
-
-    private async Task JobAsync(Func<AgentImprovementJob, Task> work)
-    {
-        await using var scope = Factory.Services.CreateAsyncScope();
-        await work(scope.ServiceProvider.GetRequiredService<AgentImprovementJob>());
-    }
-
-    private async Task<List<T>> RowsAsync<T>(Func<AppDbContext, IQueryable<T>> of)
-    {
-        List<T> rows = [];
-        await Factory.WithDbAsync(async db => rows = await of(db).ToListAsync());
-        return rows;
-    }
-
-    private Task<List<AgentCandidate>> CandidatesAsync(Guid orgId) => RowsAsync(db => db.AgentCandidates.IgnoreQueryFilters().AsNoTracking().Where(row => row.OrgId == orgId).OrderBy(row => row.CreatedAt));
-
     private Task<List<AgentLesson>> LessonsAsync(Guid orgId) => RowsAsync(db => db.AgentLessons.IgnoreQueryFilters().AsNoTracking().Where(row => row.OrgId == orgId));
-
-    private async Task<AgentFlow> FlowAsync(Case at) => (await RowsAsync(db => db.AgentFlows.IgnoreQueryFilters().AsNoTracking().Where(row => row.Id == at.FlowId)))[0];
 
     private async Task<Case> ProposedAsync()
     {
         var at = await OpenAsync();
         await RefusedSundaysAsync(at);
-        world.Obedient.WillPropose(at.Workspace.OrgId, SundaysToMarco(at));
+        World.Obedient.WillPropose(at.Workspace.OrgId, SundaysToMarco(at));
         await NightAsync(at.Workspace.OrgId);
         return at;
     }
-
-    private static async Task ProblemAsync(HttpResponseMessage response, HttpStatusCode status, string code) =>
-        Assert.Equal(code, (await ReadAsync(response, status)).GetProperty("code").GetString());
 
     [PostgresFact]
     public async Task Night_MistakeThatRepeats_BecomesAProposalWithBeforeAfterAndNumbers()
@@ -185,7 +98,7 @@ public sealed class AgentImprovementPostgresTests(ImprovementWorld world) : Agen
         var other = await OpenAsync();
         var at = await ProposedAsync();
 
-        var request = Assert.Single(world.Obedient.Questions, one => one.OrgId == at.Workspace.OrgId);
+        var request = Assert.Single(World.Obedient.Questions, one => one.OrgId == at.Workspace.OrgId);
 
         Assert.Equal(AgentTokenPurposes.Updates, request.Purpose);
         Assert.DoesNotContain(other.Marco.ToString(), request.Messages[0].Content, StringComparison.Ordinal);
@@ -204,7 +117,7 @@ public sealed class AgentImprovementPostgresTests(ImprovementWorld world) : Agen
 
         Assert.Equal(2, (await LessonsAsync(at.Workspace.OrgId)).Count);
         Assert.Empty(await CandidatesAsync(at.Workspace.OrgId));
-        Assert.Equal(0, world.Obedient.QuestionsOf(at.Workspace.OrgId));
+        Assert.Equal(0, World.Obedient.QuestionsOf(at.Workspace.OrgId));
     }
 
     [PostgresFact]
@@ -226,7 +139,7 @@ public sealed class AgentImprovementPostgresTests(ImprovementWorld world) : Agen
     {
         var at = await OpenAsync();
         var stay = Assert.Single(await StaysAsync(at, 1, sunday: true));
-        world.Obedient.Costs(stay.Id, 90m);
+        World.Obedient.Costs(stay.Id, 90m);
         var run = await RunCaseAsync(at, stay);
         Assert.Equal(AgentRunStatus.WaitingPerson, run.Status);
         var client = Client(at.Workspace.OwnerId);
@@ -236,13 +149,13 @@ public sealed class AgentImprovementPostgresTests(ImprovementWorld world) : Agen
             ? await client.PostAsJsonAsync($"/api/approval-queue/{item.Id}/reject", new { reason })
             : await client.PostAsJsonAsync($"/api/agents/runs/{run.Id}/answer", new { waitId = item.ItemId, option = "reject", reason }));
         await RunAsync(at.Workspace, run.Id);
-        world.Obedient.WillPropose(at.Workspace.OrgId, SundaysToMarco(at));
+        World.Obedient.WillPropose(at.Workspace.OrgId, SundaysToMarco(at));
 
         await NightAsync(at.Workspace.OrgId);
 
         var shown = Assert.Single((await ReadAsync(await client.GetAsync(Improvements))).EnumerateArray().ToList());
         Assert.Equal("Mi hai detto che cosa non andava. Posso contattare prima Marco.", shown.GetProperty("text").GetString());
-        Assert.Contains("La domenica chiama", Assert.Single(world.Obedient.Questions, one => one.OrgId == at.Workspace.OrgId).Messages[0].Content, StringComparison.Ordinal);
+        Assert.Contains("La domenica chiama", Assert.Single(World.Obedient.Questions, one => one.OrgId == at.Workspace.OrgId).Messages[0].Content, StringComparison.Ordinal);
     }
 
     [PostgresTheory]
@@ -253,7 +166,7 @@ public sealed class AgentImprovementPostgresTests(ImprovementWorld world) : Agen
     {
         var at = await OpenAsync();
         await RefusedSundaysAsync(at, wednesdays: 1);
-        world.Obedient.WillPropose(at.Workspace.OrgId, new
+        World.Obedient.WillPropose(at.Workspace.OrgId, new
         {
             canHelp = true,
             what = new { it = "Posso fare prima.", en = "I can be quicker." },
@@ -272,7 +185,7 @@ public sealed class AgentImprovementPostgresTests(ImprovementWorld world) : Agen
     {
         var at = await OpenAsync();
         await RefusedSundaysAsync(at);
-        world.Obedient.WillPropose(at.Workspace.OrgId, new
+        World.Obedient.WillPropose(at.Workspace.OrgId, new
         {
             canHelp = true,
             what = new { it = "Posso leggere le note.", en = "I can read the notes." },
@@ -291,7 +204,7 @@ public sealed class AgentImprovementPostgresTests(ImprovementWorld world) : Agen
     {
         var at = await OpenAsync();
         await RefusedSundaysAsync(at, wednesdays: 1);
-        world.Obedient.WillPropose(at.Workspace.OrgId, new
+        World.Obedient.WillPropose(at.Workspace.OrgId, new
         {
             canHelp = true,
             what = new { it = "Posso essere più chiaro.", en = "I can be clearer." },
@@ -301,10 +214,10 @@ public sealed class AgentImprovementPostgresTests(ImprovementWorld world) : Agen
         await NightAsync(at.Workspace.OrgId);
         await NightAsync(at.Workspace.OrgId);
         Assert.Equal(AgentCandidateStatus.Rejected, Assert.Single(await CandidatesAsync(at.Workspace.OrgId)).Status);
-        Assert.Equal(1, world.Obedient.QuestionsOf(at.Workspace.OrgId));
+        Assert.Equal(1, World.Obedient.QuestionsOf(at.Workspace.OrgId));
 
         await RefusedSundaysAsync(at, sundays: 3, wednesdays: 0, firstWeek: 6);
-        world.Obedient.WillPropose(at.Workspace.OrgId, SundaysToMarco(at));
+        World.Obedient.WillPropose(at.Workspace.OrgId, SundaysToMarco(at));
         await NightAsync(at.Workspace.OrgId);
 
         // The clock of the tests stands still, so the two have the same moment.
@@ -316,11 +229,11 @@ public sealed class AgentImprovementPostgresTests(ImprovementWorld world) : Agen
     {
         var at = await OpenAsync();
         await RefusedSundaysAsync(at, wednesdays: 1);
-        world.Obedient.WillHaveNoCredit(at.Workspace.OrgId);
+        World.Obedient.WillHaveNoCredit(at.Workspace.OrgId);
         await NightAsync(at.Workspace.OrgId);
         Assert.Empty(await CandidatesAsync(at.Workspace.OrgId));
 
-        world.Obedient.WillPropose(at.Workspace.OrgId, SundaysToMarco(at));
+        World.Obedient.WillPropose(at.Workspace.OrgId, SundaysToMarco(at));
         await NightAsync(at.Workspace.OrgId);
 
         Assert.Equal(AgentCandidateStatus.Proposed, Assert.Single(await CandidatesAsync(at.Workspace.OrgId)).Status);
@@ -422,7 +335,7 @@ public sealed class AgentImprovementPostgresTests(ImprovementWorld world) : Agen
         await ReadAsync(await Client(at.Workspace.OwnerId).PostAsync($"{Improvements}/{(await CandidatesAsync(at.Workspace.OrgId))[0].Id}/accept", null));
         foreach (var stay in await StaysAsync(at, 3, sunday: true, firstWeek: 8))
         {
-            world.Obedient.IsLostOn(stay.Id);
+            World.Obedient.IsLostOn(stay.Id);
             Assert.Equal((AgentRunStatus.HandedOver, 2), await RunCaseAsync(at, stay) is var run ? (run.Status, run.FlowVersionNumber) : default);
         }
 
@@ -432,7 +345,7 @@ public sealed class AgentImprovementPostgresTests(ImprovementWorld world) : Agen
         Assert.Equal((AgentCandidateStatus.RolledBack, (DateTime?)null), (await CandidatesAsync(at.Workspace.OrgId))[0] is var candidate ? (candidate.Status, candidate.ObserveUntil) : default);
         var notice = Assert.Single((await ReadAsync(await Client(at.Workspace.OwnerId).GetAsync("/api/agents/notices"))).EnumerateArray().ToList());
         Assert.Equal("Con la versione 2 dovevi occuparti tu di più casi. Ho rimesso la versione 1.", notice.GetProperty("text").GetString());
-        Assert.Contains(world.Notices.Sent, sent => sent.UserId == at.Workspace.OwnerId);
+        Assert.Contains(World.Notices.Sent, sent => sent.UserId == at.Workspace.OwnerId);
     }
 
     [PostgresFact]

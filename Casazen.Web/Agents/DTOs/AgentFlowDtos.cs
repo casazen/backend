@@ -7,7 +7,8 @@ public sealed record AgentLabelDto(string Kind, string Label);
 
 public sealed record AgentPersonDto(string Id, string Name);
 
-public sealed record AgentFlowStatsDto(int Done30d, int Total30d, int AskedYou30d, int Running);
+/// <summary><c>TokensPerCase</c> is the average of the finished cases of the last 30 days, <c>TokensThisMonth</c> what the flow used since the first of the month.</summary>
+public sealed record AgentFlowStatsDto(int Done30d, int Total30d, int AskedYou30d, int Running, int? TokensPerCase = null, long TokensThisMonth = 0);
 
 public record AgentFlowSummaryDto(
     Guid Id,

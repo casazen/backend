@@ -12,7 +12,7 @@ namespace Casazen.Infrastructure.Agents.Services.Builder;
 
 /// <summary>From the draft the person liked to the flow that works: first the trial on the past cases, then, with another yes, the switch.</summary>
 public sealed class BuilderLaunch(
-    AppDbContext db, IAgentFlowService flows, IAgentTrialService trials, BuilderCatalog catalog, BuilderRoutines routines, IAgentTextRenderer texts, ILogger<BuilderLaunch> logger)
+    AppDbContext db, IAgentFlowService flows, IAgentTrialService trials, BuilderCatalog catalog, BuilderRoutines routines, BuilderExperience experience, IAgentTextRenderer texts, ILogger<BuilderLaunch> logger)
 {
     private const int MaxNameAttempts = 5;
 
@@ -59,6 +59,8 @@ public sealed class BuilderLaunch(
             flow = await flows.GetAsync(request.OrgId, request.UserId, flow.Flow.Id, ct);
         if (proposal.PausesFlowId is { } paused)
             await flows.PauseAsync(request.OrgId, request.UserId, paused, ct);
+
+        await experience.RememberAsync(request, state, flow, abilities, ct);
 
         logger.LogInformation("Request {RequestId} of org {OrgId} became version {Version} of flow {FlowId}", request.Id, request.OrgId, flow.Flow.ActiveVersion, flow.Flow.Id);
         var isOn = flow.Flow.Status == AgentFlowStatus.Active;

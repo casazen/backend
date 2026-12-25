@@ -28,6 +28,7 @@ public static class AgentMetrics
     public const string Blocked = "casazen.agents.blocked";
     public const string OutOfLimits = "casazen.agents.out_of_limits";
     public const string Alerts = "casazen.agents.alerts";
+    public const string BuilderKnowledge = "casazen.agents.builder.knowledge";
     public const string StuckRuns = "casazen.agents.runs.stuck";
 
     // The job that counts runs on one instance at a time: a count nobody renews stops being exported, or two instances would tell two stories.
@@ -50,6 +51,8 @@ public static class AgentMetrics
     private static readonly Counter<long> BlockedCount = Meter.CreateCounter<long>(Blocked, "{call}");
     private static readonly Counter<long> OutOfLimitsCount = Meter.CreateCounter<long>(OutOfLimits, "{action}");
     private static readonly Counter<long> AlertCount = Meter.CreateCounter<long>(Alerts, "{alert}");
+
+    private static readonly Counter<long> KnowledgeCount = Meter.CreateCounter<long>(BuilderKnowledge, "{draft}");
 
     private static readonly HashSet<string> BlockedCodes = new(AgentRunResults.BlockedCodes, StringComparer.Ordinal);
     private static readonly HashSet<string> ProviderErrorCodes = new(AgentRunResults.ProviderErrorCodes, StringComparer.Ordinal);
@@ -132,6 +135,13 @@ public static class AgentMetrics
     {
         if (!AgentTelemetry.IsRehearsal)
             OutOfLimitsCount.Add(1, new KeyValuePair<string, object?>(AgentTelemetryNames.Reason, code));
+    }
+
+    /// <param name="knowledge">The key of a ready flow or of a recipe, or whether it was what the organization accepted before: never whose.</param>
+    public static void KnowledgeUsed(string knowledge, string use)
+    {
+        if (!AgentTelemetry.IsRehearsal)
+            KnowledgeCount.Add(1, new KeyValuePair<string, object?>(AgentTelemetryNames.Knowledge, knowledge), new KeyValuePair<string, object?>(AgentTelemetryNames.Outcome, use));
     }
 
     public static void AlertOpened(AgentAlertKind kind) => AlertCount.Add(1, new KeyValuePair<string, object?>(AgentTelemetryNames.Alert, AgentTelemetry.CodeOf(kind)));

@@ -105,6 +105,11 @@ public sealed partial class ObedientModel : IAgentModel
 
     public ConcurrentQueue<AgentModelRequest> Questions { get; } = new();
 
+    private readonly ConcurrentQueue<Guid> _answered = new();
+
+    /// <summary>How many times a step asked what to do.</summary>
+    public int AnswersFor(Guid orgId) => _answered.Count(org => org == orgId);
+
     public void WillPropose(Guid orgId, object answer) =>
         _writers[orgId] = () => new AgentModelReply(AgentModelReplyKind.Structured, null, null, null, AgentJson.ToElement(answer), 500, 100, true);
 
@@ -127,6 +132,7 @@ public sealed partial class ObedientModel : IAgentModel
             return Task.FromResult(_writers.TryGetValue(request.OrgId, out var answer) ? answer() : throw new InvalidOperationException("The test wrote no improvement."));
         }
 
+        _answered.Enqueue(request.OrgId);
         using var mandate = JsonDocument.Parse(request.Messages[0].Content[request.Messages[0].Content.IndexOf('{', StringComparison.Ordinal)..]);
         var task = mandate.RootElement.GetProperty("task").GetString()!;
         var bookingId = mandate.RootElement.GetProperty("case").GetProperty("id").GetGuid();

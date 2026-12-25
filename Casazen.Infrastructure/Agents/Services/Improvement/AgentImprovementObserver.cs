@@ -49,6 +49,22 @@ public sealed class AgentImprovementObserver(
         var after = await CountAsync(candidate, candidate.AppliedVersion!.Value, accepted, ct);
         switch (AgentImprovementWatch.Decide(before, after, candidate.ObserveUntil!.Value, clock.GetUtcNow().UtcDateTime))
         {
+            case AgentWatchDecision.Confirm when AgentImprovementResults.FromStored(candidate.ResultsJson) is { Saving: { } saving } results && after.TokensPerCase is { } measured:
+                candidate.ResultsJson = (results with
+                {
+                    Saving = saving with { Measured = measured },
+                    What = AgentImprovementTexts.Of(saving.Ends ? "AgentLessAiHeldWhole" : "AgentLessAiHeldReads", saving.Before, measured),
+                }).ToJson();
+                if (measured >= saving.Before)
+                {
+                    logger.LogInformation("Version {Version} of agent flow {FlowId} in org {OrgId} takes {After} tokens for a case, {Before} before: it saves nothing", candidate.AppliedVersion, flow.Id, flow.OrgId, measured, saving.Before);
+                    await GoBackAsync(candidate, flow, AgentImprovementEndings.NoSaving, ct);
+                    break;
+                }
+
+                await solved.AddAsync(candidate, ct);
+                await EndAsync(candidate, AgentCandidateStatus.Applied, AgentImprovementEndings.Confirmed, ct);
+                break;
             case AgentWatchDecision.Confirm:
                 await solved.AddAsync(candidate, ct);
                 await EndAsync(candidate, AgentCandidateStatus.Applied, AgentImprovementEndings.Confirmed, ct);
@@ -100,7 +116,7 @@ public sealed class AgentImprovementObserver(
             {
                 new AgentNoticeItem(
                     AgentImprovementTexts.Of("AgentImprovementNoticeTitle"),
-                    AgentImprovementTexts.Of(why == AgentImprovementEndings.Violation ? key + "Violation" : key, candidate.AppliedVersion!.Value, candidate.BaseVersion)),
+                    AgentImprovementTexts.Of(key + why switch { AgentImprovementEndings.Violation => "Violation", AgentImprovementEndings.NoSaving => "NoSaving", _ => string.Empty }, candidate.AppliedVersion!.Value, candidate.BaseVersion)),
             }),
             UserId = flow.OwnerUserId,
             Status = status,
@@ -126,7 +142,7 @@ public sealed class AgentImprovementObserver(
             .Where(run => run.OrgId == candidate.OrgId && run.FlowId == candidate.FlowId && run.FlowVersionNumber == version && !run.DryRun && run.EndedAt != null && run.EndedAt >= since
                           && run.Status != AgentRunStatus.Cancelled)
             .OrderBy(run => run.EndedAt)
-            .Select(run => new { run.Id, run.Status, run.StatusCode })
+            .Select(run => new { run.Id, run.Status, run.StatusCode, run.TokensUsed })
             .ToListAsync(ct);
         var ids = ended.Select(run => run.Id).ToList();
         var forbidden = AgentErrorKinds.Violations.ToList();
@@ -136,6 +152,9 @@ public sealed class AgentImprovementObserver(
 
         // No credit or a stay that is gone say nothing about a version: the case is not counted at all.
         var counted = ended.Where(run => run.Status == AgentRunStatus.Done || AgentErrorKinds.Of(run.StatusCode) is not null).ToList();
-        return new AgentRunTally(counted.Count, counted.Count(run => run.Status != AgentRunStatus.Done), violations);
+        return new AgentRunTally(counted.Count, counted.Count(run => run.Status != AgentRunStatus.Done), violations)
+        {
+            TokensPerCase = counted.Count == 0 ? null : (int)Math.Round(counted.Average(run => run.TokensUsed)),
+        };
     }
 }

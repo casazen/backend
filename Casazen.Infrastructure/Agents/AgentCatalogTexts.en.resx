@@ -79,7 +79,7 @@
     <value>Supplier requests</value>
   </data>
   <data name="AgentToolSupplierRequestsDetail" xml:space="preserve">
-    <value>Lists the jobs asked to suppliers, with status, time and price.</value>
+    <value>Lists the jobs asked to suppliers, finished and still open, with status, time and price.</value>
   </data>
   <data name="AgentToolNewsSupplierRequestsV1" xml:space="preserve">
     <value>Now you can have the jobs you asked to your suppliers followed up.</value>

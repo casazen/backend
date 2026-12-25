@@ -42,12 +42,12 @@ internal static class AgentStepPrompt
         "reason" and "summary" are short and in simple Italian. In them a person or a booking is only its placeholder, and contacts and document numbers never appear.
         """;
 
-    public static string SystemOf(AgentStepContext context, IAgentSkillCatalog skills)
+    public static string SystemOf(AgentFlowStep step, IAgentSkillCatalog skills)
     {
         var text = new StringBuilder(Role);
-        foreach (var skill in context.Step.Skills.Select(skills.Find).OfType<AgentSkill>())
+        foreach (var skill in step.Skills.Select(skills.Find).OfType<AgentSkill>())
             text.Append("\n\n## ").Append(skill.Name).Append('\n').Append(skill.Instructions);
-        if (context.Step.AgentName is { Length: > 0 } name)
+        if (step.AgentName is { Length: > 0 } name)
             text.Append("\n\nYour name in the automation: ").Append(name);
         return text.ToString();
     }
@@ -76,10 +76,15 @@ internal static class AgentStepPrompt
         return messages;
     }
 
+    public static Dictionary<string, JsonElement> BeforeOf(AgentFlowStep step, IReadOnlyDictionary<string, JsonElement> outputs)
+    {
+        var wanted = step.Input.Count > 0 ? step.Input : step.After;
+        return outputs.Where(output => wanted.Contains(output.Key)).ToDictionary(output => output.Key, output => AgentResultSize.Fit(output.Value, MaxResultLength));
+    }
+
     private static string MandateOf(AgentStepContext context, IReadOnlyList<AgentRecalledMemory> memories)
     {
-        var wanted = context.Step.Input.Count > 0 ? context.Step.Input : context.Step.After;
-        var before = context.Outputs.Where(output => wanted.Contains(output.Key)).ToDictionary(output => output.Key, output => AgentResultSize.Fit(output.Value, MaxResultLength));
+        var before = BeforeOf(context.Step, context.Outputs);
         return AgentJson.Serialize(new
         {
             goal = context.Definition.Goal?.Text,
