@@ -1,0 +1,323 @@
+using System.Text.Json;
+using Casazen.Core.Agents.Contracts;
+using Casazen.Core.Agents.Entities;
+using Casazen.Core.Agents.Enums;
+using Casazen.Core.Agents.Models;
+using Casazen.Core.Features;
+using Casazen.Infrastructure.Agents.Jobs;
+using Casazen.Infrastructure.Agents.Services;
+using Casazen.Infrastructure.Agents.Services.Builder;
+using Casazen.Tests.Fixtures;
+using Casazen.Tests.Integration.Postgres;
+using Casazen.Tests.Unit.Agents.Builder;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Xunit;
+using Xunit.Abstractions;
+using static Casazen.Tests.Integration.Agents.Builder.Simulated;
+
+namespace Casazen.Tests.Integration.Agents.Builder;
+
+/// <summary>The Builder with its recipes and with the memory of what each organization accepted.</summary>
+public sealed class BuilderSkillFactory : AgentBuilderFactory
+{
+    protected override bool WithFutureFunctions => false;
+
+    protected override void ConfigureWebHost(IWebHostBuilder builder)
+    {
+        base.ConfigureWebHost(builder);
+        builder.ConfigureAppConfiguration((_, config) => config.AddInMemoryCollection(new Dictionary<string, string?> { [$"Features:{FeatureFlags.AgentBuilderSkill}"] = "true" }));
+    }
+}
+
+public class BuilderSkillPostgresTests(BuilderSkillFactory factory, ITestOutputHelper output) : AgentBuilderTestBase(factory), IClassFixture<BuilderSkillFactory>
+{
+    private const string Linen = "Ogni venerdì ordina la biancheria";
+    private const string First = "yours_1";
+    private const string ForFirstHouse = $"{Linen} per Casa Trastevere";
+    private const string ForSecondHouse = $"{Linen} per Casa Navigli";
+
+    private static object WantsLinen(string? house = null, string? ready = null, bool? exact = null) => Understood(
+        "automation", Linen, names: house is null ? null : [("house", house)], starts: ready is null ? ["schedule"] : null, functions: ready is null ? ["bookings.arrivals"] : null, ready: ready, exact: exact);
+
+    private static object LinenPlan(string time = "8:00", string[]? houses = null, string? ready = null) => Flow(
+        "Biancheria del venerdì", "Ogni venerdì prepara l'ordine e, dopo il tuo sì, lo manda.",
+        [
+            Script("conta", "Conta i letti da preparare.", CountBeds, ["bookings.arrivals"]),
+            Confirm("si", "Mando l'ordine?", ["conta"], "step.conta.ok"),
+            Webhook("ordine", BuilderWorld.Shop, ["si"], when: "step.si.ok", input: ["conta"]),
+        ],
+        [At(time, 5)], houses: houses, ready: ready);
+
+    private async Task<List<AgentBuilderExperience>> LearnedAsync(Guid orgId)
+    {
+        List<AgentBuilderExperience> rows = [];
+        await Factory.WithDbAsync(async db => rows = await db.AgentBuilderExperiences.IgnoreQueryFilters().AsNoTracking().Where(row => row.OrgId == orgId).OrderBy(row => row.CreatedAt).ToListAsync());
+        return rows;
+    }
+
+    private async Task<JsonElement> SwitchedOnAsync(HttpClient client, JsonElement request)
+    {
+        var tried = await ConfirmAsync(client, request, "create");
+        Assert.Equal("ready", StatusOf(tried));
+        var done = await ConfirmAsync(client, tried, "create", "withinLimits");
+        Assert.Equal("done", StatusOf(done));
+        return done;
+    }
+
+    private static Guid FlowOf(JsonElement done) => done.GetProperty("result").GetProperty("flowId").GetGuid();
+
+    private async Task<JsonElement> LinenOnAsync(HttpClient client, string text = ForFirstHouse, string house = "Casa Trastevere")
+    {
+        Thinks(WantsLinen(house), LinenPlan(houses: ["house_1"]));
+        return await SwitchedOnAsync(client, await StartAsync(client, text));
+    }
+
+    /// <summary>What the model is told of the flows to start from, for this request.</summary>
+    private async Task<string> ToldAsync(HttpClient client, string text = ForSecondHouse)
+    {
+        var script = Thinks(Understood("page", "Vedere le prenotazioni", page: Page("bookings")));
+        await StartAsync(client, text);
+        return Assert.Single(script.Requests).System;
+    }
+
+    [PostgresFact]
+    public async Task Request_LikeOneThatWasAccepted_IsWrittenByTheCodeAndCostsLess()
+    {
+        var world = await WorldAsync();
+        var client = Client(world.OwnerId);
+
+        await LinenOnAsync(client);
+        var first = Factory.Mind.Script.Requests;
+        var again = Thinks(WantsLinen("Casa Navigli", First, exact: true));
+        var second = await StartAsync(client, ForSecondHouse);
+
+        Assert.Equal(("proposal", 2, 1), (StatusOf(second), first.Count, again.Requests.Count));
+        Assert.Equal(["script", "confirm", "webhook"], KindsOf(second));
+        var (before, after) = (await BuilderBill.InputAsync(first), await BuilderBill.InputAsync(again.Requests));
+        output.WriteLine($"first: {before}, second: {after}");
+        Assert.True(after < BuilderBill.MostToUnderstand + 500, $"second: {after}");
+        Assert.True(after < before * 0.6, $"{before} -> {after}");
+
+        // What was accepted once still has its own trial and its own yes, on its own house.
+        await SwitchedOnAsync(client, second);
+        var flows = await FlowsAsync(world.OrgId);
+        Assert.Equal(3, flows.Count);
+        Assert.Contains(flows, flow => flow.PropertyIds is [var house] && house == world.Navigli.Id);
+    }
+
+    [PostgresFact]
+    public async Task Request_LikeOneThatWasAccepted_WithADifference_StartsFromIt()
+    {
+        var world = await WorldAsync();
+        var client = Client(world.OwnerId);
+        await LinenOnAsync(client);
+
+        var script = Thinks(
+            WantsLinen("Casa Navigli", First, exact: false),
+            Flow("Biancheria di Navigli", "Ogni venerdì alle 10 prepara l'ordine.", [Keep("conta"), Keep("si"), Keep("ordine")], [At("10:00", 5)], houses: ["house_1"], ready: First));
+        var second = await StartAsync(client, $"{ForSecondHouse} alle 10");
+
+        Assert.Equal("proposal", StatusOf(second));
+        Assert.Equal(["script", "confirm", "webhook"], KindsOf(second));
+        Assert.Contains(First, script.Requests[1].System);
+    }
+
+    [PostgresFact]
+    public async Task Request_ForTheSameHouse_IsAlreadyDone()
+    {
+        var world = await WorldAsync();
+        var client = Client(world.OwnerId);
+        await LinenOnAsync(client);
+
+        var script = Thinks(WantsLinen("Casa Trastevere", First, exact: true));
+        var second = await StartAsync(client, ForFirstHouse);
+
+        Assert.Equal(("match", 1), (StatusOf(second), script.Requests.Count));
+    }
+
+    [PostgresFact]
+    public async Task Experience_HasNoNamesAndIsNeverToldToAnotherOrganization()
+    {
+        var world = await WorldAsync();
+        var other = await WorldAsync();
+        Thinks(WantsLinen(), LinenPlan());
+        var client = Client(world.OwnerId);
+
+        await SwitchedOnAsync(client, await StartAsync(client, $"{Linen}. Chiedi a {BuilderWorld.GuestFirstName} {BuilderWorld.GuestLastName}, chiara@example.com, tel. 333 1234567"));
+
+        var row = Assert.Single(await LearnedAsync(world.OrgId));
+        Assert.Contains("biancheria", row.Asked);
+        Assert.NotNull(row.PlanJson);
+        Assert.All(new[] { BuilderWorld.GuestLastName, "example.com", "1234567", "[" }, word => Assert.DoesNotContain(word, row.Asked, StringComparison.OrdinalIgnoreCase));
+        Assert.Contains(First, await ToldAsync(client));
+        Assert.DoesNotContain(First, await ToldAsync(Client(other.OwnerId)));
+        Assert.Empty(await LearnedAsync(other.OrgId));
+    }
+
+    /// <summary>A flow somebody stopped, changed by hand or deleted is not what they want any more.</summary>
+    [PostgresTheory]
+    [InlineData("paused")]
+    [InlineData("changed")]
+    [InlineData("deleted")]
+    public async Task Experience_OfAFlowNobodyWantsAnyMore_IsNotTrusted(string what)
+    {
+        var world = await WorldAsync();
+        var client = Client(world.OwnerId);
+        var flowId = FlowOf(await LinenOnAsync(client));
+        Assert.Contains(First, await ToldAsync(client));
+
+        await InOrgAsync(world.OrgId, async services =>
+        {
+            var flows = services.GetRequiredService<IAgentFlowService>();
+            var flow = await flows.GetAsync(world.OrgId, world.OwnerId, flowId, CancellationToken.None);
+            if (what == "paused")
+                await flows.PauseAsync(world.OrgId, world.OwnerId, flowId, CancellationToken.None);
+            else if (what == "deleted")
+                await flows.DeleteAsync(world.OrgId, world.OwnerId, flowId, CancellationToken.None);
+            else
+                await flows.AddVersionAsync(world.OrgId, world.OwnerId, flowId, new AgentVersionDraft(flow.Definition with { Goal = new AgentFlowGoal { Text = "Un altro lavoro." } }, "A mano", flow.Flow.ActiveVersion), CancellationToken.None);
+        });
+
+        Assert.DoesNotContain(First, await ToldAsync(client));
+        await RetainAsync();
+        Assert.Equal(what == "deleted" ? 0 : 1, (await LearnedAsync(world.OrgId)).Count);
+    }
+
+    [PostgresFact]
+    public async Task Correction_MadeTwice_IsToldTheThirdTime()
+    {
+        var world = await WorldAsync();
+        var client = Client(world.OwnerId);
+        foreach (var house in new[] { "Casa Trastevere", "Casa Navigli" })
+        {
+            Thinks(WantsLinen(house), LinenPlan(houses: ["house_1"]), WantsLinen(), LinenPlan("9:30", ["house_1"]));
+            var draft = await StartAsync(client, $"{Linen} per {house}");
+            await SwitchedOnAsync(client, await AnswerDraftAsync(client, draft, "Spostalo alle 9:30"));
+        }
+
+        Assert.All(await LearnedAsync(world.OrgId), row => Assert.Equal("time_moved:09:30", row.Corrections));
+        var script = Thinks(WantsLinen(), LinenPlan("9:30"));
+        await StartAsync(client, "Ogni venerdì conta gli arrivi e prepara l'ordine degli asciugamani");
+
+        Assert.Contains("moved the time to 09:30", script.Requests[1].System);
+    }
+
+    private async Task<JsonElement> AnswerDraftAsync(HttpClient client, JsonElement draft, string words)
+    {
+        var changed = await AnswerAsync(client, draft, words);
+        Assert.Equal("proposal", StatusOf(changed));
+        return changed;
+    }
+
+    [PostgresFact]
+    public async Task Experience_GoesAwayWithTheGuestItSpeaksOf_AndForgetsWhoAsked()
+    {
+        var world = await WorldAsync();
+        var client = Client(world.OwnerId);
+        await LinenOnAsync(client);
+        await Factory.WithDbAsync(async db =>
+        {
+            var row = await db.AgentBuilderExperiences.IgnoreQueryFilters().SingleAsync(item => item.OrgId == world.OrgId);
+            row.Asked = $"biancheria per {BuilderWorld.GuestFirstName} {BuilderWorld.GuestLastName}".ToLowerInvariant();
+            await db.SaveChangesAsync();
+        });
+
+        await InOrgAsync(world.OrgId, async services =>
+        {
+            var db = services.GetRequiredService<Casazen.Infrastructure.Data.AppDbContext>();
+            await services.GetRequiredService<Casazen.Core.Agents.Contracts.IAgentMemberDataEraser>().EraseAsync(world.OrgId, Guid.NewGuid(), world.OwnerId, CancellationToken.None);
+            await db.SaveChangesAsync();
+        });
+        Assert.Null(Assert.Single(await LearnedAsync(world.OrgId)).UserId);
+
+        await Factory.WithDbAsync(async db =>
+        {
+            await AgentGuestDataEraser.EraseAsync(db, await db.Guests.IgnoreQueryFilters().SingleAsync(guest => guest.Id == world.Booking.GuestId), Now, CancellationToken.None);
+            await db.SaveChangesAsync();
+        });
+        Assert.Empty(await LearnedAsync(world.OrgId));
+    }
+
+    [PostgresFact]
+    public async Task Experience_AfterAYear_IsDeleted()
+    {
+        var world = await WorldAsync();
+        await LinenOnAsync(Client(world.OwnerId));
+        await Factory.WithDbAsync(db => db.AgentBuilderExperiences.IgnoreQueryFilters().Where(row => row.OrgId == world.OrgId)
+            .ExecuteUpdateAsync(set => set.SetProperty(row => row.CreatedAt, Now.AddDays(-AgentBuilderExperience.RetentionDays - 1))));
+
+        await RetainAsync();
+
+        Assert.Empty(await LearnedAsync(world.OrgId));
+    }
+
+    private async Task RetainAsync()
+    {
+        await using var scope = Factory.Services.CreateAsyncScope();
+        await scope.ServiceProvider.GetRequiredService<AgentLearningRetentionJob>().ExecuteAsync(CancellationToken.None);
+    }
+
+    /// <summary>The code of a recipe is run on the real functions, on houses that have stays, free nights and nothing to remind or to pay.</summary>
+    [PostgresTheory]
+    [InlineData("Ogni lunedì fammi l'elenco di chi arriva in settimana", "week-arrivals")]
+    [InlineData("Se un fornitore non risponde sollecitalo ogni sera", "silent-suppliers")]
+    [InlineData("Ogni venerdì prepara i pagamenti dei fornitori per i lavori conclusi", "weekly-supplier-payments")]
+    [InlineData("Il lunedì abbassa il prezzo delle notti rimaste vuote", "empty-nights-discount")]
+    [InlineData("Se dopo la partenza la casa resta libera, offri una notte in più", "free-night-offer")]
+    [InlineData("La sera prima della partenza ricorda agli ospiti a che ora devono uscire", "departure-reminder")]
+    public async Task Recipe_AsItIs_IsTriedAndSwitchedOnWithoutWritingAnything(string text, string recipe)
+    {
+        var world = await WorldAsync();
+
+        // A routine that writes to a guest is tried with the words of the AI, which here is not there: only the scripts have a past stay to run on.
+        if (recipe != "departure-reminder")
+            await Factory.SeedBookingAsync(world.Trastevere, Now.Date.AddDays(-8));
+        var client = Client(world.OwnerId);
+        var script = Thinks(Understood("automation", text, ready: recipe, exact: true));
+
+        var draft = await StartAsync(client, text);
+        Assert.Equal("proposal", StatusOf(draft));
+        var tried = await ConfirmAsync(client, draft, "create");
+
+        Assert.Equal(("ready", 1), (StatusOf(tried), script.Requests.Count));
+        output.WriteLine(tried.GetProperty("test").GetRawText());
+        Assert.Equal(0, tried.GetProperty("test").GetProperty("summary").GetProperty("fail").GetInt32());
+        Assert.Equal("done", StatusOf(await ConfirmAsync(client, tried, "create", "withinLimits")));
+    }
+
+    [PostgresFact]
+    public async Task Templates_PeopleSee_AreNotTheRecipes()
+    {
+        var world = await WorldAsync();
+
+        var keys = (await ReadAsync(await Client(world.OwnerId).GetAsync("/api/agents/templates"))).EnumerateArray().Select(flow => flow.GetProperty("key").GetString()!).ToList();
+
+        Assert.NotEmpty(keys);
+        Assert.Empty(keys.Intersect(BuilderRecipes.Keys));
+    }
+}
+
+/// <summary>With the flag off the Builder knows what it knew before, and keeps nothing.</summary>
+public class BuilderWithoutSkillPostgresTests(AgentBuilderFactory factory) : AgentBuilderTestBase(factory), IClassFixture<AgentBuilderFactory>
+{
+    [PostgresFact]
+    public async Task Request_LeavesNothingBehindAndNamesNoRecipe()
+    {
+        var world = await WorldAsync();
+        var client = Client(world.OwnerId);
+        const string Text = "Il giorno prima dell'arrivo manda all'ospite l'indirizzo e come entrare";
+        var script = Thinks(
+            Understood("automation", Text, starts: ["beforeCheckin"], routine: true),
+            Flow("Indicazioni", "Manda le indicazioni.", [Routine("indicazioni", "Indicazioni", "BeforeCheckin", [Message("Ciao {{guest_name}}, a domani.")], days: 1)]));
+
+        var draft = await StartAsync(client, Text);
+        Assert.Equal("done", StatusOf(await ConfirmAsync(client, await ConfirmAsync(client, draft, "create"), "create", "withinLimits")));
+
+        Assert.All(script.Requests, request => Assert.All(BuilderRecipes.Keys, key => Assert.DoesNotContain(key, request.System)));
+        Assert.Null(AgentRequestState.FromStored((await StoredAsync(IdOf(draft))).StateJson).Learning);
+        await Factory.WithDbAsync(async db => Assert.False(await db.AgentBuilderExperiences.IgnoreQueryFilters().AnyAsync(row => row.OrgId == world.OrgId)));
+    }
+}

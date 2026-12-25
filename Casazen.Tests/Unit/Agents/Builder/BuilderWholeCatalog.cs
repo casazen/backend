@@ -30,6 +30,9 @@ internal static class BuilderWholeCatalog
 
     public static BuilderAbilities Abilities { get; } = AbilitiesOf();
 
+    /// <summary>The same with the recipes of the Builder.</summary>
+    public static BuilderAbilities Skilled { get; } = BuilderCatalog.WithRecipes(Abilities, "it");
+
     public static BuilderContext Context(AgentRequestState state, BuilderAbilities? abilities = null) => BuilderSamples.Context(state, abilities ?? Abilities);
 
     private static AgentFlowVocabulary VocabularyOf()

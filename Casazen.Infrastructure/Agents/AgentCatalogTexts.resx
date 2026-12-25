@@ -79,7 +79,7 @@
     <value>Richieste ai fornitori</value>
   </data>
   <data name="AgentToolSupplierRequestsDetail" xml:space="preserve">
-    <value>Elenca i lavori chiesti ai fornitori, con stato, orario e prezzo.</value>
+    <value>Elenca i lavori chiesti ai fornitori, finiti e ancora aperti, con stato, orario e prezzo.</value>
   </data>
   <data name="AgentToolNewsSupplierRequestsV1" xml:space="preserve">
     <value>Adesso puoi far seguire i lavori chiesti ai tuoi fornitori.</value>

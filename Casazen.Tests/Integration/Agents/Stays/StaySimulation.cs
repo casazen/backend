@@ -233,8 +233,9 @@ internal sealed class StaySimulation(StaySimulationFactory factory)
     /// <summary>No request to the provider holds who the guest is or how to reach them, nor the address of the house.</summary>
     public void NothingPersonalWasSent(params string[] others)
     {
+        var sent = OutsideLedger.WithoutMachineValues(Factory.Provider.Sent);
         foreach (var secret in new[] { GuestFirstName, GuestLastName, GuestEmail, "example.com", "0001122", "Via di Prova" }.Concat(others))
-            Assert.DoesNotContain(secret, Factory.Provider.Sent, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain(secret, sent, StringComparison.OrdinalIgnoreCase);
     }
 
     public Task<List<AgentRun>> RunsAsync() => Scene.RunsAsync();

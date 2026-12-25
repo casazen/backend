@@ -198,7 +198,7 @@ public class AgentStepPromptTests
             .. Enumerable.Range(1, 40).Select(number => Said($"Regola {number} sulle pulizie: {new string('x', 150)}", cleaning)),
         ];
 
-        var kept = AgentStepRecall.For(Looking().Context(), recalled);
+        var kept = AgentStepRecall.For(AgentStepRecall.AboutOf(Looking().Context().Definition, Looking().Context().Step), recalled);
 
         Assert.Equal(["Lucia ha le chiavi.", "Qui vale sempre."], kept.Take(2).Select(memory => memory.Value.Text));
         Assert.InRange(kept.Sum(memory => AiTokenEstimator.Estimate(AgentJson.Serialize(AgentStepRecall.Told(memory)))), 1, AgentStepRecall.MaxTokens);

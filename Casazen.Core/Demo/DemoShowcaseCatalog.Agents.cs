@@ -252,6 +252,47 @@ public static partial class DemoShowcaseCatalog
         ],
         Scenario.AgentImprovement);
 
+    /// <summary>It only reads, too. The AI always starts from the same two readings, and the code could do them: the tokens are of the showcase, no model was asked.</summary>
+    public static DemoAgentLighterWorkTemplate AgentLighterWork { get; } = new(
+        Key: "letture-prima-dell-ai",
+        Flow: new(
+            Key: "che-cosa-preparare",
+            Name: "Che cosa preparare per l'arrivo (TEST)",
+            Definition: new AgentFlowDefinition
+            {
+                Goal = new AgentFlowGoal { Text = "Sapere che cosa preparare in casa prima che arrivi l'ospite.", Checks = [AgentFlowPlanner.StepsCompletedCheck] },
+                Steps =
+                [
+                    new AgentFlowStep
+                    {
+                        Key = "preparativi",
+                        Kind = AgentStepKind.Agent,
+                        AgentName = "Richieste degli ospiti",
+                        Skills = [AgentSkillNames.GuestRequests],
+                        Tools = ["bookings.get", "guests.requests"],
+                        Name = new("Scrive che cosa preparare", "Writes what to prepare"),
+                        Message = "Leggi la prenotazione e le richieste dell'ospite, poi scrivi in breve che cosa preparare in casa.",
+                    },
+                ],
+                Loop = new AgentFlowLoop
+                {
+                    Kind = "delegated",
+                    MaxAiDecisions = 6,
+                    MaxRevisions = 1,
+                    OnTransientError = AgentLoopRules.RetryOnce,
+                    OnFailure = AgentLoopRules.HandOver,
+                },
+                Limits = new AgentFlowLimits { MaxSteps = 6 },
+                Ask = [AgentReasons.ToolAmountOverLimit],
+            },
+            Scenario.AgentLighterWork),
+        StepKey: "preparativi",
+        Readings: ["bookings.get", "guests.requests"],
+        TokensBefore: 5_400,
+        TokensAfter: 2_100,
+        Cases: ["origine-sito-casazen", "crm-cliente-diretto", "checkin-atteso", "crm-ritorno-in-arrivo"],
+        Scenario.AgentLighterWork);
+
     /// <summary>Nothing to write: no assistant of another company may connect until an administrator says yes, and a reset leaves that choice as it is.</summary>
     public static DemoAgentOutsideAccessTemplate AgentOutsideAccess { get; } = new(Allowed: false, Scenario.AgentOutsideAccess);
 
@@ -259,7 +300,7 @@ public static partial class DemoShowcaseCatalog
     [
         AgentRoutineFlow.Scenario, AgentCleaningFlow.Scenario, AgentPayFlow.Scenario, AgentArrivalsFlow.Scenario, AgentWaitingRun.Scenario, Scenario.AgentUpdateNotice,
         .. AgentMemories.Select(memory => memory.Scenario).Distinct(StringComparer.Ordinal), AgentSuggestion.Scenario, AgentConnectedSite.Scenario,
-        AgentStayOffer.Scenario, AgentImprovement.Scenario, AgentSolvedError.Scenario, AgentOutsideAccess.Scenario,
+        AgentStayOffer.Scenario, AgentImprovement.Scenario, AgentLighterWork.Scenario, AgentSolvedError.Scenario, AgentOutsideAccess.Scenario,
     ];
 }
 
@@ -303,5 +344,17 @@ public sealed record DemoAgentImprovementTemplate(
     string Key, string FlowKey, string StepKey, string Task, AgentFlowText What, string Code, int Hits, int Total, IReadOnlyList<DemoAgentImprovementCase> Cases, string Scenario);
 
 public sealed record DemoAgentImprovementCase(string BookingKey, AgentCaseGroup Group, bool Before, bool After);
+
+/// <param name="Readings">What the code would read before asking the AI.</param>
+/// <param name="Cases">The stays the work was learned from.</param>
+public sealed record DemoAgentLighterWorkTemplate(
+    string Key, DemoAgentImprovedFlowTemplate Flow, string StepKey, IReadOnlyList<string> Readings, int TokensBefore, int TokensAfter, IReadOnlyList<string> Cases, string Scenario)
+{
+    public AgentStepWay WayFor(string fit) => new()
+    {
+        Fit = fit,
+        Moves = [.. Readings.Select(tool => new AgentWayMove(tool, AgentJson.ToElement(new { bookingId = new Dictionary<string, object> { [AgentWayPlaces.From] = new[] { "/given/case/bookingId" } } }), true, []))],
+    };
+}
 
 public sealed record DemoAgentOutsideAccessTemplate(bool Allowed, string Scenario);

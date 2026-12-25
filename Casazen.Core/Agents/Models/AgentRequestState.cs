@@ -38,6 +38,9 @@ public sealed record AgentRequestState
     /// <summary>The choice that ended the request: the same one sent again, because its answer was lost, is not an error.</summary>
     public AgentRequestChoice? EndedBy { get; init; }
 
+    /// <summary>How the draft came to be what it is. <c>null</c> while the Builder does not learn.</summary>
+    public AgentRequestLearning? Learning { get; init; }
+
     public AgentRequestAction? Action { get; init; }
 
     /// <summary>How many writes the conversation already asked: each one has a key of its own.</summary>

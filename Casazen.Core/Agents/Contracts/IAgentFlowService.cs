@@ -74,7 +74,13 @@ public sealed record AgentFlowView(
     IReadOnlyDictionary<string, string?> People,
     AgentFlowDetailView? Detail = null);
 
-public sealed record AgentFlowStats(int Done30Days, int Total30Days, int AskedYou30Days, int Running);
+public sealed record AgentFlowStats(int Done30Days, int Total30Days, int AskedYou30Days, int Running)
+{
+    /// <summary>The AI tokens of a finished case of the last 30 days, on average. <c>null</c> without a case.</summary>
+    public int? TokensPerCase { get; init; }
+
+    public long TokensThisMonth { get; init; }
+}
 
 public sealed record AgentFlowDetailView(
     IReadOnlyList<AgentFlowVersion> Versions,

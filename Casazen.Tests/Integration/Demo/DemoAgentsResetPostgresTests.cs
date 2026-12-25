@@ -41,7 +41,7 @@ public sealed class DemoAgentsFactory : AgentEngineFactory
             new[]
                 {
                     FeatureFlags.AgentScripts, FeatureFlags.AgentWebhooks, FeatureFlags.AgentMemory, FeatureFlags.AutomationSuggestions, FeatureFlags.AgentBrowser,
-                    FeatureFlags.AgentImprovement, FeatureFlags.AgentMcp, FeatureFlags.GuestPortal, FeatureFlags.Routines,
+                    FeatureFlags.AgentImprovement, FeatureFlags.AgentDistillation, FeatureFlags.AgentMcp, FeatureFlags.GuestPortal, FeatureFlags.Routines,
                 }
                 .Select(flag => new KeyValuePair<string, string?>($"Features:{flag}", "true"))));
         builder.ConfigureTestServices(services =>
@@ -170,7 +170,7 @@ public sealed class DemoAgentsResetPostgresTests(DemoAgentsFactory factory) : Ag
         await ResetAsync(workspace);
         var template = DemoShowcaseCatalog.AgentImprovement;
 
-        var shown = Assert.Single(await InOrgAsync(workspace.OrgId, services => services.GetRequiredService<IAgentImprovements>().ListAsync(workspace.OrgId, workspace.OwnerId, default)));
+        var shown = Assert.Single(await InOrgAsync(workspace.OrgId, services => services.GetRequiredService<IAgentImprovements>().ListAsync(workspace.OrgId, workspace.OwnerId, default)), one => one.Results.Saving is null);
 
         Assert.Equal(DemoShowcaseCatalog.AgentImprovedFlow.Name, shown.FlowName);
         Assert.True(shown.CanDecide);
@@ -185,6 +185,25 @@ public sealed class DemoAgentsResetPostgresTests(DemoAgentsFactory factory) : Ag
             .Single(view => view.Flow.Name == DemoShowcaseCatalog.AgentImprovedFlow.Name);
         Assert.Equal((version, AgentFlowStatus.Active), (flow.Flow.ActiveVersion, flow.Flow.Status));
         Assert.Equal(template.Task, flow.Definition.Find(template.StepKey)!.Message);
+    }
+
+    [Fact]
+    public async Task LighterWork_IsShownWithItsTokensAndTheYesKeepsTheTask()
+    {
+        var workspace = await SeedAsync();
+        await ResetAsync(workspace);
+        var template = DemoShowcaseCatalog.AgentLighterWork;
+
+        var shown = Assert.Single(
+            await InOrgAsync(workspace.OrgId, services => services.GetRequiredService<IAgentImprovements>().ListAsync(workspace.OrgId, workspace.OwnerId, default)), one => one.Results.Saving is not null);
+        Assert.Equal((template.Flow.Name, template.TokensBefore, template.TokensAfter), (shown.FlowName, shown.Results.Saving!.Before, shown.Results.Saving.After));
+
+        await InOrgAsync(workspace.OrgId, services => services.GetRequiredService<IAgentImprovements>().AcceptAsync(workspace.OrgId, workspace.OwnerId, shown.Candidate.Id, default));
+
+        var flow = (await InOrgAsync(workspace.OrgId, services => services.GetRequiredService<IAgentFlowService>().ListAsync(workspace.OrgId, workspace.OwnerId, new AgentFlowFilter(), default)))
+            .Single(view => view.Flow.Name == template.Flow.Name);
+        var step = flow.Definition.Find(template.StepKey)!;
+        Assert.Equal((template.Flow.Definition.Find(template.StepKey)!.Message, template.Readings.Count), (step.Message, step.Way!.Moves.Count));
     }
 
     [Fact]

@@ -60,7 +60,9 @@ internal static partial class BuilderPrompts
         {
             var described = context.Near.Ready(words);
             text.Section("Ready flows").AppendJoin('\n', described.Select(flow => $"- {flow.Key}: {flow.Name}. {flow.Description}"));
-            var others = abilities.Ready.Except(described).ToList();
+
+            // The key of a recipe says nothing of what it does, and there are too many of them to name what is not near.
+            var others = abilities.Ready.Where(flow => flow.IsForPeople).Except(described).ToList();
             if (others.Count > 0)
                 text.Append(described.Count > 0 ? "\nOthers: " : string.Empty).AppendJoin(", ", others.Select(flow => flow.Key));
         }

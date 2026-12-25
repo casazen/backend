@@ -7,6 +7,7 @@ using Casazen.Core.Agents.Enums;
 using Casazen.Core.Agents.Models;
 using Casazen.Core.Agents.Options;
 using Casazen.Core.Options;
+using Casazen.Infrastructure.Agents.Services.Observability;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
@@ -26,6 +27,7 @@ public sealed class AgentFlowComposer(
     IAgentFlowService flows,
     BuilderCatalog catalog,
     BuilderDirectory directory,
+    BuilderExperience experience,
     BuilderModel model,
     IEnumerable<IAgentScriptAnalyzer> analyzers,
     IOptions<AgentBuilderOptions> options,
@@ -63,10 +65,30 @@ public sealed class AgentFlowComposer(
 
         // The opened flow, then the ones that are on: with very many flows the ones nobody uses stay out.
         var listed = known.OrderByDescending(flow => flow.Flow.Id == state.Place.FlowId).ThenByDescending(flow => flow.Flow.Status == AgentFlowStatus.Active).Take(MaxListedFlows).ToList();
+        abilities = await experience.WithAsync(orgId, abilities, places, listed, ct);
         return new BuilderContext(orgId, userId, abilities, places, listed, state, clock.GetUtcNow().UtcDateTime, purpose);
     }
 
     internal async Task<BuilderComposition> ComposeAsync(BuilderContext context, Understanding said, AgentRequestProposal? previous, CancellationToken ct)
+    {
+        var refused = new List<string>();
+        var composition = await WriteAsync(context, said, previous, refused, ct);
+        if (context.Abilities.HasSkill && previous is null)
+            Used(context, said, composition.Result);
+        return composition with { Result = composition.Result with { Refused = [.. refused.Distinct(StringComparer.Ordinal)] } };
+    }
+
+    // The key of what was used and never the words: it says how often what the Builder knows is worth something, and which recipe nobody needs.
+    private void Used(BuilderContext context, Understanding said, AgentFlowComposition result)
+    {
+        var known = context.Abilities.Ready.FirstOrDefault(flow => flow.Key == said.Ready?.Trim());
+        var knowledge = known is null ? "none" : known.Origin == BuilderReadyOrigin.Experience ? "experience" : known.Key;
+        var use = known is null ? "none" : result.Tokens == 0 ? "exact" : "started";
+        logger.LogInformation("The Builder used {Knowledge} ({Use}) for {Subject} of org {OrgId}: {Outcome}, {Tokens} tokens", knowledge, use, context.Subject, context.OrgId, result.Outcome, result.Tokens);
+        AgentMetrics.KnowledgeUsed(knowledge, use);
+    }
+
+    private async Task<BuilderComposition> WriteAsync(BuilderContext context, Understanding said, AgentRequestProposal? previous, List<string> refused, CancellationToken ct)
     {
         var mayAsk = context.MayAsk(options.Value);
         var candidates = new Dictionary<string, AgentFlowView>(StringComparer.Ordinal);
@@ -102,6 +124,7 @@ public sealed class AgentFlowComposer(
 
         IReadOnlyList<BuilderProblem> problems = guessed.Count > 0 ? guessed : read.Problems;
         Refused(context, problems, answer.Calls);
+        refused.AddRange(problems.Select(problem => problem.Code));
         if (mayCorrect)
         {
             var corrected = await model.AskAsync<PlanAnswer>(CorrectionOf(context, focus.For(plan, problems, context), request, plan, problems, mayAsk, candidates.Count > 0), ct);
@@ -121,6 +144,7 @@ public sealed class AgentFlowComposer(
 
                 problems = second.Problems;
                 Refused(context, problems, MostCalls);
+                refused.AddRange(problems.Select(problem => problem.Code));
             }
 
             // Everything else in the first one was right, or it said why it cannot be done, and the trial still runs it before it is switched on.

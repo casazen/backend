@@ -904,6 +904,10 @@ public static class FeatureFlags
 
     public const string AgentImprovement = nameof(AgentImprovement);
 
+    public const string AgentBuilderSkill = nameof(AgentBuilderSkill);
+
+    public const string AgentDistillation = nameof(AgentDistillation);
+
     public const string AutomationSuggestions = nameof(AutomationSuggestions);
 
     public const string AgentMcp = nameof(AgentMcp);
@@ -1072,6 +1076,8 @@ public static class FeatureFlags
         AgentFlowUpdates,
         AgentMemory,
         AgentImprovement,
+        AgentBuilderSkill,
+        AgentDistillation,
         AutomationSuggestions,
         AgentMcp,
         AgentBrowser,

@@ -15,7 +15,11 @@ public sealed record AgentImprovementDto(
     IReadOnlyList<AgentImprovementChangeDto> Changes,
     IReadOnlyList<AgentImprovementCaseDto> Cases,
     bool CanDecide,
-    DateTime CreatedAt);
+    DateTime CreatedAt,
+    AgentImprovementSavingDto? Saving = null);
+
+/// <summary>The AI tokens of a case, on average, with the version in use and with the new one, and the cases out of all that the code would have done by itself.</summary>
+public sealed record AgentImprovementSavingDto(int Before, int After, int Recognized, int Cases);
 
 public sealed record AgentImprovementScoreDto(int Version, int Right, int Total);
 

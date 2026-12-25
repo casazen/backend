@@ -68,6 +68,7 @@ internal sealed class CleaningSimulation(CleaningSimulationFactory factory, Clea
     private readonly HashSet<string> _doubles = [];
     private readonly StringBuilder _story = new();
     private DateTime? _askedForProof;
+    private int _daysLater;
 
     public CleaningSimulationFactory Factory { get; } = factory;
 
@@ -101,6 +102,26 @@ internal sealed class CleaningSimulation(CleaningSimulationFactory factory, Clea
     public async Task<CleaningResult> PlayAsync()
     {
         await PrepareAsync();
+        return await LiveAsync();
+    }
+
+    /// <summary>Another stay in the same house, some days later, with the same things happening.</summary>
+    public async Task<CleaningResult> PlayAgainAsync(int daysLater)
+    {
+        _daysLater = daysLater;
+        Factory.Clock.SetUtcNow(At(scenario.Start));
+        await InOrgAsync(async services =>
+        {
+            var db = services.GetRequiredService<AppDbContext>();
+            BookingId = AddStay(db, -5, 0);
+            NextBookingId = scenario.NextArrival is { } day ? AddStay(db, day, day + 4) : null;
+            return await db.SaveChangesAsync();
+        });
+        return await LiveAsync(closes: false);
+    }
+
+    private async Task<CleaningResult> LiveAsync(bool closes = true)
+    {
         await OpenAsync();
 
         var events = scenario.Events.OrderBy(step => At(step.At)).ToList();
@@ -125,7 +146,8 @@ internal sealed class CleaningSimulation(CleaningSimulationFactory factory, Clea
         }
 
         var result = await ReportAsync();
-        await CloseMarketplaceAsync();
+        if (closes)
+            await CloseMarketplaceAsync();
         return result;
     }
 
@@ -137,7 +159,7 @@ internal sealed class CleaningSimulation(CleaningSimulationFactory factory, Clea
             .Where(profile => suppliers.Contains(profile.OrgId)).ExecuteUpdateAsync(set => set.SetProperty(profile => profile.GuestPortalMarketplaceEnabled, false)));
     }
 
-    public DateTime At(Moment moment) => Factory.At(moment.Day, moment.Hour, moment.Minute);
+    public DateTime At(Moment moment) => Factory.At(moment.Day + _daysLater, moment.Hour, moment.Minute);
 
     public void Tell(string text) => _story.Append(CultureInfo.InvariantCulture, $"{TimeZoneInfo.ConvertTimeFromUtc(Now, RomeCalendar.TimeZone):dd HH:mm} {text}\n");
 
@@ -257,7 +279,7 @@ internal sealed class CleaningSimulation(CleaningSimulationFactory factory, Clea
         public const string Last = "Quattrocchi";
     }
 
-    private DateTime Day(int day) => DateTime.SpecifyKind(Factory.CheckOutDay.AddDays(day).ToDateTime(TimeOnly.MinValue), DateTimeKind.Utc);
+    private DateTime Day(int day) => DateTime.SpecifyKind(Factory.CheckOutDay.AddDays(day + _daysLater).ToDateTime(TimeOnly.MinValue), DateTimeKind.Utc);
 
     private async Task PublishFlowAsync()
     {

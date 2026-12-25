@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text.RegularExpressions;
 using Casazen.Core.Agents.Contracts;
 using Casazen.Core.Agents.Enums;
+using Casazen.Core.Agents.Improvement;
 using Casazen.Core.Agents.Models;
 
 namespace Casazen.Core.Agents;
@@ -174,6 +175,9 @@ public static partial class AgentFlowDefinitionValidator
         Unknown(step.Tools, vocabulary.Tools, "step.tool_unknown", $"{path}.tools", add);
         if (step.Tools.Count > MaxToolsPerAgent)
             add("step.tools_too_many", $"{path}.tools");
+
+        if (step.Way is { } way && (step.Kind != AgentStepKind.Agent || !AgentWayGuard.IsWithin(way, step.Tools)))
+            add("step.way_invalid", $"{path}.way");
 
         switch (step.Kind)
         {

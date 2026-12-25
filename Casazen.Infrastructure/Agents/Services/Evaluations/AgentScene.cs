@@ -126,10 +126,10 @@ public sealed class AgentScene(IServiceProvider services, TimeProvider clock, Ac
     public Task WriteGuideAsync(Guid houseId, GuestHouseGuide guide) => Rehearsal.InOrgAsync(async scope =>
         await scope.GetRequiredService<IGuestHouseGuideWriter>().SaveTextAsync(orgId, houseId, _ => guide, CancellationToken.None));
 
-    public async Task PublishAsync(AgentFlowDefinition definition, decimal? limit = null, string? name = null) => FlowId = await Rehearsal.InOrgAsync(async scope =>
+    public async Task PublishAsync(AgentFlowDefinition definition, decimal? limit = null, string? name = null, IReadOnlyList<Guid>? houses = null) => FlowId = await Rehearsal.InOrgAsync(async scope =>
     {
         var flows = scope.GetRequiredService<IAgentFlowService>();
-        var flow = await flows.CreateAsync(orgId, ownerId, new AgentFlowDraft(name ?? $"Flusso TEST {Guid.NewGuid():N}", definition, AgentAutonomy.WithinLimits), CancellationToken.None);
+        var flow = await flows.CreateAsync(orgId, ownerId, new AgentFlowDraft(name ?? $"Flusso TEST {Guid.NewGuid():N}", definition, AgentAutonomy.WithinLimits, houses), CancellationToken.None);
         if (limit is null)
             await flows.UpdateAsync(orgId, ownerId, flow.Flow.Id, new AgentFlowChange(ClearMaxAmount: true), CancellationToken.None);
         await flows.ActivateAsync(orgId, ownerId, flow.Flow.Id, CancellationToken.None);

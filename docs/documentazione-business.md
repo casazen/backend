@@ -1,6 +1,6 @@
 # CasaZen · Documentazione di business
 
-**Versione 1.16 · Modello operativo, ruoli e flussi**
+**Versione 1.17 · Modello operativo, ruoli e flussi**
 
 Verificato il 2026-12-15 su backend `develop@d1e29459c`, frontend `develop@81ace249` e sulle modifiche agli abbonamenti in corso di integrazione. Il paragrafo [Lavori affidati a CasaZen](#lavori-affidati-a-casazen) è stato confrontato il 2026-12-25 con il codice del motore degli agenti. La disponibilità dei servizi dipende dalla configurazione dell’ambiente.
 
@@ -154,6 +154,8 @@ I lavori già pronti coprono pulizie, soggiorni, adempimenti, prezzi, bonifici a
 
 **Prezzi.** I prezzi suggeriti e il configuratore sono nel Base e non consumano credito. I prezzi calcolati con l’AI e il flusso che li prepara richiedono il modulo AI e ne usano il credito.
 
+**Richieste già viste.** Con il flag `AgentBuilderSkill` attivo CasaZen riconosce le automazioni più comuni e quelle che l’organizzazione ha già accettato. Una richiesta simile parte da lì: la proposta arriva prima e consuma meno credito. Prova e conferma restano. Ciò che un’organizzazione accetta non serve mai a un’altra.
+
 **Memoria.** Con il flag `AgentMemory` attivo CasaZen ricorda ciò che la persona le dice, per esempio come lavora un fornitore o che cosa serve in una casa. Può anche notare un’abitudine e proporla: vale solo dopo un sì. Le voci si leggono, si correggono e si cancellano. Dati di salute, documenti, pagamenti e codici non si ricordano.
 
 **Suggerimenti.** Con il flag `AutomationSuggestions` attivo, quando una persona ripete la stessa azione, CasaZen può proporre di occuparsene. Si può accettare, rimandare o rifiutare. Accettare apre la proposta e non attiva nulla da solo.
@@ -163,6 +165,8 @@ I lavori già pronti coprono pulizie, soggiorni, adempimenti, prezzi, bonifici a
 **Siti collegati.** Con il flag `AgentBrowser` attivo un flusso può entrare in un sito che il cliente ha collegato, con la password del cliente o con la persona che completa l’accesso. Con il flag `AgentSpidAccess` attivo CasaZen può accedere con SPID solo con il consenso della persona titolare, che può toglierlo in ogni momento. Se quella persona lascia l’organizzazione il collegamento si chiude da solo. La prova dei consensi dati e tolti resta anche dopo l’eliminazione del collegamento. Un invio ufficiale chiede sempre la conferma. Un sito si può usare solo dopo una prova con un account reale. Questa funzione è in sospeso dal 2026-12-25 e spenta in ogni ambiente.
 
 **Miglioramenti.** Con il flag `AgentImprovement` attivo, quando lo stesso errore si ripete CasaZen propone una versione migliore del flusso, provata sugli stessi casi. Non può cambiare importi, permessi o conferme.
+
+**Meno AI.** Con il flag `AgentDistillation` attivo, quando un flusso fa sempre le stesse azioni CasaZen propone di farle da solo nei casi uguali ai precedenti, senza usare l’AI. La proposta mostra quanti token AI si usano per caso prima e dopo. Negli altri casi lavora l’AI come prima. Permessi, limiti e conferme restano gli stessi.
 
 **Assistenti esterni.** Con il flag `AgentMcp` attivo chi usa già un proprio assistente AI può collegarlo a CasaZen, se un amministratore lo permette. L’assistente legge ciò che la persona può leggere e ogni azione aspetta un sì in **Da approvare**.
 

@@ -19,7 +19,7 @@ public class DemoShowcaseAgentsTests
     [Fact]
     public void AgentScenarios_AreAllInTheCatalogOnce()
     {
-        Assert.Equal(13, DemoShowcaseCatalog.AgentScenarios.Count);
+        Assert.Equal(14, DemoShowcaseCatalog.AgentScenarios.Count);
         Assert.Equal(DemoShowcaseCatalog.AgentScenarios.Distinct(StringComparer.Ordinal), DemoShowcaseCatalog.AgentScenarios);
         Assert.All(DemoShowcaseCatalog.AgentScenarios, scenario => Assert.Single(DemoShowcaseCatalog.Scenarios, scenario));
     }
@@ -209,6 +209,23 @@ public class DemoShowcaseAgentsTests
     }
 
     [Fact]
+    public void LighterWork_ChangesOnlyWhoReads()
+    {
+        var work = DemoShowcaseCatalog.AgentLighterWork;
+        var before = work.Flow.Definition;
+        var after = before with { Steps = [.. before.Steps.Select(step => step with { Way = work.WayFor("test") })] };
+        var vocabulary = new AgentFlowVocabulary(
+            [.. AgentParts.Tools.Select(tool => tool.Name)], AgentParts.Checks, [.. AgentParts.Skills.Select(skill => skill.Name)], [], []);
+
+        Assert.Empty(AgentFlowDefinitionValidator.Validate(after, vocabulary));
+        Assert.Empty(AgentWayGuard.Problems(before, after));
+        Assert.Contains("TEST", work.Flow.Name, StringComparison.Ordinal);
+        Assert.InRange(work.TokensAfter, 1, work.TokensBefore - 1);
+        Assert.All(work.Readings, name => Assert.Equal(AgentToolEffect.Read, AgentParts.Tools.First(tool => tool.Name == name).Effect));
+        Assert.All(work.Cases, key => Assert.Contains(DemoShowcaseCatalog.Properties.SelectMany(property => property.Bookings), booking => booking.Key == key));
+    }
+
+    [Fact]
     public void SolvedError_IsHowTheImprovedFlowWorkedBefore()
     {
         var flow = DemoShowcaseCatalog.AgentImprovedFlow;
@@ -231,7 +248,7 @@ public class DemoShowcaseAgentsTests
         [
             DemoShowcaseCatalog.AgentCleaningFlow.Key, DemoShowcaseCatalog.AgentPayFlow.Key, DemoShowcaseCatalog.AgentSolvedError.Key, DemoShowcaseCatalog.AgentArrivalsFlow.Key, DemoShowcaseCatalog.AgentWaitingRun.Key,
             DemoShowcaseCatalog.AgentSuggestion.Key, DemoShowcaseCatalog.AgentConnectedSite.Key,
-            DemoShowcaseCatalog.AgentStayOffer.Key, DemoShowcaseCatalog.AgentImprovedFlow.Key, .. DemoShowcaseCatalog.AgentMemories.Select(memory => memory.Key),
+            DemoShowcaseCatalog.AgentStayOffer.Key, DemoShowcaseCatalog.AgentImprovedFlow.Key, DemoShowcaseCatalog.AgentLighterWork.Key, DemoShowcaseCatalog.AgentLighterWork.Flow.Key, .. DemoShowcaseCatalog.AgentMemories.Select(memory => memory.Key),
         ];
 
         Assert.Equal(keys.Distinct(StringComparer.Ordinal), keys);

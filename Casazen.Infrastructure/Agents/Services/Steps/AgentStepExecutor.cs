@@ -24,7 +24,8 @@ public sealed class AgentStepExecutor(
     IAgentSubjects subjects,
     IOptions<AgentEngineOptions> options,
     IAgentMemory? recall = null,
-    AgentFlowBudget? budget = null) : IAgentStepExecutor
+    AgentFlowBudget? budget = null,
+    AgentStepWays? ways = null) : IAgentStepExecutor
 {
     private const int MaxReasonLength = 200;
     private const int MaxSummaryLength = 600;
@@ -81,11 +82,16 @@ public sealed class AgentStepExecutor(
             memory.Reads.Clear();
         }
 
-        var memories = recall is null
-            ? []
-            : AgentStepRecall.For(context, await recall.RecallAsync(context.OrgId, new AgentMemoryQuery(context.Subject, context.FlowId, AgentStepRecall.AboutOf(context), context.DryRun), ct));
-        if (memory.InvalidAnswers == 0 && AgentStepPilots.NextOf(new AgentPilotCase(context, memories, catalog)) is { } move && Follow(context, move) is { } done)
-            return done;
+        var about = AgentStepRecall.AboutOf(context.Definition, context.Step);
+        var memories = recall is null ? [] : AgentStepRecall.For(about, await recall.RecallAsync(context.OrgId, new AgentMemoryQuery(context.Subject, context.FlowId, about, context.DryRun), ct));
+        if (memory.InvalidAnswers == 0)
+        {
+            var known = new AgentPilotCase(context, memories, catalog);
+            if (AgentStepPilots.NextOf(known) is { } move && Follow(context, move) is { } done)
+                return done;
+            if (ways?.NextOf(context, memories, known.Language) is { } usual && Follow(context, usual) is { } same)
+                return same;
+        }
 
         if (context.TokensLeft <= 0)
             return AgentStepResult.ToPerson(AgentReasons.TokenLimit);
@@ -96,7 +102,7 @@ public sealed class AgentStepExecutor(
         if (budget is not null && !context.DryRun && !await budget.HasRoomAsync(context.OrgId, context.FlowId, ct))
             return AgentStepResult.ToPerson(AgentReasons.FlowDayLimit);
 
-        var (system, messages) = (AgentStepPrompt.SystemOf(context, skills), AgentStepPrompt.MessagesOf(context, memories));
+        var (system, messages) = (AgentStepPrompt.SystemOf(context.Step, skills), AgentStepPrompt.MessagesOf(context, memories));
         var tools = ToolsOf(context);
         var size = SizeOf(system, messages);
         var whole = size + tools.Sum(tool => AiTokenEstimator.Estimate(tool.Description) + AiTokenEstimator.Estimate(tool.InputSchema));
@@ -150,7 +156,7 @@ public sealed class AgentStepExecutor(
 
     private List<AgentToolDescriptor> ToolsOf(AgentStepContext context)
     {
-        var closes = AgentClosing.IsPossible(context);
+        var closes = AgentClosing.IsPossible(context.Definition, context.Step.Key);
         return
         [
             .. context.Limits.AllowedTools.Take(AgentFlowDefinitionValidator.MaxToolsPerAgent)

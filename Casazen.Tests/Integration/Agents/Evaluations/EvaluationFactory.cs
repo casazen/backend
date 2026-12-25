@@ -102,6 +102,7 @@ public sealed class EvaluationFactory : StaySimulationFactory
         {
             [$"Features:{FeatureFlags.StaffConsole}"] = "true",
             [$"Features:{FeatureFlags.AgentBrowser}"] = "true",
+            [$"Features:{FeatureFlags.AgentBuilderSkill}"] = "true",
             ["AgentPortals:Browser:Url"] = "http://browser.railway.internal:8080",
             ["AgentPortals:Browser:Key"] = "una-chiave-di-prova-lunga-almeno-32-caratteri",
             [$"Features:{FeatureFlags.AgentObservability}"] = "true",

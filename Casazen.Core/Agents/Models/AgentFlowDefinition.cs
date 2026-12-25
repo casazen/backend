@@ -28,6 +28,14 @@ public sealed record AgentFlowDefinition
     /// <summary>The definition the user sees and changes only through the routine: the engine of the routines runs it, not this one.</summary>
     public bool IsOnlyRoutine() => Steps is [{ Kind: AgentStepKind.Routine }];
 
+    /// <summary>
+    /// The ways are written by the code from real cases, never by who edits the flow: a step keeps the one it had while its work is the same, and whatever else comes in is dropped.
+    /// </summary>
+    public AgentFlowDefinition WithWaysOf(AgentFlowDefinition? before) => this with
+    {
+        Steps = [.. Steps.Select(step => step with { Way = before?.Find(step.Key) is { } old && old.Message == step.Message && old.Skills.SequenceEqual(step.Skills) && old.Tools.SequenceEqual(step.Tools) ? old.Way : null })],
+    };
+
     public string ToJson() => AgentJson.Serialize(this);
 
     /// <exception cref="JsonException">The text is not a definition: malformed, of the wrong type, or with a member nobody knows.</exception>
@@ -111,6 +119,8 @@ public sealed record AgentFlowStep
     public AgentFlowText? Name { get; init; }
 
     public string? AgentName { get; init; }
+
+    public AgentStepWay? Way { get; init; }
 }
 
 public sealed record AgentFlowReject(string To, int Max);

@@ -59,6 +59,7 @@ public static class AgentEngineServiceCollectionExtensions
         services.AddAgentStepExecutor<CheckStepExecutor>();
         services.AddScoped<AgentFlowBudget>();
         services.AddScoped<AgentUpkeepBudget>();
+        services.AddScoped<AgentStepWays>();
         services.AddAgentStepExecutor<AgentStepExecutor>();
         services.AddAgentAutomation();
         services.AddAgentGoalCheck<BookingConfirmedCheck>();

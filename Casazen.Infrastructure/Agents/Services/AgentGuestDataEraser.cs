@@ -89,6 +89,7 @@ internal static partial class AgentGuestDataEraser
         }
 
         changed += await EraseRequestsAsync(db, guest, bookings, ct);
+        changed += await EraseExperiencesAsync(db, guest, ct);
         changed += Remove(db, await db.AgentMemories
             .Where(m => m.SubjectId != null
                         && ((m.SubjectType == GuestSubject && m.SubjectId == guestId) || (m.SubjectType == BookingSubject && bookings.Contains(m.SubjectId.Value))))
@@ -120,6 +121,14 @@ internal static partial class AgentGuestDataEraser
             execution.ResultJson = null;
 
         return executions.Count + await EmptyApprovalsAsync(db, item => requestIds.Contains(item.ItemId), ct) + Remove(db, requests);
+    }
+
+    // The names were taken out before anything was kept: this is for the ones nobody could recognise as a name.
+    private static async Task<int> EraseExperiencesAsync(AppDbContext db, Guest guest, CancellationToken ct)
+    {
+        var words = WordsOf(guest);
+        return Remove(db, [.. (await db.AgentBuilderExperiences.Where(experience => experience.OrgId == guest.OrgId).ToListAsync(ct))
+            .Where(experience => Speaks($"{experience.Asked} {JsonEscape().Replace(experience.PlanJson ?? string.Empty, " ")}", words))]);
     }
 
     private static List<string> WordsOf(Guest guest)

@@ -15,7 +15,9 @@ using Casazen.Core.GuestPortal.Events;
 using Casazen.Core.Multitenancy;
 using Casazen.Core.Services;
 using Casazen.Core.Utilities;
+using Casazen.Infrastructure.Agents;
 using Casazen.Infrastructure.Agents.Services.Improvement;
+using Casazen.Infrastructure.Agents.Services.Steps;
 using Casazen.Infrastructure.Bookings.Services;
 using Casazen.Infrastructure.Data;
 using Casazen.Infrastructure.GuestPortal.Services;
@@ -66,6 +68,8 @@ public partial class DemoEnvironmentService
         {
             await SeedAgentPieceAsync(orgId, DemoShowcaseCatalog.AgentImprovement.Scenario, services => CreateImprovementAsync(services, orgId, ownerId, ct), ct);
             await SeedAgentPieceAsync(orgId, DemoShowcaseCatalog.AgentSolvedError.Scenario, services => CreateSolvedErrorAsync(services, orgId, ct), ct);
+            if (featureFlags.IsOn(FeatureFlags.AgentDistillation))
+                await SeedAgentPieceAsync(orgId, DemoShowcaseCatalog.AgentLighterWork.Scenario, services => CreateLighterWorkAsync(services, orgId, ownerId, ct), ct);
         }
 
         if (featureFlags.IsEnabled(FeatureFlags.GuestPortal))
@@ -471,6 +475,56 @@ public partial class DemoEnvironmentService
         await context.SaveChangesAsync(ct);
 
         string CodeOf(bool right) => right ? AgentReasons.StepsDone : template.Code;
+    }
+
+    private async Task CreateLighterWorkAsync(IServiceProvider services, Guid orgId, string ownerId, CancellationToken ct)
+    {
+        var template = DemoShowcaseCatalog.AgentLighterWork;
+        var context = services.GetRequiredService<AppDbContext>();
+        var flows = services.GetRequiredService<IAgentFlowService>();
+        var flow = await flows.CreateAsync(orgId, ownerId, new AgentFlowDraft(template.Flow.Name, template.Flow.Definition, AgentAutonomy.Ask, Author: AgentVersionAuthor.Builder), ct);
+        await MarkAsync(orgId, TestDataEntities.AgentFlow, flow.Flow.Id, TestDataOrigins.Showcase, template.Flow.Key, ct);
+        flow = await flows.ActivateAsync(orgId, ownerId, flow.Flow.Id, ct);
+
+        var ways = services.GetRequiredService<AgentStepWays>();
+        var next = flow.Definition with
+        {
+            Steps = [.. flow.Definition.Steps.Select(step => step.Key == template.StepKey ? step with { Way = template.WayFor(ways.FitOf(flow.Definition, step)) } : step)],
+        };
+        List<AgentImprovementCase> cases = [];
+        foreach (var key in template.Cases)
+        {
+            var bookingId = await ShowcaseIdAsync(orgId, TestDataEntities.Booking, key, ct);
+            if (await context.Bookings.AsNoTracking().FirstOrDefaultAsync(booking => booking.OrgId == orgId && booking.Id == bookingId, ct) is { } stay)
+                cases.Add(new AgentImprovementCase(AgentCaseGroup.Other, AgentSubjectTypes.Booking, stay.Id, stay.PropertyId, stay.Id, true, true, AgentReasons.StepsDone, AgentReasons.StepsDone));
+        }
+
+        var now = UtcNow();
+        var what = AgentImprovementTexts.Of("AgentLessAiReads", cases.Count, cases.Count);
+        context.AgentCandidates.Add(new AgentCandidate
+        {
+            OrgId = orgId,
+            FlowId = flow.Flow.Id,
+            BaseVersion = flow.Flow.ActiveVersion,
+            Signature = AgentJson.Fingerprint("way", AgentJson.ToElement(new { template.Key, flow.Flow.Id })),
+            DefinitionJson = next.ToJson(),
+            Summary = what.En,
+            ResultsJson = new AgentImprovementResults
+            {
+                Kind = AgentErrorKind.MissingData,
+                Code = AgentImprovementReasons.LessAi,
+                Hits = cases.Count,
+                Total = cases.Count,
+                What = what,
+                Verdict = AgentImprovementJudge.Better,
+                Cases = cases,
+                Saving = new AgentTokenSaving([template.StepKey], false, template.TokensBefore, template.TokensAfter, cases.Count, cases.Count),
+            }.ToJson(),
+            Status = AgentCandidateStatus.Proposed,
+            CreatedAt = now,
+            UpdatedAt = now,
+        });
+        await context.SaveChangesAsync(ct);
     }
 
     // Only the memory: the improvement of the past is not written, or the real improver would take it for one of the workspace.

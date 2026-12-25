@@ -27,8 +27,33 @@ public sealed record BuilderToolWords(string Title, string Detail);
 
 public sealed record BuilderRoutine(Guid Id, string Name, string Event, bool IsActive);
 
-/// <summary>A flow of CasaZen that this person could switch on as it is.</summary>
-public sealed record BuilderReadyFlow(string Key, string Name, string Description, AgentFlowDefinition Definition, IReadOnlyList<AgentScriptDraft> Scripts);
+public enum BuilderReadyOrigin
+{
+    /// <summary>One of the ready flows people choose from the list.</summary>
+    Template,
+
+    /// <summary>One of <see cref="BuilderRecipes"/>, known to the Builder only.</summary>
+    Recipe,
+
+    /// <summary>What this organization accepted for a request like this one.</summary>
+    Experience,
+}
+
+/// <summary>A flow that this person could switch on as it is.</summary>
+public sealed record BuilderReadyFlow(string Key, string Name, string Description, AgentFlowDefinition Definition, IReadOnlyList<AgentScriptDraft> Scripts)
+{
+    public BuilderReadyOrigin Origin { get; init; }
+
+    public IReadOnlyList<AgentRoutineDraft> Routines { get; init; } = [];
+
+    /// <summary>How else people ask for it: only the search reads it.</summary>
+    public string Asked { get; init; } = string.Empty;
+
+    /// <summary>The flow an experience is about.</summary>
+    public Guid? FlowId { get; init; }
+
+    public bool IsForPeople => Origin == BuilderReadyOrigin.Template;
+}
 
 /// <summary>What the Builder may use for one person today. All of it comes from the code that is registered, the flags, the plan and the permissions: there is no list to keep up to date.</summary>
 public sealed record BuilderAbilities(AgentReach Reach, AgentOrgSettings Rules, AgentFlowVocabulary Vocabulary)
@@ -49,6 +74,12 @@ public sealed record BuilderAbilities(AgentReach Reach, AgentOrgSettings Rules, 
     public IReadOnlyList<AgentSpecialistCard> Specialists { get; init; } = [];
 
     public IReadOnlyList<BuilderReadyFlow> Ready { get; init; } = [];
+
+    /// <summary>The Builder uses its recipes and what it learned from the organization.</summary>
+    public bool HasSkill { get; init; }
+
+    /// <summary>How the flows this organization accepted were corrected and refused before.</summary>
+    public IReadOnlyList<BuilderLearned> Learned { get; init; } = [];
 
     /// <summary>Another service can start a flow by calling CasaZen.</summary>
     public bool TakesCalls { get; init; }
@@ -149,7 +180,7 @@ public sealed class BuilderCatalog(
         if (runs.Contains(AgentStepKind.Script) && IsOn(AgentStepKind.Script) && analyzers.Any())
             kinds.Add(AgentStepKind.Script);
 
-        return new BuilderAbilities(reach, await settings.GetAsync(orgId, ct), names)
+        var abilities = new BuilderAbilities(reach, await settings.GetAsync(orgId, ct), names)
         {
             HasAi = hasAi,
             Tools = tools,
@@ -166,7 +197,11 @@ public sealed class BuilderCatalog(
             Pages = pages,
             Words = WordsOf(tools.Concat(blocked.Select(item => item.Tool)), texts),
         };
+        return featureFlags.IsOn(FeatureFlags.AgentBuilderSkill) ? WithRecipes(abilities, AgentBuilderTexts.IsItalian ? "it" : "en") : abilities;
     }
+
+    internal static BuilderAbilities WithRecipes(BuilderAbilities abilities, string language) =>
+        abilities with { HasSkill = true, Ready = [.. abilities.Ready, .. BuilderRecipes.Of(abilities, language)] };
 
     internal static IReadOnlyDictionary<string, BuilderToolWords> WordsOf(IEnumerable<AgentToolDescriptor> tools, IEnumerable<AgentTextSource> texts)
     {

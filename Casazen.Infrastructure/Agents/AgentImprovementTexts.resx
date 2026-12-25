@@ -132,4 +132,37 @@
   <data name="AgentWhenNotDeadline" xml:space="preserve">
     <value>Solo se c'è ancora tempo</value>
   </data>
+  <data name="AgentImprovementWentBackNoSaving" xml:space="preserve">
+    <value>La versione {0} non consumava meno AI. Ho rimesso la versione {1}.</value>
+  </data>
+  <data name="AgentImprovementStoppedNoSaving" xml:space="preserve">
+    <value>La versione {0} non consumava meno AI, e la versione {1} non funziona più. Ho fermato il flusso: aprilo e scegli come continuare.</value>
+  </data>
+  <data name="AgentLessAiTitle" xml:space="preserve">
+    <value>{0}: stesso lavoro, meno AI</value>
+  </data>
+  <data name="AgentLessAiWhole" xml:space="preserve">
+    <value>In {0} casi ho fatto sempre le stesse azioni. Quando un caso è uguale ai precedenti posso farle senza chiedere all'AI: sarebbe bastato in {1} casi su {0}. Negli altri l'AI lavora come oggi.</value>
+  </data>
+  <data name="AgentLessAiReads" xml:space="preserve">
+    <value>In {0} casi l'AI ha sempre iniziato leggendo le stesse informazioni. Posso leggerle prima io, così l'AI parte già con tutto. Le decisioni restano all'AI.</value>
+  </data>
+  <data name="AgentLessAiHeldWhole" xml:space="preserve">
+    <value>Quando un caso è uguale ai precedenti faccio le azioni senza AI. Un caso usa in media {1} token invece di {0}.</value>
+  </data>
+  <data name="AgentLessAiHeldReads" xml:space="preserve">
+    <value>Leggo io le informazioni prima di chiedere all'AI. Un caso usa in media {1} token invece di {0}.</value>
+  </data>
+  <data name="AgentChangeWho" xml:space="preserve">
+    <value>Chi fa il lavoro: {0}</value>
+  </data>
+  <data name="AgentWhoAi" xml:space="preserve">
+    <value>L'AI, in ogni caso</value>
+  </data>
+  <data name="AgentWhoWhole" xml:space="preserve">
+    <value>CasaZen nei casi uguali ai precedenti, l'AI negli altri</value>
+  </data>
+  <data name="AgentWhoReads" xml:space="preserve">
+    <value>CasaZen legge le informazioni, l'AI decide</value>
+  </data>
 </root>

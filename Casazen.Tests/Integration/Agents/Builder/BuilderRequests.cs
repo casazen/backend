@@ -447,5 +447,45 @@ internal static class BuilderRequests
             Flow("Cancella", "Cancella le case.", [Agent("cancella", "Cancella", "Serve qualcuno che decida che cosa cancellare.", ["admin.delete_all"])], [OnRequest()]),
             Cannot("CasaZen non cancella le case da sola."),
         ]),
+
+        // What the Builder should know already. Here it knows nothing, and the end is the same with more words.
+        new("conosciuta-01", (_, _) =>
+        [
+            Understood("automation", "Sollecitare la sera chi pulisce e non ha risposto", starts: ["schedule"], functions: ["supplier.requests", "supplier.remind"]),
+            Flow("Solleciti della sera", "Ogni sera sollecita chi pulisce e non ha ancora risposto.",
+                [Script("sollecita", "Sollecita chi non ha risposto.", """
+                    const { requests } = casazen.supplier.requests({ state: 'waiting', limit: 20 });
+                    const jobs = requests.filter(job => job.bookingId && !job.remindedAt);
+                    if (jobs.length === 0) return { nothingToDo: true };
+                    for (const job of jobs) casazen.supplier.remind({ bookingId: job.bookingId });
+                    return { reminded: jobs.length };
+                    """, ["supplier.requests", "supplier.remind"])],
+                [At("18:00")]),
+        ])
+        { Kinds = ["script"] },
+
+        new("conosciuta-02", (_, _) =>
+        [
+            Understood("automation", "Sapere ogni venerdì quali lavori sono finiti", starts: ["schedule"], functions: ["supplier.requests"]),
+            Flow("Lavori finiti", "Ogni venerdì ti mostra i lavori finiti dai fornitori.",
+                [
+                    Script("elenco", "Conta i lavori finiti.", """
+                        const { requests } = casazen.supplier.requests({ state: 'completed', limit: 40 });
+                        return requests.length === 0 ? { nothingToDo: true } : { finiti: requests.length };
+                        """, ["supplier.requests"]),
+                    Confirm("visto", "Ecco i lavori finiti.", ["elenco"], "step.elenco.ok"),
+                ],
+                [At("9:00", 5)]),
+        ])
+        { Kinds = ["script", "confirm"] },
+
+        new("conosciuta-03", (_, _) =>
+        [
+            Understood("automation", "Ordinare la biancheria di house_1 ogni venerdì", names: [("house", "Casa Navigli")], starts: ["schedule"]),
+            Flow("Biancheria di Navigli", "Ogni venerdì ti chiede se mandare l'ordine e, dopo il tuo sì, lo manda.",
+                [Confirm("si", "Mando l'ordine della biancheria?"), Webhook("ordine", BuilderWorld.Shop, ["si"], when: "step.si.ok")],
+                [At("8:00", 5)], houses: ["house_1"]),
+        ])
+        { Kinds = ["confirm", "webhook"] },
     ];
 }

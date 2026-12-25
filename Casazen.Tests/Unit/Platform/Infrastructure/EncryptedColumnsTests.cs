@@ -17,6 +17,8 @@ public class EncryptedColumnsTests
             new[]
             {
                 "AccountantPackageSettings.AccountantEmail:Casazen.AccountantPackage.Settings",
+                "AgentBuilderExperience.Asked:Casazen.Agents.Content",
+                "AgentBuilderExperience.PlanJson:Casazen.Agents.Content",
                 "AgentCandidate.DefinitionJson:Casazen.Agents.Content",
                 "AgentCandidate.ResultsJson:Casazen.Agents.Content",
                 "AgentCandidate.Summary:Casazen.Agents.Content",

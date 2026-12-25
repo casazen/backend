@@ -120,3 +120,24 @@ public sealed class AutomationSuggestionConfiguration : IEntityTypeConfiguration
         builder.OwnedByOrg();
     }
 }
+
+public sealed class AgentBuilderExperienceConfiguration : IEntityTypeConfiguration<AgentBuilderExperience>
+{
+    public void Configure(EntityTypeBuilder<AgentBuilderExperience> builder)
+    {
+        builder.ToTable("AgentBuilderExperiences");
+        builder.HasKey(e => e.Id);
+        builder.Property(e => e.UserId).HasMaxLength(AgentBuilderExperience.UserIdMaxLength);
+        builder.Property(e => e.Asked).HasColumnName("AskedEncrypted").IsRequired();
+        builder.Property(e => e.PlanJson).HasColumnName("PlanEncrypted");
+        builder.Property(e => e.Functions).HasMaxLength(AgentBuilderExperience.CodesMaxLength).IsRequired();
+        builder.Property(e => e.Corrections).HasMaxLength(AgentBuilderExperience.CodesMaxLength).IsRequired();
+        builder.Property(e => e.Refused).HasMaxLength(AgentBuilderExperience.CodesMaxLength).IsRequired();
+
+        // One for each flow: accepting a change of it takes the place of what was accepted before.
+        builder.HasIndex(e => new { e.OrgId, e.FlowId }).IsUnique().HasDatabaseName(AgentBuilderExperience.FlowIndexName);
+        builder.HasIndex(e => e.CreatedAt);
+        builder.OwnedByFlow();
+        builder.OwnedByOrg();
+    }
+}

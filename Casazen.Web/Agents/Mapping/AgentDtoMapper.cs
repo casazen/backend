@@ -35,7 +35,7 @@ public sealed class AgentDtoMapper(AgentTexts texts)
             Person(view, flow.OwnerUserId),
             view.CanEdit,
             Trigger(view),
-            new AgentFlowStatsDto(view.Stats.Done30Days, view.Stats.Total30Days, view.Stats.AskedYou30Days, view.Stats.Running),
+            new AgentFlowStatsDto(view.Stats.Done30Days, view.Stats.Total30Days, view.Stats.AskedYou30Days, view.Stats.Running, view.Stats.TokensPerCase, view.Stats.TokensThisMonth),
             flow.RoutineId,
             flow.BuiltinKey,
             definition.UsesAi(),
@@ -51,7 +51,7 @@ public sealed class AgentDtoMapper(AgentTexts texts)
         var limits = definition.Limits ?? new AgentFlowLimits();
         return new AgentFlowDetailDto(Summary(view))
         {
-            Definition = AgentJson.ToElement(definition),
+            Definition = AgentJson.ToElement(definition.WithWaysOf(null)),
             Steps = definition.Steps.Select(step => Step(step, detail)).ToList(),
             Limits = new AgentFlowLimitsDto(flow.MaxAmount, limits.Currency, limits.MaxSteps, limits.MaxTokens),
             Asks = definition.Ask,

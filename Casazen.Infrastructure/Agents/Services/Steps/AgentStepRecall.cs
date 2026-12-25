@@ -11,12 +11,12 @@ internal static class AgentStepRecall
 {
     public const int MaxTokens = 700;
 
-    public static string AboutOf(AgentStepContext context) =>
-        string.Join(' ', [context.Step.Message, context.Step.Name?.It, context.Definition.Goal?.Text, .. context.Step.Skills, .. context.Step.Tools.Select(tool => tool.Replace('_', ' ').Replace('.', ' '))]);
+    public static string AboutOf(AgentFlowDefinition definition, AgentFlowStep step) =>
+        string.Join(' ', [step.Message, step.Name?.It, definition.Goal?.Text, .. step.Skills, .. step.Tools.Select(tool => tool.Replace('_', ' ').Replace('.', ' '))]);
 
-    public static IReadOnlyList<AgentRecalledMemory> For(AgentStepContext context, IReadOnlyList<AgentRecalledMemory> recalled)
+    public static IReadOnlyList<AgentRecalledMemory> For(string about, IReadOnlyList<AgentRecalledMemory> recalled)
     {
-        var topics = AgentMemoryVocabulary.TopicsOf(AboutOf(context));
+        var topics = AgentMemoryVocabulary.TopicsOf(about);
         var (kept, tokens) = (new List<AgentRecalledMemory>(recalled.Count), 0L);
         foreach (var memory in recalled.Where(memory => IsAbout(memory, topics)))
         {

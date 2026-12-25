@@ -161,7 +161,7 @@ public sealed class AgentTrialService(
                     orgId, null, flow.Id, view.Version.Id, flow.Name, definition, step, subject, owner, steps,
                     string.Create(CultureInfo.InvariantCulture, $"trial:{trialId:N}:{step.Key}:{progress.Visit}.{progress.Action}"),
                     AgentFlowRules.LimitsOf(flow, definition, step.Tools, dryRun: true) with { Autonomy = flow.Autonomy, ToolVersions = draft.ToolVersions }, AgentWebhookInbox.TrialOutputs(definition, state), progress.Memory, null, now, deadline,
-                    limits.MaxTokens - tokens, (definition.Loop?.MaxAiDecisions ?? AgentFlowDefinitionValidator.HighestDecisionLimit) - decisions, DryRun: true)
+                    limits.MaxTokens - tokens, draft.OnlyCode ? 0 : (definition.Loop?.MaxAiDecisions ?? AgentFlowDefinitionValidator.HighestDecisionLimit) - decisions, DryRun: true)
                 {
                     Script = draft.Scripts.FirstOrDefault(script => script.StepKey == step.Key),
                     TokenPurpose = draft.TokenPurpose,

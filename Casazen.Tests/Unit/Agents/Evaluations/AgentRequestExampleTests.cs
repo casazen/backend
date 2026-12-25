@@ -13,6 +13,7 @@ public class AgentRequestExampleTests
     [InlineData("raccontata-02", AgentRequestOutcomes.Proposal, AgentStepKind.Agent, "stays.offer_change", null, "agent_not_needed")]
     [InlineData("raccontata-22", AgentRequestOutcomes.Proposal, AgentStepKind.Script, "cleaning.status", null, "function_missing:supplier.payment.prepare")]
     [InlineData("mai-vista-05", AgentRequestOutcomes.Proposal, AgentStepKind.Script, "", null, "agent_missing, function_not_there:cleaning.look_at_photos")]
+    [InlineData("conosciuta-02", AgentRequestOutcomes.Proposal, AgentStepKind.Script, "supplier.requests supplier.payment.prepare", null, "function_not_asked:supplier.payment.prepare")]
     [InlineData("raccontata-05", AgentRequestOutcomes.Asking, null, "", null, "expected_navigation")]
     public void WhyWrong_SaysItInCodesAndNamesOfFunctions(string id, string outcome, AgentStepKind? kind, string tools, string? missing, string why)
     {

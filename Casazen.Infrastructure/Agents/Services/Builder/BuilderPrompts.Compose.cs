@@ -80,7 +80,7 @@ internal static partial class BuilderPrompts
         if (abilities.TakesCalls)
             text.Append("\nwebhook: another service of the person calls CasaZen. Only if they want this, with the names of the plain values it sends in fields, like \"bookingId\". Steps read them with \"@webhook\" in input. Say in words that the address and the key are in the page of the flow.");
         text.Section("Checks").AppendJoin(", ", abilities.Vocabulary.Checks.Append(AgentFlowPlanner.StepsCompletedCheck).Order(StringComparer.Ordinal));
-        return text.Workers(abilities, focus).ReadyFlows(abilities, focus).Functions(abilities, focus).OtherKinds(context, focus).ToString();
+        return text.Workers(abilities, focus).ReadyFlows(abilities, focus).Functions(abilities, focus).OtherKinds(context, focus).Habits(abilities, focus).ToString();
     }
 
     private static string PlaceText(AgentRequestPlace place) => place switch
@@ -120,7 +120,10 @@ internal static partial class BuilderPrompts
                 goal = flow.Definition.Goal,
                 starts = flow.Definition.Triggers,
                 steps = BuilderFlowText.Steps(flow.Definition, null),
-                scripts = flow.Scripts.Select(script => new { key = script.StepKey, script.Explanation }),
+
+                // A ready flow of the list is written over as it is. The others are there to be adapted, which nobody can do without reading them.
+                scripts = flow.Scripts.Select(script => new { key = script.StepKey, script.Explanation, code = flow.IsForPeople || BuilderExperience.IdsIn(flow).Count > 0 ? null : script.Code }),
+                routines = flow.Routines.Count == 0 ? null : flow.Routines.Select(draft => new { key = draft.StepKey, draft.Routine.Event, draft.Routine.Days, draft.Routine.Hours, draft.Routine.Actions }),
                 flow.Definition.Ask,
             })));
     }
@@ -151,6 +154,12 @@ internal static partial class BuilderPrompts
         }
 
         return text;
+    }
+
+    private static StringBuilder Habits(this StringBuilder text, BuilderAbilities abilities, BuilderFocus focus)
+    {
+        var hints = abilities.Learned.Count == 0 ? [] : BuilderHints.For(abilities.Learned, focus.Functions.Select(tool => tool.Name));
+        return hints.Count == 0 ? text : text.Section("How the last flows of this organization were corrected").Append("Their words of now come first.\n- ").AppendJoin("\n- ", hints);
     }
 
     private static IEnumerable<string> KindLines(BuilderAbilities abilities, BuilderFocus focus)

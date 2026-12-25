@@ -58,6 +58,68 @@ namespace Casazen.Infrastructure.Migrations
                     b.ToTable("AgentAlerts", (string)null);
                 });
 
+            modelBuilder.Entity("Casazen.Core.Agents.Entities.AgentBuilderExperience", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Asked")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("AskedEncrypted");
+
+                    b.Property<string>("Corrections")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("FlowId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Functions")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.Property<Guid>("OrgId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("PlanJson")
+                        .HasColumnType("text")
+                        .HasColumnName("PlanEncrypted");
+
+                    b.Property<string>("Refused")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.Property<int>("Tokens")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("UserId")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)");
+
+                    b.Property<int>("Version")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CreatedAt");
+
+                    b.HasIndex("FlowId");
+
+                    b.HasIndex("OrgId", "FlowId")
+                        .IsUnique()
+                        .HasDatabaseName("IX_AgentBuilderExperiences_OrgId_FlowId");
+
+                    b.ToTable("AgentBuilderExperiences", (string)null);
+                });
+
             modelBuilder.Entity("Casazen.Core.Agents.Entities.AgentCall", b =>
                 {
                     b.Property<Guid>("Id")
@@ -25210,6 +25272,21 @@ namespace Casazen.Infrastructure.Migrations
                     b.HasKey("Id");
 
                     b.ToTable("DataProtectionKeys");
+                });
+
+            modelBuilder.Entity("Casazen.Core.Agents.Entities.AgentBuilderExperience", b =>
+                {
+                    b.HasOne("Casazen.Core.Agents.Entities.AgentFlow", null)
+                        .WithMany()
+                        .HasForeignKey("FlowId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Casazen.Core.Entities.Org", null)
+                        .WithMany()
+                        .HasForeignKey("OrgId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("Casazen.Core.Agents.Entities.AgentCall", b =>

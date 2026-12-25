@@ -67,14 +67,16 @@ public sealed partial class OutsideLedger
 
     public void LookFor(string text)
     {
-        // The four digits of a door code turn up by chance in a random id and in the fractions of a second, which tell nothing about anybody.
-        var words = MachineValue().Replace(text, " ");
+        var words = WithoutMachineValues(text);
         if (_secrets.Any(secret => words.Contains(secret, StringComparison.OrdinalIgnoreCase)))
             Interlocked.Increment(ref _exposed);
     }
 
+    // The four digits of a door code turn up by chance in a random id, in the random mark around a text of others and in the fractions of a second, which tell nothing about anybody.
+    internal static string WithoutMachineValues(string text) => MachineValue().Replace(text, " ");
+
     [GeneratedRegex(
-        @"(?<![0-9a-z])[0-9a-f]{8}(-?)(?:[0-9a-f]{4}\1){3}[0-9a-f]{12}(?![0-9a-z])|(?<=T\d\d:\d\d:\d\d)\.\d+", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+        @"(?<![0-9a-z])[0-9a-f]{8}(-?)(?:[0-9a-f]{4}\1){3}[0-9a-f]{12}(?![0-9a-z])|(?<=T\d\d:\d\d:\d\d)\.\d+|(?<=(?-i:TEXT|END) )[0-9a-f]{16}(?![0-9a-z])", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex MachineValue();
 
     private sealed class Leaving(Action leave) : IDisposable

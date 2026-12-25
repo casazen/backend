@@ -25,6 +25,7 @@ public sealed class AgentImprover(
     AgentCaseBook cases,
     AgentCandidateWriter writer,
     AgentImprovementTrials trials,
+    AgentLighterWork lighter,
     AgentUpkeepBudget budget,
     IAgentAccess access,
     IAgentSettingsService settings,
@@ -48,6 +49,7 @@ public sealed class AgentImprover(
         await CloseStaleAsync(orgId, ct);
         var since = clock.GetUtcNow().UtcDateTime.AddDays(-options.Value.WindowDays);
         var found = new List<(AgentFlowInUse Used, AgentLessonGroup Group, IReadOnlyList<AgentClosedCase> Cases)>();
+        var regular = new List<(AgentFlowInUse Used, IReadOnlyList<AgentClosedCase> Cases)>();
         var flowIds = await db.AgentFlows.AsNoTracking().Where(flow => flow.OrgId == orgId && flow.DeletedAt == null).OrderBy(flow => flow.Id).Select(flow => flow.Id).ToListAsync(ct);
         foreach (var flowId in flowIds)
         {
@@ -55,16 +57,35 @@ public sealed class AgentImprover(
             await lessons.WriteAsync(orgId, flowId, closed, ct);
             var groups = await lessons.GroupsAsync(orgId, flowId, closed, ct);
             db.ChangeTracker.Clear();
-            if (groups.Count > 0 && !await IsBusyAsync(orgId, flowId, ct) && await flows.FindAsync(orgId, flowId, ct) is { } used
-                && await access.CanAsync(orgId, used.Flow.OwnerUserId, HostPermissions.AgentsWrite, null, ct))
+            if ((groups.Count == 0 && !lighter.IsOn) || await IsBusyAsync(orgId, flowId, ct) || await flows.FindAsync(orgId, flowId, ct) is not { } used
+                || !await access.CanAsync(orgId, used.Flow.OwnerUserId, HostPermissions.AgentsWrite, null, ct))
+                continue;
+
+            if (groups.Count > 0)
                 found.Add((used, groups[0], closed));
+            if (lighter.IsOn)
+                regular.Add((used, closed));
         }
 
-        var left = options.Value.MaxCandidatesPerNight;
+        // A mistake to put right comes before a saving. The savings ask the AI nothing: they go on when its credit is over.
+        var left = await CorrectAsync(orgId, found, options.Value.MaxCandidatesPerNight, ct);
+
+        foreach (var (used, closed) in regular)
+        {
+            if (left == 0)
+                return;
+            if (!await IsBusyAsync(orgId, used.Flow.Id, ct) && await lighter.ProposeAsync(used, closed, since, ct))
+                left--;
+        }
+    }
+
+    /// <returns>How many versions can still be proposed tonight.</returns>
+    private async Task<int> CorrectAsync(Guid orgId, List<(AgentFlowInUse Used, AgentLessonGroup Group, IReadOnlyList<AgentClosedCase> Cases)> found, int left, CancellationToken ct)
+    {
         foreach (var (used, group, closed) in found.OrderByDescending(one => one.Group.Corrections.Count > 0).ThenByDescending(one => one.Group.Lessons.Count))
         {
             if (left == 0 || !await budget.HasRoomAsync(orgId, ct))
-                return;
+                return left;
 
             var plan = await cases.PlanAsync(used.Flow, group, closed, ct);
             db.ChangeTracker.Clear();
@@ -73,8 +94,10 @@ public sealed class AgentImprover(
 
             left--;
             if (!await TryAsync(used, group, closed, plan, ct))
-                return;
+                return left;
         }
+
+        return left;
     }
 
     /// <returns><c>false</c> when the AI cannot go on tonight: the other flows would find the same.</returns>

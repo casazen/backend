@@ -27,6 +27,8 @@ public static class AgentImprovementRegistration
         services.AddScoped<AgentCaseBook>();
         services.AddScoped<AgentCandidateWriter>();
         services.AddScoped<AgentImprovementTrials>();
+        services.AddScoped<AgentWayFinder>();
+        services.AddScoped<AgentLighterWork>();
         services.AddScoped<AgentImprover>();
         services.AddScoped<AgentSolvedErrors>();
         services.AddScoped<AgentImprovementObserver>();

@@ -6,7 +6,7 @@ namespace Casazen.Core.Agents;
 public static class AgentFeatures
 {
     public static bool IsAgentFlag(string flag) => flag is FeatureFlags.AgentEngine or FeatureFlags.AgentBuilder or FeatureFlags.AgentScripts
-        or FeatureFlags.AgentWebhooks or FeatureFlags.AgentFlowUpdates or FeatureFlags.AgentMemory or FeatureFlags.AgentImprovement
+        or FeatureFlags.AgentWebhooks or FeatureFlags.AgentFlowUpdates or FeatureFlags.AgentMemory or FeatureFlags.AgentImprovement or FeatureFlags.AgentBuilderSkill or FeatureFlags.AgentDistillation
         or FeatureFlags.AutomationSuggestions or FeatureFlags.AgentMcp or FeatureFlags.AgentBrowser or FeatureFlags.AgentSpidAccess;
 
     public static bool IsOn(this IFeatureFlags featureFlags, string flag)
