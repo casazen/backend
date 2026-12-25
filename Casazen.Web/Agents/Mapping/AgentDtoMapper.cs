@@ -11,6 +11,8 @@ namespace Casazen.Web.Agents.Mapping;
 
 public sealed class AgentDtoMapper(AgentTexts texts)
 {
+    private const string OwnName = "CasaZen";
+
     public static string NameOf<T>(T value)
         where T : struct, Enum =>
         JsonNamingPolicy.CamelCase.ConvertName(value.ToString());
@@ -34,7 +36,7 @@ public sealed class AgentDtoMapper(AgentTexts texts)
             Trigger(view),
             new AgentFlowStatsDto(view.Stats.Done30Days, view.Stats.Total30Days, view.Stats.AskedYou30Days, view.Stats.Running),
             flow.RoutineId,
-            null,
+            flow.BuiltinKey,
             definition.UsesAi(),
             flow.UpdatedAt);
     }
@@ -171,13 +173,15 @@ public sealed class AgentDtoMapper(AgentTexts texts)
 
     private AgentLabelDto Trigger(AgentFlowView view)
     {
-        // The start of a routine is in the routine, which the page shows next to it.
         var first = view.Definition.Triggers.Count > 0 ? view.Definition.Triggers[0] : null;
-        return new AgentLabelDto(NameOf(first?.Kind ?? AgentTriggerKind.Request), texts.Trigger(first));
+        return new AgentLabelDto(NameOf(first?.Kind ?? AgentTriggerKind.Request), view.Flow.BuiltinKey is { } key ? texts.Of($"{AgentBuiltinTexts.ResourceOf(key)}Start") : texts.Trigger(first));
     }
 
+    // Nobody signed the routines of before: they belong to the administrators.
     private AgentPersonDto Person(AgentFlowView view, string userId) =>
-        new(userId, view.People.TryGetValue(userId, out var name) && name.Length > 0 ? name : texts.Of("AgentPersonGone"));
+        new(userId, view.People.TryGetValue(userId, out var name) && name.Length > 0 ? name
+            : view.Flow.BuiltinKey is not null ? OwnName
+            : texts.Of(userId.Length == 0 ? "AgentPersonAdministrators" : "AgentPersonGone"));
 
     private AgentFlowStepDto Step(AgentFlowStep step, AgentFlowDetailView detail)
     {
@@ -214,7 +218,7 @@ public sealed class AgentDtoMapper(AgentTexts texts)
         var author = version.Author switch
         {
             AgentVersionAuthor.Builder => "Builder",
-            AgentVersionAuthor.System => "CasaZen",
+            AgentVersionAuthor.System => OwnName,
             _ => version.AuthorUserId is { } id ? Person(view, id).Name : null,
         };
         var reason = version.Reason == AgentFlowUpdateReasons.Version ? texts.Reason(version.Reason, null, null)

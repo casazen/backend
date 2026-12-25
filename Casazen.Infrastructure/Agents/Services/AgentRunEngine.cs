@@ -9,6 +9,7 @@ using Casazen.Core.Agents.Options;
 using Casazen.Core.Authorization;
 using Casazen.Core.Features;
 using Casazen.Core.Services;
+using Casazen.Infrastructure.Agents.Services.Routines;
 using Casazen.Infrastructure.Data;
 using Casazen.Infrastructure.Services;
 using Microsoft.EntityFrameworkCore;
@@ -144,7 +145,7 @@ public sealed class AgentRunEngine(
             return null;
         }
 
-        if (await subjects.ReadAsync(run.OrgId, run.SubjectType, run.SubjectId, ct) is not { } subject || (subject.IsOver && !AgentRunStarter.WorksOnCancelled(definition)))
+        if (await subjects.ReadAsync(run.OrgId, run.SubjectType, run.SubjectId, ct) is not { } subject || (subject.IsOver && !AgentRunStarter.WorksOnCancelled(await AgentRoutineStart.FillAsync(db, run.OrgId, definition, ct))))
         {
             await CloseAsync(run, AgentRunStatus.Cancelled, AgentReasons.SubjectGone, now, ct);
             return null;
@@ -163,7 +164,7 @@ public sealed class AgentRunEngine(
             return;
 
         state.DueBy = dueBy;
-        run.Deadline = AgentRunDeadline.Of(dueBy, run.StartedAt, options.Value, tick.Definition);
+        run.Deadline = await AgentRunDeadline.OfAsync(db, run.OrgId, tick.Definition, dueBy, run.StartedAt, options.Value, ct);
         run.StateJson = AgentJson.Serialize(state);
         if (await db.AgentWaits.FirstOrDefaultAsync(w => w.RunId == run.Id && w.ResolvedAt == null, ct) is { } open
             && (open.Deadline > run.Deadline || open.Kind is AgentWaitKind.Event or AgentWaitKind.Time))

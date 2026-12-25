@@ -7,7 +7,10 @@ using Casazen.Core.Agents.Enums;
 using Casazen.Core.Agents.Models;
 using Casazen.Core.Authorization;
 using Casazen.Core.Exceptions;
+using Casazen.Core.Features;
 using Casazen.Core.Services;
+using Casazen.Infrastructure.Agents.Services.Builtins;
+using Casazen.Infrastructure.Agents.Services.Routines;
 using Casazen.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
@@ -24,12 +27,15 @@ public sealed class AgentFlowService(
     IAgentSettingsService settings,
     IAgentRunStarter starter,
     AgentRunCloser closer,
-    IRoutineManagementService routines,
+    IAgentRoutineFlows routineFlows,
+    AgentRoutineLinks routineLinks,
+    AgentRoutineRuns routineRuns,
+    AgentBuiltins builtins,
+    IFeatureFlags featureFlags,
     IEnumerable<IAgentScriptAnalyzer> analyzers,
     TimeProvider clock,
     ILogger<AgentFlowService> logger) : IAgentFlowService
 {
-    private const string RoutinePermission = "property.write";
     public const int StatsDays = 30;
     public const int MaxFlows = 200;
     public const int MaxDetailVersions = 50;
@@ -39,13 +45,15 @@ public sealed class AgentFlowService(
         ArgumentNullException.ThrowIfNull(filter);
 
         var reach = await ReachOrThrowAsync(orgId, userId, ct);
+        await routineFlows.EnsureAsync(orgId, ct);
         var flows = await db.AgentFlows.AsNoTracking()
-            .Where(flow => flow.OrgId == orgId && flow.DeletedAt == null && (filter.Status == null || flow.Status == filter.Status))
+            .Where(flow => flow.OrgId == orgId && flow.DeletedAt == null && flow.BuiltinKey == null && (filter.Status == null || flow.Status == filter.Status))
             .OrderBy(flow => flow.Name).ThenBy(flow => flow.Id)
             .ToListAsync(ct);
         var views = await ViewsAsync(orgId, userId, reach, flows.Where(flow => AgentFlowRules.CanSee(flow, userId, reach)).ToList(), ct);
         var text = filter.Text?.Trim();
-        return views
+        return views.Where(IsShown)
+            .Concat((await builtins.ListAsync(orgId, userId, reach, ct)).Where(view => filter.Status == null || view.Flow.Status == filter.Status))
             .Where(view => filter.Kind is not { } kind || view.Definition.Steps.Any(step => step.Kind == kind))
             .Where(view => string.IsNullOrEmpty(text)
                            || view.Flow.Name.Contains(text, StringComparison.CurrentCultureIgnoreCase)
@@ -56,6 +64,10 @@ public sealed class AgentFlowService(
     public async Task<AgentFlowView> GetAsync(Guid orgId, string userId, Guid flowId, CancellationToken ct)
     {
         var reach = await ReachOrThrowAsync(orgId, userId, ct);
+        if (AgentBuiltins.KeyOf(orgId, flowId) is not null)
+            return await builtins.FindAsync(orgId, userId, reach, flowId, ct) ?? throw AgentErrors.FlowNotFound();
+
+        await routineFlows.EnsureAsync(orgId, ct);
         var flow = await db.AgentFlows.AsNoTracking().FirstOrDefaultAsync(f => f.OrgId == orgId && f.Id == flowId && f.DeletedAt == null, ct);
         if (flow is null || !AgentFlowRules.CanSee(flow, userId, reach))
             throw AgentErrors.FlowNotFound();
@@ -91,7 +103,8 @@ public sealed class AgentFlowService(
                 OwnerUserId = userId,
                 CreatedAt = now,
             };
-            if (await db.AgentFlows.CountAsync(f => f.OrgId == orgId && f.DeletedAt == null, ct) >= MaxFlows)
+            // The flows of the routines are counted with the routines, which have a limit of their own.
+            if (await db.AgentFlows.CountAsync(f => f.OrgId == orgId && f.DeletedAt == null && f.RoutineId == null && f.BuiltinKey == null, ct) >= MaxFlows)
                 throw new DomainConflictException("agent_flows_too_many", "AgentFlowsTooMany", MaxFlows);
 
             await RenameAsync(flow, draft.Name, ct);
@@ -109,13 +122,23 @@ public sealed class AgentFlowService(
         return ChangeAsync(orgId, userId, flowId, async (flow, reach) =>
         {
             if (change.Name is not null)
+            {
                 await RenameAsync(flow, change.Name, ct);
+                await routineLinks.RenameAsync(flow, userId, ct);
+            }
+
             if (change.Autonomy is { } autonomy)
+            {
                 flow.Autonomy = autonomy;
+                await routineLinks.FollowAutonomyAsync(flow, userId, ct);
+            }
+
             if (change.MaxAmount is < 0 or > AgentOrgSettings.HighestMaxAmount)
                 throw new DomainRuleException("agent_amount_invalid", "AgentAmountInvalid");
             if (change.ClearMaxAmount || change.MaxAmount is not null)
                 flow.MaxAmount = change.ClearMaxAmount ? null : change.MaxAmount;
+            if (change.PropertyIds is not null && (await DefinitionAsync(flow, ct)).IsOnlyRoutine())
+                throw new DomainConflictException("agent_routine_every_house", "AgentRoutineEveryHouse");
             if (change.AllProperties || change.PropertyIds is not null)
                 flow.PropertyIds = change.AllProperties ? null : await PropertiesOrThrowAsync(orgId, change.PropertyIds, reach, ct);
             if (change.OwnerId is { } owner && owner != flow.OwnerUserId)
@@ -125,11 +148,11 @@ public sealed class AgentFlowService(
 
     public async Task DeleteAsync(Guid orgId, string userId, Guid flowId, CancellationToken ct)
     {
-        await ChangeAsync(orgId, userId, flowId, (flow, _) =>
+        await ChangeAsync(orgId, userId, flowId, async (flow, _) =>
         {
             flow.DeletedAt = clock.GetUtcNow().UtcDateTime;
             flow.Status = AgentFlowStatus.Paused;
-            return Task.CompletedTask;
+            await routineLinks.RemoveAsync(flow, userId, ct);
         }, ct, readBack: false);
         var active = await db.AgentRuns.AsNoTracking().Where(run => run.OrgId == orgId && run.FlowId == flowId).Where(AgentFlowRules.IsActive).Select(run => run.Id).ToListAsync(ct);
         foreach (var runId in active)
@@ -157,36 +180,52 @@ public sealed class AgentFlowService(
 
     public async Task<AgentFlowView> ActivateAsync(Guid orgId, string userId, Guid flowId, CancellationToken ct)
     {
+        if (await SwitchBuiltinAsync(orgId, userId, flowId, on: true, ct))
+            return await GetAsync(orgId, userId, flowId, ct);
+
         await ChangeAsync(orgId, userId, flowId, async (flow, _) =>
         {
             var definition = await DefinitionAsync(flow, ct);
+            if (definition.IsOnlyRoutine() && flow is { RoutineId: not null, Status: AgentFlowStatus.Testing })
+            {
+                // Already on: what is asked is to stop trying and do it for real.
+                flow.Autonomy = AgentAutonomy.Ask;
+                await routineLinks.FollowAutonomyAsync(flow, userId, ct);
+                return;
+            }
+
             EnsureValid(definition);
             flow.Status = AgentFlowStatus.Active;
             flow.AttentionCode = null;
+            await routineLinks.ApplyAsync(flow, definition, userId, activating: true, ct);
             await SyncTriggersAsync(flow, definition, ct);
-            await FollowRoutineAsync(flow, definition, userId, active: true, ct);
+            await routineLinks.SwitchAsync(flow, on: true, ct);
         }, ct, readBack: false);
-
-        var frozen = await db.AgentRuns.Where(run => run.OrgId == orgId && run.FlowId == flowId && run.Status == AgentRunStatus.Running && run.NextStepAt == null).ToListAsync(ct);
-        foreach (var run in frozen)
-        {
-            run.NextStepAt = clock.GetUtcNow().UtcDateTime;
-            run.StatusCode = null;
-        }
-
-        await db.SaveChangesAsync(ct);
-        foreach (var run in frozen)
-            await starter.ScheduleAsync(orgId, run.Id, ct);
         return await GetAsync(orgId, userId, flowId, ct);
     }
 
     // The runs under way stop at their next step and stay as they are until the flow starts again.
-    public Task<AgentFlowView> PauseAsync(Guid orgId, string userId, Guid flowId, CancellationToken ct) =>
-        ChangeAsync(orgId, userId, flowId, async (flow, _) =>
+    public async Task<AgentFlowView> PauseAsync(Guid orgId, string userId, Guid flowId, CancellationToken ct)
+    {
+        if (await SwitchBuiltinAsync(orgId, userId, flowId, on: false, ct))
+            return await GetAsync(orgId, userId, flowId, ct);
+
+        return await ChangeAsync(orgId, userId, flowId, async (flow, _) =>
         {
             flow.Status = AgentFlowStatus.Paused;
-            await FollowRoutineAsync(flow, await DefinitionAsync(flow, ct), userId, active: false, ct);
+            await routineLinks.EnsureSwitchableAsync(flow, userId, ct);
+            await routineLinks.SwitchAsync(flow, on: false, ct);
         }, ct);
+    }
+
+    private async Task<bool> SwitchBuiltinAsync(Guid orgId, string userId, Guid flowId, bool on, CancellationToken ct)
+    {
+        if (AgentBuiltins.KeyOf(orgId, flowId) is null)
+            return false;
+
+        await builtins.SwitchAsync(orgId, userId, await WriterOrThrowAsync(orgId, userId, ct), flowId, on, ct);
+        return true;
+    }
 
     public async Task<AgentFlowView> RestoreAsync(Guid orgId, string userId, Guid flowId, int version, CancellationToken ct)
     {
@@ -204,6 +243,7 @@ public sealed class AgentFlowService(
             var definition = await DefinitionAsync(flow, ct);
             FollowAmount(flow, before, definition);
             EnsureValid(definition);
+            await routineLinks.ApplyAsync(flow, definition, userId, activating: false, ct);
             await SyncTriggersAsync(flow, definition, ct);
             waited = flow is { Status: AgentFlowStatus.NeedsAttention, AttentionCode: { } code } && AgentFlowUpdateReasons.Stops.Contains(code);
         }, ct);
@@ -214,36 +254,79 @@ public sealed class AgentFlowService(
 
     public async Task<AgentFlowView> DuplicateAsync(Guid orgId, string userId, Guid flowId, string? name, CancellationToken ct)
     {
-        var source = await GetAsync(orgId, userId, flowId, ct);
-        if (source.Flow.RoutineId is not null)
-            throw new DomainConflictException("agent_flow_belongs_to_routine", "AgentFlowBelongsToRoutine");
+        if (AgentBuiltins.KeyOf(orgId, flowId) is not null)
+            throw AgentBuiltins.ReadOnly();
 
+        var source = await GetAsync(orgId, userId, flowId, ct);
+        await WriterOrThrowAsync(orgId, userId, ct);
         var scripts = await db.AgentScripts.AsNoTracking().Where(script => script.OrgId == orgId && script.FlowVersionId == source.Version.Id).ToListAsync(ct);
-        return await CreateAsync(
-            orgId,
-            userId,
-            new AgentFlowDraft(
-                string.IsNullOrWhiteSpace(name) ? await CopyNameAsync(orgId, source.Flow.Name, ct) : name,
-                source.Definition with { Limits = (source.Definition.Limits ?? new AgentFlowLimits()) with { MaxAmount = source.Flow.MaxAmount } },
-                source.Flow.Autonomy,
-                source.Flow.PropertyIds,
-                Author: AgentVersionAuthor.Person,
-                Scripts: scripts.Select(script => new AgentScriptDraft(script.StepKey, script.Code, script.Explanation, script.AllowedFunctions)).ToList()),
-            ct);
+        var definition = AgentFlowDefinition.FromStored(source.Version.DefinitionJson) ?? throw AgentErrors.Invalid(AgentFlowDefinitionValidator.Validate(source.Definition, vocabulary.Current()));
+        definition = definition with { Limits = (definition.Limits ?? new AgentFlowLimits()) with { MaxAmount = source.Flow.MaxAmount } };
+        var draft = new AgentFlowDraft(
+            string.IsNullOrWhiteSpace(name) ? await CopyNameAsync(orgId, source.Flow.Name, ct) : name,
+            definition,
+            source.Flow.Autonomy,
+            source.Flow.PropertyIds,
+            Author: AgentVersionAuthor.Person,
+            Scripts: scripts.Select(script => new AgentScriptDraft(script.StepKey, script.Code, script.Explanation, script.AllowedFunctions)).ToList());
+        return AgentRoutineStart.RoutinesOf(definition).Count == 0 ? await CreateAsync(orgId, userId, draft, ct) : await DuplicateWithRoutinesAsync(orgId, userId, source.Flow, draft, ct);
+    }
+
+    // The copy works with copies of the routines, off: the ones of before go on where they are.
+    private async Task<AgentFlowView> DuplicateWithRoutinesAsync(Guid orgId, string userId, AgentFlow source, AgentFlowDraft draft, CancellationToken ct)
+    {
+        var copyId = await InLockAsync(orgId, async () =>
+        {
+            var copies = new Dictionary<Guid, Guid>();
+            Guid? own = null;
+            foreach (var routineId in AgentRoutineStart.RoutinesOf(draft.Definition))
+            {
+                var isOwn = routineId == source.RoutineId;
+                var title = isOwn ? draft.Name : await CopyNameAsync(orgId, await db.Routines.Where(r => r.OrgId == orgId && r.Id == routineId).Select(r => r.Name).FirstOrDefaultAsync(ct) ?? draft.Name, ct);
+                var copy = await routineLinks.CopyAsync(orgId, routineId, title, userId, ct);
+                copies[routineId] = copy;
+                own = isOwn ? copy : own;
+            }
+
+            var definition = draft.Definition with
+            {
+                Steps = draft.Definition.Steps.Select(step => AgentRoutineStart.IdOf(step) is { } id && copies.TryGetValue(id, out var copied) ? step with { Routine = copied.ToString("D") } : step).ToList(),
+            };
+            if (own is not { } ownId)
+                return (await CreateAsync(orgId, userId, draft with { Definition = definition }, ct)).Flow.Id;
+
+            var flow = await db.AgentFlows.FirstAsync(f => f.OrgId == orgId && f.RoutineId == ownId && f.DeletedAt == null, ct);
+            if (!definition.IsOnlyRoutine())
+            {
+                flow.PropertyIds = draft.PropertyIds is null ? null : [.. draft.PropertyIds];
+                flow.MaxAmount = definition.Limits?.MaxAmount;
+                flow.Autonomy = draft.Autonomy is { } autonomy and not AgentAutonomy.TestOnly ? autonomy : flow.Autonomy;
+                await AppendAsync(flow, definition, draft.Reason, draft.Author, userId, draft.Scripts, ct);
+                await db.SaveChangesAsync(ct);
+            }
+
+            return flow.Id;
+        }, ct);
+        return await GetAsync(orgId, userId, copyId, ct);
     }
 
     private async Task<AgentFlowView> ChangeAsync(Guid orgId, string userId, Guid flowId, Func<AgentFlow, AgentReach, Task> change, CancellationToken ct, bool readBack = true)
     {
         var reach = await WriterOrThrowAsync(orgId, userId, ct);
+        if (AgentBuiltins.KeyOf(orgId, flowId) is not null)
+            throw AgentBuiltins.ReadOnly();
+
+        var asleep = new List<Guid>();
         await InLockAsync(orgId, async () =>
         {
+            asleep = await db.AgentRuns.AsNoTracking().Where(run => run.OrgId == orgId && run.FlowId == flowId && run.Status == AgentRunStatus.Running && run.NextStepAt == null).Select(run => run.Id).ToListAsync(ct);
             var flow = await db.AgentFlows.FirstOrDefaultAsync(f => f.OrgId == orgId && f.Id == flowId && f.DeletedAt == null, ct);
             if (flow is null || !AgentFlowRules.CanSee(flow, userId, reach))
                 throw AgentErrors.FlowNotFound();
             if (!AgentFlowRules.CanEdit(flow, userId, reach))
                 throw AgentErrors.NotYours();
 
-            var owner = flow.OwnerUserId;
+            var (owner, wasActive) = (flow.OwnerUserId, flow.Status == AgentFlowStatus.Active);
             await change(flow, reach);
 
             // The flow works with the permissions of its owner: whoever changes it without being an administrator answers for it, so nobody writes a flow that does what they cannot.
@@ -251,9 +334,25 @@ public sealed class AgentFlowService(
                 flow.OwnerUserId = userId;
             flow.UpdatedAt = clock.GetUtcNow().UtcDateTime;
             await db.SaveChangesAsync(ct);
+            if (!wasActive && flow is { Status: AgentFlowStatus.Active, DeletedAt: null })
+                await WakeAsync(asleep, ct);
             return flow.Id;
         }, ct);
+        foreach (var runId in await db.AgentRuns.AsNoTracking().Where(run => asleep.Contains(run.Id) && run.NextStepAt != null).Select(run => run.Id).ToListAsync(ct))
+            await starter.ScheduleAsync(orgId, runId, ct);
         return readBack ? await GetAsync(orgId, userId, flowId, ct) : null!;
+    }
+
+    // What a pause had stopped goes on from where it was.
+    private async Task WakeAsync(IReadOnlyList<Guid> runIds, CancellationToken ct)
+    {
+        foreach (var run in await db.AgentRuns.Where(run => runIds.Contains(run.Id) && run.Status == AgentRunStatus.Running && run.NextStepAt == null).ToListAsync(ct))
+        {
+            run.NextStepAt = clock.GetUtcNow().UtcDateTime;
+            run.StatusCode = null;
+        }
+
+        await db.SaveChangesAsync(ct);
     }
 
     private async Task<Guid> InLockAsync(Guid orgId, Func<Task<Guid>> work, CancellationToken ct)
@@ -261,7 +360,9 @@ public sealed class AgentFlowService(
         await using IDbContextTransaction? transaction = await PostgresAdvisoryLocks.BeginLockedTransactionAsync(db, ct, (PostgresAdvisoryLocks.Scope.AgentFlows, orgId.ToString("N")));
         try
         {
+            await routineFlows.AlignAsync(orgId, ct);
             var id = await work();
+            await routineFlows.AlignAsync(orgId, ct);
             if (transaction is not null)
                 await transaction.CommitAsync(ct);
             return id;
@@ -275,8 +376,9 @@ public sealed class AgentFlowService(
 
     // The version is added, never rewritten: the runs under way finish with the one they were born with.
     private async Task AppendAsync(
-        AgentFlow flow, AgentFlowDefinition definition, string? reason, AgentVersionAuthor author, string userId, IReadOnlyList<AgentScriptDraft>? scripts, CancellationToken ct)
+        AgentFlow flow, AgentFlowDefinition written, string? reason, AgentVersionAuthor author, string userId, IReadOnlyList<AgentScriptDraft>? scripts, CancellationToken ct)
     {
+        var definition = await routineLinks.NormalizeAsync(flow.OrgId, written, ct);
         EnsureValid(definition);
         var reasonText = reason?.Trim() ?? string.Empty;
         if (reasonText.Length > AgentFlowVersion.ReasonMaxLength)
@@ -325,7 +427,7 @@ public sealed class AgentFlowService(
             });
         }
 
-        await LinkRoutineAsync(flow, definition, userId, ct);
+        await routineLinks.ApplyAsync(flow, definition, userId, activating: false, ct);
         await SyncTriggersAsync(flow, definition, ct);
     }
 
@@ -370,41 +472,6 @@ public sealed class AgentFlowService(
         return problems.Count == 0 ? scripts : throw AgentErrors.Invalid(problems);
     }
 
-    private async Task LinkRoutineAsync(AgentFlow flow, AgentFlowDefinition definition, string userId, CancellationToken ct)
-    {
-        if (definition.Steps.Any(step => step.Kind == AgentStepKind.Routine))
-            await EnsureRoutinesAsync(flow.OrgId, userId, ct);
-
-        for (var i = 0; i < definition.Steps.Count; i++)
-        {
-            var step = definition.Steps[i];
-            if (step.Kind == AgentStepKind.Routine
-                && (!Guid.TryParse(step.Routine, out var id) || !await db.Routines.AnyAsync(routine => routine.OrgId == flow.OrgId && routine.Id == id, ct)))
-                throw AgentErrors.Invalid([new AgentFlowProblem("step.routine_unknown", $"steps[{i}].routine")]);
-        }
-
-        flow.RoutineId = definition.IsOnlyRoutine() ? Guid.Parse(definition.Steps[0].Routine!) : null;
-        if (flow.RoutineId is { } routineId && await db.AgentFlows.AnyAsync(f => f.OrgId == flow.OrgId && f.Id != flow.Id && f.RoutineId == routineId && f.DeletedAt == null, ct))
-            throw new DomainConflictException("agent_flow_belongs_to_routine", "AgentFlowBelongsToRoutine");
-    }
-
-    // The routine runs by itself: its flow only turns it on and off.
-    private async Task FollowRoutineAsync(AgentFlow flow, AgentFlowDefinition definition, string userId, bool active, CancellationToken ct)
-    {
-        if (flow.RoutineId is not { } routineId || !definition.IsOnlyRoutine())
-            return;
-
-        await EnsureRoutinesAsync(flow.OrgId, userId, ct);
-        await routines.SetActiveAsync(flow.OrgId, routineId, active, ct);
-    }
-
-    // A routine works on every house: a flow is not a way round the permission its own page asks for.
-    private async Task EnsureRoutinesAsync(Guid orgId, string userId, CancellationToken ct)
-    {
-        if (await reaches.ReachAsync(orgId, userId, ct) is not { PropertyIds: null } || !await access.CanAsync(orgId, userId, RoutinePermission, null, ct))
-            throw AgentErrors.NotYours();
-    }
-
     private async Task SyncTriggersAsync(AgentFlow flow, AgentFlowDefinition definition, CancellationToken ct)
     {
         var now = clock.GetUtcNow().UtcDateTime;
@@ -446,7 +513,12 @@ public sealed class AgentFlowService(
 
     private void EnsureValid(AgentFlowDefinition definition)
     {
-        if (AgentFlowDefinitionValidator.Validate(definition, vocabulary.Current()) is { Count: > 0 } problems)
+        var problems = AgentFlowDefinitionValidator.Validate(definition, vocabulary.Current())
+            .Concat(definition.Steps.Select((step, index) => (step, index))
+                .Where(row => row.step is { Kind: AgentStepKind.Builtin, Target: not null } && !AgentBuiltinKeys.Steps.Contains(row.step.Target))
+                .Select(row => new AgentFlowProblem("step.builtin_unknown", $"steps[{row.index}].target")))
+            .ToList();
+        if (problems.Count > 0)
             throw AgentErrors.Invalid(problems);
     }
 
@@ -550,20 +622,40 @@ public sealed class AgentFlowService(
             .GroupBy(run => run.FlowId)
             .Select(group => new { FlowId = group.Key, Count = group.Count() })
             .ToDictionaryAsync(row => row.FlowId, row => row.Count, ct);
+        var byRoutines = reach.PropertyIds is null ? await routineRuns.StatsAsync(orgId, since, ct) : new Dictionary<Guid, AgentFlowStats>();
+        var definitions = flows.ToDictionary(flow => flow.Id, flow => AgentFlowDefinition.FromStored(versions[flow.Id].DefinitionJson) ?? new AgentFlowDefinition { Schema = 0 });
+        var starts = definitions.Values.Select(AgentRoutineStart.InheritedFrom).OfType<Guid>().Distinct().ToList();
+        var routines = starts.Count == 0 ? [] : await db.Routines.AsNoTracking().Where(routine => routine.OrgId == orgId && starts.Contains(routine.Id)).ToDictionaryAsync(routine => routine.Id, ct);
 
         return flows.Select(flow =>
         {
             var version = versions[flow.Id];
+            var definition = AgentRoutineStart.Fill(definitions[flow.Id], routines);
+            if (definition.IsOnlyRoutine() && flow.RoutineId is { } routineId && routines.TryGetValue(routineId, out var routine))
+            {
+                // What the routine is for is written in the routine, and nowhere else.
+                version.Goal = AgentRoutineFlows.GoalOf(routine);
+                definition = definition with { Goal = new AgentFlowGoal { Text = version.Goal } };
+            }
+
             var numbers = runs.GetValueOrDefault(flow.Id);
+            var alone = byRoutines.GetValueOrDefault(flow.Id);
             return new AgentFlowView(
                 flow,
                 version,
-                AgentFlowDefinition.FromStored(version.DefinitionJson) ?? new AgentFlowDefinition { Schema = 0 },
+                definition,
                 AgentFlowRules.CanEdit(flow, userId, reach),
-                new AgentFlowStats(numbers?.Done ?? 0, numbers?.Ended ?? 0, asked.GetValueOrDefault(flow.Id), numbers?.Active ?? 0),
+                new AgentFlowStats(
+                    (numbers?.Done ?? 0) + (alone?.Done30Days ?? 0),
+                    (numbers?.Ended ?? 0) + (alone?.Total30Days ?? 0),
+                    asked.GetValueOrDefault(flow.Id),
+                    (numbers?.Active ?? 0) + (alone?.Running ?? 0)),
                 names);
         }).ToList();
     }
+
+    // Without the engine of the routines a flow made of one of them does nothing, and has no page to open.
+    private bool IsShown(AgentFlowView view) => !view.Definition.IsOnlyRoutine() || featureFlags.IsEnabled(FeatureFlags.Routines);
 
     private async Task<AgentFlowDetailView> DetailAsync(Guid orgId, string userId, AgentFlowView view, CancellationToken ct)
     {

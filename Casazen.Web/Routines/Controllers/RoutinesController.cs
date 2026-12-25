@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
+using Casazen.Core.Agents.Contracts;
 using Casazen.Core.Authorization;
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
@@ -48,7 +49,8 @@ public sealed class RoutinesController(
     ITenantContext tenantContext,
     IHostScopeResolver hostScopeResolver,
     IAuthorizationService authorization,
-    ILogger<RoutinesController> logger) : ControllerBase
+    ILogger<RoutinesController> logger,
+    IAgentRoutineFlows? agentFlows = null) : ControllerBase
 {
     private const int MaxBodyBytes = 131072;
     private const int MaxConversationBytes = 32768;
@@ -195,7 +197,7 @@ public sealed class RoutinesController(
         if (await RefuseStayChangesAsync(NamesStayChange(dto.Actions)) is { } refused)
             return refused;
 
-        var routine = await routines.CreateAsync(scope.Value!.OrgId, dto.ToCommand(), cancellationToken);
+        var routine = await routines.CreateAsync(scope.Value!.OrgId, dto.ToCommand() with { CreatedByUserId = User.GetUserId() }, cancellationToken);
 
         logger.LogInformation("User {UserId} created routine {RoutineId}", User.GetUserId(), routine.Id);
         return CreatedAtAction(nameof(Get), new { id = routine.Id }, RoutineDto.From(routine));
@@ -217,6 +219,7 @@ public sealed class RoutinesController(
         if (await RefuseStayChangesAsync(NamesStayChange(dto.Actions) || AppliesStayChange(await routines.GetAsync(scope.Value!.OrgId, id, cancellationToken))) is { } refused)
             return refused;
 
+        await EnsureEditableAsync(scope.Value!.OrgId, id, cancellationToken);
         var routine = await routines.UpdateAsync(scope.Value!.OrgId, id, dto.ToCommand(), cancellationToken);
 
         logger.LogInformation("User {UserId} changed routine {RoutineId}", User.GetUserId(), id);
@@ -234,6 +237,7 @@ public sealed class RoutinesController(
         if (scope.Problem is not null)
             return scope.Problem;
 
+        await EnsureEditableAsync(scope.Value!.OrgId, id, cancellationToken);
         await routines.DeleteAsync(scope.Value!.OrgId, id, cancellationToken);
 
         logger.LogInformation("User {UserId} deleted routine {RoutineId}", User.GetUserId(), id);
@@ -255,6 +259,7 @@ public sealed class RoutinesController(
         if (dto.Active == true && await RefuseStayChangesAsync(AppliesStayChange(await routines.GetAsync(scope.Value!.OrgId, id, cancellationToken))) is { } refused)
             return refused;
 
+        await EnsureEditableAsync(scope.Value!.OrgId, id, cancellationToken);
         var routine = await routines.SetActiveAsync(scope.Value!.OrgId, id, dto.Active!.Value, cancellationToken);
 
         logger.LogInformation("User {UserId} switched routine {RoutineId} {State}", User.GetUserId(), id, routine.Active ? "on" : "off");
@@ -276,6 +281,7 @@ public sealed class RoutinesController(
         if (dto.TestMode == false && await RefuseStayChangesAsync(AppliesStayChange(await routines.GetAsync(scope.Value!.OrgId, id, cancellationToken))) is { } refused)
             return refused;
 
+        await EnsureEditableAsync(scope.Value!.OrgId, id, cancellationToken);
         var routine = await routines.SetTestModeAsync(scope.Value!.OrgId, id, dto.TestMode!.Value, cancellationToken);
 
         logger.LogInformation("User {UserId} switched test mode of routine {RoutineId} {State}", User.GetUserId(), id, routine.TestMode ? "on" : "off");
@@ -374,6 +380,9 @@ public sealed class RoutinesController(
 
         return (null, this.ApiProblem(StatusCodes.Status403Forbidden, RoutineCodes.NeedsOrgScope, "RoutineNeedsOrgScope"));
     }
+
+    private Task EnsureEditableAsync(Guid orgId, Guid id, CancellationToken cancellationToken) =>
+        agentFlows?.EnsureEditableAsync(orgId, User.GetUserId() ?? string.Empty, id, cancellationToken) ?? Task.CompletedTask;
 
     // The step moves money (a refund, a payment link) with nobody watching: only who may handle payments decides that it runs.
     private async Task<ObjectResult?> RefuseStayChangesAsync(bool applies) =>

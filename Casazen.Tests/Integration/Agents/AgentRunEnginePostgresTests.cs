@@ -288,7 +288,7 @@ public class AgentRunEnginePostgresTests(AgentEngineFactory factory) : AgentEngi
     public async Task Run_StepWithoutItsExecutor_GoesToAPersonWithAClearReason()
     {
         const string definition = """
-            { "schema": 2, "goal": { "text": "Avvisa" }, "steps": [{ "key": "avviso", "kind": "webhook", "host": "example.com", "message": "Ciao" }] }
+            { "schema": 2, "goal": { "text": "Avvisa" }, "steps": [{ "key": "avviso", "kind": "builtin", "target": "un-lavoro-di-prima" }] }
             """;
         var workspace = await SeedAsync();
         var flowId = await InOrgAsync(workspace.OrgId, async services =>

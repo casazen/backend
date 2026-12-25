@@ -5,6 +5,7 @@ using Casazen.Core.Exceptions;
 using Casazen.Core.Features;
 using Casazen.Core.Models;
 using Casazen.Core.Options;
+using Casazen.Core.Routines.Contracts;
 using Casazen.Core.Routines.Services;
 using Casazen.Core.Scheduling;
 using Casazen.Core.Services;
@@ -50,7 +51,7 @@ namespace Casazen.Infrastructure.Services;
 /// and relies on the first.</item>
 /// </list>
 /// </remarks>
-public class RoutineService(
+public partial class RoutineService(
     AppDbContext db,
     IConditionEvaluator conditionEvaluator,
     IInternalActivityService activities,
@@ -66,7 +67,8 @@ public class RoutineService(
     IScheduledMessageService? scheduledMessages = null,
     ICrmContactIndex? contactIndex = null,
     IOptions<CrmOptions>? crmOptions = null,
-    IConfiguration? configuration = null) : IRoutineService
+    IConfiguration? configuration = null,
+    IRoutineFlowGate? flowGate = null) : IRoutineService
 {
     internal const string ExecutionPerEventIndexName = "IX_RoutineExecutions_RoutineId_EventId";
 
@@ -130,6 +132,9 @@ public class RoutineService(
 
             foreach (var routine in routines)
             {
+                if (await IsTakenByFlowAsync(routine, eventId, data, agentAccess, cancellationToken))
+                    continue;
+
                 await ExecuteRoutineAsync(routine, eventId, data, agentAccess, cancellationToken);
             }
         }
@@ -202,7 +207,7 @@ public class RoutineService(
 
         using (AiCreditScope.Enter(execution.OrgId))
         {
-            var run = new Run(db, execution.OrgId, RoutinePayload.FromJson(saved.PayloadJson), contactIndex, crmOptions?.Value.OtaForwardDomains, CrmReachability.For(featureFlags));
+            var run = RunOn(execution.OrgId, RoutinePayload.FromJson(saved.PayloadJson));
             await RunAsync(routine, execution, run, results, saved.NextActionIndex, resumed: true, cancellationToken);
         }
     }
@@ -222,7 +227,7 @@ public class RoutineService(
                           MessageKey = "RoutineNotFound",
                       };
 
-        var run = new Run(db, orgId, RoutinePayload.Normalize(sampleEventPayload), contactIndex, crmOptions?.Value.OtaForwardDomains, CrmReachability.For(featureFlags));
+        var run = RunOn(orgId, RoutinePayload.Normalize(sampleEventPayload));
 
         var verdict = await EvaluateConditionAsync(routine, run, cancellationToken);
         var actionsValid = RoutineAction.TryParseList(routine.ActionsJson, out var actions);
@@ -294,35 +299,31 @@ public class RoutineService(
         _ => (RoutineActionOutcomes.Failed, RoutineCodes.ActionError),
     };
 
-    private async Task ExecuteRoutineAsync(
+    private async Task<RoutineExecution?> ExecuteRoutineAsync(
         Routine routine,
         string eventId,
         IReadOnlyDictionary<string, object?> payload,
         bool agentAccess,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        Guid? agentRunId = null)
     {
         // Check for idempotence: has this routine already executed for this event?
-        var alreadyExecuted = await db.RoutineExecutions
-            .AnyAsync(
-                e => e.OrgId == routine.OrgId && e.RoutineId == routine.Id && e.EventId == eventId,
-                cancellationToken);
-
-        if (alreadyExecuted)
+        if (await ExecutionOfAsync(routine, eventId, cancellationToken) is { } earlier)
         {
             logger.LogInformation(
                 "Routine {RoutineId} already executed for event {EventId}, skipping (idempotence)",
                 routine.Id, eventId);
-            return;
+            return earlier;
         }
 
-        var run = new Run(db, routine.OrgId, payload, contactIndex, crmOptions?.Value.OtaForwardDomains, CrmReachability.For(featureFlags));
+        var run = RunOn(routine.OrgId, payload);
         var verdict = await EvaluateConditionAsync(routine, run, cancellationToken);
         if (verdict == ConditionVerdict.NotMet)
         {
             logger.LogInformation(
                 "Routine {RoutineId} conditions not met for event {EventId}",
                 routine.Id, eventId);
-            return;
+            return null;
         }
 
         var execution = new RoutineExecution
@@ -332,6 +333,7 @@ public class RoutineService(
             EventId = eventId,
             StartedAt = Now(),
             Outcome = RoutineExecutionOutcomes.Running,
+            AgentRunId = agentRunId,
         };
 
         db.RoutineExecutions.Add(execution);
@@ -345,7 +347,7 @@ public class RoutineService(
             logger.LogInformation(
                 "Routine {RoutineId} already executed for event {EventId} by a parallel delivery, skipping (idempotence)",
                 routine.Id, eventId);
-            return;
+            return await ExecutionOfAsync(routine, eventId, cancellationToken);
         }
 
         if (!agentAccess)
@@ -355,7 +357,7 @@ public class RoutineService(
                 RoutineExecutionOutcomes.Failed,
                 new RoutineExecutionResult([], null, 0, RoutineCodes.AiSubscriptionRequired),
                 cancellationToken);
-            return;
+            return execution;
         }
 
         if (verdict == ConditionVerdict.Invalid)
@@ -368,10 +370,11 @@ public class RoutineService(
                 RoutineExecutionOutcomes.Failed,
                 new RoutineExecutionResult([], null, 0, RoutineCodes.ConditionInvalid),
                 cancellationToken);
-            return;
+            return execution;
         }
 
         await RunAsync(routine, execution, run, [], 0, resumed: false, cancellationToken);
+        return execution;
     }
 
     private async Task RunAsync(

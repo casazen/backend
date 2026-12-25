@@ -8,6 +8,7 @@ using Casazen.Core.Entities.Enums;
 using Casazen.Core.Features;
 using Casazen.Core.Services;
 using Casazen.Infrastructure.Agents.Jobs;
+using Casazen.Infrastructure.Agents.Services.Routines;
 using Casazen.Infrastructure.Data;
 using Casazen.Infrastructure.Services;
 using Hangfire;
@@ -47,6 +48,7 @@ public sealed class AgentRunStarter(
         if (version is null || AgentFlowDefinition.FromStored(version.DefinitionJson) is not { } definition || definition.IsOnlyRoutine())
             return NotAvailable;
 
+        definition = await AgentRoutineStart.FillAsync(db, request.OrgId, definition, ct);
         if (await subjects.ReadAsync(request.OrgId, request.Subject.Type, request.Subject.Id, ct) is not { } state || (state.IsOver && !WorksOnCancelled(definition)))
             return NotAvailable;
         // A flow without a list works on the houses its owner reaches. A missing owner does not stop it here: the engine gives it to an administrator first.
@@ -74,7 +76,7 @@ public sealed class AgentRunStarter(
             OwnerUserId = flow.OwnerUserId,
             StartedAt = now,
             NextStepAt = now,
-            Deadline = AgentRunDeadline.Of(dueBy, now, options.Value, definition),
+            Deadline = await AgentRunDeadline.OfAsync(db, request.OrgId, definition, dueBy, now, options.Value, ct),
             DryRun = flow.Autonomy == AgentAutonomy.TestOnly,
             StateJson = AgentJson.Serialize(new AgentRunState { DueBy = dueBy }),
         };

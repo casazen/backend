@@ -23,7 +23,7 @@ public sealed class BuilderLaunch(
         if (NotAllowed(state.Proposal!, abilities) is { } gap)
             return BuilderTurn.Stop(state, gap);
 
-        var proposal = await routines.PrepareAsync(request.OrgId, abilities.Reach, state.Proposal!, ct);
+        var proposal = await routines.PrepareAsync(request.OrgId, request.UserId, abilities.Reach, state.Proposal!, ct);
         state = state with { Proposal = proposal };
         await keep(state);
 
@@ -53,6 +53,10 @@ public sealed class BuilderLaunch(
             ? await ChangeAsync(request, proposal, changed, autonomy, reason, ct)
             : await CreateAsync(request, proposal, autonomy, reason, ct);
         await routines.SettleAsync(request.OrgId, proposal, ct);
+
+        // A flow with a routine is as on, and as much in test mode, as its routine, which was settled only now.
+        if (proposal.Routines.Count > 0)
+            flow = await flows.GetAsync(request.OrgId, request.UserId, flow.Flow.Id, ct);
         if (proposal.PausesFlowId is { } paused)
             await flows.PauseAsync(request.OrgId, request.UserId, paused, ct);
 

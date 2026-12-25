@@ -5,6 +5,7 @@ using Casazen.Core.Agents.Models;
 using Casazen.Core.Agents.Options;
 using Casazen.Core.Exceptions;
 using Casazen.Core.Search;
+using Casazen.Infrastructure.Agents.Services.Builtins;
 using Casazen.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
@@ -297,7 +298,11 @@ public sealed class AgentRequestService(
             throw PlaceNotFound();
         if (place.BookingId is { } booking && await directory.BookingAsync(orgId, reach, booking, ct) is null)
             throw PlaceNotFound();
-        return place.FlowId is { } flow ? await flows.GetAsync(orgId, userId, flow, ct) : null;
+        if (place.FlowId is not { } flowId)
+            return null;
+
+        var flow = await flows.GetAsync(orgId, userId, flowId, ct);
+        return flow.Flow.BuiltinKey is null ? flow : throw AgentBuiltins.ReadOnly();
     }
 
     private string TextOrThrow(string? text)

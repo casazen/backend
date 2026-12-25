@@ -73,7 +73,7 @@ public sealed partial class AgentTexts(IStringLocalizer<SharedResources> localiz
         return string.Join(" · ", new[] { label?.Name, date }.Where(part => !string.IsNullOrWhiteSpace(part))) is { Length: > 0 } text ? text : Of("AgentSubjectUnknown");
     }
 
-    public string Of(string key) => localizer[key].Value;
+    public string Of(string key) => Raw(key) ?? key;
 
     private string Option(AgentQuestion question, string key) => key switch
     {

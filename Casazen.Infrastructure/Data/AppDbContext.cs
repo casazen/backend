@@ -600,6 +600,7 @@ public class AppDbContext(
         modelBuilder.ApplyConfiguration(new Casazen.Infrastructure.Properties.Configurations.PropertyGroupConfiguration());
         modelBuilder.ApplyConfiguration(new Casazen.Infrastructure.Bookings.Configurations.BookingNoteConfiguration());
         modelBuilder.ApplyConfiguration(new Casazen.Infrastructure.Operations.Configurations.StayJourneySettingsConfiguration());
+        modelBuilder.ApplyConfiguration(new Casazen.Infrastructure.Routines.Configurations.RoutineConfiguration());
         modelBuilder.ApplyConfiguration(new Casazen.Infrastructure.Routines.Configurations.HostAutomationConfiguration());
         modelBuilder.ApplyConfiguration(new Casazen.Infrastructure.Routines.Configurations.HostAutomationRunConfiguration());
         modelBuilder.ApplyConfiguration(new Casazen.Infrastructure.Agents.Configurations.AgentFlowConfiguration());

@@ -7,6 +7,7 @@ using Casazen.Core.Agents.Models;
 using Casazen.Core.Agents.Options;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Exceptions;
+using Casazen.Infrastructure.Agents.Services.Routines;
 using Casazen.Infrastructure.Data;
 using Microsoft.Extensions.Options;
 
@@ -38,11 +39,7 @@ public sealed class AgentTrialService(
 
     public async Task<AgentTrial> TryAsync(Guid orgId, string userId, Guid flowId, Guid? subjectId, CancellationToken ct)
     {
-        var view = await flows.GetAsync(orgId, userId, flowId, ct);
-        if (!view.CanEdit)
-            throw AgentErrors.NotYours();
-        if (view.Definition.IsOnlyRoutine())
-            throw new DomainConflictException("agent_flow_belongs_to_routine", "AgentFlowBelongsToRoutine");
+        var view = await OwnFlowAsync(orgId, userId, flowId, ct);
         if (AgentFlowDefinitionValidator.Validate(view.Definition, vocabulary.Current()) is { Count: > 0 } problems)
             throw AgentErrors.Invalid(problems);
 
@@ -60,9 +57,7 @@ public sealed class AgentTrialService(
         AgentFlowView view;
         if (draft.FlowId is { } flowId)
         {
-            view = await flows.GetAsync(orgId, userId, flowId, ct);
-            if (!view.CanEdit)
-                throw AgentErrors.NotYours();
+            view = await OwnFlowAsync(orgId, userId, flowId, ct);
             if (draft.ChangesHouses)
                 view.Flow.PropertyIds = draft.PropertyIds?.ToArray();
         }
@@ -80,7 +75,17 @@ public sealed class AgentTrialService(
             view = new AgentFlowView(flow, new AgentFlowVersion { OrgId = orgId, FlowId = flow.Id }, draft.Definition, CanEdit: true, new AgentFlowStats(0, 0, 0, 0), new Dictionary<string, string>());
         }
 
-        return await TryViewAsync(orgId, userId, view with { Definition = draft.Definition }, null, draft, ct);
+        // The start of its routine says which cases the flow is tried on.
+        var definition = await AgentRoutineStart.FillAsync(db, orgId, draft.Definition, ct);
+        return await TryViewAsync(orgId, userId, view with { Definition = definition }, null, draft, ct);
+    }
+
+    private async Task<AgentFlowView> OwnFlowAsync(Guid orgId, string userId, Guid flowId, CancellationToken ct)
+    {
+        var view = await flows.GetAsync(orgId, userId, flowId, ct);
+        if (!view.CanEdit)
+            throw AgentErrors.NotYours();
+        return view.Flow.BuiltinKey is null ? view : throw new DomainConflictException("agent_builtin_no_trial", "AgentBuiltinNoTrial");
     }
 
     private async Task<AgentTrial> TryViewAsync(Guid orgId, string userId, AgentFlowView view, Guid? subjectId, AgentTrialDraft draft, CancellationToken ct)
@@ -98,13 +103,14 @@ public sealed class AgentTrialService(
         {
             if (results.Count > 0 && clock.GetElapsedTime(started) > Budget)
                 break;
-            results.Add(await TryCaseAsync(orgId, view, subject, labels.GetValueOrDefault(subject.Id), draft, ct));
+            results.Add(await TryCaseAsync(orgId, userId, view, subject, labels.GetValueOrDefault(subject.Id), draft, ct));
         }
 
         return new AgentTrial(results);
     }
 
-    private async Task<AgentTrialCase> TryCaseAsync(Guid orgId, AgentFlowView view, AgentSubject subject, AgentSubjectLabel? label, AgentTrialDraft draft, CancellationToken ct)
+    private async Task<AgentTrialCase> TryCaseAsync(
+        Guid orgId, string userId, AgentFlowView view, AgentSubject subject, AgentSubjectLabel? label, AgentTrialDraft draft, CancellationToken ct)
     {
         var (flow, definition) = (view.Flow, view.Definition);
         var limits = definition.Limits ?? new AgentFlowLimits();
@@ -114,6 +120,10 @@ public sealed class AgentTrialService(
         var trialId = Guid.NewGuid();
         var (steps, tokens, decisions) = (0, 0, 0);
         AgentTrialCase? asked = null;
+        AgentStepResult? last = null;
+
+        // A routine nobody signed is tried with the permissions of who tries it.
+        var owner = flow.OwnerUserId.Length > 0 ? flow.OwnerUserId : userId;
 
         AgentTrialCase Ends(AgentTrialOutcome outcome, string code, IReadOnlyDictionary<string, string>? facts = null, string? key = null) =>
             new(subject, label, outcome, code, facts ?? new Dictionary<string, string>(), key);
@@ -124,12 +134,12 @@ public sealed class AgentTrialService(
             foreach (var code in AgentFlowPlanner.Conditions(definition, state))
             {
                 conditions[code] = code != AgentReasons.DeadlineAtRisk && checks.Find(code) is { } check
-                    && (await check.EvaluateAsync(new AgentCheckContext(orgId, subject, flow.OwnerUserId, now, deadline, DryRun: true, MaxAmount: flow.MaxAmount, Currency: limits.Currency, PropertyIds: flow.PropertyIds), ct)).Passed == true;
+                    && (await check.EvaluateAsync(new AgentCheckContext(orgId, subject, owner, now, deadline, DryRun: true, MaxAmount: flow.MaxAmount, Currency: limits.Currency, PropertyIds: flow.PropertyIds), ct)).Passed == true;
             }
 
             var plan = AgentFlowPlanner.Next(definition, state, conditions);
             if (plan.Kind == AgentPlanKind.Finished)
-                return asked ?? Ends(AgentTrialOutcome.Ok, AgentReasons.StepsDone);
+                return asked ?? (definition.IsOnlyRoutine() && last is not null ? Ends(AgentTrialOutcome.Ok, last.ReasonCode, last.Facts) : Ends(AgentTrialOutcome.Ok, AgentReasons.StepsDone));
 
             var step = plan.Step!;
             var progress = state.Of(step.Key);
@@ -147,7 +157,7 @@ public sealed class AgentTrialService(
             progress.State = AgentStepState.Active;
             var result = await dispatcher.ExecuteAsync(
                 new AgentStepContext(
-                    orgId, null, flow.Id, view.Version.Id, flow.Name, definition, step, subject, flow.OwnerUserId, steps,
+                    orgId, null, flow.Id, view.Version.Id, flow.Name, definition, step, subject, owner, steps,
                     string.Create(CultureInfo.InvariantCulture, $"trial:{trialId:N}:{step.Key}:{progress.Visit}.{progress.Action}"),
                     AgentFlowRules.LimitsOf(flow, definition, step.Tools, dryRun: true) with { Autonomy = flow.Autonomy, ToolVersions = draft.ToolVersions }, AgentWebhookInbox.TrialOutputs(definition, state), progress.Memory, null, now, deadline,
                     limits.MaxTokens - tokens, (definition.Loop?.MaxAiDecisions ?? AgentFlowDefinitionValidator.HighestDecisionLimit) - decisions, DryRun: true)
@@ -157,6 +167,7 @@ public sealed class AgentTrialService(
                     Recorder = draft.Recorder,
                 },
                 ct);
+            last = result;
             tokens += result.Tokens;
             decisions += result.AiDecisions;
             if (result.Outcome == AgentStepOutcome.NeedsConfirmation)

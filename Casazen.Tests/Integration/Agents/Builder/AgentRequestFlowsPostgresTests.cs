@@ -335,7 +335,9 @@ public class AgentRequestFlowsPostgresTests(AgentBuilderFactory factory) : Agent
         Assert.Equal(("ready", "done"), (StatusOf(tried), StatusOf(done)));
         var made = Assert.Single(await RoutinesAsync(world.OrgId));
         Assert.Equal((true, false, "BeforeCheckin"), (made.Active, made.TestMode, made.EventType.ToString()));
-        Assert.Equal(made.Id, (await FlowsAsync(world.OrgId)).Single(flow => flow.Id != world.Cleaning).RoutineId);
+        var flow = (await FlowsAsync(world.OrgId)).Single(flow => flow.Id != world.Cleaning);
+        Assert.Equal((made.Id, AgentFlowStatus.Active, world.OwnerId), (flow.RoutineId, flow.Status, flow.CreatedByUserId));
+        Assert.Equal(AgentBuilderTexts.Of("ResultFlowOn", flow.Name), done.GetProperty("result").GetProperty("label").GetString());
     }
 
     [PostgresTheory]

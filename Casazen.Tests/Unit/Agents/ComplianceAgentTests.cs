@@ -117,7 +117,7 @@ public class ComplianceAgentTests
     {
         var started = new DateTime(2027, 1, 20, hour, minute, 0, DateTimeKind.Utc);
 
-        var deadline = AgentRunDeadline.Of(null, started, new AgentEngineOptions(), Flow.DefinitionOf("it", null));
+        var deadline = AgentRunDeadline.Of(null, started, new AgentEngineOptions(), Flow.DefinitionOf("it", null), waits: TimeSpan.Zero);
 
         Assert.Equal(new DateTime(2027, 1, lastDay, 19, 55, 0, DateTimeKind.Utc), deadline);
     }

@@ -13,10 +13,7 @@ namespace Casazen.Infrastructure.Agents.Events;
 /// <summary>An event wakes the runs that wait for it, makes the others on the same case look again, and opens the flows that start with it. Delivered twice it does the same.</summary>
 public sealed class AgentEventHandler(AppDbContext db, IAgentQuestions questions, IAgentRunStarter starter, IFeatureFlags featureFlags) : IEventHandler<DomainEvent>
 {
-    private const int MaxAncestors = 10;
-    private const string TriggerPrefix = "event:";
-
-    public static string TriggerKeyOf(Guid eventId) => $"{TriggerPrefix}{eventId:N}";
+    public static string TriggerKeyOf(Guid eventId) => AgentEventAncestry.TriggerKeyOf(eventId);
 
     public async Task HandleAsync(DomainEvent domainEvent, CancellationToken ct)
     {
@@ -60,28 +57,8 @@ public sealed class AgentEventHandler(AppDbContext db, IAgentQuestions questions
         if (flowIds.Count == 0)
             return;
 
-        var ancestors = await AncestorsAsync(domainEvent.AgentRunId, ct);
+        var ancestors = await AgentEventAncestry.FlowsBeforeAsync(db, domainEvent.AgentRunId, ct);
         foreach (var flowId in flowIds.Where(id => !ancestors.Contains(id)).Order())
             await starter.StartAsync(new AgentRunRequest(domainEvent.OrgId, flowId, subject, AgentTriggerKind.Event, TriggerKeyOf(domainEvent.Id)), ct);
-    }
-
-    // The flows this event comes from, also through another flow: A that starts B that starts A again would never end.
-    private async Task<HashSet<Guid>> AncestorsAsync(Guid? runId, CancellationToken ct)
-    {
-        var flows = new HashSet<Guid>();
-        for (var depth = 0; runId is { } id && depth < MaxAncestors; depth++)
-        {
-            var run = await db.AgentRuns.AsNoTracking().Where(r => r.Id == id).Select(r => new { r.FlowId, r.TriggerKey }).FirstOrDefaultAsync(ct);
-            if (run is null)
-                break;
-
-            flows.Add(run.FlowId);
-            runId = run.TriggerKey.StartsWith(TriggerPrefix, StringComparison.Ordinal)
-                    && Guid.TryParseExact(run.TriggerKey.AsSpan(TriggerPrefix.Length), "N", out var eventId)
-                ? await db.OutboxEvents.AsNoTracking().Where(e => e.Id == eventId).Select(e => e.AgentRunId).FirstOrDefaultAsync(ct)
-                : null;
-        }
-
-        return flows;
     }
 }

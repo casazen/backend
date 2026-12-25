@@ -10972,6 +10972,24 @@ Una volta attiva, la funzione lavora sui dati che il channel manager ha già.</v
   <data name="AgentReasonFlowOwnerChanged" xml:space="preserve">
     <value>Il flusso è passato a un'altra persona</value>
   </data>
+  <data name="AgentRoutineInUse" xml:space="preserve">
+    <value>Questa routine lavora nel flusso «{0}». Toglila da lì e riprova.</value>
+  </data>
+  <data name="AgentRoutineEveryHouse" xml:space="preserve">
+    <value>Una routine lavora su tutte le case. Per sceglierne alcune, aggiungi un passo al flusso.</value>
+  </data>
+  <data name="AgentRunBelongsToRoutine" xml:space="preserve">
+    <value>Questo lavoro l'ha fatto una routine da sola: qui puoi solo leggerlo.</value>
+  </data>
+  <data name="AgentBuiltinReadOnly" xml:space="preserve">
+    <value>Questo lavoro lo fa CasaZen: puoi accenderlo e spegnerlo, non cambiarlo.</value>
+  </data>
+  <data name="AgentBuiltinNoTrial" xml:space="preserve">
+    <value>Questo lavoro di CasaZen non ha una prova.</value>
+  </data>
+  <data name="AgentBuiltinNotSwitchable" xml:space="preserve">
+    <value>I messaggi programmati seguono le routine che li scrivono. Accendi o spegni quelle.</value>
+  </data>
   <data name="GuestStayOfferEnded" xml:space="preserve">
     <value>Questa proposta non vale più. Puoi chiedere un nuovo cambio dalla pagina del soggiorno.</value>
   </data>

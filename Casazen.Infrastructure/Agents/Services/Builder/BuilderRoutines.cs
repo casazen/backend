@@ -21,7 +21,7 @@ public sealed class BuilderRoutines(AppDbContext db, IRoutineManagementService r
     private const int MaxTemplateNames = 20;
 
     /// <summary>The proposal with every routine it names really there.</summary>
-    public async Task<AgentRequestProposal> PrepareAsync(Guid orgId, AgentReach reach, AgentRequestProposal proposal, CancellationToken ct)
+    public async Task<AgentRequestProposal> PrepareAsync(Guid orgId, string userId, AgentReach reach, AgentRequestProposal proposal, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(proposal);
         ArgumentNullException.ThrowIfNull(reach);
@@ -34,7 +34,7 @@ public sealed class BuilderRoutines(AppDbContext db, IRoutineManagementService r
             if (draft.RoutineId is null)
             {
                 var templateIds = new List<Guid>();
-                var command = await CommandAsync(reach, draft.Routine, proposal.PropertyIds, templateIds, ct);
+                var command = await CommandAsync(reach, draft.Routine, proposal.PropertyIds, templateIds, ct) with { CreatedByUserId = userId };
                 var created = await routines.CreateAsync(orgId, command, ct);
                 ready = draft with { RoutineId = created.Id, TemplateIds = templateIds };
             }

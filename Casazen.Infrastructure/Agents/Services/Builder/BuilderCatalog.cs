@@ -195,7 +195,8 @@ public sealed class BuilderCatalog(
 
     private async Task<IReadOnlyList<BuilderRoutine>> RoutinesAsync(Guid orgId, CancellationToken ct)
     {
-        var rows = await db.Routines.AsNoTracking().Where(routine => routine.OrgId == orgId).OrderBy(routine => routine.Name).Take(MaxRoutines)
+        // A routine works in one flow at a time: the ones another flow already starts cannot be taken.
+        var rows = await db.Routines.AsNoTracking().Where(routine => routine.OrgId == orgId && routine.AgentFlowId == null).OrderBy(routine => routine.Name).Take(MaxRoutines)
             .Select(routine => new { routine.Id, routine.Name, routine.EventType, routine.Active }).ToListAsync(ct);
         return [.. rows.Select(row => new BuilderRoutine(row.Id, row.Name, AgentVocabulary.NameOf(row.EventType), row.Active))];
     }

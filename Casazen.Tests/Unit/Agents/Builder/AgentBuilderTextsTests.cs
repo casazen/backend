@@ -30,8 +30,8 @@ public partial class AgentBuilderTextsTests
         var asked = sources.SelectMany(source => Asked().Matches(source).Select(match => match.Groups[1].Value)).ToHashSet(StringComparer.Ordinal);
 
         Assert.NotEmpty(asked);
-        Assert.Empty(asked.Where(key => !texts.Contains(key)));
-        Assert.Empty(texts.Where(key => !IsBuilt(key) && !sources.Exists(source => source.Contains($"\"{key}\"", StringComparison.Ordinal))));
+        Assert.DoesNotContain(asked, key => !texts.Contains(key));
+        Assert.DoesNotContain(texts, key => !IsBuilt(key) && !sources.Exists(source => source.Contains($"\"{key}\"", StringComparison.Ordinal)));
     }
 
     [Fact]

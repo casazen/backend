@@ -53,7 +53,9 @@ public sealed class AgentFlowComposer(
     {
         var abilities = await catalog.LoadAsync(orgId, userId, ct);
         var places = await directory.LoadAsync(orgId, userId, abilities.Reach, ct);
-        var known = await flows.ListAsync(orgId, userId, new AgentFlowFilter(), ct);
+
+        // What CasaZen does by itself is switched on and off, and cannot be written over by a request.
+        var known = (await flows.ListAsync(orgId, userId, new AgentFlowFilter(), ct)).Where(flow => flow.Flow.BuiltinKey is null);
 
         // The opened flow, then the ones that are on: with very many flows the ones nobody uses stay out.
         var listed = known.OrderByDescending(flow => flow.Flow.Id == state.Place.FlowId).ThenByDescending(flow => flow.Flow.Status == AgentFlowStatus.Active).Take(MaxListedFlows).ToList();

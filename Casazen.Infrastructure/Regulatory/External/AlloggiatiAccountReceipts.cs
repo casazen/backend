@@ -1,9 +1,11 @@
+using Casazen.Core.Agents;
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Features;
 using Casazen.Core.Regulatory;
 using Casazen.Core.Services;
 using Casazen.Core.Utilities;
+using Casazen.Infrastructure.Agents.Services.Builtins;
 using Casazen.Infrastructure.Data;
 using Casazen.Infrastructure.External;
 using Casazen.Infrastructure.Services;
@@ -43,7 +45,11 @@ public sealed class AlloggiatiAccountReceipts(AppDbContext db, DirectAlloggiatiS
         if (!Enabled)
             return [];
 
-        var rows = await db.PropertyQuesturaCredentials.AsNoTracking()
+        var credentials = db.PropertyQuesturaCredentials.AsNoTracking();
+        if (AgentBuiltinSwitch.OffIn(db, flags, AgentBuiltinKeys.AlloggiatiReceipts) is { } off)
+            credentials = credentials.Where(c => !off.Contains(c.OrgId));
+
+        var rows = await credentials
             .Select(c => new { c.OrgId, c.AccountKey, c.UpdatedAt, c.LastVerificationOk })
             .ToListAsync(ct);
         return rows.GroupBy(c => new AlloggiatiAccountTarget(c.OrgId, c.AccountKey))

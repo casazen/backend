@@ -1,3 +1,4 @@
+using Casazen.Core.Agents.Entities;
 using Casazen.Core.Entities;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
@@ -23,6 +24,10 @@ internal sealed class RoutineExecutionConfiguration : IEntityTypeConfiguration<R
         // Unique constraint on (RoutineId, EventId) ensures idempotence: a routine executes at most once per event (ADR-022-R7).
         entity.HasIndex(e => new { e.RoutineId, e.EventId })
             .IsUnique();
+        entity.HasOne<AgentRun>()
+            .WithMany()
+            .HasForeignKey(e => e.AgentRunId)
+            .OnDelete(DeleteBehavior.SetNull);
     }
 }
 

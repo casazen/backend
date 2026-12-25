@@ -9,6 +9,8 @@ using Casazen.Core.Authorization;
 using Casazen.Core.Exceptions;
 using Casazen.Core.Features;
 using Casazen.Core.Utilities;
+using Casazen.Infrastructure.Agents.Services.Builtins;
+using Casazen.Infrastructure.Agents.Services.Routines;
 using Casazen.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
@@ -25,6 +27,9 @@ public sealed class AgentRunService(
     AgentRunCloser closer,
     IAgentGoalCheckCatalog checks,
     IAgentRealtimePublisher realtime,
+    IAgentRoutineFlows routineFlows,
+    AgentRoutineRuns routineRuns,
+    AgentBuiltins builtins,
     IAgentMemory memories,
     IAutomationSuggestions automations,
     IFeatureFlags featureFlags,
@@ -37,10 +42,17 @@ public sealed class AgentRunService(
     public async Task<AgentOverview> OverviewAsync(Guid orgId, string userId, CancellationToken ct)
     {
         var reach = await ReachOrThrowAsync(orgId, userId, HostPermissions.AgentsRead, ct);
-        var flows = await db.AgentFlows.AsNoTracking().Where(flow => flow.OrgId == orgId && flow.DeletedAt == null).ToListAsync(ct);
+        await routineFlows.EnsureAsync(orgId, ct);
+        var withRoutines = featureFlags.IsEnabled(FeatureFlags.Routines);
+        var flows = await db.AgentFlows.AsNoTracking()
+            .Where(flow => flow.OrgId == orgId && flow.DeletedAt == null && flow.BuiltinKey == null
+                           && (withRoutines || flow.RoutineId == null || db.Routines.Any(routine => routine.OrgId == orgId && routine.AgentFlowId == flow.Id)))
+            .ToListAsync(ct);
+        var ofCasaZen = await builtins.ListAsync(orgId, userId, reach, ct);
         var asking = await VisibleAsync(orgId, userId, reach, db.AgentRuns.AsNoTracking().Where(run => run.Status == AgentRunStatus.WaitingPerson).OrderBy(run => run.Deadline), MaxOpenQuestions, ct);
         var today = RomeCalendar.StartOfDayUtc(DateOnly.FromDateTime(RomeCalendar.TodayAt(clock.GetUtcNow())));
-        var runsToday = Visible(orgId, reach, db.AgentRuns.AsNoTracking().Where(run => run.StartedAt >= today));
+        var runsToday = await Visible(orgId, reach, db.AgentRuns.AsNoTracking().Where(run => run.StartedAt >= today)).CountAsync(ct)
+                        + (reach.PropertyIds is null ? await routineRuns.CountSinceAsync(orgId, today, ct) : 0);
 
         // The areas that are off say zero: what waits in them cannot be opened.
         var memory = featureFlags.IsOn(FeatureFlags.AgentMemory)
@@ -49,7 +61,7 @@ public sealed class AgentRunService(
         var suggestions = featureFlags.IsOn(FeatureFlags.AutomationSuggestions)
             ? (await automations.ListAsync(orgId, userId, ct)).Count(suggestion => suggestion.Status == AutomationSuggestionStatus.Proposed)
             : 0;
-        return new AgentOverview(asking, flows.Count(flow => AgentFlowRules.CanSee(flow, userId, reach)), await runsToday.CountAsync(ct), memory, suggestions);
+        return new AgentOverview(asking, flows.Count(flow => AgentFlowRules.CanSee(flow, userId, reach)) + ofCasaZen.Count, runsToday, memory, suggestions);
     }
 
     public async Task<IReadOnlyList<AgentRunView>> ListAsync(Guid orgId, string userId, AgentRunFilter filter, CancellationToken ct)
@@ -57,15 +69,24 @@ public sealed class AgentRunService(
         ArgumentNullException.ThrowIfNull(filter);
 
         var reach = await ReachOrThrowAsync(orgId, userId, HostPermissions.AgentsRead, ct);
+        await routineFlows.EnsureAsync(orgId, ct);
         var runs = db.AgentRuns.AsNoTracking()
             .Where(run => (filter.FlowId == null || run.FlowId == filter.FlowId) && (filter.Status == null || run.Status == filter.Status)
                           && (filter.SubjectId == null || run.SubjectId == filter.SubjectId || run.BookingId == filter.SubjectId || run.PropertyId == filter.SubjectId))
             .OrderByDescending(run => run.StartedAt).ThenBy(run => run.Id);
-        return await VisibleAsync(orgId, userId, reach, runs, MaxRuns, ct);
+        var views = await VisibleAsync(orgId, userId, reach, runs, MaxRuns, ct);
+        return reach.PropertyIds is null
+            ? views.Concat(await routineRuns.ListAsync(orgId, filter, MaxRuns, ct)).OrderByDescending(view => view.Run.StartedAt).ThenBy(view => view.Run.Id).Take(MaxRuns).ToList()
+            : views;
     }
 
     public async Task<AgentRunView> GetAsync(Guid orgId, string userId, Guid runId, CancellationToken ct)
     {
+        if (!await db.AgentRuns.AsNoTracking().AnyAsync(known => known.OrgId == orgId && known.Id == runId, ct)
+            && (await ReachOrThrowAsync(orgId, userId, HostPermissions.AgentsRead, ct)).PropertyIds is null
+            && await routineRuns.FindAsync(orgId, runId, ct) is { } byRoutine)
+            return byRoutine;
+
         var (run, flow, _) = await FindAsync(orgId, userId, runId, HostPermissions.AgentsRead, ct);
         var view = (await ViewsAsync(orgId, [run], new Dictionary<Guid, AgentFlow> { [flow.Id] = flow }, ct))[0];
         var version = await db.AgentFlowVersions.AsNoTracking().FirstAsync(v => v.Id == run.FlowVersionId, ct);
@@ -190,6 +211,9 @@ public sealed class AgentRunService(
     {
         var reach = await ReachOrThrowAsync(orgId, userId, permission, ct);
         var run = await db.AgentRuns.AsNoTracking().FirstOrDefaultAsync(r => r.OrgId == orgId && r.Id == runId, ct);
+        if (run is null && permission == HostPermissions.AgentsWrite && reach.PropertyIds is null)
+            await routineRuns.EnsureNotRoutineAsync(orgId, runId, ct);
+
         var flow = run is null ? null : await db.AgentFlows.AsNoTracking().FirstOrDefaultAsync(f => f.OrgId == orgId && f.Id == run.FlowId, ct);
         return run is not null && flow is not null && AgentFlowRules.CanSee(run, flow, userId, reach) ? (run, flow, reach) : throw AgentErrors.RunNotFound();
     }

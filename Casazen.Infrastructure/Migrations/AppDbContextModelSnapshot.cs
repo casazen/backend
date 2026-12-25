@@ -18308,6 +18308,9 @@ namespace Casazen.Infrastructure.Migrations
                     b.Property<bool>("Active")
                         .HasColumnType("boolean");
 
+                    b.Property<Guid?>("AgentFlowId")
+                        .HasColumnType("uuid");
+
                     b.Property<string>("AgentObjective")
                         .HasMaxLength(500)
                         .HasColumnType("character varying(500)");
@@ -18336,6 +18339,8 @@ namespace Casazen.Infrastructure.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("AgentFlowId");
+
                     b.ToTable("Routines");
                 });
 
@@ -18343,6 +18348,9 @@ namespace Casazen.Infrastructure.Migrations
                 {
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("AgentRunId")
                         .HasColumnType("uuid");
 
                     b.Property<DateTime?>("CompletedAt")
@@ -18375,6 +18383,8 @@ namespace Casazen.Infrastructure.Migrations
                         .HasColumnType("timestamp with time zone");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("AgentRunId");
 
                     b.HasIndex("RoutineId", "EventId")
                         .IsUnique();
@@ -28352,8 +28362,21 @@ namespace Casazen.Infrastructure.Migrations
                     b.Navigation("Role");
                 });
 
+            modelBuilder.Entity("Casazen.Core.Entities.Routine", b =>
+                {
+                    b.HasOne("Casazen.Core.Agents.Entities.AgentFlow", null)
+                        .WithMany()
+                        .HasForeignKey("AgentFlowId")
+                        .OnDelete(DeleteBehavior.SetNull);
+                });
+
             modelBuilder.Entity("Casazen.Core.Entities.RoutineExecution", b =>
                 {
+                    b.HasOne("Casazen.Core.Agents.Entities.AgentRun", null)
+                        .WithMany()
+                        .HasForeignKey("AgentRunId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.HasOne("Casazen.Core.Entities.Routine", "Routine")
                         .WithMany()
                         .HasForeignKey("RoutineId")

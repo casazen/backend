@@ -66,6 +66,8 @@ public static class AgentEngineServiceCollectionExtensions
         services.AddComplianceAgent();
         services.AddManagementAgent();
 
+        services.AddAgentRoutines();
+
         services.AddScoped<AgentTexts>();
         services.AddScoped<IAgentTextRenderer>(provider => provider.GetRequiredService<AgentTexts>());
         services.AddScoped<AgentDtoMapper>();

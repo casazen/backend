@@ -1,0 +1,19 @@
+namespace Casazen.Core.Agents;
+
+/// <summary>The jobs CasaZen does by itself, with no AI. A flow names one of them in the <c>target</c> of a <c>builtin</c> step.</summary>
+public static class AgentBuiltinKeys
+{
+    public const string AlloggiatiReceipts = "alloggiati.receipts";
+    public const string UsualCleaning = "cleaning.usual";
+    public const string ScheduledMessages = "messages.scheduled";
+    public const string Balances = "host.balances";
+    public const string GuestDocuments = "host.guestDocuments";
+    public const string OwnerDocuments = "host.ownerDocuments";
+    public const string BookingRequests = "host.bookingRequests";
+
+    public static IReadOnlyList<string> All { get; } =
+        [AlloggiatiReceipts, UsualCleaning, ScheduledMessages, Balances, GuestDocuments, OwnerDocuments, BookingRequests];
+
+    /// <summary>The ones that work on one stay or one house. The documents of the owners belong to no case of a flow.</summary>
+    public static IReadOnlyList<string> Steps { get; } = [AlloggiatiReceipts, UsualCleaning, ScheduledMessages, Balances, GuestDocuments, BookingRequests];
+}

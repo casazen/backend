@@ -1217,6 +1217,7 @@ namespace Casazen.Infrastructure.Migrations
             migrationBuilder.DropTable(
                 name: "AgentFlows");
 
+            // The migration before this one was written by hand and has no model to read the types of these columns from: without them the way back stops here.
             migrationBuilder.DeleteData(
                 table: "RolePermissions",
                 keyColumns: new[] { "PermissionKey", "RoleId" },

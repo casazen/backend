@@ -7,6 +7,7 @@ using Casazen.Core.Entities.Enums;
 using Casazen.Core.Features;
 using Casazen.Core.Models;
 using Casazen.Core.Services;
+using Casazen.Infrastructure.Agents.Services.Routines;
 using Casazen.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
 
@@ -24,8 +25,14 @@ public sealed class AutomationCoverage(AppDbContext db, IAgentToolCatalog tools,
         var flowIds = flows.ConvertAll(row => row.Flow.Id);
         var triggers = await db.AgentTriggers.AsNoTracking().Where(trigger => trigger.OrgId == orgId && flowIds.Contains(trigger.FlowId) && trigger.RevokedAt == null).ToListAsync(ct);
         var routines = featureFlags.IsEnabled(FeatureFlags.Routines)
-            ? await db.Routines.AsNoTracking().Where(routine => routine.OrgId == orgId && routine.Active && !routine.TestMode).Select(routine => new { routine.EventType, routine.ActionsJson }).ToListAsync(ct)
+            ? await db.Routines.AsNoTracking().Where(routine => routine.OrgId == orgId && routine.Active && !routine.TestMode).Select(routine => new { routine.Id, routine.EventType, routine.ActionsJson }).ToListAsync(ct)
             : [];
+
+        // A flow built around a routine starts with it: that start is written in the routine only.
+        AgentTrigger[] StartsOf(Guid flowId, AgentFlowDefinition? definition) =>
+            definition is not null && AgentRoutineStart.InheritedFrom(definition) is { } id && routines.FirstOrDefault(routine => routine.Id == id) is { } root
+                ? [new AgentTrigger { OrgId = orgId, FlowId = flowId, Kind = AgentTriggerKind.Event, EventType = AgentVocabulary.NameOf(root.EventType) }]
+                : [.. triggers.Where(trigger => trigger.FlowId == flowId)];
 
         var writers = new HashSet<string>(StringComparer.Ordinal);
         foreach (var tool in tools.All.Where(tool => tool.Effect != AgentToolEffect.Read && (tool.FeatureFlag is null || featureFlags.IsOn(tool.FeatureFlag))))
@@ -37,10 +44,10 @@ public sealed class AutomationCoverage(AppDbContext db, IAgentToolCatalog tools,
         return new AutomationCoverageOfOrg(
             writers,
             [
-                .. flows.Select(row => new CoveringFlow(
+                .. flows.Select(row => (row.Flow, Definition: AgentFlowDefinition.FromStored(row.DefinitionJson))).Select(row => new CoveringFlow(
                     row.Flow.PropertyIds,
-                    [.. (AgentFlowDefinition.FromStored(row.DefinitionJson)?.Steps ?? []).SelectMany(step => step.Tools).Distinct(StringComparer.Ordinal)],
-                    [.. triggers.Where(trigger => trigger.FlowId == row.Flow.Id)])),
+                    [.. (row.Definition?.Steps ?? []).SelectMany(step => step.Tools).Distinct(StringComparer.Ordinal)],
+                    StartsOf(row.Flow.Id, row.Definition))),
             ],
             [
                 .. routines.Select(routine => new CoveringRoutine(
