@@ -1,4 +1,5 @@
 using System.Reflection;
+using Casazen.Core.Agents.Entities;
 using Casazen.Core.Entities;
 using Casazen.Core.Multitenancy;
 using Casazen.Infrastructure.Data;
@@ -104,6 +105,9 @@ public class TenantQueryFilterArchitectureTests
         [typeof(Party)] = "Reached only through its LeaseContract (tenant-filtered and owner-verified by LeaseWorkflowService); no endpoint addresses a party by its own id.",
         [typeof(LeaseRegistration)] = "Reached only through its LeaseContract (tenant-filtered, then authorized by the controller and RliRegistrationService); the provider polling job runs without tenant.",
         [typeof(LeaseEvent)] = "Append-only log reached only through its LeaseContract (tenant-filtered and owner-verified); written by services and jobs for an already verified lease.",
+        [typeof(AgentAlert)] = "A problem of the agent engine as a whole, for the platform staff: a kind, a count and the hours. No org, person or case in it; read only behind AdminOnly.",
+        [typeof(AgentEvaluation)] = "A round of invented cases played by the real AI outside production, started by the platform staff or by the configuration: numbers and codes, read only behind AdminOnly. The orgs it names are the ones it made for itself and deletes at the end.",
+        [typeof(AgentEvaluationResult)] = "One case of an AgentEvaluation, reached only through it: codes, technical names and numbers about invented data, no org.",
         [typeof(StayTouristTaxGuest)] = "A line of a confirmed stay tourist tax (NF-46): a position, an exemption and an amount, no person. No DbSet: reached only through its StayTouristTax (tenant-filtered, found by the booking the caller was authorized for), written and erased with it.",
     };
 

@@ -22,7 +22,8 @@ public sealed class BuiltinStepExecutor(
     ICleaningAutomationService cleanings,
     IScheduledMessageService messages,
     AlloggiatiAccountReceipts receipts,
-    IFeatureFlags featureFlags) : IAgentStepExecutor
+    IFeatureFlags featureFlags,
+    IEnumerable<IAgentBuiltinWork> works) : IAgentStepExecutor
 {
     private const string RefusedByPortal = "alloggiati_authentication_failed";
 
@@ -37,6 +38,8 @@ public sealed class BuiltinStepExecutor(
         var key = context.Step.Target;
         if (key is null || !AgentBuiltinKeys.Steps.Contains(key))
             return AgentStepResult.ToPerson(AgentReasons.ExecutorMissing);
+        if (works.FirstOrDefault(work => work.Target == key) is { } work)
+            return await work.ExecuteAsync(context, ct);
         if (!IsOn(key))
             return AgentStepResult.ToPerson(AgentRoutineReasons.BuiltinOff);
         if (!await access.CanAsync(context.OrgId, context.UserId, PermissionOf(key), context.Subject.PropertyId, ct))

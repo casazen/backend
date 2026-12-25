@@ -62,7 +62,7 @@ internal static class CommercialEndpointModules
             "Booking" when action == "GetAlloggiatiStatus" => "compliance",
             "AssistantRules" or "AssistantDrafts" or "AssistantKnowledge" or "AssistantSituations" or "ReviewDrafts" or "GuestPortalAutoReplySettings" => CommercialAddon.Ai,
             "Routines" or "AgentOverview" or "AgentFlows" or "AgentRuns" or "AgentSettings" or "AgentMemory" or "AgentSuggestions" or "AgentReports" => CommercialAddon.Ai,
-            "AgentWebhookTargets" or "AgentFlowWebhook" or "AgentNotices" => CommercialAddon.Ai,
+            "AgentWebhookTargets" or "AgentFlowWebhook" or "AgentNotices" or "AgentImprovements" or "AgentKnowledge" => CommercialAddon.Ai,
             "ServiceRequests" when action == "List" && string.Equals(view as string, "supplier", StringComparison.OrdinalIgnoreCase) => null,
             "ServiceRequests" or "ServiceRequestSuppliers" or "ServiceRequestAssist" or "LongRentServiceRequests" or
             "HostServiceRequestDisputes" or "HostSupplierCatalog" or "TrustedSuppliers" or "PropertyCleaningSetup" or

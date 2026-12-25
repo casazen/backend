@@ -119,8 +119,9 @@ public sealed partial class Ross1000DayService(AppDbContext db, IRoss1000DirectR
         if (stays.Any(b => LacksActualDate(b, day))) throw new Ross1000Problem("missing_actual_date");
         var movement = Ross1000MovementBuilder.Build(structure, day, first ?? DateOnly.MinValue, capacity, stays);
         var savedOutcomes = previous == null ? [] : JsonSerializer.Deserialize<List<Ross1000RecordOutcome>>(previous.Outcomes) ?? [];
-        if (previous?.State is "sending" or "unknown" or "partial")
-            return (movement, PreviewOf(movement, previous.State, previous.Accepted, previous.Rejected, savedOutcomes), true);
+        // What went out on the site of the region is a whole month: a single day of it is never sent again from here.
+        if (previous != null && (previous.RecordKeys == Ross1000States.SentOnSite || previous.State is "sending" or "unknown" or "partial"))
+            return (movement, PreviewOf(movement, Ross1000States.OfDay(previous.State), previous.Accepted, previous.Rejected, savedOutcomes), true);
         if (previous?.State == "accepted")
         {
             if (previous.Hash == movement.Hash) return (movement, PreviewOf(movement, "accepted", previous.Accepted, 0, savedOutcomes), true);

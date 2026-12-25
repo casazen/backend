@@ -218,4 +218,7 @@ public static class RateLimitPolicies
 
     /// <summary>The calls that start a flow from outside (<c>POST api/webhooks/agents/{triggerKey}</c>): partitioned by client IP and address, 60 a minute.</summary>
     public const string AgentWebhook = "AgentWebhook";
+
+    /// <summary>The calls of the assistants connected from outside (<c>POST mcp</c>): partitioned by the person who connected them, 60 a minute.</summary>
+    public const string AgentMcp = "AgentMcp";
 }

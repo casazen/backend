@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
@@ -10,6 +11,7 @@ using Casazen.Core.Agents.Models;
 using Casazen.Core.Agents.Options;
 using Casazen.Core.Features;
 using Casazen.Core.Services;
+using Casazen.Infrastructure.Agents.Services.Observability;
 using Casazen.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
@@ -25,7 +27,8 @@ public sealed class ScriptStepExecutor(
     IAgentToolCatalog catalog,
     IFeatureFlags featureFlags,
     IOptions<AgentScriptOptions> options,
-    ILogger<ScriptStepExecutor> logger) : IAgentStepExecutor
+    ILogger<ScriptStepExecutor> logger,
+    IAgentCallLog? calls = null) : IAgentStepExecutor
 {
     private const string NothingToDo = "nothingToDo";
 
@@ -46,6 +49,8 @@ public sealed class ScriptStepExecutor(
 
         AgentToolResult? question = null;
         var limits = context.Limits with { AllowedTools = script.AllowedFunctions };
+        var started = Stopwatch.GetTimestamp();
+        using var span = AgentTelemetry.Start(AgentTelemetry.Script);
         var execution = await scripts.ExecuteAsync(
             new AgentScriptRequest(script.Code, script.AllowedFunctions, InputOf(context), options.Value.ToLimits()),
             async (call, token) =>
@@ -64,6 +69,8 @@ public sealed class ScriptStepExecutor(
             },
             ct);
 
+        await RecordAsync(context, execution, Stopwatch.GetElapsedTime(started), span);
+
         context.Memory.Pending = null;
         var facts = new Dictionary<string, string>(StringComparer.Ordinal) { ["calls"] = execution.Calls.Count.ToString(CultureInfo.InvariantCulture) };
         var evidence = execution.Calls.SelectMany(call => call.Result.Evidence ?? []).Distinct().ToList();
@@ -79,6 +86,20 @@ public sealed class ScriptStepExecutor(
         return question is null
             ? done
             : done with { Outcome = AgentStepOutcome.NeedsConfirmation, ReasonCode = question.ReasonCode, Facts = question.Confirmation?.Facts ?? facts };
+    }
+
+    private async Task RecordAsync(AgentStepContext context, AgentScriptExecution execution, TimeSpan elapsed, Activity? span)
+    {
+        var outcome = execution switch
+        {
+            { AwaitingConfirmation: not null } => AgentStepOutcome.NeedsConfirmation,
+            { Result.Ok: true } => AgentStepOutcome.Ok,
+            _ => AgentStepOutcome.Failed,
+        };
+        AgentTelemetry.End(span, outcome, execution.Result.ReasonCode);
+        span?.SetTag(AgentTelemetryNames.Calls, execution.Calls.Count);
+        if (calls is not null && !context.DryRun)
+            await calls.RecordAsync(new AgentCallRecord(context.OrgId, AgentCallKind.Script, outcome, execution.Result.ReasonCode, elapsed) { RunId = context.RunId });
     }
 
     // Without a way to say «not this time» every condition on the data of a case would need an agent: the steps after it look at how the script ended.

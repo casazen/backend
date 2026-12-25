@@ -135,4 +135,157 @@
   <data name="AgentTemplateReceiptsAndSubmissionsScriptMatch" xml:space="preserve">
     <value>Mette ogni ricevuta nelle prenotazioni dello stesso account e giorno, poi apre un’attività per ogni problema.</value>
   </data>
+  <data name="AgentToolIstatMonthRoutes" xml:space="preserve">
+    <value>Strade per l’ISTAT</value>
+  </data>
+  <data name="AgentToolIstatMonthRoutesDetail" xml:space="preserve">
+    <value>Dice, casa per casa, come può partire l’ISTAT del mese chiuso e, se non può, perché. Non invia.</value>
+  </data>
+  <data name="AgentToolNewsIstatMonthRoutesV1" xml:space="preserve">
+    <value>Adesso puoi sapere prima di inviare quale strada ha l’ISTAT di ogni casa.</value>
+  </data>
+  <data name="AgentToolIstatMonthSend" xml:space="preserve">
+    <value>Invia l’ISTAT del mese</value>
+  </data>
+  <data name="AgentToolIstatMonthSendDetail" xml:space="preserve">
+    <value>Invia l’ISTAT del mese chiuso con il collegamento diretto o dal sito della Regione che hai collegato. Chiede sempre la tua conferma e non invia mai due volte lo stesso mese.</value>
+  </data>
+  <data name="AgentToolNewsIstatMonthSendV1" xml:space="preserve">
+    <value>Adesso puoi far inviare l’ISTAT del mese per tutte le case e confermarlo tu.</value>
+  </data>
+  <data name="AgentToolIstatReceiptFetch" xml:space="preserve">
+    <value>Cerca la ricevuta ISTAT</value>
+  </data>
+  <data name="AgentToolIstatReceiptFetchDetail" xml:space="preserve">
+    <value>Legge la ricevuta sul sito della Regione collegato e la mette sulla casa e sul mese giusti, solo se i numeri coincidono.</value>
+  </data>
+  <data name="AgentToolNewsIstatReceiptFetchV1" xml:space="preserve">
+    <value>Adesso puoi trovare in archivio la ricevuta ISTAT presa dal sito della Regione, già controllata.</value>
+  </data>
+  <data name="AgentToolIstatMonthHandover" xml:space="preserve">
+    <value>Lascia l’ISTAT a una persona</value>
+  </data>
+  <data name="AgentToolIstatMonthHandoverDetail" xml:space="preserve">
+    <value>Apre un’attività per ogni casa che CasaZen non può inviare, con il motivo, i numeri del mese e che cosa fare.</value>
+  </data>
+  <data name="AgentToolNewsIstatMonthHandoverV1" xml:space="preserve">
+    <value>Adesso puoi avere i numeri ISTAT già pronti quando l’invio lo devi fare tu.</value>
+  </data>
+  <data name="AgentCheckIstatMonthAccounted" xml:space="preserve">
+    <value>L’ISTAT del mese ha la sua prova, oppure qualcuno lo segue</value>
+  </data>
+  <data name="AgentQuestionIstatSendDirect" xml:space="preserve">
+    <value>Invio alla Regione l’ISTAT di {period}?</value>
+  </data>
+  <data name="AgentQuestionIstatSendDirectShort" xml:space="preserve">
+    <value>Invio alla Regione l’ISTAT del mese?</value>
+  </data>
+  <data name="AgentQuestionIstatSendDirectDetail" xml:space="preserve">
+    <value>Case: {houses}. Arrivi {arrivals}, partenze {departures}, presenze {nights}. In {usualDays} giorni uso le camere e i letti scritti nella scheda della casa.</value>
+  </data>
+  <data name="AgentQuestionIstatSendDirectDetailShort" xml:space="preserve">
+    <value>Case: {houses}. Arrivi {arrivals}, partenze {departures}, presenze {nights}.</value>
+  </data>
+  <data name="AgentQuestionIstatSendDirectDetailBare" xml:space="preserve">
+    <value>Dopo l’invio controllo che la Regione lo abbia accettato.</value>
+  </data>
+  <data name="AgentQuestionIstatSendSite" xml:space="preserve">
+    <value>Invio l’ISTAT di {period} dal sito {portal}?</value>
+  </data>
+  <data name="AgentQuestionIstatSendSiteShort" xml:space="preserve">
+    <value>Invio l’ISTAT del mese dal sito della Regione?</value>
+  </data>
+  <data name="AgentQuestionIstatSendSiteDetail" xml:space="preserve">
+    <value>Case: {houses}. Arrivi {arrivals}, partenze {departures}, presenze {nights}. Poi scarico la ricevuta e la confronto con questi numeri.</value>
+  </data>
+  <data name="AgentQuestionIstatSendSiteDetailShort" xml:space="preserve">
+    <value>Poi scarico la ricevuta e la confronto con i soggiorni.</value>
+  </data>
+  <data name="AgentReasonIstatMonthProven" xml:space="preserve">
+    <value>L’ISTAT del mese ha la sua prova</value>
+  </data>
+  <data name="AgentReasonIstatSentByOthers" xml:space="preserve">
+    <value>L’ISTAT di questa casa lo invia un altro programma</value>
+  </data>
+  <data name="AgentReasonIstatSending" xml:space="preserve">
+    <value>L’ISTAT del mese sta partendo: riguardo tra un’ora</value>
+  </data>
+  <data name="AgentReasonIstatDirect" xml:space="preserve">
+    <value>L’ISTAT può partire con il collegamento diretto</value>
+  </data>
+  <data name="AgentReasonIstatSite" xml:space="preserve">
+    <value>L’ISTAT può partire dal sito della Regione</value>
+  </data>
+  <data name="AgentReasonIstatNoRoute" xml:space="preserve">
+    <value>CasaZen non può inviare l’ISTAT da sola: lo fai tu</value>
+  </data>
+  <data name="AgentReasonIstatDataIncomplete" xml:space="preserve">
+    <value>Prima dell’ISTAT ci sono soggiorni da completare</value>
+  </data>
+  <data name="AgentReasonIstatSentToCheck" xml:space="preserve">
+    <value>Qualcosa è già arrivato alla Regione: va controllato, non lo invio di nuovo</value>
+  </data>
+  <data name="AgentReasonIstatSent" xml:space="preserve">
+    <value>ISTAT inviato e controllato</value>
+  </data>
+  <data name="AgentReasonIstatReceiptDiffers" xml:space="preserve">
+    <value>La ricevuta ha numeri diversi dai soggiorni: controlla tu</value>
+  </data>
+  <data name="AgentReasonIstatReceiptMissing" xml:space="preserve">
+    <value>Il sito mostra l’invio, ma la ricevuta manca o non si legge: controlla tu</value>
+  </data>
+  <data name="AgentReasonIstatReceiptNotFound" xml:space="preserve">
+    <value>Sul sito della Regione non c’è ancora una ricevuta</value>
+  </data>
+  <data name="AgentReasonIstatRefused" xml:space="preserve">
+    <value>La Regione ha rifiutato l’invio: mi sono fermato</value>
+  </data>
+  <data name="AgentReasonIstatPartlyAccepted" xml:space="preserve">
+    <value>La Regione ha accettato solo una parte: mi sono fermato</value>
+  </data>
+  <data name="AgentReasonIstatNoAnswer" xml:space="preserve">
+    <value>Non so se la Regione ha ricevuto l’invio: controlla tu, io non lo ripeto</value>
+  </data>
+  <data name="AgentReasonIstatCredentialsRefused" xml:space="preserve">
+    <value>La Regione ha rifiutato le credenziali ISTAT: aggiornale nelle impostazioni</value>
+  </data>
+  <data name="AgentReasonIstatChanged" xml:space="preserve">
+    <value>I soggiorni sono cambiati dopo la domanda: non ho inviato niente</value>
+  </data>
+  <data name="AgentReasonIstatDeclined" xml:space="preserve">
+    <value>L’invio non è stato confermato: non ho inviato niente</value>
+  </data>
+  <data name="AgentReasonIstatSiteStopped" xml:space="preserve">
+    <value>Mi sono fermato sul sito della Regione prima dell’invio</value>
+  </data>
+  <data name="AgentReasonIstatLeftToPerson" xml:space="preserve">
+    <value>L’ISTAT del mese è nelle attività, con i numeri pronti</value>
+  </data>
+  <data name="AgentReasonIstatUnfollowed" xml:space="preserve">
+    <value>C’è un ISTAT da inviare o da controllare che nessuno segue ancora</value>
+  </data>
+  <data name="AgentReasonIstatSendDirect" xml:space="preserve">
+    <value>Chiederei la conferma prima di inviare alla Regione</value>
+  </data>
+  <data name="AgentReasonIstatSendSite" xml:space="preserve">
+    <value>Chiederei la conferma prima di inviare dal sito della Regione</value>
+  </data>
+  <data name="AgentTemplateIstatMonth" xml:space="preserve">
+    <value>ISTAT del mese</value>
+  </data>
+  <data name="AgentTemplateIstatMonthDescription" xml:space="preserve">
+    <value>Quando il mese è chiuso sceglie la strada per ogni casa: collegamento diretto, sito della Regione o file pronto per te. Chiede conferma, scarica la ricevuta e la confronta con i soggiorni.</value>
+  </data>
+  <data name="AgentTemplateIstatMonthGoal" xml:space="preserve">
+    <value>L’ISTAT dell’ultimo mese chiuso ha la sua prova per ogni casa, oppure una persona lo segue con i numeri pronti.</value>
+  </data>
+  <data name="AgentTemplateIstatMonthStepRoutes" xml:space="preserve">
+    <value>Scegli la strada per ogni casa</value>
+  </data>
+  <data name="AgentTemplateIstatMonthStepSend" xml:space="preserve">
+    <value>Invia, controlla la ricevuta o passa a te</value>
+  </data>
+  <data name="AgentTemplateIstatMonthScriptRoutes" xml:space="preserve">
+    <value>Conta le case che possono inviare da sole l’ISTAT dell’ultimo mese chiuso e quelle che hanno bisogno di te.</value>
+  </data>
 </root>

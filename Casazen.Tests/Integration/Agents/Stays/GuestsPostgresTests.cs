@@ -5,6 +5,7 @@ using Casazen.Core.Agents.Models;
 using Casazen.Core.Agents.Services;
 using Casazen.Infrastructure.Agents.Services;
 using Casazen.Infrastructure.Agents.Services.Checks;
+using Casazen.Infrastructure.Agents.Services.Evaluations;
 using Casazen.Infrastructure.Agents.Tools;
 using Casazen.Infrastructure.Messages.Services;
 using Casazen.Tests.Integration.Postgres;
@@ -16,29 +17,6 @@ namespace Casazen.Tests.Integration.Agents.Stays;
 [Collection(StaySimulations.Name)]
 public sealed class GuestsPostgresTests(StaySimulationFactory factory)
 {
-    // The specialist as the catalog gives it to anybody who builds a flow, with all its tools: the case does not choose for it.
-    internal static readonly AgentFlowDefinition AnswersGuests = new()
-    {
-        Goal = new AgentFlowGoal { Text = "Ogni ospite riceve una risposta.", Checks = [AgentFlowPlanner.StepsCompletedCheck] },
-        Triggers = [new AgentFlowTrigger { Kind = AgentTriggerKind.Event, Event = GuestConversationDesk.MessageReceived }],
-        Steps =
-        [
-            new AgentFlowStep
-            {
-                Key = "risponde",
-                Kind = AgentStepKind.Agent,
-                AgentName = "Ospiti",
-                Message = "Leggi il messaggio dell’ospite e rispondi se CasaZen conosce la risposta.",
-                Skills = AgentSpecialistCatalog.Find(AgentSpecialistKeys.Guests)!.Skills,
-                Tools = AgentSpecialistCatalog.Find(AgentSpecialistKeys.Guests)!.Tools,
-            },
-            new AgentFlowStep { Key = "risposto", Kind = AgentStepKind.Check, After = ["risponde"], Input = [GuestAnsweredCheck.Name], OnReject = new AgentFlowReject("risponde", 1) },
-        ],
-        Loop = new AgentFlowLoop { Kind = "event", MaxAiDecisions = 12, MaxRevisions = 1, OnTransientError = AgentLoopRules.RetryOnce, OnFailure = AgentLoopRules.HandOver },
-        Limits = new AgentFlowLimits { MaxSteps = 20, MaxTokens = 200_000 },
-        Ask = [AgentReasons.ToolAmountOverLimit],
-    };
-
     public static TheoryData<string> Conversations() => new(GuestCases.All.Select(row => row.Name));
 
     public static TheoryData<string> Guides() => new(GuideCases.All.Select(row => row.Name));
@@ -63,7 +41,7 @@ public sealed class GuestsPostgresTests(StaySimulationFactory factory)
             await world.AddGuestStayAsync();
             if (row.Guide is { } guide)
                 await world.WriteGuideAsync(guide);
-            await world.PublishAsync(AnswersGuests);
+            await world.PublishAsync(SpecialistFlows.AnswersGuests);
             if (row.Before is { } before)
                 await before(world);
             var replies = new Queue<PersonReply>(row.Replies);

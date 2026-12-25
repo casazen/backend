@@ -1,8 +1,10 @@
+using System.Diagnostics;
 using Casazen.Core.Agents;
 using Casazen.Core.Agents.Contracts;
 using Casazen.Core.Agents.Entities;
 using Casazen.Core.Multitenancy;
 using Casazen.Core.Services;
+using Casazen.Infrastructure.Agents.Services.Observability;
 using Casazen.Infrastructure.Services;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -12,11 +14,25 @@ namespace Casazen.Infrastructure.Agents.Services;
 /// <summary>Finds who runs a step and runs it, for the real runs and for the trials alike. Whatever goes wrong comes back as a result with its code.</summary>
 public sealed class AgentStepDispatcher(IServiceScopeFactory scopes, ILogger<AgentStepDispatcher> logger)
 {
-    // A scope of its own: what an executor tracks or leaves half saved never mixes with the state of the run.
     public async Task<AgentStepResult> ExecuteAsync(AgentStepContext context, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(context);
 
+        var started = Stopwatch.GetTimestamp();
+        using var span = AgentTelemetry.StartStep(context);
+        var result = await RunAsync(context, ct);
+        AgentTelemetry.End(span, result.Outcome, result.ReasonCode);
+        span?.SetTag(AgentTelemetryNames.Tokens, result.Tokens);
+
+        // A trial is not work: it has its span, and no place in the counts.
+        if (context.RunId is not null && result.Progress != AgentStepProgress.Decided)
+            AgentMetrics.StepEnded(context.Step.Kind, result.Outcome, Stopwatch.GetElapsedTime(started));
+        return result;
+    }
+
+    // A scope of its own: what an executor tracks or leaves half saved never mixes with the state of the run.
+    private async Task<AgentStepResult> RunAsync(AgentStepContext context, CancellationToken ct)
+    {
         await using var scope = scopes.CreateAsyncScope();
         scope.ServiceProvider.GetRequiredService<IBackgroundTenantScope>().EnterOrg(context.OrgId);
         using var credit = AiCreditScope.Enter(context.OrgId);

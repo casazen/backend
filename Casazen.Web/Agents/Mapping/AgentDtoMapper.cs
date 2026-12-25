@@ -3,6 +3,7 @@ using Casazen.Core.Agents;
 using Casazen.Core.Agents.Contracts;
 using Casazen.Core.Agents.Entities;
 using Casazen.Core.Agents.Enums;
+using Casazen.Core.Agents.Improvement;
 using Casazen.Core.Agents.Models;
 using Casazen.Web.Agents.DTOs;
 using Casazen.Web.DTOs.Routines;
@@ -221,7 +222,7 @@ public sealed class AgentDtoMapper(AgentTexts texts)
             AgentVersionAuthor.System => OwnName,
             _ => version.AuthorUserId is { } id ? Person(view, id).Name : null,
         };
-        var reason = version.Reason == AgentFlowUpdateReasons.Version ? texts.Reason(version.Reason, null, null)
+        var reason = version.Reason is AgentFlowUpdateReasons.Version or AgentImprovementReasons.Version ? texts.Reason(version.Reason, null, null)
             : version.Reason is { Length: > 0 } written ? written : version.Number == 1 ? texts.Of("AgentVersionFirst") : null;
         return new AgentFlowVersionDto(version.Number, active, reason, author, version.CreatedAt, view.CanEdit && !active && !outdated.Contains(version.Number));
     }

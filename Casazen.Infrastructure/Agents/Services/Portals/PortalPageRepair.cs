@@ -5,6 +5,7 @@ using Casazen.Core.Agents.Enums;
 using Casazen.Core.Agents.Models;
 using Casazen.Core.Agents.Portals;
 using Casazen.Core.Entities.Enums;
+using Casazen.Infrastructure.Agents.Services.Observability;
 using Microsoft.Extensions.Logging;
 
 namespace Casazen.Infrastructure.Agents.Services.Portals;
@@ -38,6 +39,15 @@ public sealed partial class PortalPageRepair(IEnumerable<IAgentModel> models, IL
     {
         if (models.LastOrDefault() is not { } model || step.About is not { Length: > 0 } about)
             return null;
+
+        using var trace = PortalTrace.Start(PortalTrace.Repair, visit.OrgId, visit.RunId).On(visit.Card);
+        var found = await AskAsync(visit, model, step, about, signingIn, ct);
+        trace.End(found is null ? PortalReasons.PageChanged : PortalReasons.PageRepaired);
+        return found;
+    }
+
+    private async Task<PortalLocator?> AskAsync(PortalVisit visit, IAgentModel model, PortalStep step, string about, bool signingIn, CancellationToken ct)
+    {
         if (await visit.ActAsync(new PortalBrowserAction(PortalBrowserActions.Outline), ct) is not { Ok: true, Captcha: false, Outline: { } outline })
             return null;
 

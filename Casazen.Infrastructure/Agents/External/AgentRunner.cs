@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using Casazen.Infrastructure.Agents.Services.Observability;
 using Microsoft.Agents.AI;
 using Microsoft.Extensions.AI;
 
@@ -10,7 +11,7 @@ namespace Casazen.Infrastructure.Agents.External;
 /// </summary>
 internal static class AgentRunner
 {
-    public const string TracingSource = "Casazen.Agents";
+    public const string TracingSource = AgentTelemetry.FrameworkSourceName;
 
     private const string AgentName = "casazen";
 

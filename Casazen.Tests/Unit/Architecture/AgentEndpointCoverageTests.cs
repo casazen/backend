@@ -81,7 +81,7 @@ public class AgentEndpointCoverageTests
         ]),
         ("Passwords, codes, keys and who can enter: an agent never reads them and never gives them out.",
         [
-            "AccessCodeController.*", "AgentPortalsController.*",
+            "AccessCodeController.*", "AgentFlowWebhookController.*", "AgentMcpController.*", "AgentPortalsController.*", "AgentWebhookTargetsController.*",
             "GuestPortalAccessFieldsController.*", "HostInvitationsController.*", "OrgAccessRequestsController.*", "OrgDomainController.*",
             "OrgInvitationsController.*", "OrgMembersController.*", "OwnerInvitationBatchController.*", "OwnerInvitationsController.*", "PropertyAccessFieldsController.*",
             "PropertyActivationAccountsController.*", "PropertyDoorQrController.*", "PropertyIstatCredentialsController.*", "PropertySenderController.*", "QuesturaCredentialsController.*",
@@ -89,7 +89,7 @@ public class AgentEndpointCoverageTests
         ]),
         ("The yes of a person: an agent that could give it would approve itself.",
         [
-            "ApprovalQueueController.*", "BookingApprovalController.*", "GdprController.*", "GuestExtraRequestsController.*", "HostStayChangeController.*",
+            "AgentImprovementsController.*", "ApprovalQueueController.*", "BookingApprovalController.*", "GdprController.*", "GuestExtraRequestsController.*", "HostStayChangeController.*",
         ]),
         ("The guest asks for other dates and says yes to an offer in their own portal: an agent makes the offer with stays.offer_change and never answers it.",
         [
@@ -97,12 +97,12 @@ public class AgentEndpointCoverageTests
         ]),
         ("The rules the agents work under: an agent never changes its own.",
         [
-            "AgentFlowWebhookController.*", "AgentFlowsController.*", "AgentMemoryController.*", "AgentNoticesController.*", "AgentRequestsController.*", "AgentRunsController.*",
-            "AgentSettingsController.*", "AgentSuggestionsController.*", "AgentWebhookTargetsController.*", "RoutinesController.*",
+            "AgentFlowsController.*", "AgentMemoryController.*", "AgentRequestsController.*", "AgentRunsController.*",
+            "AgentSettingsController.*", "AgentSuggestionsController.*", "RoutinesController.*",
         ]),
         ("It belongs to the person who is signed in: their account, their devices, what they accepted.",
         [
-            "AuthController.*", "DevicesController.*", "HostInviteLinksController.*", "MeController.*", "MeNotificationPreferencesController.*", "MeNotificationsController.*",
+            "AgentNoticesController.*", "AuthController.*", "DevicesController.*", "HostInviteLinksController.*", "MeController.*", "MeNotificationPreferencesController.*", "MeNotificationsController.*",
             "OrgInvitationAcceptanceController.*", "OwnerContactAcceptanceController.*", "OwnerInvitationAcceptanceController.*", "UsersController.*", "WizardDraftsController.*",
         ]),
         ("The AI writes a draft on a screen for a person: nothing happens until they use it, and an agent writes its own.",

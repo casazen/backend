@@ -10,6 +10,9 @@ public class AgentLesson : ITenantOwned
     public const int ToolMaxLength = 120;
     public const int ConditionMaxLength = 120;
 
+    // A lesson, and the cases tried with it, are worth something while the people and the habits they speak of are still those.
+    public const int RetentionDays = 365;
+
     public Guid Id { get; set; } = Guid.NewGuid();
     public Guid OrgId { get; set; }
     public Guid? FlowId { get; set; }

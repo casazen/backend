@@ -26,4 +26,8 @@ public class AgentToolExecution : ITenantOwned
     public string? ResultJson { get; set; }
     public DateTime StartedAt { get; set; }
     public DateTime? CompletedAt { get; set; }
+
+    // Every write is looked at again after it was done, by who did not do it: the code of the limit it broke, if any.
+    public DateTime? AuditedAt { get; set; }
+    public string? Violation { get; set; }
 }

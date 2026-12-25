@@ -136,6 +136,7 @@ public static class RateLimitingServiceCollectionExtensions
         new(RateLimitPolicies.SiteDomainVerify, 20, TimeSpan.FromMinutes(10), PartitionBySiteConnection: true),
 
         new(RateLimitPolicies.AgentWebhook, 60, OneMinute, PartitionByToken: true, TokenRouteValue: "triggerKey"),
+        new(RateLimitPolicies.AgentMcp, 60, OneMinute, PartitionByUser: true),
     ];
 
     public static IServiceCollection AddCasazenRateLimiting(this IServiceCollection services)

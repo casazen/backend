@@ -66,6 +66,12 @@
   <data name="Problem_istat_credentials_refused" xml:space="preserve">
     <value>La regione ha rifiutato le credenziali ISTAT. CasaZen si è fermata: aggiornale nelle impostazioni, poi conferma l'invio di {month}.</value>
   </data>
+  <data name="Problem_istat_receipt_differs" xml:space="preserve">
+    <value>Sul sito della regione i numeri ISTAT di {month} sono diversi da quelli dei tuoi soggiorni. Controlla e correggi sul sito: CasaZen non invia di nuovo.</value>
+  </data>
+  <data name="Problem_istat_receipt_missing" xml:space="preserve">
+    <value>I dati ISTAT di {month} risultano inviati sul sito della regione, ma la ricevuta manca o non si legge. Scaricala dal sito e caricala qui.</value>
+  </data>
   <data name="OneMore" xml:space="preserve">
     <value>Riguarda anche un altro soggiorno.</value>
   </data>

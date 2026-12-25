@@ -24,6 +24,7 @@ using Casazen.Infrastructure.Data.Seeds;
 using Casazen.Infrastructure.Events;
 using Casazen.Infrastructure.Services;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Casazen.Tests.Unit.Services;
 using Xunit;
 
@@ -75,6 +76,7 @@ public class DemoShowcaseTests
         Assert.All(selections, s => Assert.Null(s.Validate(CommercialCatalogs.Base31)));
         Assert.Empty(Assert.Single(selections, s => s.Profile == "owner").Addons);
         Assert.Contains("ai", Assert.Single(selections, s => s.Profile == "agency").Addons);
+        Assert.All(selections, s => Assert.True(CommercialPricing.IsIncluded(Enum.Parse<PlanTier>(s.PlanTier), CommercialAddon.Pricing, s.Catalog!.Value)));
     }
 
     [Fact]
@@ -898,6 +900,7 @@ public class DemoShowcaseTests
             .Concat(DemoShowcaseCatalog.SupplierStayCountExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.BookingMoveExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.ManagementAgentRequests.Select(request => request.Scenario))
+            .Concat(DemoShowcaseCatalog.AgentScenarios)
             .Concat(DemoShowcaseCatalog.StayJourneyBookingExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.StayTaskExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.CheckinQueueExamples.Select(example => example.Scenario))
@@ -990,6 +993,7 @@ public class DemoShowcaseTests
             .Concat(DemoShowcaseCatalog.GuestGroupFilterExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.AgencyLateArrivalExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.ReceiptCheckExamples.Select(example => example.Scenario))
+            .Concat(DemoShowcaseCatalog.IstatMonthExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.PrepaidServiceBookingExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.ServiceDisputeExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.SelfBillingExamples.Select(example => example.Scenario))
@@ -3328,6 +3332,24 @@ public class DemoShowcaseTests
 
             Assert.Equal(e.Problem, result.Issues.SingleOrDefault()?.Code);
             Assert.Equal(e.Problem is null, result.Matched.ContainsKey(stay.Id));
+        });
+    }
+
+    [Fact]
+    public void IstatMonthRoutes_TheRulesSayOfEachHouseWhatTheDemoSays()
+    {
+        Assert.Contains(DemoShowcaseCatalog.Scenario.IstatMonthRoutes, DemoShowcaseCatalog.Scenarios);
+        var areas = Casazen.Infrastructure.Ross1000.Ross1000Areas.From(new ConfigurationBuilder().Build());
+        Assert.All(DemoShowcaseCatalog.IstatMonthExamples, e =>
+        {
+            Assert.Equal(DemoShowcaseCatalog.Scenario.IstatMonthRoutes, e.Scenario);
+            var place = Assert.Single(DemoShowcaseCatalog.Properties, p => p.Key == e.PropertyKey).Place;
+            var status = areas.Find(place.IstatCode, ItalianRegions.FindByCode(place.RegionCode)?.IstatCode)?.Status;
+
+            Assert.Equal(status == Casazen.Infrastructure.Ross1000.Ross1000AreaStatus.Verified, e.Route == Casazen.Core.Regulatory.Contracts.IstatRoute.Direct);
+            Assert.Equal(e.DirectBlock == Casazen.Core.Regulatory.IstatBlockCodes.DirectToVerify, status == Casazen.Infrastructure.Ross1000.Ross1000AreaStatus.ToVerify);
+            Assert.Equal(e.Route == Casazen.Core.Regulatory.Contracts.IstatRoute.Person, e.DirectBlock is not null && e.SiteBlock is not null);
+            Assert.Equal(e.ReceiptIsRight, e.Receipt?.IsOf(e.Totals) ?? false);
         });
     }
 

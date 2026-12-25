@@ -4,6 +4,7 @@ using Casazen.Core.Authorization;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Messages.Contracts;
 using Casazen.Core.Services;
+using Casazen.Infrastructure.Agents.Services.Evaluations;
 using Casazen.Infrastructure.Agents.Services;
 using Casazen.Tests.Integration.Agents.Stays;
 using Casazen.Tests.Integration.Postgres;
@@ -96,7 +97,7 @@ public sealed class GuestConversationDeskPostgresTests(StaySimulationFactory fac
         await world.PublishTemplateAsync(OneMoreNight.Key);
         Assert.False(await FollowedAsync(world, world.HouseId));
 
-        await world.PublishAsync(GuestsPostgresTests.AnswersGuests);
+        await world.PublishAsync(SpecialistFlows.AnswersGuests);
         Assert.True(await FollowedAsync(world, world.HouseId));
         Assert.True(await FollowedAsync(world, otherHouse));
 

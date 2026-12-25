@@ -1,4 +1,6 @@
 using Casazen.Core.Agents.Contracts;
+using Casazen.Core.Agents.Enums;
+using Casazen.Core.Agents.Models;
 
 namespace Casazen.Core.Agents.Services;
 
@@ -66,6 +68,22 @@ public static class AgentSpecialistCatalog
             ]),
         new(AgentSpecialistKeys.Compliance, [AgentSkillNames.Compliance], ["compliance.expected", "istat.outcome.fetch", "bookings.get", "properties.get", "activities.list"]),
     ];
+
+    /// <summary>Who does the work of a flow, for the counts by specialist: the one of the first step of an agent. A flow with no agent is the engine at work.</summary>
+    public static string Of(AgentFlowDefinition definition)
+    {
+        ArgumentNullException.ThrowIfNull(definition);
+        foreach (var step in definition.Steps.Where(step => step.Kind == AgentStepKind.Agent))
+        {
+            var found = All.FirstOrDefault(specialist => specialist.Skills.Intersect(step.Skills, StringComparer.Ordinal).Any())
+                        ?? All.Where(specialist => specialist.Tools.Intersect(step.Tools, StringComparer.Ordinal).Any())
+                            .MaxBy(specialist => specialist.Tools.Intersect(step.Tools, StringComparer.Ordinal).Count());
+            if (found is not null)
+                return found.Key;
+        }
+
+        return AgentSpecialistKeys.Coordinator;
+    }
 
     public static AgentSpecialist? Find(string key) => All.FirstOrDefault(specialist => string.Equals(specialist.Key, key, StringComparison.Ordinal));
 }

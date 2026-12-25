@@ -25,11 +25,11 @@ internal static class AgentParts
     public static IReadOnlyList<AgentSkill> Skills { get; } =
         [.. Services.Where(service => service.ServiceType == typeof(AgentSkill)).Select(service => (AgentSkill)service.ImplementationInstance!)];
 
-    private static readonly IReadOnlyList<AgentTextSource> Sources =
+    public static IReadOnlyList<AgentTextSource> TextSources { get; } =
         [.. Services.Where(service => service.ServiceType == typeof(AgentTextSource)).Select(service => (AgentTextSource)service.ImplementationInstance!)];
 
     public static string? Text(string key, string language) =>
-        Sources.Select(source => source.Find(key, CultureInfo.GetCultureInfo(language))).FirstOrDefault(text => text is not null);
+        TextSources.Select(source => source.Find(key, CultureInfo.GetCultureInfo(language))).FirstOrDefault(text => text is not null);
 
     // What a part declares about itself never depends on the services it will use.
     private static AgentToolDescriptor DescriptorOf(Type type) => ((IAgentTool)Bare(type)).Descriptor;

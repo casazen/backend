@@ -32,23 +32,18 @@ public sealed class AgentSettingsService(AppDbContext db, IAgentReachReader reac
         ArgumentNullException.ThrowIfNull(change);
 
         if (await reaches.ReachAsync(orgId, userId, ct) is not { IsAdministrator: true })
-            throw new DomainForbiddenException("agent_settings_administrators_only", "AgentSettingsAdministratorsOnly");
+            throw AgentErrors.SettingsForAdministrators();
         if (change.DefaultMaxAmount is < 0 or > AgentOrgSettings.HighestMaxAmount)
             throw new DomainRuleException("agent_amount_invalid", "AgentAmountInvalid");
 
         var now = clock.GetUtcNow().UtcDateTime;
         await using var transaction = await PostgresAdvisoryLocks.BeginLockedTransactionAsync(db, ct, (PostgresAdvisoryLocks.Scope.AgentFlows, orgId.ToString("N")));
-        var settings = await db.AgentOrgSettings.FirstOrDefaultAsync(s => s.OrgId == orgId, ct);
-        if (settings is null)
-            db.AgentOrgSettings.Add(settings = new AgentOrgSettings { OrgId = orgId, CreatedAt = now });
-
+        var settings = await AgentOrgSettingsRow.ForChangeAsync(db, orgId, userId, now, ct);
         settings.DefaultAutonomy = change.DefaultAutonomy;
         settings.DefaultMaxAmount = change.DefaultMaxAmount;
         settings.MemoryEnabled = change.MemoryEnabled;
         settings.ImprovementsEnabled = change.ImprovementsEnabled;
         settings.SuggestionsEnabled = change.SuggestionsEnabled;
-        settings.UpdatedByUserId = userId;
-        settings.UpdatedAt = now;
         await db.SaveChangesAsync(ct);
         if (transaction is not null)
             await transaction.CommitAsync(ct);

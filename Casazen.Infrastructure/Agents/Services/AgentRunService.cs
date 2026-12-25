@@ -189,6 +189,7 @@ public sealed class AgentRunService(
         run.Status = AgentRunStatus.Running;
         run.StatusCode = AgentReasons.Resumed;
         run.TakenOverByUserId = null;
+        run.WithPerson = true;
         run.EndedAt = null;
         run.IdleSteps = 0;
         run.NextStepAt = now;

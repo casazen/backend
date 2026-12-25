@@ -149,6 +149,7 @@ public partial class DemoEnvironmentService(
 
         await RemoveShowcaseWizardDraftsAsync(orgId, cancellationToken);
         await RemoveShowcaseScheduledMessagesAsync(orgId, cancellationToken);
+        await RemoveShowcaseAgentsAsync(orgId, cancellationToken);
         await RemoveShowcaseRoutinesAsync(orgId, cancellationToken);
         await RemoveShowcasePopupAlertsAsync(orgId, cancellationToken);
         await RemoveShowcaseTouristTaxRemittancesAsync(orgId, cancellationToken);
@@ -241,6 +242,8 @@ public partial class DemoEnvironmentService(
 
         foreach (var rule in DemoShowcaseCatalog.TouristTaxChannelRules)
             await CreateTouristTaxChannelRuleAsync(orgId, rule, cancellationToken);
+
+        await SeedAgentsAsync(orgId, ownerId, cancellationToken);
 
         await ApplyShowcaseBankLinkAsync(orgId, cancellationToken);
 

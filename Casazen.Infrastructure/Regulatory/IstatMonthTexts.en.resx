@@ -1,0 +1,135 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="Left_no_route" xml:space="preserve">
+    <value>ISTAT for {month}: CasaZen cannot send it by itself.</value>
+  </data>
+  <data name="Left_data_incomplete" xml:space="preserve">
+    <value>ISTAT for {month}: complete the stays of the month first. To complete: {stays}. The arrival, the departure and all the guests are needed. Then CasaZen tries again at the next check.</value>
+  </data>
+  <data name="Left_sent_to_check" xml:space="preserve">
+    <value>ISTAT for {month}: something already reached the region and has to be checked. CasaZen does not send again.</value>
+  </data>
+  <data name="Left_declined" xml:space="preserve">
+    <value>ISTAT for {month}: the sending was not confirmed, so nothing was sent.</value>
+  </data>
+  <data name="Left_site_stopped" xml:space="preserve">
+    <value>ISTAT for {month}: CasaZen stopped on the site of the region before sending. Nothing was sent.</value>
+  </data>
+  <data name="Left_changed" xml:space="preserve">
+    <value>ISTAT for {month}: the stays changed after the question, so CasaZen stopped before sending.</value>
+  </data>
+  <data name="Left_left_to_person" xml:space="preserve">
+    <value>ISTAT for {month}: CasaZen could not send it and stopped.</value>
+  </data>
+  <data name="AfterOther" xml:space="preserve">
+    <value>The site refused the report of another house or did not confirm it, so CasaZen did not try with this one.</value>
+  </data>
+  <data name="Numbers" xml:space="preserve">
+    <value>Numbers of the month: arrivals {arrivals}, departures {departures}, nights {nights}.</value>
+  </data>
+  <data name="SendByHand" xml:space="preserve">
+    <value>Send it from the site of your region and upload the receipt here.</value>
+  </data>
+  <data name="SendByHandAt" xml:space="preserve">
+    <value>Send it from {site} and upload the receipt here.</value>
+  </data>
+  <data name="SendFromPage" xml:space="preserve">
+    <value>You can still send it from the ISTAT page of the property.</value>
+  </data>
+  <data name="File" xml:space="preserve">
+    <value>The day by day file is in the results of the flow.</value>
+  </data>
+  <data name="Due" xml:space="preserve">
+    <value>Deadline: {due}.</value>
+  </data>
+  <data name="Block_direct_none" xml:space="preserve">
+    <value>Your region has no direct link with CasaZen.</value>
+  </data>
+  <data name="Block_direct_to_verify" xml:space="preserve">
+    <value>The direct link with your region still has to be verified.</value>
+  </data>
+  <data name="Block_direct_off" xml:space="preserve">
+    <value>Direct sending to the region is off.</value>
+  </data>
+  <data name="Block_direct_no_credentials" xml:space="preserve">
+    <value>Direct sending needs the ISTAT credentials of the property.</value>
+  </data>
+  <data name="Block_direct_not_active" xml:space="preserve">
+    <value>Direct sending is not active for this property.</value>
+  </data>
+  <data name="Block_direct_started_later" xml:space="preserve">
+    <value>Direct sending began after the first day of the month.</value>
+  </data>
+  <data name="Block_direct_credentials_refused" xml:space="preserve">
+    <value>The region refused the ISTAT credentials: update them in the settings.</value>
+  </data>
+  <data name="Block_direct_data_missing" xml:space="preserve">
+    <value>Some days have to be completed or corrected on the ISTAT page.</value>
+  </data>
+  <data name="Block_site_unknown" xml:space="preserve">
+    <value>CasaZen cannot use the site of your region yet.</value>
+  </data>
+  <data name="Block_site_to_verify" xml:space="preserve">
+    <value>The site of the region still has to be verified: CasaZen sends nothing from there.</value>
+  </data>
+  <data name="Block_site_to_verify_read_only" xml:space="preserve">
+    <value>The site of the region still has to be verified and CasaZen can only read it: it sends nothing from there.</value>
+  </data>
+  <data name="Block_site_read_only" xml:space="preserve">
+    <value>On the site of the region CasaZen can only read, not send.</value>
+  </data>
+  <data name="Block_site_off" xml:space="preserve">
+    <value>The use of connected sites is off.</value>
+  </data>
+  <data name="Block_site_not_connected" xml:space="preserve">
+    <value>The site of the region is not connected for this property: you can connect it in the settings.</value>
+  </data>
+  <data name="Block_site_not_allowed" xml:space="preserve">
+    <value>You connected the site of the region without letting CasaZen send from there.</value>
+  </data>
+  <data name="Block_site_data_missing" xml:space="preserve">
+    <value>The site of the region needs a detail of the property that is missing.</value>
+  </data>
+  <data name="Block_site_days_sent" xml:space="preserve">
+    <value>Some days already reached the region: sending the month from the site would repeat them.</value>
+  </data>
+  <data name="ReportTitle" xml:space="preserve">
+    <value>ISTAT {month}: summary of the stays, not the file format of the region</value>
+  </data>
+  <data name="ReportSheet" xml:space="preserve">
+    <value>ISTAT</value>
+  </data>
+  <data name="ReportHouse" xml:space="preserve">
+    <value>Property</value>
+  </data>
+  <data name="ReportDay" xml:space="preserve">
+    <value>Day</value>
+  </data>
+  <data name="ReportArrivals" xml:space="preserve">
+    <value>Arrivals</value>
+  </data>
+  <data name="ReportDepartures" xml:space="preserve">
+    <value>Departures</value>
+  </data>
+  <data name="ReportNights" xml:space="preserve">
+    <value>Nights</value>
+  </data>
+  <data name="ReportToComplete" xml:space="preserve">
+    <value>Stays to complete</value>
+  </data>
+  <data name="ReportTotal" xml:space="preserve">
+    <value>Total</value>
+  </data>
+</root>

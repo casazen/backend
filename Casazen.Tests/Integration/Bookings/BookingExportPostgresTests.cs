@@ -4,6 +4,7 @@ using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
 using Casazen.Core.Entities;
+using Casazen.Core.Entities.Enums;
 using Casazen.Core.Services;
 using Casazen.Infrastructure.Data;
 using Casazen.Tests.Integration.Postgres;
@@ -83,6 +84,83 @@ public sealed class BookingExportPostgresTests(CasazenWebApplicationFactory fact
         Assert.DoesNotContain(";=HYPERLINK", row, StringComparison.Ordinal);
     }
 
+    [PostgresFact]
+    public async Task Export_TellsHowMuchHasComeIn_AsThePageDoes()
+    {
+        var ownerId = $"auth0|export-{Guid.NewGuid():N}";
+        var house = await HouseAsync((await factory.SeedOrgForOwnerAsync(ownerId)).Id, ownerId, "Casa Mare");
+        await StayAsync(house, 0, BookingSource.Direct, BookingStatus.Confirmed);
+        await StayAsync(house, 7, BookingSource.Direct, BookingStatus.Confirmed, paid: 100m);
+        await StayAsync(house, 14, BookingSource.Direct, BookingStatus.Confirmed, paid: 300m);
+        await StayAsync(house, 21, BookingSource.Direct, BookingStatus.Cancelled, paid: 300m, refunded: 300m);
+        using var owner = factory.CreateAuthenticatedClient(ownerId, Owner);
+
+        var page = await owner.GetFromJsonAsync<JsonElement>("/api/bookings/search?pageSize=100&sort=checkIn:asc");
+        var lines = await FileAsync(owner, "sort=checkIn:asc&columns=payment");
+
+        Assert.Equal(["None", "Partial", "Paid", "Refunded"], page.GetProperty("items").EnumerateArray().Select(item => item.GetProperty("paymentState").GetString()));
+        Assert.Equal(["Pagamento;Pagato", "Non incassato;0,00", "Incassato in parte;100,00", "Incassato;300,00", "Rimborsato;0,00"], lines);
+    }
+
+    [PostgresTheory]
+    [InlineData("total,guest,status", "Totale;Valuta;Ospite;Casa;Stato")]
+    [InlineData("dates,checkIn,code", "Arrivo;Partenza;Notti;Codice")]
+    [InlineData("checkOut, checkIn,guests,guests", "Partenza;Arrivo;Ospiti")]
+    [InlineData("channel,email", "Canale;Email dell’ospite")]
+    [InlineData("", "Codice;Casa;Ospite;Email dell’ospite;Arrivo;Partenza;Notti;Ospiti;Canale;Stato;Totale;Valuta;Pagamento;Pagato")]
+    public async Task Export_KeepsTheColumnsAsked_InTheirOrder(string columns, string header)
+    {
+        var ownerId = $"auth0|export-{Guid.NewGuid():N}";
+        var house = await HouseAsync((await factory.SeedOrgForOwnerAsync(ownerId)).Id, ownerId, "Casa Mare");
+        await StayAsync(house, 0, BookingSource.Direct, BookingStatus.Confirmed);
+        using var owner = factory.CreateAuthenticatedClient(ownerId, Owner);
+
+        var lines = await FileAsync(owner, $"columns={Uri.EscapeDataString(columns)}");
+
+        Assert.Equal(header, lines[0]);
+        Assert.Equal(header.Split(';').Length, Assert.Single(lines.Skip(1)).Split(';').Length);
+    }
+
+    [PostgresFact]
+    public async Task Export_ForWhoCannotReadPayments_NeverHoldsTheAmountPaid()
+    {
+        var ownerId = $"auth0|export-{Guid.NewGuid():N}";
+        var orgId = (await factory.SeedOrgForOwnerAsync(ownerId)).Id;
+        await StayAsync(await HouseAsync(orgId, ownerId, "Casa Mare"), 0, BookingSource.Direct, BookingStatus.Confirmed, paid: 123m);
+        using var collaborator = factory.CreateAuthenticatedClient(await OrgTeamHttp.AddMemberAsync(factory, orgId, OrgRole.Collaborator, ["short-rent"]));
+
+        var page = await collaborator.GetFromJsonAsync<JsonElement>("/api/bookings/search");
+        var asked = await FileAsync(collaborator, "columns=payment,total");
+        var all = await FileAsync(collaborator, "");
+
+        Assert.Equal(JsonValueKind.Null, Assert.Single(page.GetProperty("items").EnumerateArray()).GetProperty("paidAmount").ValueKind);
+        Assert.Equal(["Pagamento;Totale;Valuta", "Incassato in parte;300,00;EUR"], asked);
+        Assert.EndsWith(";Valuta;Pagamento", all[0], StringComparison.Ordinal);
+        Assert.DoesNotContain(all, line => line.Contains("123,00", StringComparison.Ordinal));
+    }
+
+    [PostgresTheory]
+    [InlineData("guest,iban")]
+    [InlineData("paid")]
+    [InlineData("1")]
+    [InlineData("guest;dates")]
+    public async Task Export_WithAColumnThatIsNotThere_IsRefused(string columns)
+    {
+        var ownerId = $"auth0|export-{Guid.NewGuid():N}";
+        await factory.SeedOrgForOwnerAsync(ownerId);
+        using var owner = factory.CreateAuthenticatedClient(ownerId, Owner);
+
+        using var response = await owner.GetAsync($"/api/bookings/export?columns={Uri.EscapeDataString(columns)}");
+
+        await OrgTeamHttp.AssertProblemAsync(response, HttpStatusCode.BadRequest, "booking_list_invalid_columns");
+    }
+
+    private static async Task<List<string>> FileAsync(HttpClient client, string query)
+    {
+        using var response = await client.GetAsync($"/api/bookings/export?{query}");
+        return await LinesAsync(response);
+    }
+
     private static async Task<List<string>> SameAsPageAsync(HttpClient client, string filters)
     {
         var page = await client.GetFromJsonAsync<JsonElement>($"/api/bookings/search?pageSize=100&{filters}");
@@ -125,13 +203,13 @@ public sealed class BookingExportPostgresTests(CasazenWebApplicationFactory fact
         return house;
     }
 
-    private async Task StayAsync(Property house, int day, BookingSource source, BookingStatus status, string firstName = "Anna")
+    private async Task StayAsync(Property house, int day, BookingSource source, BookingStatus status, string firstName = "Anna", decimal paid = 0m, decimal refunded = 0m)
     {
         using var scope = factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         var arrival = First.AddDays(day).ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
         var guest = new Guest { OrgId = house.OrgId, FirstName = firstName, LastName = "Verdi", Email = $"{Guid.NewGuid():N}@example.com" };
-        db.AddRange(guest, new Booking
+        var stay = new Booking
         {
             PropertyId = house.Id,
             OrgId = house.OrgId,
@@ -143,7 +221,22 @@ public sealed class BookingExportPostgresTests(CasazenWebApplicationFactory fact
             Source = source,
             BasePrice = 300m,
             TotalPrice = 300m,
-        });
+        };
+        db.AddRange(guest, stay);
+        if (paid > 0m)
+        {
+            db.Payments.Add(new Payment
+            {
+                OrgId = house.OrgId,
+                BookingId = stay.Id,
+                Amount = paid,
+                RefundedAmount = refunded,
+                Status = refunded == paid ? PaymentStatus.Refunded : PaymentStatus.Completed,
+                Method = PaymentMethod.CashOnArrival,
+                ProcessedAt = DateTime.UtcNow,
+            });
+        }
+
         await db.SaveChangesAsync();
     }
 

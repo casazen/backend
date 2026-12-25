@@ -9,7 +9,7 @@ public sealed record Ross1000OpenDay(Guid PropertyId, DateOnly Day, string State
 public static class Ross1000OpenDays
 {
     // A send still under way after this long got no answer: the process that made it is gone.
-    private static readonly TimeSpan SendingFor = TimeSpan.FromHours(1);
+    internal static readonly TimeSpan SendingFor = TimeSpan.FromHours(1);
 
     public static async Task<IReadOnlyList<Ross1000OpenDay>> ReadAsync(AppDbContext db, Guid orgId, DateOnly from, DateOnly to, DateTime now, CancellationToken ct)
     {
@@ -23,7 +23,7 @@ public static class Ross1000OpenDays
             FROM "Ross1000Days" d
             LEFT JOIN "PropertyIstatCredentials" c ON c."PropertyId" = d."PropertyId"
             WHERE d."OrgId" = {orgId} AND d."Day" >= {from} AND d."Day" <= {to}
-              AND (d."State" IN ('rejected', 'partial', 'unknown')
+              AND (d."State" IN ('rejected', 'partial', 'unknown', {Ross1000States.ReceiptDiffers}, {Ross1000States.ReceiptMissing})
                 OR (d."State" = 'sending' AND d."UpdatedAt" < {abandoned})
                 OR (d."State" = 'credentials_rejected' AND (c."UpdatedAt" IS NULL OR c."UpdatedAt" <= d."UpdatedAt")))
             ORDER BY d."PropertyId", d."Day"

@@ -66,6 +66,12 @@
   <data name="Problem_istat_credentials_refused" xml:space="preserve">
     <value>The region refused the ISTAT credentials. CasaZen has stopped: update them in the settings, then confirm the submission for {month}.</value>
   </data>
+  <data name="Problem_istat_receipt_differs" xml:space="preserve">
+    <value>On the site of the region the ISTAT numbers for {month} differ from your stays. Check and correct them on the site: CasaZen does not send again.</value>
+  </data>
+  <data name="Problem_istat_receipt_missing" xml:space="preserve">
+    <value>The ISTAT data for {month} was sent on the site of the region, but the receipt is missing or cannot be read. Download it from the site and upload it here.</value>
+  </data>
   <data name="OneMore" xml:space="preserve">
     <value>It also concerns one more stay.</value>
   </data>

@@ -29,10 +29,12 @@ public sealed class HostStayChangeController(AppDbContext db, IHostResourceLooku
             return denied;
 
         var change = await Changes(booking!).Where(change => change.ApprovedAt == null && change.RejectedAt == null).SingleOrDefaultAsync(ct);
+        var offer = await offers.LatestAsync(booking!.OrgId, bookingId, ct);
         return Ok(new
         {
             pending = change is null ? null : GuestStayChangeController.StayChangeView.From(change),
-            offer = GuestStayChangeController.StayOfferView.FromOpen(await offers.LatestAsync(booking!.OrgId, bookingId, ct))
+            offer = GuestStayChangeController.StayOfferView.FromOpen(offer),
+            lastOffer = GuestStayChangeController.LastOfferView.From(offer, clock.GetUtcNow().UtcDateTime)
         });
     }
 

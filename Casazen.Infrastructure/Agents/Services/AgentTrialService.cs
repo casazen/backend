@@ -94,6 +94,7 @@ public sealed class AgentTrialService(
         var reach = await reaches.ReachAsync(orgId, userId, ct) ?? throw AgentErrors.NoAccess();
         var cases = subjectId is { } id
             ? [await SubjectAsync(orgId, id, reach, ct) ?? throw new NotFoundException("The case of the trial was not found or is not within reach") { Code = "agent_subject_not_found", MessageKey = "AgentSubjectNotFound" }]
+            : draft.Subjects is { } chosen ? [.. chosen.Where(subject => reach.Reaches(subject.PropertyId))]
             : await RecentAsync(orgId, view, reach, ct);
         var labels = await subjects.LabelsAsync(orgId, cases, ct);
 

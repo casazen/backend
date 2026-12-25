@@ -11,6 +11,8 @@ public class AgentRun : ITenantOwned
     public const int TriggerKeyMaxLength = 200;
     public const int CodeMaxLength = 80;
     public const int UserIdMaxLength = 255;
+    public const int SpecialistMaxLength = 40;
+    public const int TraceParentLength = 55;
 
     public Guid Id { get; set; } = Guid.NewGuid();
     public Guid OrgId { get; set; }
@@ -40,6 +42,14 @@ public class AgentRun : ITenantOwned
     public int IdleSteps { get; set; }
     public bool DryRun { get; set; }
     public string StateJson { get; set; } = "{}";
+    public string? Specialist { get; set; }
+
+    // Somebody answered a question of it, took it over or gave it back: what it did, it did not do alone.
+    public bool WithPerson { get; set; }
+
+    // The W3C context of the stretch of work under way. Its last flag is 00 when the run stopped to wait: what comes after is another trace, linked to this one.
+    public string? TraceParent { get; set; }
+
     public uint RowVersion { get; set; }
 
     public bool IsActive => Status is AgentRunStatus.Running or AgentRunStatus.Waiting or AgentRunStatus.WaitingPerson;

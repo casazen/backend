@@ -13,6 +13,7 @@ public class AgentStep : ITenantOwned
     public const int CodeMaxLength = 80;
     public const int KeyMaxLength = 160;
     public const int HashLength = 64;
+    public const int TraceIdLength = 32;
 
     public Guid Id { get; set; } = Guid.NewGuid();
     public Guid OrgId { get; set; }
@@ -38,4 +39,5 @@ public class AgentStep : ITenantOwned
     public int Attempts { get; set; } = 1;
     public DateTime StartedAt { get; set; }
     public DateTime? CompletedAt { get; set; }
+    public string? TraceId { get; set; }
 }

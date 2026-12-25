@@ -39,5 +39,7 @@ public static partial class RecurringJobsRegistration
         ConfigureAgentEngine(recurringJobManager, featureFlags.IsEnabled(FeatureFlags.AgentEngine));
         ConfigureAgentFlowUpdates(recurringJobManager, featureFlags.IsOn(FeatureFlags.AgentFlowUpdates));
         ConfigureAgentLearning(recurringJobManager, featureFlags);
+        ConfigureAgentImprovement(recurringJobManager, featureFlags.IsOn(FeatureFlags.AgentImprovement));
+        ConfigureAgentObservability(recurringJobManager, featureFlags.IsEnabled(FeatureFlags.AgentObservability));
     }
 }

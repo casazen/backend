@@ -43,6 +43,7 @@ public static class AgentPortalsServiceCollectionExtensions
         services.AddScoped<PortalPageRepair>();
         services.AddScoped<PortalProcedure>();
         services.AddScoped<PortalWaits>();
+        services.AddScoped<PortalAccessWait>();
         services.AddScoped<PortalFollowUp>();
         services.AddScoped<PortalSignIn>();
         services.AddScoped<PortalCodes>();

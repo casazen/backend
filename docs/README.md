@@ -1,6 +1,6 @@
 # Documentazione CasaZen
 
-**Versione 1.6 · Indice della documentazione di progetto**
+**Versione 1.7 · Indice della documentazione di progetto**
 
 ## Percorsi di lettura
 
@@ -8,6 +8,7 @@
 - Per seguire una richiesta parti dalla [pipeline HTTP](documentazione-tecnica.md#2-pipeline-http-e-isolamento-dei-tenant) e dai [contratti applicativi](documentazione-tecnica.md#4-contratti-http-e-automi-principali).
 - Per verificare i diritti del piano consulta l’[accesso commerciale del workspace](documentazione-tecnica.md#accesso-commerciale-del-workspace). Per la gestione dei comproprietari consulta [mandati e provvigioni per quota](documentazione-tecnica.md#mandati-agency-e-provvigioni-per-quota).
 - Per la fatturazione distingui l’[emissione CasaZen](documentazione-tecnica.md#fatturazione-della-piattaforma-e-invio-allo-sdi) dall’[attivazione Openapi per partita IVA](documentazione-tecnica.md#openapi-per-host-property-manager-e-fornitori).
+- Per i flussi di agenti parti dal [motore degli agenti](documentazione-tecnica.md#7-motore-degli-agenti). Se un incarico si ferma consulta [che cosa fare quando qualcosa non va](documentazione-tecnica.md#che-cosa-fare-quando-qualcosa-non-va). Per spiegarli a chi gestisce usa i [lavori affidati a CasaZen](documentazione-business.md#lavori-affidati-a-casazen).
 - Per il rilascio verifica [ambienti e configurazione](documentazione-tecnica.md#5-infrastruttura-e-ambienti) e [deploy e recupero](documentazione-tecnica.md#6-deploy-osservabilità-e-recupero).
 
 ## Edizioni pubblicate

@@ -4,6 +4,17 @@ global:
   external_labels:
     cluster: casazen-local
 
+# The same labels Grafana Cloud makes from the resource, so a dashboard works in both.
+otlp:
+  promote_resource_attributes:
+    - service.name
+    - service.instance.id
+    - deployment.environment.name
+
+storage:
+  tsdb:
+    out_of_order_time_window: 30m
+
 scrape_configs:
 
   # WebhookRunner .NET service running on the Windows host

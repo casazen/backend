@@ -1,10 +1,6 @@
 using System.Globalization;
-using System.Text.RegularExpressions;
 
 namespace Casazen.Core.Regulatory;
-
-/// <summary>A word of a page and where it stands: the portal prints its values on top of the fixed text, so the order in the file says nothing.</summary>
-public readonly record struct ReceiptWord(string Text, int Page, double Left, double Bottom, double Height);
 
 public enum AlloggiatiReceiptState
 {
@@ -30,7 +26,7 @@ public readonly record struct AlloggiatiReceiptReading(AlloggiatiReceiptState St
 /// The digital receipt of the «Servizio Alloggiati» says «ha correttamente trasmesso in data 22/04/2012 numero 45 Schedine Alloggiati alla Questura di …». It names no guest: the
 /// number is all it proves, so a number that could be another one is not read at all.
 /// </summary>
-public static partial class AlloggiatiReceiptText
+public static class AlloggiatiReceiptText
 {
     private const string Subject = "schedin";
     private static readonly string[] NumberWords = ["numero", "num", "nr", "n", "n°"];
@@ -41,7 +37,7 @@ public static partial class AlloggiatiReceiptText
     {
         ArgumentNullException.ThrowIfNull(words);
 
-        var lines = LinesOf(words);
+        var lines = ReceiptLayout.LinesOf(words).Select(line => line.Select(word => word.Text).ToList()).ToList();
         var text = lines.SelectMany(line => line).ToList();
         var counts = new HashSet<int>();
         var days = new HashSet<DateOnly>();
@@ -76,39 +72,6 @@ public static partial class AlloggiatiReceiptText
         return days.Contains(day) ? AlloggiatiReceiptReading.Of(counts.Single()) : AlloggiatiReceiptReading.Unreadable;
     }
 
-    private static List<List<string>> LinesOf(IReadOnlyList<ReceiptWord> words)
-    {
-        var lines = new List<List<string>>();
-        foreach (var page in words.Where(w => !string.IsNullOrWhiteSpace(w.Text)).GroupBy(w => w.Page).OrderBy(p => p.Key))
-        {
-            var line = new List<ReceiptWord>();
-            foreach (var word in page.OrderByDescending(MiddleOf))
-            {
-                if (line.Count > 0 && MiddleOf(line[0]) - MiddleOf(word) > Math.Max(line[0].Height, word.Height) * 0.6)
-                {
-                    lines.Add(PartsOf(line));
-                    line = [];
-                }
-
-                line.Add(word);
-            }
-
-            if (line.Count > 0)
-                lines.Add(PartsOf(line));
-        }
-
-        return lines;
-    }
-
-    private static double MiddleOf(ReceiptWord word) => word.Bottom + (word.Height / 2);
-
-    private static List<string> PartsOf(IEnumerable<ReceiptWord> line) => line
-        .OrderBy(word => word.Left)
-        .SelectMany(word => Glued().IsMatch(word.Text) ? Boundary().Split(word.Text) : [word.Text])
-        .Select(part => part.Trim('.', ',', ':', ';', '(', ')', '"', '«', '»').ToLowerInvariant())
-        .Where(part => part.Length > 0)
-        .ToList();
-
     private static List<int> NumbersIn(IEnumerable<string> words) => words
         .Where(word => word.Length <= 5 && word.All(char.IsAsciiDigit))
         .Select(word => int.Parse(word, CultureInfo.InvariantCulture))
@@ -122,10 +85,4 @@ public static partial class AlloggiatiReceiptText
                 yield return day;
         }
     }
-
-    [GeneratedRegex(@"^(\p{L}+\d+\p{L}*|\d+\p{L}+)$")]
-    private static partial Regex Glued();
-
-    [GeneratedRegex(@"(?<=\p{L})(?=\d)|(?<=\d)(?=\p{L})")]
-    private static partial Regex Boundary();
 }

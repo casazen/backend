@@ -25,7 +25,7 @@ public sealed class StaySimulations : ICollectionFixture<StaySimulationFactory>
 }
 
 /// <summary>The real application with the engine on, a clock that jumps and, in the place of the provider of the AI, an address that answers by rule. Nothing leaves it.</summary>
-public sealed class StaySimulationFactory : WorkspaceFeaturesFactory
+public class StaySimulationFactory : WorkspaceFeaturesFactory
 {
     public StaySimulationFactory()
     {

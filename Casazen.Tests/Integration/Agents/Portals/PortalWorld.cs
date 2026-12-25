@@ -8,6 +8,7 @@ using Casazen.Core.Agents.Options;
 using Casazen.Core.Features;
 using Casazen.Infrastructure.Agents.External;
 using Casazen.Infrastructure.Agents.Jobs;
+using Casazen.Tests.Integration.Platform.Telemetry;
 using Hangfire.Common;
 using Hangfire.States;
 using Microsoft.AspNetCore.Hosting;
@@ -18,6 +19,9 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Moq;
+using OpenTelemetry.Logs;
+using OpenTelemetry.Metrics;
+using OpenTelemetry.Trace;
 using Xunit;
 
 namespace Casazen.Tests.Integration.Agents.Portals;
@@ -60,6 +64,16 @@ public sealed class PortalWorld : AgentEngineFactory, IAsyncLifetime
 
     public ConcurrentBag<string> Logs { get; } = [];
 
+    /// <summary>Where the API sends its traces, measures and logs: what is told of a site is read there too.</summary>
+    internal OtlpCollector Collector { get; } = new();
+
+    internal void Flush()
+    {
+        Services.GetRequiredService<TracerProvider>().ForceFlush();
+        Services.GetRequiredService<MeterProvider>().ForceFlush();
+        Services.GetRequiredService<LoggerProvider>().ForceFlush();
+    }
+
     async Task IAsyncLifetime.InitializeAsync()
     {
         _portal = await FakePortal.StartAsync();
@@ -69,6 +83,7 @@ public sealed class PortalWorld : AgentEngineFactory, IAsyncLifetime
     async Task IAsyncLifetime.DisposeAsync()
     {
         await DisposeAsync();
+        Collector.Dispose();
         await _browser!.DisposeAsync();
         await _portal!.DisposeAsync();
     }
@@ -100,6 +115,8 @@ public sealed class PortalWorld : AgentEngineFactory, IAsyncLifetime
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         base.ConfigureWebHost(builder);
+        builder.UseSetting("OTEL_EXPORTER_OTLP_ENDPOINT", Collector.Address);
+        builder.UseSetting("AgentObservability:HttpSampleRatio", "1");
         builder.ConfigureAppConfiguration((_, config) => config.AddInMemoryCollection(new Dictionary<string, string?>
         {
             [$"Features:{FeatureFlags.AgentBrowser}"] = "true",
@@ -114,11 +131,12 @@ public sealed class PortalWorld : AgentEngineFactory, IAsyncLifetime
             ["AgentPortals:Sms:WebhookUrl"] = SmsUrl,
             ["Logging:LogLevel:Casazen"] = "Debug",
         }));
-        builder.ConfigureLogging(logging => logging.AddProvider(new Collector(Logs)));
+        builder.ConfigureLogging(logging => logging.AddProvider(new LogCollector(Logs)));
         builder.ConfigureTestServices(services =>
         {
             services.AddSingleton<IOptionsMonitor<PortalOptions>>(provider => new Settings(this, provider.GetRequiredService<IConfiguration>()));
             services.AddSingleton<IPortalCardSource, FakePortalCards>();
+            services.AddSingleton<IPortalCardSource, FakeRegionCards>();
             services.RemoveAll<IPortalMailReader>();
             services.AddSingleton<IPortalMailReader>(new MailReader(Mails));
             services.RemoveAll<IAgentModel>();
@@ -156,7 +174,7 @@ public sealed class PortalWorld : AgentEngineFactory, IAsyncLifetime
         public Task<PortalMail?> ReadAsync(string messageId, CancellationToken ct) => Task.FromResult(mails.GetValueOrDefault(messageId));
     }
 
-    private sealed class Collector(ConcurrentBag<string> lines) : ILoggerProvider, ILogger
+    private sealed class LogCollector(ConcurrentBag<string> lines) : ILoggerProvider, ILogger
     {
         public ILogger CreateLogger(string categoryName) => this;
 

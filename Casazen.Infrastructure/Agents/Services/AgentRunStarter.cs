@@ -4,6 +4,7 @@ using Casazen.Core.Agents.Entities;
 using Casazen.Core.Agents.Enums;
 using Casazen.Core.Agents.Models;
 using Casazen.Core.Agents.Options;
+using Casazen.Core.Agents.Services;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Features;
 using Casazen.Core.Services;
@@ -74,6 +75,7 @@ public sealed class AgentRunStarter(
             TriggerKind = request.Trigger,
             TriggerKey = request.TriggerKey,
             OwnerUserId = flow.OwnerUserId,
+            Specialist = AgentSpecialistCatalog.Of(definition),
             StartedAt = now,
             NextStepAt = now,
             Deadline = await AgentRunDeadline.OfAsync(db, request.OrgId, definition, dueBy, now, options.Value, ct),

@@ -12,6 +12,12 @@ public static class AgentNotificationTypes
     /// <summary>The entity is the flow.</summary>
     public const string OwnerChanged = "agent-flow-owner-changed";
 
+    /// <summary>The entity is the flow a better version is ready for.</summary>
+    public const string Improvement = "agent-improvement";
+
+    /// <summary>For the platform staff. The entity is the alert.</summary>
+    public const string StaffAlert = "staff-agents-alert";
+
     /// <summary>Somebody asks the owner of a flow to change it. The entity is the request, which the owner opens and goes on with.</summary>
     public const string ChangeRequested = "agent-change-requested";
 }

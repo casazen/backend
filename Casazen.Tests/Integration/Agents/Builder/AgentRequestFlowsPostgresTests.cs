@@ -168,7 +168,7 @@ public class AgentRequestFlowsPostgresTests(AgentBuilderFactory factory) : Agent
         var request = BuilderRequests.All.Single(item => item.Id == "mai-vista-01");
         Thinks(request.Model(world, Now));
 
-        var tried = await ConfirmAsync(client, await StartAsync(client, request.Text), "create");
+        var tried = await ConfirmAsync(client, await StartAsync(client, request.Example.Text), "create");
 
         Assert.Equal(("ready", 1, 1, 0), (StatusOf(tried), CasesOf(tried, "ok"), CasesOf(tried, "ask"), CasesOf(tried, "fail")));
     }
@@ -182,7 +182,7 @@ public class AgentRequestFlowsPostgresTests(AgentBuilderFactory factory) : Agent
         var request = BuilderRequests.All.Single(item => item.Id == "raccontata-02");
         Thinks(request.Model(world, Now));
 
-        var tried = await ConfirmAsync(client, await StartAsync(client, request.Text), "create");
+        var tried = await ConfirmAsync(client, await StartAsync(client, request.Example.Text), "create");
 
         Assert.Equal(("ready", 0, 1, 0), (StatusOf(tried), CasesOf(tried, "ok"), CasesOf(tried, "ask"), CasesOf(tried, "fail")));
         Assert.Empty(Factory.Work.Of(world.OrgId));
@@ -260,7 +260,7 @@ public class AgentRequestFlowsPostgresTests(AgentBuilderFactory factory) : Agent
         var request = BuilderRequests.All.Single(item => item.Id == "mai-vista-08");
         Thinks(request.Model(world, Now));
 
-        var conflict = await StartAsync(client, request.Text);
+        var conflict = await StartAsync(client, request.Example.Text);
         Assert.False(conflict.GetProperty("question").GetProperty("allowText").GetBoolean());
         await ProblemAsync(await PostConfirmAsync(client, conflict, "create"), HttpStatusCode.Conflict, "agent_request_not_ready");
         var decided = await AnswerAsync(client, conflict, choice);
@@ -326,7 +326,7 @@ public class AgentRequestFlowsPostgresTests(AgentBuilderFactory factory) : Agent
         var request = BuilderRequests.All.Single(item => item.Id == "raccontata-16");
         Thinks(request.Model(world, Now));
 
-        var proposal = await StartAsync(client, request.Text);
+        var proposal = await StartAsync(client, request.Example.Text);
         Assert.Empty(await RoutinesAsync(world.OrgId));
         var tried = await ConfirmAsync(client, proposal, "create");
         Assert.All(await RoutinesAsync(world.OrgId), routine => Assert.False(routine.Active));
@@ -349,7 +349,7 @@ public class AgentRequestFlowsPostgresTests(AgentBuilderFactory factory) : Agent
         var client = Client(world.OwnerId);
         var request = BuilderRequests.All.Single(item => item.Id == "raccontata-17");
         Thinks(request.Model(world, Now));
-        var tried = await ConfirmAsync(client, await StartAsync(client, request.Text), "create");
+        var tried = await ConfirmAsync(client, await StartAsync(client, request.Example.Text), "create");
         Assert.Single(await RoutinesAsync(world.OrgId));
 
         if (cancelled)

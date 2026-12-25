@@ -62,6 +62,8 @@ public class BookingsController(
 
     public const string InvalidSortCode = "booking_list_invalid_sort";
 
+    public const string InvalidColumnsCode = "booking_list_invalid_columns";
+
     /// <summary>
     /// The bookings the caller sees, latest check-in first, a page at a time (PC-14: <c>{ items, totalCount, page, pageSize }</c>,
     /// <c>Bookings:DefaultPageSize</c> when <c>pageSize</c> is missing): <c>propertyId</c> and <c>guestId</c> narrow it.
@@ -212,6 +214,7 @@ public class BookingsController(
 
     /// <summary>
     /// The list of <c>GET /api/bookings/search</c> as a CSV file: the same filters, permissions and order, with every row. 422 <c>csv_too_many_rows</c> when it does not fit in a file.
+    /// <c>columns</c> (the names of the columns of the page, separated by commas) keeps only those, in that order; 400 <c>booking_list_invalid_columns</c> for any other word.
     /// </summary>
     [HttpGet("export")]
     [RecordsExport("bookings")]
@@ -240,7 +243,8 @@ public class BookingsController(
         [FromQuery(Name = "checkInStatus")] string[]? checkInStatus = null,
         [FromQuery] string? sort = null,
         [FromQuery(Name = "origin")] string[]? origin = null,
-        [FromQuery] Guid? labelId = null)
+        [FromQuery] Guid? labelId = null,
+        [FromQuery] string? columns = null)
     {
         if (GetUserId() == null)
             return Unauthorized();
@@ -249,6 +253,9 @@ public class BookingsController(
                 fromDay, toDay, status, q, propertyId, guestId, arrivalFrom, arrivalTo, view, channel, checkInStatus, sort, origin, out var filters)
             is { } invalid)
             return invalid;
+
+        if (!BookingListRules.TryParseNames<BookingListColumn>([columns ?? string.Empty], out var chosen))
+            return this.ApiProblem(StatusCodes.Status400BadRequest, InvalidColumnsCode, "BookingListInvalidColumns");
 
         var cancellationToken = HttpContext.RequestAborted;
         var orgId = await orgContextResolver.GetOrProvisionOrgIdAsync(cancellationToken);
@@ -260,7 +267,7 @@ public class BookingsController(
             return denied;
 
         var content = await BookingListExport.CsvAsync(
-            searchService, scope, filters with { IncludePaidAmount = await CanReadPaymentsAsync(hostAuthorization), LabelId = LabelFilter(labelId) }, localizer, cancellationToken);
+            searchService, scope, filters with { IncludePaidAmount = await CanReadPaymentsAsync(hostAuthorization), LabelId = LabelFilter(labelId) }, chosen, localizer, cancellationToken);
         return this.ReportFile(
             ReportFormat.Csv, content, string.Create(CultureInfo.InvariantCulture, $"{localizer["BookingExportFileName"].Value}-{clock.TodayInRomeAsDateOnly():yyyy-MM-dd}.csv"));
     }

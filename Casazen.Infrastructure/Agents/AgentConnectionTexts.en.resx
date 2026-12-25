@@ -1,0 +1,498 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="AgentToolHelpSearch" xml:space="preserve">
+    <value>Search the CasaZen guide</value>
+  </data>
+  <data name="AgentToolHelpSearchDetail" xml:space="preserve">
+    <value>Finds what CasaZen can do and how a part of the work is done. If the guide says nothing about it, it says so.</value>
+  </data>
+  <data name="AgentToolNewsHelpSearchV1" xml:space="preserve">
+    <value>Now you can ask what CasaZen can do and how a part of the work is done.</value>
+  </data>
+  <data name="AgentToolApprovalStatus" xml:space="preserve">
+    <value>How a request ended</value>
+  </data>
+  <data name="AgentOutsideAskedBy" xml:space="preserve">
+    <value>An assistant connected with the account of {who} asked for it. If you say yes, CasaZen does it once.</value>
+  </data>
+  <data name="AgentReasonOutsideWaiting" xml:space="preserve">
+    <value>It waits for a person to say yes. The request is in CasaZen, among the things to approve.</value>
+  </data>
+  <data name="AgentReasonOutsideTooManyWaiting" xml:space="preserve">
+    <value>Too many requests are already waiting. Answer those in CasaZen first.</value>
+  </data>
+  <data name="AgentReasonOutsideWriteNotGranted" xml:space="preserve">
+    <value>The assistant can only read. To ask for changes, connect it again and give it permission.</value>
+  </data>
+  <data name="AgentReasonOutsideOrgOff" xml:space="preserve">
+    <value>Outside assistants are switched off for this organization. An administrator can turn them on in CasaZen.</value>
+  </data>
+  <data name="AgentReasonOutsideAnswerTooLong" xml:space="preserve">
+    <value>The answer is too long. Ask for fewer days or fewer houses.</value>
+  </data>
+  <data name="AgentReasonOutsideSaidNo" xml:space="preserve">
+    <value>A person said no in CasaZen. Nothing was done.</value>
+  </data>
+  <data name="AgentReasonOutsideExpired" xml:space="preserve">
+    <value>Nobody answered in time. Nothing was done.</value>
+  </data>
+  <data name="AgentReasonOutsideChanged" xml:space="preserve">
+    <value>Something changed in the meantime. Read the request again and answer once more.</value>
+  </data>
+  <data name="AgentReasonOutsideNotEditable" xml:space="preserve">
+    <value>The text of this request cannot be changed. Refuse it and ask the assistant again.</value>
+  </data>
+  <data name="AgentReasonOutsideUnsure" xml:space="preserve">
+    <value>We do not know whether it was done. Check in CasaZen before you ask again.</value>
+  </data>
+  <data name="AgentReasonOutsideNotFound" xml:space="preserve">
+    <value>You have no request with this code.</value>
+  </data>
+  <data name="AgentInputYes" xml:space="preserve">
+    <value>yes</value>
+  </data>
+  <data name="AgentInputNo" xml:space="preserve">
+    <value>no</value>
+  </data>
+  <data name="AgentInputBookingId" xml:space="preserve">
+    <value>Booking</value>
+  </data>
+  <data name="AgentInputSupplierId" xml:space="preserve">
+    <value>Supplier</value>
+  </data>
+  <data name="AgentInputAmount" xml:space="preserve">
+    <value>Amount</value>
+  </data>
+  <data name="AgentInputStart" xml:space="preserve">
+    <value>New start</value>
+  </data>
+  <data name="AgentInputNotice" xml:space="preserve">
+    <value>Notice</value>
+  </data>
+  <data name="AgentInputNoticeReady" xml:space="preserve">
+    <value>the house is ready</value>
+  </data>
+  <data name="AgentInputNoticeLate" xml:space="preserve">
+    <value>the house will be ready later</value>
+  </data>
+  <data name="AgentInputPropertyId" xml:space="preserve">
+    <value>House</value>
+  </data>
+  <data name="AgentInputPropertyIds" xml:space="preserve">
+    <value>Houses</value>
+  </data>
+  <data name="AgentInputAddNights" xml:space="preserve">
+    <value>Extra nights</value>
+  </data>
+  <data name="AgentInputArrival" xml:space="preserve">
+    <value>Arrival</value>
+  </data>
+  <data name="AgentInputDeparture" xml:space="preserve">
+    <value>Departure</value>
+  </data>
+  <data name="AgentInputNights" xml:space="preserve">
+    <value>Nights</value>
+  </data>
+  <data name="AgentInputAdults" xml:space="preserve">
+    <value>Adults</value>
+  </data>
+  <data name="AgentInputChildren" xml:space="preserve">
+    <value>Children</value>
+  </data>
+  <data name="AgentInputChildrenAges" xml:space="preserve">
+    <value>Ages of the children</value>
+  </data>
+  <data name="AgentInputChannel" xml:space="preserve">
+    <value>Where it comes from</value>
+  </data>
+  <data name="AgentInputChannelDirect" xml:space="preserve">
+    <value>direct booking</value>
+  </data>
+  <data name="AgentInputChannelAirbnb" xml:space="preserve">
+    <value>Airbnb</value>
+  </data>
+  <data name="AgentInputChannelBookingCom" xml:space="preserve">
+    <value>Booking.com</value>
+  </data>
+  <data name="AgentInputChannelExpedia" xml:space="preserve">
+    <value>Expedia</value>
+  </data>
+  <data name="AgentInputChannelVrbo" xml:space="preserve">
+    <value>Vrbo</value>
+  </data>
+  <data name="AgentInputChannelTripAdvisor" xml:space="preserve">
+    <value>Tripadvisor</value>
+  </data>
+  <data name="AgentInputChannelAgoda" xml:space="preserve">
+    <value>Agoda</value>
+  </data>
+  <data name="AgentInputChannels" xml:space="preserve">
+    <value>Portals</value>
+  </data>
+  <data name="AgentInputChannelsBooking" xml:space="preserve">
+    <value>Booking.com</value>
+  </data>
+  <data name="AgentInputChannelsAirbnb" xml:space="preserve">
+    <value>Airbnb</value>
+  </data>
+  <data name="AgentInputChannelsVrbo" xml:space="preserve">
+    <value>Vrbo</value>
+  </data>
+  <data name="AgentInputPriceKind" xml:space="preserve">
+    <value>Price</value>
+  </data>
+  <data name="AgentInputPriceKindCalculated" xml:space="preserve">
+    <value>calculated by CasaZen</value>
+  </data>
+  <data name="AgentInputPriceKindAgreed" xml:space="preserve">
+    <value>agreed by you</value>
+  </data>
+  <data name="AgentInputTotal" xml:space="preserve">
+    <value>Total</value>
+  </data>
+  <data name="AgentInputGuestId" xml:space="preserve">
+    <value>Guest</value>
+  </data>
+  <data name="AgentInputGuestFirstName" xml:space="preserve">
+    <value>First name of the guest</value>
+  </data>
+  <data name="AgentInputGuestLastName" xml:space="preserve">
+    <value>Last name of the guest</value>
+  </data>
+  <data name="AgentInputGuestEmail" xml:space="preserve">
+    <value>E-mail of the guest</value>
+  </data>
+  <data name="AgentInputGuestPhone" xml:space="preserve">
+    <value>Phone of the guest</value>
+  </data>
+  <data name="AgentInputNote" xml:space="preserve">
+    <value>Note</value>
+  </data>
+  <data name="AgentInputSection" xml:space="preserve">
+    <value>Part of the guide</value>
+  </data>
+  <data name="AgentInputSectionArrival" xml:space="preserve">
+    <value>how to get there</value>
+  </data>
+  <data name="AgentInputSectionCheckInHours" xml:space="preserve">
+    <value>arrival hours</value>
+  </data>
+  <data name="AgentInputSectionParking" xml:space="preserve">
+    <value>parking</value>
+  </data>
+  <data name="AgentInputSectionHouse" xml:space="preserve">
+    <value>the house</value>
+  </data>
+  <data name="AgentInputSectionDeparture" xml:space="preserve">
+    <value>leaving</value>
+  </data>
+  <data name="AgentInputSectionCheckOutHours" xml:space="preserve">
+    <value>departure hours</value>
+  </data>
+  <data name="AgentInputSectionLocalTips" xml:space="preserve">
+    <value>local tips</value>
+  </data>
+  <data name="AgentInputSkip" xml:space="preserve">
+    <value>Parts to skip</value>
+  </data>
+  <data name="AgentInputSkipArrival" xml:space="preserve">
+    <value>how to get there</value>
+  </data>
+  <data name="AgentInputSkipCheckInHours" xml:space="preserve">
+    <value>arrival hours</value>
+  </data>
+  <data name="AgentInputSkipParking" xml:space="preserve">
+    <value>parking</value>
+  </data>
+  <data name="AgentInputSkipHouse" xml:space="preserve">
+    <value>the house</value>
+  </data>
+  <data name="AgentInputSkipDeparture" xml:space="preserve">
+    <value>leaving</value>
+  </data>
+  <data name="AgentInputSkipCheckOutHours" xml:space="preserve">
+    <value>departure hours</value>
+  </data>
+  <data name="AgentInputSkipLocalTips" xml:space="preserve">
+    <value>local tips</value>
+  </data>
+  <data name="AgentInputText" xml:space="preserve">
+    <value>Text</value>
+  </data>
+  <data name="AgentInputReplace" xml:space="preserve">
+    <value>Replaces the text of before</value>
+  </data>
+  <data name="AgentInputFacts" xml:space="preserve">
+    <value>Information used</value>
+  </data>
+  <data name="AgentInputFactsStay" xml:space="preserve">
+    <value>the stay</value>
+  </data>
+  <data name="AgentInputFactsArrival" xml:space="preserve">
+    <value>the arrival</value>
+  </data>
+  <data name="AgentInputFactsDeparture" xml:space="preserve">
+    <value>the departure</value>
+  </data>
+  <data name="AgentInputFactsDirections" xml:space="preserve">
+    <value>how to get there</value>
+  </data>
+  <data name="AgentInputFactsHouse" xml:space="preserve">
+    <value>the house</value>
+  </data>
+  <data name="AgentInputFactsLeaving" xml:space="preserve">
+    <value>what to do before leaving</value>
+  </data>
+  <data name="AgentInputFactsParking" xml:space="preserve">
+    <value>parking</value>
+  </data>
+  <data name="AgentInputFactsLocalTips" xml:space="preserve">
+    <value>local tips</value>
+  </data>
+  <data name="AgentInputFactsWifi" xml:space="preserve">
+    <value>the Wi-Fi</value>
+  </data>
+  <data name="AgentInputFactsAccess" xml:space="preserve">
+    <value>how to get in</value>
+  </data>
+  <data name="AgentInputFactsPets" xml:space="preserve">
+    <value>pets</value>
+  </data>
+  <data name="AgentInputFactsSmoking" xml:space="preserve">
+    <value>smoking</value>
+  </data>
+  <data name="AgentInputFactsAmenities" xml:space="preserve">
+    <value>the amenities of the house</value>
+  </data>
+  <data name="AgentInputName" xml:space="preserve">
+    <value>Name</value>
+  </data>
+  <data name="AgentInputAddress" xml:space="preserve">
+    <value>Address</value>
+  </data>
+  <data name="AgentInputUnit" xml:space="preserve">
+    <value>Unit</value>
+  </data>
+  <data name="AgentInputCity" xml:space="preserve">
+    <value>Town</value>
+  </data>
+  <data name="AgentInputProvince" xml:space="preserve">
+    <value>Province</value>
+  </data>
+  <data name="AgentInputPostalCode" xml:space="preserve">
+    <value>Postal code</value>
+  </data>
+  <data name="AgentInputMaxGuests" xml:space="preserve">
+    <value>Guests at most</value>
+  </data>
+  <data name="AgentInputBathrooms" xml:space="preserve">
+    <value>Bathrooms</value>
+  </data>
+  <data name="AgentInputWhat" xml:space="preserve">
+    <value>What changes</value>
+  </data>
+  <data name="AgentInputWhatDescription" xml:space="preserve">
+    <value>the description</value>
+  </data>
+  <data name="AgentInputWhatTitle" xml:space="preserve">
+    <value>the title</value>
+  </data>
+  <data name="AgentInputWhatGuests" xml:space="preserve">
+    <value>the most guests</value>
+  </data>
+  <data name="AgentInputWhatBathrooms" xml:space="preserve">
+    <value>the bathrooms</value>
+  </data>
+  <data name="AgentInputWhatArea" xml:space="preserve">
+    <value>the square metres</value>
+  </data>
+  <data name="AgentInputWhatPrice" xml:space="preserve">
+    <value>the price for a night</value>
+  </data>
+  <data name="AgentInputWhatRooms" xml:space="preserve">
+    <value>the rooms</value>
+  </data>
+  <data name="AgentInputWhatAmenities" xml:space="preserve">
+    <value>the amenities</value>
+  </data>
+  <data name="AgentInputNumber" xml:space="preserve">
+    <value>Number</value>
+  </data>
+  <data name="AgentInputRooms" xml:space="preserve">
+    <value>Rooms</value>
+  </data>
+  <data name="AgentInputType" xml:space="preserve">
+    <value>Type</value>
+  </data>
+  <data name="AgentInputTypeBedroom" xml:space="preserve">
+    <value>bedroom</value>
+  </data>
+  <data name="AgentInputTypeLivingRoom" xml:space="preserve">
+    <value>living room</value>
+  </data>
+  <data name="AgentInputTypeStudio" xml:space="preserve">
+    <value>studio</value>
+  </data>
+  <data name="AgentInputTypeOther" xml:space="preserve">
+    <value>other</value>
+  </data>
+  <data name="AgentInputTypeSingle" xml:space="preserve">
+    <value>single bed</value>
+  </data>
+  <data name="AgentInputTypeDouble" xml:space="preserve">
+    <value>double bed</value>
+  </data>
+  <data name="AgentInputTypeQueen" xml:space="preserve">
+    <value>queen bed</value>
+  </data>
+  <data name="AgentInputTypeKing" xml:space="preserve">
+    <value>king bed</value>
+  </data>
+  <data name="AgentInputTypeSofaBed" xml:space="preserve">
+    <value>sofa bed</value>
+  </data>
+  <data name="AgentInputTypeBunk" xml:space="preserve">
+    <value>bunk bed</value>
+  </data>
+  <data name="AgentInputTypeCrib" xml:space="preserve">
+    <value>crib</value>
+  </data>
+  <data name="AgentInputBeds" xml:space="preserve">
+    <value>Beds</value>
+  </data>
+  <data name="AgentInputCount" xml:space="preserve">
+    <value>How many</value>
+  </data>
+  <data name="AgentInputAmenities" xml:space="preserve">
+    <value>Amenities</value>
+  </data>
+  <data name="AgentInputCin" xml:space="preserve">
+    <value>CIN</value>
+  </data>
+  <data name="AgentInputFrom" xml:space="preserve">
+    <value>From</value>
+  </data>
+  <data name="AgentInputTo" xml:space="preserve">
+    <value>To</value>
+  </data>
+  <data name="AgentInputHow" xml:space="preserve">
+    <value>How the price changes</value>
+  </data>
+  <data name="AgentInputHowSuggested" xml:space="preserve">
+    <value>to the suggested price</value>
+  </data>
+  <data name="AgentInputHowPercent" xml:space="preserve">
+    <value>by a percentage</value>
+  </data>
+  <data name="AgentInputHowPrice" xml:space="preserve">
+    <value>to a fixed price</value>
+  </data>
+  <data name="AgentInputHowHousePrice" xml:space="preserve">
+    <value>to the price of the house</value>
+  </data>
+  <data name="AgentInputValue" xml:space="preserve">
+    <value>Value</value>
+  </data>
+  <data name="AgentInputDaysOfWeek" xml:space="preserve">
+    <value>Days</value>
+  </data>
+  <data name="AgentInputDaysOfWeekMonday" xml:space="preserve">
+    <value>Monday</value>
+  </data>
+  <data name="AgentInputDaysOfWeekTuesday" xml:space="preserve">
+    <value>Tuesday</value>
+  </data>
+  <data name="AgentInputDaysOfWeekWednesday" xml:space="preserve">
+    <value>Wednesday</value>
+  </data>
+  <data name="AgentInputDaysOfWeekThursday" xml:space="preserve">
+    <value>Thursday</value>
+  </data>
+  <data name="AgentInputDaysOfWeekFriday" xml:space="preserve">
+    <value>Friday</value>
+  </data>
+  <data name="AgentInputDaysOfWeekSaturday" xml:space="preserve">
+    <value>Saturday</value>
+  </data>
+  <data name="AgentInputDaysOfWeekSunday" xml:space="preserve">
+    <value>Sunday</value>
+  </data>
+  <data name="AgentInputNotBelow" xml:space="preserve">
+    <value>Never below</value>
+  </data>
+  <data name="AgentInputNotAbove" xml:space="preserve">
+    <value>Never above</value>
+  </data>
+  <data name="AgentInputReplaceWrittenByHand" xml:space="preserve">
+    <value>Also changes the prices written by hand</value>
+  </data>
+  <data name="AgentInputProposal" xml:space="preserve">
+    <value>Code of the proposal</value>
+  </data>
+  <data name="AgentInputAfter" xml:space="preserve">
+    <value>Goes on from</value>
+  </data>
+  <data name="AgentInputPortal" xml:space="preserve">
+    <value>Portal</value>
+  </data>
+  <data name="AgentInputOperation" xml:space="preserve">
+    <value>Operation</value>
+  </data>
+  <data name="AgentInputPeriod" xml:space="preserve">
+    <value>Period</value>
+  </data>
+  <data name="AgentInputValues" xml:space="preserve">
+    <value>Data</value>
+  </data>
+  <data name="AgentInputCheckIn" xml:space="preserve">
+    <value>Arrival day</value>
+  </data>
+  <data name="AgentInputCheckOut" xml:space="preserve">
+    <value>Departure day</value>
+  </data>
+  <data name="AgentInputMonth" xml:space="preserve">
+    <value>Month</value>
+  </data>
+  <data name="AgentInputRoute" xml:space="preserve">
+    <value>How it is sent</value>
+  </data>
+  <data name="AgentInputRouteDirect" xml:space="preserve">
+    <value>direct connection</value>
+  </data>
+  <data name="AgentInputRouteSite" xml:space="preserve">
+    <value>site of the region</value>
+  </data>
+  <data name="AgentInputSeal" xml:space="preserve">
+    <value>Fingerprint of the data read</value>
+  </data>
+  <data name="AgentInputReason" xml:space="preserve">
+    <value>Reason</value>
+  </data>
+  <data name="AgentInputReasonIstatDeclined" xml:space="preserve">
+    <value>you said no to the sending</value>
+  </data>
+  <data name="AgentInputReasonIstatSiteStopped" xml:space="preserve">
+    <value>the site stopped</value>
+  </data>
+  <data name="AgentInputReasonIstatChanged" xml:space="preserve">
+    <value>the stays changed after the question</value>
+  </data>
+  <data name="AgentInputReasonIstatLeftToPerson" xml:space="preserve">
+    <value>left to a person</value>
+  </data>
+  <data name="AgentInputSiteReason" xml:space="preserve">
+    <value>Why the site stopped</value>
+  </data>
+</root>

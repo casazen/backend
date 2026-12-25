@@ -26,7 +26,7 @@ namespace Casazen.Core.Demo;
 /// </remarks>
 public static partial class DemoShowcaseCatalog
 {
-    public const string Version = "2026-12-24.1";
+    public const string Version = "2026-12-25.2";
 
     public const string ResetConfirmation = "RESET";
 
@@ -122,6 +122,19 @@ public static partial class DemoShowcaseCatalog
         public const string BookingMove = "booking-move";
 
         public const string ManagementAgents = "management-agents";
+
+        // The engine of the agents (Features:AgentEngine and, for each piece, its own flag): seeded only where the function is on.
+        public const string AgentRoutineFlow = "agent-routine-flow";
+        public const string AgentCleaningFlow = "agent-cleaning-flow";
+        public const string AgentScriptFlow = "agent-script-webhook-flow";
+        public const string AgentWaitingRun = "agent-run-waiting";
+        public const string AgentUpdateNotice = "agent-update-notice";
+        public const string AgentMemories = "agent-memories";
+        public const string AgentSuggestion = "agent-suggestion";
+        public const string AgentConnectedSite = "agent-connected-site";
+        public const string AgentStayOffer = "agent-stay-offer";
+        public const string AgentImprovement = "agent-improvement";
+        public const string AgentOutsideAccess = "agent-outside-access-off";
 
         public const string StayJourneyBlocked = "stay-journey-blocked";
 
@@ -651,6 +664,9 @@ public static partial class DemoShowcaseCatalog
         // Template only (Features:AgentEngine, AgentScripts, HostTaskAutomation): an evening of the ready flow «Ricevute e verifica degli invii», with what each receipt says.
         public const string ComplianceEveningCheck = "compliance-evening-check";
 
+        // Template only (Features:AgentEngine, AgentScripts): which way the ISTAT month of each house takes in the ready flow, and what its receipt says.
+        public const string IstatMonthRoutes = "istat-month-routes";
+
         // Template only (Features:DashboardTodayCards): the work a card opens, with the data its panel finds ready.
         public const string DashboardWorkPanels = "dashboard-work-panels";
 
@@ -731,6 +747,17 @@ public static partial class DemoShowcaseCatalog
         Scenario.SupplierStayCounts,
         Scenario.BookingMove,
         Scenario.ManagementAgents,
+        Scenario.AgentRoutineFlow,
+        Scenario.AgentCleaningFlow,
+        Scenario.AgentScriptFlow,
+        Scenario.AgentWaitingRun,
+        Scenario.AgentUpdateNotice,
+        Scenario.AgentMemories,
+        Scenario.AgentSuggestion,
+        Scenario.AgentConnectedSite,
+        Scenario.AgentStayOffer,
+        Scenario.AgentImprovement,
+        Scenario.AgentOutsideAccess,
         Scenario.StayJourneyBlocked,
         Scenario.StayTasksPanel,
         Scenario.CheckinQueueCases,
@@ -894,6 +921,7 @@ public static partial class DemoShowcaseCatalog
         Scenario.DashboardGuestPanels,
         Scenario.ComplianceWorkbench,
         Scenario.ComplianceEveningCheck,
+        Scenario.IstatMonthRoutes,
         Scenario.DashboardWorkPanels,
         Scenario.GuestListGroupFilter,
         Scenario.AgencyLateArrival,

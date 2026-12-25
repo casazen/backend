@@ -154,7 +154,7 @@ public class AgentRequestsPostgresTests(AgentBuilderFactory factory) : AgentBuil
         var request = BuilderRequests.All.Single(item => item.Id == "raccontata-21");
         Thinks(request.Model(world, Now));
 
-        var done = await AnswerAsync(client, await StartAsync(client, request.Text), "no");
+        var done = await AnswerAsync(client, await StartAsync(client, request.Example.Text), "no");
 
         Assert.Equal(("done", AgentBuilderTexts.Of("ResultNothing")), (StatusOf(done), done.GetProperty("result").GetProperty("label").GetString()));
         Assert.Empty(Factory.Work.Of(world.OrgId));
@@ -167,7 +167,7 @@ public class AgentRequestsPostgresTests(AgentBuilderFactory factory) : AgentBuil
         var client = Client(world.OwnerId);
         var request = BuilderRequests.All.Single(item => item.Id == "raccontata-21");
         Thinks([.. request.Model(world, Now), Done("Pagato.")]);
-        var confirm = await StartAsync(client, request.Text);
+        var confirm = await StartAsync(client, request.Example.Text);
         Factory.Work.Next = _ => new AgentToolResult(AgentStepOutcome.Failed, "tool.unavailable");
 
         var unknown = await AnswerAsync(client, confirm, "yes");
@@ -189,7 +189,7 @@ public class AgentRequestsPostgresTests(AgentBuilderFactory factory) : AgentBuil
         var script = Thinks(request.Model(world, Now));
         script.RunsOutOfCredit();
 
-        var done = await AnswerAsync(client, await StartAsync(client, request.Text), "sì");
+        var done = await AnswerAsync(client, await StartAsync(client, request.Example.Text), "sì");
 
         Assert.Equal(("done", AgentBuilderTexts.Of("ResultAction")), (StatusOf(done), done.GetProperty("result").GetProperty("label").GetString()));
         Assert.Single(Factory.Work.Of(world.OrgId));
@@ -202,7 +202,7 @@ public class AgentRequestsPostgresTests(AgentBuilderFactory factory) : AgentBuil
         var client = Client(world.OwnerId);
         var request = BuilderRequests.All.Single(item => item.Id == "raccontata-21");
         Thinks(request.Model(world, Now));
-        var id = IdOf(await StartAsync(client, request.Text));
+        var id = IdOf(await StartAsync(client, request.Example.Text));
         var limits = new AgentExecutionLimits(8, 1000, 1000, "EUR", AgentAutonomy.WithinLimits, ["sample.pay_supplier"], null);
         Task<AgentToolResult> PayAsync(int amount) => InOrgAsync(world.OrgId, services => services.GetRequiredService<IAgentToolRunner>().RunAsync(
             "sample.pay_supplier",

@@ -32,7 +32,7 @@ public enum FakePortalMood
 /// A made-up public site, «portale.test», with its identity provider, «identita.test». It lives on this machine only and counts what it receives, so a test can say how many times
 /// somebody knocked. Both names end in «.test»: nobody can own them.
 /// </summary>
-public sealed class FakePortal : IAsyncDisposable
+public sealed partial class FakePortal : IAsyncDisposable
 {
     public const string Host = "portale.test";
 
@@ -111,6 +111,7 @@ public sealed class FakePortal : IAsyncDisposable
         Houses.Clear();
         Filings.Clear();
         _sessions.Clear();
+        ResetRegion();
     }
 
     public IReadOnlyCollection<string> OpenSessions => [.. _sessions.Keys];
@@ -206,6 +207,9 @@ public sealed class FakePortal : IAsyncDisposable
                 http.Response.ContentType = "application/pdf";
                 http.Response.Headers.ContentDisposition = "attachment; filename=\"ricevuta.pdf\"";
                 await http.Response.WriteAsync("%PDF-1.4\n% DOCUMENTO DI TEST\n%%EOF\n");
+                return;
+            case "/istat" or "/istat/stato" or "/istat/ricevuta":
+                await RegionAsync(http, path);
                 return;
             case "/elimina":
                 Deletions++;

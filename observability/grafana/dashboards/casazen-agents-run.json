@@ -1,0 +1,292 @@
+{
+  "uid": "casazen-agents-run",
+  "title": "CasaZen · Un incarico, dalla traccia ai log",
+  "description": "Incolla l’identificativo dell’incarico dalla pagina staff, oppure quello della traccia.",
+  "tags": [
+    "casazen",
+    "agenti"
+  ],
+  "timezone": "browser",
+  "editable": true,
+  "graphTooltip": 1,
+  "schemaVersion": 41,
+  "version": 1,
+  "refresh": "",
+  "time": {
+    "from": "now-7d",
+    "to": "now"
+  },
+  "templating": {
+    "list": [
+      {
+        "name": "tracce",
+        "label": "Tracce",
+        "type": "datasource",
+        "query": "tempo",
+        "refresh": 1,
+        "hide": 0,
+        "includeAll": false,
+        "multi": false,
+        "options": [],
+        "current": {}
+      },
+      {
+        "name": "log",
+        "label": "Log",
+        "type": "datasource",
+        "query": "loki",
+        "refresh": 1,
+        "hide": 0,
+        "includeAll": false,
+        "multi": false,
+        "options": [],
+        "current": {},
+        "regex": "/^(?!.*(alert-state-history|usage-insights|grafanacloud-usage)).*$/"
+      },
+      {
+        "name": "metriche",
+        "label": "Metriche",
+        "type": "datasource",
+        "query": "prometheus",
+        "refresh": 1,
+        "hide": 0,
+        "includeAll": false,
+        "multi": false,
+        "options": [],
+        "current": {},
+        "regex": "/^(?!.*(alert-state-history|usage-insights|grafanacloud-usage)).*$/"
+      },
+      {
+        "name": "ambiente",
+        "label": "Ambiente",
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "${metriche}"
+        },
+        "definition": "label_values(casazen_agents_alerts_total, deployment_environment_name)",
+        "query": {
+          "query": "label_values(casazen_agents_alerts_total, deployment_environment_name)",
+          "refId": "Ambiente"
+        },
+        "refresh": 2,
+        "sort": 1,
+        "hide": 0,
+        "includeAll": false,
+        "multi": false,
+        "options": [],
+        "current": {}
+      },
+      {
+        "name": "incarico",
+        "label": "Incarico",
+        "type": "textbox",
+        "query": "",
+        "hide": 0,
+        "options": [
+          {
+            "selected": true,
+            "text": "",
+            "value": ""
+          }
+        ],
+        "current": {
+          "text": "",
+          "value": ""
+        }
+      },
+      {
+        "name": "traccia",
+        "label": "Traccia",
+        "type": "textbox",
+        "query": "",
+        "hide": 0,
+        "options": [
+          {
+            "selected": true,
+            "text": "",
+            "value": ""
+          }
+        ],
+        "current": {
+          "text": "",
+          "value": ""
+        }
+      }
+    ]
+  },
+  "annotations": {
+    "list": []
+  },
+  "links": [
+    {
+      "title": "Cruscotti degli agenti",
+      "type": "dashboards",
+      "tags": [
+        "agenti"
+      ],
+      "asDropdown": true,
+      "includeVars": true,
+      "keepTime": true
+    }
+  ],
+  "panels": [
+    {
+      "type": "table",
+      "title": "Tracce dell’incarico",
+      "description": "Una per ogni ripresa: un incarico che aspetta giorni ne ha più di una. Scegli la traccia per aprirla qui sotto.",
+      "datasource": {
+        "type": "tempo",
+        "uid": "${tracce}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "tempo",
+            "uid": "${tracce}"
+          },
+          "queryType": "traceql",
+          "query": "{ span.casazen.run.id = \"$incarico\" && name = \"agent.run\" }",
+          "tableType": "traces",
+          "limit": 50
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "traceID"
+            },
+            "properties": [
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "Apri qui sotto",
+                    "url": "/d/casazen-agents-run?${tracce:queryparam}&${log:queryparam}&${metriche:queryparam}&${ambiente:queryparam}&${incarico:queryparam}&var-traccia=${__value.raw}&${__url_time_range}"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true
+      },
+      "id": 1,
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 7
+      }
+    },
+    {
+      "type": "traces",
+      "title": "Traccia",
+      "description": "Incarico, passi, chiamate all’AI, funzioni, siti collegati, script, webhook.",
+      "datasource": {
+        "type": "tempo",
+        "uid": "${tracce}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "tempo",
+            "uid": "${tracce}"
+          },
+          "queryType": "traceql",
+          "query": "$traccia"
+        }
+      ],
+      "id": 2,
+      "gridPos": {
+        "x": 0,
+        "y": 7,
+        "w": 24,
+        "h": 14
+      }
+    },
+    {
+      "type": "logs",
+      "title": "Log dell’incarico",
+      "description": "Righe che nominano l’incarico.",
+      "datasource": {
+        "type": "loki",
+        "uid": "${log}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "${log}"
+          },
+          "editorMode": "code",
+          "expr": "{service_name=\"casazen-api\", deployment_environment_name=\"$ambiente\"} | RunId=\"$incarico\"",
+          "queryType": "range"
+        }
+      ],
+      "options": {
+        "showTime": true,
+        "wrapLogMessage": true,
+        "enableLogDetails": true,
+        "dedupStrategy": "none",
+        "sortOrder": "Descending",
+        "prettifyLogMessage": false,
+        "showLabels": false,
+        "showCommonLabels": false
+      },
+      "id": 3,
+      "gridPos": {
+        "x": 0,
+        "y": 21,
+        "w": 12,
+        "h": 10
+      }
+    },
+    {
+      "type": "logs",
+      "title": "Log della traccia",
+      "description": "Tutto quello che l’app ha scritto durante la traccia.",
+      "datasource": {
+        "type": "loki",
+        "uid": "${log}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "${log}"
+          },
+          "editorMode": "code",
+          "expr": "{service_name=\"casazen-api\", deployment_environment_name=\"$ambiente\"} | trace_id=\"$traccia\"",
+          "queryType": "range"
+        }
+      ],
+      "options": {
+        "showTime": true,
+        "wrapLogMessage": true,
+        "enableLogDetails": true,
+        "dedupStrategy": "none",
+        "sortOrder": "Descending",
+        "prettifyLogMessage": false,
+        "showLabels": false,
+        "showCommonLabels": false
+      },
+      "id": 4,
+      "gridPos": {
+        "x": 12,
+        "y": 21,
+        "w": 12,
+        "h": 10
+      }
+    }
+  ]
+}

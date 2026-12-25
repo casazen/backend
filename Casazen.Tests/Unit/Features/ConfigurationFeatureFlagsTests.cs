@@ -221,6 +221,7 @@ public class ConfigurationFeatureFlagsTests
                 "AgentMcp",
                 "AgentBrowser",
                 "AgentSpidAccess",
+                "AgentObservability",
             },
             FeatureFlags.All);
     }

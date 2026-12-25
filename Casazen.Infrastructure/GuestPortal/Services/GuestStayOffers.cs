@@ -2,6 +2,7 @@ using System.Text.Json;
 using Casazen.Core.Agents.Contracts;
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
+using Casazen.Core.Events;
 using Casazen.Core.Exceptions;
 using Casazen.Core.Features;
 using Casazen.Core.GuestPortal.Contracts;
@@ -27,6 +28,8 @@ public sealed class GuestStayOffers(
 {
     private static readonly TimeSpan Longest = TimeSpan.FromHours(24);
     private static readonly TimeSpan Shortest = TimeSpan.FromHours(1);
+    private static readonly DomainEventType[] StayMoments =
+        [DomainEventType.BookingModified, DomainEventType.BookingCancelled, DomainEventType.CheckInCompleted, DomainEventType.BookingNoShowMarked];
 
     public async Task<GuestStayOffer?> LatestAsync(Guid orgId, Guid bookingId, CancellationToken ct)
     {
@@ -44,7 +47,8 @@ public sealed class GuestStayOffers(
             return null;
 
         var terms = Read<GuestStayOfferMadePayload>(made.PayloadJson);
-        return new GuestStayOffer(terms, made.OccurredAt, await StateAsync(orgId, terms, ct));
+        var (state, closedAt) = await StateAsync(orgId, terms, made.OccurredAt, ct);
+        return new GuestStayOffer(terms, made.OccurredAt, state) { ClosedAt = closedAt };
     }
 
     public async Task<DateTime?> EndsAtAsync(Booking booking, StayWish wish, CancellationToken ct)
@@ -141,35 +145,56 @@ public sealed class GuestStayOffers(
         await CloseAsync(orgId, offer, outcome, ct);
     }
 
-    private async Task<GuestStayOfferState> StateAsync(Guid orgId, GuestStayOfferMadePayload terms, CancellationToken ct)
+    private async Task<(GuestStayOfferState State, DateTime? ClosedAt)> StateAsync(Guid orgId, GuestStayOfferMadePayload terms, DateTime madeAt, CancellationToken ct)
     {
         var answer = await db.GuestStayChanges.AsNoTracking()
             .Where(change => change.Id == terms.OfferId && change.OrgId == orgId)
-            .Select(change => new { change.ApprovedAt, change.RejectedAt })
+            .Select(change => new { change.CreatedAt, change.ApprovedAt, change.RejectedAt })
             .FirstOrDefaultAsync(ct);
-        if (answer is { ApprovedAt: not null })
-            return GuestStayOfferState.Accepted;
+        if (answer?.ApprovedAt is { } approvedAt)
+            return (GuestStayOfferState.Accepted, approvedAt);
 
         var closedKey = ClosedKey(terms.BookingId, terms.OfferId);
         var closed = await db.OutboxEvents.AsNoTracking()
             .Where(e => e.OrgId == orgId && e.DedupKey == closedKey)
-            .Select(e => e.PayloadJson)
+            .Select(e => new { e.PayloadJson, e.OccurredAt })
             .FirstOrDefaultAsync(ct);
         if (closed is not null)
-            return Read<GuestStayOfferClosedPayload>(closed).State;
+            return (Read<GuestStayOfferClosedPayload>(closed.PayloadJson).State, closed.OccurredAt);
         if (answer is not null)
-            return answer.RejectedAt is null ? GuestStayOfferState.WaitsForHost : GuestStayOfferState.Withdrawn;
+            return answer.RejectedAt is { } rejectedAt ? (GuestStayOfferState.Withdrawn, rejectedAt) : (GuestStayOfferState.WaitsForHost, answer.CreatedAt);
 
+        var over = clock.GetUtcNow().UtcDateTime >= terms.ExpiresAt;
         var stay = await db.Bookings.AsNoTracking().FirstOrDefaultAsync(b => b.Id == terms.BookingId && b.OrgId == orgId, ct);
-        if (stay is null || !changes.IsOpen(stay)
-            || DateOnly.FromDateTime(stay.CheckInDate) != terms.OriginalArrival || DateOnly.FromDateTime(stay.CheckOutDate) != terms.OriginalDeparture
-            || stay.NumberOfGuests != terms.OriginalGuests || stay.NumberOfChildren != terms.OriginalChildren)
+        if (stay is not null && changes.IsOpen(stay)
+            && DateOnly.FromDateTime(stay.CheckInDate) == terms.OriginalArrival && DateOnly.FromDateTime(stay.CheckOutDate) == terms.OriginalDeparture
+            && stay.NumberOfGuests == terms.OriginalGuests && stay.NumberOfChildren == terms.OriginalChildren)
         {
-            return GuestStayOfferState.Outdated;
+            return over ? (GuestStayOfferState.Expired, terms.ExpiresAt) : (GuestStayOfferState.Open, null);
         }
 
-        return clock.GetUtcNow().UtcDateTime >= terms.ExpiresAt ? GuestStayOfferState.Expired : GuestStayOfferState.Open;
+        // The guest who arrives, or a change made later, does not rewrite how an offer without an answer ended: by then its time was already up.
+        var changedAt = await StayChangedAtAsync(orgId, terms, madeAt, stay?.NumberOfChildren != terms.OriginalChildren, ct);
+        if (over && (changedAt is null || changedAt >= terms.ExpiresAt))
+            return (GuestStayOfferState.Expired, terms.ExpiresAt);
+
+        return (GuestStayOfferState.Outdated, changedAt ?? (stay?.UpdatedAt > madeAt ? stay.UpdatedAt : madeAt));
     }
+
+    // An event tells the dates and the number of guests, and not how many of them are children.
+    private async Task<DateTime?> StayChangedAtAsync(Guid orgId, GuestStayOfferMadePayload terms, DateTime madeAt, bool otherChildren, CancellationToken ct)
+    {
+        var moments = await db.OutboxEvents.AsNoTracking()
+            .Where(e => e.OrgId == orgId && e.DedupKey != null && e.EntityId == terms.BookingId && StayMoments.Contains(e.EventType) && e.OccurredAt >= madeAt)
+            .OrderBy(e => e.OccurredAt)
+            .Select(e => new { e.EventType, e.PayloadJson, e.OccurredAt })
+            .ToListAsync(ct);
+        return moments.FirstOrDefault(moment => moment.EventType != DomainEventType.BookingModified || otherChildren
+            || IsAnotherStay(Read<BookingEventPayload>(moment.PayloadJson), terms))?.OccurredAt;
+    }
+
+    private static bool IsAnotherStay(BookingEventPayload stay, GuestStayOfferMadePayload terms) =>
+        stay.CheckIn != terms.OriginalArrival || stay.CheckOut != terms.OriginalDeparture || stay.Changes?.GuestsWere is not null;
 
     // The guest said yes to one price for those nights: with another one, or without the nights, the offer is over and the guest is told. Null when the other half of a double click
     // has just changed the stay: the price it finds is the one of this very offer.
@@ -309,11 +334,11 @@ public sealed class GuestStayOffers(
 
     private static StayWish WishOf(GuestStayOfferMadePayload terms) => new(terms.Arrival, terms.Departure, terms.Adults, terms.ChildrenAges);
 
-    private static T Read<T>(string json) => JsonSerializer.Deserialize<T>(json) ?? throw new InvalidOperationException("An offer to a guest was written without its terms.");
+    private static T Read<T>(string json) => JsonSerializer.Deserialize<T>(json) ?? throw new InvalidOperationException("An event of a stay was written without its content.");
 
     private static string Prefix(Guid bookingId) => $"guest-stay-offer:{bookingId:N}:";
 
-    private static string Key(Guid bookingId, Guid offerId) => $"{Prefix(bookingId)}{offerId:N}";
+    internal static string Key(Guid bookingId, Guid offerId) => $"{Prefix(bookingId)}{offerId:N}";
 
     private static string ClosedKey(Guid bookingId, Guid offerId) => $"guest-stay-offer-closed:{bookingId:N}:{offerId:N}";
 

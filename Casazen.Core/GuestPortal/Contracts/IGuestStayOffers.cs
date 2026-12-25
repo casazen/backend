@@ -21,7 +21,15 @@ public enum GuestStayOfferState
 
 public sealed record GuestStayOffer(GuestStayOfferMadePayload Terms, DateTime MadeAt, GuestStayOfferState State)
 {
+    private static readonly TimeSpan ToldFor = TimeSpan.FromDays(7);
+
     public Guid Id => Terms.OfferId;
+
+    /// <summary><c>null</c> while the guest can still answer.</summary>
+    public DateTime? ClosedAt { get; init; }
+
+    /// <summary>Whoever was away when it ended still finds out how, for a week.</summary>
+    public bool EndedLately(DateTime now) => ClosedAt is { } closedAt && now - closedAt <= ToldFor;
 
     public bool IsFor(StayWish wish)
     {

@@ -10,7 +10,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Casazen.Web.Controllers;
 
-public sealed class GuestStayChangeController(AppDbContext db, IGuestStayChangeService changes, IGuestStayOffers offers) : GuestPortalControllerBase
+public sealed class GuestStayChangeController(AppDbContext db, IGuestStayChangeService changes, IGuestStayOffers offers, TimeProvider clock) : GuestPortalControllerBase
 {
     [HttpGet("stay-change")]
     public async Task<IActionResult> Read(CancellationToken ct)
@@ -20,6 +20,7 @@ public sealed class GuestStayChangeController(AppDbContext db, IGuestStayChangeS
 
         var latest = await changes.LatestAsync(booking.OrgId, booking.Id, ct);
         var waits = latest is { ApprovedAt: null, RejectedAt: null };
+        var offer = await offers.LatestAsync(booking.OrgId, booking.Id, ct);
         var (adults, children) = BookingGuestCounts.Of(booking);
         return Ok(new
         {
@@ -27,7 +28,8 @@ public sealed class GuestStayChangeController(AppDbContext db, IGuestStayChangeS
             adults,
             children,
             latest = latest is null ? null : StayChangeView.From(latest),
-            offer = waits ? null : StayOfferView.FromOpen(await offers.LatestAsync(booking.OrgId, booking.Id, ct))
+            offer = waits ? null : StayOfferView.FromOpen(offer),
+            lastOffer = LastOfferView.From(offer, clock.GetUtcNow().UtcDateTime)
         });
     }
 
@@ -101,5 +103,23 @@ public sealed class GuestStayChangeController(AppDbContext db, IGuestStayChangeS
         public static StayOfferView? FromOpen(GuestStayOffer? offer) => offer is { State: GuestStayOfferState.Open, Terms: var terms }
             ? new(offer.Id, terms.Arrival, terms.Departure, terms.Adults, terms.ChildrenAges.Count, terms.PreviousTotal, terms.NewTotal, terms.Currency, terms.ExpiresAt)
             : null;
+    }
+
+    public sealed record LastOfferView(Guid Id, string Status, DateTime ClosedAt, DateOnly CheckIn, DateOnly CheckOut, decimal Total, string Currency)
+    {
+        public static LastOfferView? From(GuestStayOffer? offer, DateTime now) => offer is { ClosedAt: { } closedAt, Terms: var terms } && offer.EndedLately(now)
+            ? new(offer.Id, StatusOf(offer.State), closedAt, terms.Arrival, terms.Departure, terms.NewTotal, terms.Currency)
+            : null;
+
+        private static string StatusOf(GuestStayOfferState state) => state switch
+        {
+            GuestStayOfferState.Accepted => "accepted",
+            GuestStayOfferState.WaitsForHost => "accepted_to_confirm",
+            GuestStayOfferState.Declined => "declined",
+            GuestStayOfferState.Expired => "expired",
+            GuestStayOfferState.Withdrawn => "withdrawn",
+            GuestStayOfferState.Outdated => "unavailable",
+            _ => throw new ArgumentOutOfRangeException(nameof(state), state, "Not the end of an offer."),
+        };
     }
 }

@@ -522,6 +522,15 @@ internal static class PostgresAdvisoryLocks
         // The update of one flow after a release (key: flow id): two servers never prepare the same version twice.
         AgentFlowUpdate = 70_531,
 
+        // The lessons and the proposals of an organization (key: org id): two servers never pay for the same trial.
+        AgentImprovement = 70_532,
+
+        // The observation of the versions a person accepted (key: org id). Its own lock: the trials of the night may last longer than an hour, and going back does not wait for them.
+        AgentImprovementWatch = 70_533,
+
+        /// <summary>The writes a connected assistant asks for one person: counted and added one at a time.</summary>
+        AgentOutsideRequests = 70_534,
+
         // The access to an outside site (key: portal connection id): one at a time, or two codes are sent and a refusal counts twice.
         AgentPortalAccess = 70_540,
     }

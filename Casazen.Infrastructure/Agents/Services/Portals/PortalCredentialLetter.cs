@@ -36,8 +36,8 @@ public sealed class PortalCredentialLetter(AppDbContext db, IEmailQueue emails)
         var query = db.Properties.AsNoTracking().Where(property => property.OrgId == orgId && property.IsActive);
         if (houses is not null)
             query = query.Where(property => houses.Contains(property.Id));
-        else if (card.Regions.Count > 0)
-            query = query.Where(property => property.RegionCode != null && card.Regions.Contains(property.RegionCode));
+        else
+            query = query.InRegionsOf(card);
         var rows = await query.OrderBy(property => property.Name).Take(MaxHouses).Select(property => new { property.Name, property.City, property.CinCode }).ToListAsync(ct);
 
         var name = First(org.LegalName, org.DisplayName, org.Name);

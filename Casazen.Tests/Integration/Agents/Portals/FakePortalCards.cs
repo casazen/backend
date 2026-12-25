@@ -22,7 +22,7 @@ public sealed class FakePortalCards : IPortalCardSource
 
     public const string CodeSender = "codici@portale.test";
 
-    private const string Card = """
+    internal const string Card = """
         {
           "key": "portale-prova",
           "status": "verified",

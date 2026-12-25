@@ -10,7 +10,6 @@ using Casazen.Core.Entities.Enums;
 using Casazen.Core.Utilities;
 using Casazen.Infrastructure.Agents.Jobs;
 using Casazen.Infrastructure.Agents.Services.Portals;
-using Casazen.Infrastructure.Agents.Services.Steps;
 using Casazen.Tests.Integration.Postgres;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -21,20 +20,6 @@ namespace Casazen.Tests.Integration.Agents.Portals;
 /// <summary>What the flows do on a connected site, and what a person does for them.</summary>
 public class PortalWorkPostgresTests(PortalWorld world) : PortalTestBase(world)
 {
-    private static readonly string SubmitWithAmount = $$"""
-        {
-          "schema": 2,
-          "goal": { "text": "La dichiarazione è presentata", "checks": ["steps.completed"] },
-          "steps": [
-            { "key": "conto", "kind": "agent", "agentName": "Conti", "tools": ["test.look"] },
-            { "key": "invio", "kind": "browser", "target": "{{FakePortalCards.Key}}/{{FakePortalCards.Submit}}", "input": ["conto"] }
-          ],
-          "loop": { "kind": "delegated", "maxAiDecisions": 4, "maxRevisions": 0, "onTransientError": "retryOnce", "onFailure": "stop" },
-          "limits": { "maxSteps": 12, "maxTokens": 60000, "maxAmount": 60, "currency": "EUR" },
-          "ask": ["amount.over_limit"]
-        }
-        """;
-
     [PostgresFact]
     public async Task Reading_ReturnsWhatTheSiteShowsWithoutThePeople()
     {
@@ -209,7 +194,7 @@ public class PortalWorkPostgresTests(PortalWorld world) : PortalTestBase(world)
         Assert.Equal(AgentRunStatus.Waiting, (await RunAsync(workspace, second)).Status);
         var question = await WaitOfAsync(first);
         Assert.Equal((AgentWaitKind.PersonalAccess, PortalReasons.AccessNeeded), (question.Kind, question.Code));
-        Assert.Contains(BrowserStepExecutor.AccessInput, question.QuestionJson!, StringComparison.Ordinal);
+        Assert.Contains(PortalAccessWait.AccessInput, question.QuestionJson!, StringComparison.Ordinal);
         Assert.Equal(PortalReasons.AccessShared, (await WaitOfAsync(second)).Code);
 
         await SignInByHandAsync(client, id);
@@ -232,7 +217,7 @@ public class PortalWorkPostgresTests(PortalWorld world) : PortalTestBase(world)
         var runId = await StartOnAsync(workspace, FakePortalCards.Read);
         await RunAsync(workspace, runId);
 
-        await AnswerAsync(workspace, runId, BrowserStepExecutor.Later);
+        await AnswerAsync(workspace, runId, PortalAccessWait.Later);
         var postponed = await RunAsync(workspace, runId);
 
         Assert.Equal(AgentRunStatus.Waiting, postponed.Status);
@@ -262,7 +247,7 @@ public class PortalWorkPostgresTests(PortalWorld world) : PortalTestBase(world)
         Factory.Clock.Advance(TimeSpan.FromMinutes(3.5));
         await SweepAsync();
         Assert.Equal(AgentRunStatus.WaitingPerson, (await RunAsync(workspace, runId)).Status);
-        Assert.Contains(BrowserStepExecutor.CodeInput, (await WaitOfAsync(runId)).QuestionJson!, StringComparison.Ordinal);
+        Assert.Contains(PortalAccessWait.CodeInput, (await WaitOfAsync(runId)).QuestionJson!, StringComparison.Ordinal);
         Assert.Equal(2, Portal.PasswordsReceived);
 
         await ReadAsync(await Client(workspace.OwnerId).PostAsJsonAsync($"{Route}/{id}/code", new { code = "260418" }));
@@ -496,23 +481,6 @@ public class PortalWorkPostgresTests(PortalWorld world) : PortalTestBase(world)
     }
 
     /// <summary>As the screen does: opens the page, sends what the person types and looks until they are in.</summary>
-    private static async Task SignInByHandAsync(HttpClient client, Guid id)
-    {
-        var path = $"{Route}/{id}/assisted-session";
-        Assert.Equal("open", Text(await ReadAsync(await client.PostAsync(path, null)), "state"));
-        foreach (var (kind, value) in new[] { ("key", "Tab"), ("type", FakePortal.User), ("key", "Tab"), ("type", FakePortal.Password), ("key", "Enter") })
-            Assert.Equal(HttpStatusCode.NoContent, (await client.PostAsJsonAsync($"{path}/input", new { kind, value })).StatusCode);
-
-        for (var look = 0; look < 40; look++)
-        {
-            if (Text(await ReadAsync(await client.GetAsync(path)), "state") == "signedIn")
-                return;
-            await Task.Delay(250);
-        }
-
-        Assert.Fail("The site never let the person in.");
-    }
-
     private Task SetNextAsync(Guid id, DateTime next) => Factory.WithDbAsync(async db =>
     {
         var row = await db.PortalConnections.IgnoreQueryFilters().SingleAsync(connection => connection.Id == id);

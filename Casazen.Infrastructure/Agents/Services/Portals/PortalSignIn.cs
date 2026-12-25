@@ -6,6 +6,7 @@ using Casazen.Core.Agents.Models;
 using Casazen.Core.Agents.Options;
 using Casazen.Core.Agents.Portals;
 using Casazen.Core.Features;
+using Casazen.Infrastructure.Agents.Services.Observability;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
@@ -45,6 +46,14 @@ public sealed class PortalSignIn(
 
     /// <summary>The caller holds the turn of the connection (<see cref="PortalStore.TakeTurnAsync"/>) and ends the visit with <see cref="LeaveAsync"/>.</summary>
     internal async Task<PortalEntry> EnterAsync(PortalConnection connection, PortalCard card, Guid? runId, CancellationToken ct)
+    {
+        using var trace = PortalTrace.Start(PortalTrace.Access, connection.OrgId, runId).On(card);
+        var entry = await TryEnterAsync(connection, card, runId, ct);
+        trace.End(entry.ReasonCode);
+        return entry;
+    }
+
+    private async Task<PortalEntry> TryEnterAsync(PortalConnection connection, PortalCard card, Guid? runId, CancellationToken ct)
     {
         if (!browser.IsConfigured)
             return new PortalEntry(null, PortalReasons.BrowserUnavailable);
@@ -96,15 +105,16 @@ public sealed class PortalSignIn(
     /// <summary>Types a code on the page that waits for it. The visit is closed here: who goes on uses the access that was kept.</summary>
     internal async Task<string> EnterCodeAsync(PortalConnection connection, PortalCard card, string code, string? userId, CancellationToken ct)
     {
+        using var trace = PortalTrace.Start(PortalTrace.Code, connection.OrgId).On(card);
         if (vault.Work(connection).Pending is not { } pending || pending.ExpiresAt <= store.Now)
-            return PortalReasons.CodeExpired;
+            return trace.End(PortalReasons.CodeExpired);
 
         var secrets = vault.Secrets(connection);
         var provider = pending.InSpid ? catalog.SpidProviders.FirstOrDefault(known => known.Key == secrets.SpidProvider) : null;
         var visit = new PortalVisit(browser, pending.BrowserSession, card, connection.OrgId, connection.Id, null, userId);
         try
         {
-            return (await TypeCodeAsync(visit, connection, provider, code, ct)).ReasonCode;
+            return trace.End((await TypeCodeAsync(visit, connection, provider, code, ct)).ReasonCode);
         }
         finally
         {

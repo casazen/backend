@@ -1,8 +1,8 @@
 # CasaZen · Documentazione di business
 
-**Versione 1.13 · Modello operativo, ruoli e flussi**
+**Versione 1.14 · Modello operativo, ruoli e flussi**
 
-Verificato il 2026-12-15 su backend `develop@d1e29459c`, frontend `develop@81ace249` e sulle modifiche agli abbonamenti in corso di integrazione. La disponibilità dei servizi dipende dalla configurazione dell’ambiente.
+Verificato il 2026-12-15 su backend `develop@d1e29459c`, frontend `develop@81ace249` e sulle modifiche agli abbonamenti in corso di integrazione. Il paragrafo [Lavori affidati a CasaZen](#lavori-affidati-a-casazen) è stato confrontato il 2026-12-25 con il codice del motore degli agenti. La disponibilità dei servizi dipende dalla configurazione dell’ambiente.
 
 CasaZen supporta il lavoro di chi gestisce immobili in affitto breve e lungo. La piattaforma coordina inventario, distribuzione, soggiorni, adempimenti, incassi, fornitori e rendicontazione. L’unità organizzativa è il workspace. Ogni pratica ha un referente operativo, un perimetro di accesso e un esito verificabile.
 
@@ -28,7 +28,7 @@ Il [Business plan](business-plan.md) contiene strategia e proiezioni. Il [listin
 
 ### Abbonamento e accessi
 
-**Attivazione.** Alla conferma dell’abbonamento il workspace riceve le funzioni Base del [listino](listino-prezzi.md). AI operativa e SDI si possono aggiungere anche in seguito e richiedono conferma separata dell’acquisto. I contratti precedenti conservano le condizioni concordate. Per i nuovi clienti le condizioni precedenti sono riservate ai soggetti autorizzati. Se l’accesso operativo è sospeso, chi gestisce l’abbonamento può ancora regolarizzarlo. Il rinnovo dei soli consensi lascia invariati piano, ruolo e tipo di affitto.
+**Attivazione.** Alla conferma dell’abbonamento il workspace riceve le funzioni Base del [listino](listino-prezzi.md#cosa-comprende-il-base). Per gli affitti brevi il Base comprende i prezzi suggeriti, il configuratore dei prezzi e gli sconti per i soggiorni lunghi, sia per Host sia per Agency. AI operativa e SDI si possono aggiungere anche in seguito e richiedono conferma separata dell’acquisto. I contratti precedenti conservano le condizioni concordate. Per i nuovi clienti le condizioni precedenti sono riservate ai soggetti autorizzati. Se l’accesso operativo è sospeso, chi gestisce l’abbonamento può ancora regolarizzarlo. Il rinnovo dei soli consensi lascia invariati piano, ruolo e tipo di affitto.
 
 **Team.** Host Base prevede di norma due posti, compreso il titolare. Agency Base prevede posti illimitati, portale proprietari e rendicontazione. L’amministratore assegna ruolo e immobili. Un invito valido riserva un posto fino ad accettazione, revoca o scadenza. Chi accetta opera nell’abbonamento del workspace e nei limiti del proprio incarico.
 
@@ -126,6 +126,53 @@ Messaggi di servizio, campagne e recensioni hanno regole distinte. Per campagne 
 **Automazioni di CasaZen.** Quando la funzione è attiva, chi gestisce tutta l’organizzazione può affidare a CasaZen la richiesta dei saldi delle prenotazioni dirette, il promemoria dei documenti agli ospiti e il rinnovo dei documenti dei proprietari. Con il modulo AI può far preparare anche la risposta alle richieste di prenotazione. Prima di attivarle vede che cosa avrebbero fatto nei casi passati. CasaZen può accettare una richiesta da sola solo se l’host lo sceglie e tutte le condizioni sono verificate; non rifiuta mai. Ciò che non riesce o non basta torna tra le attività dell’host.
 
 Per monitorare l’operatività si usano ore per immobile e periodo, eccezioni e attese per processo, tempi di risposta e riconciliazioni aperte. Le modifiche commerciali passano attraverso simulazione e accettazione sul perimetro interessato, formazione e misurazione dopo l’avvio.
+
+### Lavori affidati a CasaZen
+
+Con il modulo AI, e quando la funzione è attiva, Host e Agency possono affidare a CasaZen un lavoro che si ripete. Il lavoro si chiama **flusso**. Per ogni caso, per esempio una pulizia tra due soggiorni, CasaZen apre un **incarico** e lo segue fino al risultato. [Listino](listino-prezzi.md) · [Come funziona](documentazione-tecnica.md#7-motore-degli-agenti)
+
+1. **Scelta.** La persona scrive che cosa vuole con parole proprie, risponde a poche domande e vede la proposta prima di accettarla. Se un flusso fa già quel lavoro, CasaZen lo dice e propone di modificarlo.
+2. **Prova.** Il flusso lavora sui casi recenti senza effetti e mostra che cosa avrebbe fatto. Poi si attiva.
+3. **Lavoro.** CasaZen controlla i risultati sui dati, per esempio che il fornitore abbia accettato e che le foto ci siano. Non considera finito un lavoro solo perché qualcuno lo ha scritto.
+4. **Conferma.** Le domande arrivano in **Da approvare**. Di partenza CasaZen chiede prima di spendere, scrivere a qualcuno o cambiare un prezzo. Chi gestisce può allargare i limiti, ma alcune azioni chiedono sempre un sì.
+5. **Consegna.** Se manca un dato, il tempo finisce o qualcosa non torna, il caso passa a una persona con il motivo e i passi già fatti. La persona può rispondere, occuparsene o fermarlo.
+
+I lavori già pronti coprono pulizie, soggiorni, adempimenti, prezzi, bonifici ai proprietari e nuove case.
+
+| Lavoro | Che cosa fa CasaZen | Che cosa resta alla persona |
+|---|---|---|
+| Pulizie tra due soggiorni | Trova il fornitore abituale o un’alternativa, controlla accettazione e foto, avvisa l’ospite | Spese sopra il limite, casi a rischio, foto mancanti |
+| Notte in più | Legge la richiesta, verifica disponibilità e prezzo, prepara l’offerta | Il sì prima dell’offerta. Il soggiorno cambia solo se l’ospite accetta |
+| Ricevute e ISTAT | Ogni sera confronta gli invii con le risposte di Questura e regione | Correzioni e nuovi invii |
+| ISTAT del mese | Per ogni casa sceglie la strada possibile: invio diretto, sito della regione o attività per una persona. Poi controlla la ricevuta | La conferma prima dell’invio e i mesi che restano a mano. Oggi nessun sito regionale riceve invii da CasaZen |
+| Prezzi con l’AI | Prepara la proposta notte per notte, con il prezzo di prima e di dopo | Sempre la conferma |
+| Bonifici ai proprietari | Prepara l’elenco dei bonifici e il file per la banca | Il pagamento |
+| Nuova casa e guida | Chiede un dato alla volta e lo salva | Foto, documenti, credenziali e pubblicazione |
+
+**Chi risponde.** Ogni flusso ha un responsabile e può fare solo ciò che quella persona può fare a mano. Se il responsabile lascia l’organizzazione il flusso passa a un amministratore, che riceve un avviso. L’host resta responsabile di prezzi, accordi con i fornitori e adempimenti.
+
+**Prezzi.** I prezzi suggeriti e il configuratore sono nel Base e non consumano credito. I prezzi calcolati con l’AI e il flusso che li prepara richiedono il modulo AI e ne usano il credito.
+
+**Memoria.** Con il flag `AgentMemory` attivo CasaZen ricorda ciò che la persona le dice, per esempio come lavora un fornitore o che cosa serve in una casa. Può anche notare un’abitudine e proporla: vale solo dopo un sì. Le voci si leggono, si correggono e si cancellano. Dati di salute, documenti, pagamenti e codici non si ricordano.
+
+**Suggerimenti.** Con il flag `AutomationSuggestions` attivo, quando una persona ripete la stessa azione, CasaZen può proporre di occuparsene. Si può accettare, rimandare o rifiutare. Accettare apre la proposta e non attiva nulla da solo.
+
+**Siti collegati.** Con il flag `AgentBrowser` attivo un flusso può entrare in un sito che il cliente ha collegato, con la password del cliente o con la persona che completa l’accesso. Con il flag `AgentSpidAccess` attivo CasaZen può accedere con SPID solo con il consenso della persona titolare, che può toglierlo in ogni momento. Un invio ufficiale chiede sempre la conferma. Un sito si può usare solo dopo una prova con un account reale.
+
+**Miglioramenti.** Con il flag `AgentImprovement` attivo, quando lo stesso errore si ripete CasaZen propone una versione migliore del flusso, provata sugli stessi casi. Non può cambiare importi, permessi o conferme.
+
+**Assistenti esterni.** Con il flag `AgentMcp` attivo chi usa già un proprio assistente AI può collegarlo a CasaZen, se un amministratore lo permette. L’assistente legge ciò che la persona può leggere e ogni azione aspetta un sì in **Da approvare**.
+
+**Servizi esterni.** Con il flag `AgentWebhooks` attivo un flusso può avvisare un altro programma, per esempio il gestionale dell’agenzia. Solo un amministratore aggiunge e conferma l’indirizzo. I dati degli ospiti restano esclusi se l’amministratore non li include.
+
+Dopo un aggiornamento di CasaZen i flussi continuano a lavorare. Se una modifica cambia ciò che il flusso fa o chiede, la decide il responsabile. Quando il credito AI finisce, il lavoro che lo richiede si ferma e lo si riprende dopo la ricarica.
+
+### Punti da confermare sui lavori affidati
+
+Stato al 2026-12-25.
+
+- **Prove con servizi veri.** Finora i lavori sono stati provati solo con AI, siti e servizi simulati. Prima di proporli ai clienti serve una prova in un ambiente pubblicato, con un’AI vera. I siti delle regioni e gli assistenti esterni vanno provati con account reali.
+- **Controllo tecnico dei flussi.** CasaZen può mandare a un servizio esterno i dati tecnici di funzionamento, senza contenuti di ospiti e fornitori. Grafana Cloud, nel piano gratuito, è solo una possibilità tecnica: l’invio non è mai stato provato e il fornitore non è fra i sub-responsabili dichiarati. Prima di usarlo con i dati dei clienti vanno confermati fornitore, regione dei dati e aggiornamento dell’elenco dei sub-responsabili.
 
 ### Verifica delle integrazioni
 

@@ -25,7 +25,13 @@ internal sealed class PortalVisit(IPortalBrowser browser, string session, Portal
     /// <summary>How many elements the model found again in this visit. A page all changed is for a person, not for guesses one after the other.</summary>
     public int Repairs { get; set; }
 
-    public Task<PortalBrowserReply> ActAsync(PortalBrowserAction action, CancellationToken ct) => browser.ActAsync(session, action, ct);
+    public int Actions { get; private set; }
+
+    public Task<PortalBrowserReply> ActAsync(PortalBrowserAction action, CancellationToken ct)
+    {
+        Actions++;
+        return browser.ActAsync(session, action, ct);
+    }
 
     public Task CloseAsync() => browser.CloseAsync(session);
 

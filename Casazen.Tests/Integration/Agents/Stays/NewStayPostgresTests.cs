@@ -8,6 +8,7 @@ using Casazen.Core.Agents.Services;
 using Casazen.Core.Entities;
 using Casazen.Infrastructure.Agents.Services;
 using Casazen.Infrastructure.Agents.Services.Checks;
+using Casazen.Infrastructure.Agents.Services.Evaluations;
 using Casazen.Infrastructure.Agents.Tools;
 using Casazen.Tests.Integration.Postgres;
 using Xunit;
@@ -38,7 +39,10 @@ public sealed partial class NewStayPostgresTests(StaySimulationFactory factory)
         {
             if (row.Before is { } before)
                 await before(world);
-            await world.PublishAsync(PreparesBookings(Filled(world, row.Request), row.Found is null));
+            var request = Filled(world, row.Request);
+            await world.PublishAsync(row.Found is null
+                ? SpecialistFlows.WorksUntil(AgentSpecialistKeys.Bookings, request, BookingCreatedCheck.Name)
+                : SpecialistFlows.Works(AgentSpecialistKeys.Bookings, request));
             var there = (await world.StaysAsync()).Select(stay => stay.Id).ToHashSet();
             var dialog = new Queue<Exchange>(row.Dialog);
             world.Person = question =>
@@ -109,22 +113,6 @@ public sealed partial class NewStayPostgresTests(StaySimulationFactory factory)
 
     private static string FilledForPage(StaySimulation world, string text) =>
         Day().Replace(text, day => world.Day(int.Parse(day.Groups[1].Value, CultureInfo.InvariantCulture)).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
-
-    // The specialist as the catalog gives it to anybody who builds a flow, with all its tools.
-    private static AgentFlowDefinition PreparesBookings(string request, bool makesOne)
-    {
-        var specialist = AgentSpecialistCatalog.Find(AgentSpecialistKeys.Bookings)!;
-        var work = new AgentFlowStep { Key = "lavora", Kind = AgentStepKind.Agent, AgentName = "Prenotazioni", Message = request, Skills = specialist.Skills, Tools = specialist.Tools };
-        var control = new AgentFlowStep { Key = "creata", Kind = AgentStepKind.Check, After = ["lavora"], Input = [BookingCreatedCheck.Name], OnReject = new AgentFlowReject("lavora", 1) };
-        return new AgentFlowDefinition
-        {
-            Goal = new AgentFlowGoal { Text = "La richiesta è fatta.", Checks = [AgentFlowPlanner.StepsCompletedCheck] },
-            Steps = makesOne ? [work, control] : [work],
-            Loop = new AgentFlowLoop { Kind = "interactive", MaxAiDecisions = 20, MaxRevisions = 1, OnTransientError = AgentLoopRules.RetryOnce, OnFailure = AgentLoopRules.HandOver },
-            Limits = new AgentFlowLimits { MaxSteps = 50, MaxTokens = AgentFlowDefinitionValidator.HighestTokenLimit },
-            Ask = [AgentReasons.ToolAmountOverLimit],
-        };
-    }
 
     [GeneratedRegex(@"\{(-?\d+)\}")]
     private static partial Regex Day();
