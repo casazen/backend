@@ -43,7 +43,7 @@ public class AgentAppContractPostgresTests(AgentBuilderFactory factory) : AgentB
         ["request.status"] = "asking,proposal,match,conflict,notPossible,testing,ready,done",
         ["messages.from"] = "you,casazen",
         ["question.kind"] = "choice,text,amount,date,property,person,file",
-        ["steps.kind"] = "routine,script,webhook,agent,check,confirm,builtin",
+        ["steps.kind"] = "routine,script,webhook,agent,check,confirm,builtin,browser",
         ["cases.outcome"] = "ok,ask,fail",
         ["result.kind"] = "flow,action,navigation",
     };

@@ -26,7 +26,7 @@ public class IstatMonthTextsTests
 
     public static TheoryData<string> Endings() =>
     [
-        IstatMonthCodes.NoRoute, IstatMonthCodes.DataIncomplete, IstatMonthCodes.SentToCheck, IstatMonthCodes.Declined, IstatMonthCodes.SiteStopped, IstatMonthCodes.Changed, IstatMonthCodes.Left,
+        IstatMonthCodes.NoRoute, IstatMonthCodes.DataIncomplete, IstatMonthCodes.SentToCheck, IstatMonthCodes.Declined, IstatMonthCodes.SiteStopped, IstatMonthCodes.Changed, IstatMonthCodes.MonthOver, IstatMonthCodes.Left,
     ];
 
     [Fact]

@@ -70,6 +70,14 @@ public sealed class PortalAccessJob(
             await codes.TypeArrivedAsync(orgId, connectionId, ct);
     }
 
+    /// <summary>After the exit of the person whose identity a connection used is saved.</summary>
+    [AutomaticRetry(Attempts = 2, OnAttemptsExceeded = AttemptsExceededAction.Delete)]
+    public async Task HolderLeftAsync(Guid orgId, Guid connectionId, CancellationToken ct)
+    {
+        if (Enter(orgId))
+            await followUp.HolderLeftAsync(orgId, connectionId, ct);
+    }
+
     /// <summary>Reads a message that arrived at an address of CasaZen and, if it holds the code a connection waits for, types it.</summary>
     [AutomaticRetry(Attempts = 2, DelaysInSeconds = [3, 10], OnAttemptsExceeded = AttemptsExceededAction.Delete)]
     public async Task ReceiveMailAsync(string messageId, CancellationToken ct)

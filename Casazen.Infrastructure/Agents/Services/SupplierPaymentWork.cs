@@ -20,6 +20,8 @@ public sealed class SupplierPaymentWork(SupplierPaymentJobs jobs, IAgentToolRunn
         "when the work of a supplier is finished, leaves the person one thing to do: the amount to pay, how the work was left (photos, list, hours) and the page where they pay. It never pays; it does "
         + "nothing when the payment starts by itself or is already done. Put it after a check on supplier.work_checked";
 
+    public IReadOnlyList<string> Tools { get; } = [SupplierPaymentPrepareTool.Name];
+
     public async Task<AgentStepResult> ExecuteAsync(AgentStepContext context, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(context);

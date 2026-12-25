@@ -158,7 +158,7 @@ I lavori già pronti coprono pulizie, soggiorni, adempimenti, prezzi, bonifici a
 
 **Suggerimenti.** Con il flag `AutomationSuggestions` attivo, quando una persona ripete la stessa azione, CasaZen può proporre di occuparsene. Si può accettare, rimandare o rifiutare. Accettare apre la proposta e non attiva nulla da solo.
 
-**Siti collegati.** Con il flag `AgentBrowser` attivo un flusso può entrare in un sito che il cliente ha collegato, con la password del cliente o con la persona che completa l’accesso. Con il flag `AgentSpidAccess` attivo CasaZen può accedere con SPID solo con il consenso della persona titolare, che può toglierlo in ogni momento. Un invio ufficiale chiede sempre la conferma. Un sito si può usare solo dopo una prova con un account reale.
+**Siti collegati.** Con il flag `AgentBrowser` attivo un flusso può entrare in un sito che il cliente ha collegato, con la password del cliente o con la persona che completa l’accesso. Con il flag `AgentSpidAccess` attivo CasaZen può accedere con SPID solo con il consenso della persona titolare, che può toglierlo in ogni momento. Se quella persona lascia l’organizzazione il collegamento si chiude da solo. La prova dei consensi dati e tolti resta anche dopo l’eliminazione del collegamento. Un invio ufficiale chiede sempre la conferma. Un sito si può usare solo dopo una prova con un account reale.
 
 **Miglioramenti.** Con il flag `AgentImprovement` attivo, quando lo stesso errore si ripete CasaZen propone una versione migliore del flusso, provata sugli stessi casi. Non può cambiare importi, permessi o conferme.
 

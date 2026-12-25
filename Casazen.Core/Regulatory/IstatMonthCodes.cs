@@ -41,6 +41,9 @@ public static class IstatMonthCodes
     /// <summary>The stays changed after the question: what the person said yes to is no longer what would be sent.</summary>
     public const string Changed = "istat.changed";
 
+    /// <summary>Another month ended before the answer: CasaZen sends only the last one, and nobody proved this one.</summary>
+    public const string MonthOver = "istat.month_over";
+
     public const string Declined = "istat.declined";
 
     /// <summary>The site stopped before anything was sent.</summary>
@@ -57,7 +60,7 @@ public static class IstatMonthCodes
     public static IReadOnlyList<string> All { get; } =
     [
         Proven, SentByOthers, Sending, Direct, Site, NoRoute, DataIncomplete, SentToCheck, Sent, ReceiptDiffers, ReceiptMissing, ReceiptNotFound, Refused, PartlyAccepted, NoAnswer,
-        CredentialsRefused, Changed, Declined, SiteStopped, Left, Unfollowed, AskDirect, AskSite,
+        CredentialsRefused, Changed, MonthOver, Declined, SiteStopped, Left, Unfollowed, AskDirect, AskSite,
     ];
 }
 

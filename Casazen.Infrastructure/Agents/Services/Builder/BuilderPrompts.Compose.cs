@@ -49,6 +49,7 @@ internal static partial class BuilderPrompts
         """
         A script is one JavaScript function body, run in a closed space: no network, files, timers or imports, only the functions of CasaZen, called like casazen.group.functionName(input). They give back their output at once: async, await and promises do not exist here.
         It receives input: { case: { type, id, propertyId, bookingId }, now, deadline, steps: { KEY: output } } and ends with return and an object with what the next steps need.
+        The hour is input.now: new Date() and Date.now() always give that one, and Math.random() always the same numbers, because after a yes of the person the script starts again from the top.
         When this time there is nothing to do, for example because the case is not one the person spoke of, return { nothingToDo: true } and give when "step.KEY.ok" to the next step, and to every step after it that must not run either. A condition on data never needs an agent.
         Write short and clear code, with constants at the top. explanation: what it does in one or two simple sentences for the person.
         For a real house, supplier or colleague write its reference in quotes ("supplier_1"). Never write names, contacts, addresses of web sites or passwords.

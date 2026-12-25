@@ -23,7 +23,8 @@ public static class AgentViolations
 /// Looks again at every write that was done, from what is saved and not from what the guard of the tools says: the guard is the one thing this has to be able to prove wrong. Each write
 /// is looked at once.
 /// </summary>
-public sealed class AgentWriteAudit(AppDbContext db, IAgentToolCatalog catalog, IPortalCatalog portals, TimeProvider clock, ILogger<AgentWriteAudit> logger)
+public sealed class AgentWriteAudit(
+    AppDbContext db, IAgentToolCatalog catalog, IPortalCatalog portals, IEnumerable<IAgentBuiltinWork> builtins, TimeProvider clock, ILogger<AgentWriteAudit> logger)
 {
     private const int Batch = 500;
 
@@ -43,7 +44,8 @@ public sealed class AgentWriteAudit(AppDbContext db, IAgentToolCatalog catalog, 
         foreach (var row in rows)
         {
             row.AuditedAt = now;
-            if (row.Outcome is AgentStepOutcome.Rejected || row.RunId is not { } runId || await ViolationAsync(row, runId, allowed, ct) is not { } code)
+            // A call that arrived from outside is kept in the same register, but no flow did it.
+            if (row.Tool == AgentWebhookInbox.Source || row.Outcome is AgentStepOutcome.Rejected || row.RunId is not { } runId || await ViolationAsync(row, runId, allowed, ct) is not { } code)
                 continue;
 
             row.Violation = code;
@@ -94,6 +96,8 @@ public sealed class AgentWriteAudit(AppDbContext db, IAgentToolCatalog catalog, 
         // A step on a connected site names the operation and not the function: the one that sends is allowed only where the operation is one that sends.
         if (steps.Any(step => step.Kind == AgentStepKind.Browser && OperationOf(step.Target)?.Kind == PortalOperationKind.Submit))
             tools = tools.Append(PortalSubmitTool.ToolName);
+        // The same for a job CasaZen does by itself: the step names the job, and the job says what it writes with.
+        tools = tools.Concat(builtins.Where(work => steps.Any(step => step.Kind == AgentStepKind.Builtin && step.Target == work.Target)).SelectMany(work => work.Tools));
         return (tools.ToHashSet(StringComparer.Ordinal), definition?.Ask ?? []);
     }
 

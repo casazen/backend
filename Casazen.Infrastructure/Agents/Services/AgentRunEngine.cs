@@ -294,7 +294,14 @@ public sealed class AgentRunEngine(
             run.OrgId, run.Id, run.FlowId, run.FlowVersionId, tick.Flow.Name, tick.Definition, step, tick.Subject, run.OwnerUserId, number, key,
             AgentFlowRules.LimitsOf(tick.Flow, tick.Definition, step.Tools, run.DryRun) with { ToolVersions = await AgentFunctionPins.OfAsync(db, run.OrgId, run.FlowVersionId, ct) },
             await AgentWebhookInbox.OutputsAsync(db, run, state, ct), progress.Memory, answer, now, run.Deadline,
-            tick.Limits.MaxTokens - (run.TokensUsed - state.TokensBefore), decisions - (run.AiDecisions - state.DecisionsBefore), run.DryRun);
+            tick.Limits.MaxTokens - (run.TokensUsed - state.TokensBefore), decisions - (run.AiDecisions - state.DecisionsBefore), run.DryRun)
+        {
+            SaveMemory = token =>
+            {
+                run.StateJson = AgentJson.Serialize(state);
+                return db.SaveChangesAsync(token);
+            },
+        };
         var result = await dispatcher.ExecuteAsync(context, ct);
 
         if (row is null && result.Progress != AgentStepProgress.Decided)
@@ -588,7 +595,7 @@ public sealed class AgentRunEngine(
         if (checks.Find(code) is not { } check)
             return null;
 
-        var result = await check.EvaluateAsync(new AgentCheckContext(tick.Run.OrgId, tick.Subject, tick.Run.OwnerUserId, tick.Now, tick.Run.Deadline, tick.Run.DryRun, MaxAmount: tick.Flow.MaxAmount, Currency: tick.Limits.Currency, PropertyIds: tick.Flow.PropertyIds), ct);
+        var result = await check.EvaluateAsync(new AgentCheckContext(tick.Run.OrgId, tick.Subject, tick.Run.OwnerUserId, tick.Now, tick.Run.Deadline, tick.Run.DryRun, MaxAmount: tick.Flow.MaxAmount, Currency: tick.Limits.Currency, PropertyIds: tick.Flow.PropertyIds, StartedAt: tick.Run.StartedAt), ct);
         tick.Run.TokensUsed += result.Tokens;
         return result.Passed;
     }
@@ -609,6 +616,7 @@ public sealed class AgentRunEngine(
         progress.Retries = 0;
         progress.Memory.Pending = null;
         progress.Memory.Note = null;
+        progress.Memory.Script = null;
     }
 
     private static string ReasonOf(AgentStepResult result) =>

@@ -252,6 +252,9 @@
   <data name="AgentReasonIstatChanged" xml:space="preserve">
     <value>The stays changed after the question: I sent nothing</value>
   </data>
+  <data name="AgentReasonIstatMonthOver" xml:space="preserve">
+    <value>The month changed before the confirmation: I sent nothing</value>
+  </data>
   <data name="AgentReasonIstatDeclined" xml:space="preserve">
     <value>The sending was not confirmed: I sent nothing</value>
   </data>

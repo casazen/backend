@@ -63,6 +63,8 @@ internal static class Simulated
     public static object Webhook(string key, string target, string[]? after = null, bool spends = true, string? when = null, string[]? input = null) =>
         new { key, kind = "webhook", title = "Manda", target, after, spends, when, input };
 
+    public static object Site(string key, string target, string[]? after = null) => new { key, kind = "browser", titleIt = "Guarda il sito", titleEn = "Looks at the site", target, after };
+
     public static object Routine(string key, string name, string start, object[] actions, int? days = null, int? hours = null) =>
         new { key, kind = "routine", title = name, routine = new { name, summary = name, @event = start, days, hours, actions } };
 

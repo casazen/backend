@@ -33,6 +33,9 @@ public sealed class IstatMonthJob(IIstatMonths months, IAgentToolRunner runner, 
 
         public Work? Current { get; set; }
 
+        /// <summary>The houses whose month was not proven yet at the last look.</summary>
+        public HashSet<Guid>? Open { get; set; }
+
         public PortalAsked? Asked { get; set; }
 
         /// <summary>The site did not answer once already.</summary>
@@ -58,6 +61,8 @@ public sealed class IstatMonthJob(IIstatMonths months, IAgentToolRunner runner, 
     public string Meaning =>
         "sends the ISTAT report of the last closed month, house by house: straight to the region where it can, else on the site of the region the client connected, else it leaves the numbers and "
         + "what to do to a person. It asks before each sending, reads the receipts and never sends a month twice";
+
+    public IReadOnlyList<string> Tools { get; } = [IstatMonthDesk.SendTool, IstatMonthDesk.ReceiptTool, IstatMonthDesk.HandOverTool];
 
     public async Task<AgentStepResult> ExecuteAsync(AgentStepContext context, CancellationToken ct)
     {
@@ -86,6 +91,13 @@ public sealed class IstatMonthJob(IIstatMonths months, IAgentToolRunner runner, 
             return Again(ending.Code, asked);
         }
 
+        if (IsOver(notes) && notes.Current is { } late && late.Tool != IstatMonthDesk.HandOverTool)
+        {
+            notes.Open ??= [.. late.Houses];
+            (notes.Current, notes.Asked, notes.Retried) = (null, null, false);
+            return Again(IstatMonthCodes.MonthOver, late);
+        }
+
         if (notes is { Current: { } waited, Asked: { } site })
         {
             if (await access.AfterAsync(context, site, ct) is { } waiting)
@@ -93,7 +105,7 @@ public sealed class IstatMonthJob(IIstatMonths months, IAgentToolRunner runner, 
             notes.Asked = null;
         }
 
-        var plans = await months.PlanAsync(context.OrgId, notes.Month, houses, ct);
+        var plans = await PlansAsync(context.OrgId, notes, houses, ct);
         if ((notes.Current ??= Next(notes, plans)) is not { } work)
             return Finished(notes, plans);
 
@@ -149,6 +161,19 @@ public sealed class IstatMonthJob(IIstatMonths months, IAgentToolRunner runner, 
 
         GiveUp(notes, work, new Ending(IstatMonthCodes.SiteStopped, result.ReasonCode));
         return Again(IstatMonthCodes.SiteStopped, work);
+    }
+
+    // A person may answer when another month is already over: CasaZen sends only the last one.
+    private bool IsOver(Notes notes) => notes.Month < months.LastMonth;
+
+    private async Task<IReadOnlyList<IstatMonthPlan>> PlansAsync(Guid orgId, Notes notes, IReadOnlyList<Guid>? houses, CancellationToken ct)
+    {
+        if (IsOver(notes))
+            return await months.PlanAsync(orgId, notes.Month, AgentHouses.Among(houses, notes.Open ?? []), ct);
+
+        var plans = await months.PlanAsync(orgId, notes.Month, houses, ct);
+        notes.Open = [.. plans.Where(plan => plan.Route != IstatRoute.None || plan.Code == IstatMonthCodes.Sending).Select(plan => plan.PropertyId)];
+        return plans;
     }
 
     private static Work? Next(Notes notes, IReadOnlyList<IstatMonthPlan> plans)
@@ -248,10 +273,13 @@ public sealed class IstatMonthJob(IIstatMonths months, IAgentToolRunner runner, 
         (notes.Current, notes.Asked, notes.Retried) = (null, null, false);
     }
 
-    private static AgentStepResult Finished(Notes notes, IReadOnlyList<IstatMonthPlan> plans)
+    private AgentStepResult Finished(Notes notes, IReadOnlyList<IstatMonthPlan> plans)
     {
         var (open, sending) = (plans.Count(plan => plan.Route != IstatRoute.None), plans.Count(plan => plan.Code == IstatMonthCodes.Sending));
-        var code = open > 0 ? IstatMonthCodes.Left : sending > 0 ? IstatMonthCodes.Sending : IstatMonthCodes.Proven;
+        var code = open > 0 ? IstatMonthCodes.Left
+            : sending > 0 ? IstatMonthCodes.Sending
+            : plans.Count == 0 && IsOver(notes) ? IstatMonthCodes.MonthOver
+            : IstatMonthCodes.Proven;
         return AgentStepResult.Done(code, AgentJson.ToElement(new
         {
             month = notes.Month.ToString("yyyy-MM", CultureInfo.InvariantCulture),
@@ -266,7 +294,7 @@ public sealed class IstatMonthJob(IIstatMonths months, IAgentToolRunner runner, 
     // A trial asks nobody and finds no receipt: it goes through every way as if each yes were given.
     private async Task<AgentStepResult> TryAsync(AgentStepContext context, Notes notes, IReadOnlyList<Guid>? houses, CancellationToken ct)
     {
-        var plans = await months.PlanAsync(context.OrgId, notes.Month, houses, ct);
+        var plans = await PlansAsync(context.OrgId, notes, houses, ct);
         AgentToolResult? question = null;
         while (Next(notes, plans) is { } work)
         {

@@ -104,7 +104,7 @@ public sealed class PortalAssistedAccess(
                 mine = work.Assisted?.BrowserSession == session.BrowserSession;
                 if (!mine)
                     return;
-                vault.Put(row, work with { Assisted = null });
+                vault.Put(row, work with { Assisted = null, CodeRefusedAlone = false });
                 if (row.AccessKind == PortalAccessKind.Assisted)
                     row.HolderUserId = userId;
                 // The person proved the site lets them in: the refusal of before is over.

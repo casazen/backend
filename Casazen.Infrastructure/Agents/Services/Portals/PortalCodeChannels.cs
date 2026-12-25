@@ -15,7 +15,7 @@ public sealed class PortalCodeChannels(IOptionsMonitor<PortalOptions> options)
 
     public bool HasMailbox => options.CurrentValue.Mailbox is { Domain.Length: > 0, WebhookSecret.Length: > 0, ApiKey.Length: > 0 } && options.CurrentValue.SecretKey is { Length: > 0 };
 
-    public string? AddressOf(Guid connectionId) => HasMailbox ? $"{connectionId:N}{Seal(connectionId)}@{options.CurrentValue.Mailbox.Domain}" : null;
+    public string? AddressOf(Guid connectionId) => HasMailbox ? $"{connectionId:N}{Seal(connectionId, options.CurrentValue.SecretKey!)}@{options.CurrentValue.Mailbox.Domain}" : null;
 
     /// <summary>The connection an address belongs to. The seal makes it impossible to write to a connection by guessing its identifier.</summary>
     public Guid? ConnectionOf(string? address)
@@ -28,7 +28,10 @@ public sealed class PortalCodeChannels(IOptionsMonitor<PortalOptions> options)
             return null;
         }
 
-        return CryptographicOperations.FixedTimeEquals(Encoding.ASCII.GetBytes(address[IdLength..at].ToLowerInvariant()), Encoding.ASCII.GetBytes(Seal(id))) ? id : null;
+        // The site keeps writing to the address it was given: a change of key must not lose its codes.
+        var written = Encoding.ASCII.GetBytes(address[IdLength..at].ToLowerInvariant());
+        return new[] { options.CurrentValue.SecretKey, options.CurrentValue.PreviousSecretKey }
+            .Any(key => key is { Length: > 0 } && CryptographicOperations.FixedTimeEquals(written, Encoding.ASCII.GetBytes(Seal(id, key)))) ? id : null;
     }
 
     public string? PhoneOf(Guid orgId) =>
@@ -64,8 +67,8 @@ public sealed class PortalCodeChannels(IOptionsMonitor<PortalOptions> options)
             || (Digits(name).Length > 5 && Digits(name) == Digits(address)));
     }
 
-    private string Seal(Guid connectionId) =>
-        Convert.ToHexStringLower(HMACSHA256.HashData(Encoding.UTF8.GetBytes(options.CurrentValue.SecretKey!), Encoding.UTF8.GetBytes($"mailbox:{connectionId:N}")))[..SealLength];
+    private static string Seal(Guid connectionId, string key) =>
+        Convert.ToHexStringLower(HMACSHA256.HashData(Encoding.UTF8.GetBytes(key), Encoding.UTF8.GetBytes($"mailbox:{connectionId:N}")))[..SealLength];
 
     private static string Digits(string? text) => text is null ? string.Empty : string.Concat(text.Where(char.IsAsciiDigit));
 }

@@ -25,7 +25,8 @@ public sealed record AgentCheckContext(
     string? IdempotencyKey = null,
     decimal? MaxAmount = null,
     string? Currency = null,
-    IReadOnlyList<Guid>? PropertyIds = null);
+    IReadOnlyList<Guid>? PropertyIds = null,
+    DateTime? StartedAt = null);
 
 /// <summary>
 /// <see cref="Passed"/> is <c>null</c> while it cannot be told yet: the run waits instead of refusing the work. <see cref="LookAgainAt"/> is the moment the answer changes by itself,

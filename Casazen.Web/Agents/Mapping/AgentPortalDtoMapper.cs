@@ -15,8 +15,8 @@ public sealed class AgentPortalDtoMapper(AgentTexts texts, IPortalCatalog catalo
         [.. catalog.Cards.Select(Site)],
         [.. catalog.SpidProviders.Select(provider => new AgentSpidProviderDto(provider.Key, provider.Name, provider.Automatic is not null && catalog.IsUsable(provider)))],
         new AgentPortalConsentsDto(
-            new AgentPortalConsentDto(PortalConsent.CodesVersion, Text("AgentPortalConsentCodes")),
-            new AgentPortalConsentDto(PortalConsent.SpidVersion, Text("AgentPortalConsentSpid"))),
+            new AgentPortalConsentDto(PortalConsent.CodesVersion, Text(PortalConsent.Texts[PortalConsent.CodesVersion])),
+            new AgentPortalConsentDto(PortalConsent.SpidVersion, Text(PortalConsent.Texts[PortalConsent.SpidVersion]))),
         browser.IsConfigured && vault.IsReady,
         featureFlags.IsOn(FeatureFlags.AgentSpidAccess));
 

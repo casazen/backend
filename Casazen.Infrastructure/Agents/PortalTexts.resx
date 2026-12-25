@@ -36,10 +36,10 @@
   <data name="AgentOptionLater" xml:space="preserve">
     <value>Ricordamelo domani</value>
   </data>
-  <data name="AgentPortalConsentCodes" xml:space="preserve">
+  <data name="AgentPortalConsentCodes20261224" xml:space="preserve">
     <value>Autorizzo CasaZen a usare la password e i codici di questo sito solo per i lavori che ho scelto. Posso smettere quando voglio: CasaZen cancella tutto subito.</value>
   </data>
-  <data name="AgentPortalConsentSpid" xml:space="preserve">
+  <data name="AgentPortalConsentSpid20261224" xml:space="preserve">
     <value>SPID è personale. Il tuo gestore ne chiede un uso solo tuo. Se accetti, CasaZen entra al posto tuo e ti avvisa ogni volta. Lo SPID è mio e autorizzo CasaZen. Posso smettere quando voglio: CasaZen cancella tutto subito.</value>
   </data>
   <data name="AgentQuestionPortalSubmit" xml:space="preserve">

@@ -107,9 +107,9 @@ public sealed class SupplierPaymentTodos(AppDbContext db, IInternalActivityServi
 
         var ids = requests.Select(r => r.Id).ToArray();
         var payments = await SupplierPaymentReadModels.HostStatesAsync(db, scope.OrgId, ids, ct);
-        var disputed = await db.ServicePaymentDisputes.AsNoTracking().IgnoreQueryFilters()
-            .Where(dispute => ids.Contains(dispute.ServiceRequestId) && OpenDisputes.Contains(dispute.Status))
-            .Select(dispute => dispute.ServiceRequestId)
+        var disputed = await db.ServicePaymentDisputes.AsNoTracking()
+            .Where(d => ids.Contains(d.ServiceRequestId) && OpenDisputes.Contains(d.Status))
+            .Select(d => d.ServiceRequestId)
             .ToHashSetAsync(ct);
         return [.. requests.Select(request => CaseOf(request, payments.GetValueOrDefault(request.Id), disputed.Contains(request.Id)))];
     }

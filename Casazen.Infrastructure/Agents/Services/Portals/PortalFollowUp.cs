@@ -1,5 +1,6 @@
 using Casazen.Core.Agents.Entities;
 using Casazen.Core.Agents.Enums;
+using Casazen.Core.Agents.Portals;
 using Casazen.Infrastructure.Agents.Jobs;
 using Hangfire;
 
@@ -34,6 +35,16 @@ public sealed class PortalFollowUp(PortalStore store, PortalWaits waits, IBackgr
             await waits.WakeAsync(orgId, id, ct);
         else
             await CheckAsync(orgId, id, ct);
+    }
+
+    /// <summary>The connection closed by itself. The flows stop waiting for it and look at why, so the person is asked for what is missing now.</summary>
+    internal Task ClosedAsync(Guid orgId, Guid id, CancellationToken ct) => waits.WakeAsync(orgId, id, ct);
+
+    internal async Task HolderLeftAsync(Guid orgId, Guid id, CancellationToken ct)
+    {
+        await ClosedAsync(orgId, id, ct);
+        if (await store.OwnerOfAsync(orgId, ct) is { } owner)
+            await store.RingAsync(orgId, owner, PortalNotificationTypes.Stopped, id, $"portal-holder-left:{id:N}:{store.Now:yyyyMMdd}", ct);
     }
 
     internal void AskNewCode(Guid orgId, Guid id) => jobs.Enqueue<PortalAccessJob>(job => job.SignInAsync(orgId, id, CancellationToken.None));

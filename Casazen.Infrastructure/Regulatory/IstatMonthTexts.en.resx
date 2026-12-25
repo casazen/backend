@@ -30,11 +30,17 @@
   <data name="Left_changed" xml:space="preserve">
     <value>ISTAT for {month}: the stays changed after the question, so CasaZen stopped before sending.</value>
   </data>
+  <data name="Left_month_over" xml:space="preserve">
+    <value>ISTAT for {month}: the month changed before the confirmation, so CasaZen sent nothing.</value>
+  </data>
   <data name="Left_left_to_person" xml:space="preserve">
     <value>ISTAT for {month}: CasaZen could not send it and stopped.</value>
   </data>
   <data name="AfterOther" xml:space="preserve">
     <value>The site refused the report of another house or did not confirm it, so CasaZen did not try with this one.</value>
+  </data>
+  <data name="StaysToComplete" xml:space="preserve">
+    <value>Complete the stays of the month first. To complete: {stays}.</value>
   </data>
   <data name="Numbers" xml:space="preserve">
     <value>Numbers of the month: arrivals {arrivals}, departures {departures}, nights {nights}.</value>

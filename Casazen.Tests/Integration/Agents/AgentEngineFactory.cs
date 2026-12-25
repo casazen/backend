@@ -88,6 +88,9 @@ public sealed class AgentProbe
 
     public ConcurrentDictionary<Guid, bool?> Ready { get; } = new();
 
+    // What the look of an organization finds, when it is not free.
+    public ConcurrentDictionary<Guid, bool> Taken { get; } = new();
+
     public int OrdersOf(Guid orgId) => Orders.Count(call => call.OrgId == orgId);
 }
 
@@ -100,7 +103,7 @@ public sealed class LookTool(AgentProbe probe) : IAgentTool
     public Task<AgentToolResult> ExecuteAsync(AgentToolCall call, CancellationToken ct)
     {
         probe.Looks.Enqueue(call);
-        return Task.FromResult(new AgentToolResult(AgentStepOutcome.Ok, "step.done", AgentJson.ToElement(new { free = true })));
+        return Task.FromResult(new AgentToolResult(AgentStepOutcome.Ok, "step.done", AgentJson.ToElement(new { free = !probe.Taken.GetValueOrDefault(call.OrgId) })));
     }
 }
 

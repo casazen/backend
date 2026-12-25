@@ -56,6 +56,26 @@ public class IsolatedScriptRunnerTests
     }
 
     [Fact]
+    public async Task RunAsync_ScriptThatStartsAgain_FindsTheSameTimeAndTheSameChance()
+    {
+        const string code = "const da = Date.now(); while (Math.random() < 0.99) { } return [new Date().toISOString(), Date.now() - da, new Date(2026, 11, 25).getDate(), Math.random(), Math.random()]";
+        using var scripts = new IsolatedScripts();
+
+        Task<AgentScriptResult> RunAsync(string seed, DateTime now) =>
+            scripts.RunAsync(new AgentScriptRequest(code, [], JsonSerializer.SerializeToElement(new { }), scripts.Options.ToLimits(), now, seed));
+
+        var now = new DateTime(2026, 12, 25, 23, 59, 59, 250, DateTimeKind.Utc);
+        var (first, again, another) = (await RunAsync("incarico:passo", now), await RunAsync("incarico:passo", now), await RunAsync("incarico:altro", now.AddDays(1)));
+
+        AssertOutput(first.Output!.Value.GetRawText(), again);
+        var (told, other) = (first.Output.Value, another.Output!.Value);
+        Assert.Equal(("2026-12-25T23:59:59.250Z", 0, 25), (told[0].GetString(), told[1].GetInt32(), told[2].GetInt32()));
+        Assert.All([told[3], told[4], other[3]], chance => Assert.InRange(chance.GetDouble(), 0, 0.9999999999999999));
+        Assert.Equal(3, new[] { told[3], told[4], other[3] }.Select(chance => chance.GetDouble()).Distinct().Count());
+        Assert.Equal("2026-12-26T23:59:59.250Z", other[0].GetString());
+    }
+
+    [Fact]
     public async Task RunAsync_DeepestValueTheApplicationReads_PassesInEveryDirection()
     {
         var deepest = JsonSerializer.Deserialize<JsonElement>(new string('[', 64) + new string(']', 64));
@@ -295,6 +315,8 @@ public class IsolatedScriptRunnerTests
                 functions = new[] { "bookings.arrivals" },
                 input = 1,
                 timeZone = "Europe/Rome",
+                now = 1_798_000_000_000,
+                seed = 7,
                 timeoutMs = 60_000,
                 memoryMb = 32,
                 maxStatements = 1_000,

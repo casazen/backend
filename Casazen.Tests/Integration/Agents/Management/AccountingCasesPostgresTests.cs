@@ -342,9 +342,11 @@ public class AccountingCasesPostgresTests(ManagementWorld world) : ManagementTes
         Assert.Equal(before, await FromDbAsync(db => db.OwnerPayouts.IgnoreQueryFilters().CountAsync(payout => payout.OrgId == host.OrgId)));
         await using var scope = World.Services.CreateAsyncScope();
         var tools = scope.ServiceProvider.GetRequiredService<IAgentToolCatalog>();
-        Assert.All(
-            AgentSpecialistCatalog.Find(AgentSpecialistKeys.Accounting)!.Tools,
-            tool => Assert.Equal(AgentToolEffect.Read, tools.Find(tool)!.Descriptor.Effect));
+        var writes = AgentSpecialistCatalog.Find(AgentSpecialistKeys.Accounting)!.Tools
+            .Select(tool => tools.Find(tool)!.Descriptor)
+            .Where(tool => tool.Effect != AgentToolEffect.Read);
+        // The only thing it writes is a to-do for the person who pays, and only for the job of a supplier.
+        Assert.Equal([(SupplierPaymentPrepareTool.Name, AgentToolEffect.ReversibleWrite)], writes.Select(tool => (tool.Name, tool.Effect)));
     }
 
     [PostgresTheory]

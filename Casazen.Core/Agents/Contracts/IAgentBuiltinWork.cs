@@ -12,5 +12,8 @@ public interface IAgentBuiltinWork
     /// <summary>What it does, for the AI that writes a flow.</summary>
     string Meaning { get; }
 
+    /// <summary>The functions it writes with. A step of a flow names only the job, so this is what its writes are checked against afterwards.</summary>
+    IReadOnlyList<string> Tools { get; }
+
     Task<AgentStepResult> ExecuteAsync(AgentStepContext context, CancellationToken ct);
 }

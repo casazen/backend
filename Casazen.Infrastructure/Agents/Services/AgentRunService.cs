@@ -184,6 +184,9 @@ public sealed class AgentRunService(
             step.Revisions = 0;
             step.Memory.InvalidAnswers = 0;
             step.Memory.Reads.Clear();
+            // Nothing left yet: the script looks at the case as it is now. Once it did something it has to go on from what it had read.
+            if (step.Memory.Script is { Wrote: false })
+                step.Memory.Script = null;
         }
 
         if (run.Deadline <= now)
@@ -274,7 +277,7 @@ public sealed class AgentRunService(
             else if (run.Status == AgentRunStatus.Done)
                 values[code] = true;
             else if (checks.Find(code) is { } check)
-                values[code] = (await check.EvaluateAsync(new AgentCheckContext(run.OrgId, subject, run.OwnerUserId, clock.GetUtcNow().UtcDateTime, run.Deadline, DryRun: true, PropertyIds: houses), ct)).Passed;
+                values[code] = (await check.EvaluateAsync(new AgentCheckContext(run.OrgId, subject, run.OwnerUserId, clock.GetUtcNow().UtcDateTime, run.Deadline, DryRun: true, PropertyIds: houses, StartedAt: run.StartedAt), ct)).Passed;
             else
                 values[code] = null;
         }

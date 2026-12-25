@@ -11,6 +11,7 @@ using Casazen.Core.Services;
 using Casazen.Core.SupplierPayments;
 using Casazen.Core.Suppliers;
 using Casazen.Infrastructure.Agents.Services;
+using Casazen.Infrastructure.Agents.Services.Observability;
 using Casazen.Infrastructure.Agents.Tools;
 using Casazen.Infrastructure.Data;
 using Casazen.Tests.Integration.Postgres;
@@ -220,6 +221,22 @@ public sealed class SupplierPaymentPreparePostgresTests(AgentEngineFactory facto
         Assert.Equal(SupplierPaymentPrepareTool.Name, steps.Single(step => step.StepKey == PaySupplierAfterCheckFlow.PrepareStep && step.Outcome == AgentStepOutcome.Ok).Tool);
         Assert.Equal(job, Assert.Single(await TodosAsync(workspace)).EntityId);
         Assert.DoesNotContain(Factory.Model.Requests, request => request.OrgId == workspace.OrgId);
+    }
+
+    [PostgresFact]
+    public async Task Flow_ThatPreparesAPayment_IsNoActionOutsideTheFlow()
+    {
+        var workspace = await SeedAsync();
+        await PayAfterCheckAsync(workspace);
+        await FinishAsync(workspace, await JobAsync(workspace), workspace.Booking.Id);
+
+        await InOrgAsync(workspace.OrgId, services => services.GetRequiredService<AgentWriteAudit>().RunAsync(CancellationToken.None));
+
+        await Factory.WithDbAsync(async db =>
+        {
+            var row = Assert.Single(await db.AgentToolExecutions.IgnoreQueryFilters().AsNoTracking().Where(done => done.OrgId == workspace.OrgId).ToListAsync());
+            Assert.Equal((SupplierPaymentPrepareTool.Name, (string?)null, true), (row.Tool, row.Violation, row.AuditedAt is not null));
+        });
     }
 
     [PostgresFact]

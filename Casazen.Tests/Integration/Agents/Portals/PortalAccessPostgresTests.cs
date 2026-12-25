@@ -195,6 +195,58 @@ public class PortalAccessPostgresTests(PortalWorld world) : PortalTestBase(world
     }
 
     [PostgresFact]
+    public async Task CodeThatArrivedAlone_RefusedTwice_ClosesTheConnectionAndTellsThePerson()
+    {
+        const string good = "731940";
+        const string bad = "111111";
+        var workspace = await SeedHouseAsync();
+        Portal.Code = good;
+        var client = Client(workspace.OwnerId);
+        var id = await CreateAsync(workspace, WithCode("otpEmail"));
+        await World.RunJobsAsync();
+        var address = Text(await GetAsync(workspace, id), "codeEmail")!;
+        async Task ArriveAsync(string code)
+        {
+            await SendMailAsync(address, FakePortalCards.CodeSender, $"Il codice è {code}");
+            await World.RunJobsAsync();
+        }
+
+        await ArriveAsync(bad);
+        Assert.NotEqual("blocked", Text(await GetAsync(workspace, id), "status"));
+        await ReadAsync(await client.PostAsync($"{Route}/{id}/test", null));
+        await World.RunJobsAsync();
+        await ArriveAsync(good);
+        Assert.Equal("connected", Text(await GetAsync(workspace, id), "status"));
+
+        // The site let it in: from here the count starts again.
+        Portal.ForgetSessions();
+        await RunAsync(workspace, await StartOnAsync(workspace, FakePortalCards.Read));
+        await ArriveAsync(bad);
+        Assert.Equal(("connected", PortalReasons.CodeRejected), (Text(await GetAsync(workspace, id), "status"), Text(await GetAsync(workspace, id), "lastErrorCode")));
+        Assert.Empty(await BellsAsync(workspace.OwnerId, PortalNotificationTypes.Stopped));
+        var second = await StartOnAsync(workspace, FakePortalCards.Read);
+        Assert.Equal(AgentRunStatus.Waiting, (await RunAsync(workspace, second)).Status);
+        await ArriveAsync(bad);
+
+        var closed = await GetAsync(workspace, id);
+        Assert.Equal(("blocked", PortalReasons.CodeRejected), (Text(closed, "status"), Text(closed, "lastErrorCode")));
+        Assert.Single(await BellsAsync(workspace.OwnerId, PortalNotificationTypes.Stopped));
+        // The flow that waited for the code asks the person, without waiting for a code nobody can type any more.
+        Assert.Equal(AgentRunStatus.WaitingPerson, (await RunAsync(workspace, second)).Status);
+        Assert.Equal(PortalReasons.CodeRejected, (await WaitOfAsync(second)).Code);
+        var received = (Portal.PasswordsReceived, Portal.CodesReceived);
+        Assert.Equal(PortalReasons.CodeRejected, await CodeOfAsync(await client.PostAsync($"{Route}/{id}/test", null), HttpStatusCode.Conflict));
+        await RunAsync(workspace, await StartOnAsync(workspace, FakePortalCards.Read));
+        await ArriveAsync(good);
+        Assert.Equal(received, (Portal.PasswordsReceived, Portal.CodesReceived));
+
+        await ReadAsync(await client.PatchAsJsonAsync($"{Route}/{id}", new { username = FakePortal.User, password = FakePortal.Password }));
+        await World.RunJobsAsync();
+        await ArriveAsync(good);
+        Assert.Equal("connected", Text(await GetAsync(workspace, id), "status"));
+    }
+
+    [PostgresFact]
     public async Task CodeByText_ArrivesAtTheNumberOfTheOrganization()
     {
         var workspace = await SeedHouseAsync();

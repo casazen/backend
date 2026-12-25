@@ -36,6 +36,13 @@ public sealed class AgentScriptOptions
     [Range(1_024, 4_194_304)]
     public int MaxToolResultBytes { get; set; } = 1_048_576;
 
+    /// <summary>
+    /// What a script read is kept with its run until the step ends, so that after a yes it reads the same. A script that read more than this can still give back a result, but it does
+    /// nothing: starting again it could not be recognized.
+    /// </summary>
+    [Range(1_024, 16_777_216)]
+    public int MaxKeptReadBytes { get; set; } = 2_097_152;
+
     [Range(1_000, 600_000)]
     public int MaxToolWaitMs { get; set; } = 60_000;
 

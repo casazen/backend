@@ -252,6 +252,9 @@
   <data name="AgentReasonIstatChanged" xml:space="preserve">
     <value>I soggiorni sono cambiati dopo la domanda: non ho inviato niente</value>
   </data>
+  <data name="AgentReasonIstatMonthOver" xml:space="preserve">
+    <value>Il mese è cambiato prima della conferma: non ho inviato niente</value>
+  </data>
   <data name="AgentReasonIstatDeclined" xml:space="preserve">
     <value>L’invio non è stato confermato: non ho inviato niente</value>
   </data>

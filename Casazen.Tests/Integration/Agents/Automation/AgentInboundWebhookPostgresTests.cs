@@ -7,9 +7,11 @@ using Casazen.Core.Agents.Enums;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Features;
 using Casazen.Infrastructure.Agents.Jobs;
+using Casazen.Infrastructure.Agents.Services.Observability;
 using Casazen.Infrastructure.Http;
 using Casazen.Tests.Integration.Postgres;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
 namespace Casazen.Tests.Integration.Agents.Automation;
@@ -118,6 +120,27 @@ public class AgentInboundWebhookPostgresTests(AutomationWorld world) : Automatio
         Assert.Equal((AgentRunStatus.Done, AgentTriggerKind.Webhook, flowId), (run.Status, run.TriggerKind, run.FlowId));
         Assert.Equal("""{"stato":"pronto","pezzi":12,"bookingId":null}""", OutputOf(run.StateJson, "leggi").GetRawText());
         Assert.NotEqual(JsonValueKind.Null, (await ReadAsync(await Client(workspace.OwnerId).GetAsync($"/api/agents/flows/{flowId}/webhook"))).GetProperty("lastArrivalAt").ValueKind);
+    }
+
+    [PostgresFact]
+    public async Task Call_ThatArrives_IsNoActionOutsideTheFlow()
+    {
+        var workspace = await SeedAsync();
+        await CallAsync(await KeyAsync(workspace, await FlowAsync(workspace)));
+        await DeliverAsync(workspace);
+        var run = await RunAsync(workspace, Assert.Single(await RunsOfAsync(workspace.OrgId)).Id);
+        Assert.Equal(AgentRunStatus.Done, run.Status);
+
+        await InOrgAsync(workspace.OrgId, async services =>
+        {
+            await services.GetRequiredService<AgentWriteAudit>().RunAsync(CancellationToken.None);
+            return true;
+        });
+
+        var arrival = Assert.Single(await ArrivalsAsync(workspace));
+        Assert.Equal((run.Id, AgentStepOutcome.Ok, (string?)null), (arrival.RunId, arrival.Outcome, arrival.Violation));
+        // Looked at once: the next round does not start from it again.
+        Assert.NotNull(arrival.AuditedAt);
     }
 
     [PostgresFact]

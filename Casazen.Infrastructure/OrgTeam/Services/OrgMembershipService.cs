@@ -27,7 +27,8 @@ public sealed partial class OrgMembershipService(
     ILogger<OrgMembershipService> logger,
     TimeProvider? timeProvider = null,
     IAgentFlowOwnership? agentFlows = null,
-    IAgentMemberDataEraser? agentData = null) : IOrgMembershipService
+    IAgentMemberDataEraser? agentData = null,
+    IPortalHolderExit? portals = null) : IOrgMembershipService
 {
     private static readonly string[] ManagedContexts =
         [AccountContext.Key, OrgRoleCatalog.ShortRent, OrgRoleCatalog.LongRent];
@@ -246,11 +247,13 @@ public sealed partial class OrgMembershipService(
         return member;
     }
 
-    // Staged with the change of the member: a flow never stays with a person who can no longer run it.
+    // Staged with the change of the member: a flow never stays with a person who can no longer run it, and nobody goes on with their identity.
     private async Task HandOverAgentFlowsAsync(OrgMember member, CancellationToken cancellationToken)
     {
         if (agentFlows is not null)
             await agentFlows.HandOverFlowsAsync(member.OrgId, member.UserId, cancellationToken);
+        if (portals is not null)
+            await portals.WithdrawAsync(member.OrgId, member.UserId, cancellationToken);
     }
 
     public async Task<OrgMember> ReactivateAsync(string userId, CancellationToken cancellationToken = default)
