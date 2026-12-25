@@ -95,7 +95,7 @@ public sealed class AgentFlowComposer(
         var mayCorrect = answer.Calls < MostCalls;
         var read = Accept(plan, context, candidates, previous, mayAsk);
 
-        // The model saw only the name of a function its script calls: it guessed what to pass. The one time it can be corrected, it is told.
+        // The model saw only the name of a function its script calls and guessed what to pass, or gave up on what can be prepared for a yes. The one time it can be corrected, it is told.
         var guessed = mayCorrect && read.Problems.Count == 0 ? Guessed(plan, focus, context.Abilities) : [];
         if (read.Composition is { } composition && guessed.Count == 0)
             return composition with { Result = composition.Result with { Tokens = tokens } };
@@ -112,7 +112,10 @@ public sealed class AgentFlowComposer(
             if (corrected.Value is { } again)
             {
                 var joined = BuilderPlanRepair.Join(plan, again, problems);
-                var second = Accept(BuilderPlanRepair.Of(joined, context.Abilities, BeforeOf(joined, context, candidates, previous)), context, candidates, previous, mayAsk);
+                var repaired = BuilderPlanRepair.Of(joined, context.Abilities, BeforeOf(joined, context, candidates, previous));
+                var second = Accept(repaired, context, candidates, previous, mayAsk);
+                if (second.Problems.Count > 0 && second.Problems.All(problem => problem.Code == BuilderProblem.WhyMissing))
+                    second = Accept(BuilderPlanRepair.WithoutReasons(repaired), context, candidates, previous, mayAsk);
                 if (second.Composition is { } right)
                     return right with { Result = right.Result with { Tokens = tokens } };
 
@@ -120,7 +123,7 @@ public sealed class AgentFlowComposer(
                 Refused(context, problems, MostCalls);
             }
 
-            // Everything else in the first one was right, and the trial still runs it before it is switched on.
+            // Everything else in the first one was right, or it said why it cannot be done, and the trial still runs it before it is switched on.
             if (guessed.Count > 0)
                 return read.Composition! with { Result = read.Composition!.Result with { Tokens = tokens } };
         }
@@ -157,9 +160,27 @@ public sealed class AgentFlowComposer(
 
     private static List<BuilderProblem> Guessed(PlanAnswer plan, BuilderFocus focus, BuilderAbilities abilities) =>
     [
+        .. CanBePrepared(plan, abilities) is { } prepared
+            ? [new BuilderProblem(BuilderProblem.CanBePrepared, "cannot", $"{prepared} is there: it prepares the work and the person says the yes, which is all they can have. Write the flow with it, without cannot, and say in words that the yes is theirs. Use cannot again only if something else is missing")]
+            : Array.Empty<BuilderProblem>(),
         .. (plan.Steps ?? []).SelectMany((step, index) => (step.Tools ?? []).Where(name => step.Code is { } code && !focus.Describes(name) && abilities.Find(name) is { } tool && !BuilderScriptCalls.PassesWhatIsTaken(code, tool))
             .Select(name => new BuilderProblem(BuilderProblem.NotDescribed, $"steps[{index.ToString(CultureInfo.InvariantCulture)}].code", $"you had only read the name of {name}: now it is described. Check what you pass to it"))),
     ];
+
+    // «Pay by itself» is not there and «prepare the payment» is: the names a model gives to what is missing say which one it was looking at.
+    private static string? CanBePrepared(PlanAnswer plan, BuilderAbilities abilities)
+    {
+        if (plan.Cannot?.Function?.Trim() is not { Length: > 0 } missing || missing.LastIndexOf('.') is not (> 0 and var end)
+            || abilities.Find(missing) is not null || abilities.Blocked.Any(item => item.Tool.Name == missing))
+        {
+            return null;
+        }
+
+        var area = missing[..(end + 1)];
+        var isNarrow = area.IndexOf('.', StringComparison.Ordinal) != end;
+        return abilities.Tools.FirstOrDefault(tool => tool.Effect != AgentToolEffect.Read && tool.Name.StartsWith(area, StringComparison.Ordinal)
+            && (isNarrow || tool.Effect == AgentToolEffect.SensitiveWrite || tool.Confirmation == AgentConfirmation.Always))?.Name;
+    }
 
     // The codes, and never the reasons: a reason can quote what the model or the person wrote.
     private void Refused(BuilderContext context, IReadOnlyList<BuilderProblem> problems, int round) => logger.LogInformation(

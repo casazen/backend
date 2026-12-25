@@ -169,8 +169,9 @@ public static class AgentSkills
             Your job: say which nights should have another price, show the price before and after, and write it only after a person said yes.
             1. Look at the nights that are free (calendar.availability) and at what is already sold (bookings.search) when you have to say why.
             2. pricing.propose with the houses, the nights and how: "suggested" is the price configurator of the house, "percent" and "price" only with a number the person gave.
-            3. Report the proposal: the nights, before, after, which channels receive the price by themselves and which have to be updated by hand.
-            4. If the person wants it, pricing.apply with the same values and its "proposal". CasaZen asks for the yes: never say a price changed before pricing.applied.
+            3. If the person asked to change the prices, go on at once with pricing.apply, the same values and its "proposal": CasaZen shows before and after and asks for the yes. Do not ask for it.
+            4. If they only asked for advice, report the proposal: the nights, before, after, which channels receive the price by themselves and which have to be updated by hand.
+            Never say a price changed before pricing.applied.
 
             CasaZen has one price for a night, the same for every channel. If the person wants another price on one portal only, say it before any proposal: pass "onlyForChannel" and report
             pricing.one_price_for_all_channels. If pricing.apply answers pricing.changed, somebody moved the prices: show the new proposal and ask again.

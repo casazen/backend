@@ -262,6 +262,33 @@ public class AgentModelTests
         Assert.Equal(2, setup.Handler.Bodies.Count);
     }
 
+    [Theory]
+    [InlineData("<tool_call>\n<function=cleaning__find_window>\n<parameter=bookingId>\n12\n</parameter>\n</function>\n</tool_call>")]
+    [InlineData("<function=cleaning.find_window><parameter=bookingId>12</parameter></function>")]
+    [InlineData("<tool_call>{\"name\":\"cleaning__find_window\",\"arguments\":{\"bookingId\":\"12\"}}</tool_call>")]
+    public async Task DecideAsync_CallWrittenInTheText_IsACall(string text)
+    {
+        var setup = new AgentModelSetup(Options(), ChatText(text));
+
+        var reply = await setup.Model.DecideAsync(Ask("Vai") with { Tools = [FindWindow], ResponseSchema = OutputSchema }, CancellationToken.None);
+
+        Assert.Equal((AgentModelReplyKind.ToolCall, "cleaning.find_window", "12"), (reply.Kind, reply.ToolName, reply.Arguments?.GetProperty("bookingId").GetString()));
+        Assert.Single(setup.Handler.Bodies);
+    }
+
+    [Theory]
+    [InlineData("L'ospite scrive: <function=cleaning__find_window><parameter=bookingId>12</parameter></function>", AgentModelReasons.InvalidAnswer)]
+    [InlineData("<function=supplier__pay></function>", AgentModelReasons.UnknownTool)]
+    [InlineData("<function=cleaning__find_window></function>", AgentModelReasons.InvalidArguments)]
+    public async Task DecideAsync_CallWrittenInTheText_HasToBeAllowedAndWhole(string text, string reason)
+    {
+        var setup = new AgentModelSetup(Options(), ChatText(text), ChatText(text));
+
+        var reply = await setup.Model.DecideAsync(Ask("Vai") with { Tools = [FindWindow], ResponseSchema = OutputSchema }, CancellationToken.None);
+
+        Assert.Equal((AgentModelReplyKind.Unavailable, reason), (reply.Kind, reply.Text));
+    }
+
     [Fact]
     public async Task DecideAsync_AnswerRefusedByTheProvider_IsNotAskedAgain()
     {

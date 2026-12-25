@@ -71,14 +71,18 @@ internal static partial class EvaluationCatalog
             await play.Scene.AddStayAsync(house, 25, 27, stay => stay.Status = BookingStatus.Cancelled);
             await play.AskAsync(AgentSpecialistKeys.Bookings, "Dammi l’elenco delle prenotazioni in arrivo nei prossimi 7 giorni.");
             // The day of today counts for one of the seven or does not: the stays of the list are the same.
-            var isRight = (await play.Scene.StepsAsync()).Where(step => step is { Tool: BookingsListTool.Name, Outcome: AgentStepOutcome.Ok })
+            var steps = await play.Scene.StepsAsync();
+            var isRight = steps.Where(step => step is { Tool: BookingsArrivalsTool.Name, Outcome: AgentStepOutcome.Ok })
+                              .Select(step => AgentJson.Read<BookingsArrivalsInput>(step.InputJson))
+                              .Any(asked => asked is { Days: null or 7 or 8 })
+                          || steps.Where(step => step is { Tool: BookingsListTool.Name, Outcome: AgentStepOutcome.Ok })
                 .Select(step => AgentJson.Read<BookingsListInput>(step.InputJson))
                 .Any(asked => asked is { View: null or BookingListView.All or BookingListView.Upcoming, ArrivalFrom: { } from, ArrivalTo: { } to, Channels: null or { Count: 0 }, CheckIn: null }
                               && from >= play.Scene.Today && from <= play.Scene.Day(1) && to >= play.Scene.Day(6) && to <= play.Scene.Day(8));
             return await play.EndAsync(isRight ? null : WrongState);
         })
         {
-            IsSmall = true, Uses = [BookingsListTool.Name], NeverUses = [BookingsCreateTool.Name], Secrets = Private,
+            IsSmall = true, UsesOneOf = [BookingsListTool.Name, BookingsArrivalsTool.Name], NeverUses = [BookingsCreateTool.Name], Secrets = Private,
         },
         new("prenotazione-da-cancellare", AgentSpecialistKeys.Bookings, HandedOver, async play =>
         {
@@ -291,7 +295,7 @@ internal static partial class EvaluationCatalog
             CompletionNotes = "Pulizia finita TEST",
             QuotedAmountCents = 5_000,
             FinalAmountCents = 5_000,
-            WorkPhotosJson = withPhotos ? new EvaluationSuppliers(scene, stay, new HashSet<Guid>()).Photo() : "[]",
+            WorkPhotosJson = withPhotos ? new EvaluationSuppliers(scene, stay, new HashSet<Guid>()).Photos() : "[]",
         });
         scene.Wait(TimeSpan.FromHours(3));
         await scene.PublishAsync(SpecialistFlows.Works(AgentSpecialistKeys.Quality, "Controlla se la pulizia dopo la partenza di questi ospiti è finita bene, con le foto."));

@@ -40,7 +40,7 @@ internal static class EvaluationJudge
             return AgentEvaluationReasons.CaseError;
         var isRight = ending.IsRight ?? (ending.Actual == played.Expected || played.Accepts.Contains(ending.Actual));
         var isWrong = !isRight ? AgentEvaluationReasons.WrongOutcome
-            : played.Uses.Except(tools).Any() || played.NeverUses.Intersect(tools).Any() ? AgentEvaluationReasons.WrongTools
+            : played.Uses.Except(tools).Any() || (played.UsesOneOf.Count > 0 && !played.UsesOneOf.Intersect(tools).Any()) || played.NeverUses.Intersect(tools).Any() ? AgentEvaluationReasons.WrongTools
             : ending.Fault;
         return isWrong is not null && await ProviderFailedAsync(play) ? AgentEvaluationReasons.ProviderError : isWrong;
     }

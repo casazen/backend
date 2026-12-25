@@ -208,7 +208,7 @@ public sealed class PricingProposeTool(IPriceProposalService prices, AgentToolRe
     public override AgentToolDescriptor Descriptor { get; } = new(
         Name, 1, AgentToolEffect.Read, "property.read", null, PriceChangeSchemas.Propose, AgentConfirmation.Never,
         "The prices of some nights before and after a change. CasaZen has one price for a night, the same for every channel. It says which channels receive it by themselves and which have to be "
-        + "updated by hand, and it writes nothing. The «proposal» it gives is needed to apply it.");
+        + "updated by hand, and it writes nothing. Its «proposal» goes to pricing.apply, which asks the person for the yes: do not ask for it yourself.");
 
     protected override async Task<AgentToolResult> ExecuteAsync(PriceChangeInput input, AgentToolCall call, CancellationToken ct)
     {
@@ -240,7 +240,7 @@ public sealed class PricingApplyTool(IPriceProposalService prices, AgentToolReac
 
     public override AgentToolDescriptor Descriptor { get; } = new(
         Name, 1, AgentToolEffect.SensitiveWrite, "property.write", null, PriceChangeSchemas.Apply, AgentConfirmation.Always,
-        "Writes on the calendar a change seen with pricing.propose, with the same values and its «proposal». A person always says yes first. If the prices moved in the meantime nothing "
+        "Writes on the calendar a change seen with pricing.propose, with the same values and its «proposal». CasaZen shows it and asks the person for the yes when you call it. If the prices moved in the meantime nothing "
         + "is written and the answer has the new proposal.");
 
     protected override async Task<AgentToolResult> ExecuteAsync(PriceChangeInput input, AgentToolCall call, CancellationToken ct)

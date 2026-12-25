@@ -57,7 +57,9 @@ internal sealed record BuilderFocus(IReadOnlyList<AgentToolDescriptor> Functions
     public BuilderFocus For(PlanAnswer plan, IReadOnlyList<BuilderProblem> problems, BuilderContext context)
     {
         var abilities = context.Abilities;
-        var steps = plan.Steps ?? [];
+        if (plan.Steps is not { Count: > 0 } steps)
+            return this;
+
         var used = steps.SelectMany(step => step.Tools ?? []).ToList();
         var alike = used.Where(name => abilities.Find(name) is null).SelectMany(name => context.Near.Functions(name.Replace('.', ' ').Replace('_', ' '), 3));
         var functions = used.Concat(alike).Distinct(StringComparer.Ordinal).Select(abilities.Find).OfType<AgentToolDescriptor>().ToList();
@@ -66,7 +68,7 @@ internal sealed record BuilderFocus(IReadOnlyList<AgentToolDescriptor> Functions
             Ready = [.. abilities.Ready.Where(flow => flow.Key == plan.Ready)],
             Specialists = steps.Any(step => IsOf(step, AgentStepKind.Agent)) ? SpecialistsOf(abilities, functions) : [],
             Routines = abilities.Routine is not null && steps.Any(step => IsOf(step, AgentStepKind.Routine)),
-            Scripts = abilities.Kinds.Contains(AgentStepKind.Script) && (steps.Any(step => IsOf(step, AgentStepKind.Script)) || problems.Any(problem => problem.Code == BuilderProblem.NamesSomebody)),
+            Scripts = abilities.Kinds.Contains(AgentStepKind.Script) && (steps.Any(step => IsOf(step, AgentStepKind.Script)) || problems.Any(problem => problem.Code is BuilderProblem.NamesSomebody or BuilderProblem.WhyMissing)),
         };
     }
 

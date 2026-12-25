@@ -181,6 +181,84 @@ public class AgentRequestFlowsPostgresTests(AgentBuilderFactory factory) : Agent
     }
 
     [PostgresFact]
+    public async Task NewFlow_GivenUpForWhatCanBePrepared_IsAskedOnceMore()
+    {
+        var world = await WorldAsync();
+        var request = BuilderRequests.All.Single(item => item.Id == "raccontata-09");
+        var answers = request.Model(world, Now);
+        var script = Thinks([answers[0], Cannot("CasaZen non paga da sola.", function: "supplier.payment.auto"), .. answers[1..]]);
+
+        var proposal = await StartAsync(Client(world.OwnerId), request.Example.Text);
+
+        Assert.Equal(("proposal", 0), (StatusOf(proposal), script.Remaining));
+        Assert.Contains("supplier.payment.prepare", script.Requests[^1].Messages[^1].Content, StringComparison.Ordinal);
+        request.And!(proposal, world);
+    }
+
+    [PostgresTheory]
+    [InlineData("supplier.payment.auto")]
+    [InlineData("drone.fly")]
+    [InlineData(null)]
+    public async Task NewFlow_ThatReallyCannotBeDone_IsNotPossible(string? function)
+    {
+        var world = await WorldAsync();
+        var isAskedAgain = function == "supplier.payment.auto";
+        var no = Cannot("CasaZen non lo sa fare.", function: function);
+        var script = Thinks([Understood("automation", "Pagare da sola", starts: ["activityCompleted"]), no, .. isAskedAgain ? new object[] { no } : []]);
+
+        var request = await StartAsync(Client(world.OwnerId), "Paga da sola senza chiedermi niente quando finiscono");
+
+        Assert.Equal(("notPossible", 0), (StatusOf(request), script.Remaining));
+    }
+
+    [PostgresFact]
+    public async Task NewFlow_WithAnAgentAndNoReason_ReadsHowToWriteTheScript()
+    {
+        var world = await WorldAsync();
+        var request = BuilderRequests.All.Single(item => item.Id == "raccontata-02");
+        var answers = request.Model(world, Now);
+        var script = Thinks(answers[0], AgentWithoutAReason(), answers[1]);
+
+        var proposal = await StartAsync(Client(world.OwnerId), request.Example.Text);
+
+        Assert.Equal(("proposal", 0), (StatusOf(proposal), script.Remaining));
+        Assert.Equal(["script"], KindsOf(proposal));
+        Assert.Contains("A script is one JavaScript function body", script.Requests[^1].System, StringComparison.Ordinal);
+    }
+
+    [PostgresFact]
+    public async Task NewFlow_WhoseAgentNeverGetsAReason_IsShownAndSaysThatNoneWasGiven()
+    {
+        var world = await WorldAsync();
+        var request = BuilderRequests.All.Single(item => item.Id == "raccontata-02");
+        var script = Thinks(request.Model(world, Now)[0], AgentWithoutAReason(), AgentWithoutAReason());
+
+        var proposal = await StartAsync(Client(world.OwnerId), request.Example.Text);
+
+        Assert.Equal(("proposal", 0), (StatusOf(proposal), script.Remaining));
+        Assert.Equal(["agent"], KindsOf(proposal));
+        Assert.Contains(AgentBuilderTexts.Of("AgentWhyNotSaid"), proposal.GetProperty("proposal").GetProperty("steps")[0].GetProperty("detail").GetString(), StringComparison.Ordinal);
+    }
+
+    private static JsonElement AgentWithoutAReason() => Flow("Notte in più", "Offre una notte in più.",
+        [new { key = "offerta", kind = "agent", title = "Offre", agentName = "Aiuto", tools = new[] { "calendar.availability", "sample.offer_night" }, message = "Se la casa resta libera offri una notte in più." }],
+        [On("beforeCheckout", 48)], maxAmount: 70);
+
+    [PostgresFact]
+    public async Task Request_ForEveryTimeTakenForAJobOfNow_IsAFlow()
+    {
+        var world = await WorldAsync();
+        var script = Thinks(
+            Understood("action", "Trovare qualcuno che pulisca dopo ogni partenza", flows: ["flow_1"], functions: ["cleaning.find_window", "supplier.request"], once: true),
+            Covered("flow_1", "Dopo ogni partenza trova chi pulisce."));
+
+        var found = await StartAsync(Client(world.OwnerId), "Dopo ogni partenza trova qualcuno che pulisca");
+
+        Assert.Equal(("match", 0), (StatusOf(found), script.Remaining));
+        Assert.Equal(world.Cleaning, found.GetProperty("match").GetProperty("flowId").GetGuid());
+    }
+
+    [PostgresFact]
     public async Task NewFlow_ThatStartsFromAReadyOneWithScripts_BringsTheirCodeAlong()
     {
         var world = await WorldAsync(withCleaning: false);

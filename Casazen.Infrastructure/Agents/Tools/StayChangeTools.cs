@@ -38,7 +38,7 @@ public sealed class StayOfferChangeTool(StayChangeDesk desk, IGuestStayOffers of
         Name, 1, AgentToolEffect.ExternalSend, "booking.write", FeatureFlags.GuestPortal, StayChangeDesk.Schema,
         AgentConfirmation.Never,
         "Offers the guest other dates at the price CasaZen works out, by e-mail and in the guest portal. The offer ends after 24 hours, or before the arrival. The stay changes only when the guest "
-        + "accepts. A lower price, a refund or a broken rule of the house asks the person first.");
+        + "accepts. The price cannot be chosen: when the person named one, say so. A lower price, a refund or a broken rule of the house asks the person first.");
 
     protected override async Task<AgentToolResult> ExecuteAsync(StayChangeInput input, AgentToolCall call, CancellationToken ct)
     {
