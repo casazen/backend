@@ -124,6 +124,10 @@ public sealed class AgentOutsideRequests(
         }
     }
 
+    /// <summary>Which of these approval items, all of the agents, were asked by a connected assistant. The others are the questions of a flow.</summary>
+    public async Task<IReadOnlySet<Guid>> AmongAsync(Guid orgId, IReadOnlyCollection<Guid> itemIds, CancellationToken ct) =>
+        await db.AgentRequests.AsNoTracking().Where(request => request.OrgId == orgId && itemIds.Contains(request.Id)).Select(request => request.Id).ToHashSetAsync(ct);
+
     /// <returns><c>false</c> when the item is not one of these requests.</returns>
     public async Task<bool> RefuseAsync(ApprovalQueueItem item, bool expired, CancellationToken ct)
     {

@@ -405,4 +405,34 @@
   <data name="WhichSupplier" xml:space="preserve">
     <value>I found more than one supplier for “{0}”. Who do you mean?</value>
   </data>
+  <data name="DataAsk" xml:space="preserve">
+    <value>I still need one thing: {0}.</value>
+  </data>
+  <data name="DataInvalidDate" xml:space="preserve">
+    <value>This date does not exist.</value>
+  </data>
+  <data name="DataInvalidAmount" xml:space="preserve">
+    <value>This amount cannot be used.</value>
+  </data>
+  <data name="DataInvalidEmail" xml:space="preserve">
+    <value>This email is not written correctly.</value>
+  </data>
+  <data name="DataInvalidPhone" xml:space="preserve">
+    <value>This phone number is not written correctly.</value>
+  </data>
+  <data name="DataUnknownHouse" xml:space="preserve">
+    <value>I cannot find this house.</value>
+  </data>
+  <data name="DataOtherAmount" xml:space="preserve">
+    <value>All right: write the correct amount.</value>
+  </data>
+  <data name="DataNotAccepted" xml:space="preserve">
+    <value>This value cannot be used: it is too high, too low or not written correctly.</value>
+  </data>
+  <data name="GapDataTitle" xml:space="preserve">
+    <value>I still need some details</value>
+  </data>
+  <data name="GapDataDetail" xml:space="preserve">
+    <value>I cannot finish with these answers and I did nothing. Try again by writing everything together, or do it from its page.</value>
+  </data>
 </root>

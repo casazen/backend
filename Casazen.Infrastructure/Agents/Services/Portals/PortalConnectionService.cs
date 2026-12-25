@@ -1,4 +1,3 @@
-using System.Globalization;
 using Casazen.Core.Agents.Contracts;
 using Casazen.Core.Agents.Entities;
 using Casazen.Core.Agents.Enums;
@@ -47,8 +46,8 @@ public sealed class PortalConnectionService(
     {
         await FindAsync(orgId, userId, id, ct);
         var logs = await db.PortalAccessLogs.AsNoTracking().Where(log => log.OrgId == orgId && log.ConnectionId == id).OrderByDescending(log => log.At).Take(HistoryLength).ToListAsync(ct);
-        var names = await NamesAsync(logs.Select(log => log.UserId), ct);
-        return [.. logs.Select(log => new PortalAccessEntry(log, NameOf(names, log.UserId)))];
+        var people = await AgentPeople.NamesAsync(db, logs.Select(log => log.UserId).OfType<string>(), ct);
+        return [.. logs.Select(log => new PortalAccessEntry(log, people))];
     }
 
     public async Task<PortalConnectionView> CreateAsync(Guid orgId, string userId, PortalConnectionDraft draft, CancellationToken ct)
@@ -427,7 +426,7 @@ public sealed class PortalConnectionService(
     {
         var secrets = connections.ToDictionary(row => row.Id, vault.Secrets);
         var works = connections.ToDictionary(row => row.Id, vault.Work);
-        var names = await NamesAsync(connections.Select(row => row.HolderUserId).Concat(secrets.Values.Select(known => known.DelegateUserId)), ct);
+        var people = await AgentPeople.NamesAsync(db, connections.Select(row => row.HolderUserId).Concat(secrets.Values.Select(known => known.DelegateUserId)).OfType<string>(), ct);
         var ids = connections.SelectMany(row => row.PropertyIds ?? []).Concat(works.Values.SelectMany(work => (work.Report?.Found ?? []).Concat(work.Report?.Missing ?? []))).Distinct().ToList();
         var houses = await db.Properties.AsNoTracking().Where(property => property.OrgId == orgId && ids.Contains(property.Id)).ToDictionaryAsync(property => property.Id, property => property.Name, ct);
         var now = store.Now;
@@ -440,8 +439,7 @@ public sealed class PortalConnectionService(
                 HasTotp = secret.Totp is not null,
                 SpidProvider = secret.SpidProvider,
                 DelegateUserId = secret.DelegateUserId,
-                DelegateName = NameOf(names, secret.DelegateUserId),
-                HolderName = NameOf(names, row.HolderUserId),
+                People = people,
                 CodeEmail = row.AccessKind is PortalAccessKind.OtpEmail or PortalAccessKind.SpidAutomatic ? channels.AddressOf(row.Id) : null,
                 CodePhone = row.AccessKind is PortalAccessKind.OtpSms or PortalAccessKind.SpidAutomatic ? channels.PhoneOf(orgId) : null,
                 CodeExpiresAt = work.Pending is { } pending && pending.ExpiresAt > now ? pending.ExpiresAt : null,
@@ -451,13 +449,4 @@ public sealed class PortalConnectionService(
             };
         })];
     }
-
-    private async Task<Dictionary<string, string>> NamesAsync(IEnumerable<string?> ids, CancellationToken ct)
-    {
-        var wanted = ids.OfType<string>().Distinct(StringComparer.Ordinal).ToList();
-        return await db.Users.AsNoTracking().Where(user => wanted.Contains(user.Id))
-            .ToDictionaryAsync(user => user.Id, user => string.Create(CultureInfo.InvariantCulture, $"{user.FirstName} {user.LastName}").Trim(), ct);
-    }
-
-    private static string? NameOf(Dictionary<string, string> names, string? id) => id is not null && names.TryGetValue(id, out var name) && name.Length > 0 ? name : null;
 }

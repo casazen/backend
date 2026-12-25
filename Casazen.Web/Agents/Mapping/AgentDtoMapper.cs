@@ -72,7 +72,7 @@ public sealed class AgentDtoMapper(AgentTexts texts)
         };
     }
 
-    public AgentNoticeDto Notice(AgentFlow flow, AgentFlowNotice notice, IReadOnlyDictionary<string, string> people)
+    public AgentNoticeDto Notice(AgentFlow flow, AgentFlowNotice notice, IReadOnlyDictionary<string, string?> people)
     {
         ArgumentNullException.ThrowIfNull(flow);
         ArgumentNullException.ThrowIfNull(notice);
@@ -85,7 +85,7 @@ public sealed class AgentDtoMapper(AgentTexts texts)
         var isUpdate = notice.FromVersion != notice.ToVersion || notice.Status != AgentFlowNoticeStatus.Applied;
         return new AgentNoticeDto(
             notice.Id, flow.Id, flow.Name, items.Count == 0 ? string.Empty : items[0].Detail, isUpdate ? items.Skip(1).ToList() : items, notice.FromVersion, notice.ToVersion, NameOf(notice.Status),
-            notice.CreatedAt, AgentNoticeItem.PreviousOwnerOf(notice) is { } previous && people.TryGetValue(previous, out var name) && name.Length > 0 ? new AgentPersonDto(previous, name) : null);
+            notice.CreatedAt, AgentNoticeItem.PreviousOwnerOf(notice) is { } previous && people.GetValueOrDefault(previous) is { } name ? new AgentPersonDto(previous, name) : null);
     }
 
     public AgentTrialDto Trial(AgentTrial trial)
@@ -115,7 +115,8 @@ public sealed class AgentDtoMapper(AgentTexts texts)
             run.EndedAt,
             run.Deadline,
             run.TokensUsed,
-            view.OpenWait is { } wait ? Question(wait) : null);
+            view.OpenWait is { } wait ? Question(wait) : null,
+            view.Assignee is { } person ? new AgentRunAssigneeDto(person.Name, person.IsMe) : null);
     }
 
     public AgentRunDetailDto Detail(AgentRunView view)
@@ -182,9 +183,8 @@ public sealed class AgentDtoMapper(AgentTexts texts)
 
     // Nobody signed the routines of before: they belong to the administrators.
     private AgentPersonDto Person(AgentFlowView view, string userId) =>
-        new(userId, view.People.TryGetValue(userId, out var name) && name.Length > 0 ? name
-            : view.Flow.BuiltinKey is not null ? OwnName
-            : texts.Of(userId.Length == 0 ? "AgentPersonAdministrators" : "AgentPersonGone"));
+        texts.Person(userId, view.People)
+        ?? new(userId, view.Flow.BuiltinKey is not null ? OwnName : texts.Of(userId.Length == 0 ? "AgentPersonAdministrators" : "AgentPersonGone"));
 
     private AgentFlowStepDto Step(AgentFlowStep step, AgentFlowDetailView detail)
     {

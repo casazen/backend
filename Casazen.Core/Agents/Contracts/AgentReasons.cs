@@ -43,6 +43,7 @@ public static class AgentReasons
     public const string DeadlineAtRisk = "deadline.at_risk";
     public const string StepLimit = "limit.steps";
     public const string TokenLimit = "limit.tokens";
+    public const string FlowDayLimit = "limit.flow_day";
     public const string DecisionLimit = "limit.decisions";
     public const string RevisionLimit = "limit.revisions";
     public const string NoProgress = "loop.no_progress";

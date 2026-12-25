@@ -95,7 +95,7 @@ internal static class CleaningsBetweenStays
                 },
             ],
             Loop = new AgentFlowLoop { Kind = "event", MaxAiDecisions = 20, MaxRevisions = Revisions, OnTransientError = AgentLoopRules.RetryOnce, OnFailure = AgentLoopRules.HandOver },
-            Limits = new AgentFlowLimits { MaxSteps = 40, MaxTokens = 150_000, MaxAmount = maxAmount },
+            Limits = new AgentFlowLimits { MaxSteps = 40, MaxTokens = 100_000, MaxAmount = maxAmount },
             Ask = [AgentReasons.ToolAmountOverLimit, CleaningAtRiskCheck.Name, CleaningPhotosMissingCheck.Name],
         };
     }

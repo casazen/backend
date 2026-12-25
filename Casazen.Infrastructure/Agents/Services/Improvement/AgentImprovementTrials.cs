@@ -4,12 +4,17 @@ using Casazen.Core.Agents.Models;
 
 namespace Casazen.Infrastructure.Agents.Services.Improvement;
 
-/// <summary>Tries the version in use and the new one on the same cases, at the same moment and with nothing really done.</summary>
-public sealed class AgentImprovementTrials(IAgentTrialService trials, TimeProvider clock)
+/// <summary>
+/// Tries the version in use and the new one on the same cases, at the same moment and with nothing really done. The cases that can say no come first, and at the first no it stops.
+/// </summary>
+public sealed class AgentImprovementTrials(IAgentTrialService trials, AgentUpkeepBudget budget, TimeProvider clock)
 {
-    private static readonly TimeSpan Budget = TimeSpan.FromMinutes(20);
+    private static readonly TimeSpan MostTime = TimeSpan.FromMinutes(20);
 
-    /// <returns><c>null</c> when the AI has no credit, does not answer or takes too long: half a comparison decides nothing.</returns>
+    /// <returns>
+    /// <c>null</c> when the AI has no credit, does not answer or takes too long: half a comparison decides nothing. No case at all when the tokens of the day are over: the same trial would
+    /// not end tomorrow either, so the version in use stays until new cases ask the question again.
+    /// </returns>
     public async Task<IReadOnlyList<(AgentPlannedCase Planned, AgentComparedCase Compared)>?> CompareAsync(
         AgentFlowInUse used, AgentFlowDefinition next, IReadOnlyList<AgentPlannedCase> cases, CancellationToken ct)
     {
@@ -19,17 +24,23 @@ public sealed class AgentImprovementTrials(IAgentTrialService trials, TimeProvid
 
         var started = clock.GetTimestamp();
         var now = clock.GetUtcNow().UtcDateTime;
-        var compared = new List<(AgentPlannedCase, AgentComparedCase)>();
-        foreach (var planned in cases)
+        var compared = new List<(AgentPlannedCase Planned, AgentComparedCase Compared)>();
+        var ordered = cases.OrderBy(planned => planned.Expected.Group is AgentCaseGroup.Other).ToList();
+        for (var i = 0; i < ordered.Count; i++)
         {
-            if (clock.GetElapsedTime(started) > Budget)
+            var planned = ordered[i];
+            if (clock.GetElapsedTime(started) > MostTime)
                 return null;
+            if (i > 0 && !await budget.HasRoomAsync(used.Flow.OrgId, ct))
+                return [];
             if (await TryAsync(used, used.Definition, planned, now, ct) is not { } before || await TryAsync(used, next, planned, now, ct) is not { } after)
                 continue;
             if (IsInterrupted(before) || IsInterrupted(after))
                 return null;
 
             compared.Add((planned, new AgentComparedCase(planned.Expected, before, after)));
+            if (AgentImprovementJudge.IsLost([.. compared.Select(one => one.Compared)], [.. ordered.Skip(i + 1).Select(left => left.Expected.Group)]))
+                break;
         }
 
         return compared;

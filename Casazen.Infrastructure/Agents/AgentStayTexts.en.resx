@@ -543,4 +543,79 @@
   <data name="AgentTemplateHouseGuideTaskWrite" xml:space="preserve">
     <value>Complete the guide of this property. Use what CasaZen already knows and ask for the rest, one question at a time.</value>
   </data>
+  <data name="StayAskHouse" xml:space="preserve">
+    <value>Which house is it for?</value>
+  </data>
+  <data name="StayAskFreeHouse" xml:space="preserve">
+    <value>Which house is it for? These are free on those dates.</value>
+  </data>
+  <data name="StayAskCheckIn" xml:space="preserve">
+    <value>When does the guest arrive?</value>
+  </data>
+  <data name="StayAskCheckOut" xml:space="preserve">
+    <value>When do they leave? Write the day or how many nights they stay.</value>
+  </data>
+  <data name="StayAskGuests" xml:space="preserve">
+    <value>How many people are they? If there are children, write how many.</value>
+  </data>
+  <data name="StayAskChildrenAges" xml:space="preserve">
+    <value>How old are the children?</value>
+  </data>
+  <data name="StayAgesNotAll" xml:space="preserve">
+    <value>I need the age of every child. The children are {0}: how old are they?</value>
+  </data>
+  <data name="StayAskChannel" xml:space="preserve">
+    <value>Where does the booking come from?</value>
+  </data>
+  <data name="StayAskPrice" xml:space="preserve">
+    <value>From {0} to {1} the calculated total is {2}. Is it right or did you agree on another price?</value>
+  </data>
+  <data name="StayAskPortalPrice" xml:space="preserve">
+    <value>How much does the guest pay in total on the portal?</value>
+  </data>
+  <data name="StayPriceIsRight" xml:space="preserve">
+    <value>{0} is right</value>
+  </data>
+  <data name="StayAskGuestName" xml:space="preserve">
+    <value>What is the guest’s name? Write the first and the last name.</value>
+  </data>
+  <data name="StayAskEmail" xml:space="preserve">
+    <value>What is the guest’s email? You can add the phone number too.</value>
+  </data>
+  <data name="StayEmailInvalid" xml:space="preserve">
+    <value>This email is not written correctly. What is the right one?</value>
+  </data>
+  <data name="StayGuestNotFound" xml:space="preserve">
+    <value>I cannot find this guest any more. What is their name? Write the first and the last name.</value>
+  </data>
+  <data name="StayDatesInvalid" xml:space="preserve">
+    <value>The arrival must be today or later and the departure after the arrival. When does the guest arrive?</value>
+  </data>
+  <data name="StayTaken" xml:space="preserve">
+    <value>{0} is not free on those dates. Choose an alternative or write another day of arrival.</value>
+  </data>
+  <data name="StayTakenNoOther" xml:space="preserve">
+    <value>{0} is not free on those dates. Write another day of arrival.</value>
+  </data>
+  <data name="StayTooManyGuests" xml:space="preserve">
+    <value>They are too many for {0}: the maximum is {1}. How many are they?</value>
+  </data>
+  <data name="StayPortalSendsIt" xml:space="preserve">
+    <value>{0} sends its bookings by itself, and I do not see one with these dates in the calendar. If the guest agreed with you, choose “Direct booking”.</value>
+  </data>
+  <data name="StayChannelDirect" xml:space="preserve">
+    <value>Direct booking</value>
+  </data>
+  <data name="StayChannelDirectDetail" xml:space="preserve">
+    <value>The guest wrote to you, called you or came by</value>
+  </data>
+  <data name="StayChannelDirectWords" xml:space="preserve">
+    <value>diretta diretto telefono telefonata telefonato chiamato chiamata whatsapp messaggio scritto email mail persona passaparola amico amica conoscente direct phone phoned called wrote message person friend</value>
+  </data>
+  <data name="StayPeriod" xml:space="preserve">
+    <value>From {0} to {1}</value>
+  </data>
+  <data name="StayPeriodPrice" xml:space="preserve">
+    <value>From {0} to {1}: {2}</value>
+  </data>
 </root>

@@ -137,7 +137,7 @@ public sealed class ReceiptsAndSubmissions : IAgentFlowTemplateSource
                 Script(AgainStep, "StepAgain") with { After = [ConfirmStep], When = $"step.{ConfirmStep}.ok" },
             ],
             Loop = new AgentFlowLoop { Kind = "scheduled", MaxAiDecisions = 6, MaxRevisions = 1, OnTransientError = AgentLoopRules.RetryOnce, OnFailure = AgentLoopRules.Continue },
-            Limits = new AgentFlowLimits { MaxSteps = 20, MaxTokens = 40_000, MaxAmount = maxAmount },
+            Limits = new AgentFlowLimits { MaxSteps = 20, MaxTokens = 15_000, MaxAmount = maxAmount },
             Ask = [AgentReasons.ToolAmountOverLimit],
         };
     }

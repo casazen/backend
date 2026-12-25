@@ -148,7 +148,7 @@
     <value>Send the ISTAT report of the month</value>
   </data>
   <data name="AgentToolIstatMonthSendDetail" xml:space="preserve">
-    <value>Sends the ISTAT report of the closed month by the direct link or on the site of the region you connected. It always asks you to confirm and never sends the same month twice.</value>
+    <value>Sends the ISTAT report of the closed month by the direct link with the region. It always asks you to confirm and never sends the same month twice.</value>
   </data>
   <data name="AgentToolNewsIstatMonthSendV1" xml:space="preserve">
     <value>Now you can have the ISTAT report of the month sent for all the houses and confirm it yourself.</value>
@@ -277,7 +277,7 @@
     <value>ISTAT report of the month</value>
   </data>
   <data name="AgentTemplateIstatMonthDescription" xml:space="preserve">
-    <value>When the month is closed it chooses the way for each house: direct link, site of the region or a file ready for you. It asks you to confirm, downloads the receipt and compares it with the stays.</value>
+    <value>When the month is closed it chooses the way for each house: direct link with the region or a file ready for you. It asks you to confirm before sending and checks what the region accepted.</value>
   </data>
   <data name="AgentTemplateIstatMonthGoal" xml:space="preserve">
     <value>The ISTAT report of the last closed month has its proof for each house, or a person is on it with the numbers ready.</value>

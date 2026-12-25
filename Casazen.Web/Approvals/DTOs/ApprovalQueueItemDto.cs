@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using Casazen.Core.Entities;
 
 namespace Casazen.Web.DTOs.ApprovalQueue;
@@ -45,7 +46,11 @@ public class ApprovalQueueItemDto
     // The content studio is the editor of a campaign made from a studio e-mail: set only while the studio is on and the caller reaches the content.
     public Guid? StudioAssetId { get; set; }
 
-    public static ApprovalQueueItemDto From(ApprovalQueueItem item, string? actionResult = null, Guid? studioAssetId = null)
+    /// <summary>Who asks, on the items of the agents only: <c>flow</c> or <c>assistant</c>.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Source { get; set; }
+
+    public static ApprovalQueueItemDto From(ApprovalQueueItem item, string? actionResult = null, Guid? studioAssetId = null, string? source = null)
     {
         ArgumentNullException.ThrowIfNull(item);
 
@@ -75,6 +80,7 @@ public class ApprovalQueueItemDto
             EditedAt = item.EditedAt,
             RejectionReason = item.RejectionReason,
             StudioAssetId = studioAssetId,
+            Source = source,
         };
     }
 }

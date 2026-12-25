@@ -17,6 +17,7 @@ public static class AgentBuilderRegistration
         services.AddScoped<BuilderCatalog>();
         services.AddScoped<BuilderDirectory>();
         services.AddScoped<BuilderModel>();
+        services.AddScoped<BuilderNeeds>();
         services.AddScoped<BuilderActions>();
         services.AddScoped<BuilderFiles>();
         services.AddScoped<BuilderRoutines>();

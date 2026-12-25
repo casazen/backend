@@ -2,6 +2,7 @@ using Casazen.Core.Authorization;
 using Casazen.Core.Entities;
 using Casazen.Core.Multitenancy;
 using Casazen.Core.Services;
+using Casazen.Infrastructure.Agents.Services.Outside;
 using Casazen.Infrastructure.Services;
 using Casazen.Web.Authorization;
 using Casazen.Infrastructure.Data;
@@ -112,8 +113,13 @@ public class ApprovalQueueController(
         var studioAssets = campaigns.Count > 0 && HttpContext.RequestServices.GetService<MarketingStudio>() is { ContentStudioEnabled: true } studio
             ? await studio.StudioAssetsOfCampaignsAsync(scope, campaigns, ct)
             : [];
+        var agentItems = items.Where(i => i.ItemType == ApprovalItemTypes.AgentAction).Select(i => i.ItemId).ToList();
+        IReadOnlySet<Guid> fromAssistants = agentItems.Count > 0
+            ? await HttpContext.RequestServices.GetRequiredService<AgentOutsideRequests>().AmongAsync(scope.OrgId, agentItems, ct)
+            : new HashSet<Guid>();
         return items.Select(i => ApprovalQueueItemDto.From(i, actionResult,
-            i.ItemType == ApprovalItemTypes.Campaign && studioAssets.TryGetValue(i.ItemId, out var asset) ? asset : null)).ToList();
+            i.ItemType == ApprovalItemTypes.Campaign && studioAssets.TryGetValue(i.ItemId, out var asset) ? asset : null,
+            i.ItemType != ApprovalItemTypes.AgentAction ? null : fromAssistants.Contains(i.ItemId) ? "assistant" : "flow")).ToList();
     }
 
     [HttpPost("{id}/approve")]

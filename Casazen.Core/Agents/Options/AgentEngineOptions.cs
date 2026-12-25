@@ -16,7 +16,12 @@ public sealed class AgentEngineOptions
     /// <summary>How long a question waits for an answer when neither the step nor the deadline says it.</summary>
     public int QuestionHours { get; set; } = 48;
 
-    public int MaxOutputTokensPerDecision { get; set; } = 1_500;
+    public int MaxOutputTokensPerDecision { get; set; } = 1_000;
+
+    /// <summary>
+    /// What the runs a flow began today may spend at the AI, all together. A flow that goes round in circles stops here, long before the credit of the organization is over. 0 turns it off.
+    /// </summary>
+    public int MaxFlowTokensPerDay { get; set; } = 200_000;
 
     /// <summary>A schedule missed by more than this is not caught up: a morning job at night is worse than none.</summary>
     public int ScheduleCatchUpHours { get; set; } = 6;

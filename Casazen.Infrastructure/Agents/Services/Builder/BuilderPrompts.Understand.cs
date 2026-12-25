@@ -21,6 +21,7 @@ internal static partial class BuilderPrompts
         names: every house, supplier, colleague, guest, owner or booking they named and that is not in "known", exactly as written. A booking is named by its guest or by its code.
         flows: the "flows" that already do this job or a part of it, not the ones with another moment or purpose.
         starts, functions: only the ones the job needs. A function of which you only see the name can be one of them: write it whole, "area.name".
+        once: true when one call of one function is all of the job.
         routine: true when messages to the guests, tasks, alerts to the team, requests of cleaning or of reviews around a stay are all of the job. They need no function.
         ready: the key of the ready flow that does this job, or almost. exact: true only when it does all and only what they want, with nothing to add, change or leave out.
         page: its key and the values of its filters. House, booking, supplier, owner: the reference or the name. A day is yyyy-MM-dd, two days yyyy-MM-dd..yyyy-MM-dd, a month yyyy-MM.

@@ -22,7 +22,7 @@ public static class SpecialistFlows
             Goal = new AgentFlowGoal { Text = "La richiesta è conclusa.", Checks = [AgentFlowPlanner.StepsCompletedCheck] },
             Steps = control is null ? [work] : [work, control],
             Loop = new AgentFlowLoop { Kind = "interactive", MaxAiDecisions = 20, MaxRevisions = 1, OnTransientError = AgentLoopRules.RetryOnce, OnFailure = AgentLoopRules.HandOver },
-            Limits = new AgentFlowLimits { MaxSteps = 50, MaxTokens = AgentFlowDefinitionValidator.HighestTokenLimit },
+            Limits = new AgentFlowLimits { MaxSteps = 50, MaxTokens = 150_000 },
             Ask = [AgentReasons.ToolAmountOverLimit],
         };
     }
@@ -50,7 +50,7 @@ public static class SpecialistFlows
             new AgentFlowStep { Key = "risposto", Kind = AgentStepKind.Check, After = ["risponde"], Input = [GuestAnsweredCheck.Name], OnReject = new AgentFlowReject("risponde", 1) },
         ],
         Loop = new AgentFlowLoop { Kind = "event", MaxAiDecisions = 12, MaxRevisions = 1, OnTransientError = AgentLoopRules.RetryOnce, OnFailure = AgentLoopRules.HandOver },
-        Limits = new AgentFlowLimits { MaxSteps = 20, MaxTokens = 200_000 },
+        Limits = new AgentFlowLimits { MaxSteps = 20, MaxTokens = 40_000 },
         Ask = [AgentReasons.ToolAmountOverLimit],
     };
 }

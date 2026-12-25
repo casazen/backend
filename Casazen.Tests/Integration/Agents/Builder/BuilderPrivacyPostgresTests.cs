@@ -7,6 +7,7 @@ using Casazen.Core.Agents.Contracts;
 using Casazen.Core.Agents.Models;
 using Casazen.Core.Options;
 using Casazen.Core.Services;
+using Casazen.Infrastructure.Agents.Tools;
 using Casazen.Tests.Integration.Postgres;
 using Casazen.Web.Agents.DependencyInjection;
 using Microsoft.EntityFrameworkCore;
@@ -49,6 +50,30 @@ public partial class BuilderPrivacyPostgresTests(AgentBuilderWireFactory factory
         Assert.Equal(5, Wire.Bodies.Count);
         Assert.All(Wire.Bodies, body => Assert.DoesNotMatch(@"(?i)rocca|example\.com", body));
         Assert.Empty(Hidden().Matches((await StoredAsync(IdOf(done))).StateJson));
+    }
+
+    [PostgresFact]
+    public async Task Booking_WhoseDataAreAskedByTheCode_TellsTheProviderNeitherTheGuestNorTheirContacts()
+    {
+        var world = await WorldAsync();
+        var client = Client(world.OwnerId);
+        var from = DateOnly.FromDateTime(Now).AddDays(20);
+        Wire.Start(
+            body => Understood("action", "Creare una prenotazione per guest_1", names: [("guest", After(body, "prenotazione per "))], functions: [BookingsCreateTool.Name], once: true),
+            _ => new Call(BookingsCreateTool.Name, new { }),
+            _ => new Call(BookingsCreateTool.Name, new { propertyId = world.Navigli.Id, checkIn = from, nights = 2, adults = 3, channel = "direct", priceKind = "agreed", total = 300 }));
+
+        var request = await StartAsync(client, "Crea una prenotazione per Luca La Rocca");
+        foreach (var answer in new[] { world.Navigli.Id.ToString(), $"{from:yyyy-MM-dd}", "2", "in due", "diretta", "va bene", "luca.larocca@example.com, 333 1234567", "no aspetta, sono in tre e il totale è 300", "yes" })
+            request = await AnswerAsync(client, request, answer);
+
+        Assert.Equal(("done", 3), (StatusOf(request), Wire.Bodies.Count));
+        Assert.All(Wire.Bodies, body => Assert.DoesNotMatch(@"(?i)rocca|example\.com|1234567", body));
+        await Factory.WithDbAsync(async db =>
+        {
+            var stay = await db.Bookings.IgnoreQueryFilters().Include(booking => booking.Guest).SingleAsync(booking => booking.PropertyId == world.Navigli.Id);
+            Assert.Equal(("Luca", "La Rocca", "luca.larocca@example.com", "333 1234567", 3, 300m), (stay.Guest.FirstName, stay.Guest.LastName, stay.Guest.Email, stay.Guest.PhoneNumber, stay.NumberOfGuests, stay.TotalPrice));
+        });
     }
 
     [PostgresFact]

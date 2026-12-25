@@ -19,7 +19,7 @@ public partial class AgentCatalogTextsTests
 {
     private static readonly CultureInfo English = CultureInfo.GetCultureInfo("en");
 
-    public static TheoryData<string> Files() => ["agents", "cleaning", "stays", "offers"];
+    public static TheoryData<string> Files() => ["agents", "cleaning", "stays", "pilots", "offers"];
 
     [Theory]
     [MemberData(nameof(Files))]
@@ -30,6 +30,7 @@ public partial class AgentCatalogTextsTests
             "agents" => AgentCatalogTexts.Resources,
             "cleaning" => CleaningTexts.Resources,
             "stays" => AgentStayTexts.Resources,
+            "pilots" => AgentPilotTexts.Resources,
             _ => GuestStayTexts.Resources,
         };
         var italian = Read(resources, CultureInfo.InvariantCulture);

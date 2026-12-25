@@ -19,7 +19,10 @@ public record AgentRunSummaryDto(
     DateTime? EndedAt,
     DateTime Deadline,
     int Tokens,
-    AgentQuestionDto? Question);
+    AgentQuestionDto? Question,
+    AgentRunAssigneeDto? Assignee);
+
+public sealed record AgentRunAssigneeDto(string? Name, bool IsMe);
 
 public sealed record AgentRunDetailDto(AgentRunSummaryDto Summary) : AgentRunSummaryDto(Summary)
 {

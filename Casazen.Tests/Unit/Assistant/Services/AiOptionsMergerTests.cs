@@ -42,6 +42,17 @@ public class AiOptionsMergerTests
     }
 
     [Fact]
+    public void Merge_LightModelOfTheServer_IsUsedOnlyWithItsOwnProvider()
+    {
+        var server = Server();
+        server.LightModel = "light-model";
+
+        Assert.Equal("light-model", AiOptionsMerger.Merge(server, row: null).LightModel);
+        Assert.Equal("light-model", AiOptionsMerger.Merge(server, new PlatformAiSettings { Provider = AiOptions.DeepSeekProvider, Model = "deepseek-chat" }).LightModel);
+        Assert.Null(AiOptionsMerger.Merge(server, new PlatformAiSettings { Provider = AiOptions.OpenAiProvider, ApiKey = "sk-admin-key", Model = "gpt-test" }).LightModel);
+    }
+
+    [Fact]
     public void ToAdmin_NeverReturnsTheKey()
     {
         const string key = "sk-admin-secret-value";

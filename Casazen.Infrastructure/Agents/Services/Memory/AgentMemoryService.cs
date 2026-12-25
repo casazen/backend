@@ -413,9 +413,7 @@ public sealed partial class AgentMemoryService(
     private async Task<List<AgentMemoryView>> ViewsAsync(Guid orgId, List<AgentMemory> rows, string userId, CancellationToken ct)
     {
         var labels = await subjects.LabelsAsync(orgId, [.. rows.Where(row => row is { SubjectId: not null, SubjectType: not null }).Select(row => (row.SubjectType!, row.SubjectId!.Value))], ct);
-        var authorIds = rows.Select(row => row.CreatedByUserId).OfType<string>().Distinct().ToList();
-        var authors = await db.Users.AsNoTracking().Where(user => authorIds.Contains(user.Id))
-            .Select(user => new { user.Id, Name = user.FirstName + " " + user.LastName }).ToDictionaryAsync(user => user.Id, user => user.Name.Trim(), ct);
+        var authors = await AgentPeople.NamesAsync(db, rows.Select(row => row.CreatedByUserId).OfType<string>(), ct);
         var settingsOfRows = await known.LoadAsync(orgId, HousesOf(rows), ct);
         var active = rows.Exists(row => row.Status == AgentMemoryStatus.Proposed)
             ? await db.AgentMemories.AsNoTracking().Where(m => m.OrgId == orgId && m.Status == AgentMemoryStatus.Active && m.Scope != AgentMemoryScope.GuestRequests).ToListAsync(ct)

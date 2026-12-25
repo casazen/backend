@@ -3,6 +3,7 @@ using Casazen.Core.Features;
 using Casazen.Core.Services;
 using Casazen.Core.Utilities;
 using Casazen.Infrastructure.Email;
+using Casazen.Tests.Integration.Agents.Consumption;
 using Casazen.Tests.Integration.ServiceRequests;
 using Casazen.Tests.Unit;
 using Microsoft.AspNetCore.Hosting;
@@ -29,6 +30,8 @@ public class CleaningSimulationFactory : CasazenWebApplicationFactory
 
     internal CleaningPolicyModel Model { get; } = new();
 
+    internal AiMeter Meter { get; } = new();
+
     internal InterventionNotificationRecorder Notifications { get; } = new();
 
     public DateTime At(int day, int hour, int minute = 0) => RomeCalendar.ToUtc(CheckOutDay.AddDays(day), new TimeOnly(hour, minute), RomeCalendar.TimeZone);
@@ -52,6 +55,7 @@ public class CleaningSimulationFactory : CasazenWebApplicationFactory
             services.RemoveAll<IPushNotificationService>();
             services.AddSingleton<IPushNotificationService>(Notifications);
         });
+        Meter.Place(builder);
     }
 
     // Two weeks ahead, away from the night the clocks change: the hours of a case are counted on one offset.

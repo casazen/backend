@@ -11,8 +11,8 @@ public interface IAgentNotices
     Task SeeAsync(Guid orgId, string userId, Guid noticeId, CancellationToken ct);
 }
 
-/// <param name="People">The names of the people the notice speaks of, by their identifier.</param>
-public sealed record AgentNoticeView(AgentFlow Flow, AgentFlowNotice Notice, IReadOnlyDictionary<string, string> People);
+/// <param name="People">The names of the people the notice speaks of, by their identifier: <c>null</c> for who has none to show.</param>
+public sealed record AgentNoticeView(AgentFlow Flow, AgentFlowNotice Notice, IReadOnlyDictionary<string, string?> People);
 
 /// <summary>Tells the open pages of a person that there is something to read. It never throws: who misses it finds the notice at the next request.</summary>
 public interface IAgentNoticePublisher

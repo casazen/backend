@@ -65,7 +65,8 @@ public sealed partial class PortalPageRepair(IEnumerable<IAgentModel> models, IL
             },
         });
         var reply = await model.DecideAsync(
-            new AgentModelRequest(visit.OrgId, Role, [new AgentModelMessage(AgentModelRole.User, question)], [], AnswerSchema, AiModelTier.Standard, 100, AgentTokenPurposes.Agents), ct);
+            new AgentModelRequest(visit.OrgId, Role, [new AgentModelMessage(AgentModelRole.User, question)], [], AnswerSchema, AiModelTier.Economy, 100, AgentTokenPurposes.Agents), ct);
+        AgentSpending.Add(reply.PromptTokens + reply.CompletionTokens);
         var chosen = reply is { Kind: AgentModelReplyKind.Structured, Arguments: { ValueKind: JsonValueKind.Object } answer }
                      && answer.TryGetProperty("ref", out var name) && name.ValueKind == JsonValueKind.String
             ? candidates.Find(item => item.Ref == name.GetString())

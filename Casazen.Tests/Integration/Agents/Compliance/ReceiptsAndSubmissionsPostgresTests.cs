@@ -39,22 +39,26 @@ public class ReceiptsAndSubmissionsPostgresTests(ComplianceWorld world) : Compli
         Assert.Equal(1, Output(run, ReceiptsAndSubmissions.DownloadStep).GetProperty("receipts").GetProperty("downloaded").GetInt32());
     }
 
-    [PostgresFact]
-    public async Task Flow_WithAProblem_ExplainsItAsksOnceAndLooksAgainAfterTheYes()
+    [PostgresTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Flow_WithAProblem_ExplainsItAsksOnceAndLooksAgainAfterTheYes(bool inOwnWords)
     {
         var host = await HostAsync();
         var house = await HouseAsync(host);
         var stay = await StayAsync(house, 2, 2, Sent.ByHand);
         Receipt(house, 2, 3);
         World.Model.WillFinish(host.OrgId, summary: "Una ricevuta ha una schedina in più. Guarda sul portale.", output: new { stays = new[] { stay.Id } });
-        var runId = await StartAsync(host);
+        var runId = await StartAsync(host, inOwnWords);
 
         var asked = await RunAsync(host, runId);
 
         Assert.Equal(AgentRunStatus.WaitingPerson, asked.Status);
         var question = await QuestionAsync(runId);
         Assert.Contains("Da controllare: 1", question, StringComparison.Ordinal);
-        Assert.Contains("Guarda sul portale.", question, StringComparison.Ordinal);
+        var explained = inOwnWords ? "Guarda sul portale." : Output(asked, ReceiptsAndSubmissions.MatchStep).GetProperty("problems")[0].GetProperty("text").GetString()!;
+        Assert.Contains(explained, question, StringComparison.Ordinal);
+        Assert.Equal(inOwnWords, World.Model.Requests.Any(request => request.OrgId == host.OrgId));
         Assert.Equal(host.OwnerId, Assert.Single(await TodosAsync(host), t => t.ActivityType == nameof(ActivityType.ReceiptToCheck)).StaffUserId);
         Assert.All(World.Model.Requests.Where(request => request.OrgId == host.OrgId), request =>
         {
@@ -73,15 +77,17 @@ public class ReceiptsAndSubmissionsPostgresTests(ComplianceWorld world) : Compli
         Assert.DoesNotContain(await TodosAsync(host), t => t.ActivityType == nameof(ActivityType.ReceiptToCheck));
     }
 
-    [PostgresFact]
-    public async Task Flow_WithoutTheAi_StillAsksWithTheWordsOfTheRules()
+    [PostgresTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Flow_WithoutTheAi_StillAsksWithTheWordsOfTheRules(bool inOwnWords)
     {
         var host = await HostAsync();
         var house = await HouseAsync(host);
         await StayAsync(house, 2, 2, Sent.ByHand);
         Receipt(house, 2, 3);
         World.Model.WillAnswer(host.OrgId, AgentModelReplyKind.Unavailable, configured: false);
-        var runId = await StartAsync(host);
+        var runId = await StartAsync(host, inOwnWords);
 
         var asked = await RunAsync(host, runId);
 
@@ -185,7 +191,7 @@ public class ReceiptsAndSubmissionsPostgresTests(ComplianceWorld world) : Compli
 
     private Task<Guid> CreateAsync(Host host) => CreateAsync(host, ReceiptsAndSubmissions.Key);
 
-    private Task<Guid> StartAsync(Host host) => StartAsync(host, ReceiptsAndSubmissions.Key);
+    private Task<Guid> StartAsync(Host host, bool inOwnWords = false) => StartAsync(host, ReceiptsAndSubmissions.Key, inOwnWords);
 
     private async Task<string> QuestionAsync(Guid runId) => (await AskedAsync(runId)).Detail!;
 }

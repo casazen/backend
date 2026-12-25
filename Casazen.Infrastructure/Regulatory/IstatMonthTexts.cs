@@ -77,11 +77,11 @@ public static partial class IstatMonthTexts
         string Say(string key) => Fact().Replace(Get(key, culture), match => facts[match.Groups[1].Value]);
     }
 
-    /// <summary>Why neither the direct link nor the site can send the month, one sentence each.</summary>
+    /// <summary>Why neither the direct link nor the site can send the month, one sentence each. Where CasaZen does not work on sites at all, nobody has to hear of them.</summary>
     public static IEnumerable<string> Why(IstatMonthPlan plan, CultureInfo culture)
     {
         ArgumentNullException.ThrowIfNull(plan);
-        return new[] { plan.DirectBlock, plan.SiteBlock }.OfType<string>().Select(code => Get($"Block_{code}", culture));
+        return new[] { plan.DirectBlock, plan.SiteBlock }.OfType<string>().Where(code => code != IstatBlockCodes.SiteOff).Select(code => Get($"Block_{code}", culture));
     }
 
     public static string Get(string key, CultureInfo culture) =>

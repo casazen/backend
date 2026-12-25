@@ -49,8 +49,14 @@ public sealed record AgentRequestState
     /// <summary>The functions the job was found to need: after a question they are given again, without asking the AI for them a second time.</summary>
     public IReadOnlyList<string> Functions { get; init; } = [];
 
+    /// <summary>One call of one function is all of the job: when it is done there is nothing left to ask the AI.</summary>
+    public bool IsOneCall { get; init; }
+
+    /// <summary>The function whose values the person is giving one at a time, from the first question to the end of the job.</summary>
+    public AgentRequestForm? Form { get; init; }
+
     /// <summary>What each function answered last is what counts: a list that was completed is not missing any more.</summary>
-    private bool LacksData => Turns.GroupBy(turn => turn.Tool).Any(answers => SaysWhatIsMissing(answers.Last().Result));
+    private bool LacksData => Form is { Need: not null } || Turns.GroupBy(turn => turn.Tool).Any(answers => SaysWhatIsMissing(answers.Last().Result));
 
     public bool MayAsk(int questions, int dataQuestions) => LacksData ? AskedForData < dataQuestions : Asked < questions;
 
@@ -65,10 +71,16 @@ public sealed record AgentRequestState
 
     public string ToJson() => AgentJson.Serialize(this);
 
-    public AgentRequestState Said(string from, string text) => string.IsNullOrWhiteSpace(text) ? this : this with { Messages = [.. Messages, new AgentRequestMessage(from, text)] };
+    public AgentRequestState Said(string from, string text) => Said(new AgentRequestMessage(from, text));
+
+    public AgentRequestState Said(AgentRequestMessage message)
+    {
+        ArgumentNullException.ThrowIfNull(message);
+        return string.IsNullOrWhiteSpace(message.Text) ? this : this with { Messages = [.. Messages, message] };
+    }
 
     /// <summary>The same conversation with nothing open: what comes next is decided again. The draft stays, because the next words may be about it.</summary>
-    public AgentRequestState Reopened() => this with { Question = null, Match = null, Gap = null, Trial = null, Result = null, Action = null };
+    public AgentRequestState Reopened() => this with { Question = null, Match = null, Gap = null, Trial = null, Result = null, Action = null, Form = null };
 
     private static bool SaysWhatIsMissing(JsonElement result) =>
         result is { ValueKind: JsonValueKind.Object } && result.TryGetProperty("output", out var output) && output is { ValueKind: JsonValueKind.Object } && output.TryGetProperty("missing", out var missing)
@@ -85,7 +97,14 @@ public sealed record AgentRequestMessage(string From, string Text)
     public const string You = "you";
 
     public const string Casazen = "casazen";
+
+    /// <summary>The code read it, or wrote it, and it has a contact inside: the AI has nothing to do with it, not even with what stands for it.</summary>
+    public bool IsNotForTheAi { get; init; }
 }
+
+/// <param name="Input">What was given until now, with the real values.</param>
+/// <param name="Need">What the person is being asked, or <c>null</c> when nothing is missing any more.</param>
+public sealed record AgentRequestForm(string Tool, JsonElement Input, AgentToolNeed? Need);
 
 /// <summary>Where the person was when the request started. <paramref name="Separate"/>: they said they want a flow of its own, not a change of the one that is there.</summary>
 public sealed record AgentRequestPlace(string? Intent = null, Guid? PropertyId = null, Guid? BookingId = null, Guid? FlowId = null, bool Separate = false);
@@ -154,6 +173,9 @@ public enum AgentRequestQuestionPurpose
 {
     /// <summary>Something is missing in what the person said.</summary>
     Detail,
+
+    /// <summary>A function said it still needs this value: the answer goes into <see cref="AgentRequestState.Form"/>.</summary>
+    Data,
 
     /// <summary>A house or a person has to be chosen among the real ones.</summary>
     Name,

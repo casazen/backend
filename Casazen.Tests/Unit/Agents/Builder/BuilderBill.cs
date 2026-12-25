@@ -19,6 +19,7 @@ internal static class BuilderBill
     public const int MostToAct = 5_000;
     public const int MostForAProposal = 15_000;
     public const int MostForAReadyFlow = 5_000;
+    public const int MostForABooking = 12_000;
 
     /// <summary>What is told to the model before the words of the person.</summary>
     public static async Task<long> InstructionsAsync(AgentModelRequest request) => (await ReadAsync(request)).Instructions;

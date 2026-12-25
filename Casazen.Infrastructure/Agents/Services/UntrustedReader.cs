@@ -47,6 +47,7 @@ public sealed class UntrustedReader(IAgentModel model, ILogger<UntrustedReader> 
                 MaxOutputTokens,
                 purpose),
             ct);
+        AgentSpending.Add(reply);
 
         if (reply is not { Kind: AgentModelReplyKind.Structured, Arguments: { } answer })
         {

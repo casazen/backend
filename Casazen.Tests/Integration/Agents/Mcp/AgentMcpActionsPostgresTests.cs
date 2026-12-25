@@ -52,6 +52,50 @@ public class AgentMcpActionsPostgresTests(AgentMcpFactory factory) : AgentMcpTes
         Assert.Equal("A1", end.GetProperty("output").GetProperty("order").GetString());
     }
 
+    [PostgresFact]
+    public async Task Write_OfSomeoneWhoseNameIsAnAddress_ShowsTheTeamNoAddress()
+    {
+        var workspace = await SeedAllowedAsync();
+        await World.WithDbAsync(db => db.Users.Where(user => user.Id == workspace.OwnerId)
+            .ExecuteUpdateAsync(set => set.SetProperty(user => user.FirstName, "rita.bianchi@example.com").SetProperty(user => user.LastName, string.Empty)));
+
+        var item = await ItemAsync(await AskAsync(workspace, amount: 40));
+
+        Assert.DoesNotContain("@example.com", item.ContentText, StringComparison.Ordinal);
+        Assert.Contains("collegato con l’account di un collega", item.ContentText, StringComparison.Ordinal);
+    }
+
+    [PostgresFact]
+    public async Task Queue_SaysWhetherAFlowOrAnAssistantAsks_AndNothingOnTheOtherItems()
+    {
+        var workspace = await SeedAllowedAsync();
+        var refused = await ItemAsync(await AskAsync(workspace, amount: 40));
+        var approved = await ItemAsync(await AskAsync(workspace, amount: 41));
+        await RunAsync(workspace, await StartAsync(workspace, await ActiveFlowAsync(workspace, OneConfirm)));
+        var draft = new ApprovalQueueItem { OrgId = workspace.OrgId, ItemType = ApprovalItemTypes.MessageDraft, ItemId = Guid.NewGuid(), ContentText = "Ciao", CreatedAt = Now, ExpiresAt = Now.AddDays(7) };
+        await World.WithDbAsync(async db =>
+        {
+            db.ApprovalQueueItems.Add(draft);
+            await db.SaveChangesAsync();
+        });
+        using var http = World.CreateAuthenticatedClient(workspace.OwnerId, Manager);
+
+        var items = (await ReadAsync(await http.GetAsync("/api/approval-queue"))).EnumerateArray().ToList();
+
+        Assert.Equal(["assistant", "assistant", "flow"], items.Where(IsOfAnAgent).Select(SourceOf).Order(StringComparer.Ordinal));
+        Assert.Equal("assistant", SourceOf(items.Single(item => item.GetProperty("id").GetGuid() == refused.Id)));
+        Assert.False(Assert.Single(items, item => !IsOfAnAgent(item)).TryGetProperty("source", out _));
+
+        Assert.Equal("assistant", SourceOf(await ReadAsync(await http.PostAsJsonAsync($"/api/approval-queue/{refused.Id}/reject", new { reason = "Non ora" }))));
+        Assert.Equal("assistant", SourceOf(await ReadAsync(await http.PostAsync($"/api/approval-queue/{approved.Id}/approve", null))));
+        var question = items.Single(item => IsOfAnAgent(item) && SourceOf(item) == "flow").GetProperty("id").GetGuid();
+        Assert.Equal("flow", SourceOf(await ReadAsync(await http.PostAsync($"/api/approval-queue/{question}/approve", null))));
+
+        static bool IsOfAnAgent(JsonElement item) => item.GetProperty("itemType").GetString() == ApprovalItemTypes.AgentAction;
+
+        static string? SourceOf(JsonElement item) => item.GetProperty("source").GetString();
+    }
+
     // It can be undone and its tool never asks: from outside it waits all the same.
     [PostgresFact]
     public async Task Write_ThatNeverAsksInsideAFlow_WaitsToo()

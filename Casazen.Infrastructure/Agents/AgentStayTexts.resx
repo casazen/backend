@@ -543,4 +543,79 @@
   <data name="AgentTemplateHouseGuideTaskWrite" xml:space="preserve">
     <value>Completa la guida di questa casa. Usa quello che CasaZen sa già e chiedi il resto, una domanda alla volta.</value>
   </data>
+  <data name="StayAskHouse" xml:space="preserve">
+    <value>In quale casa?</value>
+  </data>
+  <data name="StayAskFreeHouse" xml:space="preserve">
+    <value>In quale casa? In quelle date sono libere queste.</value>
+  </data>
+  <data name="StayAskCheckIn" xml:space="preserve">
+    <value>Quando arriva l’ospite?</value>
+  </data>
+  <data name="StayAskCheckOut" xml:space="preserve">
+    <value>Quando parte? Scrivi il giorno oppure quante notti resta.</value>
+  </data>
+  <data name="StayAskGuests" xml:space="preserve">
+    <value>Quante persone sono? Se ci sono bambini, scrivi quanti.</value>
+  </data>
+  <data name="StayAskChildrenAges" xml:space="preserve">
+    <value>Quanti anni hanno i bambini?</value>
+  </data>
+  <data name="StayAgesNotAll" xml:space="preserve">
+    <value>Mi serve l’età di ogni bambino. I bambini sono {0}: quanti anni hanno?</value>
+  </data>
+  <data name="StayAskChannel" xml:space="preserve">
+    <value>Da dove arriva la prenotazione?</value>
+  </data>
+  <data name="StayAskPrice" xml:space="preserve">
+    <value>Dal {0} al {1} il totale calcolato è {2}. Va bene o avete deciso un altro prezzo?</value>
+  </data>
+  <data name="StayAskPortalPrice" xml:space="preserve">
+    <value>Quanto paga in tutto l’ospite sul portale?</value>
+  </data>
+  <data name="StayPriceIsRight" xml:space="preserve">
+    <value>Va bene {0}</value>
+  </data>
+  <data name="StayAskGuestName" xml:space="preserve">
+    <value>Come si chiama l’ospite? Scrivi nome e cognome.</value>
+  </data>
+  <data name="StayAskEmail" xml:space="preserve">
+    <value>Qual è l’email dell’ospite? Se vuoi, aggiungi anche il telefono.</value>
+  </data>
+  <data name="StayEmailInvalid" xml:space="preserve">
+    <value>Questa email non è scritta bene. Qual è quella giusta?</value>
+  </data>
+  <data name="StayGuestNotFound" xml:space="preserve">
+    <value>Non trovo più questo ospite. Come si chiama? Scrivi nome e cognome.</value>
+  </data>
+  <data name="StayDatesInvalid" xml:space="preserve">
+    <value>L’arrivo deve essere da oggi in poi e la partenza dopo l’arrivo. Quando arriva l’ospite?</value>
+  </data>
+  <data name="StayTaken" xml:space="preserve">
+    <value>In quelle date {0} non è libera. Scegli un’alternativa o scrivi un altro giorno di arrivo.</value>
+  </data>
+  <data name="StayTakenNoOther" xml:space="preserve">
+    <value>In quelle date {0} non è libera. Scrivi un altro giorno di arrivo.</value>
+  </data>
+  <data name="StayTooManyGuests" xml:space="preserve">
+    <value>Sono troppi per {0}: il massimo è {1}. Quanti sono?</value>
+  </data>
+  <data name="StayPortalSendsIt" xml:space="preserve">
+    <value>{0} manda da solo le sue prenotazioni, e nel calendario non ne vedo una con queste date. Se l’ospite si è accordato con te, scegli «Prenotazione diretta».</value>
+  </data>
+  <data name="StayChannelDirect" xml:space="preserve">
+    <value>Prenotazione diretta</value>
+  </data>
+  <data name="StayChannelDirectDetail" xml:space="preserve">
+    <value>L’ospite ti ha scritto, ti ha chiamato o è passato di persona</value>
+  </data>
+  <data name="StayChannelDirectWords" xml:space="preserve">
+    <value>diretta diretto telefono telefonata telefonato chiamato chiamata whatsapp messaggio scritto email mail persona passaparola amico amica conoscente direct phone phoned called wrote message person friend</value>
+  </data>
+  <data name="StayPeriod" xml:space="preserve">
+    <value>Dal {0} al {1}</value>
+  </data>
+  <data name="StayPeriodPrice" xml:space="preserve">
+    <value>Dal {0} al {1}: {2}</value>
+  </data>
 </root>

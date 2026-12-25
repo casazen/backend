@@ -33,6 +33,7 @@ public sealed class AgentFlowUpdater(
     AgentUpdateNotices notices,
     IAgentNoticePublisher publisher,
     IAgentAccess access,
+    AgentUpkeepBudget budget,
     IFeatureFlags featureFlags,
     IConfiguration configuration,
     TimeProvider clock,
@@ -43,23 +44,29 @@ public sealed class AgentFlowUpdater(
     // While a release goes out two versions of CasaZen run together, and the older one does not know the functions of the newer: a flow just written is not judged yet.
     public static readonly TimeSpan ReleaseTime = TimeSpan.FromHours(1);
 
+    // The trials cost, and nobody uses these flows: they wait until somebody turns them on. A function that is gone does not let anybody do that, so those are brought up to date all the same.
+    private static readonly AgentFlowStatus[] Resting = [AgentFlowStatus.Draft, AgentFlowStatus.Paused];
+
     public async Task<IReadOnlyList<AgentFlowReference>> BehindAsync(CancellationToken ct)
     {
         var used = await db.AgentFlowDependencies.IgnoreQueryFilters([AppDbContext.TenantQueryFilter]).AsNoTracking()
             .Select(dependency => new { dependency.FunctionName, dependency.FunctionVersion }).Distinct().ToListAsync(ct);
         var behind = new HashSet<AgentFlowReference>();
-        foreach (var function in used.Where(function => ChangeOf(function.FunctionName, function.FunctionVersion) is not null))
+        foreach (var function in used)
         {
+            if (ChangeOf(function.FunctionName, function.FunctionVersion) is not { } change)
+                continue;
+
             var flowsOf = await db.AgentFlowDependencies.IgnoreQueryFilters([AppDbContext.TenantQueryFilter]).AsNoTracking()
                 .Where(dependency => dependency.FunctionName == function.FunctionName && dependency.FunctionVersion == function.FunctionVersion)
                 .Join(db.AgentFlowVersions, dependency => dependency.FlowVersionId, version => version.Id, (_, version) => new { version.FlowId, version.Number })
-                .Join(db.AgentFlows.Where(flow => flow.DeletedAt == null), version => version.FlowId, flow => flow.Id, (version, flow) => new { flow.OrgId, flow.Id, flow.ActiveVersion, version.Number })
+                .Join(db.AgentFlows.Where(flow => flow.DeletedAt == null), version => version.FlowId, flow => flow.Id, (version, flow) => new { flow.OrgId, flow.Id, flow.Status, flow.ActiveVersion, version.Number })
                 .Where(row => row.ActiveVersion == row.Number)
-                .Select(row => new { row.OrgId, row.Id })
+                .Select(row => new { row.OrgId, row.Id, row.Status })
                 .ToListAsync(ct);
             if (flowsOf.Count > 0)
                 logger.LogInformation("Agent tool {Tool} version {Version} is still used by {Flows} flows: it has to stay in the catalog", function.FunctionName, function.FunctionVersion, flowsOf.Count);
-            behind.UnionWith(flowsOf.Select(flow => new AgentFlowReference(flow.OrgId, flow.Id)));
+            behind.UnionWith(flowsOf.Where(flow => !change.StillThere || !Resting.Contains(flow.Status)).Select(flow => new AgentFlowReference(flow.OrgId, flow.Id)));
         }
 
         var codes = AgentFlowUpdateReasons.Stops.ToList();
@@ -107,6 +114,8 @@ public sealed class AgentFlowUpdater(
             pins, changes, KeyOf(version, changes), now);
         if (await db.AgentToolExecutions.AsNoTracking().AnyAsync(row => row.OrgId == orgId && row.Key == update.Key, ct))
             return AgentFlowUpdateResult.UpToDate;
+        if (!await budget.HasRoomAsync(orgId, ct))
+            return AgentFlowUpdateResult.Later;
 
         return await UpdateAsync(update, ct);
     }

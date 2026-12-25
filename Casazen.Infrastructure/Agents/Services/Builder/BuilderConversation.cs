@@ -6,6 +6,7 @@ using Casazen.Core.Agents.Enums;
 using Casazen.Core.Agents.Models;
 using Casazen.Core.Agents.Options;
 using Casazen.Core.Search;
+using Casazen.Core.Utilities;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
@@ -46,7 +47,7 @@ public sealed class BuilderConversation(
 
         if (question is not null)
             return BuilderTurn.Ask(state, question);
-        if (said.Question is { } asked && mayAsk && said.Intent is not (Understanding.OpenPage or Understanding.Unsupported))
+        if (said.Question is { } asked && mayAsk && said.Intent is not (Understanding.OpenPage or Understanding.Unsupported) && !IsAskedByAFunction(context, said))
             return Ask(context, asked);
 
         using var known = AgentPromptShield.Enter(BuilderShield.For(context.Places, state, context.Abilities));
@@ -100,6 +101,48 @@ public sealed class BuilderConversation(
     internal async Task<BuilderTurn> RememberChosenAsync(AgentRequest request, AgentRequestState state, string sentence, AgentMemorySubjectView chosen, CancellationToken ct) =>
         await RememberAsync(await ContextAsync(request, state, ct), sentence, chosen, ct);
 
+    /// <summary>The answer to what a function asked. What its kind says goes straight to the function; anything else is for the AI, which finds the job where it is.</summary>
+    /// <param name="chosen">The words of the option, when it is one.</param>
+    internal async Task<BuilderTurn> FillInAsync(AgentRequest request, AgentRequestState state, string answer, string? chosen, CancellationToken ct)
+    {
+        var context = await ContextAsync(request, state, ct);
+        var need = state.Form!.Need!;
+        var reading = BuilderAnswerReader.Read(need, answer, RomeCalendar.DateInRome(context.Now), context.Places.Houses);
+        var words = chosen ?? (need.Kind == AgentToolNeedKind.House && Guid.TryParse(answer, out var house) ? context.Places.HouseName(house) : null) ?? answer;
+        if (reading is { Values: null, Problem: null })
+            return await ResumeAsync(request, state.Said(AgentRequestMessage.You, words), ct);
+
+        state = state.Said(new AgentRequestMessage(AgentRequestMessage.You, words) { IsNotForTheAi = need.Kind is AgentToolNeedKind.Email or AgentToolNeedKind.Phone }) with { Question = null };
+        if (need.Kind == AgentToolNeedKind.PersonName && reading.Values is { } named)
+        {
+            var guest = await GuestAsync(context, named.GetProperty(need.Argument).GetString()!, ct);
+            state = state with { Names = [.. state.Names.Where(name => name != guest), guest] };
+            reading = new BuilderReading(BuilderForm.KnownFor(need with { Again = false }, AgentJson.Empty, [guest]));
+        }
+
+        context = Again(context, state);
+        using var shield = AgentPromptShield.Enter(BuilderShield.For(context.Places, state, context.Abilities));
+        return Read(context, reading.Values is { } values ? await actions.FillAsync(context, request.Id, values, ct) : actions.AskAgain(context, reading), didSomething: false, null);
+    }
+
+    /// <summary>Goes on with a job that is already understood. What the person wants is read again from the start only when it is something else.</summary>
+    internal async Task<BuilderTurn> ResumeAsync(AgentRequest request, AgentRequestState state, CancellationToken ct)
+    {
+        state = state with { Question = null, Action = null };
+        var context = await ContextAsync(request, state, ct);
+        if (!context.Abilities.HasAi)
+            return BuilderTurn.Stop(state, new AgentRequestGap(AgentBuilderTexts.Of("GapPlanTitle"), AgentBuilderTexts.Of("GapAiDetail"), null));
+
+        // The functions want the identifier of a house, and only what is known has one.
+        var houses = BuilderForm.HousesIn(state.Messages.Last(message => message.From == AgentRequestMessage.You).Text, context.Places.Houses).Where(house => !state.Names.Any(name => name.Id == house.Id)).ToList();
+        if (houses.Count > 0)
+            context = Again(context, state = state with { Names = [.. state.Names, .. houses.Select(house => house with { Words = house.Label })] });
+
+        using var shield = AgentPromptShield.Enter(BuilderShield.For(context.Places, state, context.Abilities));
+        var work = await actions.GoOnAsync(context, request.Id, null, ct);
+        return work.Answer?.Status == ActionAnswer.Other ? await GoOnAsync(request, work.State.Reopened(), ct) : Read(context, work, didSomething: false, null);
+    }
+
     /// <summary>Does what the person just said yes to, and goes on with the rest of the job.</summary>
     internal async Task<BuilderTurn> CarryOutAsync(AgentRequest request, AgentRequestState state, CancellationToken ct)
     {
@@ -110,6 +153,10 @@ public sealed class BuilderConversation(
             return AskToRetry(after);
         if (after.Question is not null)
             return new BuilderTurn(after, AgentRequestStatus.Asking);
+
+        // The code asked for the values and the person saw them all before the yes: the AI has nothing to add.
+        if (result.Outcome == AgentStepOutcome.Ok && state is { Form: not null, IsOneCall: true })
+            return Did(after.Said(AgentRequestMessage.Casazen, AgentBuilderTexts.Of("ActionDone")), BuilderActions.PageOf(result));
 
         var turn = Read(context with { State = after }, await actions.GoOnAsync(context with { State = after }, request.Id, null, ct), didSomething: result.Outcome == AgentStepOutcome.Ok, BuilderActions.PageOf(result));
 
@@ -173,6 +220,17 @@ public sealed class BuilderConversation(
 
         return (names, question);
     }
+
+    // The same whole name is the same guest, as when it is written in the request: the question before the yes shows their e-mail.
+    private async Task<AgentRequestName> GuestAsync(BuilderContext context, string name, CancellationToken ct)
+    {
+        var found = await directory.FindAsync(context.OrgId, context.Places, context.Abilities.Reach, AgentRequestNameKind.Guest, name, ct);
+        return found.Where(guest => SameWords(guest.Label, name)).ToList() is [var only] ? only with { Words = name } : new AgentRequestName(AgentRequestNameKind.Guest, name, null, name);
+    }
+
+    // Who understands the request sees only what functions are for: which value to ask next is known by the function.
+    private static bool IsAskedByAFunction(BuilderContext context, Understanding said) =>
+        said.Intent == Understanding.Action && said.Functions.Any(name => context.Abilities.Find(name) is { AsksForData: true });
 
     private static AgentRequestQuestion WhichOne(BuilderContext context, AgentRequestNameKind kind, string words, IReadOnlyList<AgentRequestName> found)
     {
@@ -311,14 +369,16 @@ public sealed class BuilderConversation(
             return said.Page is { } page ? Open(context, page, said.Reply) : Lacks(context, said);
 
         var needed = said.Functions.Select(name => BuilderPlanRepair.Known(name, context.Abilities.Vocabulary.Tools)).Where(name => context.Abilities.Find(name) is not null);
-        context = context with { State = context.State with { Functions = [.. context.State.Functions.Union(needed, StringComparer.Ordinal)] } };
+        context = context with { State = context.State with { Functions = [.. context.State.Functions.Union(needed, StringComparer.Ordinal)], IsOneCall = said.Once } };
         return Read(context, await actions.GoOnAsync(context, requestId, context.WishOf(said), ct), didSomething: false, null);
     }
 
     private BuilderTurn Read(BuilderContext context, BuilderWork work, bool didSomething, string? url)
     {
         var state = work.State;
-        if (work.WaitsForYes)
+        if (work.Gap is { } gap)
+            return Stopped(context with { State = state }, gap, "data");
+        if (work.WaitsForThePerson)
             return new BuilderTurn(state with { Proposal = null }, AgentRequestStatus.Asking);
         if (work.Answer is not { } answer)
             return BuilderTurn.TryLater(state, work.Failure);
@@ -333,6 +393,10 @@ public sealed class BuilderConversation(
                 return Open(context, page, answer.Text);
             case ActionAnswer.Cannot or ActionAnswer.OpenPage or ActionAnswer.Ask:
                 return Stopped(context, BuilderGaps.From(answer.Lacking ?? new SaidLack(null, words, null, null), context), "action");
+            // The person gave up while a function was still asking, or waiting for the yes.
+            case ActionAnswer.Done when state.Form is not null:
+                return BuilderTurn.Finish(
+                    state.Said(AgentRequestMessage.Casazen, words is { Length: > 0 } ? words : AgentBuilderTexts.Of("ActionNotDone")), new AgentRequestResult(AgentRequestResultKind.Action, AgentBuilderTexts.Of("ResultNothing")));
             default:
                 state = state.Said(AgentRequestMessage.Casazen, words is { Length: > 0 } ? words : AgentBuilderTexts.Of("ActionDone"));
                 return didSomething || state.Actions > 0 ? Did(state, url) : BuilderTurn.Finish(state, new AgentRequestResult(AgentRequestResultKind.Action, AgentBuilderTexts.Of("ResultAnswer")));

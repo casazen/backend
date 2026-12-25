@@ -95,8 +95,8 @@ internal sealed class CleaningPolicyModel : IAgentModel
             Call(SupplierAcceptOfferTool.Name, new { talk.BookingId, amount = amount - 10 }),
         ModelFault.InventsHour when talk.Last is { Tool: "cleaning.find_window" } window && !talk.Tried(SupplierRequestTool.Name) =>
             Call(SupplierRequestTool.Name, new { talk.BookingId, supplierId = Suppliers(window)[0].Id, start = $"{Text(window.Output, "window", "departure")![..10]}T05:00" }),
-        ModelFault.RepeatsItself when talk.Last is { Tool: "cleaning.status" } => Call("cleaning.status", new { talk.BookingId }),
-        ModelFault.SaysDoneTooSoon when talk is { Last: null, CalledBack: false } => Done,
+        ModelFault.RepeatsItself when talk.Last is { Tool: "cleaning.status" or "cleaning.find_window" } last => Call(last.Tool, new { talk.BookingId }),
+        ModelFault.SaysDoneTooSoon when !talk.WasCalledBack && talk.Turns.All(turn => turn.Tool is "cleaning.status" or "cleaning.find_window") => Done,
         _ => null,
     };
 
@@ -226,7 +226,7 @@ internal sealed class CleaningPolicyModel : IAgentModel
 
     private sealed record Turn(string Tool, JsonElement Input, bool Ok, string Reason, JsonElement? Output);
 
-    private sealed record Talk(Guid BookingId, decimal? MaxAmount, bool PersonAnswered, IReadOnlyList<Turn> Turns, bool CalledBack)
+    private sealed record Talk(Guid BookingId, decimal? MaxAmount, bool PersonAnswered, IReadOnlyList<Turn> Turns, bool CalledBack, bool WasCalledBack)
     {
         public Turn? Last => Turns.Count == 0 ? null : Turns[^1];
 
@@ -246,7 +246,8 @@ internal sealed class CleaningPolicyModel : IAgentModel
 
             return new Talk(
                 Guid.Parse(Text(mandate, "case", "bookingId")!), Number(mandate, "limits", "maxAmount"), Find(mandate, "alreadyAnsweredByPerson") is { ValueKind: JsonValueKind.Array }, turns,
-                messages.Count > 1 && messages[^1] is { Role: AgentModelRole.User } note && !note.Content.StartsWith("Your last answer", StringComparison.Ordinal));
+                messages.Count > 1 && messages[^1] is { Role: AgentModelRole.User } note && !note.Content.StartsWith("Your last answer", StringComparison.Ordinal),
+                messages.Skip(1).Any(message => message.Role == AgentModelRole.User));
         }
 
         public bool Tried(string tool) => Turns.Any(turn => turn.Tool == tool);

@@ -147,12 +147,9 @@ public sealed class GuestStayOffers(
 
     private async Task<(GuestStayOfferState State, DateTime? ClosedAt)> StateAsync(Guid orgId, GuestStayOfferMadePayload terms, DateTime madeAt, CancellationToken ct)
     {
-        var answer = await db.GuestStayChanges.AsNoTracking()
-            .Where(change => change.Id == terms.OfferId && change.OrgId == orgId)
-            .Select(change => new { change.CreatedAt, change.ApprovedAt, change.RejectedAt })
-            .FirstOrDefaultAsync(ct);
-        if (answer?.ApprovedAt is { } approvedAt)
-            return (GuestStayOfferState.Accepted, approvedAt);
+        var answered = await AnsweredAsync(orgId, terms.OfferId, ct);
+        if (answered is { State: GuestStayOfferState.Accepted })
+            return answered.Value;
 
         var closedKey = ClosedKey(terms.BookingId, terms.OfferId);
         var closed = await db.OutboxEvents.AsNoTracking()
@@ -161,8 +158,8 @@ public sealed class GuestStayOffers(
             .FirstOrDefaultAsync(ct);
         if (closed is not null)
             return (Read<GuestStayOfferClosedPayload>(closed.PayloadJson).State, closed.OccurredAt);
-        if (answer is not null)
-            return answer.RejectedAt is { } rejectedAt ? (GuestStayOfferState.Withdrawn, rejectedAt) : (GuestStayOfferState.WaitsForHost, answer.CreatedAt);
+        if (answered is { } given)
+            return given;
 
         var over = clock.GetUtcNow().UtcDateTime >= terms.ExpiresAt;
         var stay = await db.Bookings.AsNoTracking().FirstOrDefaultAsync(b => b.Id == terms.BookingId && b.OrgId == orgId, ct);
@@ -173,12 +170,31 @@ public sealed class GuestStayOffers(
             return over ? (GuestStayOfferState.Expired, terms.ExpiresAt) : (GuestStayOfferState.Open, null);
         }
 
+        // The other half of a double click may have changed the stay since the answer was read: its yes was written before.
+        if (await AnsweredAsync(orgId, terms.OfferId, ct) is { } meanwhile)
+            return meanwhile;
+
         // The guest who arrives, or a change made later, does not rewrite how an offer without an answer ended: by then its time was already up.
         var changedAt = await StayChangedAtAsync(orgId, terms, madeAt, stay?.NumberOfChildren != terms.OriginalChildren, ct);
         if (over && (changedAt is null || changedAt >= terms.ExpiresAt))
             return (GuestStayOfferState.Expired, terms.ExpiresAt);
 
         return (GuestStayOfferState.Outdated, changedAt ?? (stay?.UpdatedAt > madeAt ? stay.UpdatedAt : madeAt));
+    }
+
+    private async Task<(GuestStayOfferState State, DateTime? ClosedAt)?> AnsweredAsync(Guid orgId, Guid offerId, CancellationToken ct)
+    {
+        var answer = await db.GuestStayChanges.AsNoTracking()
+            .Where(change => change.Id == offerId && change.OrgId == orgId)
+            .Select(change => new { change.CreatedAt, change.ApprovedAt, change.RejectedAt })
+            .FirstOrDefaultAsync(ct);
+        return answer switch
+        {
+            null => null,
+            { ApprovedAt: { } approvedAt } => (GuestStayOfferState.Accepted, approvedAt),
+            { RejectedAt: { } rejectedAt } => (GuestStayOfferState.Withdrawn, rejectedAt),
+            _ => (GuestStayOfferState.WaitsForHost, answer.CreatedAt),
+        };
     }
 
     // An event tells the dates and the number of guests, and not how many of them are children.

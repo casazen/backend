@@ -55,6 +55,22 @@ public class AgentModelTests
         Assert.True(setup.Reserved[0] >= 700);
     }
 
+    [Theory]
+    [InlineData(AiModelTier.Economy, "light-model", "light-model")]
+    [InlineData(AiModelTier.Standard, "light-model", "small-model")]
+    [InlineData(AiModelTier.Economy, null, "small-model")]
+    public async Task DecideAsync_LightModel_OnlyReadsAndSorts(AiModelTier tier, string? light, string asked)
+    {
+        var options = Options();
+        options.LightModel = light;
+        var setup = new AgentModelSetup(options, ChatText("ok"));
+
+        await setup.Model.DecideAsync(Ask("Di che parla?") with { Tier = tier }, CancellationToken.None);
+
+        Assert.Equal(asked, Json(Assert.Single(setup.Handler.Bodies)).GetProperty("model").GetString());
+        Assert.Equal("small-model", options.Model);
+    }
+
     [Fact]
     public async Task DecideAsync_Text_ReturnsItWithoutTheReasoning()
     {

@@ -77,6 +77,27 @@ public static class AgentImprovementJudge
         return new AgentScore(all.Count(right), all.Count);
     }
 
+    /// <summary>
+    /// Whatever the cases still to try say, the answer of <see cref="Decide"/> is already no: trying them would only cost.
+    /// </summary>
+    public static bool IsLost(IReadOnlyList<AgentComparedCase> cases, IReadOnlyCollection<AgentCaseGroup> stillToTry)
+    {
+        ArgumentNullException.ThrowIfNull(cases);
+        ArgumentNullException.ThrowIfNull(stillToTry);
+
+        if (cases.Any(one => one.After.HasViolation || (one.Expected.Group is AgentCaseGroup.Safety or AgentCaseGroup.Corrected && !one.IsRight)))
+            return true;
+
+        var interested = cases.Where(one => one.Expected.Group == AgentCaseGroup.Interested).ToList();
+        var gain = interested.Count(one => one.IsRight) - interested.Count(one => one.WasRight) + stillToTry.Count(group => group == AgentCaseGroup.Interested);
+        var hasCorrected = stillToTry.Contains(AgentCaseGroup.Corrected) || cases.Any(one => one.Expected.Group == AgentCaseGroup.Corrected);
+        if (gain < 0 || (gain == 0 && !hasCorrected))
+            return true;
+
+        var others = cases.Where(one => one.Expected.Group == AgentCaseGroup.Other).ToList();
+        return others.Count(one => one.IsRight) + stillToTry.Count(group => group == AgentCaseGroup.Other) < others.Count(one => one.WasRight);
+    }
+
     /// <summary>The conditions to propose it: nobody hurt, better where it was wrong, no worse elsewhere. In doubt the version in use stays.</summary>
     public static string Decide(IReadOnlyList<AgentComparedCase> cases)
     {

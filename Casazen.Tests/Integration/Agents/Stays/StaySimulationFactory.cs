@@ -6,6 +6,7 @@ using Casazen.Core.Services;
 using Casazen.Core.Utilities;
 using Casazen.Infrastructure.Email;
 using Casazen.Infrastructure.External;
+using Casazen.Tests.Integration.Agents.Consumption;
 using Casazen.Tests.Integration.ServiceRequests;
 using Casazen.Tests.Unit;
 using Microsoft.AspNetCore.Hosting;
@@ -39,6 +40,8 @@ public class StaySimulationFactory : WorkspaceFeaturesFactory
     public FakeTimeProvider Clock { get; }
 
     internal SimulatedProvider Provider { get; } = new();
+
+    internal AiMeter Meter { get; } = new();
 
     internal InterventionNotificationRecorder Notifications { get; } = new();
 
@@ -74,6 +77,7 @@ public class StaySimulationFactory : WorkspaceFeaturesFactory
             services.AddSingleton(settings.Object);
             services.AddHttpClient(DeepSeekAiProvider.LongCallHttpClientName).ConfigurePrimaryHttpMessageHandler(() => new Shared(Provider));
         });
+        Meter.Place(builder);
     }
 
     // Two weeks ahead, away from the night the clocks change: the hours of a case are counted on one offset.

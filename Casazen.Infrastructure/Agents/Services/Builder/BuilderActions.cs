@@ -9,23 +9,27 @@ using Microsoft.Extensions.Options;
 
 namespace Casazen.Infrastructure.Agents.Services.Builder;
 
-/// <summary>What comes out of the work done now: an answer of the model still to be read, a write that waits for the yes, or the AI that did not answer.</summary>
+/// <summary>What comes out of the work done now: an answer of the model still to be read, a question for the person, or the AI that did not answer.</summary>
 internal sealed record BuilderWork(AgentRequestState State, ActionAnswer? Answer = null, BuilderFailure Failure = BuilderFailure.None)
 {
-    public bool WaitsForYes => State.Action is { ApprovedAt: null };
+    /// <summary>It cannot go on, and the code already knows why.</summary>
+    public AgentRequestGap? Gap { get; init; }
+
+    public bool WaitsForThePerson => State.Question is not null;
 }
 
 /// <summary>
 /// Does something now, once, with the same functions the flows use and through the same doors. The reads run by themselves; every write is tried first with no effect, shown, and
-/// done only after the yes of the person.
+/// done only after the yes of the person. The AI chooses the function: what that function still needs is asked, read and put in its place by the code.
 /// </summary>
-public sealed class BuilderActions(IAgentToolRunner runner, IAgentToolCatalog catalog, IAgentTextRenderer texts, BuilderModel model, IOptions<AgentBuilderOptions> options)
+public sealed class BuilderActions(IAgentToolRunner runner, IAgentToolCatalog catalog, IAgentTextRenderer texts, BuilderModel model, BuilderNeeds needs, IOptions<AgentBuilderOptions> options)
 {
     private const int MaxTurns = 12;
     private const int MaxInvalid = 2;
     private const int MaxResultLength = 12_000;
     private const int MaxOldResultLength = 3_000;
     private const int WholeResults = 2;
+    private const string CallPrefix = "call_";
 
     private static readonly string Currency = new AgentFlowLimits().Currency;
     private static readonly IReadOnlyDictionary<string, string> NoFacts = new Dictionary<string, string>();
@@ -43,7 +47,8 @@ public sealed class BuilderActions(IAgentToolRunner runner, IAgentToolCatalog ca
             var given = Given(context, needed, near);
 
             // Written at every call: a function that has just said what it needs may be the reason to ask one more question.
-            var system = BuilderPrompts.Act(context, given, needed, words, (context with { State = state }).MayAsk(options.Value));
+            var now = context with { State = state };
+            var system = BuilderPrompts.Act(now, given, needed, words, now.MayAsk(options.Value));
             var reply = await model.DecideAsync(
                 new BuilderCall(context, BuilderSchemas.Action, system, Messages(context, state, wish))
                 {
@@ -53,6 +58,12 @@ public sealed class BuilderActions(IAgentToolRunner runner, IAgentToolCatalog ca
                 ct);
             if (reply is { Kind: AgentModelReplyKind.Structured, Arguments: { } json } && BuilderModel.ReadAnswer<ActionAnswer>(json) is { } answer)
             {
+                if (answer.Status == ActionAnswer.Other && state.Form is null)
+                {
+                    invalid++;
+                    continue;
+                }
+
                 if (answer.Status != ActionAnswer.Need)
                     return new BuilderWork(state, answer);
 
@@ -76,31 +87,126 @@ public sealed class BuilderActions(IAgentToolRunner runner, IAgentToolCatalog ca
                 continue;
             }
 
-            var callId = string.Create(CultureInfo.InvariantCulture, $"call_{state.Turns.Count + 1}");
-            if (context.Refs.InInput(arguments) is not { } input)
+            if (InputOf(context, arguments, state.Form is { } form && form.Tool == name ? form : null) is not { } input)
             {
-                state = With(state, new AgentTurn(callId, name, arguments, AgentJson.ToElement(new { error = "a value is hidden or is not one of the known ones: ask the person" })));
+                state = With(state, name, arguments, AgentJson.ToElement(new { error = "a value is hidden or is not one of the known ones: ask the person" }));
                 invalid++;
                 continue;
             }
 
-            if (tool.Effect == AgentToolEffect.Read)
-            {
-                var read = await runner.RunAsync(name, CallOf(context, AgentRequestAction.KeyOf(requestId, state.Actions), input, dryRun: false), LimitsOf(context), ct);
-                state = With(state, new AgentTurn(callId, name, arguments, ResultOf(read)));
-                continue;
-            }
+            var (after, work) = await CallAsync(context, requestId, state, tool, input, arguments, ct);
+            if (work is not null)
+                return work;
 
-            var preview = await runner.RunAsync(name, CallOf(context, AgentRequestAction.KeyOf(requestId, state.Actions + 1), input, dryRun: true), LimitsOf(context), ct);
-            if (preview.Outcome is AgentStepOutcome.Ok or AgentStepOutcome.NeedsConfirmation)
-                return new BuilderWork(Ask(context, requestId, state, tool, input, arguments, preview));
-
-            state = With(state, new AgentTurn(callId, name, arguments, ResultOf(preview)));
-            invalid++;
+            state = after;
+            if (tool.Effect != AgentToolEffect.Read)
+                invalid++;
         }
 
         return new BuilderWork(state, Failure: BuilderFailure.Unusable);
     }
+
+    /// <summary>Goes on with the function that was asking, with what the person just gave. The AI is called only when the function answers something else than what it needs.</summary>
+    internal async Task<BuilderWork> FillAsync(BuilderContext context, Guid requestId, JsonElement values, CancellationToken ct)
+    {
+        var state = context.State;
+        var form = state.Form!;
+        if (context.Abilities.Find(form.Tool) is not { } tool)
+            return new BuilderWork(state) { Gap = new AgentRequestGap(AgentBuilderTexts.Of("GapPermissionTitle"), AgentBuilderTexts.Of("GapPermissionDetail"), null) };
+
+        var input = AgentToolInput.With(form.Input, values);
+        if (!AgentJsonSchema.Parse(tool.InputSchema).IsValid(input))
+            return AskFor(context, state, tool.Name, form.Input, form.Need!, AgentBuilderTexts.Of("DataNotAccepted"));
+
+        var (after, work) = await CallAsync(context, requestId, state, tool, input, null, ct);
+        return work ?? await GoOnAsync(context with { State = after }, requestId, null, ct);
+    }
+
+    /// <summary>The same question again, with the reason the answer cannot be used, or with the houses it can mean.</summary>
+    internal BuilderWork AskAgain(BuilderContext context, BuilderReading reading)
+    {
+        var form = context.State.Form!;
+        var need = form.Need!;
+        if (reading.Among.Count > 0)
+            need = need with { Question = reading.Problem!, Choices = [.. reading.Among.Select(house => new AgentToolNeedChoice(house.Label, AgentJson.ToElement(new Dictionary<string, string?> { [need.Argument] = house.Id })))] };
+        return AskFor(context, context.State, form.Tool, form.Input, need, reading.Among.Count > 0 ? null : reading.Problem);
+    }
+
+    /// <summary>One call of a function. When it needs a value the conversation already says it is called again with it, and when nobody said it the person is asked.</summary>
+    /// <param name="written">The input as the AI wrote it, or <c>null</c> when it was the code.</param>
+    /// <returns>What is for the person, or nothing when the AI has to read the answer and go on.</returns>
+    private async Task<(AgentRequestState State, BuilderWork? Work)> CallAsync(
+        BuilderContext context, Guid requestId, AgentRequestState state, AgentToolDescriptor tool, JsonElement input, JsonElement? written, CancellationToken ct)
+    {
+        for (var call = 0; ; call++)
+        {
+            var isRead = tool.Effect == AgentToolEffect.Read;
+            var result = await runner.RunAsync(tool.Name, CallOf(context, AgentRequestAction.KeyOf(requestId, isRead ? state.Actions : state.Actions + 1), input, dryRun: !isRead), LimitsOf(context), ct);
+            if (needs.Of(tool, result) is { } need)
+            {
+                var given = need.Input ?? input;
+                var write = WriteThatAsks(context, state, tool, given);
+                var known = BuilderForm.KnownFor(need, given, state.Names);
+                if ((write is not null || known is not null) && call < options.Value.MaxToolCalls)
+                {
+                    tool = write ?? tool;
+                    input = known is { } values ? AgentToolInput.With(given, values) : given;
+                    written = null;
+                    continue;
+                }
+
+                state = With(state, tool.Name, written ?? WithoutContacts(input), ResultOf(result));
+                return (state, AskFor(context, state, tool.Name, given, need, problem: null));
+            }
+
+            if (isRead || result.Outcome is not (AgentStepOutcome.Ok or AgentStepOutcome.NeedsConfirmation))
+            {
+                // A read that has answered needs nothing more: what is left is to tell it.
+                var answered = With(state, tool.Name, written ?? WithoutContacts(input), ResultOf(result));
+                return (isRead && result.Outcome == AgentStepOutcome.Ok && state.Form?.Tool == tool.Name ? answered with { Form = null } : answered, null);
+            }
+
+            if (state.Form is { } form && form.Tool == tool.Name)
+            {
+                var asking = AgentJson.ToElement(new { outcome = AgentStepOutcome.NeedsConfirmation, note = "nothing is done yet: CasaZen is asking for the yes" });
+                state = With(state with { Form = form with { Input = input, Need = null } }, tool.Name, written ?? WithoutContacts(input), asking);
+            }
+
+            return (state, new BuilderWork(Ask(context, requestId, state, tool, input, written ?? WithoutContacts(input), result)));
+        }
+    }
+
+    private BuilderWork AskFor(BuilderContext context, AgentRequestState state, string tool, JsonElement given, AgentToolNeed need, string? problem)
+    {
+        state = state with { Form = new AgentRequestForm(tool, given, need with { Input = null }) };
+        return (context with { State = state }).MayAsk(options.Value)
+            ? new BuilderWork(state.CountingAQuestion().Asking(BuilderForm.QuestionFor(need, context.Places, problem)))
+            : new BuilderWork(state) { Gap = new AgentRequestGap(AgentBuilderTexts.Of("GapDataTitle"), AgentBuilderTexts.Of("GapDataDetail"), null) };
+    }
+
+    // A read that only prepares a write of the job asks for a part of what the write asks: the write asks for all of it, and the AI does not have to pass from one to the other.
+    private static AgentToolDescriptor? WriteThatAsks(BuilderContext context, AgentRequestState state, AgentToolDescriptor tool, JsonElement given) =>
+        tool is { AsksForData: true, Effect: AgentToolEffect.Read }
+            ? state.Functions.Select(context.Abilities.Find).OfType<AgentToolDescriptor>().FirstOrDefault(write =>
+                write is { AsksForData: true, Effect: not AgentToolEffect.Read } && BuilderNeeds.Properties(write) is { } properties && given.EnumerateObject().All(member => properties.TryGetProperty(member.Name, out _)))
+            : null;
+
+    // A contact the person gave to a question of the code is one the AI never read: when it leaves it out, or writes that it is hidden, it is still the one that was given.
+    private static JsonElement? InputOf(BuilderContext context, JsonElement arguments, AgentRequestForm? form)
+    {
+        if (form is null || arguments.ValueKind != JsonValueKind.Object)
+            return context.Refs.InInput(arguments);
+
+        var contacts = form.Input.EnumerateObject().Where(IsAContact).ToDictionary(member => member.Name, member => member.Value, StringComparer.Ordinal);
+        var hidden = arguments.EnumerateObject()
+            .Where(member => contacts.ContainsKey(member.Name) && member.Value.ValueKind == JsonValueKind.String && member.Value.GetString() == AgentPromptPatterns.PlaceholderOfMember(member.Name))
+            .Select(member => member.Name).ToArray();
+        return context.Refs.InInput(AgentToolInput.Without(arguments, hidden)) is { } input ? AgentToolInput.With(AgentJson.ToElement(contacts), input) : null;
+    }
+
+    private static JsonElement WithoutContacts(JsonElement input) => AgentToolInput.Without(input, [.. input.EnumerateObject().Where(IsAContact).Select(member => member.Name)]);
+
+    private static bool IsAContact(JsonProperty member) => AgentPromptPatterns.PlaceholderOfMember(member.Name) is not null;
 
     internal static IReadOnlyList<string> Needed(AgentRequestState state) => [.. state.Functions.Concat(state.Turns.Select(turn => turn.Tool)).Append(BuilderPrompts.Guide).Distinct(StringComparer.Ordinal)];
 
@@ -127,11 +233,15 @@ public sealed class BuilderActions(IAgentToolRunner runner, IAgentToolCatalog ca
             return (result, state);
 
         // Between the question and the yes something changed: the yes was for what the other question said.
-        if (result.Outcome == AgentStepOutcome.NeedsConfirmation && context.Abilities.Find(action.Tool) is { } tool)
+        var tool = context.Abilities.Find(action.Tool);
+        if (result.Outcome == AgentStepOutcome.NeedsConfirmation && tool is not null)
             return (result, Ask(context, requestId, state with { Action = null }, tool, action.Input, action.Written, result));
 
-        var callId = string.Create(CultureInfo.InvariantCulture, $"call_{state.Turns.Count + 1}");
-        return (result, With(state with { Action = null }, new AgentTurn(callId, action.Tool, action.Written ?? AgentJson.Empty, ResultOf(result))));
+        state = With(state with { Action = null }, action.Tool, action.Written ?? AgentJson.Empty, ResultOf(result));
+        if (tool is not null && needs.Of(tool, result) is { } need && AskFor(context, state, tool.Name, need.Input ?? action.Input, need, problem: null) is { Gap: null } asking)
+            return (result, asking.State);
+
+        return (result, result.Outcome == AgentStepOutcome.Ok ? state with { Form = null } : state);
     }
 
     /// <summary>The page of what was done, when the function says where it is.</summary>
@@ -154,7 +264,9 @@ public sealed class BuilderActions(IAgentToolRunner runner, IAgentToolCatalog ca
             ? NamesIn(context, input).Append(amount).OfType<string>().Where(part => !$"{asks.Title} {asks.Detail}".Contains(part, StringComparison.OrdinalIgnoreCase))
             : new[] { NameOf(tool.Name) }.Concat(NamesIn(context, input)).Concat(DaysIn(input)).Append(amount).OfType<string>();
         var detail = string.Join(" · ", known.Distinct(StringComparer.CurrentCultureIgnoreCase));
-        return (state.Said(AgentRequestMessage.Casazen, isWritten ? asks.Detail ?? string.Empty : string.Empty) with
+
+        // With an open form the last call already shows the AI all of this but the contacts.
+        return (state.Said(new AgentRequestMessage(AgentRequestMessage.Casazen, isWritten ? asks.Detail ?? string.Empty : string.Empty) { IsNotForTheAi = state.Form is not null }) with
         {
             Action = action,
             Actions = number,
@@ -201,7 +313,7 @@ public sealed class BuilderActions(IAgentToolRunner runner, IAgentToolCatalog ca
         _ => [],
     };
 
-    private static List<AgentModelMessage> Messages(BuilderContext context, AgentRequestState state, string? wish)
+    internal static List<AgentModelMessage> Messages(BuilderContext context, AgentRequestState state, string? wish)
     {
         var messages = new List<AgentModelMessage>
         {
@@ -213,6 +325,7 @@ public sealed class BuilderActions(IAgentToolRunner runner, IAgentToolCatalog ca
                 known = context.KnownNames(withIds: true),
                 files = context.Files(),
                 place = context.Place(),
+                asked = state.Form?.Need is { } need ? new { need.Argument, need.Question, options = need.Choices.Select(choice => new { choice.Label, values = choice.Input }) } : null,
             })),
         };
         // Every call sends all the answers again: the long ones are whole only while they are new.
@@ -246,5 +359,11 @@ public sealed class BuilderActions(IAgentToolRunner runner, IAgentToolCatalog ca
             : AgentJson.ToElement(new { outcome = result.Outcome, reason = result.ReasonCode, note = "the answer is too long: ask for less, for example fewer days", start = result.Output!.Value.GetRawText()[..(MaxResultLength / 2)] });
     }
 
-    private static AgentRequestState With(AgentRequestState state, AgentTurn turn) => state with { Turns = [.. state.Turns.TakeLast(MaxTurns - 1), turn] };
+    private static AgentRequestState With(AgentRequestState state, string tool, JsonElement arguments, JsonElement result)
+    {
+        // While a function is being given its values each call takes the place of the one before it: the AI pays for every call it reads again.
+        IReadOnlyList<AgentTurn> before = state.Turns is [.., var last] && last.Tool == tool && state.Form?.Tool == tool ? [.. state.Turns.SkipLast(1)] : state.Turns;
+        var number = before is [.., var latest] && int.TryParse(latest.CallId.AsSpan(CallPrefix.Length), NumberStyles.None, CultureInfo.InvariantCulture, out var known) ? known + 1 : 1;
+        return state with { Turns = [.. before.TakeLast(MaxTurns - 1), new AgentTurn(string.Create(CultureInfo.InvariantCulture, $"{CallPrefix}{number}"), tool, arguments, result)] };
+    }
 }

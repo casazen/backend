@@ -45,7 +45,8 @@ public sealed class BookingsQuoteTool(NewStayDesk desk, AgentToolReach reach) : 
         AgentConfirmation.Never,
         "The real price and availability of a stay that is not booked yet. Call it with what you know: missing lists what still has to be asked, in order. Ask one thing at a time, next is the "
         + "first, and call it again when you have the answers. Without a house "
-        + "it lists the free ones with their price. When the nights are taken it gives the nearest free periods and other free houses. It holds nothing.");
+        + "it lists the free ones with their price. When the nights are taken it gives the nearest free periods and other free houses. It holds nothing.")
+    { AsksForData = true };
 
     protected override async Task<AgentToolResult> ExecuteAsync(StayDraft input, AgentToolCall call, CancellationToken ct)
     {
@@ -54,11 +55,11 @@ public sealed class BookingsQuoteTool(NewStayDesk desk, AgentToolReach reach) : 
         if (missing is [NewStayFields.House])
         {
             var free = await desk.FreeHousesAsync(houses, input, null, ct);
-            return Done(new { missing, next = missing[0], freeHouses = free.Select(NewStayDesk.Describe).ToList() }, NewStayCodes.HousesFree);
+            return Done(new { missing, next = missing[0], freeHouses = free.Select(NewStayDesk.Describe).ToList() }, NewStayCodes.HousesFree) with { Need = NewStayQuestions.OfTheStay(input, free, call.Input) };
         }
 
         if (missing.Count > 0)
-            return Done(new { missing, next = missing[0] }, NewStayCodes.DataMissing);
+            return Done(new { missing, next = missing[0] }, NewStayCodes.DataMissing) with { Need = NewStayQuestions.OfTheStay(input, [], call.Input) };
         if (await desk.HouseAsync(houses, input.PropertyId!.Value, ct) is not { } house)
             return Refused("property_not_found");
 
@@ -131,24 +132,29 @@ public sealed partial class BookingsCreateTool(AppDbContext db, NewStayDesk desk
         """,
         AgentConfirmation.Always,
         "Writes a new booking for one stay, after the person has read the summary and said yes. Call it with what you know: it refuses with booking.data_missing and the list of what still has to be "
-        + "asked; ask for next, one thing at a time. Never fill in a name, an e-mail, a date or a price nobody gave you. It takes no payment.");
+        + "asked; ask for next, one thing at a time. Never fill in a name, an e-mail, a date or a price nobody gave you. It takes no payment.")
+    { AsksForData = true };
 
     protected override async Task<AgentToolResult> ExecuteAsync(NewStayInput given, AgentToolCall call, CancellationToken ct)
     {
         var input = await WithContactsAsync(given, call, ct);
         var missing = input.Missing();
-        if (missing.Count > 0)
-            return Refused(NewStayCodes.DataMissing, new { missing, next = missing[0] });
+        if (missing.Count > 0 && !call.AskedNow)
+            return Lacks(missing, null);
 
         var houses = await reach.OfAsync(call, ct);
+        if (input.Draft.Missing() is { Count: > 0 } unknown)
+            return Lacks(missing, NewStayQuestions.OfTheStay(input.Draft, unknown is [NewStayFields.House] ? await desk.FreeHousesAsync(houses, input.Draft, null, ct) : [], call.Input));
         if (await desk.HouseAsync(houses, input.PropertyId!.Value, ct) is not { } house)
             return Refused("property_not_found");
+        if (missing.Count > 0)
+            return await NextAsync(houses, house, input, missing, call, ct);
         if (await GuestAsync(houses, input, ct) is not { } guest)
-            return Refused(NewStayCodes.GuestNotFound);
+            return Refused(NewStayCodes.GuestNotFound) with { Need = NewStayQuestions.UnknownGuest(call.Input) };
         if (guest.Email.Length == 0)
-            return Refused(NewStayCodes.DataMissing, new { missing = new[] { NewStayFields.Email }, next = NewStayFields.Email });
+            return Lacks([NewStayFields.Email], NewStayQuestions.Email());
         if (!MailAddress.TryCreate(guest.Email, out var address) || address.Address != guest.Email)
-            return Refused(NewStayCodes.EmailInvalid, new { missing = new[] { NewStayFields.Email }, next = NewStayFields.Email });
+            return Refused(NewStayCodes.EmailInvalid, new { missing = new[] { NewStayFields.Email }, next = NewStayFields.Email }) with { Need = NewStayQuestions.WrongEmail(call.Input) };
 
         // The same stay for the same guest is the one a first call already wrote, not a second one.
         var (checkIn, checkOut) = (input.Draft.CheckIn!.Value, input.Draft.Departure!.Value);
@@ -156,16 +162,14 @@ public sealed partial class BookingsCreateTool(AppDbContext db, NewStayDesk desk
             return call.DryRun ? Refused(NewStayCodes.AlreadyCreated, new { bookingId = written }) : Created(written, NewStayCodes.AlreadyCreated);
 
         var quote = await desk.QuoteAsync(house, input.Draft, ct);
-        if (!input.IsDirect && quote.PortalBlockId is null)
-            return Refused(NewStayCodes.PortalSendsIt, NewStayDesk.Describe(quote));
-        if (input.IsDirect && quote.Refusal is { } refusal)
-            return Refused(refusal, NewStayDesk.Describe(quote));
+        if (RefusalOf(input, quote) is { } refusal)
+            return await InsteadAsync(houses, input, quote, refusal, call, ct);
         if (quote.Price is { TouristTax.Status: TouristTaxQuoteStatus.ChildAgesRequired } or { Supplements.ChildAgesRequired: true })
-            return Refused(NewStayCodes.DataMissing, new { missing = new[] { NewStayFields.ChildrenAges }, next = NewStayFields.ChildrenAges });
+            return Lacks([NewStayFields.ChildrenAges], NewStayQuestions.Ages(input.Draft, call.Input));
 
         var total = decimal.Round(input.Total!.Value, 2, MidpointRounding.AwayFromZero);
         if (input.IsDirect && input.PriceKind == NewStayInput.Calculated && total != decimal.Round(quote.Price!.TotalPrice, 2, MidpointRounding.AwayFromZero))
-            return Refused(NewStayCodes.PriceChanged, NewStayDesk.Describe(quote));
+            return Refused(NewStayCodes.PriceChanged, NewStayDesk.Describe(quote)) with { Need = NewStayQuestions.Price(quote, isFromAPortal: false, call.Input) with { Again = true } };
 
         var confirmation = new AgentConfirmationRequest(quote.IsBelowMinimum && input.IsDirect ? NewStayCodes.BelowMinimum : Name, null, null, FactsOf(house, quote, guest, input, total), null);
         if (call.DryRun)
@@ -182,9 +186,34 @@ public sealed partial class BookingsCreateTool(AppDbContext db, NewStayDesk desk
         }
         catch (DomainConflictException taken) when (taken.Code is BookingErrorCodes.DatesUnavailable or OtaStayErrorCodes.OverlapsBooking or OtaStayErrorCodes.AlreadyConverted)
         {
-            return Refused(NewStayCodes.DatesTaken);
+            return await InsteadAsync(houses, input, quote, NewStayCodes.DatesTaken, call, ct) with { Output = null };
         }
     }
+
+    // The stay is complete and something else is not: who answers now learns at once that it cannot be booked, and not after all the other questions.
+    private async Task<AgentToolResult> NextAsync(HouseScope houses, Property house, NewStayInput input, IReadOnlyList<string> missing, AgentToolCall call, CancellationToken ct)
+    {
+        var quote = await desk.QuoteAsync(house, input.Draft, ct);
+        return RefusalOf(input, quote) is { } refusal
+            ? await InsteadAsync(houses, input, quote, refusal, call, ct)
+            : Lacks(missing, NewStayQuestions.OfTheBooking(missing[0], quote, input is { Channel: not null, IsDirect: false }, call.Input));
+    }
+
+    // Until the person says where the booking comes from, nights taken by the calendar of a portal can be the very stay it completes.
+    private static string? RefusalOf(NewStayInput input, StayQuote quote) => input switch
+    {
+        { Channel: null } when quote.PortalBlockId is not null => null,
+        { Channel: null } or { IsDirect: true } => quote.Refusal,
+        _ => quote.PortalBlockId is null ? NewStayCodes.PortalSendsIt : null,
+    };
+
+    private async Task<AgentToolResult> InsteadAsync(HouseScope houses, NewStayInput input, StayQuote quote, string refusal, AgentToolCall call, CancellationToken ct) =>
+        Refused(refusal, NewStayDesk.Describe(quote)) with
+        {
+            Need = call.AskedNow ? await NewStayQuestions.InsteadOfAsync(desk, houses, input, quote, refusal, call.Input, ct) : null,
+        };
+
+    private static AgentToolResult Lacks(IReadOnlyList<string> missing, AgentToolNeed? need) => Refused(NewStayCodes.DataMissing, new { missing, next = missing[0] }) with { Need = need };
 
     private static AgentToolResult Created(Guid bookingId, string reason) => Done(new { bookingId }, reason) with { Evidence = StayChangeDesk.Evidence(bookingId) };
 

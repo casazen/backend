@@ -88,6 +88,9 @@ public sealed class AgentMemorySubjects(AppDbContext db)
                 .Select(g => new Named(g.Id, g.FirstName + " " + g.LastName)).ToListAsync(ct),
             _ => [],
         };
+        // A colleague with no name but the address is not named: nobody calls them that, and the team must not read it.
+        if (type == AgentMemorySubjectTypes.Member)
+            rows = [.. rows.Where(row => AgentPeople.NameToShow(row.Name) is not null)];
         return [.. rows.DistinctBy(row => row.Id).Select(row => (row.Id, row.Name.Trim()))];
     }
 

@@ -66,9 +66,8 @@ public sealed class AgentOutsideWords(AppDbContext db, IAgentTextRenderer texts,
 
     private async Task<string?> WhoAsync(string userId, CancellationToken ct)
     {
-        var person = await db.Users.AsNoTracking().Where(user => user.Id == userId).Select(user => new { user.FirstName, user.LastName, user.Email }).FirstOrDefaultAsync(ct);
-        var name = $"{person?.FirstName} {person?.LastName}".Trim();
-        return Find("AgentOutsideAskedBy")?.Replace("{who}", name.Length > 0 ? name : person?.Email ?? userId, StringComparison.Ordinal);
+        var name = (await AgentPeople.NamesAsync(db, [userId], ct)).GetValueOrDefault(userId);
+        return name is null ? Find("AgentOutsideAskedByColleague") : Find("AgentOutsideAskedBy")?.Replace("{who}", name, StringComparison.Ordinal);
     }
 
     private string ValueOf(string field, JsonElement value, Names known) => value.ValueKind switch

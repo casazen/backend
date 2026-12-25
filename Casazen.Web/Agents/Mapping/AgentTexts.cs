@@ -5,6 +5,7 @@ using Casazen.Core.Agents.Contracts;
 using Casazen.Core.Agents.Enums;
 using Casazen.Core.Agents.Models;
 using Casazen.Infrastructure.Agents.Services;
+using Casazen.Web.Agents.DTOs;
 using Casazen.Web.Resources;
 using Microsoft.Extensions.Localization;
 
@@ -44,6 +45,15 @@ public sealed partial class AgentTexts(IStringLocalizer<SharedResources> localiz
             return reason;
 
         return (code is null ? null : Find($"AgentReason{Pascal(code)}", facts)) ?? Of($"AgentOutcome{outcome ?? AgentStepOutcome.Ok}");
+    }
+
+    /// <param name="people">Their names by identifier: <c>null</c> for who has none to show.</param>
+    /// <returns><c>null</c> for nobody, and for who is not in CasaZen any more.</returns>
+    public AgentPersonDto? Person(string? id, IReadOnlyDictionary<string, string?> people)
+    {
+        ArgumentNullException.ThrowIfNull(people);
+
+        return id is not null && people.TryGetValue(id, out var name) ? new AgentPersonDto(id, name ?? Of("AgentPersonUnnamed")) : null;
     }
 
     public string StepKind(AgentStepKind kind) => Of($"AgentStepKind{kind}");

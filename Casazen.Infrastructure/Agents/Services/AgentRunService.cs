@@ -89,7 +89,7 @@ public sealed class AgentRunService(
             return byRoutine;
 
         var (run, flow, reach) = await FindAsync(orgId, userId, runId, HostPermissions.AgentsRead, ct);
-        var view = (await ViewsAsync(orgId, [run], new Dictionary<Guid, AgentFlow> { [flow.Id] = flow }, ct))[0];
+        var view = (await ViewsAsync(orgId, userId, [run], new Dictionary<Guid, AgentFlow> { [flow.Id] = flow }, ct))[0];
         var version = await db.AgentFlowVersions.AsNoTracking().FirstAsync(v => v.Id == run.FlowVersionId, ct);
         var definition = AgentFlowDefinition.FromStored(version.DefinitionJson) ?? new AgentFlowDefinition { Schema = 0 };
         var steps = await db.AgentSteps.AsNoTracking().Where(step => step.RunId == run.Id).OrderBy(step => step.Number).ToListAsync(ct);
@@ -254,15 +254,20 @@ public sealed class AgentRunService(
         var runs = await Visible(orgId, reach, query).Take(count).ToListAsync(ct);
         var flowIds = runs.Select(run => run.FlowId).Distinct().ToList();
         var flows = await db.AgentFlows.AsNoTracking().Where(flow => flow.OrgId == orgId && flowIds.Contains(flow.Id)).ToDictionaryAsync(flow => flow.Id, ct);
-        return await ViewsAsync(orgId, runs.Where(run => AgentFlowRules.CanSee(run, flows[run.FlowId], userId, reach)).ToList(), flows, ct);
+        return await ViewsAsync(orgId, userId, runs.Where(run => AgentFlowRules.CanSee(run, flows[run.FlowId], userId, reach)).ToList(), flows, ct);
     }
 
-    private async Task<IReadOnlyList<AgentRunView>> ViewsAsync(Guid orgId, IReadOnlyList<AgentRun> runs, IReadOnlyDictionary<Guid, AgentFlow> flows, CancellationToken ct)
+    private async Task<IReadOnlyList<AgentRunView>> ViewsAsync(
+        Guid orgId, string userId, IReadOnlyList<AgentRun> runs, IReadOnlyDictionary<Guid, AgentFlow> flows, CancellationToken ct)
     {
         var ids = runs.Select(run => run.Id).ToList();
         var waits = await db.AgentWaits.AsNoTracking().Where(wait => wait.OrgId == orgId && ids.Contains(wait.RunId) && wait.ResolvedAt == null).ToDictionaryAsync(wait => wait.RunId, ct);
         var labels = await subjects.LabelsAsync(orgId, runs.Select(run => new AgentSubject(run.SubjectType, run.SubjectId, run.PropertyId, run.BookingId)).DistinctBy(subject => subject.Id).ToList(), ct);
-        return runs.Select(run => new AgentRunView(run, flows[run.FlowId].Name, labels.GetValueOrDefault(run.SubjectId), waits.GetValueOrDefault(run.Id))).ToList();
+        var names = await AgentPeople.NamesAsync(db, runs.Select(run => run.TakenOverByUserId).OfType<string>(), ct);
+        return runs.Select(run => new AgentRunView(run, flows[run.FlowId].Name, labels.GetValueOrDefault(run.SubjectId), waits.GetValueOrDefault(run.Id))
+        {
+            Assignee = run.TakenOverByUserId is { } person ? new AgentRunAssignee(names.GetValueOrDefault(person), person == userId) : null,
+        }).ToList();
     }
 
     private async Task<IReadOnlyDictionary<string, bool?>> ChecksAsync(AgentRun run, AgentFlowDefinition definition, CancellationToken ct)

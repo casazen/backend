@@ -54,8 +54,9 @@ public sealed record AgentMemoryObservation(
 public sealed record AgentMemoryQuery(AgentSubject Subject, Guid? FlowId, string? About, bool DryRun = false);
 
 /// <param name="Contradicted">Somebody said the opposite and nobody chose yet: the agent has to ask.</param>
+/// <param name="Topics">What it speaks of, in the words of <see cref="AgentMemoryVocabulary"/>. None when nobody can tell.</param>
 public sealed record AgentRecalledMemory(
-    Guid Id, AgentMemoryScope Scope, string? SubjectType, Guid? SubjectId, AgentMemoryValue Value, AgentMemoryTrust Trust, bool Contradicted);
+    Guid Id, AgentMemoryScope Scope, string? SubjectType, Guid? SubjectId, AgentMemoryValue Value, AgentMemoryTrust Trust, bool Contradicted, IReadOnlyList<string>? Topics = null);
 
 public sealed record AgentMemoryView(
     Guid Id,

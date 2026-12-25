@@ -53,6 +53,21 @@ public class AgentRequestStateTests
     }
 
     [Fact]
+    public void Form_CountsItsQuestionsApart_AndIsKeptUntilTheJobStartsAgain()
+    {
+        var need = new AgentToolNeed(AgentToolNeedKind.DayOrNumber, "checkOut", "Quando parte?") { OtherArguments = ["nights"], After = new DateOnly(2027, 1, 10) };
+        var state = new AgentRequestState { Asked = Most, Form = new AgentRequestForm("bookings.create", AgentJson.ToElement(new { checkIn = "2027-01-10" }), need) };
+
+        var stored = AgentRequestState.FromStored(state.CountingAQuestion().ToJson());
+
+        Assert.Equal((true, Most, 1), (stored.MayAsk(Most, MostForData), stored.Asked, stored.AskedForData));
+        Assert.Equal((need.Kind, need.Argument, need.Question, need.After, "nights"), (stored.Form!.Need!.Kind, stored.Form.Need.Argument, stored.Form.Need.Question, stored.Form.Need.After, Assert.Single(stored.Form.Need.OtherArguments)));
+        Assert.Equal("2027-01-10", stored.Form.Input.GetProperty("checkIn").GetString());
+        Assert.False((stored with { Form = stored.Form with { Need = null } }).MayAsk(Most, MostForData));
+        Assert.Null(stored.Reopened().Form);
+    }
+
+    [Fact]
     public void Question_WithTheSameWords_IsAnotherOne()
     {
         var question = new AgentRequestQuestion("E poi?", AgentRequestQuestionKind.Text, AgentRequestQuestionPurpose.Detail);

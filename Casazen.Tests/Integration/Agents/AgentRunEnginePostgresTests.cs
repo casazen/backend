@@ -2,6 +2,7 @@ using System.Text.Json;
 using Casazen.Core.Agents.Contracts;
 using Casazen.Core.Agents.Entities;
 using Casazen.Core.Agents.Enums;
+using Casazen.Core.Agents.Options;
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Services;
@@ -218,6 +219,29 @@ public class AgentRunEnginePostgresTests(AgentEngineFactory factory) : AgentEngi
         var run = await RunAsync(workspace, runId);
 
         Assert.Equal((AgentRunStatus.HandedOver, reason), (run.Status, run.StatusCode));
+    }
+
+    // Each run is within its own limit: it is the flow that starts too often, and it stops before the credit of the organization is over.
+    [PostgresFact]
+    public async Task Run_WhenTheFlowUsedTheTokensOfTheDay_GoesToAPerson_AndTheOtherFlowsGoOn()
+    {
+        var workspace = await SeedAsync();
+        var (busy, other) = (await ActiveFlowAsync(workspace, OneAgent), await ActiveFlowAsync(workspace, OneAgent));
+        Factory.Model.WillFinish(workspace.OrgId);
+        var before = await RunAsync(workspace, await StartAsync(workspace, busy));
+        await Factory.WithDbAsync(db => db.AgentRuns.IgnoreQueryFilters().Where(run => run.Id == before.Id)
+            .ExecuteUpdateAsync(set => set.SetProperty(run => run.TokensUsed, new AgentEngineOptions().MaxFlowTokensPerDay)));
+
+        var stopped = await RunAsync(workspace, await StartAsync(workspace, busy));
+        Factory.Model.WillFinish(workspace.OrgId);
+        var going = await RunAsync(workspace, await StartAsync(workspace, other));
+
+        Assert.Equal((AgentRunStatus.HandedOver, AgentReasons.FlowDayLimit, 0), (stopped.Status, stopped.StatusCode, stopped.AiDecisions));
+        Assert.Equal(AgentRunStatus.Done, going.Status);
+
+        Factory.Clock.Advance(TimeSpan.FromDays(1));
+        Factory.Model.WillFinish(workspace.OrgId);
+        Assert.Equal(AgentRunStatus.Done, (await RunAsync(workspace, await StartAsync(workspace, busy))).Status);
     }
 
     [PostgresFact]

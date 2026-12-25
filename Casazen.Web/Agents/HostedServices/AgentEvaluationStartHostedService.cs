@@ -11,6 +11,9 @@ namespace Casazen.Web.Agents.HostedServices;
 public sealed class AgentEvaluationStartHostedService(
     IServiceScopeFactory scopes, IOptions<AgentEvaluationOptions> options, TimeProvider clock, ILogger<AgentEvaluationStartHostedService> logger) : BackgroundService
 {
+    // During a release the instance that leaves still holds its connections to the database: a round begun then finds none left.
+    private static readonly TimeSpan Settling = TimeSpan.FromMinutes(3);
+
     private static readonly TimeSpan Pause = TimeSpan.FromMinutes(1);
 
     private const int MostTries = 120;
@@ -30,6 +33,7 @@ public sealed class AgentEvaluationStartHostedService(
 
         try
         {
+            await Task.Delay(Settling, clock, stoppingToken);
             await StartAsync(code, set, stoppingToken);
         }
         catch (Exception failure) when (failure is not OperationCanceledException)

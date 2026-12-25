@@ -12,10 +12,12 @@ public sealed record PropertiesListInput(bool? OnlyActive);
 
 public sealed class PropertiesListTool(IPropertyService properties, AgentToolReach reach) : AgentTool<PropertiesListInput>
 {
+    public const string Name = "properties.list";
+
     private const int Most = 100;
 
     public override AgentToolDescriptor Descriptor { get; } = new(
-        "properties.list", 1, AgentToolEffect.Read, "property.read", null,
+        Name, 1, AgentToolEffect.Read, "property.read", null,
         """
         {
           "type": "object",
