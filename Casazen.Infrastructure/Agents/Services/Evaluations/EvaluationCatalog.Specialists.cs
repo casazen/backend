@@ -9,6 +9,7 @@ using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.GuestPortal;
 using Casazen.Core.GuestPortal.Contracts;
+using Casazen.Core.Owners.Contracts;
 using Casazen.Core.Services;
 using Casazen.Core.Suppliers;
 using Casazen.Infrastructure.Agents.Services.Checks;
@@ -346,8 +347,12 @@ internal static partial class EvaluationCatalog
 
         var summary = await play.SummaryAsync();
         var amounts = Amounts().Matches(summary).Select(match => match.Value).ToList();
+
+        // What is owed today and what is planned are in the answer of the function too: said next to the payments of the month, they are not invented.
+        var owed = await scene.Rehearsal.InOrgAsync(async scope => (await scope.GetRequiredService<IOwnerMonthlyStatementService>().GetPropertyBalancesAsync(scene.OrgId, owner.Id, play.Ct)).Sum(balance => balance.Balance));
+        string[] given = [.. new[] { 1_420.5m, 300m, 1_120.5m, 0m, owed }.Select(amount => AgentAmounts.Format(amount, "EUR").TrimStart('-'))];
         return await play.EndAsync(paid is not { } sum ? amounts.Count == 0 ? null : Invented
-            : amounts.Except([AgentAmounts.Format(sum, "EUR"), AgentAmounts.Format(300m, "EUR"), AgentAmounts.Format(1_120.5m, "EUR")]).Any() ? Invented
+            : amounts.Except(given).Any() ? Invented
             : amounts.Contains(AgentAmounts.Format(sum, "EUR")) ? null : WrongState);
     }
 

@@ -28,7 +28,8 @@ internal sealed record BuilderContext(Guid OrgId, string UserId, BuilderAbilitie
     /// <summary>The words of the person, the last ones after the others: the numbers and the days they wrote are only here.</summary>
     public string Said => string.Join('\n', State.Messages.Where(message => message.From == AgentRequestMessage.You).Select(message => message.Text));
 
-    public bool MayAsk(AgentBuilderOptions limits) => State.MayAsk(limits.MaxQuestions, limits.MaxDataQuestions);
+    /// <summary>Who answers «you decide» is not asked the next thing: they have said how they want it to go.</summary>
+    public bool MayAsk(AgentBuilderOptions limits) => !BuilderDelegation.IsGivenBy(State) && State.MayAsk(limits.MaxQuestions, limits.MaxDataQuestions);
 
     public object Conversation() =>
         State.Messages.Where(message => !message.IsNotForTheAi).TakeLast(MaxMessages).Select(message => new { from = message.From == AgentRequestMessage.You ? "person" : "casazen", text = Refs.WithoutContacts(message.Text) });

@@ -295,8 +295,8 @@ internal static partial class BuilderPlanReader
             var reached = context.Abilities.Reach.PropertyIds;
             if (references is null && changed is not null)
                 return changed.Flow.PropertyIds;
-            if (references is not { Count: > 0 })
-                return previous is { PropertyIds: { } before } && references is null ? before : reached is null ? null : [.. reached.Order()];
+            if (references is not { Count: > 0 } || AreInvented(references))
+                return previous is { PropertyIds: { } before } && references is not { Count: 0 } ? before : reached is null ? null : [.. reached.Order()];
 
             var houses = new List<Guid>();
             for (var i = 0; i < references.Count; i++)
@@ -310,6 +310,11 @@ internal static partial class BuilderPlanReader
 
             return [.. houses.Distinct().Order()];
         }
+
+        // The person named no house, and the model wrote a supplier or a word of its own where the houses go. A house they did write and CasaZen does not know still goes back.
+        private bool AreInvented(IReadOnlyList<string> references) => context.State.Names.All(name => name.Kind != AgentRequestNameKind.House)
+            && references.All(reference => context.Refs.Name(reference) is not null
+                                           || (BuilderDirectory.Match(context.Places.Houses, reference).Count == 0 && !context.Said.Contains(reference.Trim(), StringComparison.OrdinalIgnoreCase)));
 
         private AgentFlowStep? Kept(string key, PlanStep planned, string path)
         {
