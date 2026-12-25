@@ -7,7 +7,10 @@ using Casazen.Core.Agents.Models;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Options;
 using Casazen.Infrastructure.Agents.External;
+using Casazen.Web.Platform.Telemetry;
 using Microsoft.Extensions.AI;
+using OpenTelemetry;
+using OpenTelemetry.Trace;
 using Xunit;
 
 namespace Casazen.Tests.Unit.Agents;
@@ -142,9 +145,12 @@ public class AgentFrameworkTests
         Assert.DoesNotContain("Asks a supplier", tracing.Everything(), StringComparison.Ordinal);
     }
 
-    [Fact]
-    public async Task DecideAsync_ProviderFails_TheErrorOfTheProviderStaysOutOfTracingLogsAndAnswer()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task DecideAsync_ProviderFails_TheErrorOfTheProviderStaysOutOfTracingLogsAndAnswer(bool exported)
     {
+        using var exporter = exported ? Sdk.CreateTracerProviderBuilder().AddSource(TracingSource).AddProcessor(new SpanPrivacyProcessor()).Build() : null;
         using var tracing = new Tracing("trace-error");
         var setup = Over(
             new FakeChatClient(_ => throw new HttpRequestException("sk-secret refused at https://secret.example", new InvalidOperationException("body-secret"))), model: "trace-error");
@@ -153,7 +159,9 @@ public class AgentFrameworkTests
 
         Assert.Equal((AgentModelReplyKind.Unavailable, AgentModelReasons.ProviderError), (reply.Kind, reply.Text));
         var span = Assert.Single(tracing.Spans);
-        Assert.Equal((ActivityStatusCode.Error, AgentModelReasons.ProviderError), (span.Status, span.StatusDescription));
+        Assert.Equal(ActivityStatusCode.Error, span.Status);
+        // An exporter works on the spans of the whole process, so one started by a test that runs alongside takes the description away here too.
+        Assert.Contains(span.StatusDescription, new[] { AgentModelReasons.ProviderError, null });
         Assert.DoesNotContain("secret", tracing.Everything(), StringComparison.OrdinalIgnoreCase);
         Assert.Contains(nameof(HttpRequestException), setup.Logger.AllOutput, StringComparison.Ordinal);
         Assert.DoesNotContain("secret", setup.Logger.AllOutput, StringComparison.OrdinalIgnoreCase);

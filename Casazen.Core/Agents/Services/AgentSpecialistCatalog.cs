@@ -58,7 +58,7 @@ public static class AgentSpecialistCatalog
         new(
             AgentSpecialistKeys.Accounting,
             [AgentSkillNames.Accounting],
-            ["owners.list", "owners.payments", "owners.statement", "owners.report", "bookings.search", "supplier.requests", "properties.list"]),
+            ["owners.list", "owners.payments", "owners.statement", "owners.report", "bookings.search", "supplier.requests", "supplier.payment.prepare", "properties.list"]),
         new(
             AgentSpecialistKeys.Properties,
             [AgentSkillNames.Properties],

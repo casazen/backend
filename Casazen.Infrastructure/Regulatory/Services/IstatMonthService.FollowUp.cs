@@ -42,7 +42,7 @@ public sealed partial class IstatMonthService
                     EntityType = entityType,
                     EntityId = month.Plan.PropertyId,
                     PropertyId = month.Plan.PropertyId,
-                    Urgency = month.Plan.DueAt <= Now + SoonDue ? ActivityUrgency.High : ActivityUrgency.Medium,
+                    Urgency = month.Plan.Month < LastMonth || month.Plan.DueAt <= Now + SoonDue ? ActivityUrgency.High : ActivityUrgency.Medium,
                     Deadline = month.Plan.DueAt,
                     Reason = reason,
                     ForUserId = open?.StaffUserId ?? userId,

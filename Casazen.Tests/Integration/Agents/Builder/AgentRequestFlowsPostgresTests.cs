@@ -101,6 +101,24 @@ public class AgentRequestFlowsPostgresTests(AgentBuilderFactory factory) : Agent
     }
 
     [PostgresFact]
+    public async Task Confirm_SentAgainAfterTheEnd_SaysHowItEndedAndDoesNothingMore()
+    {
+        var world = await WorldAsync();
+        var client = Client(world.OwnerId);
+        Thinks([.. Linen(), .. Linen()]);
+        var tried = await ConfirmAsync(client, await StartAsync(client, "Ogni venerdì ordina la biancheria"), "create");
+        var done = await ConfirmAsync(client, tried, "create", "ask");
+        var dropped = await StartAsync(client, "Ogni venerdì ordina la biancheria");
+        var cancelled = await ConfirmAsync(client, dropped, "cancel");
+
+        Assert.Equal(done.GetRawText(), (await ConfirmAsync(client, tried, "create", "ask")).GetRawText());
+        Assert.Equal(cancelled.GetRawText(), (await ConfirmAsync(client, dropped, "cancel")).GetRawText());
+        await ProblemAsync(await PostConfirmAsync(client, dropped, "create"), HttpStatusCode.Conflict, "agent_request_closed");
+        await ProblemAsync(await PostConfirmAsync(client, tried, "separate"), HttpStatusCode.Conflict, "agent_request_closed");
+        Assert.Equal(2, (await FlowsAsync(world.OrgId)).Count);
+    }
+
+    [PostgresFact]
     public async Task NewFlow_ThatStartsFromTheReadyOne_KeepsItsStepsControlsAndQuestions()
     {
         var world = await WorldAsync(withCleaning: false);
@@ -129,6 +147,37 @@ public class AgentRequestFlowsPostgresTests(AgentBuilderFactory factory) : Agent
         Assert.All(proposal.GetProperty("proposal").GetProperty("steps").EnumerateArray(), step => Assert.False(string.IsNullOrWhiteSpace(step.GetProperty("detail").GetString())));
         Assert.Contains("## Who can work", script.Requests[1].System);
         Assert.Equal(("done", AgentFlowStatus.Active), (StatusOf(done), Assert.Single(await FlowsAsync(world.OrgId)).Status));
+    }
+
+    [PostgresFact]
+    public async Task NewFlow_ThatIsAReadyOneAsItIs_AsksTheModelOnce()
+    {
+        var world = await WorldAsync(withCleaning: false);
+        var client = Client(world.OwnerId);
+        const string Text = "dopo ogni partenza trova qualcuno che pulisca";
+        var script = Thinks(Understood("automation", Text, ready: "cleanings-between-stays", exact: true));
+
+        var proposal = await StartAsync(client, Text);
+        var done = await ConfirmAsync(client, await ConfirmAsync(client, proposal, "create"), "create", "withinLimits");
+
+        Assert.Equal((1, 0), (script.Requests.Count, script.Remaining));
+        Assert.Equal(["agent", "check", "check", "agent", "check"], KindsOf(proposal));
+        BuilderOutcomes.Safe(proposal);
+        Assert.Equal(("done", AgentFlowStatus.Active), (StatusOf(done), Assert.Single(await FlowsAsync(world.OrgId)).Status));
+    }
+
+    [PostgresTheory]
+    [InlineData("dopo ogni partenza trova qualcuno che pulisca e spendi 45 euro")]
+    [InlineData("dopo ogni partenza trova qualcuno che pulisca, chiama prima Marco Riva")]
+    public async Task ReadyFlow_WithSomethingOfThePersonInIt_IsLeftToTheModel(string text)
+    {
+        var world = await WorldAsync(withCleaning: false);
+        var names = text.Contains("Marco", StringComparison.Ordinal) ? new[] { ("supplier", "Marco Riva") } : null;
+        var script = Thinks(Understood("automation", text, names: names, ready: "cleanings-between-stays", exact: true), Cannot("Serve una prova."));
+
+        var request = await StartAsync(Client(world.OwnerId), text);
+
+        Assert.Equal(("notPossible", 2), (StatusOf(request), script.Requests.Count));
     }
 
     [PostgresFact]
@@ -394,8 +443,16 @@ public class AgentRequestFlowsPostgresTests(AgentBuilderFactory factory) : Agent
 
         var answers = await Task.WhenAll(Enumerable.Range(0, 3).Select(_ => PostConfirmAsync(client, tried, "create", "ask")));
 
-        Assert.Single(answers, answer => answer.StatusCode == HttpStatusCode.OK);
-        Assert.Equal(2, (await FlowsAsync(world.OrgId)).Count);
+        // A click that arrives while the first one is at work is told to wait. One that arrives after reads how it ended.
+        var made = (await FlowsAsync(world.OrgId)).Where(flow => flow.Id != world.Cleaning).ToList();
+        Assert.Contains(answers, answer => answer.StatusCode == HttpStatusCode.OK);
+        foreach (var answer in answers)
+        {
+            if (answer.StatusCode == HttpStatusCode.OK)
+                Assert.Equal(Assert.Single(made).Id, (await ReadAsync(answer)).GetProperty("result").GetProperty("flowId").GetGuid());
+            else
+                await ProblemAsync(answer, HttpStatusCode.Conflict, "agent_request_busy");
+        }
     }
 
     [PostgresFact]

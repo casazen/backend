@@ -31,6 +31,9 @@ public sealed class PortalOptions
 
     /// <summary>After how many hours without an answer the delegate is asked too.</summary>
     public int DelegateHours { get; set; } = 24;
+
+    /// <summary>For how long after its end a consent can still be shown. One that is still given is never deleted. Zero keeps them all.</summary>
+    public int ConsentProofDays { get; set; } = 3650;
 }
 
 public sealed class PortalBrowserOptions

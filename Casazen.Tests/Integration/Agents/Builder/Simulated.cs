@@ -22,8 +22,8 @@ internal static class Simulated
 
     public static JsonElement Understood(
         string intent, string wish, string reply = "Va bene.", (string Kind, string Text)[]? names = null, string[]? flows = null, string[]? starts = null, string[]? functions = null,
-        object? page = null, string? memory = null, object? question = null, object? lacking = null) =>
-        Json(new { intent, wish, reply, names = names?.Select(name => new { name.Kind, name.Text }), flows, starts, functions, page, memory, question, lacking });
+        object? page = null, string? memory = null, object? question = null, object? lacking = null, string? ready = null, bool? exact = null, bool? routine = null) =>
+        Json(new { intent, wish, reply, names = names?.Select(name => new { name.Kind, name.Text }), flows, starts, functions, routine, ready, exact, page, memory, question, lacking });
 
     public static object Page(string key, params (string Name, string Value)[] filters) => new { key, filters = filters.Select(filter => new { filter.Name, filter.Value }) };
 
@@ -51,26 +51,33 @@ internal static class Simulated
     public static object Keep(string key, string[]? after = null, string? message = null) => new { key, keep = true, after, message };
 
     public static object Agent(string key, string title, string why, string[] tools, string[]? after = null, string? when = null, string? message = null) =>
-        new { key, kind = "agent", titleIt = title, titleEn = title, agentName = "Aiuto", why, tools, after, when, message };
+        new { key, kind = "agent", title, agentName = "Aiuto", why, tools, after, when, message };
 
-    public static object Confirm(string key, string message, string[]? after = null, string? when = null) => new { key, kind = "confirm", titleIt = "Chiede a te", titleEn = "Asks you", message, after, when };
+    public static object Confirm(string key, string message, string[]? after = null, string? when = null) => new { key, kind = "confirm", title = "Chiede a te", message, after, when };
 
-    public static object Check(string key, string check, string[]? after = null) => new { key, kind = "check", titleIt = "Controlla", titleEn = "Checks", checks = new[] { check }, after };
+    public static object Check(string key, string check, string[]? after = null) => new { key, kind = "check", title = "Controlla", checks = new[] { check }, after };
 
     public static object Script(string key, string explanation, string code, string[] tools, string[]? after = null) =>
-        new { key, kind = "script", titleIt = "Prepara", titleEn = "Prepares", explanation, code, tools, after };
+        new { key, kind = "script", title = "Prepara", explanation, code, tools, after };
 
     public static object Webhook(string key, string target, string[]? after = null, bool spends = true, string? when = null, string[]? input = null) =>
-        new { key, kind = "webhook", titleIt = "Manda", titleEn = "Sends", target, after, spends, when, input };
+        new { key, kind = "webhook", title = "Manda", target, after, spends, when, input };
+
+    public static object Site(string key, string target, string[]? after = null) => new { key, kind = "browser", titleIt = "Guarda il sito", titleEn = "Looks at the site", target, after };
 
     public static object Routine(string key, string name, string start, object[] actions, int? days = null, int? hours = null) =>
-        new { key, kind = "routine", titleIt = name, titleEn = name, routine = new { name, summary = name, @event = start, days, hours, actions } };
+        new { key, kind = "routine", title = name, routine = new { name, summary = name, @event = start, days, hours, actions } };
 
     public static object Message(string body) => new { type = "MessageToGuest", body, language = "it" };
 
     public static object ToDo(string text) => new { type = "CreateActivity", text };
 
+    /// <summary>One thing is missing while the job is being done.</summary>
+    public static JsonElement Asks(string text, string kind = "text") => Json(new { status = "ask", text, question = Ask(text, kind) });
+
     public static JsonElement Done(string text) => Json(new { status = "done", text });
+
+    public static JsonElement Needs(params string[] functions) => Json(new { status = "need", functions });
 }
 
 /// <summary>One call of a function by the model, among its answers.</summary>

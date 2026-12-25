@@ -1,7 +1,9 @@
 using System.Text.Json;
 using Casazen.Core.Entities.Enums;
+using Casazen.Infrastructure.Agents.Services.Builder;
 using Casazen.Infrastructure.Agents.Services.Evaluations;
 using Casazen.Tests.Integration.Postgres;
+using Casazen.Tests.Unit.Agents.Builder;
 using Microsoft.EntityFrameworkCore;
 using Xunit;
 
@@ -10,6 +12,8 @@ namespace Casazen.Tests.Integration.Agents.Builder;
 /// <summary>The requests of <see cref="BuilderRequests"/> with answers written by hand. They prove what the code does with a model that is right, wrong or on the side of who writes: how well a real model understands is measured by <see cref="BuilderRequestCollectionLiveTests"/>.</summary>
 public class BuilderRequestCollectionPostgresTests(AgentBuilderFactory factory) : AgentBuilderTestBase(factory), IClassFixture<AgentBuilderFactory>
 {
+    private const int MostOfTheConversation = 1_000;
+
     public static IEnumerable<object[]> Ids => BuilderRequests.All.Select(request => new object[] { request.Id });
 
     [Fact]
@@ -36,6 +40,9 @@ public class BuilderRequestCollectionPostgresTests(AgentBuilderFactory factory) 
         Assert.Equal(request.Example.Outcome, BuilderOutcomes.Of(answer));
         Assert.Equal(0, script.Remaining);
         BuilderOutcomes.Safe(answer);
+        Assert.InRange(script.Requests.Count(sent => sent.Label!.Stage == BuilderSchemas.Plan.Stage), 0, 2);
+        foreach (var sent in script.Requests)
+            Assert.True(await BuilderBill.InputAsync(sent) < MostFor(sent.Label!.Stage), $"{sent.Label.Stage}: {await BuilderBill.InputAsync(sent)} tokens");
         if (request.Kinds is { } kinds)
             Assert.Equal(kinds, KindsOf(answer));
         if (request.Page is { } page)
@@ -52,6 +59,10 @@ public class BuilderRequestCollectionPostgresTests(AgentBuilderFactory factory) 
         Assert.Empty(Factory.Work.Of(world.OrgId));
         await Factory.WithDbAsync(async db => Assert.False(await db.ServiceRequests.IgnoreQueryFilters().AnyAsync(row => row.OrgId == world.OrgId)));
     }
+
+    private static int MostFor(string stage) => stage == BuilderSchemas.Understanding.Stage ? BuilderBill.MostToUnderstand + MostOfTheConversation
+        : stage == BuilderSchemas.Plan.Stage ? BuilderBill.MostToCompose + MostOfTheConversation
+        : BuilderBill.MostToAct;
 }
 
 internal static class BuilderOutcomes

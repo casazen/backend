@@ -17,7 +17,9 @@ public sealed class CheckStepExecutor(IAgentGoalCheckCatalog checks, IOptions<Ag
         ArgumentNullException.ThrowIfNull(context);
 
         var evidence = new List<AgentEvidence>();
-        var facts = new Dictionary<string, string>(StringComparer.Ordinal);
+        var answers = new Dictionary<string, string>(StringComparer.Ordinal);
+        var shown = new Dictionary<string, string>(StringComparer.Ordinal);
+        string? said = null;
         string? pending = null;
         string? refused = null;
         var wakeAt = context.Now.AddMinutes(options.Value.GoalRecheckMinutes);
@@ -33,18 +35,22 @@ public sealed class CheckStepExecutor(IAgentGoalCheckCatalog checks, IOptions<Ag
             span?.SetTag(AgentTelemetryNames.Check, code).SetTag(AgentTelemetryNames.Reason, result.ReasonCode);
             tokens += result.Tokens;
             evidence.AddRange(result.Evidence ?? []);
-            facts[code] = result.Passed switch { true => "ok", false => "no", null => "wait" };
+            answers[code] = shown[code] = result.Passed switch { true => "ok", false => "no", null => "wait" };
+            foreach (var (name, value) in result.Facts ?? new Dictionary<string, string>())
+                shown[name] = value;
             if (result.Passed == false)
                 refused ??= result.ReasonCode;
             else if (result.Passed is null)
                 pending ??= result.ReasonCode;
+            else if (result.Facts is not null)
+                said ??= result.ReasonCode;
             if (result.LookAgainAt is { } sooner && sooner > context.Now && sooner < wakeAt)
                 wakeAt = sooner;
         }
 
         if (refused is not null)
         {
-            return new AgentStepResult(AgentStepProgress.Rejected, AgentStepOutcome.Rejected, refused) { Evidence = evidence, Facts = facts, Tokens = tokens };
+            return new AgentStepResult(AgentStepProgress.Rejected, AgentStepOutcome.Rejected, refused) { Evidence = evidence, Facts = shown, Tokens = tokens };
         }
 
         // In a trial nothing comes later: what cannot be told yet does not stop the case.
@@ -55,14 +61,14 @@ public sealed class CheckStepExecutor(IAgentGoalCheckCatalog checks, IOptions<Ag
                 WakeAt = wakeAt,
                 Deadline = context.Deadline,
             }) with
-            { Evidence = evidence, Facts = facts, Tokens = tokens };
+            { Evidence = evidence, Facts = shown, Tokens = tokens };
         }
 
-        return new AgentStepResult(AgentStepProgress.Completed, AgentStepOutcome.Ok, pending ?? AgentReasons.CheckPassed)
+        return new AgentStepResult(AgentStepProgress.Completed, AgentStepOutcome.Ok, pending ?? said ?? AgentReasons.CheckPassed)
         {
-            Output = AgentJson.ToElement(facts),
+            Output = AgentJson.ToElement(answers),
             Evidence = evidence,
-            Facts = facts,
+            Facts = shown,
             Tokens = tokens,
         };
     }

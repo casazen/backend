@@ -2,7 +2,6 @@ using System.Globalization;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.OrgTeam;
 using Casazen.Core.Services;
-using Casazen.Web.Agents.Support;
 using Casazen.Web.Authorization;
 using Casazen.Web.DTOs;
 using Casazen.Web.DTOs.Orgs;
@@ -57,7 +56,6 @@ public class OrgActivityController(
     /// personal data is in any cell. Never cached.
     /// </summary>
     [HttpGet("activity.csv")]
-    [RecordsExport("activity")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
     public async Task<IActionResult> Export([FromQuery] OrgActivityListQuery query, CancellationToken cancellationToken)

@@ -54,12 +54,14 @@ public static class AgentPortalsServiceCollectionExtensions
         services.AddScoped<IPortalWork>(provider => provider.GetRequiredService<PortalWorker>());
         services.AddScoped<IPortalConnectionService, PortalConnectionService>();
         services.AddScoped<IPortalAssistedAccess, PortalAssistedAccess>();
+        services.AddScoped<IPortalHolderExit, PortalHolderExit>();
         services.AddScoped<PortalAccessJob>();
         services.AddScoped<PortalReminderJob>();
 
         services.AddAgentTool<PortalReadTool>();
         services.AddAgentTool<PortalSubmitTool>();
         services.AddAgentStepExecutor<BrowserStepExecutor>();
+        services.AddScoped<IAgentStepTargets, PortalStepTargets>();
         services.AddAgentTexts(PortalTexts.Resources);
         services.AddScoped<AgentPortalDtoMapper>();
         return services;

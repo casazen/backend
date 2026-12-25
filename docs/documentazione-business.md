@@ -1,6 +1,6 @@
 # CasaZen · Documentazione di business
 
-**Versione 1.14 · Modello operativo, ruoli e flussi**
+**Versione 1.15 · Modello operativo, ruoli e flussi**
 
 Verificato il 2026-12-15 su backend `develop@d1e29459c`, frontend `develop@81ace249` e sulle modifiche agli abbonamenti in corso di integrazione. Il paragrafo [Lavori affidati a CasaZen](#lavori-affidati-a-casazen) è stato confrontato il 2026-12-25 con il codice del motore degli agenti. La disponibilità dei servizi dipende dalla configurazione dell’ambiente.
 
@@ -142,6 +142,7 @@ I lavori già pronti coprono pulizie, soggiorni, adempimenti, prezzi, bonifici a
 | Lavoro | Che cosa fa CasaZen | Che cosa resta alla persona |
 |---|---|---|
 | Pulizie tra due soggiorni | Trova il fornitore abituale o un’alternativa, controlla accettazione e foto, avvisa l’ospite | Spese sopra il limite, casi a rischio, foto mancanti |
+| Pagamento del fornitore | Quando il lavoro è finito controlla foto, lista e orario e prepara il pagamento con l’importo, senza usare credito AI | Sempre il pagamento |
 | Notte in più | Legge la richiesta, verifica disponibilità e prezzo, prepara l’offerta | Il sì prima dell’offerta. Il soggiorno cambia solo se l’ospite accetta |
 | Ricevute e ISTAT | Ogni sera confronta gli invii con le risposte di Questura e regione | Correzioni e nuovi invii |
 | ISTAT del mese | Per ogni casa sceglie la strada possibile: invio diretto, sito della regione o attività per una persona. Poi controlla la ricevuta | La conferma prima dell’invio e i mesi che restano a mano. Oggi nessun sito regionale riceve invii da CasaZen |
@@ -157,7 +158,7 @@ I lavori già pronti coprono pulizie, soggiorni, adempimenti, prezzi, bonifici a
 
 **Suggerimenti.** Con il flag `AutomationSuggestions` attivo, quando una persona ripete la stessa azione, CasaZen può proporre di occuparsene. Si può accettare, rimandare o rifiutare. Accettare apre la proposta e non attiva nulla da solo.
 
-**Siti collegati.** Con il flag `AgentBrowser` attivo un flusso può entrare in un sito che il cliente ha collegato, con la password del cliente o con la persona che completa l’accesso. Con il flag `AgentSpidAccess` attivo CasaZen può accedere con SPID solo con il consenso della persona titolare, che può toglierlo in ogni momento. Un invio ufficiale chiede sempre la conferma. Un sito si può usare solo dopo una prova con un account reale.
+**Siti collegati.** Con il flag `AgentBrowser` attivo un flusso può entrare in un sito che il cliente ha collegato, con la password del cliente o con la persona che completa l’accesso. Con il flag `AgentSpidAccess` attivo CasaZen può accedere con SPID solo con il consenso della persona titolare, che può toglierlo in ogni momento. Se quella persona lascia l’organizzazione il collegamento si chiude da solo. La prova dei consensi dati e tolti resta anche dopo l’eliminazione del collegamento. Un invio ufficiale chiede sempre la conferma. Un sito si può usare solo dopo una prova con un account reale.
 
 **Miglioramenti.** Con il flag `AgentImprovement` attivo, quando lo stesso errore si ripete CasaZen propone una versione migliore del flusso, provata sugli stessi casi. Non può cambiare importi, permessi o conferme.
 

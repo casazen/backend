@@ -16,7 +16,8 @@ public interface IAgentRunService
 
     Task<AgentRunView> StartAsync(Guid orgId, string userId, Guid flowId, string subjectType, Guid subjectId, CancellationToken ct);
 
-    Task<AgentRunView> AnswerAsync(Guid orgId, string userId, Guid runId, Guid waitId, string option, JsonElement? value, CancellationToken ct);
+    /// <param name="reason">Why the person said no: CasaZen learns from it. It counts only with a no.</param>
+    Task<AgentRunView> AnswerAsync(Guid orgId, string userId, Guid runId, Guid waitId, string option, JsonElement? value, string? reason, CancellationToken ct);
 
     Task<AgentRunView> TakeOverAsync(Guid orgId, string userId, Guid runId, CancellationToken ct);
 
@@ -31,4 +32,10 @@ public sealed record AgentOverview(IReadOnlyList<AgentRunView> Questions, int Fl
 
 public sealed record AgentRunView(AgentRun Run, string FlowName, AgentSubjectLabel? Subject, AgentWait? OpenWait, AgentRunDetailView? Detail = null);
 
-public sealed record AgentRunDetailView(AgentFlowDefinition Definition, string Goal, IReadOnlyList<AgentStep> Steps, IReadOnlyDictionary<string, bool?> Checks);
+public sealed record AgentRunDetailView(AgentFlowDefinition Definition, string Goal, IReadOnlyList<AgentStep> Steps, IReadOnlyDictionary<string, bool?> Checks)
+{
+    /// <summary>What this person can do now, by the same rules <see cref="IAgentRunService.ResumeAsync"/> and <see cref="IAgentRunService.CancelAsync"/> follow.</summary>
+    public bool CanResume { get; init; }
+
+    public bool CanCancel { get; init; }
+}

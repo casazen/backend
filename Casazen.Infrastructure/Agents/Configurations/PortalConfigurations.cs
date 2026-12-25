@@ -42,3 +42,21 @@ public sealed class PortalAccessLogConfiguration : IEntityTypeConfiguration<Port
         builder.OwnedByOrg();
     }
 }
+
+public sealed class PortalConsentRecordConfiguration : IEntityTypeConfiguration<PortalConsentRecord>
+{
+    public void Configure(EntityTypeBuilder<PortalConsentRecord> builder)
+    {
+        builder.ToTable("PortalConsentRecords");
+        builder.HasKey(r => r.Id);
+        builder.Property(r => r.PortalKey).HasMaxLength(PortalConnection.PortalKeyMaxLength).IsRequired();
+        builder.Property(r => r.AccessKind).AsText();
+        builder.Property(r => r.UserId).HasMaxLength(PortalConnection.UserIdMaxLength).IsRequired();
+        builder.Property(r => r.Act).AsText();
+        builder.Property(r => r.TextVersion).HasMaxLength(PortalConnection.ConsentVersionMaxLength).IsRequired();
+        builder.Property(r => r.EndedByUserId).HasMaxLength(PortalConnection.UserIdMaxLength);
+        builder.HasIndex(r => r.At);
+        builder.HasIndex(r => new { r.ConnectionId, r.UserId, r.At }).HasDatabaseName(PortalConsentRecord.PersonIndexName);
+        builder.OwnedByOrg();
+    }
+}

@@ -39,6 +39,9 @@ internal sealed record EvaluationEnding(string Actual, string? Fault = null)
 {
     /// <summary>Whether the end is right, for a case that knows it better than the list of its ends.</summary>
     public bool? IsRight { get; init; }
+
+    /// <summary>Why it is not right, in codes and names of functions.</summary>
+    public string? Why { get; init; }
 }
 
 /// <summary>A case while it is played.</summary>

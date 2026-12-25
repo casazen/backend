@@ -17,6 +17,11 @@ public static partial class AgentLearningTexts
 {
     public const string ResourceName = "Casazen.Infrastructure.Agents.AgentLearningTexts";
 
+    /// <summary>What a corrected flow does differently, as it was written in the two languages.</summary>
+    public const string ItalianWhatFact = "whatIt";
+
+    public const string EnglishWhatFact = "whatEn";
+
     private const string UnknownCategory = "Category_other";
 
     public static ResourceManager Resources { get; } = new(ResourceName, typeof(AgentLearningTexts).Assembly);
@@ -85,13 +90,13 @@ public static partial class AgentLearningTexts
         ["days"] = Word("Days_", pattern.Weekday, culture),
         ["theDay"] = Word("TheDay_", pattern.Weekday, culture),
         ["category"] = Code(pattern, OperatorActionConditions.CategoryPrefix) is { } category ? Word("Category_", category, culture) ?? Resources.GetString(UnknownCategory, culture) : null,
-        ["list"] = Word("List_", Code(pattern, OperatorActionConditions.ListPrefix), culture),
     };
 
     private static Dictionary<string, string?> FactsOf(AgentMemoryValue value, CultureInfo culture)
     {
         var facts = (value.Facts ?? new Dictionary<string, string>()).ToDictionary(fact => fact.Key, fact => (string?)fact.Value, StringComparer.Ordinal);
         var day = facts.GetValueOrDefault(AgentHabitObserver.DayFact);
+        facts["what"] = facts.GetValueOrDefault(culture.TwoLetterISOLanguageName == "en" ? EnglishWhatFact : ItalianWhatFact);
         facts["days"] = Word("Days_", day, culture);
         facts["theDay"] = Word("TheDay_", day, culture);
         facts[GuestRequestCounter.TopicFact] = Word("Topic_", facts.GetValueOrDefault(GuestRequestCounter.TopicFact), culture);

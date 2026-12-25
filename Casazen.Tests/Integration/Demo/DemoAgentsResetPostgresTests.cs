@@ -1,3 +1,4 @@
+using System.Globalization;
 using Casazen.Core.Agents;
 using Casazen.Core.Agents.Contracts;
 using Casazen.Core.Agents.Entities;
@@ -9,6 +10,7 @@ using Casazen.Core.Entities.Enums;
 using Casazen.Core.Features;
 using Casazen.Core.GuestPortal.Contracts;
 using Casazen.Core.Services;
+using Casazen.Infrastructure.Agents;
 using Casazen.Infrastructure.Data;
 using Casazen.Infrastructure.Email;
 using Casazen.Infrastructure.Email.Templates;
@@ -73,6 +75,10 @@ public sealed class DemoAgentsResetPostgresTests(DemoAgentsFactory factory) : Ag
         Assert.Contains(cleaning.Definition.Steps, step => step.Kind == AgentStepKind.Agent);
         Assert.Contains(cleaning.Definition.Steps, step => step.Kind == AgentStepKind.Check);
 
+        var payment = Assert.Single(flows, view => view.Flow.Name == DemoShowcaseCatalog.AgentPayFlow.Name);
+        Assert.Equal(AgentFlowStatus.Paused, payment.Flow.Status);
+        Assert.False(payment.Definition.UsesAi());
+
         var arrivals = Assert.Single(flows, view => view.Flow.Name == DemoShowcaseCatalog.AgentArrivalsFlow.Name);
         Assert.Equal(AgentFlowStatus.Active, arrivals.Flow.Status);
         Assert.Equal((DemoShowcaseCatalog.AgentArrivalsFlow.ActiveVersion, DemoShowcaseCatalog.AgentArrivalsFlow.Versions.Count), (arrivals.Flow.ActiveVersion, arrivals.Flow.LastVersion));
@@ -88,7 +94,11 @@ public sealed class DemoAgentsResetPostgresTests(DemoAgentsFactory factory) : Ag
         Assert.All(notices, notice => Assert.Equal(arrivals.Flow.Id, notice.Flow.Id));
 
         var memories = await InOrgAsync(workspace.OrgId, services => services.GetRequiredService<IAgentMemory>().ListAsync(workspace.OrgId, workspace.OwnerId, new AgentMemoryFilter(), default));
-        Assert.Equal([AgentMemoryStatus.Proposed, AgentMemoryStatus.Active], memories.Select(memory => memory.Status).Order());
+        Assert.Equal([AgentMemoryStatus.Proposed, AgentMemoryStatus.Active, AgentMemoryStatus.Active], memories.Select(memory => memory.Status).Order());
+        var solved = Assert.Single(memories, memory => memory.Scope == AgentMemoryScope.Solutions);
+        var told = AgentLearningTexts.Memory(solved.Value, solved.Subject?.Label, CultureInfo.GetCultureInfo("it"));
+        Assert.Contains(DemoShowcaseCatalog.AgentImprovedFlow.Name, told, StringComparison.Ordinal);
+        Assert.Contains(DemoShowcaseCatalog.AgentSolvedError.What.It, told, StringComparison.Ordinal);
 
         var suggestion = Assert.Single(await InOrgAsync(workspace.OrgId, services => services.GetRequiredService<IAutomationSuggestions>().ListAsync(workspace.OrgId, workspace.OwnerId, default)));
         Assert.Equal(DemoShowcaseCatalog.AgentSuggestion.Pattern.ActionCode, suggestion.Pattern.ActionCode);

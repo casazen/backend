@@ -3,8 +3,6 @@ using Casazen.Core.Regulatory.Contracts;
 
 namespace Casazen.Core.Regulatory;
 
-public sealed record IstatReceiptHouse(string Name, string? Cin, string? RegionalCode);
-
 /// <param name="Departures">Null when the receipt does not speak of them.</param>
 public sealed record IstatReceiptReading(int Arrivals, int? Departures, int Nights)
 {
@@ -21,8 +19,6 @@ public sealed record IstatReceiptReading(int Arrivals, int? Departures, int Nigh
 /// </summary>
 public static class IstatReceiptText
 {
-    private const int ShortestCode = 5;
-    private const int ShortestName = 6;
     private static readonly string[] Between = ["di", "of", "del"];
     private static readonly string[] BeforeNumber = ["totale", "totali", "total", "n", "n°", "nr", "numero", "="];
     private static readonly string[] TotalRow = ["totale", "totali", "total", "totals"];
@@ -41,7 +37,7 @@ public static class IstatReceiptText
 
         var lines = ReceiptLayout.LinesOf(words);
         var text = lines.SelectMany(line => line).Select(word => word.Text).ToList();
-        if (!IsOfMonth(text, new DateOnly(month.Year, month.Month, 1)) || !IsOfHouse(words, text, house))
+        if (!IsOfMonth(text, new DateOnly(month.Year, month.Month, 1)) || !house.IsNamedIn(words, text))
             return null;
 
         var (arrivals, departures, nights) = (new HashSet<int>(), new HashSet<int>(), new HashSet<int>());
@@ -137,26 +133,6 @@ public static class IstatReceiptText
             ? new DateOnly(year, number, 1)
             : null;
     }
-
-    private static bool IsOfHouse(IReadOnlyList<ReceiptWord> words, IReadOnlyList<string> text, IstatReceiptHouse house)
-    {
-        var cins = words.Select(word => CinFormat.Normalize(word.Text.Trim(',', '.', ';', ':', '(', ')'))).Where(CinFormat.IsValid).ToHashSet(StringComparer.Ordinal);
-        if (cins.Count > 0)
-            return CinFormat.Normalize(house.Cin) is { } own && cins.SetEquals([own]);
-
-        var code = Plain(house.RegionalCode);
-        if (code.Length >= ShortestCode && words.Any(word => Plain(word.Text) == code))
-            return true;
-
-        var name = house.Name.Split([' ', '-', '\'', '’', '.', ','], StringSplitOptions.RemoveEmptyEntries).Select(Plain).Where(part => part.Length > 0).ToList();
-        if (name.Sum(part => part.Length) < ShortestName)
-            return false;
-
-        var plain = text.SelectMany(word => word.Split(['-', '\'', '’', '.'], StringSplitOptions.RemoveEmptyEntries)).Select(Plain).Where(part => part.Length > 0).ToList();
-        return Enumerable.Range(0, Math.Max(0, plain.Count - name.Count + 1)).Any(start => plain.Skip(start).Take(name.Count).SequenceEqual(name));
-    }
-
-    private static string Plain(string? text) => string.Concat((text ?? string.Empty).Where(char.IsLetterOrDigit)).ToUpperInvariant();
 
     private static CultureInfo Italian { get; } = CultureInfo.GetCultureInfo("it-IT");
 }

@@ -48,8 +48,8 @@ public class BuilderPlanReaderTests
 
         Assert.Null(draft.Proposal);
         var problem = Assert.Single(draft.Problems);
-        Assert.StartsWith("steps[0].message", problem);
-        Assert.Contains(way, problem);
+        Assert.Equal((BuilderProblem.NamesSomebody, "steps[0].message"), (problem.Code, problem.Path));
+        Assert.Contains(way, problem.Text);
     }
 
     [Fact]
@@ -73,7 +73,7 @@ public class BuilderPlanReaderTests
 
         Assert.Equal(isAccepted, draft.Proposal is not null);
         if (!isAccepted)
-            Assert.StartsWith("steps[1]", Assert.Single(draft.Problems));
+            Assert.StartsWith("steps[1]", Assert.Single(draft.Problems).Path);
     }
 
     [Theory]
@@ -106,7 +106,7 @@ public class BuilderPlanReaderTests
 
     [Fact]
     public void Ready_ThatIsNotThere_GoesBack() =>
-        Assert.StartsWith("ready", Assert.Single(Read(new PlanAnswer { Ready = "inventato", Steps = [Ask()] }).Problems));
+        Assert.Equal("ready", Assert.Single(Read(new PlanAnswer { Ready = "inventato", Steps = [Ask()] }).Problems).Path);
 
     [Theory]
     [InlineData("spendi fino a 80 euro", 80)]

@@ -172,6 +172,7 @@ public class AppDbContext(
     public DbSet<Casazen.Core.Agents.Entities.AutomationSuggestion> AutomationSuggestions { get; set; } = null!;
     public DbSet<Casazen.Core.Agents.Entities.PortalConnection> PortalConnections { get; set; } = null!;
     public DbSet<Casazen.Core.Agents.Entities.PortalAccessLog> PortalAccessLogs { get; set; } = null!;
+    public DbSet<Casazen.Core.Agents.Entities.PortalConsentRecord> PortalConsentRecords { get; set; } = null!;
     public DbSet<Casazen.Core.Agents.Entities.AgentCall> AgentCalls { get; set; } = null!;
     public DbSet<Casazen.Core.Agents.Entities.AgentAlert> AgentAlerts { get; set; } = null!;
     public DbSet<Casazen.Core.Agents.Entities.AgentEvaluation> AgentEvaluations { get; set; } = null!;
@@ -629,6 +630,7 @@ public class AppDbContext(
         modelBuilder.ApplyConfiguration(new Casazen.Infrastructure.Agents.Configurations.AutomationSuggestionConfiguration());
         modelBuilder.ApplyConfiguration(new Casazen.Infrastructure.Agents.Configurations.PortalConnectionConfiguration());
         modelBuilder.ApplyConfiguration(new Casazen.Infrastructure.Agents.Configurations.PortalAccessLogConfiguration());
+        modelBuilder.ApplyConfiguration(new Casazen.Infrastructure.Agents.Configurations.PortalConsentRecordConfiguration());
         modelBuilder.ApplyConfiguration(new Casazen.Infrastructure.Agents.Configurations.AgentCallConfiguration());
         modelBuilder.ApplyConfiguration(new Casazen.Infrastructure.Agents.Configurations.AgentAlertConfiguration());
         modelBuilder.ApplyConfiguration(new Casazen.Infrastructure.Agents.Configurations.AgentEvaluationConfiguration());

@@ -30,7 +30,6 @@ public static class AgentLearningRegistration
         services.AddScoped<Func<IBackgroundJobClient?>>(provider => provider.GetService<IBackgroundJobClient>);
         services.AddScoped<OperatorActionWriter>();
         services.AddScoped<OperatorActionInterceptor>();
-        services.AddScoped<IOperatorActionLog, OperatorActionLog>();
         services.AddScoped<AutomationCoverage>();
         services.AddScoped<IAutomationSuggestions, AutomationSuggestionService>();
         services.AddSingleton<IAgentSuggestionPublisher, SignalRAgentSuggestionPublisher>();

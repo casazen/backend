@@ -11005,6 +11005,9 @@ Once active, the function works on the data the channel manager already holds.</
   <data name="AgentRequestClosed" xml:space="preserve">
     <value>This request is already finished. Write a new one.</value>
   </data>
+  <data name="AgentRequestQuestionChanged" xml:space="preserve">
+    <value>The question has changed in the meantime. Read the new one and answer it.</value>
+  </data>
   <data name="AgentRequestNotReady" xml:space="preserve">
     <value>A proposal is needed before you confirm. Answer the question or write what to change.</value>
   </data>
@@ -11028,6 +11031,12 @@ Once active, the function works on the data the channel manager already holds.</
   </data>
   <data name="AgentRequestFileType" xml:space="preserve">
     <value>This kind of file does not work. Use a PDF, a photo, Word, Excel or CSV.</value>
+  </data>
+  <data name="AgentRejectReasonTooLong" xml:space="preserve">
+    <value>The reason can have at most {0} characters.</value>
+  </data>
+  <data name="AgentTemplateNotFound" xml:space="preserve">
+    <value>This ready flow does not exist, or you cannot use it.</value>
   </data>
   <data name="AgentRoutineInUse" xml:space="preserve">
     <value>This routine works in the flow “{0}”. Remove it from there and try again.</value>

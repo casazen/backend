@@ -34,6 +34,43 @@ public class AgentConfirmationRuleTests
     }
 
     [Theory]
+    [InlineData(40)]
+    [InlineData(90)]
+    public void AToolThatAsksByItself_KeepsItsQuestionOverTheLimitToo(double amount) => Assert.Equal(
+        "supplier.charges_card",
+        AgentConfirmationRule.Of(
+            Tool(AgentToolEffect.ExternalSend, AgentConfirmation.OverLimit), Preview((decimal)amount, code: "supplier.charges_card") with { Outcome = AgentStepOutcome.NeedsConfirmation }, Limits(), askedByFlow: false));
+
+    [Fact]
+    public void WhoHasNoLimit_IsNeverOverIt() => Assert.False(AgentConfirmationRule.IsOver(1_000_000, "CHF", Limits(max: AgentExecutionLimits.Unlimited)));
+
+    public static TheoryData<string, AgentGivenYes, bool> Yeses => new()
+    {
+        { "the same question", Yes(), true },
+        { "a lower amount than the one of the yes", Yes(amount: 70), true },
+        { "a higher amount than the one of the yes", Yes(amount: 50), false },
+        { "a yes without an amount", Yes() with { Amount = null }, false },
+        { "another currency", Yes() with { Currency = "CHF" }, false },
+        { "another question", Yes() with { Code = "stays.lower_price" }, false },
+        { "a yes that does not say its question", Yes() with { Code = null }, false },
+        { "another value", Yes(to: "13/07"), false },
+        { "a value that was not shown", Yes() with { Facts = new Dictionary<string, string> { ["amount"] = "60 €" } }, false },
+        { "a value that is not there any more", Yes() with { Facts = new Dictionary<string, string> { ["to"] = "12/07", ["house"] = "Casa Prova" } }, false },
+    };
+
+    [Theory]
+    [MemberData(nameof(Yeses))]
+    public void AYes_IsWorthForTheQuestionItAnswered(string what, AgentGivenYes yes, bool expected)
+    {
+        var now = new AgentConfirmationRequest("stays.refund", 60, "EUR", new Dictionary<string, string> { ["to"] = "12/07" }, null);
+
+        Assert.True(expected == AgentConfirmationRule.Covers(yes, "stays.refund", now, Limits()), what);
+    }
+
+    private static AgentGivenYes Yes(decimal amount = 60, string to = "12/07") =>
+        new("stays.refund", amount, "EUR", new Dictionary<string, string> { ["to"] = to, ["amount"] = $"{amount} €", ["limit"] = "50 €" });
+
+    [Theory]
     [InlineData(AgentToolEffect.SensitiveWrite, AgentConfirmation.Never)]
     [InlineData(AgentToolEffect.ReversibleWrite, AgentConfirmation.Always)]
     public void WhatCannotBeTakenBack_AsksWhateverTheAutonomy(AgentToolEffect effect, AgentConfirmation confirmation) =>

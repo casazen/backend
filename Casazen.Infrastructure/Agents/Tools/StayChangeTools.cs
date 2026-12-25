@@ -49,7 +49,7 @@ public sealed class StayOfferChangeTool(StayChangeDesk desk, IGuestStayOffers of
         if (look.Offer is { } last && last.Id == offerId)
         {
             // The same call, asked again because its end was not known: the offer is there, the guest is told again.
-            return last.State != GuestStayOfferState.Open || look.Wish is null || look.Quote is null
+            return call.DryRun || last.State != GuestStayOfferState.Open || look.Wish is null || look.Quote is null
                 ? Offered(last, look)
                 : Offered(await offers.MakeAsync(look.Booking, look.Wish, look.Quote, offerId, call.UserId, ct), look);
         }
@@ -73,7 +73,7 @@ public sealed class StayOfferChangeTool(StayChangeDesk desk, IGuestStayOffers of
         if (call.RunId is not null && await conversations.ReadAsync(houses.Host, look.Booking.Id, ct) is { } conversation && conversation.IsHeldByPerson(clock.GetUtcNow().UtcDateTime))
             return Refused(GuestToolCodes.PersonAnswers);
 
-        var confirmation = new AgentConfirmationRequest(QuestionOf(look), null, null, StayChangeDesk.Facts(look), look.OfferUntilUtc);
+        var confirmation = new AgentConfirmationRequest(QuestionOf(look), look.MoneyLost, look.Quote.Currency, StayChangeDesk.Facts(look), look.OfferUntilUtc);
         if (call.DryRun)
         {
             return new AgentToolResult(
@@ -88,7 +88,7 @@ public sealed class StayOfferChangeTool(StayChangeDesk desk, IGuestStayOffers of
 
     // Money that goes back or does not come in is always for a person, whatever the limit of the flow. So is a stay the rules of the house would not sell.
     private static string QuestionOf(StayChangeLook look) =>
-        look.PaysBack ? StayToolCodes.Refund
+        look.Refund is not null ? StayToolCodes.Refund
         : look.Quote!.NewTotal < look.Quote.PreviousTotal ? StayToolCodes.LowerPrice
         : look.Rule is not null ? StayToolCodes.OutsideRules
         : look.Turnover is { IsNew: true } ? StayToolCodes.SameDayArrival

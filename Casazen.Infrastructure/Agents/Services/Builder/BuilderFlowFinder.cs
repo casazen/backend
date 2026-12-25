@@ -8,7 +8,7 @@ namespace Casazen.Infrastructure.Agents.Services.Builder;
 /// <summary>Which of the flows that are there are worth comparing with a request, before the model looks at them one by one.</summary>
 internal static class BuilderFlowFinder
 {
-    public const int MaxCandidates = 4;
+    public const int MaxCandidates = 2;
 
     public static IReadOnlyList<string> Among(BuilderContext context, Understanding said)
     {
@@ -28,18 +28,19 @@ internal static class BuilderFlowFinder
         ];
     }
 
-    /// <summary>A flow that is on, starts at the same moment, on some of the same houses, and changes or sends the same things as the new one.</summary>
-    public static AgentFlowView? InTheWayOf(BuilderContext context, AgentRequestProposal proposal)
+    /// <summary>The flows, on or off, that start at the same moment and change or send some of the same things.</summary>
+    public static IReadOnlyList<AgentFlowView> OfTheSameJob(BuilderContext context, AgentFlowDefinition definition)
     {
-        var writes = WritesOf(context.Abilities, proposal.Definition);
-        if (writes.Count == 0)
-            return null;
-
-        return context.Flows.FirstOrDefault(other => other.Flow.Status == AgentFlowStatus.Active
-            && other.Definition.Triggers.Any(theirs => proposal.Definition.Triggers.Any(ours => SameMoment(ours, theirs)))
-            && (other.Flow.PropertyIds is not { } houses || proposal.PropertyIds is not { } wanted || houses.Intersect(wanted).Any())
-            && WritesOf(context.Abilities, other.Definition).Overlaps(writes));
+        var writes = WritesOf(context.Abilities, definition);
+        return writes.Count == 0
+            ? []
+            : [.. context.Flows.Where(other => other.Definition.Triggers.Any(theirs => definition.Triggers.Any(ours => SameMoment(ours, theirs))) && WritesOf(context.Abilities, other.Definition).Overlaps(writes))];
     }
+
+    /// <summary>A flow that is on, starts at the same moment, on some of the same houses, and changes or sends the same things as the new one.</summary>
+    public static AgentFlowView? InTheWayOf(BuilderContext context, AgentRequestProposal proposal) =>
+        OfTheSameJob(context, proposal.Definition).FirstOrDefault(other => other.Flow.Status == AgentFlowStatus.Active
+            && (other.Flow.PropertyIds is not { } houses || proposal.PropertyIds is not { } wanted || houses.Intersect(wanted).Any()));
 
     private static int Score(string reference, AgentFlowView view, HashSet<string> named, HashSet<string> starts, IReadOnlyList<string> functions, BuilderAbilities abilities)
     {

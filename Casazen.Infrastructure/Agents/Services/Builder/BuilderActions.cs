@@ -24,6 +24,8 @@ public sealed class BuilderActions(IAgentToolRunner runner, IAgentToolCatalog ca
     private const int MaxTurns = 12;
     private const int MaxInvalid = 2;
     private const int MaxResultLength = 12_000;
+    private const int MaxOldResultLength = 3_000;
+    private const int WholeResults = 2;
 
     private static readonly string Currency = new AgentFlowLimits().Currency;
     private static readonly IReadOnlyDictionary<string, string> NoFacts = new Dictionary<string, string>();
@@ -31,15 +33,40 @@ public sealed class BuilderActions(IAgentToolRunner runner, IAgentToolCatalog ca
     internal async Task<BuilderWork> GoOnAsync(BuilderContext context, Guid requestId, string? wish, CancellationToken ct)
     {
         var state = context.State;
-        var system = BuilderPrompts.Act(context, context.MayAsk(options.Value.MaxQuestions));
+        var words = $"{context.Said}\n{wish}";
+        var near = context.Near.Functions(words);
         var invalid = 0;
         for (var call = 0; call <= options.Value.MaxToolCalls && invalid <= MaxInvalid; call++)
         {
             // The last time it is offered no function: it has to say something with what it knows.
-            var tools = call == options.Value.MaxToolCalls ? [] : context.Abilities.Tools;
-            var reply = await model.DecideAsync(context.OrgId, system, Messages(context, state, wish), tools, BuilderSchemas.Action, context.Purpose, ct);
+            var needed = Needed(state);
+            var given = Given(context, needed, near);
+
+            // Written at every call: a function that has just said what it needs may be the reason to ask one more question.
+            var system = BuilderPrompts.Act(context, given, needed, words, (context with { State = state }).MayAsk(options.Value));
+            var reply = await model.DecideAsync(
+                new BuilderCall(context, BuilderSchemas.Action, system, Messages(context, state, wish))
+                {
+                    Tools = call == options.Value.MaxToolCalls ? [] : given,
+                    Round = call + 1,
+                },
+                ct);
             if (reply is { Kind: AgentModelReplyKind.Structured, Arguments: { } json } && BuilderModel.ReadAnswer<ActionAnswer>(json) is { } answer)
-                return new BuilderWork(state, answer);
+            {
+                if (answer.Status != ActionAnswer.Need)
+                    return new BuilderWork(state, answer);
+
+                var names = (answer.Functions ?? []).Select(name => BuilderPlanRepair.Known(name, context.Abilities.Vocabulary.Tools)).ToList();
+                var asked = names.Where(name => context.Abilities.Find(name) is not null && !given.Any(tool => tool.Name == name)).ToList();
+                if (asked.Count == 0 && names.Find(name => context.Abilities.Find(name) is null) is { } missing)
+                    return new BuilderWork(state, answer with { Status = ActionAnswer.Cannot, Lacking = answer.Lacking ?? new SaidLack(null, null, null, missing) });
+
+                // Asking again for what it was already given would go on for ever.
+                if (asked.Count == 0)
+                    invalid++;
+                state = state with { Functions = [.. state.Functions.Union(asked, StringComparer.Ordinal)] };
+                continue;
+            }
 
             if (reply is not { Kind: AgentModelReplyKind.ToolCall, ToolName: { } name, Arguments: { } arguments } || context.Abilities.Find(name) is not { } tool)
             {
@@ -75,6 +102,20 @@ public sealed class BuilderActions(IAgentToolRunner runner, IAgentToolCatalog ca
         return new BuilderWork(state, Failure: BuilderFailure.Unusable);
     }
 
+    internal static IReadOnlyList<string> Needed(AgentRequestState state) => [.. state.Functions.Concat(state.Turns.Select(turn => turn.Tool)).Append(BuilderPrompts.Guide).Distinct(StringComparer.Ordinal)];
+
+    // What the job needs, what was already used and what the words speak of. The others are only named: the model says when it wants one.
+    internal static IReadOnlyList<AgentToolDescriptor> Given(BuilderContext context, IReadOnlyList<string> needed, IReadOnlyList<string> near)
+    {
+        var known = Known(context, needed);
+        var given = known.Concat(BuilderFocus.WithRoom(known, Known(context, near.Except(needed, StringComparer.Ordinal)))).ToHashSet();
+
+        // Always in the order of the catalogue: a provider that remembers the beginning of the request before reads them again for less.
+        return [.. context.Abilities.Tools.Where(given.Contains)];
+    }
+
+    private static List<AgentToolDescriptor> Known(BuilderContext context, IEnumerable<string> names) => [.. names.Select(context.Abilities.Find).OfType<AgentToolDescriptor>()];
+
     /// <summary>Carries out what the person said yes to. The yes is already saved: the runner reads it from there and not from here.</summary>
     /// <returns>The result, and the conversation that goes on from it. The action stays open when nobody knows how it ended: the same key finds out.</returns>
     internal async Task<(AgentToolResult Result, AgentRequestState State)> CarryOutAsync(BuilderContext context, Guid requestId, CancellationToken ct)
@@ -85,7 +126,7 @@ public sealed class BuilderActions(IAgentToolRunner runner, IAgentToolCatalog ca
         if (result.Outcome == AgentStepOutcome.Failed)
             return (result, state);
 
-        // Between the question and the yes the price went up: the yes was for the other one.
+        // Between the question and the yes something changed: the yes was for what the other question said.
         if (result.Outcome == AgentStepOutcome.NeedsConfirmation && context.Abilities.Find(action.Tool) is { } tool)
             return (result, Ask(context, requestId, state with { Action = null }, tool, action.Input, action.Written, result));
 
@@ -102,11 +143,8 @@ public sealed class BuilderActions(IAgentToolRunner runner, IAgentToolCatalog ca
     {
         var number = state.Actions + 1;
         var facts = preview.Confirmation?.Facts ?? NoFacts;
-        var action = new AgentRequestAction(
-            tool.Name, input, AgentToolInput.Fingerprint(tool, input), AgentRequestAction.KeyOf(requestId, number), preview.Confirmation?.Amount, preview.Confirmation?.Currency)
-        {
-            Written = written,
-        };
+        var action = new AgentRequestAction(tool.Name, input, AgentToolInput.Fingerprint(tool, input), AgentRequestAction.KeyOf(requestId, number), null, null) { Written = written }
+            .Asking(preview.Confirmation);
         var code = preview.Confirmation?.Code is { Length: > 0 } own and not (AgentReasons.ToolNeedsConfirmation or AgentReasons.ToolAmountOverLimit) ? own : tool.Name;
         var asks = texts.Question(new AgentQuestion(code, facts, []));
         var isWritten = asks.Title != texts.Question(new AgentQuestion(string.Empty, NoFacts, [])).Title;
@@ -116,17 +154,16 @@ public sealed class BuilderActions(IAgentToolRunner runner, IAgentToolCatalog ca
             ? NamesIn(context, input).Append(amount).OfType<string>().Where(part => !$"{asks.Title} {asks.Detail}".Contains(part, StringComparison.OrdinalIgnoreCase))
             : new[] { NameOf(tool.Name) }.Concat(NamesIn(context, input)).Concat(DaysIn(input)).Append(amount).OfType<string>();
         var detail = string.Join(" · ", known.Distinct(StringComparer.CurrentCultureIgnoreCase));
-        return state.Said(AgentRequestMessage.Casazen, isWritten ? asks.Detail ?? string.Empty : string.Empty) with
+        return (state.Said(AgentRequestMessage.Casazen, isWritten ? asks.Detail ?? string.Empty : string.Empty) with
         {
             Action = action,
             Actions = number,
             Names = WithGuest(state.Names, facts),
-            Question = new AgentRequestQuestion(isWritten ? asks.Title : AgentBuilderTexts.Of("ConfirmAction"), AgentRequestQuestionKind.Choice, AgentRequestQuestionPurpose.Confirm)
-            {
-                Options = [new AgentRequestOption(BuilderKeys.Yes, AgentBuilderTexts.Of("OptionYes"), detail.Length > 0 ? detail : null), new AgentRequestOption(BuilderKeys.No, AgentBuilderTexts.Of("OptionNo"))],
-                AllowText = true,
-            },
-        };
+        }).Asking(new AgentRequestQuestion(isWritten ? asks.Title : AgentBuilderTexts.Of("ConfirmAction"), AgentRequestQuestionKind.Choice, AgentRequestQuestionPurpose.Confirm)
+        {
+            Options = [new AgentRequestOption(BuilderKeys.Yes, AgentBuilderTexts.Of("OptionYes"), detail.Length > 0 ? detail : null), new AgentRequestOption(BuilderKeys.No, AgentBuilderTexts.Of("OptionNo"))],
+            AllowText = true,
+        });
     }
 
     // The question can name a guest the person never named: from here on the model has to read a reference in its place.
@@ -168,7 +205,7 @@ public sealed class BuilderActions(IAgentToolRunner runner, IAgentToolCatalog ca
     {
         var messages = new List<AgentModelMessage>
         {
-            new(AgentModelRole.User, AgentJson.Serialize(new
+            new(AgentModelRole.User, BuilderFlowText.Compact(new
             {
                 today = context.Today(),
                 wish,
@@ -178,10 +215,16 @@ public sealed class BuilderActions(IAgentToolRunner runner, IAgentToolCatalog ca
                 place = context.Place(),
             })),
         };
-        foreach (var turn in state.Turns)
+        // Every call sends all the answers again: the long ones are whole only while they are new.
+        for (var i = 0; i < state.Turns.Count; i++)
         {
+            var turn = state.Turns[i];
+            var result = turn.Result.GetRawText();
             messages.Add(new AgentModelMessage(AgentModelRole.Assistant, string.Empty, turn.CallId, turn.Tool, turn.Arguments.GetRawText()));
-            messages.Add(new AgentModelMessage(AgentModelRole.Tool, turn.Result.GetRawText(), turn.CallId, turn.Tool));
+            messages.Add(new AgentModelMessage(
+                AgentModelRole.Tool,
+                result.Length > MaxOldResultLength && i < state.Turns.Count - WholeResults ? AgentJson.Serialize(new { note = "you already read this answer: ask again if you need the rest", start = result[..MaxOldResultLength] }) : result,
+                turn.CallId, turn.Tool));
         }
 
         return messages;
@@ -190,7 +233,7 @@ public sealed class BuilderActions(IAgentToolRunner runner, IAgentToolCatalog ca
     // Every write asks, whatever the amount and the way of working of the organization: nobody gave this one a permission yet. The highest amount is a limit of the flows: here it would
     // only take the place of the question of the function, which knows more, for example that a card is charged.
     private AgentExecutionLimits LimitsOf(BuilderContext context) => new(
-        options.Value.MaxToolCalls, options.Value.MaxOutputTokens, decimal.MaxValue, Currency, AgentAutonomy.Ask,
+        options.Value.MaxToolCalls, options.Value.MaxOutputTokens, AgentExecutionLimits.Unlimited, Currency, AgentAutonomy.Ask,
         [.. context.Abilities.Tools.Select(tool => tool.Name).Where(name => catalog.Find(name) is not null)], context.Abilities.Reach.PropertyIds is { } houses ? [.. houses] : null);
 
     private static AgentToolCall CallOf(BuilderContext context, string key, JsonElement input, bool dryRun) => new(context.OrgId, context.UserId, null, key, input, dryRun) { AskedNow = true };

@@ -69,6 +69,8 @@ internal sealed class ScriptEngine
         var casazen = _engine.Call(bootstrap.Get("wrap"), Declare(job.Functions), "casazen");
         foreach (var name in RemovedGlobals)
             _engine.Global.Delete(name);
+        var random = new RepeatableRandom(job.Seed);
+        _engine.Global.Get("Math").AsObject().FastSetProperty("random", new PropertyDescriptor(Host("random", _ => JsNumber.Create(random.Next())), true, false, true));
         _engine.Global.FastSetProperty("casazen", new PropertyDescriptor(casazen, false, true, false));
         _engine.Global.FastSetProperty("input", new PropertyDescriptor(new JsonParser(_engine).Parse(job.InputJson), false, true, false));
     }
@@ -137,7 +139,7 @@ internal sealed class ScriptEngine
         options.LimitRecursion(MaxRecursion);
         options.MaxArraySize(MaxArrayItems);
         options.RegexTimeoutInterval(RegexTimeout);
-        options.LocalTimeZone(TimeZoneInfo.FindSystemTimeZoneById(job.TimeZone));
+        options.TimeSystem = new FrozenTime(job.Now, TimeZoneInfo.FindSystemTimeZoneById(job.TimeZone));
         options.AllowClrWrite(false);
         options.Interop.Enabled = false;
         options.Interop.AllowGetType = false;

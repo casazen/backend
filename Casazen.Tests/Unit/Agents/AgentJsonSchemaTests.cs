@@ -107,6 +107,26 @@ public class AgentJsonSchemaTests
         Assert.Equal("""{"day":"x","people":[{"age":3}],"extra":{}}""", kept.GetRawText());
     }
 
+    [Theory]
+    [InlineData("""{"type":"object","properties":{"id":{"type":"string","format":"uuid","description":"The stay."},"nights":{"type":"integer","minimum":1,"maximum":30}},"required":["id"],"additionalProperties":false}""", "{id: uuid /*The stay*/, nights?: integer 1..30}")]
+    [InlineData("""{"type":"array","maxItems":3,"items":{"enum":["a","b"]}}""", "(\"a\"|\"b\")[] ≤3")]
+    [InlineData("""{"$defs":{"day":{"type":["string","null"],"format":"date"}},"type":"object","properties":{"at":{"$ref":"#/$defs/day"}}}""", "{at?: date}")]
+    [InlineData("""{"anyOf":[{"type":"string","maxLength":10},{"type":"null"},{"type":"boolean"}]}""", "string ≤10|boolean")]
+    [InlineData("""{"type":"object"}""", "object")]
+    public void Outline_SaysTheSameInAShorterWay(string schema, string outline) => Assert.Equal(outline, AgentJsonSchema.Parse(schema).Outline());
+
+    [Theory]
+    [InlineData("""{"Status":"DONE","tools":"a.b","amount":"70.5","notAsked":1,"note":null,"isReady":"true"}""", """{"status":"done","tools":["a.b"],"amount":70.5,"isReady":true}""")]
+    [InlineData("""{"status":"need_more","tools":["a.b",null],"note":12}""", """{"status":"needMore","tools":["a.b"],"note":"12"}""")]
+    [InlineData("""{"status":"other","amount":"seventy"}""", """{"status":"other","amount":"seventy"}""")]
+    public void Fit_CorrectsTheSpellingAndNothingElse(string written, string fitted)
+    {
+        var schema = AgentJsonSchema.Parse(
+            """{"type":"object","properties":{"status":{"enum":["done","needMore"]},"tools":{"type":"array","items":{"type":"string"}},"amount":{"type":"number"},"note":{"type":"string"},"isReady":{"type":"boolean"}},"required":["status"]}""");
+
+        Assert.Equal(fitted, schema.Fit(Json(written)).GetRawText());
+    }
+
     private static JsonElement Json(string text)
     {
         using var document = JsonDocument.Parse(text);

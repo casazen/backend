@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Casazen.Core.Agents.Contracts;
 using Casazen.Core.Agents.Enums;
 
 namespace Casazen.Core.Agents.Models;
@@ -31,7 +32,32 @@ public sealed class AgentStepMemory
     public HashSet<string> Reads { get; set; } = new(StringComparer.Ordinal);
 
     public AgentShieldState? Shield { get; set; }
+
+    public AgentScriptMemory? Script { get; set; }
 }
+
+/// <summary>
+/// What a script started from and what it was told. After a yes or a restart it runs again from the top: it has to take the same way as before, or it would do again, with other values,
+/// what it already did.
+/// </summary>
+public sealed class AgentScriptMemory
+{
+    public DateTime Now { get; set; }
+
+    public DateTime Deadline { get; set; }
+
+    public required AgentSubject Case { get; set; }
+
+    /// <summary>The answers to its reads, by the key of the call.</summary>
+    public Dictionary<string, AgentScriptRead> Reads { get; set; } = new(StringComparer.Ordinal);
+
+    public long ReadBytes { get; set; }
+
+    /// <summary>True from before the first action that may have left something behind.</summary>
+    public bool Wrote { get; set; }
+}
+
+public sealed record AgentScriptRead(AgentStepOutcome Outcome, string ReasonCode, JsonElement? Output, IReadOnlyList<AgentEvidence>? Evidence);
 
 public sealed record AgentTurn(string CallId, string Tool, JsonElement Arguments, JsonElement Result);
 

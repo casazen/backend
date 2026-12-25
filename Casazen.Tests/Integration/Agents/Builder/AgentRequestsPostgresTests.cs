@@ -36,7 +36,7 @@ public class AgentRequestsPostgresTests(AgentBuilderFactory factory) : AgentBuil
             Understood("action", Wish, names: [("guest", "Luca La Rocca")], question: Ask("In quale casa?", "house")),
             Understood("action", Wish, question: Ask("Da quando a quando?")),
             Understood("action", Wish, question: Ask("Mi serve la sua email. Qual è?")),
-            Understood("action", $"{Wish} con email_1"),
+            Understood("action", $"{Wish} con email_1", functions: ["calendar.availability", "sample.create_booking"]),
             new Call("calendar.availability", new { from = "2027-01-10", to = "2027-01-12", propertyIds = new[] { world.Navigli.Id } }),
             new Call("sample.create_booking", new { houseId = world.Navigli.Id, guestName = "Luca La Rocca", email = "email_1", checkIn = "2027-01-10", checkOut = "2027-01-12", guests = 2 }),
             Done("La prenotazione di guest_1 è pronta."));
@@ -108,6 +108,37 @@ public class AgentRequestsPostgresTests(AgentBuilderFactory factory) : AgentBuil
             await Factory.WithDbAsync(async db => found = await db.Bookings.IgnoreQueryFilters().CountAsync(booking =>
                 booking.PropertyId == world.Navigli.Id && booking.TotalPrice == 240 && booking.Guest.Email == "luca.larocca@example.com" && booking.Guest.LastName == "La Rocca"));
             return found;
+        }
+    }
+
+    [PostgresFact]
+    public async Task Yes_GivenBeforeTheQuestionChanged_IsNotWorthForTheNewOne()
+    {
+        var world = await WorldAsync();
+        var client = Client(world.OwnerId);
+        var from = DateOnly.FromDateTime(Now).AddDays(20);
+        var script = Thinks(
+            Understood("action", "Creare una prenotazione per guest_1 con email_1 a house_1", names: [("guest", "Luca La Rocca"), ("house", "Navigli")], functions: [BookingsCreateTool.Name]),
+            TwoNightsOfLuca(world.Navigli.Id, from),
+            Done("La prenotazione di guest_1 è pronta."));
+        var confirm = await StartAsync(client, "segnami Luca La Rocca ai Navigli per due notti a 240 euro, la mail è luca.larocca@example.com");
+        await Factory.WithDbAsync(db => db.Properties.IgnoreQueryFilters().Where(house => house.Id == world.Navigli.Id).ExecuteUpdateAsync(set => set.SetProperty(house => house.MinNights, 4)));
+
+        var again = await AnswerAsync(client, confirm, "yes");
+
+        Assert.Equal("asking", StatusOf(again));
+        Assert.StartsWith("Sono meno notti del minimo della casa (4).", again.GetProperty("question").GetProperty("text").GetString());
+        Assert.False(await IsThereAsync());
+        await ProblemAsync(await PostAnswerAsync(client, confirm, "yes"), HttpStatusCode.Conflict, "agent_request_question_changed");
+        Assert.False(await IsThereAsync());
+        Assert.Equal(("done", 0), (StatusOf(await AnswerAsync(client, again, "yes")), script.Remaining));
+        Assert.True(await IsThereAsync());
+
+        async Task<bool> IsThereAsync()
+        {
+            var there = false;
+            await Factory.WithDbAsync(async db => there = await db.Bookings.IgnoreQueryFilters().AnyAsync(booking => booking.PropertyId == world.Navigli.Id));
+            return there;
         }
     }
 
@@ -242,6 +273,89 @@ public class AgentRequestsPostgresTests(AgentBuilderFactory factory) : AgentBuil
         Assert.Equal(3, new[] { credit, silent, unusable }.Select(TextOf).Distinct().Count());
         Assert.Equal(("done", "/app/short-rent/properties"), (StatusOf(done), done.GetProperty("result").GetProperty("url").GetString()));
         Assert.Equal(["fammi vedere le case"], SaidBy(done, "you"));
+    }
+
+    [PostgresFact]
+    public async Task Booking_FromTheNameAlone_AsksEverythingItNeedsOneThingAtATime()
+    {
+        var world = await WorldAsync();
+        var client = Client(world.OwnerId);
+        const string Wish = "Creare una prenotazione per guest_1";
+        var from = DateOnly.FromDateTime(Now).AddDays(20);
+        var house = world.Navigli.Id;
+        var wants = Understood("action", Wish, functions: [BookingsQuoteTool.Name, BookingsCreateTool.Name]);
+        var script = Thinks(
+            Understood("action", Wish, names: [("guest", "Luca La Rocca")], functions: [BookingsQuoteTool.Name, BookingsCreateTool.Name]),
+            new Call(BookingsQuoteTool.Name, new { }), Asks("In quale casa?", "house"),
+            wants, new Call(BookingsQuoteTool.Name, new { propertyId = house }), Asks("Quando arriva?", "date"),
+            wants, new Call(BookingsQuoteTool.Name, new { propertyId = house, checkIn = from }), Asks("Per quante notti?"),
+            wants, new Call(BookingsQuoteTool.Name, new { propertyId = house, checkIn = from, nights = 2 }), Asks("In quanti sono?"),
+            wants, new Call(BookingsQuoteTool.Name, new { propertyId = house, checkIn = from, nights = 2, adults = 2 }), Asks("Va bene questo totale o ne avete deciso un altro?"),
+            wants, Asks("Da dove arriva la prenotazione?"),
+            wants, Asks("Qual è la sua email?"),
+            wants, TwoNightsOfLuca(house, from),
+            Done("La prenotazione di guest_1 è pronta."));
+
+        var request = await StartAsync(client, "Crea una prenotazione per Luca La Rocca");
+        List<string> asked = [];
+        foreach (var answer in new[] { KeyOf(request, "Casa Navigli (TEST)"), $"{from:dd/MM/yyyy}", "due", "in due", "240 euro", "ha telefonato", "luca.larocca@example.com" })
+        {
+            asked.Add(request.GetProperty("question").GetProperty("text").GetString()!);
+            request = await AnswerAsync(client, request, answer);
+        }
+
+        Assert.Equal(
+            ["In quale casa?", "Quando arriva?", "Per quante notti?", "In quanti sono?", "Va bene questo totale o ne avete deciso un altro?", "Da dove arriva la prenotazione?", "Qual è la sua email?"], asked);
+        Assert.StartsWith("Creo la prenotazione di Luca La Rocca dal ", request.GetProperty("question").GetProperty("text").GetString());
+        Assert.Equal(("done", 0), (StatusOf(await AnswerAsync(client, request, "yes")), script.Remaining));
+        await Factory.WithDbAsync(async db =>
+        {
+            var booking = await db.Bookings.IgnoreQueryFilters().Include(stay => stay.Guest).SingleAsync(stay => stay.PropertyId == house);
+            Assert.Equal((240m, 2, "luca.larocca@example.com"), (booking.TotalPrice, (booking.CheckOutDate.Date - booking.CheckInDate.Date).Days, booking.Guest.Email));
+        });
+
+        var work = script.Requests.Where(call => call.Tools.Count > 0).ToList();
+        Assert.All(work, call => Assert.Contains("prepare a new booking with the person", call.System));
+        Assert.All(work, call => Assert.Contains("email_1", call.System));
+        Assert.Equal(["house", "checkIn", "checkOut", "guests"], work.SelectMany(call => call.Messages.TakeLast(1)).Select(NextOf).OfType<string>().Distinct());
+        Assert.DoesNotContain("prepare a new booking", script.Requests[0].System);
+
+        static string? NextOf(AgentModelMessage message) =>
+            message.Role == AgentModelRole.Tool && JsonDocument.Parse(message.Content).RootElement.TryGetProperty("output", out var output) && output.ValueKind == JsonValueKind.Object && output.TryGetProperty("next", out var next)
+                ? next.GetString()
+                : null;
+    }
+
+    [PostgresFact]
+    public async Task Work_WithoutANewBooking_IsNotToldHowToMakeOne()
+    {
+        var world = await WorldAsync();
+        var script = Thinks(Understood("action", "Sapere se la casa è libera"), Done("È libera."));
+
+        await StartAsync(Client(world.OwnerId), "è libera la casa?");
+
+        Assert.DoesNotContain("prepare a new booking", script.Requests[1].System);
+    }
+
+    [PostgresFact]
+    public async Task Answer_ToAQuestionThatIsNotTheOpenOne_ChangesNothing()
+    {
+        var world = await WorldAsync();
+        var client = Client(world.OwnerId);
+        var ask = Understood("automation", "Avvisare", question: Ask("E poi?"));
+        var script = Thinks(ask, ask, Understood("unclear", "?"));
+        var first = await StartAsync(client, "avvisami");
+        var second = await AnswerAsync(client, first, "boh");
+        var stored = await StoredAsync(IdOf(first));
+
+        Assert.NotEqual(QuestionOf(first), QuestionOf(second));
+        await ProblemAsync(await PostAnswerAsync(client, first, "boh"), HttpStatusCode.Conflict, "agent_request_question_changed");
+        await ProblemAsync(await client.PostAsJsonAsync($"{Url}/{IdOf(first)}/answers", new { answer = "boh" }), HttpStatusCode.Conflict, "agent_request_question_changed");
+        await ProblemAsync(await SendAsync(client, first, "lista.csv", "text/csv", "articolo;quanti\nlenzuola;4"), HttpStatusCode.Conflict, "agent_request_question_changed");
+
+        var after = await StoredAsync(IdOf(first));
+        Assert.Equal((stored.StateJson, stored.UpdatedAt, 1), (after.StateJson, after.UpdatedAt, script.Remaining));
+        Assert.Equal("asking", StatusOf(await AnswerAsync(client, second, "la mattina")));
     }
 
     [PostgresFact]
@@ -406,12 +520,13 @@ public class AgentRequestsPostgresTests(AgentBuilderFactory factory) : AgentBuil
     [PostgresFact]
     public async Task Catalogue_ToldToTheModel_IsTheOneOfThePerson()
     {
+        const string Text = "Gestisci la squadra, paga il fornitore e apri la porta";
         var world = await WorldAsync();
         var member = await OrgTeamHttp.AddMemberAsync(Factory, world.OrgId, OrgRole.PropertyManager, ["short-rent"]);
         var script = Thinks(Understood("unclear", "?"), Understood("unclear", "?"));
 
-        await StartAsync(Client(world.OwnerId), "ciao");
-        await StartAsync(Client(member), "ciao");
+        await StartAsync(Client(world.OwnerId), Text);
+        await StartAsync(Client(member), Text);
 
         static string Allowed(string system) => system[system.IndexOf("## Functions\n", StringComparison.Ordinal)..system.IndexOf("## Functions that are there, but not for this person", StringComparison.Ordinal)];
         Assert.Contains("sample.manage_team", Allowed(script.Requests[0].System));
@@ -420,12 +535,59 @@ public class AgentRequestsPostgresTests(AgentBuilderFactory factory) : AgentBuil
         Assert.All(script.Requests, request => Assert.Contains("sample.pay_supplier: Prepares and sends the payment of a supplier.", request.System));
     }
 
+    [PostgresFact]
+    public async Task Catalogue_FarFromWhatIsSaid_IsOnlyNamed()
+    {
+        var world = await WorldAsync();
+        var script = Thinks(Understood("unclear", "?"));
+
+        await StartAsync(Client(world.OwnerId), "ciao");
+
+        var system = Assert.Single(script.Requests).System;
+        Assert.DoesNotContain("Prepares and sends the payment of a supplier.", system);
+        Assert.Matches(@"sample: [a-z_, ]*pay_supplier", system);
+    }
+
+    [PostgresFact]
+    public async Task Action_WithAFunctionThatWasOnlyNamed_GetsItWhenItAsksForIt()
+    {
+        var world = await WorldAsync();
+        var script = Thinks(
+            Understood("action", "Preparare la guida di house_1", names: [("house", "Trastevere")]),
+            Needs("sample.read_receipts"),
+            new Call("sample.read_receipts", new { day = "2027-01-01" }),
+            Done("Non c'è nessuna ricevuta."));
+
+        var request = await StartAsync(Client(world.OwnerId), "Prepara la guida della casa di Trastevere");
+
+        Assert.Equal(("done", 0), (StatusOf(request), script.Remaining));
+        Assert.DoesNotContain("sample.read_receipts", script.Requests[1].Tools.Select(tool => tool.Name));
+        Assert.Contains("sample.read_receipts", script.Requests[2].Tools.Select(tool => tool.Name));
+        Assert.All(script.Requests.Skip(1), sent => Assert.InRange(sent.Tools.Count, 1, 10));
+    }
+
+    private static Call TwoNightsOfLuca(Guid house, DateOnly from) => new(BookingsCreateTool.Name, new
+    {
+        propertyId = house,
+        checkIn = from,
+        nights = 2,
+        adults = 2,
+        channel = "direct",
+        priceKind = "agreed",
+        total = 240,
+        guestFirstName = "Luca",
+        guestLastName = "La Rocca",
+        guestEmail = "email_1",
+    });
+
     private static async Task<HttpResponseMessage> SendAsync(HttpClient client, JsonElement request, string name, string type, string content)
     {
         using var form = new MultipartFormDataContent();
         var file = new ByteArrayContent(Encoding.UTF8.GetBytes(content));
         file.Headers.ContentType = new MediaTypeHeaderValue(type);
         form.Add(file, "file", name);
+        if (QuestionOf(request) is { } question)
+            form.Add(new StringContent(question), "questionId");
         return await client.PostAsync($"{Url}/{IdOf(request)}/files", form);
     }
 }

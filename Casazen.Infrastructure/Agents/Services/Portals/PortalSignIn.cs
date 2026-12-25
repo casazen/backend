@@ -62,9 +62,17 @@ public sealed class PortalSignIn(
 
         var secrets = vault.Secrets(connection);
         var work = vault.Work(connection);
-        var state = work.State is not null && connection.SessionExpiresAt > store.Now ? work.State : null;
         var provider = connection.AccessKind == PortalAccessKind.SpidAutomatic ? catalog.SpidProviders.FirstOrDefault(known => known.Key == secrets.SpidProvider) : null;
-        var obstacle = await WhyNotAloneAsync(connection, secrets, provider, ct);
+        var holderIsGone = PortalConsent.OpensWithAPerson(connection.AccessKind) && !await IsInTheOrganizationAsync(connection.OrgId, connection.HolderUserId, ct);
+        var obstacle = WhyNotAlone(connection, secrets, provider, holderIsGone);
+        if (work.State is not null && (holderIsGone || obstacle == PortalReasons.ConsentMissing))
+        {
+            // What a yes opened closes with it: an access still open is not a reason to go on without.
+            work = work with { State = null };
+            await ForgetSessionAsync(connection, ct);
+        }
+
+        var state = work.State is not null && connection.SessionExpiresAt > store.Now ? work.State : null;
         if (state is null && obstacle is not null)
             return new PortalEntry(null, obstacle);
 
@@ -154,7 +162,7 @@ public sealed class PortalSignIn(
         State: state);
 
     /// <summary>Null when CasaZen can sign in without the person.</summary>
-    private async Task<string?> WhyNotAloneAsync(PortalConnection connection, PortalSecrets secrets, SpidProviderCard? provider, CancellationToken ct)
+    private string? WhyNotAlone(PortalConnection connection, PortalSecrets secrets, SpidProviderCard? provider, bool holderIsGone)
     {
         if (PortalConsent.VersionFor(connection.AccessKind) is { } version && (connection.ConsentAt is null || connection.ConsentTextVersion != version))
             return PortalReasons.ConsentMissing;
@@ -164,16 +172,26 @@ public sealed class PortalSignIn(
             case PortalAccessKind.Assisted:
                 return PortalReasons.AccessNeeded;
             case PortalAccessKind.SpidAutomatic:
-                if (!featureFlags.IsOn(FeatureFlags.AgentSpidAccess) || provider?.Automatic is null || !catalog.IsUsable(provider) || !secrets.HasPassword)
-                    return PortalReasons.AccessNeeded;
-                // The identity is of a person: once they left the organization nobody may use it.
-                return connection.HolderUserId is { } holder && await reaches.ReachAsync(connection.OrgId, holder, ct) is not null ? null : PortalReasons.ConsentMissing;
+                if (holderIsGone)
+                    return PortalReasons.ConsentMissing;
+                return !featureFlags.IsOn(FeatureFlags.AgentSpidAccess) || provider?.Automatic is null || !catalog.IsUsable(provider) || !secrets.HasPassword ? PortalReasons.AccessNeeded : null;
             case PortalAccessKind.OtpApp when secrets.HasPassword && PortalTotp.Parse(secrets.Totp) is null:
                 return PortalReasons.CodeRejected;
             default:
                 return secrets.HasPassword ? null : secrets.UserName is null ? PortalReasons.NotConnected : PortalReasons.PasswordRejected;
         }
     }
+
+    private async Task<bool> IsInTheOrganizationAsync(Guid orgId, string? userId, CancellationToken ct) => userId is not null && await reaches.ReachAsync(orgId, userId, ct) is not null;
+
+    private Task ForgetSessionAsync(PortalConnection connection, CancellationToken ct) => store.ChangeAsync(
+        connection.OrgId, connection.Id,
+        row =>
+        {
+            vault.Put(row, vault.Work(row) with { State = null });
+            row.SessionExpiresAt = null;
+        },
+        ct);
 
     private async Task<PortalEntry> GoInAsync(PortalVisit visit, PortalConnection connection, PortalSecrets secrets, SpidProviderCard? provider, string? obstacle, CancellationToken ct)
     {
@@ -254,9 +272,13 @@ public sealed class PortalSignIn(
         var answer = await visit.ActAsync(Wait([.. expected]), ct);
         if (answer.Matched == Rejected)
         {
-            // A person can mistype a code, or a message can come late. A code made here from a key can only mean that the key is wrong.
-            if (connection.AccessKind == PortalAccessKind.OtpApp)
+            // A person can mistype a code, and sees it. A code made here from a key can only mean that the key is wrong. A message can come late once: another refusal with nobody
+            // watching is one step closer to an account that the site locks.
+            var alone = visit.UserId is null;
+            if (connection.AccessKind == PortalAccessKind.OtpApp || (alone && vault.Work(connection).CodeRefusedAlone))
                 return await RefuseAsync(visit, connection, PortalReasons.CodeRejected, ct);
+            if (alone)
+                await ChangeWorkAsync(connection, work => work with { CodeRefusedAlone = true }, ct);
             return await FailAsync(connection, visit, PortalReasons.CodeRejected, ct);
         }
 
@@ -288,7 +310,7 @@ public sealed class PortalSignIn(
     private async Task<PortalEntry> SucceedAsync(PortalVisit visit, PortalConnection connection, string reasonCode, CancellationToken ct)
     {
         await KeepAsync(visit, connection, ct);
-        await ChangeWorkAsync(connection, work => work with { Pending = null }, ct);
+        await ChangeWorkAsync(connection, work => work with { Pending = null, CodeRefusedAlone = false }, ct);
         await store.LogAsync(connection, PortalAccessLogKind.Login, PortalAccessOutcome.Ok, reasonCode, visit.RunId, visit.UserId, ct);
         if (connection is { AccessKind: PortalAccessKind.SpidAutomatic, HolderUserId: { } holder } && reasonCode == PortalReasons.SignedIn)
             await store.RingAsync(connection.OrgId, holder, PortalNotificationTypes.AutomaticAccess, connection.Id, $"portal-access:{Guid.NewGuid():N}", ct);

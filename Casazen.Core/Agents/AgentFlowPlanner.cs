@@ -108,6 +108,7 @@ public static class AgentFlowPlanner
             step.Visit++;
             step.Memory.Pending = null;
             step.Memory.StartedAt = null;
+            step.Memory.Script = null;
             step.Memory.Reads.Clear();
             step.Memory.Writes.Clear();
         }

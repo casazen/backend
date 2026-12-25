@@ -331,6 +331,7 @@ public class AgentMemoryPostgresTests(AgentLearningFactory factory) : AgentLearn
         Assert.Contains("Le chiavi sono dal portiere", told.Messages[0].Content, StringComparison.Ordinal);
         Assert.DoesNotContain("Le chiavi sono dal portiere", told.System, StringComparison.Ordinal);
         Assert.NotNull(Assert.Single(await MemoriesAsync(workspace.OrgId)).LastUsedAt);
+        Assert.Equal(Now, Assert.Single(await ListAsync(Client(workspace.OwnerId))).GetProperty("lastUsedAt").GetDateTime(), TimeSpan.FromSeconds(1));
     }
 
     [PostgresFact]
@@ -341,6 +342,7 @@ public class AgentMemoryPostgresTests(AgentLearningFactory factory) : AgentLearn
 
         Assert.Single(await RecallAsync(workspace, House(workspace), dryRun: true));
         Assert.Null(Assert.Single(await MemoriesAsync(workspace.OrgId)).LastUsedAt);
+        Assert.Equal(JsonValueKind.Null, Assert.Single(await ListAsync(Client(workspace.OwnerId))).GetProperty("lastUsedAt").ValueKind);
     }
 
     [PostgresFact]

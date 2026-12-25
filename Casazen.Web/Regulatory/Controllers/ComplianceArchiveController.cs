@@ -3,7 +3,6 @@ using Casazen.Core.Entities;
 using Casazen.Core.Features;
 using Casazen.Core.Options;
 using Casazen.Core.Services;
-using Casazen.Web.Agents.Support;
 using Casazen.Web.Authorization;
 using Casazen.Web.DTOs.Compliance;
 using Casazen.Web.Infrastructure;
@@ -127,7 +126,6 @@ public sealed class ComplianceArchiveController(
     /// ZIP, its index and its count only for who holds <c>payment.read</c>.
     /// </summary>
     [HttpGet("api/compliance/archive/export")]
-    [RecordsExport("compliance")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
@@ -178,7 +176,6 @@ public sealed class ComplianceArchiveController(
     /// nel Cassetto Compliance» with source «Octorate» and no outcome; the document never claims to be issued by an authority.
     /// </summary>
     [HttpGet("api/compliance/report/export")]
-    [RecordsExport("compliance")]
     [FeatureGate(FeatureFlags.ComplianceTrafficLight)]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]

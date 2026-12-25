@@ -47,16 +47,17 @@ public sealed class ScriptStepExecutor(
         if (script is null)
             return AgentStepResult.ToPerson(problem!);
 
+        var kept = context.Memory.Script ??= new AgentScriptMemory { Now = context.Now, Deadline = context.Deadline, Case = context.Subject };
+        var made = new ScriptCalls(kept, options.Value.MaxKeptReadBytes, context.SaveMemory);
         AgentToolResult? question = null;
         var limits = context.Limits with { AllowedTools = script.AllowedFunctions };
         var started = Stopwatch.GetTimestamp();
         using var span = AgentTelemetry.Start(AgentTelemetry.Script);
         var execution = await scripts.ExecuteAsync(
-            new AgentScriptRequest(script.Code, script.AllowedFunctions, InputOf(context), options.Value.ToLimits()),
+            new AgentScriptRequest(script.Code, script.AllowedFunctions, InputOf(context, kept), options.Value.ToLimits(), kept.Now, context.IdempotencyKey),
             async (call, token) =>
             {
-                var result = await runner.RunAsync(
-                    call.Tool, new AgentToolCall(context.OrgId, context.UserId, context.RunId, KeyOf(context, call), call.Input, context.DryRun), limits, token);
+                var result = await CallAsync(context, made, call, limits, token);
                 if (context.Recorder is { } recorder && IsWrite(call.Tool, limits) && result.Outcome is AgentStepOutcome.Ok or AgentStepOutcome.NeedsConfirmation)
                     recorder.Add(new AgentTrialWrite(context.Subject.Id, context.Step.Key, call.Tool, call.Input, result.Confirmation));
                 if (!context.DryRun || result.Outcome is not (AgentStepOutcome.Ok or AgentStepOutcome.NeedsConfirmation))
@@ -77,7 +78,13 @@ public sealed class ScriptStepExecutor(
         if (execution.AwaitingConfirmation is { } waiting)
             return Ask(context, waiting, facts) with { Evidence = evidence };
         if (!execution.Result.Ok)
+        {
+            // What stopped it is the one read a new attempt has to do again.
+            if (StoppedByLastCall(execution) is { } stopped)
+                kept.Reads.Remove(stopped.Call.Key);
             return Failure(context, execution) with { Evidence = evidence };
+        }
+
         context.Recorder?.Add(new AgentTrialRun(context.Subject.Id, context.Step.Key, execution.Result.Output));
 
         var done = AgentStepResult.Done(AgentScriptReasons.Ok, execution.Result.Output) with { Facts = facts, Evidence = evidence };
@@ -86,6 +93,16 @@ public sealed class ScriptStepExecutor(
         return question is null
             ? done
             : done with { Outcome = AgentStepOutcome.NeedsConfirmation, ReasonCode = question.ReasonCode, Facts = question.Confirmation?.Facts ?? facts };
+    }
+
+    private Task<AgentToolResult> CallAsync(AgentStepContext context, ScriptCalls made, AgentScriptCall call, AgentExecutionLimits limits, CancellationToken ct)
+    {
+        if (context.DryRun)
+            return RunAsync();
+        return IsWrite(call.Tool, limits) ? made.WriteAsync(RunAsync, ct) : made.ReadAsync(call.Key, RunAsync);
+
+        Task<AgentToolResult> RunAsync() =>
+            runner.RunAsync(call.Tool, new AgentToolCall(context.OrgId, context.UserId, context.RunId, KeyOf(context, call), call.Input, context.DryRun), limits, ct);
     }
 
     private async Task RecordAsync(AgentStepContext context, AgentScriptExecution execution, TimeSpan elapsed, Activity? span)
@@ -141,21 +158,21 @@ public sealed class ScriptStepExecutor(
 
     public static string HashOf(string code) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(code)));
 
-    // The part of the call never changes while the step waits, so a script that starts again finds what it already did instead of doing it twice.
+    // Neither part changes while the step waits: a script that starts again with the same dates and the same answers finds what it already did instead of doing it twice.
     private static string KeyOf(AgentStepContext context, AgentScriptCall call)
     {
         var key = $"{context.IdempotencyKey}:{call.Key}";
         return key.Length <= AgentToolExecution.KeyMaxLength ? key : $"script:{HashOf(key)}";
     }
 
-    private static JsonElement InputOf(AgentStepContext context)
+    private static JsonElement InputOf(AgentStepContext context, AgentScriptMemory kept)
     {
         var wanted = context.Step.Input;
         return AgentJson.ToElement(new
         {
-            @case = new { type = context.Subject.Type, id = context.Subject.Id, propertyId = context.Subject.PropertyId, bookingId = context.Subject.BookingId },
-            now = context.Memory.StartedAt ?? context.Now,
-            deadline = context.Deadline,
+            @case = new { type = kept.Case.Type, id = kept.Case.Id, propertyId = kept.Case.PropertyId, bookingId = kept.Case.BookingId },
+            now = kept.Now,
+            deadline = kept.Deadline,
             steps = context.Outputs.Where(output => wanted.Count == 0 || wanted.Contains(output.Key)).ToDictionary(output => output.Key, output => output.Value),
         });
     }
@@ -176,6 +193,9 @@ public sealed class ScriptStepExecutor(
         };
     }
 
+    private static AgentScriptCallRecord? StoppedByLastCall(AgentScriptExecution execution) =>
+        execution.Result.ReasonCode is AgentScriptReasons.ToolRejected or AgentScriptReasons.ToolFailed ? execution.Calls.LastOrDefault() : null;
+
     private bool IsWrite(string tool, AgentExecutionLimits limits) => catalog.Find(tool, limits.VersionOf(tool)) is { Descriptor.Effect: not AgentToolEffect.Read };
 
     private AgentStepResult Failure(AgentStepContext context, AgentScriptExecution execution)
@@ -186,7 +206,7 @@ public sealed class ScriptStepExecutor(
             context.Step.Key, context.FlowId, context.RunId, context.OrgId, code, execution.Calls.Count, execution.Result.DurationMs);
 
         // What stopped the script says more than the script that stopped.
-        if (code is AgentScriptReasons.ToolRejected or AgentScriptReasons.ToolFailed && execution.Calls.LastOrDefault() is { } last)
+        if (StoppedByLastCall(execution) is { } last)
         {
             var about = last.Result.ReasonCode switch
             {

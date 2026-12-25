@@ -46,6 +46,9 @@ public sealed record AgentStepContext(
 
     public AgentTrialRecorder? Recorder { get; init; }
 
+    /// <summary>Saves <see cref="Memory"/> before the step is over, for what has to be known after a restart even if the step never ends. <c>null</c> in a trial.</summary>
+    public Func<CancellationToken, Task>? SaveMemory { get; init; }
+
     /// <summary>Which line of the AI credit the step is written on: one of <see cref="AgentTokenPurposes"/>.</summary>
     public string TokenPurpose { get; init; } = AgentTokenPurposes.Agents;
 }

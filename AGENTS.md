@@ -146,6 +146,12 @@ Il mockup CasaZen è la **Bibbia del design**, obbligatoria per tutti gli agenti
 - **Mai push o merge diretto su `develop` o `main`.** Apri una PR verso `develop` (`gh pr create --base develop`): corpo con Riepilogo, Piano di prova e `Closes #N`. Uniscila in `develop` quando la CI è verde e non ci sono conflitti. `main` solo con una PR di rilascio e solo su richiesta esplicita dell'utente. Non si fa force-push su rami condivisi.
 - Le regole dettagliate per zona stanno in `.claude/rules/*.md` (stile del codice, conformità italiana e CIN, demo, git, GitHub Flow, infrastruttura, integrazioni, sicurezza, insidie): leggi quelle della zona che tocchi. Non contraddicono questo file; se lo fanno, vale il più restrittivo e va segnalato.
 
+## Autorizzazioni permanenti del titolare
+
+Valgono per tutti gli agenti, senza chiedere conferma ogni volta. Ciò che non è in elenco segue le altre regole di questo file.
+
+- **Grafana Cloud** (dal 2026-12-25): leggere, creare e modificare cruscotti, cartelle, interrogazioni e avvisi dell’osservabilità di CasaZen. Si resta nel piano gratuito: niente acquisti, piani o moduli a pagamento. Credenziali e token li crea il titolare e non passano da chat, codice o log.
+
 ## Documentazione di progetto
 
 Per tutti gli agenti, l’unica fonte di documentazione di progetto è la cartella `docs/` alla radice di questo repository. Parti dall’[indice](docs/README.md) e consulta solo i documenti pertinenti elencati lì.

@@ -189,6 +189,11 @@ public sealed class PriceBoard
 {
     public ConcurrentDictionary<Guid, decimal> Today { get; } = new();
 
+    public ConcurrentDictionary<Guid, string> Seller { get; } = new();
+
+    /// <summary>The organizations whose next purchase gets no answer from the shop.</summary>
+    public ConcurrentDictionary<Guid, bool> Silent { get; } = new();
+
     public ConcurrentQueue<Guid> Paid { get; } = new();
 }
 
@@ -201,8 +206,14 @@ public sealed class PricedTool(PriceBoard prices) : IAgentTool
     public Task<AgentToolResult> ExecuteAsync(AgentToolCall call, CancellationToken ct)
     {
         if (!call.DryRun)
+        {
+            if (prices.Silent.TryRemove(call.OrgId, out _))
+                throw new HttpRequestException("The shop does not answer.");
             prices.Paid.Enqueue(call.OrgId);
+        }
+
+        var facts = new Dictionary<string, string> { ["who"] = prices.Seller.GetValueOrDefault(call.OrgId, "Rossi") };
         return Task.FromResult(new AgentToolResult(
-            AgentStepOutcome.Ok, AgentReasons.Done, null, new AgentConfirmationRequest("test.priced", prices.Today[call.OrgId], "EUR", new Dictionary<string, string>(), null)));
+            AgentStepOutcome.Ok, AgentReasons.Done, null, new AgentConfirmationRequest("test.priced", prices.Today[call.OrgId], "EUR", facts, null)));
     }
 }

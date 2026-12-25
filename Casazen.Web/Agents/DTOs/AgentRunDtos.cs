@@ -33,6 +33,10 @@ public sealed record AgentRunDetailDto(AgentRunSummaryDto Summary) : AgentRunSum
     public required IReadOnlyList<AgentRunStepDto> Steps { get; init; }
 
     public required int Version { get; init; }
+
+    public required bool CanResume { get; init; }
+
+    public required bool CanCancel { get; init; }
 }
 
 public sealed record AgentQuestionDto(
@@ -40,7 +44,7 @@ public sealed record AgentQuestionDto(
 
 public sealed record AgentQuestionOptionDto(string Key, string Label, bool Primary);
 
-public sealed record AgentQuestionInputDto(string Kind, JsonElement? Value);
+public sealed record AgentQuestionInputDto(string Kind, JsonElement? Value, string? Currency);
 
 public sealed record AgentRunCheckDto(string Code, string Label, bool? Ok);
 
@@ -49,4 +53,4 @@ public sealed record AgentRunStepDto(
 
 public sealed record AgentProofDto(string Kind, string Url);
 
-public sealed record AnswerAgentRunDto(Guid WaitId, string? Option, JsonElement? Value);
+public sealed record AnswerAgentRunDto(Guid WaitId, string? Option, JsonElement? Value, string? Reason = null);

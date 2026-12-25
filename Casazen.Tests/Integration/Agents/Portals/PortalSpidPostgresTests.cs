@@ -4,7 +4,10 @@ using System.Text.Json;
 using Casazen.Core.Agents.Enums;
 using Casazen.Core.Agents.Options;
 using Casazen.Core.Agents.Portals;
+using Casazen.Core.Entities.Enums;
+using Casazen.Core.Services;
 using Casazen.Tests.Integration.Postgres;
+using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
 namespace Casazen.Tests.Integration.Agents.Portals;
@@ -153,5 +156,101 @@ public class PortalSpidPostgresTests(PortalWorld world) : PortalTestBase(world)
         // Nor can a colleague widen or take over the yes of somebody else.
         Assert.Equal("portal_not_holder", await CodeOfAsync(await Client(workspace.OwnerId).PatchAsJsonAsync($"{Route}/{id}", new { allowedOperations = new[] { FakePortalCards.Submit } }), HttpStatusCode.Forbidden));
         Assert.Equal("portal_not_holder", await CodeOfAsync(await Client(workspace.OwnerId).PostAsync($"{Route}/{id}/assisted-session", null), HttpStatusCode.Forbidden));
+    }
+
+    [PostgresTheory]
+    [InlineData(PortalAccessKind.SpidAutomatic)]
+    [InlineData(PortalAccessKind.Assisted)]
+    public async Task HolderWhoLeft_WithTheirAccessStillOpen_IsNotUsedAnyMore(PortalAccessKind kind)
+    {
+        var workspace = await SeedHouseAsync();
+        var id = await SignedInAsync(workspace, kind);
+        await Factory.WithDbAsync(async db =>
+        {
+            db.PortalConnections.Single(connection => connection.Id == id).HolderUserId = "auth0|chi-non-c-e-piu";
+            await db.SaveChangesAsync();
+        });
+        var before = (Portal.PasswordsReceived, Row: await RowAsync(id));
+        Assert.True(before.Row.SessionExpiresAt > Now);
+
+        var run = await RunAsync(workspace, await StartOnAsync(workspace, FakePortalCards.Read));
+
+        Assert.NotEqual(AgentRunStatus.Done, run.Status);
+        Assert.DoesNotContain(await LogsAsync(id), log => log.RunId == run.Id && log.Outcome == PortalAccessOutcome.Ok);
+        var after = await RowAsync(id);
+        // Their access is thrown away, not only left aside.
+        Assert.Equal((null, before.PasswordsReceived), (after.SessionExpiresAt, Portal.PasswordsReceived));
+    }
+
+    [PostgresTheory]
+    [InlineData(PortalAccessKind.SpidAutomatic, true)]
+    [InlineData(PortalAccessKind.SpidAutomatic, false)]
+    [InlineData(PortalAccessKind.Assisted, true)]
+    public async Task Member_WhoLeaves_TakesTheirIdentityAway(PortalAccessKind kind, bool removed)
+    {
+        var workspace = await SeedHouseAsync();
+        var colleague = await OrgTeamHttp.AddMemberAsync(Factory, workspace.OrgId, OrgRole.PropertyManager, ["short-rent"]);
+        var id = await SignedInAsync(workspace with { OwnerId = colleague }, kind);
+        // The password of a site is of the organization: it stays when who typed it goes.
+        var shared = await CreateAsync(workspace with { OwnerId = colleague }, Password());
+
+        await InOrgAsync(workspace.OrgId, async services =>
+        {
+            var team = services.GetRequiredService<IOrgMembershipService>();
+            if (removed)
+                await team.RemoveAsync(colleague);
+            else
+                await team.DeactivateAsync(colleague);
+            return true;
+        });
+
+        var row = await RowAsync(id);
+        Assert.Equal((PortalConnectionStatus.Revoked, null, null, null, null), (row.Status, row.SecretCipher, row.SessionCipher, row.SessionExpiresAt, row.ConsentAt));
+        Assert.Contains(await LogsAsync(id), log => log is { Kind: PortalAccessLogKind.Revoke, ReasonCode: PortalReasons.Revoked });
+        Assert.NotNull((await RowAsync(shared)).SecretCipher);
+    }
+
+    [PostgresFact]
+    public async Task Consent_OfAColleague_IsNotInherited()
+    {
+        var workspace = await SeedHouseAsync();
+        var colleague = await OrgTeamHttp.AddMemberAsync(Factory, workspace.OrgId, OrgRole.PropertyManager, ["short-rent"]);
+        var id = await CreateAsync(workspace, WithCode("otpEmail"));
+        var given = await RowAsync(id);
+        var secrets = new { username = FakePortal.User, password = FakePortal.Password };
+
+        Assert.Equal("portal_consent_required", await CodeOfAsync(await Client(colleague).PatchAsJsonAsync($"{Route}/{id}", secrets), HttpStatusCode.UnprocessableEntity));
+        var untouched = await RowAsync(id);
+        Assert.Equal((workspace.OwnerId, given.ConsentAt), (untouched.HolderUserId, untouched.ConsentAt));
+
+        await ReadAsync(await Client(workspace.OwnerId).PatchAsJsonAsync($"{Route}/{id}", secrets));
+        await ReadAsync(await Client(colleague).PatchAsJsonAsync($"{Route}/{id}", new { secrets.username, secrets.password, consentTextVersion = PortalConsent.CodesVersion }));
+
+        Assert.Equal(colleague, (await RowAsync(id)).HolderUserId);
+        // Every yes is in the history, also the ones given while changing the password.
+        Assert.Equal([workspace.OwnerId, workspace.OwnerId, colleague], (await LogsAsync(id)).Where(log => log.Kind == PortalAccessLogKind.Consent).Select(log => log.UserId!));
+    }
+
+    /// <summary>Connected with the identity of the person of the workspace, whose access is still open.</summary>
+    private async Task<Guid> SignedInAsync(Workspace workspace, PortalAccessKind kind)
+    {
+        var client = Client(workspace.OwnerId);
+        var id = await CreateAsync(workspace, Assisted());
+        if (kind == PortalAccessKind.Assisted)
+        {
+            await SignInByHandAsync(client, id);
+        }
+        else
+        {
+            World.Numbers.Add(new PortalSmsNumber { Number = Number, OrgId = workspace.OrgId });
+            Portal.Code = "905137";
+            await ReadAsync(await client.PostAsJsonAsync($"{Route}/{id}/spid-consent", Consent()));
+            await World.RunJobsAsync();
+            await SendSmsAsync(Number, "IDENTITA", "Codice di accesso 905137");
+        }
+
+        await World.RunJobsAsync();
+        Assert.Equal("connected", Text(await GetAsync(workspace, id), "status"));
+        return id;
     }
 }

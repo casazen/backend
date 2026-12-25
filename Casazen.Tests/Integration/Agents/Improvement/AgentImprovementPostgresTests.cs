@@ -219,8 +219,10 @@ public sealed class AgentImprovementPostgresTests(ImprovementWorld world) : Agen
         Assert.Equal(2, (await LessonsAsync(at.Workspace.OrgId)).Count);
     }
 
-    [PostgresFact]
-    public async Task Night_CorrectionOfAPerson_IsEnoughByItself()
+    [PostgresTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Night_CorrectionOfAPerson_IsEnoughByItself(bool fromTheQueue)
     {
         var at = await OpenAsync();
         var stay = Assert.Single(await StaysAsync(at, 1, sunday: true));
@@ -229,7 +231,10 @@ public sealed class AgentImprovementPostgresTests(ImprovementWorld world) : Agen
         Assert.Equal(AgentRunStatus.WaitingPerson, run.Status);
         var client = Client(at.Workspace.OwnerId);
         var item = Assert.Single(await RowsAsync(db => db.ApprovalQueueItems.IgnoreQueryFilters().Where(row => row.OrgId == at.Workspace.OrgId)));
-        await ReadAsync(await client.PostAsJsonAsync($"/api/approval-queue/{item.Id}/reject", new { reason = "La domenica chiama Marco" }));
+        const string reason = "La domenica chiama Marco";
+        await ReadAsync(fromTheQueue
+            ? await client.PostAsJsonAsync($"/api/approval-queue/{item.Id}/reject", new { reason })
+            : await client.PostAsJsonAsync($"/api/agents/runs/{run.Id}/answer", new { waitId = item.ItemId, option = "reject", reason }));
         await RunAsync(at.Workspace, run.Id);
         world.Obedient.WillPropose(at.Workspace.OrgId, SundaysToMarco(at));
 
@@ -444,6 +449,81 @@ public sealed class AgentImprovementPostgresTests(ImprovementWorld world) : Agen
         var candidate = (await CandidatesAsync(at.Workspace.OrgId))[0];
         Assert.Equal((AgentCandidateStatus.Applied, (DateTime?)null, AgentImprovementEndings.Confirmed), (candidate.Status, candidate.ObserveUntil, AgentImprovementResults.FromStored(candidate.ResultsJson).Ending));
         Assert.Equal(2, (await FlowAsync(at)).ActiveVersion);
+    }
+
+    [PostgresFact]
+    public async Task Observe_VersionConfirmed_IsRememberedAmongTheSolvedErrors()
+    {
+        const string Solved = "/api/agents/memory?scope=solutions";
+        var at = await ProposedAsync();
+        var client = Client(at.Workspace.OwnerId);
+        await ReadAsync(await client.PostAsync($"{Improvements}/{(await CandidatesAsync(at.Workspace.OrgId))[0].Id}/accept", null));
+        await Factory.WithDbAsync(db => db.AgentCandidates.IgnoreQueryFilters().Where(row => row.OrgId == at.Workspace.OrgId).ExecuteUpdateAsync(set => set.SetProperty(row => row.ObserveUntil, Now.AddMinutes(-1))));
+
+        await WithMemoryAsync(async () =>
+        {
+            Assert.Empty((await ReadAsync(await client.GetAsync(Solved))).EnumerateArray());
+            await ObserveAsync(at.Workspace.OrgId);
+            await ObserveAsync(at.Workspace.OrgId);
+
+            var solved = Assert.Single((await ReadAsync(await client.GetAsync(Solved))).EnumerateArray().ToList());
+            Assert.Equal("«Pulizie»: ho corretto un errore così: «Posso contattare prima Marco.»", solved.GetProperty("text").GetString());
+            Assert.Equal(("solutions", "active", "Con la versione 2 le cose non sono peggiorate"), (solved.GetProperty("scope").GetString(), solved.GetProperty("status").GetString(), solved.GetProperty("source").GetString()));
+            Assert.Equal(at.FlowId, solved.GetProperty("subject").GetProperty("id").GetGuid());
+
+            using var english = Client(at.Workspace.OwnerId);
+            english.DefaultRequestHeaders.AcceptLanguage.ParseAdd("en");
+            Assert.Equal("“Pulizie”: I fixed a mistake like this: “I can contact Marco first.”", (await ReadAsync(await english.GetAsync(Solved)))[0].GetProperty("text").GetString());
+
+            // The version in use already works that way: repeating it in every step would only cost.
+            await using (var scope = Factory.Services.CreateAsyncScope())
+            {
+                Assert.Empty(await scope.ServiceProvider.GetRequiredService<IAgentMemory>().RecallAsync(
+                    at.Workspace.OrgId, new AgentMemoryQuery(new AgentSubject(AgentSubjectTypes.Booking, at.Workspace.Booking.Id), at.FlowId, "Trova chi pulisce la casa"), CancellationToken.None));
+            }
+
+            var id = solved.GetProperty("id").GetGuid();
+            await ProblemAsync(await client.PatchAsJsonAsync($"/api/agents/memory/{id}", new { text = "Altro" }), HttpStatusCode.UnprocessableEntity, "agent_memory_not_editable");
+            Assert.Equal(HttpStatusCode.NoContent, (await client.DeleteAsync($"/api/agents/memory/{id}")).StatusCode);
+            Assert.Empty((await ReadAsync(await client.GetAsync(Solved))).EnumerateArray());
+        });
+    }
+
+    [PostgresTheory]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    public async Task Observe_VersionConfirmed_WithTheMemoryOff_RemembersNothing(bool flag, bool chosen)
+    {
+        var at = await ProposedAsync();
+        await ReadAsync(await Client(at.Workspace.OwnerId).PostAsync($"{Improvements}/{(await CandidatesAsync(at.Workspace.OrgId))[0].Id}/accept", null));
+        await Factory.WithDbAsync(async db =>
+        {
+            await db.AgentCandidates.IgnoreQueryFilters().Where(row => row.OrgId == at.Workspace.OrgId).ExecuteUpdateAsync(set => set.SetProperty(row => row.ObserveUntil, Now.AddMinutes(-1)));
+            if (await db.AgentOrgSettings.IgnoreQueryFilters().FirstOrDefaultAsync(row => row.OrgId == at.Workspace.OrgId) is not { } settings)
+                db.AgentOrgSettings.Add(settings = new AgentOrgSettings { OrgId = at.Workspace.OrgId, UpdatedAt = Now });
+            settings.MemoryEnabled = chosen;
+            await db.SaveChangesAsync();
+        });
+
+        await WithMemoryAsync(() => ObserveAsync(at.Workspace.OrgId), flag);
+
+        Assert.Equal(AgentImprovementEndings.Confirmed, AgentImprovementResults.FromStored((await CandidatesAsync(at.Workspace.OrgId))[0].ResultsJson).Ending);
+        Assert.Empty(await RowsAsync(db => db.AgentMemories.IgnoreQueryFilters().Where(row => row.OrgId == at.Workspace.OrgId)));
+    }
+
+    private async Task WithMemoryAsync(Func<Task> work, bool on = true)
+    {
+        var configuration = Factory.Services.GetRequiredService<IConfiguration>();
+        var before = configuration["Features:AgentMemory"];
+        configuration["Features:AgentMemory"] = on ? "true" : "false";
+        try
+        {
+            await work();
+        }
+        finally
+        {
+            configuration["Features:AgentMemory"] = before;
+        }
     }
 
     [PostgresFact]

@@ -58,29 +58,64 @@ public sealed partial class IstatMonthService(
 
     public async Task<IReadOnlyList<IstatMonthPlan>> PlanAsync(Guid orgId, DateOnly month, IReadOnlyCollection<Guid>? propertyIds, CancellationToken ct)
     {
-        // Another month is either still going or no longer the one a person said yes to. Without PostgreSQL nothing says what already left.
-        if (month != LastMonth || propertyIds is { Count: 0 } || !db.Database.IsNpgsql())
+        // A month still going has no report. Without PostgreSQL nothing says what already left.
+        if (month > LastMonth || propertyIds is { Count: 0 } || !db.Database.IsNpgsql())
             return [];
+        if (month < LastMonth)
+            return propertyIds is null ? [] : await OverAsync(orgId, month, propertyIds, ct);
 
         var review = (await reviews.ReadAsync(orgId, ct)).Of(propertyIds);
         var reviewed = review.IstatMonths.Where(m => m.Month == month).ToDictionary(m => m.PropertyId);
         var ids = reviewed.Keys.ToArray();
-        var houses = await db.Properties.AsNoTracking().Where(p => p.OrgId == orgId && ids.Contains(p.Id))
-            .OrderBy(p => p.Name).ThenBy(p => p.Id)
-            .Select(p => new House(p.Id, p.Name, p.ComuneIstatCode, p.CinCode, p.RegionalCode)).ToListAsync(ct);
+        var houses = await HousesAsync(orgId, ids, ct);
         var regions = await IstatRegionService.FindForComuniAsync(db, houses.Select(h => h.Comune), ct);
         var rows = (await RowsAsync(orgId, ids, month, ct)).ToLookup(r => r.PropertyId);
 
         var plans = new List<IstatMonthPlan>();
         foreach (var house in houses)
         {
-            var region = house.Comune?.Trim() is { Length: > 0 } comune ? regions.GetValueOrDefault(comune) : null;
             var problem = review.Problems.FirstOrDefault(p => p.IsIstat && p.PropertyId == house.Id && p.Day == month);
-            plans.Add(await PlanOfAsync(orgId, house, month, reviewed[house.Id], problem, region, [.. rows[house.Id]], ct));
+            plans.Add(await PlanOfAsync(orgId, house, month, reviewed[house.Id], problem, RegionOf(house, regions), [.. rows[house.Id]], ct));
         }
 
         return plans;
     }
+
+    // Asked for when a yes, or the access to a site, comes after another month ended: that month is no longer sent from here, but silence would read as done.
+    private async Task<IReadOnlyList<IstatMonthPlan>> OverAsync(Guid orgId, DateOnly month, IReadOnlyCollection<Guid> propertyIds, CancellationToken ct)
+    {
+        var ids = propertyIds.ToArray();
+        var houses = await HousesAsync(orgId, ids, ct);
+        var regions = await IstatRegionService.FindForComuniAsync(db, houses.Select(h => h.Comune), ct);
+        var rows = (await RowsAsync(orgId, ids, month, ct)).ToLookup(r => r.PropertyId);
+        var proven = (await ManualProofCoverage.ReadAsync(db, orgId, ids, month, month, ct)).Where(p => p.Kind == ManualProofKind.IstatProof).Select(p => p.PropertyId).ToHashSet();
+        proven.UnionWith((await ComplianceStatusService.ReadAcceptedIstatMonthsAsync(db, orgId, ids, [month], ct)).Keys.Select(key => key.PropertyId));
+
+        var plans = new List<IstatMonthPlan>();
+        foreach (var house in houses)
+        {
+            var content = await ContentAsync(orgId, house.Id, month, ct);
+            var rule = RegionOf(house, regions)?.Rule;
+            var code = proven.Contains(house.Id) ? IstatMonthCodes.Proven
+                : rows[house.Id].Any(row => row.State != CredentialsRefused) ? IstatMonthCodes.SentToCheck
+                : IstatMonthCodes.MonthOver;
+            plans.Add(new IstatMonthPlan(house.Id, house.Name, month, code == IstatMonthCodes.Proven ? IstatRoute.None : IstatRoute.Person, code, content.Totals, content.Seal)
+            {
+                StaysToComplete = content.StaysToComplete,
+                Region = rule?.RegionName,
+                RegionSite = rule?.PortalUrl,
+            });
+        }
+
+        return plans;
+    }
+
+    private Task<List<House>> HousesAsync(Guid orgId, Guid[] ids, CancellationToken ct) => db.Properties.AsNoTracking().Where(p => p.OrgId == orgId && ids.Contains(p.Id))
+        .OrderBy(p => p.Name).ThenBy(p => p.Id)
+        .Select(p => new House(p.Id, p.Name, p.ComuneIstatCode, p.CinCode, p.RegionalCode)).ToListAsync(ct);
+
+    private static IstatRegionMatch? RegionOf(House house, IReadOnlyDictionary<string, IstatRegionMatch> regions) =>
+        house.Comune?.Trim() is { Length: > 0 } comune ? regions.GetValueOrDefault(comune) : null;
 
     private async Task<IstatMonthPlan> PlanOfAsync(
         Guid orgId, House house, DateOnly month, ReviewedIstatMonth reviewed, ReviewProblem? problem, IstatRegionMatch? region, IReadOnlyList<DayRow> rows, CancellationToken ct)
@@ -284,8 +319,9 @@ public sealed partial class IstatMonthService(
 
     private async Task<IstatMonthOutcome> JudgeAsync(IstatMonthWork work, IstatSiteAnswer answer, string proven, CancellationToken ct)
     {
-        var house = await db.Properties.AsNoTracking().Where(p => p.Id == work.Plan.PropertyId && p.OrgId == work.OrgId)
-            .Select(p => new IstatReceiptHouse(p.Name, p.CinCode, p.RegionalCode)).SingleAsync(ct);
+        var ofClient = await db.Properties.AsNoTracking().Where(p => p.OrgId == work.OrgId)
+            .Select(p => new { p.Id, House = new IstatReceiptHouse(p.Name, p.CinCode, p.RegionalCode) }).ToListAsync(ct);
+        var house = ofClient.Single(p => p.Id == work.Plan.PropertyId).House with { Others = [.. ofClient.Where(p => p.Id != work.Plan.PropertyId).Select(p => p.House)] };
         if (ReadingOf(answer.Receipt, work.Plan.Month, house) is not { } reading)
             return Ended(work, IstatMonthCodes.ReceiptMissing, answer);
 

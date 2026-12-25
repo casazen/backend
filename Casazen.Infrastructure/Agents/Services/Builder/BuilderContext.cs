@@ -1,10 +1,12 @@
 using System.Globalization;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using Casazen.Core.Agents;
 using Casazen.Core.Agents.Contracts;
 using Casazen.Core.Agents.Enums;
 using Casazen.Core.Agents.Models;
+using Casazen.Core.Agents.Options;
 
 namespace Casazen.Infrastructure.Agents.Services.Builder;
 
@@ -12,14 +14,21 @@ namespace Casazen.Infrastructure.Agents.Services.Builder;
 internal sealed record BuilderContext(Guid OrgId, string UserId, BuilderAbilities Abilities, BuilderPlaces Places, IReadOnlyList<AgentFlowView> Flows, AgentRequestState State, DateTime Now, string Purpose)
 {
     // The oldest messages of a very long conversation are left out: what they decided is already in the draft.
-    private const int MaxMessages = 40;
+    private const int MaxMessages = 20;
+
+    private readonly Lazy<BuilderShortlist> _near = new(() => new BuilderShortlist(Abilities));
+
+    /// <summary>The request the calls to the model are counted on.</summary>
+    public Guid? Subject { get; init; }
 
     public BuilderRefs Refs { get; } = new(State, Flows, Abilities.Routines);
+
+    public BuilderShortlist Near => _near.Value;
 
     /// <summary>The words of the person, the last ones after the others: the numbers and the days they wrote are only here.</summary>
     public string Said => string.Join('\n', State.Messages.Where(message => message.From == AgentRequestMessage.You).Select(message => message.Text));
 
-    public bool MayAsk(int most) => State.Asked < most;
+    public bool MayAsk(AgentBuilderOptions limits) => State.MayAsk(limits.MaxQuestions, limits.MaxDataQuestions);
 
     public object Conversation() =>
         State.Messages.TakeLast(MaxMessages).Select(message => new { from = message.From == AgentRequestMessage.You ? "person" : "casazen", text = Refs.WithoutContacts(message.Text) });
@@ -169,6 +178,32 @@ internal sealed partial class BuilderRefs
 
 internal static class BuilderFlowText
 {
+    /// <summary>Without the members that say nothing: a flow is full of empty lists, and the model pays for every one of them.</summary>
+    public static string Compact(object value) => Compact(JsonSerializer.SerializeToNode(value, AgentJson.Options))?.ToJsonString(AgentJson.Options) ?? "{}";
+
+    private static JsonNode? Compact(JsonNode? node)
+    {
+        switch (node)
+        {
+            case JsonObject members:
+                var kept = new JsonObject();
+                foreach (var (name, value) in members)
+                {
+                    if (Compact(value) is { } said)
+                        kept[name] = said;
+                }
+
+                return kept.Count == 0 ? null : kept;
+            case JsonArray items:
+                var left = items.Select(Compact).OfType<JsonNode>().ToArray();
+                return left.Length == 0 ? null : new JsonArray(left);
+            case JsonValue text when text.TryGetValue<string>(out var written) && written.Length == 0:
+                return null;
+            default:
+                return node?.DeepClone();
+        }
+    }
+
     public static object Short(string reference, AgentFlowView view) => new
     {
         @ref = reference,
@@ -179,7 +214,8 @@ internal static class BuilderFlowText
         functions = FunctionsOf(view.Definition),
     };
 
-    public static object Full(string reference, AgentFlowView view, BuilderPlaces places) => new
+    /// <param name="withCode">The code of its scripts is long, and only who may change them needs it.</param>
+    public static object Full(string reference, AgentFlowView view, BuilderPlaces places, bool withCode) => new
     {
         @ref = reference,
         name = view.Flow.Name,
@@ -189,12 +225,12 @@ internal static class BuilderFlowText
         starts = view.Definition.Triggers,
         houses = view.Flow.PropertyIds?.Select(places.HouseName).OfType<string>(),
         maxAmount = view.Flow.MaxAmount,
-        steps = Steps(view.Definition, view.Detail?.Scripts.ToDictionary(script => script.StepKey, script => (script.Code, script.Explanation), StringComparer.Ordinal)),
+        steps = Steps(view.Definition, view.Detail?.Scripts.ToDictionary(script => script.StepKey, script => (withCode ? script.Code : null, script.Explanation), StringComparer.Ordinal)),
         routine = view.Detail?.Routine?.Name,
         ask = view.Definition.Ask,
     };
 
-    public static object Steps(AgentFlowDefinition definition, IReadOnlyDictionary<string, (string Code, string Explanation)>? scripts) => definition.Steps.Select(step => new
+    public static object Steps(AgentFlowDefinition definition, IReadOnlyDictionary<string, (string? Code, string Explanation)>? scripts) => definition.Steps.Select(step => new
     {
         step.Key,
         step.Kind,

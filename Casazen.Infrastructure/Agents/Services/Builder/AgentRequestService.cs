@@ -77,18 +77,22 @@ public sealed class AgentRequestService(
             : new AgentRequestView(request, state);
     }
 
-    public async Task<AgentRequestView> AnswerAsync(Guid orgId, string userId, Guid id, string answer, CancellationToken ct)
+    public async Task<AgentRequestView> AnswerAsync(Guid orgId, string userId, Guid id, string answer, string? questionId, CancellationToken ct)
     {
         var text = TextOrThrow(answer);
         return await InTurnAsync(EnsureOpen(await FindAsync(orgId, userId, id, ct)), (request, state) =>
-            state.Question is { } question ? AnsweredAsync(request, state, question, text, ct) : WrittenAsync(request, state, text, ct), ct);
+        {
+            EnsureSameQuestion(state, questionId);
+            return state.Question is { } question ? AnsweredAsync(request, state, question, text, ct) : WrittenAsync(request, state, text, ct);
+        }, ct);
     }
 
-    public async Task<AgentRequestView> AttachAsync(Guid orgId, string userId, Guid id, AgentRequestUpload file, CancellationToken ct)
+    public async Task<AgentRequestView> AttachAsync(Guid orgId, string userId, Guid id, AgentRequestUpload file, string? questionId, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(file);
         return await InTurnAsync(EnsureOpen(await FindAsync(orgId, userId, id, ct)), async (request, state) =>
         {
+            EnsureSameQuestion(state, questionId);
             var said = state.Said(AgentRequestMessage.You, AgentBuilderTexts.Of("FileSent", BuilderPlanReader.Cut(file.FileName, 120) ?? "file"));
             return await files.ReadAsync(orgId, file, ct) is { } read
                 ? await conversation.GoOnAsync(request, (said with { Files = [.. state.Files.Where(other => other.Name != read.Name), read] }).Reopened(), ct)
@@ -99,15 +103,17 @@ public sealed class AgentRequestService(
     public async Task<AgentRequestView> ConfirmAsync(Guid orgId, string userId, Guid id, AgentRequestChoice choice, AgentAutonomy? autonomy, CancellationToken ct)
     {
         var opened = await FindAsync(orgId, userId, id, ct);
+        if (HasEndedWith(opened, choice))
+            return ViewOf(opened);
         if (choice == AgentRequestChoice.Cancel)
         {
             return opened.Status == AgentRequestStatus.Done
-                ? new AgentRequestView(opened, AgentRequestState.FromStored(opened.StateJson))
+                ? ViewOf(opened)
                 : await InTurnAsync(opened, async (request, state) =>
                 {
                     await DiscardAsync(request, state, ct);
-                    return BuilderTurn.Finish(state.Reopened(), null);
-                }, ct);
+                    return EndedBy(choice, BuilderTurn.Finish(state.Reopened(), null));
+                }, ct, repeated: choice);
         }
 
         return await InTurnAsync(EnsureOpen(opened), async (request, state) =>
@@ -128,9 +134,18 @@ public sealed class AgentRequestService(
             var turn = request.Status == AgentRequestStatus.Ready ? await SwitchOnAsync(request, state, autonomy, ct) : await TryAsync(request, state, ct);
             if (turn.Status == AgentRequestStatus.NotPossible)
                 await DiscardAsync(request, state, ct);
-            return turn;
-        }, ct);
+            return EndedBy(choice, turn);
+        }, ct, repeated: choice);
     }
+
+    private static BuilderTurn EndedBy(AgentRequestChoice choice, BuilderTurn turn) =>
+        turn.Status == AgentRequestStatus.Done ? turn with { State = turn.State with { EndedBy = choice } } : turn;
+
+    // The answer to a choice can get lost on the way: who sends it again wants to know how it ended, and not that it is too late.
+    private bool HasEndedWith(AgentRequest request, AgentRequestChoice choice) =>
+        request.Status == AgentRequestStatus.Done && request.ExpiresAt > Now && AgentRequestState.FromStored(request.StateJson).EndedBy == choice;
+
+    private static AgentRequestView ViewOf(AgentRequest request) => new(request, AgentRequestState.FromStored(request.StateJson));
 
     private async Task<BuilderTurn> TryAsync(AgentRequest request, AgentRequestState state, CancellationToken ct)
     {
@@ -229,7 +244,7 @@ public sealed class AgentRequestService(
 
     /// <summary>One turn at a time, on the conversation as it is now. A double click finds the door closed and does nothing twice.</summary>
     private async Task<AgentRequestView> InTurnAsync(
-        AgentRequest request, Func<AgentRequest, AgentRequestState, Task<BuilderTurn>> work, CancellationToken ct, AgentRequestView? orElse = null)
+        AgentRequest request, Func<AgentRequest, AgentRequestState, Task<BuilderTurn>> work, CancellationToken ct, AgentRequestView? orElse = null, AgentRequestChoice? repeated = null)
     {
         await using var turn = await PostgresAdvisoryLocks.TryAcquireSessionLockAsync(db, PostgresAdvisoryLocks.Scope.AgentRequest, request.Id.ToString("N"), ct);
         if (turn is null)
@@ -238,8 +253,8 @@ public sealed class AgentRequestService(
         var current = await FindAsync(request.OrgId, request.UserId, request.Id, ct);
         if (current.UpdatedAt != request.UpdatedAt || current.Status != request.Status)
         {
-            if (orElse is not null)
-                return new AgentRequestView(current, AgentRequestState.FromStored(current.StateJson));
+            if (orElse is not null || (repeated is { } choice && HasEndedWith(current, choice)))
+                return ViewOf(current);
 
             // A second click read what the first one was about to change: without this, two clicks on «Prova» would try the flow and switch it on.
             EnsureOpen(current);
@@ -247,7 +262,7 @@ public sealed class AgentRequestService(
         }
 
         await SaveAsync(current, await work(current, AgentRequestState.FromStored(current.StateJson)), ct);
-        return new AgentRequestView(current, AgentRequestState.FromStored(current.StateJson));
+        return ViewOf(current);
     }
 
     // Written straight to the row: the services called in the meantime share this context and may have cleared or saved it.
@@ -288,6 +303,13 @@ public sealed class AgentRequestService(
         if (request.Status == AgentRequestStatus.Testing && !IsLost(request))
             throw new DomainConflictException("agent_request_busy", "AgentRequestBusy");
         return request;
+    }
+
+    // An answer sent twice, or from a page left open, would be taken for the answer to the next question. With no question open the person writes freely, and there is nothing to name.
+    private static void EnsureSameQuestion(AgentRequestState state, string? questionId)
+    {
+        if (!string.Equals(state.Question?.Id, questionId, StringComparison.Ordinal))
+            throw new DomainConflictException("agent_request_question_changed", "AgentRequestQuestionChanged");
     }
 
     private bool IsLost(AgentRequest request) => request.UpdatedAt.AddMinutes(options.Value.TrialMinutes) < Now;

@@ -30,6 +30,12 @@ public enum PortalAccessLogKind
     Revoke,
 }
 
+public enum PortalConsentAct
+{
+    Given,
+    Withdrawn,
+}
+
 public enum PortalAccessOutcome
 {
     Ok,

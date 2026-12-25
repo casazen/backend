@@ -187,7 +187,7 @@ public class AgentRoutineLinkPostgresTests(AgentRoutineFactory factory) : AgentR
         await InRunsAsync(workspace, async runs =>
         {
             var question = (await runs.GetAsync(workspace.OrgId, workspace.OwnerId, run.Id, CancellationToken.None)).OpenWait!;
-            return await runs.AnswerAsync(workspace.OrgId, workspace.OwnerId, run.Id, question.Id, AgentAnswerOptions.Approve, null, CancellationToken.None);
+            return await runs.AnswerAsync(workspace.OrgId, workspace.OwnerId, run.Id, question.Id, AgentAnswerOptions.Approve, null, null, CancellationToken.None);
         });
         Assert.Equal(AgentRunStatus.Done, (await RunAsync(workspace, run.Id)).Status);
 

@@ -1,0 +1,105 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="Ready" xml:space="preserve">
+    <value>{0} a {1} per {2}. Controllo superato: {3}.</value>
+  </data>
+  <data name="ReadyToLook" xml:space="preserve">
+    <value>{0} a {1} per {2}. Da guardare: {3}. Decidi tu se pagare.</value>
+  </data>
+  <data name="WorkOnDay" xml:space="preserve">
+    <value>{0} del {1}</value>
+  </data>
+  <data name="WorkOnVowelDay" xml:space="preserve">
+    <value>{0} dell’{1}</value>
+  </data>
+  <data name="Work" xml:space="preserve">
+    <value>il lavoro</value>
+  </data>
+  <data name="Work_cleaning" xml:space="preserve">
+    <value>la pulizia</value>
+  </data>
+  <data name="Work_maintenance" xml:space="preserve">
+    <value>la manutenzione</value>
+  </data>
+  <data name="Work_plumbing" xml:space="preserve">
+    <value>il lavoro idraulico</value>
+  </data>
+  <data name="Work_laundry" xml:space="preserve">
+    <value>la lavanderia</value>
+  </data>
+  <data name="Work_linen" xml:space="preserve">
+    <value>la biancheria</value>
+  </data>
+  <data name="Work_check-in" xml:space="preserve">
+    <value>il check-in</value>
+  </data>
+  <data name="Work_gardening" xml:space="preserve">
+    <value>il giardinaggio</value>
+  </data>
+  <data name="Work_events" xml:space="preserve">
+    <value>l’evento</value>
+  </data>
+  <data name="Work_rental" xml:space="preserve">
+    <value>il noleggio</value>
+  </data>
+  <data name="Work_excursions" xml:space="preserve">
+    <value>l’escursione</value>
+  </data>
+  <data name="Work_electrical" xml:space="preserve">
+    <value>il lavoro elettrico</value>
+  </data>
+  <data name="Work_breakfast" xml:space="preserve">
+    <value>la colazione</value>
+  </data>
+  <data name="Photos" xml:space="preserve">
+    <value>{0} foto su {1}</value>
+  </data>
+  <data name="PhotosMore" xml:space="preserve">
+    <value>{0} foto, ne servivano {1}</value>
+  </data>
+  <data name="PhotosFree" xml:space="preserve">
+    <value>{0} foto</value>
+  </data>
+  <data name="Report" xml:space="preserve">
+    <value>c’è la relazione</value>
+  </data>
+  <data name="List" xml:space="preserve">
+    <value>lista completa</value>
+  </data>
+  <data name="OnTime" xml:space="preserve">
+    <value>in orario</value>
+  </data>
+  <data name="OnTime_cleaning" xml:space="preserve">
+    <value>finita in orario</value>
+  </data>
+  <data name="PhotoMissing" xml:space="preserve">
+    <value>manca una foto</value>
+  </data>
+  <data name="PhotosMissing" xml:space="preserve">
+    <value>mancano {0} foto</value>
+  </data>
+  <data name="Nothing" xml:space="preserve">
+    <value>non ci sono foto né relazione</value>
+  </data>
+  <data name="ListOpen" xml:space="preserve">
+    <value>lista non completa ({0} punti su {1})</value>
+  </data>
+  <data name="LateMinutes" xml:space="preserve">
+    <value>finito {0} minuti dopo l’orario</value>
+  </data>
+  <data name="LateHours" xml:space="preserve">
+    <value>finito più di {0} ore dopo l’orario</value>
+  </data>
+</root>

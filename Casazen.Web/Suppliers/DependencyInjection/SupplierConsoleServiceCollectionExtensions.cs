@@ -1,6 +1,8 @@
 using Casazen.Core.Services;
+using Casazen.Core.SupplierPayments.Contracts;
 using Casazen.Core.Suppliers.Contracts;
 using Casazen.Infrastructure.Services;
+using Casazen.Infrastructure.SupplierPayments.Services;
 using Casazen.Infrastructure.Suppliers.Services;
 using Microsoft.Extensions.Options;
 
@@ -11,6 +13,7 @@ public static class SupplierConsoleServiceCollectionExtensions
     public static IServiceCollection AddCasazenSupplierConsoleServices(this IServiceCollection services)
     {
         services.AddScoped<ISupplierPaymentReadModels, SupplierPaymentReadModels>();
+        services.AddScoped<ISupplierPaymentTodos, SupplierPaymentTodos>();
         services.AddScoped<ISupplierEarningsService, SupplierEarningsService>();
         services.AddScoped<ISupplierKpiService, SupplierKpiService>();
         services.AddScoped<ISupplierTodayService, SupplierTodayService>();

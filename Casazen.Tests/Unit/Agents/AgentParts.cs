@@ -25,6 +25,12 @@ internal static class AgentParts
     public static IReadOnlyList<AgentSkill> Skills { get; } =
         [.. Services.Where(service => service.ServiceType == typeof(AgentSkill)).Select(service => (AgentSkill)service.ImplementationInstance!)];
 
+    public static IReadOnlyList<IAgentBuiltinWork> BuiltinWorks { get; } =
+        [.. Services.Where(service => service.ServiceType == typeof(IAgentBuiltinWork)).Select(service => (IAgentBuiltinWork)Bare(service.ImplementationType!))];
+
+    public static IReadOnlyList<IAgentFlowTemplateSource> FlowTemplates { get; } =
+        [.. Services.Where(service => service.ServiceType == typeof(IAgentFlowTemplateSource)).Select(service => (IAgentFlowTemplateSource)Bare(service.ImplementationType!))];
+
     public static IReadOnlyList<AgentTextSource> TextSources { get; } =
         [.. Services.Where(service => service.ServiceType == typeof(AgentTextSource)).Select(service => (AgentTextSource)service.ImplementationInstance!)];
 

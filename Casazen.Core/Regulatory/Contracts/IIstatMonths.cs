@@ -11,7 +11,9 @@ public interface IIstatMonths
     /// <summary>The last month that is over: the one a report is about.</summary>
     DateOnly LastMonth { get; }
 
-    /// <summary>What to do for each house with a report to make. It sends nothing and opens no site.</summary>
+    /// <summary>
+    /// What to do for each house with a report to make. It sends nothing and opens no site. A month before the last one is only for a person, and only for the houses that are asked by name.
+    /// </summary>
     Task<IReadOnlyList<IstatMonthPlan>> PlanAsync(Guid orgId, DateOnly month, IReadOnlyCollection<Guid>? propertyIds, CancellationToken ct);
 
     /// <summary>Sends the month by the way of its plan, which a person said yes to: if the stays changed since then it sends nothing.</summary>

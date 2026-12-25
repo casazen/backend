@@ -98,7 +98,7 @@ public class AgentEndpointCoverageTests
         ("The rules the agents work under: an agent never changes its own.",
         [
             "AgentFlowsController.*", "AgentMemoryController.*", "AgentRequestsController.*", "AgentRunsController.*",
-            "AgentSettingsController.*", "AgentSuggestionsController.*", "RoutinesController.*",
+            "AgentSettingsController.*", "AgentSuggestionsController.*", "AgentTemplatesController.*", "RoutinesController.*",
         ]),
         ("It belongs to the person who is signed in: their account, their devices, what they accepted.",
         [

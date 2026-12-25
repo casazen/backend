@@ -19,7 +19,7 @@ public static partial class IstatMonthTexts
     private const string CodePrefix = "istat.";
 
     private static readonly string[] Explained =
-        [IstatMonthCodes.NoRoute, IstatMonthCodes.DataIncomplete, IstatMonthCodes.SentToCheck, IstatMonthCodes.Declined, IstatMonthCodes.SiteStopped, IstatMonthCodes.Changed];
+        [IstatMonthCodes.NoRoute, IstatMonthCodes.DataIncomplete, IstatMonthCodes.SentToCheck, IstatMonthCodes.Declined, IstatMonthCodes.SiteStopped, IstatMonthCodes.Changed, IstatMonthCodes.MonthOver];
 
     public static ResourceManager Resources { get; } = new(ResourceName, typeof(IstatMonthTexts).Assembly);
 
@@ -53,6 +53,9 @@ public static partial class IstatMonthTexts
                 break;
             case IstatMonthCodes.SiteStopped:
                 parts.Add(left.SiteReason);
+                break;
+            case IstatMonthCodes.MonthOver when plan.StaysToComplete > 0:
+                parts.Add(Say("StaysToComplete"));
                 break;
         }
 

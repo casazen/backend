@@ -78,7 +78,7 @@ public class AutomationPatternFinderTests
     [InlineData(0, 7, 21, 28)]
     [InlineData(14, 21, 28, 35)]
     public void Find_ThreeWeeksOrAHoleOrAHabitAlreadyOver_IsNotWeekly(params int[] daysAgo) =>
-        Assert.Empty(Find(daysAgo.Select(days => Action(OperatorActionCodes.ListExport, days, With("list.guestRegister")))));
+        Assert.Empty(Find(daysAgo.Select(days => Action(OperatorActionCodes.ReceiptUpload, days, With("proof.alloggiatiReceipt")))));
 
     [Fact]
     public void Find_EveryDay_IsNotAWeeklyJob()

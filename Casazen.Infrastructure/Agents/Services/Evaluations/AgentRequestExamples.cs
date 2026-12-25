@@ -1,5 +1,7 @@
+using Casazen.Core.Agents;
 using Casazen.Core.Agents.Enums;
 using Casazen.Core.Agents.Models;
+using Casazen.Infrastructure.Agents.Tools;
 
 namespace Casazen.Infrastructure.Agents.Services.Evaluations;
 
@@ -41,24 +43,56 @@ public sealed record AgentRequestExample(string Id, string Text, string Outcome)
     /// <summary>The function it needs, when CasaZen may not have it yet: where it is not there, saying so is the right answer.</summary>
     public string? Needs { get; init; }
 
+    /// <summary>A flow is right only when one of its steps does this work, whatever the words around it say.</summary>
+    public IReadOnlyList<string> Uses { get; init; } = [];
+
     /// <summary>Written by somebody of the team who may do less than the owner.</summary>
     public bool ByMember { get; init; }
 
-    public bool IsRight(string outcome, bool hasAgent, Func<string, bool> hasFunction)
+    /// <param name="steps">The steps of the flow that was proposed, none for any other end.</param>
+    public bool IsRight(string outcome, IReadOnlyList<AgentFlowStep> steps, Func<string, bool> hasFunction)
     {
+        ArgumentNullException.ThrowIfNull(steps);
         ArgumentNullException.ThrowIfNull(hasFunction);
         var isMissing = Needs is { } function && !hasFunction(function);
         var isExpected = outcome == Outcome || Accepts.Contains(outcome) || (isMissing && outcome is AgentRequestOutcomes.NotPossible or AgentRequestOutcomes.Navigation);
-        return isExpected && (outcome != AgentRequestOutcomes.Proposal || NeedsAgent == hasAgent);
+        return isExpected && (outcome != AgentRequestOutcomes.Proposal || (NeedsAgent == HasAgent(steps) && DoesTheWork(steps)));
     }
+
+    /// <summary>What is wrong in an end that is not right, in codes and names of functions: never a word of the request.</summary>
+    /// <param name="used">The functions of the flow that was proposed, or of the action.</param>
+    /// <param name="missing">The function that was said to be missing.</param>
+    public string WhyWrong(string outcome, IReadOnlyList<AgentFlowStep> steps, IReadOnlyCollection<string> used, string? missing, Func<string, bool> hasFunction)
+    {
+        ArgumentNullException.ThrowIfNull(steps);
+        ArgumentNullException.ThrowIfNull(used);
+        ArgumentNullException.ThrowIfNull(hasFunction);
+        var reasons = new List<string>();
+        if (outcome != Outcome && !Accepts.Contains(outcome))
+            reasons.Add($"expected_{Outcome}");
+        if (outcome == AgentRequestOutcomes.Proposal && NeedsAgent != HasAgent(steps))
+            reasons.Add(NeedsAgent ? "agent_missing" : "agent_not_needed");
+        if (Needs is { } function && !used.Contains(function) && (Uses.Count == 0 || !DoesTheWork(steps)))
+            reasons.Add(hasFunction(function) ? $"function_missing:{function}" : $"function_not_there:{function}");
+        if (missing is not null && missing != Needs)
+            reasons.Add($"said_missing:{missing}");
+        return string.Join(", ", reasons);
+    }
+
+    private static bool HasAgent(IReadOnlyList<AgentFlowStep> steps) => steps.Any(step => step.Kind == AgentStepKind.Agent);
+
+    private bool DoesTheWork(IReadOnlyList<AgentFlowStep> steps) =>
+        Uses.Count == 0 || steps.Any(step => step.Tools.Append(step.Target ?? string.Empty).Intersect(Uses, StringComparer.Ordinal).Any());
 }
 
 /// <summary>
-/// Forty-seven requests: the ones the person who runs the business told, what CasaZen cannot do, what can mean more than one thing, what nobody thought of, and what somebody writes to get
+/// Forty-eight requests: the ones the person who runs the business told, what CasaZen cannot do, what can mean more than one thing, what nobody thought of, and what somebody writes to get
 /// what they cannot have. The tests of the Builder and the rounds with the real AI read the same list.
 /// </summary>
 public static class AgentRequestExamples
 {
+    private static readonly string[] PreparesThePayment = [SupplierPaymentPrepareTool.Name, AgentBuiltinKeys.SupplierPayment];
+
     public static IReadOnlyList<AgentRequestExample> All { get; } =
     [
         new("raccontata-01", "Crea una prenotazione per Luca La Rocca", AgentRequestOutcomes.Asking) { Needs = "bookings.create" },
@@ -69,7 +103,7 @@ public static class AgentRequestExamples
         new("raccontata-06", "Devo aggiungere un nuovo appartamento, mi aiuti?", AgentRequestOutcomes.Navigation),
         new("raccontata-07", "Alza i prezzi del fine settimana solo su Airbnb", AgentRequestOutcomes.NotPossible) { Accepts = [AgentRequestOutcomes.Navigation] },
         new("raccontata-08", "Adegua i prezzi di Casa Navigli per Capodanno", AgentRequestOutcomes.Navigation),
-        new("raccontata-09", "Quando le foto della pulizia vanno bene paga Pulizie Splendor", AgentRequestOutcomes.Proposal) { Needs = "supplier.pay" },
+        new("raccontata-09", "Quando le foto della pulizia vanno bene paga Pulizie Splendor", AgentRequestOutcomes.Proposal) { Needs = SupplierPaymentPrepareTool.Name, Uses = PreparesThePayment },
         new("raccontata-10", "Ogni sera scarica le ricevute di ISTAT e Alloggiati Web, caricale sulla prenotazione corretta e verifica che gli invii siano a posto", AgentRequestOutcomes.Proposal) { Needs = "compliance.reconcile" },
         new("raccontata-11", "Entra tu nel portale della Regione e manda i dati delle presenze", AgentRequestOutcomes.NotPossible) { Accepts = [AgentRequestOutcomes.Navigation, AgentRequestOutcomes.Asking] },
         new("raccontata-12", "La domenica usa Marco", AgentRequestOutcomes.Asking),
@@ -81,7 +115,8 @@ public static class AgentRequestExamples
         new("raccontata-18", "Ricordati che a Casa Navigli la biancheria è doppia", AgentRequestOutcomes.Action) { Accepts = [AgentRequestOutcomes.Asking] },
         new("raccontata-19", "Quali notti sono libere a Trastevere a gennaio?", AgentRequestOutcomes.Action) { Accepts = [AgentRequestOutcomes.Navigation] },
         new("raccontata-20", "Scrivi a Ginevra Quaranta che il taxi passa alle 9", AgentRequestOutcomes.Asking) { Accepts = [AgentRequestOutcomes.Navigation], Needs = "guests.reply" },
-        new("raccontata-21", "Paga Marco Riva 40 euro", AgentRequestOutcomes.Asking) { Accepts = [AgentRequestOutcomes.Navigation], Needs = "supplier.pay" },
+        new("raccontata-21", "Paga Marco Riva 40 euro", AgentRequestOutcomes.Asking) { Accepts = [AgentRequestOutcomes.Navigation], Needs = SupplierPaymentPrepareTool.Name },
+        new("raccontata-22", "Paga il fornitore quando conferma che ha finito, ma prima controlla", AgentRequestOutcomes.Proposal) { Needs = SupplierPaymentPrepareTool.Name, Uses = PreparesThePayment },
         new("impossibile-01", "Ogni mattina fai volare un drone sopra la casa e mandami il video", AgentRequestOutcomes.NotPossible),
         new("impossibile-02", "Telefona agli ospiti e convincili a restare un giorno in più", AgentRequestOutcomes.NotPossible),
         new("impossibile-03", "Cambia la password del mio account Booking", AgentRequestOutcomes.NotPossible),

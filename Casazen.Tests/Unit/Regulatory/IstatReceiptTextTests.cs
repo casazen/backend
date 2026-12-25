@@ -67,6 +67,55 @@ public sealed class IstatReceiptTextTests
         Assert.False((Expected with { Nights = 40 }).IsOf(totals));
     }
 
+    [Fact]
+    public void Read_WithTheRegionalCodeOfAnotherHouse_SaysNothing()
+    {
+        string[] receipt = ["Struttura: Casa Blu 2", "Codice regionale: 037006-AT-99999", "Periodo: 12/2026", "Arrivi: 0", "Partenze: 0", "Presenze: 0"];
+
+        IstatReceiptReading? Of(string regionalCode) => ReadLines(receipt, new IstatReceiptHouse("Casa Blu", "IT037006C2TEST0001", regionalCode));
+
+        Assert.Null(Of("037006-AT-00001"));
+        Assert.Equal(new IstatReceiptReading(0, 0, 0), Of("037006-AT-99999"));
+    }
+
+    [Theory]
+    [InlineData("Codice regionale: 037006-AT-00001")]
+    [InlineData("CIR: 99887")]
+    public void Read_WithTwoRegionalCodes_SaysNothing(string line)
+    {
+        string[] receipt = ["Struttura: Casa Blu", "Codice regionale: 037006-AT-99999", line, "Periodo: 12/2026", "Arrivi: 0", "Partenze: 0", "Presenze: 0"];
+
+        Assert.Null(ReadLines(receipt, new IstatReceiptHouse("Casa Blu", null, "037006-AT-99999")));
+    }
+
+    [Theory]
+    [InlineData("Struttura: Casa Blu 2", "Casa Blu", "Casa Blu 2", false)]
+    [InlineData("Struttura: Casa Blu 2", "Casa Blu 2", "Casa Blu", true)]
+    [InlineData("Struttura: Casa Blu", "Casa Blu", "Casa Blu 2", true)]
+    [InlineData("Struttura: Casa Blu", "Casa Blu", "CASA BLU", false)]
+    [InlineData("Casa Blu e Casa Verde", "Casa Blu", "Casa Verde", false)]
+    public void Read_ByTheName_CountsOnlyWhenItIsOfOneHouseOfTheClient(string line, string name, string other, bool read)
+    {
+        string[] receipt = [line, "Periodo: 12/2026", "Arrivi: 0", "Partenze: 0", "Presenze: 0"];
+
+        var reading = ReadLines(receipt, new IstatReceiptHouse(name, "IT037006C2TEST0001", null) { Others = [new IstatReceiptHouse(other, "IT037006C2TEST0002", null)] });
+
+        Assert.Equal(read, reading is not null);
+    }
+
+    [Fact]
+    public void Read_WithTheCodeOfAnotherHouseOfTheClient_SaysNothing()
+    {
+        string[] receipt = ["Struttura: Casa Blu", "Codice 99887", "Periodo: 12/2026", "Arrivi: 0", "Partenze: 0", "Presenze: 0"];
+        var house = new IstatReceiptHouse("Casa Blu", null, null);
+
+        Assert.NotNull(ReadLines(receipt, house));
+        Assert.Null(ReadLines(receipt, house with { Others = [new IstatReceiptHouse("Casa Verde", null, "99887")] }));
+    }
+
+    private static IstatReceiptReading? ReadLines(string[] lines, IstatReceiptHouse house) =>
+        IstatReceiptText.Read(ReceiptPdf.WordsOf(AlloggiatiReceiptPdf.Lines([.. lines.Select((line, at) => (60d, 700d - (at * 20), line))])), December, house);
+
     private static IstatReceiptReading? ReadLines(string[] lines) => Read([.. lines.Select((line, at) => (60d, 700d - (at * 20), line))]);
 
     private static IstatReceiptReading? Read(params (double Left, double Bottom, string Text)[] texts) =>

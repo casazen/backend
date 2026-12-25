@@ -152,6 +152,9 @@ public sealed class AgentEvaluationRound(
             : stop.IsCancellationRequested ? AgentEvaluationReasons.NotRun
             : limit.IsCancellationRequested ? AgentEvaluationReasons.CaseTimeout
             : play is null ? AgentEvaluationReasons.CaseError : fault;
+        if (fault is not null)
+            logger.LogInformation("Agent evaluation case {Case} is {Fault}: {Why}, with functions {Functions}", played.Key, fault, ending?.Why ?? "no other reason", string.Join(", ", tools));
+
         return new AgentEvaluationResult
         {
             Key = played.Key,

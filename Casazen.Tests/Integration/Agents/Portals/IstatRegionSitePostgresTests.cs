@@ -9,7 +9,9 @@ using Casazen.Core.Entities.Enums;
 using Casazen.Core.Regulatory;
 using Casazen.Core.Regulatory.Contracts;
 using Casazen.Infrastructure.Agents.Services;
+using Casazen.Infrastructure.Agents.Services.Observability;
 using Casazen.Infrastructure.Agents.Services.Portals;
+using Casazen.Infrastructure.Agents.Tools;
 using Casazen.Tests.Integration.Agents.Compliance;
 using Casazen.Tests.Integration.Postgres;
 using Casazen.Tests.Unit;
@@ -170,6 +172,60 @@ public class IstatRegionSitePostgresTests(PortalWorld world) : PortalTestBase(wo
         Assert.True(done.Status == AgentRunStatus.Done, $"{done.Status} {done.StatusCode}");
         Assert.Equal(1, Portal.RegionFilingsReceived);
         Assert.NotNull(await ProofAsync(workspace));
+    }
+
+    [PostgresTheory]
+    [InlineData("")]
+    [InlineData(""", "tools": ["istat.month.send", "istat.month.handover"]""")]
+    public async Task Month_SentAndProved_IsNoActionOutsideTheFlow(string tools)
+    {
+        var workspace = await RegionHouseAsync();
+        await ConnectAsync(workspace, Access());
+        var flow = Flow.Replace($"\"target\": \"{IstatMonthJob.Name}\"", $"\"target\": \"{IstatMonthJob.Name}\"{tools}", StringComparison.Ordinal);
+        // Its receipt has other numbers: a person gets the month, and the next look goes back to the site for the right one.
+        Portal.RegionReceiptAdds = 1;
+        var runId = await StartAsync(workspace, await ActiveFlowAsync(workspace, flow));
+        await RunAsync(workspace, runId);
+        Factory.Clock.Advance(TimeSpan.FromSeconds(5));
+        await AnswerAsync(workspace, runId, AgentAnswerOptions.Approve);
+        Factory.Clock.Advance(TimeSpan.FromSeconds(5));
+        Assert.Equal(AgentRunStatus.Done, (await RunAsync(workspace, runId)).Status);
+        Portal.RegionReceiptAdds = 0;
+        await RunAsync(workspace, await StartAsync(workspace, await ActiveFlowAsync(workspace, flow)));
+
+        await InOrgAsync(workspace.OrgId, async services =>
+        {
+            await services.GetRequiredService<AgentWriteAudit>().RunAsync(CancellationToken.None);
+            return true;
+        });
+
+        await Factory.WithDbAsync(async db =>
+        {
+            var rows = await db.AgentToolExecutions.IgnoreQueryFilters().AsNoTracking().Where(row => row.OrgId == workspace.OrgId).ToListAsync();
+            Assert.All([IstatMonthDesk.SendTool, IstatMonthDesk.HandOverTool, IstatMonthDesk.ReceiptTool], tool => Assert.Contains(rows, row => row.Tool == tool));
+            Assert.All(rows, row => Assert.True(row is { Violation: null, AuditedAt: not null }, $"{row.Tool} {row.Violation}"));
+        });
+    }
+
+    [PostgresFact]
+    public async Task Yes_ThatArrivesInTheNextMonth_SendsNothingAndLeavesTheMonthToAPerson()
+    {
+        var workspace = await RegionHouseAsync();
+        await ConnectAsync(workspace, Access());
+        var runId = await StartFlowAsync(workspace);
+        Assert.Equal(AgentRunStatus.WaitingPerson, (await RunAsync(workspace, runId)).Status);
+        var asked = Month;
+        Factory.Clock.Advance(new DateTime(Now.Year, Now.Month, 1, 8, 0, 0, DateTimeKind.Utc).AddMonths(1) - Now);
+
+        await AnswerAsync(workspace, runId, AgentAnswerOptions.Approve);
+        var run = await RunAsync(workspace, runId);
+
+        Assert.Equal(0, Portal.RegionFilingsReceived);
+        Assert.DoesNotContain(await StepsAsync(runId), step => step.ReasonCode == IstatMonthCodes.Proven);
+        var left = Assert.Single(await LeftAsync(workspace));
+        Assert.Contains($"ISTAT di {asked.ToString("MMMM yyyy", System.Globalization.CultureInfo.GetCultureInfo("it-IT"))}: il mese è cambiato prima della conferma", left, StringComparison.Ordinal);
+        Assert.True(run.Status == AgentRunStatus.Done, $"{run.Status} {run.StatusCode}");
+        Assert.Null(await ProofAsync(workspace));
     }
 
     private DateOnly Month => new DateOnly(Now.Year, Now.Month, 1).AddMonths(-1);

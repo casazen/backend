@@ -58,7 +58,7 @@ public class AgentConfigurationExamplesTests
     }
 
     [Fact]
-    public void Examples_DeclareEveryFlagOfTheAgents_Off()
+    public void Examples_DeclareEveryFlagOfTheAgents_OffInProduction()
     {
         var flags = typeof(FeatureFlags).GetFields(BindingFlags.Public | BindingFlags.Static)
             .Where(field => field is { IsLiteral: true, FieldType: var type } && type == typeof(string))
@@ -69,10 +69,11 @@ public class AgentConfigurationExamplesTests
 
         Assert.True(flags.Count >= 11, "The flags of the agents were not found.");
         Assert.All(flags, flag => Assert.False(settings.GetValue<bool?>($"Features:{flag}") ?? throw new InvalidOperationException($"Features:{flag} is missing from appsettings.json")));
-        foreach (var file in Examples)
+        // The test environment turns on what is released; production waits for the owner.
+        foreach (var (file, allowed) in new (string, string[])[] { (Examples[0], ["true", "false"]), (Examples[1], ["false"]) })
         {
             using var example = JsonDocument.Parse(File.ReadAllText(PathOf("secrets", file)));
-            Assert.All(flags, flag => Assert.Equal("false", example.RootElement.GetProperty($"Features__{flag}").GetString()));
+            Assert.All(flags, flag => Assert.Contains(example.RootElement.GetProperty($"Features__{flag}").GetString(), allowed));
         }
     }
 

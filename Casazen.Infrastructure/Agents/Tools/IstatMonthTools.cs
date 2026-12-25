@@ -134,6 +134,9 @@ public sealed class IstatMonthSendTool(IIstatMonths months, TimeProvider clock) 
         ArgumentNullException.ThrowIfNull(input);
 
         var month = IstatMonthDesk.MonthOf(input.Month);
+        if (month < months.LastMonth)
+            return Refused(IstatMonthCodes.MonthOver);
+
         var houses = input.PropertyIds.Distinct().ToList();
         var plans = await months.PlanAsync(call.OrgId, month, houses, ct);
         var todo = plans.Where(plan => plan.Route == input.Route).ToList();

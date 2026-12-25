@@ -40,6 +40,9 @@ public sealed record PortalWork
 
     public PortalCheckReport? Report { get; init; }
 
+    /// <summary>The last code that arrived by itself was refused. The next one that is refused closes the connection.</summary>
+    public bool CodeRefusedAlone { get; init; }
+
     public override string ToString() => nameof(PortalWork);
 }
 

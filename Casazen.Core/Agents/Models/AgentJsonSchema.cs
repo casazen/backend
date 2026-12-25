@@ -9,7 +9,7 @@ namespace Casazen.Core.Agents.Models;
 /// The part of JSON Schema that the agent tools and the structured answers use. A keyword outside that part is refused by <see cref="Parse"/>, because a
 /// constraint that is silently ignored would let through what its author meant to stop. The errors carry a path and a code, never the value.
 /// </summary>
-public sealed class AgentJsonSchema
+public sealed partial class AgentJsonSchema
 {
     public const int MaxErrors = 20;
 

@@ -3,6 +3,9 @@ using System.Reflection;
 using Casazen.Core.Agents.Contracts;
 using Casazen.Core.Agents.Enums;
 using Casazen.Core.Agents.Models;
+using Casazen.Infrastructure.Agents;
+using Casazen.Infrastructure.Agents.Services;
+using Casazen.Infrastructure.Agents.Tools;
 using Casazen.Web.Agents.Mapping;
 using Casazen.Web.Resources;
 using Microsoft.Extensions.DependencyInjection;
@@ -17,6 +20,8 @@ public class AgentTextsTests
         new ServiceCollection().AddLogging().AddLocalization().BuildServiceProvider().GetRequiredService<IStringLocalizer<SharedResources>>();
 
     private static readonly AgentTexts Texts = new(Localizer);
+
+    private static readonly AgentTexts WithCatalog = new(Localizer, [new AgentTextSource(AgentCatalogTexts.Resources)]);
 
     public static TheoryData<string> Codes => new(
         typeof(AgentReasons).GetFields(BindingFlags.Public | BindingFlags.Static).Where(constant => constant.IsLiteral).Select(constant => (string)constant.GetRawConstantValue()!));
@@ -59,6 +64,28 @@ public class AgentTextsTests
         Assert.Contains("90 €", $"{text.Title} {text.Detail}", StringComparison.Ordinal);
         Assert.Equal([AgentAnswerOptions.Approve, AgentAnswerOptions.Reject], text.Options.Keys.Order());
         Assert.All(text.Options.Values, label => Assert.False(string.IsNullOrWhiteSpace(label)));
+    }
+
+    // Over the limit there is one question for the two things to know: who is paid by card, and that the price is higher than the limit.
+    [Theory]
+    [InlineData("it", "carta")]
+    [InlineData("en", "card")]
+    public void Question_AboutTheCard_SaysThePriceAndTheLimitWhenItIsOver(string language, string card)
+    {
+        AgentQuestionText Of(params (string Name, string Value)[] facts) => WithCatalog.Question(
+            new AgentQuestion(CleaningToolCodes.ChargesCard, facts.Append(("who", "Rossi")).ToDictionary(fact => fact.Item1, fact => fact.Item2), [new AgentQuestionOption(AgentAnswerOptions.Approve, Primary: true)]),
+            CultureInfo.GetCultureInfo(language));
+
+        var over = Of(("amount", "75 €"), ("limit", "60 €"));
+        var within = Of(("amount", "50 €"));
+        var unknown = Of();
+
+        Assert.Contains(card, $"{over.Title} {over.Detail}", StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("75 €", over.Detail, StringComparison.Ordinal);
+        Assert.Contains("60 €", over.Detail, StringComparison.Ordinal);
+        Assert.Contains("50 €", within.Detail, StringComparison.Ordinal);
+        Assert.All([over, within, unknown], text => Assert.DoesNotContain("{", $"{text.Title} {text.Detail}", StringComparison.Ordinal));
+        Assert.False(string.IsNullOrWhiteSpace(unknown.Detail));
     }
 
     [Fact]

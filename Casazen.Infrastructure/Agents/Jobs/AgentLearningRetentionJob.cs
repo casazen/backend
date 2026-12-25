@@ -26,8 +26,7 @@ public sealed class AgentLearningRetentionJob(AppDbContext db, BuilderDraftClean
         var suggestions = await db.AutomationSuggestions.IgnoreQueryFilters([AppDbContext.TenantQueryFilter])
             .Where(s => s.Status == AutomationSuggestionStatus.Proposed && s.UpdatedAt < oldestAction).ExecuteDeleteAsync(ct);
         await drafts.DiscardExpiredAsync(now, ct);
-        var requests = await db.AgentRequests.IgnoreQueryFilters([AppDbContext.TenantQueryFilter])
-            .Where(r => r.ExpiresAt < now && r.Status != AgentRequestStatus.Done).ExecuteDeleteAsync(ct);
+        var requests = await DeleteRequestsAsync(now, ct);
 
         var asked = await AskAgainAsync(now, ct);
         var memories = await DeleteMemoriesAsync(now, ct);
@@ -35,6 +34,23 @@ public sealed class AgentLearningRetentionJob(AppDbContext db, BuilderDraftClean
         logger.LogInformation(
             "Agent learning retention: {Actions} actions, {Suggestions} suggestions, {Requests} requests, {Memories} memories and {Lessons} lessons deleted, {Asked} memories to confirm again",
             actions, suggestions, requests, memories, lessons, asked);
+    }
+
+    // Nobody can open them any more. The flow, the booking or the message they left stays in its own place, and so does the line of each write, without what it answered.
+    private async Task<int> DeleteRequestsAsync(DateTime now, CancellationToken ct)
+    {
+        var expired = db.AgentRequests.IgnoreQueryFilters([AppDbContext.TenantQueryFilter]).Where(r => r.ExpiresAt < now);
+        var ids = (await expired.Select(r => r.Id).ToListAsync(ct)).ToHashSet();
+        if (ids.Count == 0)
+            return 0;
+
+        var writes = db.AgentToolExecutions.IgnoreQueryFilters([AppDbContext.TenantQueryFilter]);
+        var theirs = (await writes.Where(w => w.RunId == null && w.ResultJson != null).Select(w => new { w.Id, w.Key }).ToListAsync(ct))
+            .Where(w => AgentRequestAction.RequestOf(w.Key) is { } request && ids.Contains(request))
+            .Select(w => w.Id)
+            .ToList();
+        await writes.Where(w => theirs.Contains(w.Id)).ExecuteUpdateAsync(set => set.SetProperty(w => w.ResultJson, (string?)null), ct);
+        return await expired.Where(r => ids.Contains(r.Id)).ExecuteDeleteAsync(ct);
     }
 
     // With the flow go its lessons, the cases it was tried on and the versions nobody accepted.

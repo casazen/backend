@@ -59,7 +59,7 @@ public sealed class AgentQuestions(
             {
                 // Answered or closed in the meantime: the queue must not keep asking.
                 db.Entry(wait).State = EntityState.Detached;
-                await CloseItemAsync(item, null, null, ct);
+                await CloseItemAsync(item, null, null, null, ct);
                 return;
             }
         }
@@ -102,11 +102,11 @@ public sealed class AgentQuestions(
         if (!await ResolveAsync(found.Wait, found.Run, option, value, ct))
             return false;
 
-        await WithdrawAsync(orgId, waitId, ct);
+        await WithdrawAsync(orgId, waitId, null, ct);
         return true;
     }
 
-    public async Task WithdrawAsync(Guid orgId, Guid waitId, CancellationToken ct)
+    public async Task WithdrawAsync(Guid orgId, Guid waitId, string? reason, CancellationToken ct)
     {
         var item = await db.ApprovalQueueItems
             .FirstOrDefaultAsync(i => i.OrgId == orgId && i.ItemType == ApprovalItemTypes.AgentAction && i.ItemId == waitId && i.Status == ApprovalStatus.Pending, ct);
@@ -114,7 +114,7 @@ public sealed class AgentQuestions(
             return;
 
         var wait = await db.AgentWaits.AsNoTracking().FirstOrDefaultAsync(w => w.OrgId == orgId && w.Id == waitId, ct);
-        await CloseItemAsync(item, wait?.ResolvedByUserId, wait?.Option, ct);
+        await CloseItemAsync(item, wait?.ResolvedByUserId, wait?.Option, reason, ct);
     }
 
     private async Task<(AgentWait Wait, AgentRun Run)?> FindAsync(Guid orgId, Guid waitId, CancellationToken ct)
@@ -156,7 +156,7 @@ public sealed class AgentQuestions(
         return true;
     }
 
-    private async Task CloseItemAsync(ApprovalQueueItem item, string? userId, string? option, CancellationToken ct)
+    private async Task CloseItemAsync(ApprovalQueueItem item, string? userId, string? option, string? reason, CancellationToken ct)
     {
         var now = clock.GetUtcNow().UtcDateTime;
         if (userId is not null)
@@ -170,6 +170,10 @@ public sealed class AgentQuestions(
                 item.OriginActionStatus = ApprovalOriginActionStatus.Executed;
                 item.OriginActionExecutedAt = now;
                 item.OriginActionError = null;
+            }
+            else
+            {
+                item.RejectionReason = reason;
             }
         }
         else

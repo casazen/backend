@@ -122,21 +122,43 @@ public static class RoutineProposalPrompt
         return new AiRequest(conversation, [], SystemPrompt(abilities), Temperature: 0, MaxCompletionTokens: 1500);
     }
 
+    // Their names say it all: the others need a word more.
+    private static readonly HashSet<string> Plain = new(StringComparer.Ordinal)
+    {
+        nameof(RoutineEventType.BeforeCheckin), nameof(RoutineEventType.AfterCheckin), nameof(RoutineEventType.BeforeCheckout), nameof(RoutineEventType.AfterCheckout),
+        nameof(RoutineEventType.BookingNew), nameof(RoutineEventType.BookingConfirmed), nameof(RoutineEventType.BookingModified), nameof(RoutineEventType.BookingCanceled),
+        nameof(RoutineEventType.CheckinOccurred), nameof(RoutineEventType.CheckoutOccurred), nameof(RoutineEventType.OnlineCheckinCompleted), nameof(RoutineEventType.IdVerificationCompleted),
+        nameof(RoutineEventType.GuestMessageReceived), nameof(RoutineEventType.ReviewReceived), nameof(RoutineEventType.PaymentSucceeded), nameof(RoutineEventType.SupplierJobAgreed),
+        nameof(RoutineEventType.SupplierJobDeclined), nameof(RoutineEventType.SupplierQuoteReceived),
+        MessageTemplateRenderer.GuestNameVariable, MessageTemplateRenderer.PropertyNameVariable, MessageTemplateRenderer.BookingCodeVariable, MessageTemplateRenderer.CheckInDateVariable,
+        MessageTemplateRenderer.CheckOutDateVariable, MessageTemplateRenderer.CheckInTimeVariable, MessageTemplateRenderer.CheckOutTimeVariable, MessageTemplateRenderer.HostNameVariable,
+        MessageTemplateRenderer.PropertyAddressVariable, MessageTemplateRenderer.AccessCodeVariable, MessageTemplateRenderer.ReviewLinkVariable,
+    };
+
     /// <summary>The starts and the steps a routine may have today, for whoever else asks a model to write one: <see cref="Read"/> takes what it answers.</summary>
     public static string Describe(RoutineProposalAbilities abilities)
     {
         ArgumentNullException.ThrowIfNull(abilities);
         return $$$"""
-            event of a routine (days and hours only with the first four):
-            {{{Lines(Events.Where(e => Offers(abilities, e.Event)).Select(e => (e.Event.ToString(), e.Meaning)))}}}
+            event of a routine, the first four with days and/or hours: {{{Names(Events.Where(e => Offers(abilities, e.Event)).Select(e => (e.Event.ToString(), e.Meaning)))}}}.
             channels: {{{string.Join(", ", Channels)}}}.
-            actions of a routine, in the order they happen, at most {{{MaxSteps}}}:
+            actions, in the order they happen, at most {{{MaxSteps}}}:
             {{{Lines(Actions.Where(a => abilities.Actions.Contains(a.Action)).Select(a => (a.Action.ToString(), a.Meaning)))}}}
-            {{{(abilities.Actions.Contains(RoutineActionType.ApplyStayChange) ? StayChangeCase : string.Empty)}}}{{{(abilities.Cases ? CasesAroundAStay : string.Empty)}}}
-            In body, polite and short, use only these variables, written with double braces like {{guest_name}}:
-            {{{Lines(VariableMeanings.Where(v => abilities.Variables.Contains(v.Key)).Select(v => (v.Key, v.Value)))}}}
+            {{{(abilities.Actions.Contains(RoutineActionType.ApplyStayChange) ? StayChangeInShort : string.Empty)}}}{{{(abilities.Cases ? CasesInShort : string.Empty)}}}
+            In body, polite and short, use only these variables, written with double braces like {{guest_name}}: {{{Names(VariableMeanings.Where(v => abilities.Variables.Contains(v.Key)).Select(v => (v.Key, v.Value)))}}}.
             """;
     }
+
+    private const string StayChangeInShort = """
+        With StayChangeRequested and ApplyStayChange CasaZen already checks the calendar, shows the price, lets the guest accept and e-mails them: only what is outside the limits waits for the host. kinds: only what the person named.
+
+        """;
+
+    private const string CasesInShort = """
+        MessageToGuest writes to the guest of the booking of the event, never to the next one: not with CleaningOverdue. What is left to the host goes in notCovered.
+        """;
+
+    private static string Names(IEnumerable<(string Name, string Meaning)> items) => string.Join(", ", items.Select(item => Plain.Contains(item.Name) ? item.Name : $"{item.Name} ({item.Meaning})"));
 
     /// <summary>One routine a model wrote, or <c>null</c> when a part of it is something CasaZen cannot run.</summary>
     public static ProposedRoutine? Read(JsonElement routine, RoutineProposalAbilities abilities)

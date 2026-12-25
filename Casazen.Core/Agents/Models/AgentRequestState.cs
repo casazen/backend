@@ -20,6 +20,9 @@ public sealed record AgentRequestState
     /// <summary>How many questions were asked to understand. The ones about a choice or a yes do not count.</summary>
     public int Asked { get; init; }
 
+    /// <summary>How many were asked for data a function said it still needs: the person is giving them one at a time, and stopping halfway would waste every answer.</summary>
+    public int AskedForData { get; init; }
+
     public AgentRequestQuestion? Question { get; init; }
 
     public AgentRequestProposal? Proposal { get; init; }
@@ -32,6 +35,9 @@ public sealed record AgentRequestState
 
     public AgentRequestResult? Result { get; init; }
 
+    /// <summary>The choice that ended the request: the same one sent again, because its answer was lost, is not an error.</summary>
+    public AgentRequestChoice? EndedBy { get; init; }
+
     public AgentRequestAction? Action { get; init; }
 
     /// <summary>How many writes the conversation already asked: each one has a key of its own.</summary>
@@ -39,6 +45,19 @@ public sealed record AgentRequestState
 
     /// <summary>What the functions of CasaZen answered while the job was being done, to go on from there after a question.</summary>
     public IReadOnlyList<AgentTurn> Turns { get; init; } = [];
+
+    /// <summary>The functions the job was found to need: after a question they are given again, without asking the AI for them a second time.</summary>
+    public IReadOnlyList<string> Functions { get; init; } = [];
+
+    /// <summary>What each function answered last is what counts: a list that was completed is not missing any more.</summary>
+    private bool LacksData => Turns.GroupBy(turn => turn.Tool).Any(answers => SaysWhatIsMissing(answers.Last().Result));
+
+    public bool MayAsk(int questions, int dataQuestions) => LacksData ? AskedForData < dataQuestions : Asked < questions;
+
+    public AgentRequestState CountingAQuestion() => LacksData ? this with { AskedForData = AskedForData + 1 } : this with { Asked = Asked + 1 };
+
+    /// <summary>Every question is a new one, also with the same words: an answer to the one before it must not end up here.</summary>
+    public AgentRequestState Asking(AgentRequestQuestion question) => this with { Question = question with { Id = Guid.NewGuid().ToString("N") } };
 
     public static AgentRequestState StartingFrom(string text) => new() { Messages = [new AgentRequestMessage(AgentRequestMessage.You, text)] };
 
@@ -50,6 +69,15 @@ public sealed record AgentRequestState
 
     /// <summary>The same conversation with nothing open: what comes next is decided again. The draft stays, because the next words may be about it.</summary>
     public AgentRequestState Reopened() => this with { Question = null, Match = null, Gap = null, Trial = null, Result = null, Action = null };
+
+    private static bool SaysWhatIsMissing(JsonElement result) =>
+        result is { ValueKind: JsonValueKind.Object } && result.TryGetProperty("output", out var output) && output is { ValueKind: JsonValueKind.Object } && output.TryGetProperty("missing", out var missing)
+        && missing.ValueKind switch
+        {
+            JsonValueKind.Array => missing.GetArrayLength() > 0,
+            JsonValueKind.String => missing.GetString()!.Length > 0,
+            _ => false,
+        };
 }
 
 public sealed record AgentRequestMessage(string From, string Text)
@@ -93,6 +121,11 @@ public sealed record AgentRequestFile(string Name, JsonElement Content);
 
 public sealed record AgentRequestQuestion(string Text, AgentRequestQuestionKind Kind, AgentRequestQuestionPurpose Purpose)
 {
+    /// <summary>The question kept before each one had an identifier: it is the only one of its request.</summary>
+    private const string FirstId = "0";
+
+    public string Id { get; init; } = FirstId;
+
     public IReadOnlyList<AgentRequestOption> Options { get; init; } = [];
 
     public bool AllowText { get; init; }
@@ -208,12 +241,20 @@ public enum AgentRequestResultKind
 }
 
 /// <summary>
-/// The write the person is asked about. The yes is written here by the service that received it, and it is worth for this tool and this input only.
+/// The write the person is asked about. The yes is written here by the service that received it, and it is worth for this tool, this input and what the question said.
 /// </summary>
 public sealed record AgentRequestAction(string Tool, JsonElement Input, string InputHash, string Key, decimal? Amount, string? Currency, DateTime? ApprovedAt = null)
 {
     /// <summary>The input as the AI wrote it, with a reference in the place of every contact: it is the only one the AI reads again.</summary>
     public JsonElement? Written { get; init; }
+
+    public string? Code { get; init; }
+
+    public IReadOnlyDictionary<string, string>? Facts { get; init; }
+
+    /// <summary>The same write, waiting for a yes to the question as it is now.</summary>
+    public AgentRequestAction Asking(AgentConfirmationRequest? question) =>
+        this with { Amount = question?.Amount, Currency = question?.Currency, Code = question?.Code, Facts = question?.Facts, ApprovedAt = null };
 
     private const string KeyPrefix = "request:";
 

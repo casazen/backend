@@ -65,6 +65,7 @@ public static class AgentEngineServiceCollectionExtensions
         services.AddAgentCatalog();
         services.AddComplianceAgent();
         services.AddManagementAgent();
+        services.AddSupplierPaymentAgent();
 
         services.AddAgentRoutines();
 

@@ -192,6 +192,12 @@
   <data name="NoAgentNeeded" xml:space="preserve">
     <value>Qui non serve un agente: i passi sono sempre gli stessi.</value>
   </data>
+  <data name="ReadyFlowChosen" xml:space="preserve">
+    <value>Usa il flusso pronto «{0}»</value>
+  </data>
+  <data name="ReadyFlowAlreadyOn" xml:space="preserve">
+    <value>Hai già «{0}», acceso, che fa lo stesso lavoro nello stesso momento. Se attivi anche questo il lavoro si fa due volte: prima metti in pausa quello.</value>
+  </data>
   <data name="NothingChanges" xml:space="preserve">
     <value>Va bene, non cambia niente.</value>
   </data>

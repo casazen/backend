@@ -48,9 +48,3 @@ public interface IAgentSuggestionPublisher
 {
     Task SuggestedAsync(Guid orgId, string userId, Guid suggestionId, CancellationToken ct);
 }
-
-/// <summary>Writes an action that saves nothing by itself, such as an export. The others are written by the database context, together with what the person changed.</summary>
-public interface IOperatorActionLog
-{
-    Task RecordAsync(string actionCode, string subjectType, Guid? propertyId, IReadOnlyList<string> conditions, CancellationToken ct);
-}

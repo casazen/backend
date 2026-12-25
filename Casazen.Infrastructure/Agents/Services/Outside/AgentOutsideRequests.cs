@@ -50,7 +50,7 @@ public sealed class AgentOutsideRequests(
         if (preview.Outcome is not (AgentStepOutcome.Ok or AgentStepOutcome.NeedsConfirmation))
             return AgentOutsideTools.AnswerOf(preview);
 
-        var action = new AgentRequestAction(tool.Name, input, AgentToolInput.Fingerprint(tool, input), key, preview.Confirmation?.Amount, preview.Confirmation?.Currency);
+        var action = new AgentRequestAction(tool.Name, input, AgentToolInput.Fingerprint(tool, input), key, null, null).Asking(preview.Confirmation);
         var (kept, state) = await KeepAsync(request, action, ct);
         if (kept is null)
             return AgentOutsideTools.Refused(AgentOutsideCodes.TooManyWaiting);
@@ -146,7 +146,7 @@ public sealed class AgentOutsideRequests(
 
     private static AgentRequestState AskedAgain(AgentRequestState state, AgentRequestAction action, AgentToolDescriptor tool, AgentConfirmationRequest? asked) => state with
     {
-        Action = action with { InputHash = AgentToolInput.Fingerprint(tool, action.Input), Amount = asked?.Amount, Currency = asked?.Currency, ApprovedAt = null },
+        Action = action.Asking(asked) with { InputHash = AgentToolInput.Fingerprint(tool, action.Input) },
     };
 
     // Tried with no effect as the person who says yes: their own houses, permissions and modules decide whether that yes is worth something.

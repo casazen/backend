@@ -195,6 +195,52 @@ public class AgentLearningJobsPostgresTests(AgentLearningFactory factory) : Agen
         await Factory.WithDbAsync(async db => Assert.Equal("Aperta", (await db.AgentRequests.IgnoreQueryFilters().SingleAsync(request => request.OrgId == workspace.OrgId)).Text));
     }
 
+    // A request that ended keeps the words of who wrote it, often with the name and the contacts of a guest: it goes like the others.
+    [PostgresTheory]
+    [InlineData(AgentRequestStatus.Done)]
+    [InlineData(AgentRequestStatus.NotPossible)]
+    [InlineData(AgentRequestStatus.Ready)]
+    public async Task Retention_DeletesEveryRequestThatExpired(AgentRequestStatus status)
+    {
+        var workspace = await SeedAsync();
+        AgentRequest Asked(int expiresIn) => new()
+        {
+            OrgId = workspace.OrgId,
+            UserId = workspace.OwnerId,
+            Text = "Prenota per Anna Prova",
+            Status = status,
+            CreatedAt = Now.AddDays(-8),
+            UpdatedAt = Now.AddDays(-8),
+            ExpiresAt = Now.AddDays(expiresIn),
+        };
+        AgentToolExecution Write(AgentRequest request) => new()
+        {
+            OrgId = workspace.OrgId,
+            Key = AgentRequestAction.KeyOf(request.Id, 1),
+            Tool = "bookings.create",
+            Outcome = AgentStepOutcome.Ok,
+            StartedAt = Now.AddDays(-8),
+            ResultJson = """{"output":{"guest":"Anna Prova"}}""",
+        };
+        var (expired, open) = (Asked(-1), Asked(1));
+        await Factory.WithDbAsync(async db =>
+        {
+            db.AgentRequests.AddRange(expired, open);
+            db.AgentToolExecutions.AddRange(Write(expired), Write(open));
+            await db.SaveChangesAsync();
+        });
+
+        await CleanAsync();
+
+        await Factory.WithDbAsync(async db =>
+        {
+            Assert.Equal(open.Id, (await db.AgentRequests.IgnoreQueryFilters().SingleAsync(request => request.OrgId == workspace.OrgId)).Id);
+            var writes = await db.AgentToolExecutions.IgnoreQueryFilters().Where(write => write.OrgId == workspace.OrgId).ToDictionaryAsync(write => write.Key);
+            Assert.Null(writes[AgentRequestAction.KeyOf(expired.Id, 1)].ResultJson);
+            Assert.NotNull(writes[AgentRequestAction.KeyOf(open.Id, 1)].ResultJson);
+        });
+    }
+
     [PostgresFact]
     public async Task Retention_AsksAgainAboutPeopleAndDeletesWhatIsOver()
     {

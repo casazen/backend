@@ -3,7 +3,6 @@ using Casazen.Core.Authorization;
 using Casazen.Core.Features;
 using Casazen.Core.Multitenancy;
 using Casazen.Core.Owners.Contracts;
-using Casazen.Web.Agents.Support;
 using Casazen.Web.Authorization;
 using Casazen.Web.Infrastructure;
 using Microsoft.AspNetCore.Authorization;
@@ -22,7 +21,6 @@ public sealed class AgentReportsController(
     IOwnerPaymentsReportService reports, IOrgContextResolver orgContextResolver, IHostScopeResolver hostScopeResolver, ITenantContext tenant) : AgentControllerBase(tenant)
 {
     [HttpGet("owner-payments")]
-    [RecordsExport("owner-payments")]
     [ProducesResponseType(typeof(FileContentResult), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]

@@ -28,6 +28,8 @@ internal sealed class ParentChannel(Stream input, Stream output)
             [.. root.GetProperty("functions").EnumerateArray().Select(item => item.GetString()!)],
             root.GetProperty("input").GetRawText(),
             root.GetProperty("timeZone").GetString()!,
+            DateTimeOffset.FromUnixTimeMilliseconds(root.GetProperty("now").GetInt64()),
+            root.GetProperty("seed").GetUInt64(),
             root.GetProperty("timeoutMs").GetInt32(),
             root.GetProperty("memoryMb").GetInt32(),
             root.GetProperty("maxStatements").GetInt32(),

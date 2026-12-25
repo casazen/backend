@@ -7,6 +7,9 @@ public sealed class AgentBuilderOptions
     /// <summary>After these the Builder decides by itself and says what it took for granted.</summary>
     public int MaxQuestions { get; set; } = 4;
 
+    /// <summary>The questions about data a function says are missing, for example those of a new booking, are counted apart.</summary>
+    public int MaxDataQuestions { get; set; } = 10;
+
     public int RequestDays { get; set; } = 7;
 
     public int MaxTextLength { get; set; } = 2_000;

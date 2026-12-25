@@ -10,14 +10,8 @@ using Casazen.Core.Utilities;
 using Casazen.Infrastructure.Agents.Jobs;
 using Casazen.Infrastructure.Data;
 using Casazen.Tests.Integration.Postgres;
-using Casazen.Web.Agents.Support;
 using Hangfire.Common;
 using Hangfire.States;
-using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.Mvc;
-using Microsoft.AspNetCore.Mvc.Abstractions;
-using Microsoft.AspNetCore.Mvc.Filters;
-using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Moq;
@@ -61,15 +55,15 @@ public class OperatorActionPostgresTests(AgentLearningFactory factory) : AgentLe
         CreatedAt = Now,
     };
 
-    private CalendarBlock Block(Workspace workspace, int inDays = 2) => new()
+    private ManualComplianceProof Receipt(Workspace workspace, int daysAgo = 0) => new()
     {
         OrgId = workspace.OrgId,
         PropertyId = workspace.House.Id,
-        Source = CalendarBlockSource.Manual,
-        ManualReason = CalendarBlockReason.Maintenance,
-        StartUtc = RomeCalendar.StartOfDayUtc(Today.AddDays(inDays)),
-        EndUtc = RomeCalendar.StartOfDayUtc(Today.AddDays(inDays + 1)),
-        Summary = "Perdita in bagno (TEST)",
+        Kind = ManualProofKind.AlloggiatiReceipt,
+        Day = Today.AddDays(-daysAgo),
+        FileKey = "test/ricevuta.pdf",
+        ContentType = "application/pdf",
+        UploadedByUserId = workspace.OwnerId,
     };
 
     [PostgresFact]
@@ -133,20 +127,38 @@ public class OperatorActionPostgresTests(AgentLearningFactory factory) : AgentLe
     }
 
     [PostgresFact]
-    public async Task Block_OfSomeDates_IsWrittenWithItsReasonAndDay()
+    public async Task Action_ThatCanNeverBecomeASuggestion_LeavesNothing()
     {
         var workspace = await SeedAsync();
         using var client = Client(workspace.OwnerId);
         var start = Today.AddDays(2);
+        var draft = new ApprovalQueueItem
+        {
+            OrgId = workspace.OrgId,
+            ItemType = ApprovalItemTypes.MessageDraft,
+            ItemId = Guid.NewGuid(),
+            ContentText = "Bozza (TEST)",
+            Status = ApprovalStatus.Pending,
+            ExpiresAt = Now.AddDays(2),
+            PropertyId = workspace.House.Id,
+            SituationCode = "wifi",
+        };
+        await Factory.WithDbAsync(async db =>
+        {
+            db.ApprovalQueueItems.Add(draft);
+            await db.SaveChangesAsync();
+        });
 
-        var response = await client.PostAsJsonAsync($"/api/properties/{workspace.House.Id}/blocks", new { startDate = $"{start:yyyy-MM-dd}", endDate = $"{start.AddDays(1):yyyy-MM-dd}", reason = "Maintenance", note = "Perdita in bagno (TEST)" });
-        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        var block = await client.PostAsJsonAsync($"/api/properties/{workspace.House.Id}/blocks", new { startDate = $"{start:yyyy-MM-dd}", endDate = $"{start.AddDays(1):yyyy-MM-dd}", reason = "Maintenance", note = "Perdita in bagno (TEST)" });
+        var export = await client.GetAsync("/api/bookings/export");
+        await SaveAsPersonAsync(workspace.OwnerId, async db =>
+        {
+            var item = await db.ApprovalQueueItems.SingleAsync(item => item.Id == draft.Id);
+            (item.Status, item.ApprovedByUserId, item.ApprovedAt) = (ApprovalStatus.Approved, workspace.OwnerId, Now);
+        });
 
-        var action = Assert.Single(await ActionsAsync(workspace.OrgId));
-        Assert.Equal((OperatorActionCodes.CalendarBlock, "night-2d"), (action.ActionCode, action.Moment));
-        Assert.Equal($"{OperatorActionConditions.DayOf(start.DayOfWeek)} reason.maintenance", action.Conditions);
-        Factory.BackgroundJobClientMock.Verify(
-            jobs => jobs.Create(It.Is<Job>(job => job.Type == typeof(AutomationSuggestionJob) && job.Args.Contains(workspace.OwnerId) && job.Args.Contains(OperatorActionCodes.CalendarBlock)), It.IsAny<IState>()), Times.Once);
+        Assert.Equal((HttpStatusCode.Created, HttpStatusCode.OK, "text/csv"), (block.StatusCode, export.StatusCode, export.Content.Headers.ContentType?.MediaType));
+        Assert.Empty((await ActionsAsync(workspace.OrgId)).Select(action => action.ActionCode));
     }
 
     [PostgresFact]
@@ -159,16 +171,16 @@ public class OperatorActionPostgresTests(AgentLearningFactory factory) : AgentLe
             var db = services.GetRequiredService<AppDbContext>();
             await using (var transaction = await db.Database.BeginTransactionAsync())
             {
-                db.CalendarBlocks.Add(Block(workspace));
+                db.ManualComplianceProofs.Add(Receipt(workspace));
                 await db.SaveChangesAsync();
                 Assert.Equal(1, await db.OperatorActions.CountAsync());
                 await transaction.RollbackAsync();
             }
 
             db.ChangeTracker.Clear();
-            var refused = Block(workspace);
+            var refused = Receipt(workspace);
             refused.PropertyId = Guid.NewGuid();
-            db.CalendarBlocks.Add(refused);
+            db.ManualComplianceProofs.Add(refused);
             await Assert.ThrowsAsync<DbUpdateException>(() => db.SaveChangesAsync());
             db.Entry(refused).State = EntityState.Detached;
             await db.SaveChangesAsync();
@@ -185,14 +197,14 @@ public class OperatorActionPostgresTests(AgentLearningFactory factory) : AgentLe
         await InOrgAsync(workspace.OrgId, async services =>
         {
             var db = services.GetRequiredService<AppDbContext>();
-            db.CalendarBlocks.Add(Block(workspace));
+            db.ManualComplianceProofs.Add(Receipt(workspace));
             await db.SaveChangesAsync();
         });
         using (AgentRunScope.Enter(Guid.NewGuid()))
         {
             await SaveAsPersonAsync(workspace.OwnerId, db =>
             {
-                db.CalendarBlocks.Add(Block(workspace, inDays: 6));
+                db.ManualComplianceProofs.Add(Receipt(workspace, daysAgo: 1));
                 return Task.CompletedTask;
             });
         }
@@ -245,76 +257,20 @@ public class OperatorActionPostgresTests(AgentLearningFactory factory) : AgentLe
     }
 
     [PostgresFact]
-    public async Task ReceiptAndDraft_AreWrittenWhenThePersonDecides()
+    public async Task Receipt_PutInItsPlaceByHand_IsWritten_AndAHabitIsLookedFor()
     {
         var workspace = await SeedAsync();
-        var draft = new ApprovalQueueItem
-        {
-            OrgId = workspace.OrgId,
-            ItemType = ApprovalItemTypes.MessageDraft,
-            ItemId = Guid.NewGuid(),
-            ContentText = "Bozza (TEST)",
-            Status = ApprovalStatus.Pending,
-            ExpiresAt = Now.AddDays(2),
-            PropertyId = workspace.House.Id,
-            SituationCode = "wifi",
-        };
-        await Factory.WithDbAsync(async db =>
-        {
-            db.ApprovalQueueItems.Add(draft);
-            await db.SaveChangesAsync();
-        });
 
         await SaveAsPersonAsync(workspace.OwnerId, db =>
         {
-            db.ManualComplianceProofs.Add(new ManualComplianceProof
-            {
-                OrgId = workspace.OrgId,
-                PropertyId = workspace.House.Id,
-                Kind = ManualProofKind.AlloggiatiReceipt,
-                Day = Today,
-                FileKey = "test/ricevuta.pdf",
-                ContentType = "application/pdf",
-                UploadedByUserId = workspace.OwnerId,
-            });
+            db.ManualComplianceProofs.Add(Receipt(workspace));
             return Task.CompletedTask;
-        });
-        await SaveAsPersonAsync(workspace.OwnerId, async db =>
-        {
-            var item = await db.ApprovalQueueItems.SingleAsync(item => item.Id == draft.Id);
-            (item.Status, item.ApprovedByUserId, item.ApprovedAt) = (ApprovalStatus.Approved, workspace.OwnerId, Now);
-        });
-
-        var actions = await ActionsAsync(workspace.OrgId);
-        Assert.Equal("proof.alloggiatiReceipt", actions.Single(action => action.ActionCode == OperatorActionCodes.ReceiptUpload).Conditions);
-        var approved = actions.Single(action => action.ActionCode == OperatorActionCodes.DraftApprove);
-        Assert.Equal($"{OperatorActionConditions.ChoiceAsWritten} item.{ApprovalItemTypes.MessageDraft} situation.wifi", approved.Conditions);
-    }
-
-    [PostgresFact]
-    public async Task Export_OfAFile_IsWrittenAndOfAPageIsNot()
-    {
-        var workspace = await SeedAsync();
-
-        await AsPersonAsync(workspace.OwnerId, async services =>
-        {
-            await ExportAsync(services, StatusCodes.Status200OK, "application/json; charset=utf-8");
-            await ExportAsync(services, StatusCodes.Status403Forbidden, "text/csv");
-            await ExportAsync(services, StatusCodes.Status200OK, "text/csv");
         });
 
         var action = Assert.Single(await ActionsAsync(workspace.OrgId));
-        Assert.Equal((OperatorActionCodes.ListExport, "list.guestRegister"), (action.ActionCode, action.Conditions));
-    }
-
-    private static Task ExportAsync(IServiceProvider services, int status, string contentType)
-    {
-        var http = services.GetRequiredService<IHttpContextAccessor>().HttpContext!;
-        http.Response.StatusCode = status;
-        http.Response.ContentType = contentType;
-        var context = new ActionContext(http, new RouteData(), new ActionDescriptor());
-        var executing = new ResultExecutingContext(context, [], new EmptyResult(), new object());
-        return new RecordsExportAttribute("guestRegister").OnResultExecutionAsync(executing, () => Task.FromResult(new ResultExecutedContext(context, [], executing.Result, new object())));
+        Assert.Equal((OperatorActionCodes.ReceiptUpload, "proof.alloggiatiReceipt"), (action.ActionCode, action.Conditions));
+        Factory.BackgroundJobClientMock.Verify(
+            jobs => jobs.Create(It.Is<Job>(job => job.Type == typeof(AutomationSuggestionJob) && job.Args.Contains(workspace.OwnerId) && job.Args.Contains(OperatorActionCodes.ReceiptUpload)), It.IsAny<IState>()), Times.Once);
     }
 
     [PostgresFact]
@@ -325,10 +281,9 @@ public class OperatorActionPostgresTests(AgentLearningFactory factory) : AgentLe
 
         await SaveAsPersonAsync(workspace.OwnerId, db =>
         {
-            db.CalendarBlocks.Add(Block(workspace));
+            db.ManualComplianceProofs.Add(Receipt(workspace));
             return Task.CompletedTask;
         });
-        await AsPersonAsync(workspace.OwnerId, services => ExportAsync(services, StatusCodes.Status200OK, "text/csv"));
 
         Assert.Empty(await ActionsAsync(workspace.OrgId));
     }
@@ -346,10 +301,21 @@ public class AgentLearningOffPostgresTests(AgentLearningOffFactory factory) : Ag
         Assert.Equal(HttpStatusCode.NotFound, (await SayAsync(client, "organization", "Le chiavi sono dal portiere")).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync("/api/agents/suggestions")).StatusCode);
 
-        var start = RomeCalendar.DateInRome(Now).AddDays(2);
-        var block = await client.PostAsJsonAsync($"/api/properties/{workspace.House.Id}/blocks", new { startDate = $"{start:yyyy-MM-dd}", endDate = $"{start.AddDays(1):yyyy-MM-dd}", reason = "Owner" });
-        Assert.Equal(HttpStatusCode.Created, block.StatusCode);
-        await AsPersonAsync(workspace.OwnerId, services => services.GetRequiredService<IOperatorActionLog>().RecordAsync(OperatorActionCodes.ListExport, AgentSubjectTypes.Organization, null, ["list.guestRegister"], CancellationToken.None));
+        await AsPersonAsync(workspace.OwnerId, async services =>
+        {
+            var db = services.GetRequiredService<AppDbContext>();
+            db.ManualComplianceProofs.Add(new ManualComplianceProof
+            {
+                OrgId = workspace.OrgId,
+                PropertyId = workspace.House.Id,
+                Kind = ManualProofKind.AlloggiatiReceipt,
+                Day = RomeCalendar.DateInRome(Now),
+                FileKey = "test/ricevuta.pdf",
+                ContentType = "application/pdf",
+                UploadedByUserId = workspace.OwnerId,
+            });
+            await db.SaveChangesAsync();
+        });
         await InOrgAsync(workspace.OrgId, async services =>
         {
             Assert.False(services.GetRequiredService<IFeatureFlags>().IsOn(FeatureFlags.AgentMemory));

@@ -53,13 +53,36 @@ public sealed class PortalStore(IServiceScopeFactory scopes, TimeProvider clock)
     {
         await using var scope = EnterOrg(connection.OrgId);
         Db(scope).PortalConnections.Add(connection);
+        PortalConsentRegister.Write(Db(scope), connection, null, PortalConsentGiven.Of(connection), null, Now);
         await Db(scope).SaveChangesAsync(ct);
     }
 
-    /// <summary>The row after the change, or null when it is not there any more.</summary>
-    public async Task<PortalConnection?> ChangeAsync(Guid orgId, Guid id, Action<PortalConnection> change, CancellationToken ct)
+    /// <summary>The row after the change, or null when it is not there any more. <paramref name="byUserId"/> is who asked for it, when it can end the consent of somebody.</summary>
+    public Task<PortalConnection?> ChangeAsync(Guid orgId, Guid id, Action<PortalConnection> change, CancellationToken ct, string? byUserId = null)
     {
         ArgumentNullException.ThrowIfNull(change);
+        return SaveAsync(
+            orgId, id,
+            (_, row) =>
+            {
+                change(row);
+                row.UpdatedAt = Now;
+                return row;
+            },
+            byUserId, ct);
+    }
+
+    public Task RemoveAsync(Guid orgId, Guid id, string byUserId, CancellationToken ct) => SaveAsync(
+        orgId, id,
+        (db, row) =>
+        {
+            db.PortalConnections.Remove(row);
+            return null;
+        },
+        byUserId, ct);
+
+    private async Task<PortalConnection?> SaveAsync(Guid orgId, Guid id, Func<AppDbContext, PortalConnection, PortalConnection?> write, string? byUserId, CancellationToken ct)
+    {
         for (var attempt = 1; ; attempt++)
         {
             await using var scope = EnterOrg(orgId);
@@ -67,12 +90,13 @@ public sealed class PortalStore(IServiceScopeFactory scopes, TimeProvider clock)
             if (row is null)
                 return null;
 
-            change(row);
-            row.UpdatedAt = Now;
+            var consent = PortalConsentGiven.Of(row);
+            var written = write(Db(scope), row);
+            PortalConsentRegister.Write(Db(scope), row, consent, PortalConsentGiven.Of(written), byUserId, Now);
             try
             {
                 await Db(scope).SaveChangesAsync(ct);
-                return row;
+                return written;
             }
             catch (DbUpdateConcurrencyException) when (attempt < MaxAttempts)
             {
@@ -106,12 +130,6 @@ public sealed class PortalStore(IServiceScopeFactory scopes, TimeProvider clock)
         return null;
     }
 
-    public async Task RemoveAsync(Guid orgId, Guid id, CancellationToken ct)
-    {
-        await using var scope = EnterOrg(orgId);
-        await Db(scope).PortalConnections.Where(row => row.OrgId == orgId && row.Id == id).ExecuteDeleteAsync(ct);
-    }
-
     public async Task LogAsync(
         PortalConnection connection, PortalAccessLogKind kind, PortalAccessOutcome outcome, string? reasonCode, Guid? runId, string? userId, CancellationToken ct)
     {
@@ -128,6 +146,13 @@ public sealed class PortalStore(IServiceScopeFactory scopes, TimeProvider clock)
             At = Now,
         });
         await Db(scope).SaveChangesAsync(ct);
+    }
+
+    public async Task<string?> OwnerOfAsync(Guid orgId, CancellationToken ct)
+    {
+        await using var scope = EnterOrg(orgId);
+        return await Db(scope).OrgMembers.AsNoTracking()
+            .Where(member => member.OrgId == orgId && member.Role == OrgRole.Owner && member.Status == OrgMemberStatus.Active).Select(member => member.UserId).FirstOrDefaultAsync(ct);
     }
 
     public async Task RingAsync(Guid orgId, string userId, string type, Guid entityId, string key, CancellationToken ct)

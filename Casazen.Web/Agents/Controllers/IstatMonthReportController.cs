@@ -3,7 +3,6 @@ using Casazen.Core.Authorization;
 using Casazen.Core.Features;
 using Casazen.Core.Multitenancy;
 using Casazen.Core.Regulatory.Contracts;
-using Casazen.Web.Agents.Support;
 using Casazen.Web.Authorization;
 using Casazen.Web.Infrastructure;
 using Microsoft.AspNetCore.Authorization;
@@ -22,7 +21,6 @@ public sealed class IstatMonthReportController(
     IIstatMonthReport reports, IIstatMonths months, IOrgContextResolver orgContextResolver, IHostScopeResolver hostScopeResolver, ITenantContext tenant) : AgentControllerBase(tenant)
 {
     [HttpGet]
-    [RecordsExport("istat-month")]
     [ProducesResponseType(typeof(FileContentResult), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]

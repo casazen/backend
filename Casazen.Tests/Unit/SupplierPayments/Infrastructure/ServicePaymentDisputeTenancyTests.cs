@@ -31,6 +31,7 @@ public class ServicePaymentDisputeTenancyTests
         ["Casazen.Infrastructure/SupplierPayments/Services/SupplierPaymentService.DisputesJobs.cs"] = "The system job of the disputes: it runs over the disputes in a state, across every supplier, and handles each one by id under the payment lock of its request; a job has no tenant.",
         ["Casazen.Infrastructure/SupplierPayments/Services/SupplierPaymentService.DisputesNotices.cs"] = "The e-mails after a commit: the dispute is read by its id.",
         ["Casazen.Infrastructure/SupplierPayments/Services/SupplierPaymentService.DisputesAi.cs"] = "The AI first pass and the request for a person: the job runs over the disputes awaiting a decision, across every supplier, and handles each one by id under the payment lock; a party's request is by request id with its own org.",
+        ["Casazen.Infrastructure/SupplierPayments/Services/SupplierPaymentTodos.cs"] = "Whether a finished job is disputed, before the host is told that it can be paid: only the ids of the requests already read in the host's own org and homes.",
         ["Casazen.Infrastructure/Platform/Services/StaffConsoleSummaryService.cs"] = "The staff console menu count (AdminOnly): only the number of disputes awaiting a decision, across every supplier, on purpose; no dispute data leaves the query.",
         ["Casazen.Infrastructure/SupplierPayments/Services/ServiceDisputeEvidenceService.cs"] = "The photos of a dispute: a party's by request id with its own org (supplier org or paying host org), the admin's (AdminOnly) by dispute id.",
     };
@@ -55,6 +56,7 @@ public class ServicePaymentDisputeTenancyTests
         ["Casazen.Infrastructure/SupplierPayments/Services/SupplierPaymentService.DisputesAdmin.cs"] = [".AsNoTracking()"],
         ["Casazen.Infrastructure/SupplierPayments/Services/SupplierPaymentService.DisputesAi.cs"] = [".AsNoTracking().Where(d=>d.Status=="],
         ["Casazen.Infrastructure/SupplierPayments/Services/SupplierPaymentService.Disputes.cs"] = [".AsNoTracking().Where(d=>d.ServiceRequestPayment.PayerOrgId==hostOrgId", ".AsNoTracking().Where(d=>d.SupplierOrgId==supplierOrgId"],
+        ["Casazen.Infrastructure/SupplierPayments/Services/SupplierPaymentTodos.cs"] = [".AsNoTracking().Where(d=>ids.Contains(d.ServiceRequestId)"],
     };
 
     private static readonly Regex AnyTableUse = new(@"\.ServicePaymentDisputes\b|Set<ServicePaymentDispute>\(", RegexOptions.Compiled);
@@ -235,6 +237,7 @@ public class ServicePaymentDisputeTenancyTests
     [InlineData("Casazen.Infrastructure/SupplierPayments/Services/SupplierPaymentService.DisputesAdmin.cs")]
     [InlineData("Casazen.Infrastructure/SupplierPayments/Services/SupplierPaymentService.DisputesJobs.cs")]
     [InlineData("Casazen.Infrastructure/SupplierPayments/Services/SupplierPaymentService.DisputesNotices.cs")]
+    [InlineData("Casazen.Infrastructure/SupplierPayments/Services/SupplierPaymentTodos.cs")]
     public void EveryStatementOnTheTable_CarriesAnExplicitPredicateOrIsAnInsert(string relative)
     {
         var text = File.ReadAllText(Path.Combine(FindRepositoryRoot(), relative.Replace('/', Path.DirectorySeparatorChar)));

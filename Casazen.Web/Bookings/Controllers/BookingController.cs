@@ -12,7 +12,6 @@ using Casazen.Core.Services;
 using Casazen.Core.TouristTax;
 using Casazen.Core.Utilities;
 using Casazen.Infrastructure.Services;
-using Casazen.Web.Agents.Support;
 using Casazen.Web.Authorization;
 using Casazen.Web.Bookings.Mapping;
 using Casazen.Web.Configuration;
@@ -217,7 +216,6 @@ public class BookingsController(
     /// <c>columns</c> (the names of the columns of the page, separated by commas) keeps only those, in that order; 400 <c>booking_list_invalid_columns</c> for any other word.
     /// </summary>
     [HttpGet("export")]
-    [RecordsExport("bookings")]
     [ProducesResponseType(typeof(FileContentResult), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]

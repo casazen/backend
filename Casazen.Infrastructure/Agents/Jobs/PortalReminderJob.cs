@@ -30,6 +30,7 @@ public sealed class PortalReminderJob(
     {
         // What is over is forgotten also while the function is off: a secret has no reason to outlive its use.
         await ForgetAsync(ct);
+        await ForgetConsentsAsync(ct);
         if (!featureFlags.IsOn(FeatureFlags.AgentBrowser))
             return;
 
@@ -76,6 +77,22 @@ public sealed class PortalReminderJob(
                     await browser.CloseAsync(session);
             });
         }
+    }
+
+    private async Task ForgetConsentsAsync(CancellationToken ct)
+    {
+        if (options.CurrentValue.ConsentProofDays is not (> 0 and var days))
+            return;
+
+        var before = store.Now.AddDays(-days);
+        // Counted from the end of the consent: until then it is what allows CasaZen to go in.
+        var forgotten = await db.PortalConsentRecords.IgnoreQueryFilters([AppDbContext.TenantQueryFilter])
+            .Where(row => db.PortalConsentRecords.Any(end =>
+                end.Act == PortalConsentAct.Withdrawn && end.ConnectionId == row.ConnectionId && end.UserId == row.UserId && end.AccessKind == row.AccessKind
+                && end.At >= row.At && end.At < before))
+            .ExecuteDeleteAsync(ct);
+        if (forgotten > 0)
+            logger.LogInformation("{Count} rows of the consents to the portals were over for longer than {Days} days and are deleted", forgotten, days);
     }
 
     private async Task RemindAsync(CancellationToken ct)

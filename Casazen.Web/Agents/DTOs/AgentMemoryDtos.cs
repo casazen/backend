@@ -17,7 +17,8 @@ public sealed record AgentMemoryDto(
     string? AuthorName,
     bool ByReader,
     DateTime? RecheckAt,
-    AgentMemorySettingDto? Setting);
+    AgentMemorySettingDto? Setting,
+    DateTime? LastUsedAt);
 
 public sealed record AgentMemorySubjectDto(string Type, Guid Id, string Label);
 

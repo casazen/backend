@@ -4,6 +4,7 @@ using Casazen.Core.Entities.Enums;
 using Casazen.Core.Exceptions;
 using Casazen.Core.Platform;
 using Casazen.Core.Services;
+using Casazen.Core.SupplierPayments.Contracts;
 using Casazen.Infrastructure.Messages.Services;
 using Casazen.Infrastructure.Services;
 using Casazen.Web.Authorization;
@@ -40,6 +41,7 @@ public class ActivitiesController(
     IAuthorizationService? authorization = null,
     ArrivalIdentityTodoReconciler? arrivalIdentity = null,
     AnsweredMessageTodoReconciler? answeredMessages = null,
+    ISupplierPaymentTodos? supplierPayments = null,
     OutsideDelivery? delivery = null) : ControllerBase
 {
     [HttpGet]
@@ -62,6 +64,8 @@ public class ActivitiesController(
             await arrivalIdentity.ReconcileAsync(scope, cancellationToken);
         if (answeredMessages is not null)
             await answeredMessages.ReconcileAsync(scope, cancellationToken);
+        if (supplierPayments is not null)
+            await supplierPayments.CloseSettledAsync(scope, cancellationToken);
 
         var items = await activities.GetPendingAsync(scope, cancellationToken, excludeRoutineTasks, await HiddenTypesAsync(scope, cancellationToken));
         return Ok(items.Select(TodoActivityDto.From).ToList());
@@ -87,6 +91,8 @@ public class ActivitiesController(
             await arrivalIdentity.ReconcileAsync(scope, cancellationToken);
         if (answeredMessages is not null)
             await answeredMessages.ReconcileAsync(scope, cancellationToken);
+        if (supplierPayments is not null)
+            await supplierPayments.CloseSettledAsync(scope, cancellationToken);
 
         return Ok(new TodoCountDto(await activities.CountUrgentAsync(scope, cancellationToken, excludeRoutineTasks, await HiddenTypesAsync(scope, cancellationToken))));
     }

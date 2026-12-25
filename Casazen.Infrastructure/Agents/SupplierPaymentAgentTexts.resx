@@ -1,0 +1,102 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="AgentToolSupplierPaymentPrepare" xml:space="preserve">
+    <value>Prepara il pagamento al fornitore</value>
+  </data>
+  <data name="AgentToolSupplierPaymentPrepareDetail" xml:space="preserve">
+    <value>Controlla il lavoro finito e ti lascia «Pronto da pagare» con importo ed esito. Non paga mai: paghi tu.</value>
+  </data>
+  <data name="AgentToolNewsSupplierPaymentPrepareV1" xml:space="preserve">
+    <value>Adesso puoi trovare il pagamento del fornitore già pronto, con importo ed esito del controllo. Paghi sempre tu.</value>
+  </data>
+  <data name="AgentCheckSupplierWorkChecked" xml:space="preserve">
+    <value>Lavoro finito e in ordine: foto, lista e orario</value>
+  </data>
+  <data name="AgentReasonSupplierPaymentReady" xml:space="preserve">
+    <value>{amount} a {who}. Paghi tu, quando vuoi.</value>
+  </data>
+  <data name="AgentReasonSupplierPaymentReadyShort" xml:space="preserve">
+    <value>Pagamento pronto. Paghi tu, quando vuoi.</value>
+  </data>
+  <data name="AgentReasonSupplierPaymentReadyToLook" xml:space="preserve">
+    <value>{amount} a {who}. Da guardare: {proof}. Decidi tu se pagare.</value>
+  </data>
+  <data name="AgentReasonSupplierPaymentReadyToLookShort" xml:space="preserve">
+    <value>C’è qualcosa da guardare. Decidi tu se pagare.</value>
+  </data>
+  <data name="AgentReasonSupplierPaymentStartsByItself" xml:space="preserve">
+    <value>Il pagamento parte da solo. Non devi fare nulla.</value>
+  </data>
+  <data name="AgentReasonSupplierPaymentStartsByItselfToLook" xml:space="preserve">
+    <value>Il pagamento parte da solo. Da guardare: {proof}. Se il lavoro non va bene, contestalo subito dall’intervento.</value>
+  </data>
+  <data name="AgentReasonSupplierPaymentStartsByItselfToLookShort" xml:space="preserve">
+    <value>Il pagamento parte da solo. Se il lavoro non va bene, contestalo subito dall’intervento.</value>
+  </data>
+  <data name="AgentReasonSupplierPaymentUnderWay" xml:space="preserve">
+    <value>Il pagamento è già in corso. Non devi fare nulla.</value>
+  </data>
+  <data name="AgentReasonSupplierPaymentAlreadyPaid" xml:space="preserve">
+    <value>Questo lavoro è già pagato. Non devi fare nulla.</value>
+  </data>
+  <data name="AgentReasonSupplierPaymentGivenBack" xml:space="preserve">
+    <value>I soldi di questo lavoro ti sono stati restituiti. Non c’è niente da pagare.</value>
+  </data>
+  <data name="AgentReasonSupplierPaymentDisputed" xml:space="preserve">
+    <value>Hai una contestazione aperta su questo lavoro. Il pagamento aspetta che si chiuda.</value>
+  </data>
+  <data name="AgentReasonSupplierPaymentAmountToConfirm" xml:space="preserve">
+    <value>Il fornitore ha chiesto più del previsto. Conferma l’importo dall’intervento, poi potrai pagare.</value>
+  </data>
+  <data name="AgentReasonSupplierPaymentNoAmount" xml:space="preserve">
+    <value>Il lavoro è finito ma non ha un importo. Accordati con il fornitore.</value>
+  </data>
+  <data name="AgentReasonSupplierPaymentNotFinished" xml:space="preserve">
+    <value>Il lavoro non è ancora finito.</value>
+  </data>
+  <data name="AgentReasonSupplierPaymentNotFound" xml:space="preserve">
+    <value>Questo lavoro non c’è più, oppure non puoi vederlo.</value>
+  </data>
+  <data name="AgentReasonSupplierWorkInOrder" xml:space="preserve">
+    <value>Tutto a posto: {proof}.</value>
+  </data>
+  <data name="AgentReasonSupplierWorkInOrderShort" xml:space="preserve">
+    <value>Il lavoro è in ordine.</value>
+  </data>
+  <data name="AgentReasonSupplierWorkToLook" xml:space="preserve">
+    <value>Da guardare: {proof}.</value>
+  </data>
+  <data name="AgentReasonSupplierWorkToLookShort" xml:space="preserve">
+    <value>Nel lavoro c’è qualcosa da guardare.</value>
+  </data>
+  <data name="AgentTemplatePaySupplier" xml:space="preserve">
+    <value>Paga il fornitore dopo il controllo</value>
+  </data>
+  <data name="AgentTemplatePaySupplierDescription" xml:space="preserve">
+    <value>Quando un fornitore segna finito un lavoro, controlla foto, lista e orario. Poi ti lascia il pagamento pronto con l’importo, oppure ti dice che cosa guardare. Paghi sempre tu.</value>
+  </data>
+  <data name="AgentTemplatePaySupplierGoal" xml:space="preserve">
+    <value>Ogni lavoro finito è controllato e il suo pagamento è pronto per te.</value>
+  </data>
+  <data name="AgentTemplatePaySupplierStepCheck" xml:space="preserve">
+    <value>Controlla il lavoro</value>
+  </data>
+  <data name="AgentTemplatePaySupplierStepPrepare" xml:space="preserve">
+    <value>Prepara il pagamento</value>
+  </data>
+  <data name="AgentTemplatePaySupplierStepTell" xml:space="preserve">
+    <value>Ti dice che cosa guardare</value>
+  </data>
+</root>

@@ -22,6 +22,9 @@ public enum BuilderBlock
 
 public sealed record BuilderBlocked(AgentToolDescriptor Tool, BuilderBlock Why);
 
+/// <summary>How the app calls a function and what it says of it, in all its languages: the words a person would use for it.</summary>
+public sealed record BuilderToolWords(string Title, string Detail);
+
 public sealed record BuilderRoutine(Guid Id, string Name, string Event, bool IsActive);
 
 /// <summary>A flow of CasaZen that this person could switch on as it is.</summary>
@@ -60,6 +63,8 @@ public sealed record BuilderAbilities(AgentReach Reach, AgentOrgSettings Rules, 
 
     public IReadOnlyList<AgentPage> Pages { get; init; } = [];
 
+    public IReadOnlyDictionary<string, BuilderToolWords> Words { get; init; } = new Dictionary<string, BuilderToolWords>();
+
     public AgentToolDescriptor? Find(string? name) => Tools.FirstOrDefault(tool => string.Equals(tool.Name, name, StringComparison.Ordinal));
 }
 
@@ -76,11 +81,14 @@ public sealed class BuilderCatalog(
     IEnumerable<IAgentStepExecutor> executors,
     IEnumerable<IAgentStepTargets> targets,
     IEnumerable<IAgentScriptAnalyzer> analyzers,
+    IEnumerable<AgentTextSource> texts,
     IFeatureFlags featureFlags,
     IConfiguration configuration)
 {
     private const string RoutinePermission = "property.write";
     private const int MaxRoutines = 50;
+
+    private static readonly CultureInfo[] Languages = [CultureInfo.GetCultureInfo("it"), CultureInfo.GetCultureInfo("en")];
 
     public async Task<BuilderAbilities> LoadAsync(Guid orgId, string userId, CancellationToken ct)
     {
@@ -156,7 +164,15 @@ public sealed class BuilderCatalog(
             RoutineAmongSteps = runs.Contains(AgentStepKind.Routine),
             Routines = makesRoutines ? await RoutinesAsync(orgId, ct) : [],
             Pages = pages,
+            Words = WordsOf(tools.Concat(blocked.Select(item => item.Tool)), texts),
         };
+    }
+
+    internal static IReadOnlyDictionary<string, BuilderToolWords> WordsOf(IEnumerable<AgentToolDescriptor> tools, IEnumerable<AgentTextSource> texts)
+    {
+        string In(string key) => string.Join(' ', Languages.SelectMany(language => texts.Select(source => source.Find(key, language))).OfType<string>().Distinct(StringComparer.Ordinal));
+        return tools.Select(tool => tool.Name).Distinct(StringComparer.Ordinal)
+            .ToDictionary(name => name, name => new BuilderToolWords(In($"AgentTool{AgentTextKeys.Pascal(name)}"), In($"AgentTool{AgentTextKeys.Pascal(name)}Detail")), StringComparer.Ordinal);
     }
 
     // A ready flow with one function this person cannot use would only end in a no.
@@ -181,7 +197,7 @@ public sealed class BuilderCatalog(
     }
 
     // What a script calls is written next to its code: on the step it is found by the limits, by the search of the flows and by the conflicts, as for a script of the Builder.
-    private static AgentFlowDefinition WithFunctions(AgentFlowDefinition definition, IReadOnlyList<AgentScriptDraft> scripts) => scripts.Count == 0
+    internal static AgentFlowDefinition WithFunctions(AgentFlowDefinition definition, IReadOnlyList<AgentScriptDraft> scripts) => scripts.Count == 0
         ? definition
         : definition with { Steps = [.. definition.Steps.Select(step => scripts.FirstOrDefault(script => script.StepKey == step.Key) is { } script ? step with { Tools = script.AllowedFunctions } : step)] };
 

@@ -34,6 +34,8 @@ public sealed class PortalCodes(
 
         if (reason == PortalReasons.SignedIn)
             await followUp.EnteredAsync(orgId, id, ct);
+        else if (await store.FindAsync(orgId, id, ct) is { Status: PortalConnectionStatus.Blocked })
+            await followUp.ClosedAsync(orgId, id, ct);
         return reason;
     }
 

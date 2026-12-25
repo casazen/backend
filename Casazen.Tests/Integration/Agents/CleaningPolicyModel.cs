@@ -4,6 +4,7 @@ using Casazen.Core.Agents.Contracts;
 using Casazen.Core.Agents.Models;
 using Casazen.Core.Cleaning;
 using Casazen.Infrastructure.Agents.Tools;
+using Casazen.Tests.Fixtures;
 
 namespace Casazen.Tests.Integration.Agents;
 
@@ -43,7 +44,7 @@ internal sealed class CleaningPolicyModel : IAgentModel
 
     public Task<AgentModelReply> DecideAsync(AgentModelRequest request, CancellationToken ct)
     {
-        ArgumentNullException.ThrowIfNull(request);
+        ScriptedAgentModel.RequireKnownPurpose(request);
 
         var call = _calls.AddOrUpdate(request.OrgId, 1, (_, before) => before + 1);
         var text = string.Join('\n', request.Messages.Select(message => $"{message.Content}{message.ToolArguments}").Prepend(request.System));

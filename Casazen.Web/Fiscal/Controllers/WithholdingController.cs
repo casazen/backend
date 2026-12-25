@@ -6,7 +6,6 @@ using Casazen.Core.Features;
 using Casazen.Core.Services;
 using Casazen.Infrastructure.Data;
 using Casazen.Infrastructure.Services;
-using Casazen.Web.Agents.Support;
 using Casazen.Web.Authorization;
 using Casazen.Web.DTOs.Fiscal;
 using Casazen.Web.Infrastructure;
@@ -147,7 +146,6 @@ public class WithholdingController(
     /// <param name="month">Reference month (1-12).</param>
     /// <param name="format"><c>csv</c> or <c>xlsx</c>.</param>
     [HttpGet("f24/{year:int}/{month:int}/export")]
-    [RecordsExport("withholding")]
     [ProducesResponseType(typeof(FileContentResult), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status422UnprocessableEntity)]
@@ -240,7 +238,6 @@ public class WithholdingController(
     /// <param name="year">Reference year (e.g., 2026).</param>
     /// <param name="format"><c>csv</c> or <c>xlsx</c>.</param>
     [HttpGet("annual/{year:int}/export")]
-    [RecordsExport("withholding")]
     [FeatureGate(FeatureFlags.TaxReportingExports)]
     [Authorize(Policy = CasazenPolicies.AgencyOwnerFinancialManage)]
     [ProducesResponseType(typeof(FileContentResult), StatusCodes.Status200OK)]
@@ -295,7 +292,6 @@ public class WithholdingController(
     /// <param name="year">Reference year (e.g., 2026).</param>
     /// <param name="format"><c>csv</c> or <c>xlsx</c>.</param>
     [HttpGet("770/{year:int}/export")]
-    [RecordsExport("withholding")]
     [FeatureGate(FeatureFlags.TaxReportingExports)]
     [ProducesResponseType(typeof(FileContentResult), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -326,7 +322,6 @@ public class WithholdingController(
     /// <param name="year">Reference year (e.g., 2026).</param>
     /// <param name="format"><c>csv</c> or <c>xlsx</c>.</param>
     [HttpGet("contracts-communication/{year:int}/export")]
-    [RecordsExport("withholding")]
     [FeatureGate(FeatureFlags.TaxReportingExports)]
     [Authorize(Policy = CasazenPolicies.AgencyOwnerFinancialManage)]
     [ProducesResponseType(typeof(FileContentResult), StatusCodes.Status200OK)]

@@ -1,7 +1,6 @@
 using Casazen.Core.Authorization;
 using Casazen.Core.Services;
 using Casazen.Infrastructure.Services;
-using Casazen.Web.Agents.Support;
 using Casazen.Web.Authorization;
 using Casazen.Web.DTOs;
 using Casazen.Web.Infrastructure;
@@ -37,7 +36,6 @@ public class OwnerReportsController(
     IStringLocalizer<SharedResources> localizer) : ControllerBase
 {
     [HttpGet]
-    [RecordsExport("ownerReport")]
     [ProducesResponseType(typeof(OwnerReportDto), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]

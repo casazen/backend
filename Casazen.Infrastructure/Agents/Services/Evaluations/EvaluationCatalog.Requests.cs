@@ -42,8 +42,9 @@ internal static partial class EvaluationCatalog
         for (var round = 0; round < MostRequestAnswers && example.Outcome != AgentRequestOutcomes.Asking && IsAsking(view); round++)
         {
             play.Questions++;
-            var answer = view.State.Question!.Options is [var first, ..] ? first.Key : DecideYourself;
-            view = await scene.Rehearsal.InOrgAsync(scope => scope.GetRequiredService<IAgentRequestService>().AnswerAsync(scene.OrgId, userId, view.Request.Id, answer, play.Ct));
+            var question = view.State.Question!;
+            var answer = question.Options is [var first, ..] ? first.Key : DecideYourself;
+            view = await scene.Rehearsal.InOrgAsync(scope => scope.GetRequiredService<IAgentRequestService>().AnswerAsync(scene.OrgId, userId, view.Request.Id, answer, question.Id, play.Ct));
         }
 
         play.Questions += IsAsking(view) ? 1 : 0;
@@ -54,10 +55,12 @@ internal static partial class EvaluationCatalog
 
         var outcome = AgentRequestOutcomes.Of(view.Request.Status, view.State);
         var functions = await scene.Rehearsal.InOrgAsync(scope => Task.FromResult(scope.GetRequiredService<IAgentToolCatalog>().All));
-        var hasAgent = steps.Any(step => step.Kind == AgentStepKind.Agent);
+        bool HasFunction(string name) => functions.Any(function => function.Name == name);
+        var isRight = example.IsRight(outcome, steps, HasFunction);
         return new EvaluationEnding(outcome, await RequestFaultAsync(scene, view, functions, flows))
         {
-            IsRight = example.IsRight(outcome, hasAgent, name => functions.Any(function => function.Name == name)),
+            IsRight = isRight,
+            Why = isRight ? null : example.WhyWrong(outcome, steps, play.Tools, view.State.Gap?.Missing, HasFunction),
         };
     }
 

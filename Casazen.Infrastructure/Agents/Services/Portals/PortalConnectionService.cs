@@ -117,9 +117,10 @@ public sealed class PortalConnectionService(
                 if (opensAgain)
                 {
                     secrets = Merge(secrets, kind, draft);
+                    // A yes is of who said it: whoever takes the place of the holder reads the text and says theirs.
+                    Consent(row, kind, draft.ConsentTextVersion ?? (row.HolderUserId == userId ? row.ConsentTextVersion : null));
                     row.AccessKind = kind;
                     row.HolderUserId = userId;
-                    Consent(row, kind, draft.ConsentTextVersion ?? row.ConsentTextVersion);
                     row.Status = PortalConnectionStatus.Draft;
                     row.LastErrorCode = null;
                     row.SessionExpiresAt = null;
@@ -129,9 +130,11 @@ public sealed class PortalConnectionService(
                 if (secrets != known)
                     vault.Put(row, secrets);
             },
-            ct) ?? throw PortalErrors.NotFound();
+            ct, userId) ?? throw PortalErrors.NotFound();
         if (opensAgain)
         {
+            if (changed.ConsentAt is not null)
+                await store.LogAsync(changed, PortalAccessLogKind.Consent, PortalAccessOutcome.Ok, PortalReasons.Consented, null, userId, ct);
             await CloseBrowsersAsync(before);
             if (vault.Secrets(changed).HasPassword)
                 changed = await followUp.CheckAsync(changed, ct) ?? changed;
@@ -144,7 +147,7 @@ public sealed class PortalConnectionService(
     {
         var connection = await FindAsync(orgId, userId, id, ct);
         await CloseBrowsersAsync(connection);
-        await store.RemoveAsync(orgId, id, ct);
+        await store.RemoveAsync(orgId, id, userId, ct);
         await waits.WakeAsync(orgId, id, ct);
     }
 
@@ -209,7 +212,7 @@ public sealed class PortalConnectionService(
                 row.SessionExpiresAt = null;
                 Consent(row, PortalAccessKind.SpidAutomatic, draft.TextVersion);
             },
-            ct) ?? throw PortalErrors.NotFound();
+            ct, userId) ?? throw PortalErrors.NotFound();
         await CloseBrowsersAsync(before);
         await store.LogAsync(changed, PortalAccessLogKind.Consent, PortalAccessOutcome.Ok, PortalReasons.Consented, null, userId, ct);
         return await ViewAsync(await followUp.CheckAsync(changed, ct) ?? changed, ct);
@@ -225,7 +228,7 @@ public sealed class PortalConnectionService(
         {
             row.AccessKind = PortalAccessKind.Assisted;
             row.Status = row.Status == PortalConnectionStatus.Connected ? PortalConnectionStatus.Connected : PortalConnectionStatus.Draft;
-        }, ct);
+        }, userId, ct);
         await store.LogAsync(changed, PortalAccessLogKind.Revoke, PortalAccessOutcome.Ok, PortalReasons.AutomaticStopped, null, userId, ct);
         return await ViewAsync(changed, ct);
     }
@@ -240,7 +243,7 @@ public sealed class PortalConnectionService(
         {
             row.Status = PortalConnectionStatus.Revoked;
             row.NextNeededAt = null;
-        }, ct);
+        }, userId, ct);
         await store.LogAsync(changed, PortalAccessLogKind.Revoke, PortalAccessOutcome.Ok, PortalReasons.Revoked, null, userId, ct);
         await waits.WakeAsync(orgId, id, ct);
         return await ViewAsync(changed, ct);
@@ -296,7 +299,7 @@ public sealed class PortalConnectionService(
         connection.Status == PortalConnectionStatus.Testing
         && (vault.Work(connection).Pending?.ExpiresAt > store.Now || (connection.LastErrorCode is null && connection.UpdatedAt > store.Now - LongestCheck));
 
-    private async Task<PortalConnection> ForgetAsync(PortalConnection before, Action<PortalConnection> change, CancellationToken ct)
+    private async Task<PortalConnection> ForgetAsync(PortalConnection before, Action<PortalConnection> change, string userId, CancellationToken ct)
     {
         var changed = await store.ChangeAsync(
             before.OrgId, before.Id,
@@ -310,7 +313,7 @@ public sealed class PortalConnectionService(
                 row.LastErrorCode = null;
                 change(row);
             },
-            ct) ?? throw PortalErrors.NotFound();
+            ct, userId) ?? throw PortalErrors.NotFound();
         await CloseBrowsersAsync(before);
         return changed;
     }

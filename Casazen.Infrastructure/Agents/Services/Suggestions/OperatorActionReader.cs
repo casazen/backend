@@ -23,7 +23,7 @@ internal sealed class OperatorActionReader(AppDbContext db, Guid orgId, string u
     public static List<EntityEntry> Relevant(AppDbContext db) =>
     [
         .. db.ChangeTracker.Entries().Where(entry => entry.State is EntityState.Added or EntityState.Modified or EntityState.Deleted
-            && entry.Entity is GuestMessage or OtaMessage or ServiceRequest or PropertyDayRule or CalendarBlock or ManualComplianceProof or SwissComplianceReceipt or TouristTaxRemittance or ApprovalQueueItem),
+            && entry.Entity is GuestMessage or OtaMessage or ServiceRequest or PropertyDayRule or ManualComplianceProof or SwissComplianceReceipt or TouristTaxRemittance),
     ];
 
     public static Guid IdOf(EntityEntry message) => message.Entity switch
@@ -53,12 +53,6 @@ internal sealed class OperatorActionReader(AppDbContext db, Guid orgId, string u
                 case ServiceRequest request:
                     drafts.AddRange(await RequestAsync(change, request, ct));
                     break;
-                case CalendarBlock { Source: CalendarBlockSource.Manual, ManualReason: { } reason and not CalendarBlockReason.ModeChange } block when change.State == EntityState.Added:
-                    var start = RomeCalendar.DateInRome(block.StartUtc);
-                    drafts.Add(new OperatorActionDraft(
-                        OperatorActionCodes.CalendarBlock, AgentSubjectTypes.Property, block.PropertyId, OperatorActionMoments.OfNight(_today, start),
-                        OperatorActionConditions.Join([OperatorActionConditions.ReasonPrefix + Camel(reason), OperatorActionConditions.DayOf(start.DayOfWeek)])));
-                    break;
                 case ManualComplianceProof proof when change.State == EntityState.Added:
                     drafts.Add(Receipt(proof.PropertyId, Camel(proof.Kind)));
                     break;
@@ -67,16 +61,6 @@ internal sealed class OperatorActionReader(AppDbContext db, Guid orgId, string u
                     break;
                 case TouristTaxRemittance { ReceiptStorageKey: not null } when change.State == EntityState.Added || (change.State == EntityState.Modified && change.Property(nameof(TouristTaxRemittance.ReceiptStorageKey)).IsModified):
                     drafts.Add(Receipt(null, "touristTaxPayment"));
-                    break;
-                case ApprovalQueueItem { Status: ApprovalStatus.Approved } item
-                    when change.State == EntityState.Modified && change.Property(nameof(ApprovalQueueItem.Status)).IsModified && item.ApprovedByUserId == userId && item.ItemType != ApprovalItemTypes.AgentAction:
-                    drafts.Add(new OperatorActionDraft(
-                        OperatorActionCodes.DraftApprove, AgentSubjectTypes.Organization, item.PropertyId, null,
-                        OperatorActionConditions.Join([
-                            OperatorActionConditions.ItemPrefix + item.ItemType,
-                            item.SituationCode is { } situation ? OperatorActionConditions.SituationPrefix + situation : null,
-                            item.EditedContentText is null ? OperatorActionConditions.ChoiceAsWritten : OperatorActionConditions.ChoiceEdited,
-                        ])));
                     break;
             }
         }

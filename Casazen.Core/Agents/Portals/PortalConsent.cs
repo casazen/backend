@@ -11,6 +11,15 @@ public static class PortalConsent
 
     public const string CodesVersion = "codes-2026-12-24";
 
+    /// <summary>
+    /// Every version ever shown, with the name of its text. A new one is added and none is removed: the register of the consents names them, and who gave one can ask what it said.
+    /// </summary>
+    public static IReadOnlyDictionary<string, string> Texts { get; } = new Dictionary<string, string>(StringComparer.Ordinal)
+    {
+        [SpidVersion] = "AgentPortalConsentSpid20261224",
+        [CodesVersion] = "AgentPortalConsentCodes20261224",
+    };
+
     public static string? VersionFor(PortalAccessKind kind) => kind switch
     {
         PortalAccessKind.SpidAutomatic => SpidVersion,
@@ -19,4 +28,7 @@ public static class PortalConsent
     };
 
     public static bool IsPersonal(PortalAccessKind kind) => kind == PortalAccessKind.SpidAutomatic;
+
+    /// <summary>The site was opened by the identity of one person, entrusted or used in front of the page: without them in the organization nobody may use what it left open.</summary>
+    public static bool OpensWithAPerson(PortalAccessKind kind) => kind is PortalAccessKind.SpidAutomatic or PortalAccessKind.Assisted;
 }

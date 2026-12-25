@@ -1,5 +1,6 @@
 using Casazen.Core.Agents.Entities;
 using Casazen.Core.Agents.Enums;
+using Casazen.Core.Agents.Portals;
 using Casazen.Core.Exceptions;
 using Casazen.Core.Multitenancy;
 using Casazen.Infrastructure.Data;
@@ -17,6 +18,7 @@ namespace Casazen.Tests.Integration.Agents;
 public class AgentSchemaPostgresTests(CasazenWebApplicationFactory factory) : IClassFixture<CasazenWebApplicationFactory>
 {
     private const string Before = "20261224130000_AddRoss1000DayCapacities";
+    private const string BeforeTheConsents = "20261225042136_AddAgentObservability";
 
     // What the staff looks at: it says nothing of an organization, so it has no column for it.
     private static readonly Type[] OfThePlatform = [typeof(AgentAlert), typeof(AgentEvaluation), typeof(AgentEvaluationResult)];
@@ -100,6 +102,46 @@ public class AgentSchemaPostgresTests(CasazenWebApplicationFactory factory) : IC
         await migrator.MigrateAsync();
         Assert.Empty(await db.Database.GetPendingMigrationsAsync());
         Assert.Equal(0, await db.AgentRuns.IgnoreQueryFilters().CountAsync());
+    }
+
+    [PostgresFact]
+    public async Task ConsentsInForce_EnterTheRegisterWithTheMigration()
+    {
+        await using var database = await PostgresTestDatabase.CreateMigratedAsync();
+        await using var db = database.CreateContext();
+        var migrator = db.GetInfrastructure().GetRequiredService<IMigrator>();
+        await migrator.MigrateAsync(BeforeTheConsents);
+
+        var org = new Casazen.Core.Entities.Org { Name = "Agenzia TEST", Slug = "agenzia-test" };
+        var given = new DateTime(2026, 12, 24, 18, 30, 0, DateTimeKind.Utc);
+        PortalConnection Site(PortalAccessKind kind, string? holder, string? version) => new()
+        {
+            OrgId = org.Id,
+            PortalKey = "portale-test",
+            Label = "Portale TEST",
+            AccessKind = kind,
+            HolderUserId = holder,
+            CreatedByUserId = "auth0|creator",
+            CreatedAt = given,
+            UpdatedAt = given,
+            ConsentAt = version is null ? null : given,
+            ConsentTextVersion = version,
+        };
+
+        var (spid, codes) = (Site(PortalAccessKind.SpidAutomatic, "auth0|holder", PortalConsent.SpidVersion), Site(PortalAccessKind.OtpEmail, null, PortalConsent.CodesVersion));
+        db.Add(org);
+        db.AddRange(spid, codes, Site(PortalAccessKind.Password, "auth0|holder", null));
+        await db.SaveChangesAsync();
+
+        await migrator.MigrateAsync();
+
+        var register = await db.PortalConsentRecords.IgnoreQueryFilters().AsNoTracking().OrderBy(row => row.UserId).ToListAsync();
+        Assert.Equal(
+            [
+                (codes.Id, org.Id, "auth0|creator", PortalAccessKind.OtpEmail, PortalConsentAct.Given, PortalConsent.CodesVersion, given),
+                (spid.Id, org.Id, "auth0|holder", PortalAccessKind.SpidAutomatic, PortalConsentAct.Given, PortalConsent.SpidVersion, given),
+            ],
+            register.Select(row => (row.ConnectionId, row.OrgId, row.UserId, row.AccessKind, row.Act, row.TextVersion, row.At)));
     }
 
     [PostgresFact]

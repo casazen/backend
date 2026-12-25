@@ -55,6 +55,9 @@ public sealed class GuestDataEraser(AppDbContext db, IFileStorage fileStorage, I
         var filesDeleted = await DeleteDocumentScanAsync(guest, cancellationToken);
         filesDeleted += await DeleteVerificationDocumentImagesAsync(guest, cancellationToken);
         filesDeleted += await DeleteReviewEvidenceAsync(guest, now, cancellationToken);
+
+        // Before the name and the contacts go: what people wrote to the agents in their own words is found by them.
+        var agentData = await AgentGuestDataEraser.EraseAsync(db, guest, now, cancellationToken);
         EraseAlloggiatiFields(guest);
         EraseIdentity(guest);
         guest.MarketingConsent = false;
@@ -71,7 +74,6 @@ public sealed class GuestDataEraser(AppDbContext db, IFileStorage fileStorage, I
         var threads = await DeleteMessageThreadsAsync(guest.Id, cancellationToken);
         var otaThreads = (await AnonymizeOtaThreadsOfGuestAsync(guest.Id, now, cancellationToken)).Threads;
         var approvalItems = await ClearApprovalItemsOfGuestAsync(guest.Id, cancellationToken);
-        var agentData = await AgentGuestDataEraser.EraseAsync(db, guest.Id, now, cancellationToken);
         var crm = await EraseCrmDataAsync(guest, now, cancellationToken);
 
         var changed = Fingerprint(guest) != before

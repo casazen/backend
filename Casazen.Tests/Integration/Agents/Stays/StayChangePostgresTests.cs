@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text.RegularExpressions;
 using Casazen.Core.Entities;
 using Casazen.Infrastructure.Agents.Services;
+using Casazen.Infrastructure.Agents.Tools;
 using Casazen.Tests.Integration.Postgres;
 using Xunit;
 
@@ -75,6 +76,8 @@ public sealed partial class StayChangePostgresTests(StaySimulationFactory factor
         Assert.True(offer is null || offer.Terms.ExpiresAt <= world.Factory.At(Math.Min(row.Arrival, from), 15), $"The offer ends after the arrival\n{story}");
 
         Same(string.Join(", ", row.Questions), string.Join(", ", world.Questions.Select(question => question.Code)), "questions");
+        foreach (var wait in await world.AskedAsync(StayOfferChangeTool.Name))
+            Same(wait.Code is StayToolCodes.LowerPrice or StayToolCodes.Refund, wait is { Amount: > 0, Currency: "EUR" }, $"amount of {wait.Code}");
         Same(string.Join(", ", row.GuestAnswers), string.Join(", ", world.GuestAnswers), "answers of the guest");
 
         var written = await world.AnswersToGuestAsync();

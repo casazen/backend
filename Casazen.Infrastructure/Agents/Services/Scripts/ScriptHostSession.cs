@@ -1,4 +1,6 @@
+using System.Buffers.Binary;
 using System.Diagnostics;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -82,6 +84,8 @@ internal sealed partial class ScriptHostSession(
         writer.WritePropertyName("input");
         WriteValue(writer, request.Input);
         writer.WriteString("timeZone", options.TimeZone);
+        writer.WriteNumber("now", new DateTimeOffset(request.Now ?? DateTime.UtcNow).ToUnixTimeMilliseconds());
+        writer.WriteNumber("seed", BinaryPrimitives.ReadUInt64BigEndian(SHA256.HashData(Encoding.UTF8.GetBytes(request.Seed))));
         writer.WriteNumber("timeoutMs", limits.TimeoutMs);
         writer.WriteNumber("memoryMb", limits.MemoryMb);
         writer.WriteNumber("maxStatements", limits.MaxStatements);

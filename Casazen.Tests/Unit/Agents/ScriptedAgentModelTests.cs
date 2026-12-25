@@ -35,7 +35,7 @@ public class ScriptedAgentModelTests
         await Assert.ThrowsAsync<InvalidOperationException>(() => new ScriptedAgentModel().Calls("supplier.pay").DecideAsync(Request(), CancellationToken.None));
         await Assert.ThrowsAsync<InvalidOperationException>(() => new ScriptedAgentModel().Calls("cleaning.find_window").DecideAsync(Request(), CancellationToken.None));
         await Assert.ThrowsAsync<InvalidOperationException>(() => new ScriptedAgentModel().Answers(new { ok = true }).DecideAsync(Request(), CancellationToken.None));
-        await Assert.ThrowsAsync<InvalidOperationException>(() => new ScriptedAgentModel().Says("x").DecideAsync(Request() with { Purpose = "other" }, CancellationToken.None));
+        await Assert.ThrowsAsync<ArgumentException>(() => new ScriptedAgentModel().Says("x").DecideAsync(Request() with { Purpose = "other" }, CancellationToken.None));
     }
 
     [Fact]

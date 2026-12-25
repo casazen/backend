@@ -154,6 +154,28 @@ public class AgentRunEnginePostgresTests(AgentEngineFactory factory) : AgentEngi
     }
 
     [PostgresFact]
+    public async Task Run_ResumedAfterAnActionThatBroke_DoesThatActionOnce()
+    {
+        var workspace = await SeedAsync();
+        var runId = await StartAsync(workspace, await ActiveFlowAsync(workspace, OneAgent));
+        Factory.Probe.BrokenOrders[workspace.OrgId] = 2;
+        Factory.Model.WillCall(workspace.OrgId, "test.order", new { who = "Rossi", amount = 45 });
+
+        var broken = await RunAsync(workspace, runId);
+        await ResumeAsync(workspace, runId);
+        var stillBroken = await RunAsync(workspace, runId);
+        await ResumeAsync(workspace, runId);
+        Factory.Model.WillFinish(workspace.OrgId);
+        var done = await RunAsync(workspace, runId);
+
+        Assert.All([broken, stillBroken], run => Assert.Equal((AgentRunStatus.HandedOver, AgentReasons.ToolError), (run.Status, run.StatusCode)));
+        Assert.Equal((AgentRunStatus.Done, 2), (done.Status, done.AiDecisions));
+        Assert.Equal(1, Factory.Probe.OrdersOf(workspace.OrgId));
+        await Factory.WithDbAsync(async db =>
+            Assert.Equal(AgentStepOutcome.Ok, (await db.AgentToolExecutions.IgnoreQueryFilters().SingleAsync(row => row.OrgId == workspace.OrgId)).Outcome));
+    }
+
+    [PostgresFact]
     public async Task Run_SameActionTwice_GoesToAPersonWithoutDoingIt()
     {
         var workspace = await SeedAsync();

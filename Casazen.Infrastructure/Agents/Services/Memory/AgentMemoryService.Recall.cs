@@ -78,7 +78,6 @@ public sealed partial class AgentMemoryService
             .Where(m => m.SourceReference == null || m.SourceReference != AgentMemoryRules.CountsReference)
             .Where(m =>
                 m.Scope == AgentMemoryScope.Organization
-                || m.Scope == AgentMemoryScope.Solutions
                 || m.Scope == AgentMemoryScope.Supplier
                 || (m.Scope == AgentMemoryScope.Property && m.PropertyId == place.PropertyId)
                 || (m.Scope == AgentMemoryScope.GuestRequests && (m.PropertyId == null || m.PropertyId == place.PropertyId))

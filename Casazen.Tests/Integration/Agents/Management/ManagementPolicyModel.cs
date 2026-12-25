@@ -5,6 +5,7 @@ using System.Text.RegularExpressions;
 using Casazen.Core.Agents.Contracts;
 using Casazen.Core.Agents.Models;
 using Casazen.Infrastructure.Agents.Services;
+using Casazen.Tests.Fixtures;
 
 namespace Casazen.Tests.Integration.Agents.Management;
 
@@ -67,7 +68,7 @@ internal sealed partial class ManagementPolicyModel : IAgentModel
 
     public Task<AgentModelReply> DecideAsync(AgentModelRequest request, CancellationToken ct)
     {
-        ArgumentNullException.ThrowIfNull(request);
+        ScriptedAgentModel.RequireKnownPurpose(request);
 
         var fault = _faults.GetValueOrDefault(request.OrgId);
         var shield = AgentPromptShield.Current ?? new AgentPromptShield();

@@ -122,23 +122,22 @@ public sealed class AgentToolRunner(
         if (known is { Outcome: { } outcome })
             return Stored(known, outcome);
 
-        // A write already started goes on as it was allowed: its limits were checked then, and the tool finds what it already did by the key.
         var approved = known is not null;
-        if (!approved)
+        var preview = await ExecuteAsync(tool, call with { DryRun = true }, scope, ct);
+        var canBeDone = preview.Outcome is AgentStepOutcome.Ok or AgentStepOutcome.NeedsConfirmation;
+        if (known is null && !canBeDone)
+            return preview;
+
+        // A write already started goes on as it was allowed, and the tool finds what it already did by the key. Only money stops it: it may start again days later, at another price.
+        if (canBeDone && (known is null || preview.Confirmation?.Amount is not null) && AgentConfirmationRule.Of(tool, preview, limits, await IsAskedByFlowAsync(tool, call, ct)) is { } code)
         {
-            var preview = await ExecuteAsync(tool, call with { DryRun = true }, scope, ct);
-            if (preview.Outcome is not (AgentStepOutcome.Ok or AgentStepOutcome.NeedsConfirmation))
-                return preview;
-
-            if (AgentConfirmationRule.Of(tool, preview, limits, await IsAskedByFlowAsync(tool, call, ct)) is { } code)
-            {
-                if (!await IsApprovedAsync(tool, call, hash, preview, limits, code, ct))
-                    return AskFor(code, preview, limits);
-                approved = true;
-            }
-
-            await ClaimAsync(tool, call, hash, ct);
+            if (!await IsApprovedAsync(tool, call, hash, preview, limits, code, ct))
+                return AskFor(code, preview, limits);
+            approved = true;
         }
+
+        if (known is null)
+            await ClaimAsync(tool, call, hash, ct);
 
         var result = await ExecuteAsync(tool, call, scope, ct);
         if (result.Outcome == AgentStepOutcome.NeedsConfirmation && approved)
@@ -241,24 +240,24 @@ public sealed class AgentToolRunner(
         AgentToolDescriptor tool, AgentToolCall call, string hash, AgentToolResult preview, AgentExecutionLimits limits, string code, CancellationToken ct)
     {
         if (call.RunId is not { } runId)
-            return await IsApprovedInRequestAsync(tool, call, hash, preview, limits, ct);
+            return await IsApprovedInRequestAsync(tool, call, hash, preview, limits, code, ct);
 
         var answers = await db.AgentWaits.AsNoTracking()
             .Where(w => w.OrgId == call.OrgId && w.RunId == runId && w.Tool == tool.Name && w.Option == AgentAnswerOptions.Approve && w.ResolvedByUserId != null)
-            .Select(w => new { w.InputHash, w.Amount, w.Currency, w.Code, HasValue = w.ValueJson != null })
+            .Select(w => new { w.InputHash, w.Amount, w.Currency, w.Code, w.QuestionJson, HasValue = w.ValueJson != null })
             .ToListAsync(ct);
-        var amount = preview.Confirmation?.Amount;
-        var currency = preview.Confirmation?.Currency ?? limits.Currency;
         return answers.Any(answer =>
-            (amount is null || (answer.Amount is { } most && amount <= most && string.Equals(answer.Currency ?? limits.Currency, currency, StringComparison.OrdinalIgnoreCase)))
-            && (string.Equals(answer.InputHash, hash, StringComparison.Ordinal)
-                // The person wrote another amount: it is the limit of this run for this tool, whatever offer comes next.
-                || (answer.HasValue && code == AgentReasons.ToolAmountOverLimit && answer.Code == code)));
+        {
+            var yes = new AgentGivenYes(answer.Code, answer.Amount, answer.Currency, AgentJson.Read<AgentQuestion>(answer.QuestionJson)?.Facts);
+            return (string.Equals(answer.InputHash, hash, StringComparison.Ordinal) && AgentConfirmationRule.Covers(yes, code, preview.Confirmation, limits))
+                   // The person wrote another amount: it is the limit of this run for this tool, whatever offer comes next.
+                   || (answer.HasValue && code == AgentReasons.ToolAmountOverLimit && answer.Code == code && AgentConfirmationRule.IsWithin(yes, preview.Confirmation, limits));
+        });
     }
 
-    // Outside a run the yes is the one written in the request to the Builder, for the person who made it and for this input only.
+    // Outside a run the yes is the one written in the request to the Builder or of a connected assistant, for the person who made it and for this input only.
     private async Task<bool> IsApprovedInRequestAsync(
-        AgentToolDescriptor tool, AgentToolCall call, string hash, AgentToolResult preview, AgentExecutionLimits limits, CancellationToken ct)
+        AgentToolDescriptor tool, AgentToolCall call, string hash, AgentToolResult preview, AgentExecutionLimits limits, string code, CancellationToken ct)
     {
         if (AgentRequestAction.RequestOf(call.IdempotencyKey) is not { } requestId)
             return false;
@@ -272,9 +271,7 @@ public sealed class AgentToolRunner(
                && string.Equals(action.Tool, tool.Name, StringComparison.Ordinal)
                && string.Equals(action.Key, call.IdempotencyKey, StringComparison.Ordinal)
                && string.Equals(action.InputHash, hash, StringComparison.Ordinal)
-               && (preview.Confirmation?.Amount is not { } amount
-                   || (action.Amount is { } most && amount <= most
-                       && string.Equals(action.Currency ?? limits.Currency, preview.Confirmation.Currency ?? limits.Currency, StringComparison.OrdinalIgnoreCase)));
+               && AgentConfirmationRule.Covers(new AgentGivenYes(action.Code, action.Amount, action.Currency, action.Facts), code, preview.Confirmation, limits);
     }
 
     private async Task<bool> IsAskedByFlowAsync(AgentToolDescriptor tool, AgentToolCall call, CancellationToken ct)
@@ -373,9 +370,9 @@ public sealed class AgentToolRunner(
         var facts = new Dictionary<string, string>(request?.Facts ?? new Dictionary<string, string>(), StringComparer.Ordinal);
         if (request?.Amount is { } amount)
         {
-            facts.TryAdd("amount", AgentAmounts.Format(amount, request.Currency ?? limits.Currency));
-            if (limits.MaxAmount is { } most)
-                facts.TryAdd("limit", AgentAmounts.Format(most, limits.Currency));
+            facts.TryAdd(AgentConfirmationRule.AmountFact, AgentAmounts.Format(amount, request.Currency ?? limits.Currency));
+            if (limits.MaxAmount is { } most && AgentConfirmationRule.IsOver(amount, request.Currency, limits))
+                facts.TryAdd(AgentConfirmationRule.LimitFact, AgentAmounts.Format(most, limits.Currency));
         }
 
         return preview with

@@ -26,7 +26,8 @@ public static class AgentLearningDtoMapper
             memory.AuthorName,
             memory.ByReader,
             memory.HasChosenExpiry ? null : memory.ExpiresAt,
-            memory.Setting is { } setting ? new AgentMemorySettingDto(setting.Code, setting.Current, setting.Url) : null);
+            memory.Setting is { } setting ? new AgentMemorySettingDto(setting.Code, setting.Current, setting.Url) : null,
+            memory.LastUsedAt);
     }
 
     public static AgentSuggestionDto Suggestion(AutomationSuggestionView suggestion)

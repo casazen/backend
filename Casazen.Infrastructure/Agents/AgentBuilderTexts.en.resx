@@ -192,6 +192,12 @@
   <data name="NoAgentNeeded" xml:space="preserve">
     <value>No agent is needed here: the steps are always the same.</value>
   </data>
+  <data name="ReadyFlowChosen" xml:space="preserve">
+    <value>Use the ready flow “{0}”</value>
+  </data>
+  <data name="ReadyFlowAlreadyOn" xml:space="preserve">
+    <value>You already have “{0}” switched on, doing the same job at the same moment. If you switch this one on too the job is done twice: pause that one first.</value>
+  </data>
   <data name="NothingChanges" xml:space="preserve">
     <value>All right, nothing changes.</value>
   </data>

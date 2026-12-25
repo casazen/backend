@@ -54,6 +54,68 @@ public class AgentScriptStepPostgresTests(AutomationWorld world) : AutomationTes
     }
 
     [PostgresFact]
+    public async Task Script_ThatUsesTheClockAndChance_DoesNotRepeatItselfAfterTheYes()
+    {
+        const string code = """
+            const by = new Date(Date.now() + 3600000).toISOString();
+            casazen.test.order({ who: `Bianchi ${by} ${new Date().getTime()} ${Math.random()}`, amount: 20 });
+            casazen.test.order({ who: 'Rossi', amount: 90 });
+            return { by, now: input.now };
+            """;
+        var workspace = await SeedAsync();
+        var runId = await StartAsync(workspace, await ScriptedFlowAsync(workspace, OneScript, AgentAutonomy.WithinLimits, Script(code, "test.order")));
+        Assert.Equal(AgentRunStatus.WaitingPerson, (await RunAsync(workspace, runId)).Status);
+        Assert.Single(OrdersOf(workspace));
+
+        Factory.Clock.Advance(TimeSpan.FromHours(3));
+        await AnswerAsync(workspace, runId, AgentAnswerOptions.Approve);
+        var done = await RunAsync(workspace, runId);
+
+        Assert.Equal((AgentRunStatus.Done, 2), (done.Status, OrdersOf(workspace).Count));
+        var output = OutputOf(done.StateJson, "conti");
+        Assert.Equal(TimeSpan.FromHours(1), output.GetProperty("by").GetDateTime() - output.GetProperty("now").GetDateTime());
+    }
+
+    [PostgresFact]
+    public async Task Script_ThatAsksWithTheClock_AsksOnlyOnce()
+    {
+        const string code = """
+            casazen.test.order({ who: 'Rossi ' + new Date().toISOString(), amount: 90 });
+            return {};
+            """;
+        var workspace = await SeedAsync();
+        var runId = await StartAsync(workspace, await ScriptedFlowAsync(workspace, OneScript, AgentAutonomy.WithinLimits, Script(code, "test.order")));
+        Assert.Equal(AgentRunStatus.WaitingPerson, (await RunAsync(workspace, runId)).Status);
+
+        await AnswerAsync(workspace, runId, AgentAnswerOptions.Approve);
+
+        Assert.Equal((AgentRunStatus.Done, 1), ((await RunAsync(workspace, runId)).Status, OrdersOf(workspace).Count));
+    }
+
+    [PostgresFact]
+    public async Task Script_ThatStartsAgain_KeepsWhatItHadRead()
+    {
+        const string code = """
+            const look = casazen.test.look({});
+            casazen.test.order({ who: look.free ? 'Bianchi' : 'Verdi', amount: 20 });
+            casazen.test.order({ who: 'Rossi', amount: 90 });
+            return { free: look.free };
+            """;
+        var workspace = await SeedAsync();
+        var runId = await StartAsync(workspace, await ScriptedFlowAsync(workspace, OneScript, AgentAutonomy.WithinLimits, Script(code)));
+        Assert.Equal(AgentRunStatus.WaitingPerson, (await RunAsync(workspace, runId)).Status);
+
+        Factory.Probe.Taken[workspace.OrgId] = true;
+        await AnswerAsync(workspace, runId, AgentAnswerOptions.Approve);
+        var done = await RunAsync(workspace, runId);
+
+        Assert.Equal(AgentRunStatus.Done, done.Status);
+        Assert.Equal(["Bianchi", "Rossi"], OrdersOf(workspace));
+        Assert.True(OutputOf(done.StateJson, "conti").GetProperty("free").GetBoolean());
+        Assert.Single(Factory.Probe.Looks, call => call.OrgId == workspace.OrgId);
+    }
+
+    [PostgresFact]
     public async Task Script_WithANoFromThePerson_LeavesTheCaseToThem()
     {
         var workspace = await SeedAsync();

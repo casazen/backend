@@ -6,6 +6,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
 using Casazen.Core.Agents;
+using Casazen.Core.Agents.Enums;
 using Casazen.Core.Agents.Portals;
 using Casazen.Core.Exceptions;
 using Casazen.Infrastructure.Agents;
@@ -61,15 +62,24 @@ public partial class PortalTextTests
         });
     }
 
+    // The people who said yes agreed to these words, and the register names them by version: a row here is only added. New words are a new version, that asks everybody again.
     [Theory]
-    [InlineData("AgentPortalConsentSpid", PortalConsent.SpidVersion, "6a27965579a2bd55")]
-    [InlineData("AgentPortalConsentCodes", PortalConsent.CodesVersion, "23116aa0fbed350c")]
-    public void Consent_ThatChangesItsWords_NeedsANewVersion(string key, string version, string words)
+    [InlineData("spid-2026-12-24", "6a27965579a2bd55")]
+    [InlineData("codes-2026-12-24", "23116aa0fbed350c")]
+    public void Consent_OnceShown_KeepsItsWords(string version, string words)
     {
-        var now = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes($"{version}\n{Italian[key]}\n{English[key]}")))[..16];
+        var key = PortalConsent.Texts[version];
 
-        // The people who said yes agreed to these words. Change them together with the version, that asks everybody again.
-        Assert.Equal(words, now);
+        Assert.Equal(words, Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes($"{version}\n{Italian[key]}\n{English[key]}")))[..16]);
+    }
+
+    [Fact]
+    public void Consent_HasTheWordsOfEveryVersion()
+    {
+        var kept = typeof(PortalTextTests).GetMethod(nameof(Consent_OnceShown_KeepsItsWords))!.GetCustomAttributes<InlineDataAttribute>().Select(row => (string)row.GetData(null!).Single()[0]);
+
+        Assert.Equal(PortalConsent.Texts.Keys.Order(StringComparer.Ordinal), kept.Order(StringComparer.Ordinal));
+        Assert.All(Enum.GetValues<PortalAccessKind>().Select(PortalConsent.VersionFor).OfType<string>(), version => Assert.Contains(version, PortalConsent.Texts.Keys));
     }
 
     private static List<string> Facts(string text) => [.. Fact().Matches(text).Select(match => match.Groups[1].Value).Order(StringComparer.Ordinal)];

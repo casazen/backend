@@ -14,7 +14,8 @@ namespace Casazen.Infrastructure.Agents.Services.Improvement;
 
 /// <summary>Looks at the first cases of the versions a person accepted, and puts the one before back in use when things get worse.</summary>
 public sealed class AgentImprovementObserver(
-    AppDbContext db, IAgentFlowService flows, IAgentNoticePublisher publisher, IOptions<AgentImprovementOptions> options, TimeProvider clock, ILogger<AgentImprovementObserver> logger)
+    AppDbContext db, IAgentFlowService flows, IAgentNoticePublisher publisher, AgentSolvedErrors solved, IOptions<AgentImprovementOptions> options, TimeProvider clock,
+    ILogger<AgentImprovementObserver> logger)
 {
     public async Task ObserveAsync(Guid orgId, CancellationToken ct)
     {
@@ -49,6 +50,7 @@ public sealed class AgentImprovementObserver(
         switch (AgentImprovementWatch.Decide(before, after, candidate.ObserveUntil!.Value, clock.GetUtcNow().UtcDateTime))
         {
             case AgentWatchDecision.Confirm:
+                await solved.AddAsync(candidate, ct);
                 await EndAsync(candidate, AgentCandidateStatus.Applied, AgentImprovementEndings.Confirmed, ct);
                 break;
             case AgentWatchDecision.GoBack:
