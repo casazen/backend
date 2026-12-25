@@ -76,6 +76,7 @@ public class DemoShowcaseTests
         Assert.All(selections, s => Assert.Null(s.Validate(CommercialCatalogs.Base31)));
         Assert.Empty(Assert.Single(selections, s => s.Profile == "owner").Addons);
         Assert.Contains("ai", Assert.Single(selections, s => s.Profile == "agency").Addons);
+        Assert.All(selections, s => Assert.True(CommercialPricing.IsIncluded(Enum.Parse<PlanTier>(s.PlanTier), CommercialAddon.Pricing, s.Catalog!.Value)));
     }
 
     [Fact]
@@ -899,6 +900,7 @@ public class DemoShowcaseTests
             .Concat(DemoShowcaseCatalog.SupplierStayCountExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.BookingMoveExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.ManagementAgentRequests.Select(request => request.Scenario))
+            .Concat(DemoShowcaseCatalog.AgentScenarios)
             .Concat(DemoShowcaseCatalog.StayJourneyBookingExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.StayTaskExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.CheckinQueueExamples.Select(example => example.Scenario))

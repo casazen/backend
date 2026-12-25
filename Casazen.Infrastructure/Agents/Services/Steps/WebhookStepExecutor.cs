@@ -7,6 +7,7 @@ using Casazen.Core.Agents.Contracts;
 using Casazen.Core.Agents.Entities;
 using Casazen.Core.Agents.Enums;
 using Casazen.Core.Agents.Models;
+using Casazen.Core.Entities;
 using Casazen.Core.Features;
 using Casazen.Core.Services;
 using Casazen.Infrastructure.Agents.Services.Observability;
@@ -48,6 +49,8 @@ public sealed class WebhookStepExecutor(
             return AgentStepResult.Done(AgentWebhookReasons.Simulated) with { Facts = facts, Outcome = await AsksAsync(context, ct) ? AgentStepOutcome.NeedsConfirmation : AgentStepOutcome.Ok };
         if (context.Memory.Deliveries == 0 && context.Answer is not { Kind: AgentWaitKind.Confirmation } && await AsksAsync(context, ct))
             return AgentStepResult.Suspend(QuestionOf(facts), AgentStepOutcome.NeedsConfirmation) with { Facts = facts };
+        if (await IsOfTheDemoAsync(target, ct))
+            return AgentStepResult.Done(AgentWebhookReasons.Simulated) with { Facts = facts };
 
         var id = IdOf(context.IdempotencyKey);
         var body = await payload.BuildAsync(context, id, target is { IncludesGuests: true, GuestsConfirmedAt: not null }, ct);
@@ -66,6 +69,11 @@ public sealed class WebhookStepExecutor(
             _ => AgentStepResult.Fail(AgentWebhookReasons.Refused) with { Facts = facts },
         };
     }
+
+    // The address of the demo belongs to nobody: the run goes on to its end, and nothing leaves CasaZen.
+    private Task<bool> IsOfTheDemoAsync(AgentWebhookTarget target, CancellationToken ct) =>
+        db.TestDataMarkers.AnyAsync(
+            marker => marker.OrgId == target.OrgId && marker.EntityType == TestDataEntities.AgentWebhookTarget && marker.EntityId == target.Id && marker.Origin == TestDataOrigins.Showcase, ct);
 
     private async Task<AgentWebhookAnswer> SendAsync(AgentStepContext context, AgentWebhookMessage message, CancellationToken ct)
     {

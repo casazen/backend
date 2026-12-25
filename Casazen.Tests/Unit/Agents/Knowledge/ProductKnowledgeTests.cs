@@ -90,6 +90,7 @@ public class ProductKnowledgeTests
     [InlineData("Console staff")]
     [InlineData("Business plan")]
     [InlineData("pilota")]
+    [InlineData("Grafana")]
     public void Articles_DoNotSpeakOfWhatIsNotForTheUsers(string words) =>
         Assert.DoesNotContain(Everything.All, article => article.Text.It.Contains(words, StringComparison.OrdinalIgnoreCase));
 
@@ -104,6 +105,21 @@ public class ProductKnowledgeTests
         Assert.Contains(Everything.All, article => article.Text.It.Contains("senza immobile né prenotazione", StringComparison.Ordinal));
         Assert.DoesNotContain(withoutProof.All, article => article.Text.It.Contains("senza immobile né prenotazione", StringComparison.Ordinal));
         Assert.Contains(withoutProof.All, article => article.Text.It.Contains("Il gestore crea una richiesta per immobile", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData(FeatureFlags.AgentMemory, "memoria")]
+    [InlineData(FeatureFlags.AutomationSuggestions, "suggerimenti")]
+    [InlineData(FeatureFlags.AgentBrowser, "siti-collegati")]
+    [InlineData(FeatureFlags.AgentImprovement, "miglioramenti")]
+    [InlineData(FeatureFlags.AgentMcp, "assistenti-esterni")]
+    [InlineData(FeatureFlags.AgentWebhooks, "servizi-esterni")]
+    public void PieceOfTheFlows_IsToldOnlyWithItsFunctionOn(string flag, string piece)
+    {
+        var key = $"guide.lavori-affidati-a-casazen.{piece}";
+
+        Assert.Contains(Everything.All, article => article.Key == key);
+        Assert.DoesNotContain(KnowledgeWith(FeatureFlags.All.Except([flag])).All, article => article.Key == key);
     }
 
     [Fact]
@@ -123,6 +139,7 @@ public class ProductKnowledgeTests
     [InlineData("it", "quanti immobili posso avere nell'abbonamento", "guide.abbonamento-e-accessi.immobili")]
     [InlineData("it", "come funziona l'imposta di soggiorno", "guide.adempimenti-e-fiscalita-operativa.imposta-di-soggiorno")]
     [InlineData("it", "che foto deve fare chi fa le pulizie per chiudere il lavoro", "guide.community-e-rete-di-fornitori.prova-del-lavoro")]
+    [InlineData("it", "chi è responsabile di un flusso", "guide.lavori-affidati-a-casazen.chi-risponde")]
     [InlineData("it", "cerca le prenotazioni di una casa", "function.bookings.search")]
     [InlineData("it", "sposta la pulizia a un altro orario", "function.cleaning.move")]
     [InlineData("en", "search the bookings of a property", "function.bookings.search")]

@@ -26,6 +26,7 @@ public static class ProductGuide
         "Incassi e rendicontazione Agency",
         "Community e rete di fornitori",
         "Comunicazione, routine e continuità",
+        "Lavori affidati a CasaZen",
     ];
 
     public static IReadOnlyDictionary<string, string> LeftOut { get; } = new Dictionary<string, string>(StringComparer.Ordinal)
@@ -36,6 +37,7 @@ public static class ProductGuide
         ["Affitti lunghi · Dal contratto alla chiusura"] = "The long rentals are for internal use only: no customer can open them yet.",
         ["Dalla vetrina alla prenotazione diretta del fornitore"] = "The console of the suppliers, who have no agents.",
         ["Fatturazione dei fornitori"] = "The console of the suppliers, who have no agents.",
+        ["Punti da confermare sui lavori affidati"] = "What CasaZen still has to try or to decide: it is work of its staff.",
         ["Verifica delle integrazioni"] = "The console of the staff of the platform.",
     };
 

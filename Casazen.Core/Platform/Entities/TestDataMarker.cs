@@ -241,4 +241,18 @@ public static class TestDataEntities
     public const string GuestCheckInSession = "GuestCheckInSession";
 
     public const string BiometricVerificationLog = "BiometricVerificationLog";
+
+    // The runs, the notices, the versions, the scripts and the proposals go with their flow (cascade): the reset deletes the questions left in the approval queue itself.
+    public const string AgentFlow = "AgentFlow";
+
+    public const string AgentWebhookTarget = "AgentWebhookTarget";
+
+    public const string AgentMemory = "AgentMemory";
+
+    public const string AutomationSuggestion = "AutomationSuggestion";
+
+    public const string PortalConnection = "PortalConnection";
+
+    // The event of the outbox that holds the other dates offered to a guest.
+    public const string GuestStayOffer = "GuestStayOffer";
 }

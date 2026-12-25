@@ -1,0 +1,291 @@
+using Casazen.Core.Agents;
+using Casazen.Core.Agents.Contracts;
+using Casazen.Core.Agents.Enums;
+using Casazen.Core.Agents.Improvement;
+using Casazen.Core.Agents.Models;
+using Casazen.Core.Agents.Services;
+
+namespace Casazen.Core.Demo;
+
+public static partial class DemoShowcaseCatalog
+{
+    public static DemoAgentRoutineFlowTemplate AgentRoutineFlow { get; } = new("pulizia-al-checkout", Scenario.AgentRoutineFlow);
+
+    // Paused: turned on, it would ask the suppliers of the workspace for real work on invented stays.
+    public static DemoAgentReadyFlowTemplate AgentCleaningFlow { get; } =
+        new("pulizie-tra-soggiorni", "Pulizie tra un soggiorno e l'altro (TEST)", "cleanings-between-stays", MaxAmount: 80m, Scenario.AgentCleaningFlow);
+
+    /// <summary>It starts only on request. Its address is confirmed and marked as test data: the engine writes that it would have sent, and nothing leaves CasaZen.</summary>
+    public static DemoAgentScriptFlowTemplate AgentArrivalsFlow { get; } = new(
+        Key: "arrivi-al-gestionale",
+        Name: "Arrivi della settimana al gestionale (TEST)",
+        WebhookAddress: "https://hooks.example.com/casazen-test/arrivi",
+        ScriptStep: "arrivi",
+        ConfirmStep: "conferma",
+        Definition: new AgentFlowDefinition
+        {
+            Goal = new AgentFlowGoal
+            {
+                Text = "Preparare l'elenco degli arrivi della settimana e, dopo il tuo sì, inviarlo al gestionale di prova.",
+                Checks = [AgentFlowPlanner.StepsCompletedCheck],
+            },
+            Steps =
+            [
+                new AgentFlowStep { Key = "arrivi", Kind = AgentStepKind.Script, Script = "arrivi", Name = new("Prepara l'elenco degli arrivi", "Prepare the list of arrivals") },
+                new AgentFlowStep
+                {
+                    Key = "conferma",
+                    Kind = AgentStepKind.Confirm,
+                    After = ["arrivi"],
+                    Name = new("Chiedi conferma", "Ask for confirmation"),
+                    Message = "Posso inviare gli arrivi della settimana al gestionale di prova?",
+                    Input = ["arrivi"],
+                },
+                new AgentFlowStep
+                {
+                    Key = "invio",
+                    Kind = AgentStepKind.Webhook,
+                    After = ["conferma"],
+                    When = "step.conferma.ok",
+                    Name = new("Invia al gestionale di prova", "Send to the test system"),
+                    Target = AgentWebhookTargetKeys.Of("hooks.example.com"),
+                    Input = ["arrivi"],
+                },
+            ],
+            Limits = new AgentFlowLimits { MaxSteps = 6 },
+        },
+        Versions:
+        [
+            new AgentScriptDraft(
+                "arrivi",
+                """
+                const list = casazen.bookings.arrivals({ days: 7 });
+                const arrivals = list.arrivals.map(item => ({
+                  property: item.booking.property,
+                  day: item.booking.checkIn,
+                  guests: item.booking.guests,
+                }));
+                return {
+                  from: list.from,
+                  to: list.to,
+                  arrivals,
+                  summary: arrivals.map(row => `${row.property}: ${row.day}, ospiti ${row.guests}`).join('\n'),
+                };
+                """,
+                "Legge gli arrivi dei prossimi 7 giorni e ne fa un elenco con casa, giorno e numero di ospiti.",
+                ["bookings.arrivals"]),
+            new AgentScriptDraft(
+                "arrivi",
+                """
+                const list = casazen.bookings.arrivals({ days: 7 });
+                const arrivals = list.arrivals.map(item => ({
+                  property: item.booking.property,
+                  day: item.booking.checkIn,
+                  enterFrom: item.enterFrom,
+                  guests: item.booking.guests,
+                }));
+                return {
+                  from: list.from,
+                  to: list.to,
+                  arrivals,
+                  summary: arrivals.map(row => `${row.property}: ${row.day} dalle ${row.enterFrom}, ospiti ${row.guests}`).join('\n'),
+                };
+                """,
+                "Legge gli arrivi dei prossimi 7 giorni e ne fa un elenco con casa, giorno, ora di ingresso e numero di ospiti.",
+                ["bookings.arrivals"]),
+            new AgentScriptDraft(
+                "arrivi",
+                """
+                const list = casazen.bookings.arrivals({ days: 7 });
+                const requests = casazen.guests.requests({});
+                const open = new Set([...requests.stayChanges, ...requests.extras].map(item => item.bookingId));
+                const arrivals = list.arrivals.map(item => ({
+                  property: item.booking.property,
+                  day: item.booking.checkIn,
+                  enterFrom: item.enterFrom,
+                  guests: item.booking.guests,
+                  openRequest: open.has(item.booking.bookingId),
+                }));
+                return {
+                  from: list.from,
+                  to: list.to,
+                  arrivals,
+                  summary: arrivals
+                    .map(row => `${row.property}: ${row.day} dalle ${row.enterFrom}, ospiti ${row.guests}${row.openRequest ? ', richiesta aperta' : ''}`)
+                    .join('\n'),
+                };
+                """,
+                "Legge gli arrivi dei prossimi 7 giorni e ne fa un elenco con casa, giorno, ora di ingresso, numero di ospiti e richieste ancora aperte.",
+                ["bookings.arrivals", "guests.requests"]),
+        ],
+        ActiveVersion: 2,
+        Scenario.AgentScriptFlow);
+
+    public static DemoAgentWaitingRunTemplate AgentWaitingRun { get; } = new("arrivi-in-attesa", "arrivi-al-gestionale", Days: 7, StartedHoursAgo: 2, Scenario.AgentWaitingRun);
+
+    /// <summary>One version CasaZen turned on by itself, and one that reads more than before and waits for the person.</summary>
+    public static IReadOnlyList<DemoAgentNoticeTemplate> AgentUpdateNotices { get; } =
+    [
+        new(
+            "arrivi-al-gestionale",
+            AgentFlowNoticeStatus.Applied,
+            FromVersion: 1,
+            ToVersion: 2,
+            HoursAgo: 72,
+            Items:
+            [
+                new AgentNoticeItem(
+                    new("Che cosa è successo", "What happened"),
+                    new(
+                        "CasaZen ha cambiato «Prossimi arrivi» (TEST). Ho adattato il flusso e l'ho provato su 6 casi.",
+                        "CasaZen changed «Upcoming arrivals» (TEST). I adapted the flow and tried it on 6 cases.")),
+                new AgentNoticeItem(
+                    new("Adesso puoi leggere anche l'ora di ingresso di ogni arrivo.", "You can now also read the check-in time of each arrival."),
+                    new("Nel passo «Prepara l'elenco degli arrivi»", "In the step «Prepare the list of arrivals»")),
+            ],
+            Scenario.AgentUpdateNotice),
+        new(
+            "arrivi-al-gestionale",
+            AgentFlowNoticeStatus.Available,
+            FromVersion: 2,
+            ToVersion: 3,
+            HoursAgo: 3,
+            Items:
+            [
+                new AgentNoticeItem(
+                    new("Che cosa è successo", "What happened"),
+                    new(
+                        "CasaZen ha cambiato «Prossimi arrivi» (TEST). La versione nuova del flusso legge anche le richieste degli ospiti: la accendi tu. Intanto il flusso lavora come prima.",
+                        "CasaZen changed «Upcoming arrivals» (TEST). The new version of the flow also reads the requests of the guests: you turn it on. Until then the flow works as before.")),
+                new AgentNoticeItem(
+                    new("Adesso puoi vedere quali arrivi hanno una richiesta ancora aperta.", "You can now see which arrivals have a request that is still open."),
+                    new("Nel passo «Prepara l'elenco degli arrivi»", "In the step «Prepare the list of arrivals»")),
+            ],
+            Scenario.AgentUpdateNotice),
+    ];
+
+    public static IReadOnlyList<DemoAgentMemoryTemplate> AgentMemories { get; } =
+    [
+        new("asciugamani-villa-lago", "villa-lago", "TEST: serve un set di asciugamani in più per ogni ospite.", CheckOutTime: null, Cases: 0, Scenario.AgentMemories),
+        new("checkout-villa-lago", "villa-lago", Text: null, CheckOutTime: "11:00", Cases: 4, Scenario.AgentMemories),
+    ];
+
+    /// <summary>What CasaZen would notice of a host who raises the prices of the weekend by hand, week after week.</summary>
+    public static DemoAgentSuggestionTemplate AgentSuggestion { get; } = new(
+        "prezzi-fine-settimana",
+        new AutomationPattern(
+            OperatorActionCodes.PriceChange, "property", "night-week", [OperatorActionConditions.WeekendNights], OperatorActionConditions.ChoiceUp, Weekday: null, PropertyId: null,
+            Count: 6, WindowDays: 30, Consistency: 0.86m),
+        Scenario.AgentSuggestion);
+
+    /// <summary>The access is of the kind the person does by hand on the official site: there is no credential to invent.</summary>
+    public static DemoAgentSiteTemplate AgentConnectedSite { get; } =
+        new("ross1000-lombardia-test", "ross1000-lombardia", "Regione Lombardia (TEST)", ["istat-month"], "villa-lago", Scenario.AgentConnectedSite);
+
+    /// <summary>One more night for a direct stay, at the price of the house. The guest answers from the reserved page: nobody is written to at the reset.</summary>
+    public static DemoAgentStayOfferTemplate AgentStayOffer { get; } =
+        new("una-notte-in-piu", "origine-sito-casazen", ArrivalDays: 0, DepartureDays: 1, OpenDays: 7, Scenario.AgentStayOffer);
+
+    /// <summary>It only reads and starts only on request, so it can be on: a proposal is accepted only for a flow that is working.</summary>
+    public static DemoAgentImprovedFlowTemplate AgentImprovedFlow { get; } = new(
+        Key: "richieste-degli-ospiti",
+        Name: "Richieste degli ospiti in ordine (TEST)",
+        Definition: new AgentFlowDefinition
+        {
+            Goal = new AgentFlowGoal { Text = "Sapere quali richieste dell'ospite aspettano ancora una risposta.", Checks = [AgentFlowPlanner.StepsCompletedCheck] },
+            Steps =
+            [
+                new AgentFlowStep
+                {
+                    Key = "riepilogo",
+                    Kind = AgentStepKind.Agent,
+                    AgentName = "Richieste degli ospiti",
+                    Skills = [AgentSkillNames.GuestRequests],
+                    Tools = ["guests.requests", "bookings.get"],
+                    Name = new("Prepara il riepilogo", "Prepare the summary"),
+                    Message = "Leggi le richieste ancora aperte dell'ospite e prepara un riepilogo breve. Metti prima quella che scade prima.",
+                },
+            ],
+            Loop = new AgentFlowLoop
+            {
+                Kind = "delegated",
+                MaxAiDecisions = 6,
+                MaxRevisions = 1,
+                OnTransientError = AgentLoopRules.RetryOnce,
+                OnFailure = AgentLoopRules.HandOver,
+            },
+            Limits = new AgentFlowLimits { MaxSteps = 6 },
+            Ask = [AgentReasons.ToolAmountOverLimit],
+        },
+        Scenario.AgentImprovement);
+
+    /// <summary>What CasaZen would propose after the same question came back in most of the cases. The results are of the showcase: no model was asked.</summary>
+    public static DemoAgentImprovementTemplate AgentImprovement { get; } = new(
+        Key: "prima-la-prenotazione",
+        FlowKey: "richieste-degli-ospiti",
+        StepKey: "riepilogo",
+        Task: "Leggi prima la prenotazione: le date del soggiorno e il numero di ospiti sono lì. Poi leggi le richieste ancora aperte dell'ospite e prepara un riepilogo breve. "
+              + "Metti prima quella che scade prima.",
+        What: new("Posso leggere prima la prenotazione, così so già le date.", "I can read the booking first, so I already know the dates."),
+        Code: AgentReasons.AiAsksPerson,
+        Hits: 3,
+        Total: 5,
+        Cases:
+        [
+            new("origine-sito-casazen", AgentCaseGroup.Interested, Before: false, After: true),
+            new("crm-cliente-diretto", AgentCaseGroup.Interested, Before: false, After: true),
+            new("checkin-atteso", AgentCaseGroup.Other, Before: true, After: true),
+            new("crm-ritorno-in-arrivo", AgentCaseGroup.Other, Before: true, After: true),
+        ],
+        Scenario.AgentImprovement);
+
+    /// <summary>Nothing to write: no assistant of another company may connect until an administrator says yes, and a reset leaves that choice as it is.</summary>
+    public static DemoAgentOutsideAccessTemplate AgentOutsideAccess { get; } = new(Allowed: false, Scenario.AgentOutsideAccess);
+
+    public static IReadOnlyList<string> AgentScenarios { get; } =
+    [
+        AgentRoutineFlow.Scenario, AgentCleaningFlow.Scenario, AgentArrivalsFlow.Scenario, AgentWaitingRun.Scenario, Scenario.AgentUpdateNotice,
+        .. AgentMemories.Select(memory => memory.Scenario).Distinct(StringComparer.Ordinal), AgentSuggestion.Scenario, AgentConnectedSite.Scenario,
+        AgentStayOffer.Scenario, AgentImprovement.Scenario, AgentOutsideAccess.Scenario,
+    ];
+}
+
+/// <param name="RoutineKey">The routine of the showcase the flow shows, and nothing else.</param>
+public sealed record DemoAgentRoutineFlowTemplate(string RoutineKey, string Scenario);
+
+public sealed record DemoAgentReadyFlowTemplate(string Key, string Name, string TemplateKey, decimal MaxAmount, string Scenario);
+
+/// <param name="Versions">The code of each version of the flow, from the first: the steps are the same.</param>
+/// <param name="ActiveVersion">The version the flow works with. The ones after it wait for the person.</param>
+public sealed record DemoAgentScriptFlowTemplate(
+    string Key, string Name, string WebhookAddress, string ScriptStep, string ConfirmStep, AgentFlowDefinition Definition, IReadOnlyList<AgentScriptDraft> Versions, int ActiveVersion,
+    string Scenario);
+
+/// <param name="Days">How many days of arrivals of the showcase the run has read.</param>
+public sealed record DemoAgentWaitingRunTemplate(string Key, string FlowKey, int Days, int StartedHoursAgo, string Scenario);
+
+public sealed record DemoAgentNoticeTemplate(
+    string FlowKey, AgentFlowNoticeStatus Status, int FromVersion, int ToVersion, int HoursAgo, IReadOnlyList<AgentNoticeItem> Items, string Scenario);
+
+/// <param name="Text">What the host said; null for a habit CasaZen noticed and proposes.</param>
+public sealed record DemoAgentMemoryTemplate(string Key, string PropertyKey, string? Text, string? CheckOutTime, int Cases, string Scenario);
+
+public sealed record DemoAgentSuggestionTemplate(string Key, AutomationPattern Pattern, string Scenario);
+
+public sealed record DemoAgentSiteTemplate(string Key, string PortalKey, string Label, IReadOnlyList<string> Operations, string PropertyKey, string Scenario);
+
+/// <param name="ArrivalDays">How many days later the guest would arrive.</param>
+/// <param name="DepartureDays">How many days later the guest would leave.</param>
+/// <param name="OpenDays">For how long the guest can answer: longer than a real offer, because the demo is shown for days after the reset.</param>
+public sealed record DemoAgentStayOfferTemplate(string Key, string BookingKey, int ArrivalDays, int DepartureDays, int OpenDays, string Scenario);
+
+public sealed record DemoAgentImprovedFlowTemplate(string Key, string Name, AgentFlowDefinition Definition, string Scenario);
+
+/// <param name="Task">What the step would be asked to do instead.</param>
+/// <param name="Code">How the cases that went wrong ended.</param>
+public sealed record DemoAgentImprovementTemplate(
+    string Key, string FlowKey, string StepKey, string Task, AgentFlowText What, string Code, int Hits, int Total, IReadOnlyList<DemoAgentImprovementCase> Cases, string Scenario);
+
+public sealed record DemoAgentImprovementCase(string BookingKey, AgentCaseGroup Group, bool Before, bool After);
+
+public sealed record DemoAgentOutsideAccessTemplate(bool Allowed, string Scenario);

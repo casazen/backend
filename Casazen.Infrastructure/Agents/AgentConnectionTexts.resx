@@ -462,4 +462,37 @@
   <data name="AgentInputCheckOut" xml:space="preserve">
     <value>Giorno di partenza</value>
   </data>
+  <data name="AgentInputMonth" xml:space="preserve">
+    <value>Mese</value>
+  </data>
+  <data name="AgentInputRoute" xml:space="preserve">
+    <value>Strada dell’invio</value>
+  </data>
+  <data name="AgentInputRouteDirect" xml:space="preserve">
+    <value>collegamento diretto</value>
+  </data>
+  <data name="AgentInputRouteSite" xml:space="preserve">
+    <value>sito della Regione</value>
+  </data>
+  <data name="AgentInputSeal" xml:space="preserve">
+    <value>Impronta dei dati letti</value>
+  </data>
+  <data name="AgentInputReason" xml:space="preserve">
+    <value>Motivo</value>
+  </data>
+  <data name="AgentInputReasonIstatDeclined" xml:space="preserve">
+    <value>hai risposto di no all’invio</value>
+  </data>
+  <data name="AgentInputReasonIstatSiteStopped" xml:space="preserve">
+    <value>il sito si è fermato</value>
+  </data>
+  <data name="AgentInputReasonIstatChanged" xml:space="preserve">
+    <value>i soggiorni sono cambiati dopo la domanda</value>
+  </data>
+  <data name="AgentInputReasonIstatLeftToPerson" xml:space="preserve">
+    <value>lasciato a una persona</value>
+  </data>
+  <data name="AgentInputSiteReason" xml:space="preserve">
+    <value>Perché il sito si è fermato</value>
+  </data>
 </root>

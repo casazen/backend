@@ -338,7 +338,7 @@ public sealed class GuestStayOffers(
 
     private static string Prefix(Guid bookingId) => $"guest-stay-offer:{bookingId:N}:";
 
-    private static string Key(Guid bookingId, Guid offerId) => $"{Prefix(bookingId)}{offerId:N}";
+    internal static string Key(Guid bookingId, Guid offerId) => $"{Prefix(bookingId)}{offerId:N}";
 
     private static string ClosedKey(Guid bookingId, Guid offerId) => $"guest-stay-offer-closed:{bookingId:N}:{offerId:N}";
 

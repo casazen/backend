@@ -65,6 +65,8 @@ public sealed class TelemetryExportTests
             Assert.Equal(HttpStatusCode.OK, answer.StatusCode);
         }
 
+        // The answer reaches the caller before the server closes its own span: only a stopped server has written them all.
+        await app.StopAsync();
         app.Services.GetRequiredService<TracerProvider>().ForceFlush();
 
         var spans = collector.Spans.Where(span => span.TraceId == traceId).ToList();
