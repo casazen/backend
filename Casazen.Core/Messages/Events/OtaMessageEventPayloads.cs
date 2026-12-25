@@ -22,6 +22,11 @@ public sealed record GuestMessageReceivedPayload(
     public const string OtaSource = "Ota";
 
     public const string DirectSource = "Direct";
+
+    /// <summary>False for a message the portal already looked at with the guide of the house: the assistant does not prepare a second answer.</summary>
+    [JsonPropertyName("assistantDrafts")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? AssistantDrafts { get; init; }
 }
 
 /// <summary>

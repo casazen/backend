@@ -56,6 +56,9 @@ public class OutboxEvent : ITenantOwned
 
     public const int ActorUserIdMaxLength = 255;
 
+    /// <summary>The agent run whose action caused the event: the flow of that run does not start again on it.</summary>
+    public Guid? AgentRunId { get; set; }
+
     public DateTime? DispatchedAt { get; set; }
 
     public int Attempts { get; set; }

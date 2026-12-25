@@ -108,12 +108,15 @@ public sealed class GuestMessageService(
         var threadId = await EnsureThreadAsync(booking, now, cancellationToken);
         var answersFromGuide = PortalEnabled && flags?.IsEnabled(FeatureFlags.GuestPortalAutoReplies) == true
             && !redacted && !string.IsNullOrWhiteSpace(guideAnswer);
-        var received = queueDraft ? new GuestMessageReceivedPayload(
+        // An agent may follow what is written in the portal too, unless the guide of the house has already answered.
+        var agentsListen = !queueDraft && !answersFromGuide && flags?.IsEnabled(FeatureFlags.AgentEngine) == true;
+        var received = queueDraft || agentsListen ? new GuestMessageReceivedPayload(
             MessageThreadKey.ForDirect(booking.Id).ToString(),
             GuestMessageReceivedPayload.DirectSource,
             booking.PropertyId,
             booking.Id,
-            GuestMessageReceivedPayload.DirectSource) : null;
+            GuestMessageReceivedPayload.DirectSource)
+        { AssistantDrafts = queueDraft ? null : false } : null;
         var (message, replayed) = await WriteAsync(threadId, booking.OrgId, GuestMessageSender.Guest, GuestMessageRules.OriginOf(GuestMessageSender.Guest), stored, key, null, now, received,
             cancellationToken, answersFromGuide ? guideAnswer : null,
             !answersFromGuide && localDraft is not null ? booking : null, localDraft);

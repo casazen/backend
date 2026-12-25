@@ -121,7 +121,7 @@ public sealed class Ross1000DirectTests
             return new HttpResponseMessage(HttpStatusCode.Unauthorized);
         });
         using var http = new HttpClient(handler);
-        var response = await new Ross1000Client(http).SendAsync(new PropertyIstatCredentials { Username = "user", Password = "SecretFixture" }, m, default);
+        var response = await new Ross1000Client(http).SendAsync(Ross1000Client.Lombardia, new PropertyIstatCredentials { Username = "user", Password = "SecretFixture" }, m, default);
         Assert.Equal("credentials_rejected", response.State);
     }
 

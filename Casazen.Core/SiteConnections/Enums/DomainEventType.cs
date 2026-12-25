@@ -131,4 +131,6 @@ public enum DomainEventType
     ServiceRequestDeclined = 222,
     ServiceRequestQuoteSent = 223,
     GuestExtraRequested = 224,
+    GuestStayOfferMade = 225,
+    GuestStayOfferClosed = 226,
 }

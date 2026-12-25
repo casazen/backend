@@ -7,12 +7,21 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <!-- Parser of the scripts of the agents, for their analysis: the version the interpreter of Casazen.ScriptHost uses. The interpreter itself never enters
+         this process. -->
+    <PackageReference Include="Acornima" Version="1.9.1" />
+    <!-- Client of the Anthropic messages for the decisions of the agents (Apache-2.0): the version Microsoft Agent Framework 1.28 is built with. -->
+    <PackageReference Include="Anthropic" Version="12.53.0" />
     <PackageReference Include="Auth0.ManagementApi" Version="7.30.0" />
     <PackageReference Include="AWSSDK.S3" Version="4.0.103.4" />
     <PackageReference Include="DnsClient" Version="1.8.0" />
     <PackageReference Include="Google.Apis.Auth" Version="1.80.0" />
     <PackageReference Include="Hangfire.Core" Version="1.8.17" />
     <PackageReference Include="HtmlSanitizer" Version="9.2.1039" />
+    <!-- One decision of an agent (MIT): request, format of the tools and reading of the answer. The 1.28 line and not the 1.29, which brings the
+         Microsoft.Extensions packages of .NET 11. The second package speaks the chat completions of OpenAI, DeepSeek and the compatible services. -->
+    <PackageReference Include="Microsoft.Agents.AI" Version="1.28.0" />
+    <PackageReference Include="Microsoft.Extensions.AI.OpenAI" Version="10.11.0" />
     <!-- Pin the patched transitive dependency (GHSA-x33c-w48q-qrgc) until upstream raises its minimum. -->
     <PackageReference Include="Microsoft.AspNetCore.WebUtilities" Version="8.0.34" />
     <PackageReference Include="Microsoft.AspNetCore.DataProtection" Version="10.0.12" />
@@ -50,6 +59,15 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Casazen.Core\Casazen.Core.csproj" />
+    <!-- A program of its own, started as a separate process: built with this project, never loaded by it. -->
+    <ProjectReference Include="..\Casazen.ScriptHost\Casazen.ScriptHost.csproj" ReferenceOutputAssembly="false" Private="false" />
+  </ItemGroup>
+
+  <!-- The files of that program, copied to agent-scripts/ next to every application that uses this library (API and tests). -->
+  <ItemGroup>
+    <ScriptHostFile Include="Casazen.ScriptHost.dll;Casazen.ScriptHost.deps.json;Casazen.ScriptHost.runtimeconfig.json;Jint.dll;Acornima.dll" />
+    <None Include="@(ScriptHostFile->'..\Casazen.ScriptHost\obj\bundle\$(Configuration)\%(Identity)')" Link="agent-scripts\%(Filename)%(Extension)"
+          CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Visible="false" />
   </ItemGroup>
 
   <ItemGroup>
@@ -77,6 +95,11 @@
   <ItemGroup>
     <EmbeddedResource Include="Payments\Schemas\Iso\*.xsd" LogicalName="Casazen.Infrastructure.Payments.Schemas.Iso.%(Filename)%(Extension)" />
     <EmbeddedResource Include="Payments\Schemas\Swiss\*.xsd" LogicalName="Casazen.Infrastructure.Payments.Schemas.Swiss.%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <!-- What CasaZen knows of each public site: one file a site, read and checked at start-up. -->
+  <ItemGroup>
+    <EmbeddedResource Include="Agents\Portals\*.json" LogicalName="Casazen.Infrastructure.Agents.Portals.%(Filename)%(Extension)" />
   </ItemGroup>
 
   <!-- Fonts of the generated PDFs (LT-09): compiled into the assembly, never read from the host. -->

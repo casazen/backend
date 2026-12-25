@@ -6,6 +6,7 @@ COPY ["Directory.Build.props", "./"]
 COPY ["Casazen.Web/Casazen.Web.csproj", "Casazen.Web/"]
 COPY ["Casazen.Core/Casazen.Core.csproj", "Casazen.Core/"]
 COPY ["Casazen.Infrastructure/Casazen.Infrastructure.csproj", "Casazen.Infrastructure/"]
+COPY ["Casazen.ScriptHost/Casazen.ScriptHost.csproj", "Casazen.ScriptHost/"]
 
 RUN dotnet restore "Casazen.Web/Casazen.Web.csproj"
 

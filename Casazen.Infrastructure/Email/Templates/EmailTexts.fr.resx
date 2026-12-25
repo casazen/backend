@@ -352,4 +352,31 @@
   <data name="BookingPaymentLink_Reason" xml:space="preserve">
     <value>Motif : {0}</value>
   </data>
+  <data name="Guest_StayOffer_Subject" xml:space="preserve">
+    <value>Une proposition pour votre séjour : {0}</value>
+  </data>
+  <data name="Guest_StayOffer_Title" xml:space="preserve">
+    <value>{0}, voici une proposition pour votre séjour</value>
+  </data>
+  <data name="Guest_StayOffer_Dates" xml:space="preserve">
+    <value>Vous pouvez séjourner à &lt;strong&gt;{0}&lt;/strong&gt; du &lt;strong&gt;{1}&lt;/strong&gt; au &lt;strong&gt;{2}&lt;/strong&gt;. Nuits : &lt;strong&gt;{3}&lt;/strong&gt;.</value>
+  </data>
+  <data name="Guest_StayOffer_Before" xml:space="preserve">
+    <value>Total actuel</value>
+  </data>
+  <data name="Guest_StayOffer_Total" xml:space="preserve">
+    <value>Nouveau total</value>
+  </data>
+  <data name="Guest_StayOffer_Pay" xml:space="preserve">
+    <value>Si vous acceptez, nous vous envoyons le lien pour payer la différence de &lt;strong&gt;{0}&lt;/strong&gt;.</value>
+  </data>
+  <data name="Guest_StayOffer_Refund" xml:space="preserve">
+    <value>Si vous acceptez, nous vous remboursons &lt;strong&gt;{0}&lt;/strong&gt;.</value>
+  </data>
+  <data name="Guest_StayOffer_Until" xml:space="preserve">
+    <value>La proposition est valable jusqu’au &lt;strong&gt;{0}&lt;/strong&gt;. Tant que vous n’acceptez pas, votre réservation reste inchangée.</value>
+  </data>
+  <data name="Guest_StayOffer_Cta" xml:space="preserve">
+    <value>Voir et accepter</value>
+  </data>
 </root>

@@ -1,0 +1,714 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="AgentToolPricingPropose" xml:space="preserve">
+    <value>Try a price change</value>
+  </data>
+  <data name="AgentToolPricingProposeDetail" xml:space="preserve">
+    <value>Works out the prices before and after, night by night, for each house and channel. It writes nothing.</value>
+  </data>
+  <data name="AgentToolNewsPricingProposeV1" xml:space="preserve">
+    <value>Now you can have a price proposal prepared with the before and after of each night.</value>
+  </data>
+  <data name="AgentToolPricingApply" xml:space="preserve">
+    <value>Change the prices</value>
+  </data>
+  <data name="AgentToolPricingApplyDetail" xml:space="preserve">
+    <value>Writes on the calendar the prices you saw in the proposal. It always asks for your yes.</value>
+  </data>
+  <data name="AgentToolNewsPricingApplyV1" xml:space="preserve">
+    <value>Now you can apply a price proposal with a single yes.</value>
+  </data>
+  <data name="AgentToolOwnersList" xml:space="preserve">
+    <value>Owners and houses</value>
+  </data>
+  <data name="AgentToolOwnersListDetail" xml:space="preserve">
+    <value>Says which owners have which houses and with what share. It does not show names to the AI.</value>
+  </data>
+  <data name="AgentToolNewsOwnersListV1" xml:space="preserve">
+    <value>Now you can ask an agent which owner a house belongs to.</value>
+  </data>
+  <data name="AgentToolOwnersPayments" xml:space="preserve">
+    <value>Payments to owners</value>
+  </data>
+  <data name="AgentToolOwnersPaymentsDetail" xml:space="preserve">
+    <value>Reads the payments made and planned, month by month. It moves no money.</value>
+  </data>
+  <data name="AgentToolNewsOwnersPaymentsV1" xml:space="preserve">
+    <value>Now you can ask for the payments of an owner in a month and open the page already filtered.</value>
+  </data>
+  <data name="AgentToolOwnersStatement" xml:space="preserve">
+    <value>Statement of the month</value>
+  </data>
+  <data name="AgentToolOwnersStatementDetail" xml:space="preserve">
+    <value>Reads income, commissions, costs and what is left to an owner in a month.</value>
+  </data>
+  <data name="AgentToolNewsOwnersStatementV1" xml:space="preserve">
+    <value>Now you can have the statement of an owner explained with the real amounts.</value>
+  </data>
+  <data name="AgentToolOwnersReport" xml:space="preserve">
+    <value>Report on the owners</value>
+  </data>
+  <data name="AgentToolOwnersReportDetail" xml:space="preserve">
+    <value>Prepares a document or a sheet with only the parts you ask for. It sends it to nobody.</value>
+  </data>
+  <data name="AgentToolNewsOwnersReportV1" xml:space="preserve">
+    <value>Now you can have a custom report of the payments to owners, as a PDF or a spreadsheet.</value>
+  </data>
+  <data name="AgentToolPropertiesMissing" xml:space="preserve">
+    <value>What a house is missing</value>
+  </data>
+  <data name="AgentToolPropertiesMissingDetail" xml:space="preserve">
+    <value>Says the next missing thing, one at a time, and goes on from where you left.</value>
+  </data>
+  <data name="AgentToolNewsPropertiesMissingV1" xml:space="preserve">
+    <value>Now you can prepare a new house one question at a time, even over several days.</value>
+  </data>
+  <data name="AgentToolPropertiesCreate" xml:space="preserve">
+    <value>Add a house</value>
+  </data>
+  <data name="AgentToolPropertiesCreateDetail" xml:space="preserve">
+    <value>Creates the draft of a house with what you said. Nobody can book it until you activate it.</value>
+  </data>
+  <data name="AgentToolNewsPropertiesCreateV1" xml:space="preserve">
+    <value>Now you can add a house by answering a few questions.</value>
+  </data>
+  <data name="AgentToolPropertiesUpdate" xml:space="preserve">
+    <value>Complete the data of a house</value>
+  </data>
+  <data name="AgentToolPropertiesUpdateDetail" xml:space="preserve">
+    <value>Writes one thing at a time: texts, guests, rooms, amenities, base price. It asks for your yes when it changes something already written.</value>
+  </data>
+  <data name="AgentToolNewsPropertiesUpdateV1" xml:space="preserve">
+    <value>Now you can complete the page of a house by talking to an agent.</value>
+  </data>
+  <data name="AgentToolPropertiesSetCin" xml:space="preserve">
+    <value>Save the CIN</value>
+  </data>
+  <data name="AgentToolPropertiesSetCinDetail" xml:space="preserve">
+    <value>Checks the form of the CIN, the town and the uploaded document, then asks for your yes. It never makes up a code.</value>
+  </data>
+  <data name="AgentToolNewsPropertiesSetCinV1" xml:space="preserve">
+    <value>Now you can save the CIN after a check on the document.</value>
+  </data>
+  <data name="AgentToolPropertiesReadDocument" xml:space="preserve">
+    <value>Read a document of the house</value>
+  </data>
+  <data name="AgentToolPropertiesReadDocumentDetail" xml:space="preserve">
+    <value>Reads the CIN, guests, square metres and energy class from the document. It saves nothing.</value>
+  </data>
+  <data name="AgentToolNewsPropertiesReadDocumentV1" xml:space="preserve">
+    <value>Now you can have the CIN read from the document you uploaded.</value>
+  </data>
+  <data name="AgentToolPropertiesPublish" xml:space="preserve">
+    <value>Publish on the portals</value>
+  </data>
+  <data name="AgentToolPropertiesPublishDetail" xml:space="preserve">
+    <value>Connects an active house to the channel manager and sends the listing. Only for houses never published and with your yes.</value>
+  </data>
+  <data name="AgentToolNewsPropertiesPublishV1" xml:space="preserve">
+    <value>Now you can send a new house to the portals with a single yes.</value>
+  </data>
+  <data name="AgentReasonPricingProposed" xml:space="preserve">
+    <value>{nights} nights would change from {before} to {after}</value>
+  </data>
+  <data name="AgentReasonPricingProposedShort" xml:space="preserve">
+    <value>I prepared the price proposal</value>
+  </data>
+  <data name="AgentReasonPricingNothingToChange" xml:space="preserve">
+    <value>The prices are already like this</value>
+  </data>
+  <data name="AgentReasonPricingOnePriceForAllChannels" xml:space="preserve">
+    <value>In CasaZen a night has one price, the same for every channel: it cannot be changed on one channel only</value>
+  </data>
+  <data name="AgentReasonPricingChanged" xml:space="preserve">
+    <value>The prices changed in the meantime: a new proposal is needed</value>
+  </data>
+  <data name="AgentReasonPricingApplied" xml:space="preserve">
+    <value>Prices changed for {nights} nights: from {before} to {after}</value>
+  </data>
+  <data name="AgentReasonPricingAppliedShort" xml:space="preserve">
+    <value>Prices changed</value>
+  </data>
+  <data name="AgentReasonPricingAlreadyApplied" xml:space="preserve">
+    <value>These prices were already on the calendar</value>
+  </data>
+  <data name="AgentReasonPricingModuleMissing" xml:space="preserve">
+    <value>The price suggestions are not in your plan. You can say the price or the percentage yourself</value>
+  </data>
+  <data name="AgentReasonPricingConfiguratorOff" xml:space="preserve">
+    <value>The price suggestions of this house are off</value>
+  </data>
+  <data name="AgentReasonPricingBasePriceMissing" xml:space="preserve">
+    <value>The house has no base price</value>
+  </data>
+  <data name="AgentReasonCalendarDayRuleInvalidPrice" xml:space="preserve">
+    <value>The price is not valid</value>
+  </data>
+  <data name="AgentReasonCalendarDayRuleRangeInvalid" xml:space="preserve">
+    <value>The dates are not valid</value>
+  </data>
+  <data name="AgentReasonCalendarDayRuleRangeTooLong" xml:space="preserve">
+    <value>The period is too long</value>
+  </data>
+  <data name="AgentReasonCalendarDayRuleInPast" xml:space="preserve">
+    <value>A past night can no longer be changed</value>
+  </data>
+  <data name="AgentReasonCalendarDayRuleNothingToChange" xml:space="preserve">
+    <value>The prices are already like this</value>
+  </data>
+  <data name="AgentReasonOwnersAgencyPlanOnly" xml:space="preserve">
+    <value>The statements for the owners are in the Agency plan</value>
+  </data>
+  <data name="AgentReasonOwnersAllHousesOnly" xml:space="preserve">
+    <value>Only who works on all the houses sees the accounts of the owners</value>
+  </data>
+  <data name="AgentReasonOwnersPaymentsRead" xml:space="preserve">
+    <value>{count} payments from {from} to {to}: {amount}</value>
+  </data>
+  <data name="AgentReasonOwnersPaymentsReadShort" xml:space="preserve">
+    <value>I read the payments</value>
+  </data>
+  <data name="AgentReasonOwnersNoPayments" xml:space="preserve">
+    <value>No payments from {from} to {to}</value>
+  </data>
+  <data name="AgentReasonOwnersNoPaymentsShort" xml:space="preserve">
+    <value>No payments in this period</value>
+  </data>
+  <data name="AgentReasonOwnersStatementRead" xml:space="preserve">
+    <value>{amount} are left to the owner for the month {month}</value>
+  </data>
+  <data name="AgentReasonOwnersStatementReadShort" xml:space="preserve">
+    <value>I read the statement of the month</value>
+  </data>
+  <data name="AgentReasonOwnersReportReady" xml:space="preserve">
+    <value>The {format} report from {from} to {to} is ready to open</value>
+  </data>
+  <data name="AgentReasonOwnersReportReadyShort" xml:space="preserve">
+    <value>The report is ready to open</value>
+  </data>
+  <data name="AgentReasonOwnersReportInvalid" xml:space="preserve">
+    <value>The period or the parts of the report are not valid: twelve months at most</value>
+  </data>
+  <data name="AgentReasonOwnerNotFound" xml:space="preserve">
+    <value>This owner is not one of yours</value>
+  </data>
+  <data name="AgentReasonPropertiesNextMissing" xml:space="preserve">
+    <value>{house} still needs {count} things</value>
+  </data>
+  <data name="AgentReasonPropertiesNextMissingShort" xml:space="preserve">
+    <value>The house still needs something</value>
+  </data>
+  <data name="AgentReasonPropertiesNothingMissing" xml:space="preserve">
+    <value>Nothing is missing any more</value>
+  </data>
+  <data name="AgentReasonPropertiesUnfinished" xml:space="preserve">
+    <value>Some houses were begun and not finished</value>
+  </data>
+  <data name="AgentReasonPropertiesCreated" xml:space="preserve">
+    <value>I added {house}. It is a draft until you activate it</value>
+  </data>
+  <data name="AgentReasonPropertiesCreatedShort" xml:space="preserve">
+    <value>House added as a draft</value>
+  </data>
+  <data name="AgentReasonPropertiesSaved" xml:space="preserve">
+    <value>I saved it on {house}</value>
+  </data>
+  <data name="AgentReasonPropertiesSavedShort" xml:space="preserve">
+    <value>Saved</value>
+  </data>
+  <data name="AgentReasonPropertiesAlreadySaved" xml:space="preserve">
+    <value>It was already written like this</value>
+  </data>
+  <data name="AgentReasonPropertiesCinSaved" xml:space="preserve">
+    <value>CIN {cin} saved on {house}</value>
+  </data>
+  <data name="AgentReasonPropertiesCinSavedShort" xml:space="preserve">
+    <value>CIN saved</value>
+  </data>
+  <data name="AgentReasonPropertiesCinNotNeeded" xml:space="preserve">
+    <value>The CIN is not needed in this country</value>
+  </data>
+  <data name="AgentReasonInvalidCinFormat" xml:space="preserve">
+    <value>The CIN does not have the right form: check it on the document</value>
+  </data>
+  <data name="AgentReasonDuplicateCin" xml:space="preserve">
+    <value>Another house already has this CIN</value>
+  </data>
+  <data name="AgentReasonPropertiesDocumentRead" xml:space="preserve">
+    <value>I read the document</value>
+  </data>
+  <data name="AgentReasonPropertiesDocumentNotFound" xml:space="preserve">
+    <value>There is no document to read: upload it on the page of the house</value>
+  </data>
+  <data name="AgentReasonPropertiesDocumentUnreadable" xml:space="preserve">
+    <value>The document cannot be read: upload a clearer copy or tell me the data</value>
+  </data>
+  <data name="AgentReasonPropertiesLongRentHouse" xml:space="preserve">
+    <value>This house is for long rents</value>
+  </data>
+  <data name="AgentReasonPropertiesNotActive" xml:space="preserve">
+    <value>First you have to activate the house, then it can be published</value>
+  </data>
+  <data name="AgentReasonPropertiesPublishing" xml:space="preserve">
+    <value>I am sending the listing of {house} to {channels}</value>
+  </data>
+  <data name="AgentReasonPropertiesPublishingShort" xml:space="preserve">
+    <value>I am sending the listing to the portals</value>
+  </data>
+  <data name="AgentReasonPropertiesAlreadyPublishing" xml:space="preserve">
+    <value>The listing is already on the chosen portals or on its way</value>
+  </data>
+  <data name="AgentReasonPropertyNotFound" xml:space="preserve">
+    <value>This house is no longer there</value>
+  </data>
+  <data name="AgentReasonDuplicatePropertyAddress" xml:space="preserve">
+    <value>There is already a house at this address</value>
+  </data>
+  <data name="AgentReasonPlanLimitReached" xml:space="preserve">
+    <value>You reached the number of houses of your plan</value>
+  </data>
+  <data name="AgentReasonOctorateExistingInventoryMustImport" xml:space="preserve">
+    <value>The house is already on the portals: import it from its page, so there is no duplicate</value>
+  </data>
+  <data name="AgentReasonOctorateMappingUnconfirmed" xml:space="preserve">
+    <value>The connection of the house to the channel manager has to be confirmed on its page</value>
+  </data>
+  <data name="AgentReasonListingContentIncomplete" xml:space="preserve">
+    <value>The listing is missing some texts in Italian or English</value>
+  </data>
+  <data name="AgentReasonListingModifiedOutside" xml:space="preserve">
+    <value>The listing was changed outside CasaZen: choose which version to keep on the page of the house</value>
+  </data>
+  <data name="AgentQuestionPricingApply" xml:space="preserve">
+    <value>Shall I change the price of {nights} nights, from {from} to {to}, from {before} to {after}?</value>
+  </data>
+  <data name="AgentQuestionPricingApplyShort" xml:space="preserve">
+    <value>Shall I change the prices?</value>
+  </data>
+  <data name="AgentQuestionPricingApplyDetail" xml:space="preserve">
+    <value>Houses: {houses}. It reaches by itself: {channels}. To update by hand: {byHand}.</value>
+  </data>
+  <data name="AgentQuestionPricingApplyDetailShort" xml:space="preserve">
+    <value>Houses: {houses}. It reaches by itself: {channels}.</value>
+  </data>
+  <data name="AgentQuestionPricingApplyDetailBare" xml:space="preserve">
+    <value>Houses: {houses}. The price changes on the calendar: you update the portals connected by hand.</value>
+  </data>
+  <data name="AgentQuestionPropertiesCreate" xml:space="preserve">
+    <value>Shall I add the house {house}?</value>
+  </data>
+  <data name="AgentQuestionPropertiesCreateShort" xml:space="preserve">
+    <value>Shall I add the house?</value>
+  </data>
+  <data name="AgentQuestionPropertiesCreateDetail" xml:space="preserve">
+    <value>Address: {address}. Guests: {guests}. Bathrooms: {bathrooms}. It stays a draft until you activate it.</value>
+  </data>
+  <data name="AgentQuestionPropertiesCreateDetailShort" xml:space="preserve">
+    <value>It stays a draft until you activate it.</value>
+  </data>
+  <data name="AgentQuestionPropertiesUpdateDescription" xml:space="preserve">
+    <value>Shall I write this description for {house}?</value>
+  </data>
+  <data name="AgentQuestionPropertiesUpdateDescriptionShort" xml:space="preserve">
+    <value>Shall I write the description?</value>
+  </data>
+  <data name="AgentQuestionPropertiesUpdateDescriptionDetail" xml:space="preserve">
+    <value>{value}</value>
+  </data>
+  <data name="AgentQuestionPropertiesUpdateTitle" xml:space="preserve">
+    <value>Shall I use “{value}” as the title of the listing of {house}?</value>
+  </data>
+  <data name="AgentQuestionPropertiesUpdateTitleShort" xml:space="preserve">
+    <value>Shall I change the title of the listing?</value>
+  </data>
+  <data name="AgentQuestionPropertiesUpdateGuests" xml:space="preserve">
+    <value>{house} sleeps up to {value} people. Shall I save it?</value>
+  </data>
+  <data name="AgentQuestionPropertiesUpdateGuestsShort" xml:space="preserve">
+    <value>Shall I save the number of guests?</value>
+  </data>
+  <data name="AgentQuestionPropertiesUpdateBathrooms" xml:space="preserve">
+    <value>{house} has {value} bathrooms. Shall I save it?</value>
+  </data>
+  <data name="AgentQuestionPropertiesUpdateBathroomsShort" xml:space="preserve">
+    <value>Shall I save the number of bathrooms?</value>
+  </data>
+  <data name="AgentQuestionPropertiesUpdateArea" xml:space="preserve">
+    <value>{house} measures {value} square metres. Shall I save it?</value>
+  </data>
+  <data name="AgentQuestionPropertiesUpdateAreaShort" xml:space="preserve">
+    <value>Shall I save the square metres?</value>
+  </data>
+  <data name="AgentQuestionPropertiesUpdatePrice" xml:space="preserve">
+    <value>Shall the base price of {house} become {value} a night?</value>
+  </data>
+  <data name="AgentQuestionPropertiesUpdatePriceShort" xml:space="preserve">
+    <value>Shall I change the base price?</value>
+  </data>
+  <data name="AgentQuestionPropertiesUpdatePriceDetail" xml:space="preserve">
+    <value>It applies to the nights without a price of their own.</value>
+  </data>
+  <data name="AgentQuestionPropertiesUpdateRooms" xml:space="preserve">
+    <value>{house} has {rooms} rooms, {bedrooms} of them bedrooms, with {beds} beds. Shall I save it?</value>
+  </data>
+  <data name="AgentQuestionPropertiesUpdateRoomsShort" xml:space="preserve">
+    <value>Shall I save the rooms?</value>
+  </data>
+  <data name="AgentQuestionPropertiesUpdateRoomsDetail" xml:space="preserve">
+    <value>The list of rooms written before is replaced.</value>
+  </data>
+  <data name="AgentQuestionPropertiesUpdateAmenities" xml:space="preserve">
+    <value>Shall I add these amenities to {house}?</value>
+  </data>
+  <data name="AgentQuestionPropertiesUpdateAmenitiesShort" xml:space="preserve">
+    <value>Shall I add these amenities?</value>
+  </data>
+  <data name="AgentQuestionPropertiesUpdateAmenitiesDetail" xml:space="preserve">
+    <value>{listEn}.</value>
+  </data>
+  <data name="AgentQuestionPropertiesSetCin" xml:space="preserve">
+    <value>Shall I save the CIN {cin} for {house}?</value>
+  </data>
+  <data name="AgentQuestionPropertiesSetCinShort" xml:space="preserve">
+    <value>Shall I save the CIN?</value>
+  </data>
+  <data name="AgentQuestionPropertiesSetCinDetail" xml:space="preserve">
+    <value>Compare it with the document before you say yes.</value>
+  </data>
+  <data name="AgentQuestionPropertiesSetCinOtherTown" xml:space="preserve">
+    <value>The CIN {cin} has the code of another town in it. Shall I save it for {house} anyway?</value>
+  </data>
+  <data name="AgentQuestionPropertiesSetCinOtherTownShort" xml:space="preserve">
+    <value>The CIN has the code of another town in it. Shall I save it anyway?</value>
+  </data>
+  <data name="AgentQuestionPropertiesSetCinOtherTownDetail" xml:space="preserve">
+    <value>It can be right if the town changed after it was issued.</value>
+  </data>
+  <data name="AgentQuestionPropertiesSetCinNotOnPaper" xml:space="preserve">
+    <value>I cannot find the CIN {cin} in the document you uploaded. Shall I save it for {house} anyway?</value>
+  </data>
+  <data name="AgentQuestionPropertiesSetCinNotOnPaperShort" xml:space="preserve">
+    <value>I cannot find this CIN in the document you uploaded. Shall I save it anyway?</value>
+  </data>
+  <data name="AgentQuestionPropertiesSetCinNotOnPaperDetail" xml:space="preserve">
+    <value>Check the code on the document again before you say yes.</value>
+  </data>
+  <data name="AgentQuestionPropertiesPublish" xml:space="preserve">
+    <value>Has {house} never been on a portal? If so I send the listing to {channels}.</value>
+  </data>
+  <data name="AgentQuestionPropertiesPublishShort" xml:space="preserve">
+    <value>Has the house never been on a portal? If so I send the listing.</value>
+  </data>
+  <data name="AgentQuestionPropertiesPublishDetail" xml:space="preserve">
+    <value>If it is already online answer no: it has to be imported from its page, or there would be two listings.</value>
+  </data>
+  <data name="OwnerReportTitle" xml:space="preserve">
+    <value>Report on the owners</value>
+  </data>
+  <data name="OwnerReportFileName" xml:space="preserve">
+    <value>owners-report</value>
+  </data>
+  <data name="OwnerReportPayments" xml:space="preserve">
+    <value>Payments</value>
+  </data>
+  <data name="OwnerReportMonths" xml:space="preserve">
+    <value>Months</value>
+  </data>
+  <data name="OwnerReportStays" xml:space="preserve">
+    <value>Stays</value>
+  </data>
+  <data name="OwnerReportCosts" xml:space="preserve">
+    <value>Costs</value>
+  </data>
+  <data name="OwnerReportDate" xml:space="preserve">
+    <value>Date</value>
+  </data>
+  <data name="OwnerReportOwner" xml:space="preserve">
+    <value>Owner</value>
+  </data>
+  <data name="OwnerReportStatementMonth" xml:space="preserve">
+    <value>Statement month</value>
+  </data>
+  <data name="OwnerReportState" xml:space="preserve">
+    <value>State</value>
+  </data>
+  <data name="OwnerReportCurrency" xml:space="preserve">
+    <value>Currency</value>
+  </data>
+  <data name="OwnerReportGross" xml:space="preserve">
+    <value>Gross</value>
+  </data>
+  <data name="OwnerReportWithholding" xml:space="preserve">
+    <value>Withholding</value>
+  </data>
+  <data name="OwnerReportNet" xml:space="preserve">
+    <value>Net</value>
+  </data>
+  <data name="OwnerReportReference" xml:space="preserve">
+    <value>Reference</value>
+  </data>
+  <data name="OwnerReportTotal" xml:space="preserve">
+    <value>Total</value>
+  </data>
+  <data name="OwnerReportMonth" xml:space="preserve">
+    <value>Month</value>
+  </data>
+  <data name="OwnerReportStatus" xml:space="preserve">
+    <value>Status</value>
+  </data>
+  <data name="OwnerReportStay" xml:space="preserve">
+    <value>Stay</value>
+  </data>
+  <data name="OwnerReportChannelCommission" xml:space="preserve">
+    <value>Channel commission</value>
+  </data>
+  <data name="OwnerReportAgencyCommission" xml:space="preserve">
+    <value>Agency commission</value>
+  </data>
+  <data name="OwnerReportStayCosts" xml:space="preserve">
+    <value>Stay costs</value>
+  </data>
+  <data name="OwnerReportExpenses" xml:space="preserve">
+    <value>Expenses</value>
+  </data>
+  <data name="OwnerReportAdjustments" xml:space="preserve">
+    <value>Adjustments</value>
+  </data>
+  <data name="OwnerReportOwnerNet" xml:space="preserve">
+    <value>To the owner</value>
+  </data>
+  <data name="OwnerReportHouse" xml:space="preserve">
+    <value>House</value>
+  </data>
+  <data name="OwnerReportBooking" xml:space="preserve">
+    <value>Booking</value>
+  </data>
+  <data name="OwnerReportArrival" xml:space="preserve">
+    <value>Arrival</value>
+  </data>
+  <data name="OwnerReportDeparture" xml:space="preserve">
+    <value>Departure</value>
+  </data>
+  <data name="OwnerReportNights" xml:space="preserve">
+    <value>Nights</value>
+  </data>
+  <data name="OwnerReportKind" xml:space="preserve">
+    <value>Kind</value>
+  </data>
+  <data name="OwnerReportDescription" xml:space="preserve">
+    <value>Description</value>
+  </data>
+  <data name="OwnerReportAmount" xml:space="preserve">
+    <value>Amount</value>
+  </data>
+  <data name="OwnerReportEmpty" xml:space="preserve">
+    <value>No lines in this period.</value>
+  </data>
+  <data name="OwnerReportSource" xml:space="preserve">
+    <value>Amounts read from CasaZen when the file was opened. Open months are an estimate.</value>
+  </data>
+  <data name="OwnerReportStateRecorded" xml:space="preserve">
+    <value>Recorded</value>
+  </data>
+  <data name="OwnerReportStateScheduled" xml:space="preserve">
+    <value>Scheduled</value>
+  </data>
+  <data name="OwnerReportStateSent" xml:space="preserve">
+    <value>Sent to the bank</value>
+  </data>
+  <data name="OwnerReportStatePaid" xml:space="preserve">
+    <value>Paid</value>
+  </data>
+  <data name="OwnerReportStatusEstimate" xml:space="preserve">
+    <value>Estimate</value>
+  </data>
+  <data name="OwnerReportStatusFinal" xml:space="preserve">
+    <value>Final</value>
+  </data>
+  <data name="OwnerReportLineIntervention" xml:space="preserve">
+    <value>Job</value>
+  </data>
+  <data name="OwnerReportLineCleaning" xml:space="preserve">
+    <value>Cleaning</value>
+  </data>
+  <data name="OwnerReportLineFlatFee" xml:space="preserve">
+    <value>Flat fee of the mandate</value>
+  </data>
+  <data name="OwnerReportLineCharge" xml:space="preserve">
+    <value>Charge</value>
+  </data>
+  <data name="OwnerReportLineExpense" xml:space="preserve">
+    <value>Expense</value>
+  </data>
+  <data name="OwnerReportLineAgencyVat" xml:space="preserve">
+    <value>VAT on the agency fee</value>
+  </data>
+  <data name="OwnerReportLineCorrection" xml:space="preserve">
+    <value>Correction</value>
+  </data>
+  <data name="OwnerReportLineOther" xml:space="preserve">
+    <value>Other item</value>
+  </data>
+  <data name="AmenityAirConditioning" xml:space="preserve">
+    <value>Air conditioning</value>
+  </data>
+  <data name="AmenityBBQGrill" xml:space="preserve">
+    <value>BBQ grill</value>
+  </data>
+  <data name="AmenityBalcony" xml:space="preserve">
+    <value>Balcony</value>
+  </data>
+  <data name="AmenityBeachAccess" xml:space="preserve">
+    <value>Beach access</value>
+  </data>
+  <data name="AmenityBikeStorage" xml:space="preserve">
+    <value>Bike storage</value>
+  </data>
+  <data name="AmenityCableTV" xml:space="preserve">
+    <value>Cable TV</value>
+  </data>
+  <data name="AmenityCarbonMonoxideDetector" xml:space="preserve">
+    <value>Carbon monoxide alarm</value>
+  </data>
+  <data name="AmenityCoffeeMaker" xml:space="preserve">
+    <value>Coffee maker</value>
+  </data>
+  <data name="AmenityCrib" xml:space="preserve">
+    <value>Crib</value>
+  </data>
+  <data name="AmenityDiningTable" xml:space="preserve">
+    <value>Dining table</value>
+  </data>
+  <data name="AmenityDishwasher" xml:space="preserve">
+    <value>Dishwasher</value>
+  </data>
+  <data name="AmenityDryer" xml:space="preserve">
+    <value>Dryer</value>
+  </data>
+  <data name="AmenityEVCharger" xml:space="preserve">
+    <value>EV charger</value>
+  </data>
+  <data name="AmenityElevator" xml:space="preserve">
+    <value>Elevator</value>
+  </data>
+  <data name="AmenityFireExtinguisher" xml:space="preserve">
+    <value>Fire extinguisher</value>
+  </data>
+  <data name="AmenityFireplace" xml:space="preserve">
+    <value>Fireplace</value>
+  </data>
+  <data name="AmenityFirstAidKit" xml:space="preserve">
+    <value>First aid kit</value>
+  </data>
+  <data name="AmenityFreeParking" xml:space="preserve">
+    <value>Free parking</value>
+  </data>
+  <data name="AmenityGarage" xml:space="preserve">
+    <value>Garage</value>
+  </data>
+  <data name="AmenityGarden" xml:space="preserve">
+    <value>Garden</value>
+  </data>
+  <data name="AmenityGym" xml:space="preserve">
+    <value>Gym</value>
+  </data>
+  <data name="AmenityHeating" xml:space="preserve">
+    <value>Heating</value>
+  </data>
+  <data name="AmenityHighChair" xml:space="preserve">
+    <value>High chair</value>
+  </data>
+  <data name="AmenityHotTub" xml:space="preserve">
+    <value>Hot tub</value>
+  </data>
+  <data name="AmenityIronAndBoard" xml:space="preserve">
+    <value>Iron and ironing board</value>
+  </data>
+  <data name="AmenityKitchen" xml:space="preserve">
+    <value>Kitchen</value>
+  </data>
+  <data name="AmenityLongTermStaysAllowed" xml:space="preserve">
+    <value>Long stays allowed</value>
+  </data>
+  <data name="AmenityLuggageDropOffAllowed" xml:space="preserve">
+    <value>Luggage drop-off allowed</value>
+  </data>
+  <data name="AmenityMicrowave" xml:space="preserve">
+    <value>Microwave</value>
+  </data>
+  <data name="AmenityOven" xml:space="preserve">
+    <value>Oven</value>
+  </data>
+  <data name="AmenityPaidParking" xml:space="preserve">
+    <value>Paid parking</value>
+  </data>
+  <data name="AmenityPatio" xml:space="preserve">
+    <value>Patio</value>
+  </data>
+  <data name="AmenityPetFriendly" xml:space="preserve">
+    <value>Pets allowed</value>
+  </data>
+  <data name="AmenityPool" xml:space="preserve">
+    <value>Pool</value>
+  </data>
+  <data name="AmenityPrivateEntrance" xml:space="preserve">
+    <value>Private entrance</value>
+  </data>
+  <data name="AmenityRefrigerator" xml:space="preserve">
+    <value>Refrigerator</value>
+  </data>
+  <data name="AmenitySafe" xml:space="preserve">
+    <value>Safe</value>
+  </data>
+  <data name="AmenitySauna" xml:space="preserve">
+    <value>Sauna</value>
+  </data>
+  <data name="AmenitySecurityCameras" xml:space="preserve">
+    <value>Security cameras</value>
+  </data>
+  <data name="AmenitySelfCheckIn" xml:space="preserve">
+    <value>Self check-in</value>
+  </data>
+  <data name="AmenitySmokeDetector" xml:space="preserve">
+    <value>Smoke alarm</value>
+  </data>
+  <data name="AmenitySmokingAllowed" xml:space="preserve">
+    <value>Smoking allowed</value>
+  </data>
+  <data name="AmenityStepFreeAccess" xml:space="preserve">
+    <value>Step-free access</value>
+  </data>
+  <data name="AmenityStove" xml:space="preserve">
+    <value>Stove</value>
+  </data>
+  <data name="AmenityTV" xml:space="preserve">
+    <value>TV</value>
+  </data>
+  <data name="AmenityTerrace" xml:space="preserve">
+    <value>Terrace</value>
+  </data>
+  <data name="AmenityWasher" xml:space="preserve">
+    <value>Washing machine</value>
+  </data>
+  <data name="AmenityWheelchairAccessible" xml:space="preserve">
+    <value>Wheelchair accessible</value>
+  </data>
+  <data name="AmenityWiFi" xml:space="preserve">
+    <value>Wi-Fi</value>
+  </data>
+  <data name="AmenityWorkspace" xml:space="preserve">
+    <value>Dedicated workspace</value>
+  </data>
+</root>

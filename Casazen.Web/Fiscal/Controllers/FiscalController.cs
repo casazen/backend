@@ -2,6 +2,7 @@ using System.ComponentModel.DataAnnotations;
 using Casazen.Core.Authorization;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Services;
+using Casazen.Web.Agents.Support;
 using Casazen.Web.Authorization;
 using Casazen.Web.Infrastructure;
 using Microsoft.AspNetCore.Authorization;
@@ -145,6 +146,7 @@ public class FiscalController(
     /// properties the caller reaches (AM-03).
     /// </summary>
     [HttpGet("reports/annual/{taxYear:int}")]
+    [RecordsExport("fiscalReport")]
     public async Task<IActionResult> AnnualReport(
         int taxYear,
         [FromQuery] DateOnly? from = null,
@@ -168,6 +170,7 @@ public class FiscalController(
     }
 
     [HttpGet("reports/withholding/{taxYear:int}")]
+    [RecordsExport("fiscalReport")]
     public async Task<IActionResult> WithholdingReport(
         int taxYear,
         [FromQuery] DateOnly? from = null,
@@ -195,6 +198,7 @@ public class FiscalController(
     /// <paramref name="to"/> (both required, at most one year) and the amounts recorded by the tourist tax engine (BK-03).
     /// </summary>
     [HttpGet("reports/tourist-tax")]
+    [RecordsExport("fiscalReport")]
     public async Task<IActionResult> TouristTaxReport(
         [FromQuery] DateOnly? from = null,
         [FromQuery] DateOnly? to = null,

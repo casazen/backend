@@ -1,0 +1,84 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="Problem_not_sent" xml:space="preserve">
+    <value>There is no sign that the guests were reported to Alloggiati. Check the details and confirm the submission.</value>
+  </data>
+  <data name="Problem_refused" xml:space="preserve">
+    <value>Alloggiati refused the guest details. Correct them and send again.</value>
+  </data>
+  <data name="Problem_partly_accepted" xml:space="preserve">
+    <value>Alloggiati accepted only some of the guests. Check who is missing and send only those.</value>
+  </data>
+  <data name="Problem_no_answer" xml:space="preserve">
+    <value>We do not know whether Alloggiati received the guests. Look at the portal before you send again.</value>
+  </data>
+  <data name="Problem_sending" xml:space="preserve">
+    <value>The submission to Alloggiati started but no answer came. Look at the portal before you send again.</value>
+  </data>
+  <data name="Problem_guests_incomplete" xml:space="preserve">
+    <value>Fewer guests were reported than the booking has. Check whether someone is missing.</value>
+  </data>
+  <data name="Problem_receipt_by_hand" xml:space="preserve">
+    <value>CasaZen cannot download the Alloggiati receipt for this property. Connect the Alloggiati account in the settings, or upload the receipt yourself.</value>
+  </data>
+  <data name="Problem_credentials_refused" xml:space="preserve">
+    <value>Alloggiati refused the credentials. CasaZen has stopped and does not download the receipts: update the password in the settings.</value>
+  </data>
+  <data name="Problem_count_differs" xml:space="preserve">
+    <value>The numbers do not match: the Alloggiati receipt of {day} says {found} records, CasaZen expected {expected}. Check the portal and upload the right receipt.</value>
+  </data>
+  <data name="Problem_count_open" xml:space="preserve">
+    <value>The numbers of the Alloggiati receipts up to {day} do not say for certain whether these guests are in them. Check the portal and upload the right receipt.</value>
+  </data>
+  <data name="Problem_receipt_missing" xml:space="preserve">
+    <value>The Alloggiati receipt of {day} is missing. Check on the portal that the guests were sent.</value>
+  </data>
+  <data name="Problem_receipt_unreadable" xml:space="preserve">
+    <value>The Alloggiati receipt of {day} is in the archive, but CasaZen cannot read the number of records. Open it and check.</value>
+  </data>
+  <data name="Problem_istat_deadline_unknown" xml:space="preserve">
+    <value>The proof of the ISTAT report of {month} is missing. CasaZen does not know the deadline of your region: check the site of the region and upload the proof.</value>
+  </data>
+  <data name="Problem_istat_missing" xml:space="preserve">
+    <value>The proof of the ISTAT submission for {month} is missing. Check the portal of the region and upload the proof.</value>
+  </data>
+  <data name="Problem_istat_refused" xml:space="preserve">
+    <value>The region refused some ISTAT data for {month}. Days to check: {days}. Correct them and confirm the submission again.</value>
+  </data>
+  <data name="Problem_istat_partial" xml:space="preserve">
+    <value>The region accepted only part of the ISTAT data for {month}. Days to check: {days}.</value>
+  </data>
+  <data name="Problem_istat_no_answer" xml:space="preserve">
+    <value>We do not know whether the region received the ISTAT data for {month}. Days to check: {days}. Look at the portal before you send again.</value>
+  </data>
+  <data name="Problem_istat_credentials_refused" xml:space="preserve">
+    <value>The region refused the ISTAT credentials. CasaZen has stopped: update them in the settings, then confirm the submission for {month}.</value>
+  </data>
+  <data name="OneMore" xml:space="preserve">
+    <value>It also concerns one more stay.</value>
+  </data>
+  <data name="Others" xml:space="preserve">
+    <value>It also concerns {others} more stays.</value>
+  </data>
+  <data name="Expiring" xml:space="preserve">
+    <value>You have until {last}: after that, the portal no longer gives the receipt.</value>
+  </data>
+  <data name="Summary" xml:space="preserve">
+    <value>Arrivals of the last 30 days: {0}. With their proof: {1}. Still waiting: {2}. To check: {3}. ISTAT months to check: {4}.</value>
+  </data>
+  <data name="SummaryActivities" xml:space="preserve">
+    <value>You find what to do in the open activities.</value>
+  </data>
+</root>

@@ -110,7 +110,13 @@ public static class OrgCapabilityCatalog
         new("jobs", OrgCapabilityGroups.Both,
             Full: [P(Short, HostPermissions.ServiceRequestWrite), P(Long, "property.write")],
             ReadOnly: [P(Short, "property.read"), P(Long, "property.read")],
-            Related: []),
+            Related:
+            [
+                P(Short, HostPermissions.AgentsRead),
+                P(Short, HostPermissions.AgentsWrite),
+                P(Long, HostPermissions.AgentsRead),
+                P(Long, HostPermissions.AgentsWrite),
+            ]),
 
         new("people", OrgCapabilityGroups.Account,
             Full: [P(Account, AccountContext.Permissions.MembersManage)],

@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Casazen.Core.Agents.Services;
 using Casazen.Core.Assistant;
 using Casazen.Core.Billing.Services;
 using Casazen.Core.Bookings;
@@ -336,6 +337,27 @@ public class DemoShowcaseTests
             Assert.Equal(BookingStatus.Confirmed, booking.Status);
             Assert.False(Casazen.Core.Services.FiscalCopy.IsOtaBookingSource(booking.Source));
             Assert.True(booking.CheckInOffsetDays > 0);
+        });
+    }
+
+    [Fact]
+    public void ManagementAgents_EachRequestFindsItsDataInTheDemo()
+    {
+        Assert.Equal(
+            new[] { AgentSpecialistKeys.Accounting, AgentSpecialistKeys.Prices, AgentSpecialistKeys.Properties }.Order(StringComparer.Ordinal),
+            DemoShowcaseCatalog.ManagementAgentRequests.Select(request => request.Specialist).Order(StringComparer.Ordinal));
+        Assert.All(DemoShowcaseCatalog.ManagementAgentRequests, request =>
+        {
+            var property = Assert.Single(DemoShowcaseCatalog.Properties, p => p.Key == request.PropertyKey);
+            Assert.Equal(RentalMode.Short, property.Mode);
+            Assert.True(property.NightlyRate > 0);
+            Assert.False(string.IsNullOrWhiteSpace(request.Italian) || string.IsNullOrWhiteSpace(request.English));
+            Assert.Equal(request.Specialist == AgentSpecialistKeys.Properties, !property.Publish);
+            if (request.OwnerKey is { } owner)
+            {
+                Assert.Contains(Assert.Single(DemoShowcaseCatalog.PropertyOwners, o => o.Key == owner).LastName, request.Italian, StringComparison.Ordinal);
+                Assert.Contains(DemoShowcaseCatalog.PropertyOwnerships, share => share.OwnerKey == owner && share.PropertyKey == request.PropertyKey);
+            }
         });
     }
 
@@ -875,6 +897,7 @@ public class DemoShowcaseTests
             .Concat(DemoShowcaseCatalog.CompliancePlaceExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.SupplierStayCountExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.BookingMoveExamples.Select(example => example.Scenario))
+            .Concat(DemoShowcaseCatalog.ManagementAgentRequests.Select(request => request.Scenario))
             .Concat(DemoShowcaseCatalog.StayJourneyBookingExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.StayTaskExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.CheckinQueueExamples.Select(example => example.Scenario))
@@ -966,6 +989,7 @@ public class DemoShowcaseTests
             .Concat(DemoShowcaseCatalog.ReportStays.Select(stay => stay.Scenario))
             .Concat(DemoShowcaseCatalog.GuestGroupFilterExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.AgencyLateArrivalExamples.Select(example => example.Scenario))
+            .Concat(DemoShowcaseCatalog.ReceiptCheckExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.PrepaidServiceBookingExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.ServiceDisputeExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.SelfBillingExamples.Select(example => example.Scenario))
@@ -3283,6 +3307,27 @@ public class DemoShowcaseTests
         {
             Assert.Equal(DemoShowcaseCatalog.Scenario.ComplianceWorkbench, d.Scenario);
             Casazen.Infrastructure.Ross1000.Ross1000MovementBuilder.Validate(new(d.Open, d.OccupiedRooms, d.AvailableRooms, d.AvailableBeds));
+        });
+    }
+
+    [Fact]
+    public void ComplianceEveningCheck_TheRulesSayOfEachReceiptWhatTheDemoSays()
+    {
+        Assert.Contains(DemoShowcaseCatalog.Scenario.ComplianceEveningCheck, DemoShowcaseCatalog.Scenarios);
+        var today = new DateOnly(2027, 1, 20);
+        Assert.Contains(DemoShowcaseCatalog.ReceiptCheckExamples, e => e.Problem is null);
+        Assert.All(DemoShowcaseCatalog.ReceiptCheckExamples, e =>
+        {
+            var arrival = today.AddDays(-e.ArrivedDaysAgo);
+            var stay = new LedgerStay(Guid.NewGuid(), arrival, e.Guests, LedgerSend.Sent, arrival);
+            var receipt = e.RecordsInReceipt is { } records
+                ? new AlloggiatiReceiptReading(AlloggiatiReceiptState.Read, records)
+                : e.HasReceipt ? AlloggiatiReceiptReading.Unreadable : default;
+
+            var result = AlloggiatiLedger.Settle([stay], day => day == arrival ? receipt : default, today);
+
+            Assert.Equal(e.Problem, result.Issues.SingleOrDefault()?.Code);
+            Assert.Equal(e.Problem is null, result.Matched.ContainsKey(stay.Id));
         });
     }
 

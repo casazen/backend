@@ -1,6 +1,7 @@
 using Casazen.Core.Authorization;
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
+using Casazen.Core.Messages.Contracts;
 using Casazen.Core.Models;
 using Casazen.Core.Services;
 using Casazen.Infrastructure.Email;
@@ -41,6 +42,37 @@ public class RoutineBookingActionsTests
 
         Assert.Equal(RoutineActionOutcomes.Done, result.Outcome);
         Assert.Equal(2, messages.Invocations.Count);
+    }
+
+    // Two answers to one message would contradict each other. What the routine sends at its hour answers nobody, and goes.
+    [Theory]
+    [InlineData(true, RoutineActionOutcomes.Blocked, RoutineCodes.AgentAnswers)]
+    [InlineData(false, RoutineActionOutcomes.Done, null)]
+    public async Task AMessageOfTheGuest_ThatAnAgentAnswers_IsNotAnsweredByTheRoutineToo(bool answersMessage, string outcome, string? code)
+    {
+        var rig = new RoutineRig();
+        var booking = await rig.SeedBookingAsync(RoutineRig.OrgA);
+        await using var db = rig.NewDb();
+        var template = new MessageTemplate { OrgId = RoutineRig.OrgA, Name = "Answer", Body = "Hello", Language = "en", IsActive = true };
+        db.MessageTemplates.Add(template);
+        await db.SaveChangesAsync();
+        var thread = MessageThreadKey.ForDirect(booking.Id);
+        var messages = new Mock<IMessageReplyService>();
+        messages.Setup(service => service.ChooseChannelAsync(It.IsAny<HostScope>(), booking.Id, default)).ReturnsAsync(new MessageContactOptions(MessageContactChannel.Direct, thread, null, false, false));
+        messages.Setup(service => service.ReplyAsync(It.IsAny<HostScope>(), thread, "Hello", It.IsAny<string>(), null, MessageOrigin.Automation, null, default))
+            .ReturnsAsync(new MessageReplyResult(MessageContactChannel.Direct, thread, null, OtaMessageDeliveryState.Sent, false, null));
+        var templates = new Mock<IMessageTemplateService>();
+        templates.Setup(service => service.RenderAsync(It.IsAny<HostScope>(), template.Id, thread, default)).ReturnsAsync("Hello");
+        var desk = new Mock<IGuestConversationDesk>();
+        desk.Setup(service => service.IsFollowedByAgentAsync(RoutineRig.OrgA, booking.PropertyId, booking.Id, default)).ReturnsAsync(true);
+        var actions = new RoutineBookingActions(db, messages.Object, templates.Object, Mock.Of<IAccessCodeService>(), Mock.Of<IEmailQueue>(), rig.Jobs.Object, TimeProvider.System, conversations: desk.Object);
+        var payload = new Dictionary<string, object?>(RoutinePayload.Normalize(RoutineRig.PayloadOf(booking)), StringComparer.OrdinalIgnoreCase);
+        if (answersMessage)
+            payload["threadKey"] = thread.ToString();
+
+        var result = await actions.ExecuteAsync(RoutineRig.OrgA, Guid.NewGuid(), 0, Action("MessageToGuest", $$"""{"templateId":"{{template.Id}}"}"""), payload, default);
+
+        Assert.Equal((outcome, code), (result.Outcome, result.Code));
     }
 
     [Theory]

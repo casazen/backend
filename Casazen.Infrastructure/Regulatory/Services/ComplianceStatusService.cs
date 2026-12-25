@@ -656,7 +656,7 @@ public sealed class ComplianceStatusService(
                 .ToListAsync(ct);
 
         var acceptedMonths = automationOn
-            ? await ReadAcceptedIstatMonthsAsync(orgId, scopedIds, months, ct)
+            ? await ReadAcceptedIstatMonthsAsync(db, orgId, scopedIds, months, ct)
             : new Dictionary<(Guid, DateOnly), ComplianceProof>();
 
         foreach (var property in properties)
@@ -762,8 +762,8 @@ public sealed class ComplianceStatusService(
     }
 
     /// <summary>The months whose every day the Region accepted from CasaZen: a day left out, partial or unknown leaves the month open.</summary>
-    private async Task<IReadOnlyDictionary<(Guid PropertyId, DateOnly Month), ComplianceProof>> ReadAcceptedIstatMonthsAsync(
-        Guid orgId, IReadOnlyCollection<Guid> propertyIds, IReadOnlyList<DateOnly> months, CancellationToken ct)
+    internal static async Task<IReadOnlyDictionary<(Guid PropertyId, DateOnly Month), ComplianceProof>> ReadAcceptedIstatMonthsAsync(
+        AppDbContext db, Guid orgId, IReadOnlyCollection<Guid> propertyIds, IReadOnlyList<DateOnly> months, CancellationToken ct)
     {
         var accepted = new Dictionary<(Guid, DateOnly), ComplianceProof>();
         if (months.Count == 0 || propertyIds.Count == 0 || !db.Database.IsNpgsql())

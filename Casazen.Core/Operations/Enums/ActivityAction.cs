@@ -87,4 +87,5 @@ public enum ActivityAction
     StateCleaningVat = 140,
     ReviewImportedProperty = 150,
     NotifyTicinoPolice = 160,
+    CheckIstat = 170,
 }

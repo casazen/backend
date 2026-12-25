@@ -1,0 +1,444 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="AgentPersonAdministrators" xml:space="preserve">
+    <value>Amministratori</value>
+  </data>
+  <data name="AgentToolRoutineMessageToGuest" xml:space="preserve">
+    <value>Invia messaggio all'ospite</value>
+  </data>
+  <data name="AgentToolRoutineNotifyOwner" xml:space="preserve">
+    <value>Notifica proprietario</value>
+  </data>
+  <data name="AgentToolRoutineNotifyStaff" xml:space="preserve">
+    <value>Notifica staff</value>
+  </data>
+  <data name="AgentToolRoutineNotifyTeam" xml:space="preserve">
+    <value>Notifica team</value>
+  </data>
+  <data name="AgentToolRoutineCreateActivity" xml:space="preserve">
+    <value>Crea un promemoria manuale</value>
+  </data>
+  <data name="AgentToolRoutineSendAccessCode" xml:space="preserve">
+    <value>Invia codice di accesso</value>
+  </data>
+  <data name="AgentToolRoutineRequestReview" xml:space="preserve">
+    <value>Richiedi recensione</value>
+  </data>
+  <data name="AgentToolRoutineAddTag" xml:space="preserve">
+    <value>Aggiungi tag</value>
+  </data>
+  <data name="AgentToolRoutineWait" xml:space="preserve">
+    <value>Attendi</value>
+  </data>
+  <data name="AgentToolRoutineCreateCleaningRequest" xml:space="preserve">
+    <value>Crea la pulizia</value>
+  </data>
+  <data name="AgentToolRoutineApplyStayChange" xml:space="preserve">
+    <value>Applica il cambio del soggiorno</value>
+  </data>
+  <data name="AgentReasonRoutineDone" xml:space="preserve">
+    <value>Fatto</value>
+  </data>
+  <data name="AgentReasonRoutineNothingToDo" xml:space="preserve">
+    <value>Non c'era niente da fare</value>
+  </data>
+  <data name="AgentReasonRoutineConditionNotMet" xml:space="preserve">
+    <value>La routine non serviva: questo caso non rientra nelle sue regole</value>
+  </data>
+  <data name="AgentReasonRoutineTestMode" xml:space="preserve">
+    <value>La routine è in prova: non ha fatto niente davvero</value>
+  </data>
+  <data name="AgentReasonRoutineSimulated" xml:space="preserve">
+    <value>Solo una prova: non ho fatto niente davvero</value>
+  </data>
+  <data name="AgentReasonRoutineBlocked" xml:space="preserve">
+    <value>Mi ha fermato una regola di sicurezza</value>
+  </data>
+  <data name="AgentReasonRoutineAgentAnswers" xml:space="preserve">
+    <value>Al messaggio risponde un agente: la routine non ha scritto</value>
+  </data>
+  <data name="AgentReasonRoutineSkipped" xml:space="preserve">
+    <value>Non serviva</value>
+  </data>
+  <data name="AgentReasonRoutineFailed" xml:space="preserve">
+    <value>Non riuscito</value>
+  </data>
+  <data name="AgentReasonRoutineWaiting" xml:space="preserve">
+    <value>Aspetto il prossimo passo della routine</value>
+  </data>
+  <data name="AgentReasonRoutineRunning" xml:space="preserve">
+    <value>La routine sta lavorando</value>
+  </data>
+  <data name="AgentReasonRoutineStuck" xml:space="preserve">
+    <value>La routine non finisce. Controllala tu</value>
+  </data>
+  <data name="AgentReasonRoutineMissing" xml:space="preserve">
+    <value>La routine di questo passo non esiste più</value>
+  </data>
+  <data name="AgentReasonRoutineOff" xml:space="preserve">
+    <value>Le routine non sono attive</value>
+  </data>
+  <data name="AgentReasonRoutineOwnerNoPermission" xml:space="preserve">
+    <value>Chi gestisce il flusso non può usare questa routine</value>
+  </data>
+  <data name="AgentReasonRoutineWould" xml:space="preserve">
+    <value>La routine farebbe la sua azione</value>
+  </data>
+  <data name="AgentReasonRoutineWouldMore" xml:space="preserve">
+    <value>La routine farebbe {count} azioni</value>
+  </data>
+  <data name="AgentReasonRoutineWouldMoreShort" xml:space="preserve">
+    <value>La routine farebbe più di un'azione</value>
+  </data>
+  <data name="AgentReasonRoutineAiPlanInvalid" xml:space="preserve">
+    <value>Non ho capito che cosa doveva fare la routine</value>
+  </data>
+  <data name="AgentReasonRoutineAiNotSelected" xml:space="preserve">
+    <value>Per questo caso non serviva</value>
+  </data>
+  <data name="AgentReasonRoutineAiSubscriptionRequired" xml:space="preserve">
+    <value>Serve il modulo AI</value>
+  </data>
+  <data name="AgentReasonRoutineAiConditionUnknown" xml:space="preserve">
+    <value>Mancano i dati per decidere</value>
+  </data>
+  <data name="AgentReasonRoutineAiConditionFalse" xml:space="preserve">
+    <value>La condizione non era vera</value>
+  </data>
+  <data name="AgentReasonRoutineAiUnavailable" xml:space="preserve">
+    <value>L'AI non ha risposto</value>
+  </data>
+  <data name="AgentReasonRoutineAiUndecided" xml:space="preserve">
+    <value>Fatto, anche senza la conferma dell'AI</value>
+  </data>
+  <data name="AgentReasonRoutineDocumentsComplete" xml:space="preserve">
+    <value>L'ospite ha già mandato i documenti</value>
+  </data>
+  <data name="AgentReasonRoutineConditionInvalid" xml:space="preserve">
+    <value>La condizione della routine non è valida</value>
+  </data>
+  <data name="AgentReasonRoutineActionNotAvailable" xml:space="preserve">
+    <value>Questa azione non è ancora disponibile</value>
+  </data>
+  <data name="AgentReasonRoutineActionsInvalid" xml:space="preserve">
+    <value>Le azioni della routine non si possono leggere</value>
+  </data>
+  <data name="AgentReasonRoutineInactive" xml:space="preserve">
+    <value>La routine è stata spenta mentre aspettava</value>
+  </data>
+  <data name="AgentReasonRoutineActionError" xml:space="preserve">
+    <value>L'azione non è riuscita</value>
+  </data>
+  <data name="AgentReasonRoutineWaitNotScheduled" xml:space="preserve">
+    <value>Non sono riuscito a programmare l'attesa</value>
+  </data>
+  <data name="AgentReasonRoutineActivityNeedsBooking" xml:space="preserve">
+    <value>Serve una prenotazione, e questo caso non ne ha una</value>
+  </data>
+  <data name="AgentReasonRoutineCleaningNeedsBooking" xml:space="preserve">
+    <value>Serve un soggiorno, e questo caso non ne ha uno</value>
+  </data>
+  <data name="AgentReasonRoutineReviewNeedsBooking" xml:space="preserve">
+    <value>Serve una prenotazione, e questo caso non ne ha una</value>
+  </data>
+  <data name="AgentReasonRoutineCleaningNotConfigured" xml:space="preserve">
+    <value>Per questa casa non hai ancora scelto chi fa le pulizie</value>
+  </data>
+  <data name="AgentReasonRoutineCleaningAlreadyPlanned" xml:space="preserve">
+    <value>C'era già una pulizia per questo soggiorno</value>
+  </data>
+  <data name="AgentReasonRoutineReviewInviteNotSent" xml:space="preserve">
+    <value>L'invito a lasciare una recensione non è partito</value>
+  </data>
+  <data name="AgentReasonRoutineBookingNotActive" xml:space="preserve">
+    <value>La prenotazione è stata annullata o l'ospite non è arrivato</value>
+  </data>
+  <data name="AgentReasonRoutineBookingNotFound" xml:space="preserve">
+    <value>Non trovo la prenotazione</value>
+  </data>
+  <data name="AgentReasonRoutineStayChangeMissing" xml:space="preserve">
+    <value>La richiesta dell'ospite non è più in attesa</value>
+  </data>
+  <data name="AgentReasonRoutineStayChangeOutsideLimits" xml:space="preserve">
+    <value>La richiesta è fuori dai limiti della routine: decidi tu</value>
+  </data>
+  <data name="AgentReasonRoutineStayChangeClosed" xml:space="preserve">
+    <value>Il soggiorno non si può più cambiare</value>
+  </data>
+  <data name="AgentReasonRoutineNotFound" xml:space="preserve">
+    <value>La routine non esiste più</value>
+  </data>
+  <data name="AgentReasonRoutineAccessCodeNeedsIdVerification" xml:space="preserve">
+    <value>Il codice parte solo dopo la verifica dell'identità dell'ospite</value>
+  </data>
+  <data name="AgentReasonRoutineAccessCodeUnavailable" xml:space="preserve">
+    <value>Il codice di accesso non è disponibile per questo soggiorno</value>
+  </data>
+  <data name="AgentReasonRoutineAirbnbNotConfirmed" xml:space="preserve">
+    <value>Un ospite di Airbnb si contatta solo dopo la conferma</value>
+  </data>
+  <data name="AgentReasonRoutineCampaignNeedsConsent" xml:space="preserve">
+    <value>L'ospite non ha dato il consenso al marketing</value>
+  </data>
+  <data name="AgentReasonRoutineCampaignNeedsEmail" xml:space="preserve">
+    <value>Manca l'e-mail dell'ospite</value>
+  </data>
+  <data name="AgentReasonRoutineCampaignEmailOff" xml:space="preserve">
+    <value>Le campagne sono in pausa nelle regole del marketing</value>
+  </data>
+  <data name="AgentReasonRoutineMessageTemplateNotFound" xml:space="preserve">
+    <value>Il modello del messaggio manca o è spento</value>
+  </data>
+  <data name="AgentReasonRoutineNoConversation" xml:space="preserve">
+    <value>La prenotazione non ha una conversazione attiva</value>
+  </data>
+  <data name="AgentReasonRoutineMessageUnconfirmed" xml:space="preserve">
+    <value>Il canale non ha confermato l'invio</value>
+  </data>
+  <data name="AgentReasonRoutineContactInfoUnavailable" xml:space="preserve">
+    <value>Il contatto dell'ospite non è disponibile</value>
+  </data>
+  <data name="AgentReasonRoutineEmailQueueFailed" xml:space="preserve">
+    <value>L'e-mail non è partita</value>
+  </data>
+  <data name="AgentReasonRoutineCrmProfileMissing" xml:space="preserve">
+    <value>Il profilo dell'ospite non è ancora disponibile</value>
+  </data>
+  <data name="AgentReasonRoutineCrmTagsInvalid" xml:space="preserve">
+    <value>Il tag non è valido</value>
+  </data>
+  <data name="AgentReasonRoutineScheduledMessageEnded" xml:space="preserve">
+    <value>Il messaggio era già stato inviato o annullato</value>
+  </data>
+  <data name="AgentReasonRoutineScheduledMessageBlocked" xml:space="preserve">
+    <value>Il messaggio programmato è fermo: controllalo nella prenotazione</value>
+  </data>
+  <data name="AgentReasonRoutineCleaningStayNotFound" xml:space="preserve">
+    <value>Non trovo il soggiorno da pulire</value>
+  </data>
+  <data name="AgentReasonRoutineCleaningStaffNotSupported" xml:space="preserve">
+    <value>La persona scelta per le pulizie non può riceverle</value>
+  </data>
+  <data name="AgentReasonRoutineCleaningSetupInvalid" xml:space="preserve">
+    <value>Controlla chi fa le pulizie in questa casa</value>
+  </data>
+  <data name="AgentReasonRoutineCleaningCreationFailed" xml:space="preserve">
+    <value>La pulizia non è stata creata</value>
+  </data>
+  <data name="AgentReasonRoutineCleaningSupplierCurrencyMismatch" xml:space="preserve">
+    <value>Il fornitore usa un'altra valuta</value>
+  </data>
+  <data name="AgentReasonRoutineCleaningNoTimeLeft" xml:space="preserve">
+    <value>Non c'è più tempo per la pulizia</value>
+  </data>
+  <data name="AgentReasonRoutineNotDirect" xml:space="preserve">
+    <value>Le recensioni si chiedono solo per le prenotazioni dirette</value>
+  </data>
+  <data name="AgentReasonRoutineReviewsDisabled" xml:space="preserve">
+    <value>Le recensioni sono spente per questa casa</value>
+  </data>
+  <data name="AgentReasonRoutineNotConfirmed" xml:space="preserve">
+    <value>La prenotazione non è confermata</value>
+  </data>
+  <data name="AgentReasonRoutineNoShow" xml:space="preserve">
+    <value>L'ospite non è arrivato</value>
+  </data>
+  <data name="AgentReasonRoutineTooEarly" xml:space="preserve">
+    <value>È troppo presto: il soggiorno non è ancora finito</value>
+  </data>
+  <data name="AgentReasonRoutineTooLate" xml:space="preserve">
+    <value>È troppo tardi: sono passati più di 14 giorni</value>
+  </data>
+  <data name="AgentReasonRoutineNoEmail" xml:space="preserve">
+    <value>Manca l'e-mail dell'ospite</value>
+  </data>
+  <data name="AgentReasonRoutineAlreadyReviewed" xml:space="preserve">
+    <value>L'ospite ha già scritto la recensione</value>
+  </data>
+  <data name="AgentReasonRoutineAlreadyInvited" xml:space="preserve">
+    <value>L'invito era già partito</value>
+  </data>
+  <data name="AgentReasonBuiltinDone" xml:space="preserve">
+    <value>Fatto</value>
+  </data>
+  <data name="AgentReasonBuiltinSimulated" xml:space="preserve">
+    <value>CasaZen farebbe questo lavoro</value>
+  </data>
+  <data name="AgentReasonBuiltinOff" xml:space="preserve">
+    <value>Questo lavoro di CasaZen è spento</value>
+  </data>
+  <data name="AgentReasonBuiltinNotForCase" xml:space="preserve">
+    <value>Questo lavoro non riguarda il caso</value>
+  </data>
+  <data name="AgentReasonBuiltinOwnerNoPermission" xml:space="preserve">
+    <value>Chi gestisce il flusso non può fare questo lavoro</value>
+  </data>
+  <data name="AgentReasonBuiltinFailed" xml:space="preserve">
+    <value>Non riuscito</value>
+  </data>
+  <data name="AgentReasonBuiltinAlreadyDone" xml:space="preserve">
+    <value>Era già fatto</value>
+  </data>
+  <data name="AgentReasonBuiltinNotConfigured" xml:space="preserve">
+    <value>Per questa casa non hai ancora scelto chi fa le pulizie</value>
+  </data>
+  <data name="AgentReasonBuiltinNothingNew" xml:space="preserve">
+    <value>Nessuna ricevuta nuova</value>
+  </data>
+  <data name="AgentReasonBuiltinCredentialsRefused" xml:space="preserve">
+    <value>Alloggiati Web non accetta le credenziali. Controllale</value>
+  </data>
+  <data name="AgentReasonBuiltinSent" xml:space="preserve">
+    <value>Inviato</value>
+  </data>
+  <data name="AgentReasonBuiltinPrepared" xml:space="preserve">
+    <value>Preparato: aspetta il tuo sì</value>
+  </data>
+  <data name="AgentReasonBuiltinAccepted" xml:space="preserve">
+    <value>Richiesta accettata</value>
+  </data>
+  <data name="AgentReasonBuiltinLeftToHost" xml:space="preserve">
+    <value>Lo lascio decidere a te</value>
+  </data>
+  <data name="AgentReasonBuiltinInProgress" xml:space="preserve">
+    <value>CasaZen ci sta lavorando</value>
+  </data>
+  <data name="AgentReasonBuiltinAlreadyPaid" xml:space="preserve">
+    <value>È già pagato</value>
+  </data>
+  <data name="AgentReasonBuiltinChargedAutomatically" xml:space="preserve">
+    <value>Il saldo si paga da solo</value>
+  </data>
+  <data name="AgentReasonBuiltinPaymentsNotConnected" xml:space="preserve">
+    <value>I pagamenti non sono collegati</value>
+  </data>
+  <data name="AgentReasonBuiltinPaymentUnavailable" xml:space="preserve">
+    <value>Il pagamento non è disponibile</value>
+  </data>
+  <data name="AgentReasonBuiltinAskedRecently" xml:space="preserve">
+    <value>L'ho già chiesto da poco</value>
+  </data>
+  <data name="AgentReasonBuiltinNoEmail" xml:space="preserve">
+    <value>Manca l'e-mail</value>
+  </data>
+  <data name="AgentReasonBuiltinDocumentsComplete" xml:space="preserve">
+    <value>I documenti ci sono già</value>
+  </data>
+  <data name="AgentReasonBuiltinNotApplicable" xml:space="preserve">
+    <value>Questo caso non ne ha bisogno</value>
+  </data>
+  <data name="AgentReasonBuiltinAlreadyReminded" xml:space="preserve">
+    <value>Il promemoria è già partito</value>
+  </data>
+  <data name="AgentReasonBuiltinRequestClosed" xml:space="preserve">
+    <value>La richiesta è già chiusa</value>
+  </data>
+  <data name="AgentReasonBuiltinOutcomeUnknown" xml:space="preserve">
+    <value>Non so se è partito: controlla tu</value>
+  </data>
+  <data name="AgentReasonBuiltinSendFailed" xml:space="preserve">
+    <value>L'invio non è riuscito</value>
+  </data>
+  <data name="AgentReasonBuiltinWouldSend" xml:space="preserve">
+    <value>È in prova: manderebbe il messaggio</value>
+  </data>
+  <data name="AgentReasonBuiltinWouldAccept" xml:space="preserve">
+    <value>È in prova: accetterebbe la richiesta</value>
+  </data>
+  <data name="AgentReasonBuiltinWouldPropose" xml:space="preserve">
+    <value>È in prova: preparerebbe la risposta</value>
+  </data>
+  <data name="AgentReasonBuiltinStayNotFound" xml:space="preserve">
+    <value>Non trovo il soggiorno da pulire</value>
+  </data>
+  <data name="AgentReasonBuiltinStaffNotSupported" xml:space="preserve">
+    <value>La persona scelta per le pulizie non può riceverle</value>
+  </data>
+  <data name="AgentReasonBuiltinSetupInvalid" xml:space="preserve">
+    <value>Controlla chi fa le pulizie in questa casa</value>
+  </data>
+  <data name="AgentReasonBuiltinCreationFailed" xml:space="preserve">
+    <value>La pulizia non è stata creata</value>
+  </data>
+  <data name="AgentReasonBuiltinSupplierCurrencyMismatch" xml:space="preserve">
+    <value>Il fornitore usa un'altra valuta</value>
+  </data>
+  <data name="AgentReasonBuiltinNoTimeLeft" xml:space="preserve">
+    <value>Non c'è più tempo per la pulizia</value>
+  </data>
+  <data name="AgentBuiltinAlloggiatiReceipts" xml:space="preserve">
+    <value>Ricevute di Alloggiati Web</value>
+  </data>
+  <data name="AgentBuiltinAlloggiatiReceiptsGoal" xml:space="preserve">
+    <value>Ogni mattina cerca le ricevute dei giorni prima e le salva nella prenotazione.</value>
+  </data>
+  <data name="AgentBuiltinAlloggiatiReceiptsStart" xml:space="preserve">
+    <value>Ogni mattina</value>
+  </data>
+  <data name="AgentBuiltinCleaningUsual" xml:space="preserve">
+    <value>Pulizia abituale</value>
+  </data>
+  <data name="AgentBuiltinCleaningUsualGoal" xml:space="preserve">
+    <value>Prepara la pulizia di ogni partenza con chi hai scelto per la casa.</value>
+  </data>
+  <data name="AgentBuiltinCleaningUsualStart" xml:space="preserve">
+    <value>Nei giorni prima della partenza</value>
+  </data>
+  <data name="AgentBuiltinMessagesScheduled" xml:space="preserve">
+    <value>Messaggi programmati</value>
+  </data>
+  <data name="AgentBuiltinMessagesScheduledGoal" xml:space="preserve">
+    <value>Manda agli ospiti i messaggi delle tue routine, all'ora giusta.</value>
+  </data>
+  <data name="AgentBuiltinMessagesScheduledStart" xml:space="preserve">
+    <value>All'ora prevista</value>
+  </data>
+  <data name="AgentBuiltinHostBalances" xml:space="preserve">
+    <value>Saldo delle prenotazioni</value>
+  </data>
+  <data name="AgentBuiltinHostBalancesGoal" xml:space="preserve">
+    <value>Chiede all'ospite il saldo prima dell'arrivo.</value>
+  </data>
+  <data name="AgentBuiltinHostBalancesStart" xml:space="preserve">
+    <value>Nei giorni prima dell'arrivo</value>
+  </data>
+  <data name="AgentBuiltinHostGuestDocuments" xml:space="preserve">
+    <value>Documenti degli ospiti</value>
+  </data>
+  <data name="AgentBuiltinHostGuestDocumentsGoal" xml:space="preserve">
+    <value>Ricorda all'ospite di mandare i documenti prima dell'arrivo.</value>
+  </data>
+  <data name="AgentBuiltinHostGuestDocumentsStart" xml:space="preserve">
+    <value>Nei giorni prima dell'arrivo</value>
+  </data>
+  <data name="AgentBuiltinHostOwnerDocuments" xml:space="preserve">
+    <value>Documenti dei proprietari</value>
+  </data>
+  <data name="AgentBuiltinHostOwnerDocumentsGoal" xml:space="preserve">
+    <value>Avvisa il proprietario quando un documento sta per scadere.</value>
+  </data>
+  <data name="AgentBuiltinHostOwnerDocumentsStart" xml:space="preserve">
+    <value>Nei giorni prima della scadenza</value>
+  </data>
+  <data name="AgentBuiltinHostBookingRequests" xml:space="preserve">
+    <value>Richieste di prenotazione</value>
+  </data>
+  <data name="AgentBuiltinHostBookingRequestsGoal" xml:space="preserve">
+    <value>Controlla ogni richiesta e prepara la risposta.</value>
+  </data>
+  <data name="AgentBuiltinHostBookingRequestsStart" xml:space="preserve">
+    <value>Quando arriva una richiesta</value>
+  </data>
+</root>

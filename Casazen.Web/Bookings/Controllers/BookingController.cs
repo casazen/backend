@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Security.Claims;
 using Casazen.Core.Authorization;
 using Casazen.Core.Bookings;
@@ -11,14 +12,18 @@ using Casazen.Core.Services;
 using Casazen.Core.TouristTax;
 using Casazen.Core.Utilities;
 using Casazen.Infrastructure.Services;
+using Casazen.Web.Agents.Support;
 using Casazen.Web.Authorization;
+using Casazen.Web.Bookings.Mapping;
 using Casazen.Web.Configuration;
 using Casazen.Web.DTOs;
 using Casazen.Web.DTOs.Alloggiati;
 using Casazen.Web.Infrastructure;
+using Casazen.Web.Resources;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Localization;
 using Microsoft.Extensions.Options;
 
 namespace Casazen.Web.Controllers;
@@ -203,6 +208,61 @@ public class BookingsController(
 
         var found = ToPage(result, channelPolicy, featureFlags?.IsEnabled(FeatureFlags.BookingWorkspace) == true);
         return Ok(await WithLabelsAsync(found, scope.OrgId, cancellationToken));
+    }
+
+    /// <summary>
+    /// The list of <c>GET /api/bookings/search</c> as a CSV file: the same filters, permissions and order, with every row. 422 <c>csv_too_many_rows</c> when it does not fit in a file.
+    /// </summary>
+    [HttpGet("export")]
+    [RecordsExport("bookings")]
+    [ProducesResponseType(typeof(FileContentResult), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status422UnprocessableEntity)]
+    public async Task<IActionResult> Export(
+        [FromServices] IBookingSearchService searchService,
+        [FromServices] IOrgContextResolver orgContextResolver,
+        [FromServices] IAuthorizationService hostAuthorization,
+        [FromServices] IHostScopeResolver hostScopeResolver,
+        [FromServices] IStringLocalizer<SharedResources> localizer,
+        [FromServices] TimeProvider clock,
+        [FromQuery(Name = "from")] DateOnly? fromDay = null,
+        [FromQuery(Name = "to")] DateOnly? toDay = null,
+        [FromQuery(Name = "status")] string[]? status = null,
+        [FromQuery] string? q = null,
+        [FromQuery] Guid? propertyId = null,
+        [FromQuery] Guid? guestId = null,
+        [FromQuery] DateOnly? arrivalFrom = null,
+        [FromQuery] DateOnly? arrivalTo = null,
+        [FromQuery] string? view = null,
+        [FromQuery(Name = "channel")] string[]? channel = null,
+        [FromQuery(Name = "checkInStatus")] string[]? checkInStatus = null,
+        [FromQuery] string? sort = null,
+        [FromQuery(Name = "origin")] string[]? origin = null,
+        [FromQuery] Guid? labelId = null)
+    {
+        if (GetUserId() == null)
+            return Unauthorized();
+
+        if (TryReadFilters(
+                fromDay, toDay, status, q, propertyId, guestId, arrivalFrom, arrivalTo, view, channel, checkInStatus, sort, origin, out var filters)
+            is { } invalid)
+            return invalid;
+
+        var cancellationToken = HttpContext.RequestAborted;
+        var orgId = await orgContextResolver.GetOrProvisionOrgIdAsync(cancellationToken);
+        if (orgId is null
+            || await hostScopeResolver.ResolveHostScopeAsync(User, orgId.Value, cancellationToken) is not { } scope)
+            return this.ApiProblem(StatusCodes.Status403Forbidden, ProblemCodes.Forbidden, "Forbidden");
+
+        if (await DenyPropertyFilterAsync(propertyId, hostAuthorization) is { } denied)
+            return denied;
+
+        var content = await BookingListExport.CsvAsync(
+            searchService, scope, filters with { IncludePaidAmount = await CanReadPaymentsAsync(hostAuthorization), LabelId = LabelFilter(labelId) }, localizer, cancellationToken);
+        return this.ReportFile(
+            ReportFormat.Csv, content, string.Create(CultureInfo.InvariantCulture, $"{localizer["BookingExportFileName"].Value}-{clock.TodayInRomeAsDateOnly():yyyy-MM-dd}.csv"));
     }
 
     [HttpGet("counts")]

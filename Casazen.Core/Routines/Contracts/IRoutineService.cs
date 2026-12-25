@@ -1,6 +1,7 @@
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Models;
+using Casazen.Core.Routines.Models;
 
 namespace Casazen.Core.Services;
 
@@ -74,4 +75,10 @@ public interface IRoutineService
         Guid routineId,
         object sampleEventPayload,
         CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Runs a routine as a step of an agent flow, once for its key: a second call answers with what the first one did or is doing, a wait included.
+    /// </summary>
+    /// <returns><c>null</c> when the condition of the routine is not met: nothing is recorded.</returns>
+    Task<RoutineExecution?> RunForAgentAsync(RoutineAgentCall call, CancellationToken cancellationToken = default);
 }

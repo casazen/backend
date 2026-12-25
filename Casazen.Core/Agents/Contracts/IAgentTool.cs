@@ -1,0 +1,30 @@
+using System.Text.Json;
+using Casazen.Core.Agents.Enums;
+using Casazen.Core.Agents.Models;
+
+namespace Casazen.Core.Agents.Contracts;
+
+public interface IAgentTool
+{
+    AgentToolDescriptor Descriptor { get; }
+
+    Task<AgentToolResult> ExecuteAsync(AgentToolCall call, CancellationToken ct);
+}
+
+public sealed record AgentToolDescriptor(string Name, int Version, AgentToolEffect Effect, string Permission, string? FeatureFlag, string InputSchema, AgentConfirmation Confirmation, string Description);
+
+public sealed record AgentToolCall(Guid OrgId, string UserId, Guid? RunId, string IdempotencyKey, JsonElement Input, bool DryRun)
+{
+    /// <summary>A person asked for this one thing, now and outside of a flow: its preview looks at the case as it is today, unlike the trial of a flow.</summary>
+    public bool AskedNow { get; init; }
+}
+
+public sealed record AgentToolResult(AgentStepOutcome Outcome, string ReasonCode, JsonElement? Output = null, AgentConfirmationRequest? Confirmation = null, IReadOnlyList<AgentEvidence>? Evidence = null);
+
+public sealed record AgentConfirmationRequest(string Code, decimal? Amount, string? Currency, IReadOnlyDictionary<string, string> Facts, DateTime? Deadline)
+{
+    /// <summary>What the person looks at before answering, when a sentence is not enough. It carries no answer back.</summary>
+    public AgentQuestionInput? Input { get; init; }
+}
+
+public sealed record AgentEvidence(string Kind, string Reference);

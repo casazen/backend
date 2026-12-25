@@ -17,6 +17,9 @@ public static class ApprovalItemTypes
     public const string Routine = "Routine";
 
     public const string AiText = "AiText";
+
+    // The question of a flow before an action: the item is its AgentWait.
+    public const string AgentAction = "AgentAction";
 }
 
 public static class ApprovalOriginActions
@@ -26,6 +29,8 @@ public static class ApprovalOriginActions
     public const string ApproveCampaign = "ApproveCampaign";
 
     public const string SendReviewReply = "SendReviewReply";
+
+    public const string ResumeAgentRun = "ResumeAgentRun";
 
     public const string None = "None";
 }

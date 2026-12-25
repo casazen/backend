@@ -31,7 +31,8 @@ public sealed record BookingCleaningOptions(
     string? Currency = null);
 
 // What the person changed before sending: the time on the clock of the property and the notes for the supplier.
-public sealed record BookingCleaningDetails(DateTime? LocalStart = null, string? Notes = null);
+// AskPrice: with no price agreed for the house, the supplier is asked for one before it can take the job.
+public sealed record BookingCleaningDetails(DateTime? LocalStart = null, string? Notes = null, bool AskPrice = false);
 
 public sealed record BookingCleaningAssignment(BookingCleaningAssignOutcome Outcome, BookingCleaningState Cleaning);
 

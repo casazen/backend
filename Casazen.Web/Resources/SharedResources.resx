@@ -10375,4 +10375,814 @@ Una volta attiva, la funzione lavora sui dati che il channel manager ha già.</v
   <data name="AlloggiatiRegisterStatusChannelManagerWriteFailed" xml:space="preserve">
     <value>Non consegnata al channel manager</value>
   </data>
+  <data name="AgentFlowVersionImmutable" xml:space="preserve">
+    <value>Una versione salvata non si cambia. Creane una nuova.</value>
+  </data>
+  <data name="AgentSettingsAdministratorsOnly" xml:space="preserve">
+    <value>Solo gli amministratori possono cambiare queste regole.</value>
+  </data>
+  <data name="AgentAmountInvalid" xml:space="preserve">
+    <value>Scrivi un importo tra 0 e 100.000.</value>
+  </data>
+  <data name="AgentAutonomyInvalid" xml:space="preserve">
+    <value>Scegli quanto può fare da solo il flusso.</value>
+  </data>
+  <data name="AgentFilterInvalid" xml:space="preserve">
+    <value>Questo filtro non esiste.</value>
+  </data>
+  <data name="AgentAnswerNotAllowed" xml:space="preserve">
+    <value>Non hai il permesso per rispondere a questa domanda.</value>
+  </data>
+  <data name="AgentAnswerInvalid" xml:space="preserve">
+    <value>Questa risposta non è valida. Riprova.</value>
+  </data>
+  <data name="AgentQuestionNotFound" xml:space="preserve">
+    <value>La domanda non esiste più.</value>
+  </data>
+  <data name="AgentQuestionAlreadyAnswered" xml:space="preserve">
+    <value>A questa domanda è già stata data una risposta.</value>
+  </data>
+  <data name="AgentMemoryNotFound" xml:space="preserve">
+    <value>Il ricordo non esiste o non puoi vederlo.</value>
+  </data>
+  <data name="AgentMemorySubjectNotFound" xml:space="preserve">
+    <value>Non trovo la casa, il fornitore o la persona del ricordo.</value>
+  </data>
+  <data name="AgentMemoryOff" xml:space="preserve">
+    <value>La memoria è spenta. Un amministratore può accenderla in Agenti AI, scheda Regole.</value>
+  </data>
+  <data name="AgentMemoryInSettings" xml:space="preserve">
+    <value>Questa informazione ha già il suo posto in Impostazioni. Cambiala lì.</value>
+  </data>
+  <data name="AgentMemorySubjectInvalid" xml:space="preserve">
+    <value>Scegli a che cosa si riferisce il ricordo.</value>
+  </data>
+  <data name="AgentMemoryHousesOnly" xml:space="preserve">
+    <value>Puoi salvare ricordi solo per le case che segui.</value>
+  </data>
+  <data name="AgentMemoryTooMany" xml:space="preserve">
+    <value>Hai già {0} ricordi. Eliminane qualcuno prima di aggiungerne altri.</value>
+  </data>
+  <data name="AgentMemoryAlreadyDecided" xml:space="preserve">
+    <value>Hai già risposto a questa proposta.</value>
+  </data>
+  <data name="AgentMemoryNotEditable" xml:space="preserve">
+    <value>Questo ricordo viene dai dati di CasaZen. Puoi solo eliminarlo.</value>
+  </data>
+  <data name="AgentMemoryTextRequired" xml:space="preserve">
+    <value>Scrivi che cosa ricordare.</value>
+  </data>
+  <data name="AgentMemoryTextTooLong" xml:space="preserve">
+    <value>Il ricordo può avere al massimo {0} caratteri.</value>
+  </data>
+  <data name="AgentMemoryExpiryInvalid" xml:space="preserve">
+    <value>Scegli una data futura, entro {0} anni.</value>
+  </data>
+  <data name="AgentMemoryForbidden_payment" xml:space="preserve">
+    <value>Non posso ricordare dati di pagamento. Toglili e riprova.</value>
+  </data>
+  <data name="AgentMemoryForbidden_document" xml:space="preserve">
+    <value>Non posso ricordare documenti d'identità o codici fiscali. Toglili e riprova.</value>
+  </data>
+  <data name="AgentMemoryForbidden_contact" xml:space="preserve">
+    <value>Non posso ricordare telefoni o email. Salvali nella scheda della persona.</value>
+  </data>
+  <data name="AgentMemoryForbidden_access" xml:space="preserve">
+    <value>Non posso ricordare codici, password o chiavi. Salvali nella scheda della casa.</value>
+  </data>
+  <data name="AgentMemoryForbidden_health" xml:space="preserve">
+    <value>Non posso ricordare informazioni sulla salute. Toglile e riprova.</value>
+  </data>
+  <data name="AgentMemoryForbidden_sensitive" xml:space="preserve">
+    <value>Non posso ricordare informazioni così personali. Toglile e riprova.</value>
+  </data>
+  <data name="AgentSuggestionNotFound" xml:space="preserve">
+    <value>Il suggerimento non esiste più.</value>
+  </data>
+  <data name="AgentSuggestionAlreadyAccepted" xml:space="preserve">
+    <value>Hai già accettato questo suggerimento.</value>
+  </data>
+  <data name="AgentSuggestionCovered" xml:space="preserve">
+    <value>CasaZen lo fa già, oppure non hai i permessi per affidarglielo.</value>
+  </data>
+  <data name="AgentFlowNotFound" xml:space="preserve">
+    <value>Il flusso non esiste o non puoi vederlo.</value>
+  </data>
+  <data name="AgentRunNotFound" xml:space="preserve">
+    <value>L'incarico non esiste o non puoi vederlo.</value>
+  </data>
+  <data name="AgentSubjectNotFound" xml:space="preserve">
+    <value>Non trovo la prenotazione o la casa scelta.</value>
+  </data>
+  <data name="AgentNoAccess" xml:space="preserve">
+    <value>Non hai il permesso di usare gli agenti.</value>
+  </data>
+  <data name="AgentFlowNotYours" xml:space="preserve">
+    <value>Può cambiarlo solo chi lo ha creato o un amministratore.</value>
+  </data>
+  <data name="AgentFlowDefinitionInvalid" xml:space="preserve">
+    <value>Il flusso ha dei passi da correggere.</value>
+  </data>
+  <data name="AgentFlowNameInvalid" xml:space="preserve">
+    <value>Scrivi un nome fino a {0} caratteri.</value>
+  </data>
+  <data name="AgentFlowNameTaken" xml:space="preserve">
+    <value>Hai già un flusso con questo nome.</value>
+  </data>
+  <data name="AgentFlowReasonTooLong" xml:space="preserve">
+    <value>Il motivo può contenere fino a {0} caratteri.</value>
+  </data>
+  <data name="AgentFlowsTooMany" xml:space="preserve">
+    <value>Puoi avere fino a {0} flussi. Eliminane uno che non usi.</value>
+  </data>
+  <data name="AgentFlowVersionConflict" xml:space="preserve">
+    <value>Qualcuno ha cambiato il flusso. Aggiorna la pagina e riprova.</value>
+  </data>
+  <data name="AgentFlowVersionNotFound" xml:space="preserve">
+    <value>Questa versione non esiste.</value>
+  </data>
+  <data name="AgentFlowBelongsToRoutine" xml:space="preserve">
+    <value>Questo flusso contiene solo una routine. Aprila e modificala da lì.</value>
+  </data>
+  <data name="AgentFlowOwnerAdministratorsOnly" xml:space="preserve">
+    <value>Solo un amministratore può affidare il flusso a un'altra persona.</value>
+  </data>
+  <data name="AgentFlowOwnerInvalid" xml:space="preserve">
+    <value>Questa persona non può gestire il flusso. Controlla i suoi permessi e le sue case.</value>
+  </data>
+  <data name="AgentWebhookAdministratorsOnly" xml:space="preserve">
+    <value>Solo un amministratore può gestire gli indirizzi dei webhook.</value>
+  </data>
+  <data name="AgentWebhookAddressInvalid" xml:space="preserve">
+    <value>Scrivi un indirizzo valido, per esempio lavanderia.example.com.</value>
+  </data>
+  <data name="AgentWebhookTargetKnown" xml:space="preserve">
+    <value>Questo indirizzo c'è già.</value>
+  </data>
+  <data name="AgentWebhookTargetsTooMany" xml:space="preserve">
+    <value>Puoi avere al massimo {0} indirizzi. Rimuovine uno e riprova.</value>
+  </data>
+  <data name="AgentWebhookTargetNotFound" xml:space="preserve">
+    <value>Questo indirizzo non c'è più. Aggiorna la pagina.</value>
+  </data>
+  <data name="AgentWebhookNotUsed" xml:space="preserve">
+    <value>Questo flusso non parte da un webhook.</value>
+  </data>
+  <data name="AgentWebhookSignatureInvalid" xml:space="preserve">
+    <value>La richiesta non è valida. Controlla indirizzo, chiave e firma.</value>
+  </data>
+  <data name="AgentWebhookBodyInvalid" xml:space="preserve">
+    <value>Il contenuto non è un oggetto JSON valido.</value>
+  </data>
+  <data name="AgentWebhookTooLarge" xml:space="preserve">
+    <value>Il contenuto è troppo grande.</value>
+  </data>
+  <data name="AgentWebhookTryAgain" xml:space="preserve">
+    <value>In questo momento non possiamo prendere in carico la richiesta. Mandala di nuovo tra poco.</value>
+  </data>
+  <data name="AgentNoticeNotFound" xml:space="preserve">
+    <value>Questo avviso non c'è più. Aggiorna la pagina.</value>
+  </data>
+  <data name="AgentFlowVersionOutdated" xml:space="preserve">
+    <value>Questa versione usa funzioni che non ci sono più. Resta la versione attuale.</value>
+  </data>
+  <data name="AgentFlowPropertiesInvalid" xml:space="preserve">
+    <value>Scegli una o più case tra quelle che gestisci.</value>
+  </data>
+  <data name="AgentFlowNotActive" xml:space="preserve">
+    <value>Il flusso non è attivo. Attivalo e riprova.</value>
+  </data>
+  <data name="AgentFlowCannotStart" xml:space="preserve">
+    <value>Il flusso non può partire su questo caso.</value>
+  </data>
+  <data name="AgentRunAlreadyActive" xml:space="preserve">
+    <value>C'è già un incarico in corso per questo caso.</value>
+  </data>
+  <data name="AgentRunAlreadyEnded" xml:space="preserve">
+    <value>L'incarico è già finito.</value>
+  </data>
+  <data name="AgentRunNotResumable" xml:space="preserve">
+    <value>Puoi riprendere solo un incarico passato a te o non riuscito.</value>
+  </data>
+  <data name="AgentStepKindRoutine" xml:space="preserve">
+    <value>Routine AI</value>
+  </data>
+  <data name="AgentStepKindScript" xml:space="preserve">
+    <value>Passaggio con script</value>
+  </data>
+  <data name="AgentStepKindWebhook" xml:space="preserve">
+    <value>Passaggio con webhook</value>
+  </data>
+  <data name="AgentStepKindAgent" xml:space="preserve">
+    <value>Agente</value>
+  </data>
+  <data name="AgentStepKindCheck" xml:space="preserve">
+    <value>Controllo</value>
+  </data>
+  <data name="AgentStepKindConfirm" xml:space="preserve">
+    <value>Conferma</value>
+  </data>
+  <data name="AgentStepKindBuiltin" xml:space="preserve">
+    <value>CasaZen, senza AI</value>
+  </data>
+  <data name="AgentStepKindBrowser" xml:space="preserve">
+    <value>Sito esterno</value>
+  </data>
+  <data name="AgentEventBookingNew" xml:space="preserve">
+    <value>A ogni nuova prenotazione</value>
+  </data>
+  <data name="AgentEventBookingConfirmed" xml:space="preserve">
+    <value>Quando una prenotazione è confermata</value>
+  </data>
+  <data name="AgentEventBookingModified" xml:space="preserve">
+    <value>Quando una prenotazione cambia</value>
+  </data>
+  <data name="AgentEventBookingCanceled" xml:space="preserve">
+    <value>Quando una prenotazione è annullata</value>
+  </data>
+  <data name="AgentEventBeforeCheckin" xml:space="preserve">
+    <value>{0} prima dell'arrivo</value>
+  </data>
+  <data name="AgentEventAfterCheckin" xml:space="preserve">
+    <value>{0} dopo l'arrivo</value>
+  </data>
+  <data name="AgentEventBeforeCheckout" xml:space="preserve">
+    <value>{0} prima della partenza</value>
+  </data>
+  <data name="AgentEventAfterCheckout" xml:space="preserve">
+    <value>{0} dopo la partenza</value>
+  </data>
+  <data name="AgentEventCheckinOccurred" xml:space="preserve">
+    <value>All'arrivo dell'ospite</value>
+  </data>
+  <data name="AgentEventCheckoutOccurred" xml:space="preserve">
+    <value>Alla partenza dell'ospite</value>
+  </data>
+  <data name="AgentEventOnlineCheckinCompleted" xml:space="preserve">
+    <value>Quando l'ospite completa il check-in online</value>
+  </data>
+  <data name="AgentEventIdVerificationCompleted" xml:space="preserve">
+    <value>Quando il documento dell'ospite è verificato</value>
+  </data>
+  <data name="AgentEventAlloggiatiReceiptArrived" xml:space="preserve">
+    <value>Quando arriva la ricevuta di Alloggiati Web</value>
+  </data>
+  <data name="AgentEventGuestMessageReceived" xml:space="preserve">
+    <value>Quando l'ospite scrive</value>
+  </data>
+  <data name="AgentEventReviewReceived" xml:space="preserve">
+    <value>Quando arriva una recensione</value>
+  </data>
+  <data name="AgentEventPaymentSucceeded" xml:space="preserve">
+    <value>Quando un pagamento va a buon fine</value>
+  </data>
+  <data name="AgentEventPaymentFailed" xml:space="preserve">
+    <value>Quando un pagamento non riesce</value>
+  </data>
+  <data name="AgentEventActivityCompleted" xml:space="preserve">
+    <value>Quando un intervento è finito</value>
+  </data>
+  <data name="AgentEventWeeklyRecurrence" xml:space="preserve">
+    <value>Ogni settimana</value>
+  </data>
+  <data name="AgentEventStayChangeRequested" xml:space="preserve">
+    <value>Quando l'ospite chiede di cambiare le date</value>
+  </data>
+  <data name="AgentEventSupplierJobAgreed" xml:space="preserve">
+    <value>Quando un fornitore accetta</value>
+  </data>
+  <data name="AgentEventSupplierJobDeclined" xml:space="preserve">
+    <value>Quando un fornitore rifiuta</value>
+  </data>
+  <data name="AgentEventSupplierQuoteReceived" xml:space="preserve">
+    <value>Quando un fornitore manda un preventivo</value>
+  </data>
+  <data name="AgentEventCleaningOverdue" xml:space="preserve">
+    <value>Quando una pulizia è in ritardo</value>
+  </data>
+  <data name="AgentEventExtraRequested" xml:space="preserve">
+    <value>Quando l'ospite chiede un extra</value>
+  </data>
+  <data name="AgentEventLateCheckoutConfirmed" xml:space="preserve">
+    <value>Quando un'uscita posticipata è confermata</value>
+  </data>
+  <data name="AgentOffsetHour" xml:space="preserve">
+    <value>1 ora</value>
+  </data>
+  <data name="AgentOffsetHours" xml:space="preserve">
+    <value>{0} ore</value>
+  </data>
+  <data name="AgentOffsetDay" xml:space="preserve">
+    <value>1 giorno</value>
+  </data>
+  <data name="AgentOffsetDays" xml:space="preserve">
+    <value>{0} giorni</value>
+  </data>
+  <data name="AgentTriggerDaily" xml:space="preserve">
+    <value>Ogni giorno alle {0}</value>
+  </data>
+  <data name="AgentTriggerWeekly" xml:space="preserve">
+    <value>Ogni {0} alle {1}</value>
+  </data>
+  <data name="AgentTriggerRequest" xml:space="preserve">
+    <value>Quando lo chiedi tu</value>
+  </data>
+  <data name="AgentTriggerWebhook" xml:space="preserve">
+    <value>Quando lo chiede un altro servizio</value>
+  </data>
+  <data name="AgentListAnd" xml:space="preserve">
+    <value>{0} e {1}</value>
+  </data>
+  <data name="AgentVersionFirst" xml:space="preserve">
+    <value>Prima versione</value>
+  </data>
+  <data name="AgentPersonGone" xml:space="preserve">
+    <value>Persona non più presente</value>
+  </data>
+  <data name="AgentSubjectOrganization" xml:space="preserve">
+    <value>Tutte le case</value>
+  </data>
+  <data name="AgentSubjectUnknown" xml:space="preserve">
+    <value>Caso non più disponibile</value>
+  </data>
+  <data name="AgentCheckStepsCompleted" xml:space="preserve">
+    <value>Tutti i passi sono finiti</value>
+  </data>
+  <data name="AgentCheckBookingConfirmed" xml:space="preserve">
+    <value>Prenotazione confermata</value>
+  </data>
+  <data name="AgentCheckBookingCheckedIn" xml:space="preserve">
+    <value>Ospite arrivato</value>
+  </data>
+  <data name="AgentCheckBookingCheckedOut" xml:space="preserve">
+    <value>Ospite partito</value>
+  </data>
+  <data name="AgentOptionApprove" xml:space="preserve">
+    <value>Accetta</value>
+  </data>
+  <data name="AgentOptionApproveAmount" xml:space="preserve">
+    <value>Accetta {amount}</value>
+  </data>
+  <data name="AgentOptionReject" xml:space="preserve">
+    <value>Rifiuta</value>
+  </data>
+  <data name="AgentOptionReply" xml:space="preserve">
+    <value>Rispondi</value>
+  </data>
+  <data name="AgentOptionContinue" xml:space="preserve">
+    <value>Continua</value>
+  </data>
+  <data name="AgentOptionTakeOver" xml:space="preserve">
+    <value>Ci penso io</value>
+  </data>
+  <data name="AgentQuestionAmountOverLimit" xml:space="preserve">
+    <value>{who} chiede {amount}. Il tuo limite è {limit}</value>
+  </data>
+  <data name="AgentQuestionAmountOverLimitShort" xml:space="preserve">
+    <value>Costa {amount}. Il tuo limite è {limit}</value>
+  </data>
+  <data name="AgentQuestionAmountOverLimitBare" xml:space="preserve">
+    <value>Costa {amount}. Vuoi continuare?</value>
+  </data>
+  <data name="AgentQuestionToolNeedsConfirmation" xml:space="preserve">
+    <value>Il flusso «{flow}» chiede il tuo permesso</value>
+  </data>
+  <data name="AgentQuestionToolNeedsConfirmationShort" xml:space="preserve">
+    <value>Il flusso chiede il tuo permesso</value>
+  </data>
+  <data name="AgentQuestionConfirmStep" xml:space="preserve">
+    <value>Il flusso «{flow}» aspetta la tua conferma</value>
+  </data>
+  <data name="AgentQuestionAiAsksPerson" xml:space="preserve">
+    <value>Il flusso «{flow}» ha una domanda per te</value>
+  </data>
+  <data name="AgentQuestionDeadlineAtRisk" xml:space="preserve">
+    <value>Il flusso «{flow}» rischia di non finire in tempo. Vuoi che continui?</value>
+  </data>
+  <data name="AgentQuestionOther" xml:space="preserve">
+    <value>Il flusso aspetta la tua risposta</value>
+  </data>
+  <data name="AgentOutcomeOk" xml:space="preserve">
+    <value>Fatto</value>
+  </data>
+  <data name="AgentOutcomeRetried" xml:space="preserve">
+    <value>Non è riuscito. Riprovo tra poco</value>
+  </data>
+  <data name="AgentOutcomeRejected" xml:space="preserve">
+    <value>Non accettato</value>
+  </data>
+  <data name="AgentOutcomeNeedsConfirmation" xml:space="preserve">
+    <value>Aspetto la tua risposta</value>
+  </data>
+  <data name="AgentOutcomeFailed" xml:space="preserve">
+    <value>Non riuscito</value>
+  </data>
+  <data name="AgentOutcomeSkipped" xml:space="preserve">
+    <value>Non serviva</value>
+  </data>
+  <data name="AgentReasonStepDone" xml:space="preserve">
+    <value>Fatto</value>
+  </data>
+  <data name="AgentReasonCheckPassed" xml:space="preserve">
+    <value>Tutto a posto</value>
+  </data>
+  <data name="AgentReasonCheckFailed" xml:space="preserve">
+    <value>Il controllo non è superato</value>
+  </data>
+  <data name="AgentReasonCheckPending" xml:space="preserve">
+    <value>Il risultato non c'è ancora</value>
+  </data>
+  <data name="AgentReasonCheckUnknown" xml:space="preserve">
+    <value>Un controllo del flusso non è più disponibile</value>
+  </data>
+  <data name="AgentReasonStepConditionNotMet" xml:space="preserve">
+    <value>Questo passo non serviva</value>
+  </data>
+  <data name="AgentReasonStepKindUnavailable" xml:space="preserve">
+    <value>Questo tipo di passo non è disponibile</value>
+  </data>
+  <data name="AgentReasonStepError" xml:space="preserve">
+    <value>Qualcosa non ha funzionato</value>
+  </data>
+  <data name="AgentReasonStepRejected" xml:space="preserve">
+    <value>Il lavoro non è stato accettato</value>
+  </data>
+  <data name="AgentReasonStepRetried" xml:space="preserve">
+    <value>Riprovo tra poco</value>
+  </data>
+  <data name="AgentReasonToolUnknown" xml:space="preserve">
+    <value>Un'azione del flusso non è più disponibile</value>
+  </data>
+  <data name="AgentReasonToolNotAllowed" xml:space="preserve">
+    <value>Questa azione non è prevista dal flusso</value>
+  </data>
+  <data name="AgentReasonToolDisabled" xml:space="preserve">
+    <value>Questa funzione è spenta</value>
+  </data>
+  <data name="AgentReasonToolForbidden" xml:space="preserve">
+    <value>Chi gestisce il flusso non ha il permesso per questa azione</value>
+  </data>
+  <data name="AgentReasonToolOutOfScope" xml:space="preserve">
+    <value>Questa casa non è tra quelle del flusso</value>
+  </data>
+  <data name="AgentReasonToolInputInvalid" xml:space="preserve">
+    <value>Mancano dei dati per fare questa azione</value>
+  </data>
+  <data name="AgentReasonToolModuleMissing" xml:space="preserve">
+    <value>Il tuo piano non include questa funzione</value>
+  </data>
+  <data name="AgentReasonToolError" xml:space="preserve">
+    <value>L'azione non è riuscita</value>
+  </data>
+  <data name="AgentReasonToolBusy" xml:space="preserve">
+    <value>L'azione è già in corso</value>
+  </data>
+  <data name="AgentReasonToolUnavailable" xml:space="preserve">
+    <value>Il servizio non risponde</value>
+  </data>
+  <data name="AgentReasonToolKeyReused" xml:space="preserve">
+    <value>L'azione è già stata fatta con altri dati</value>
+  </data>
+  <data name="AgentReasonToolNeedsConfirmation" xml:space="preserve">
+    <value>Serve il tuo permesso</value>
+  </data>
+  <data name="AgentReasonAmountOverLimit" xml:space="preserve">
+    <value>{who} chiede {amount}. Il tuo limite è {limit}</value>
+  </data>
+  <data name="AgentReasonAmountOverLimitShort" xml:space="preserve">
+    <value>Costa {amount}. Il tuo limite è {limit}</value>
+  </data>
+  <data name="AgentReasonAmountOverLimitBare" xml:space="preserve">
+    <value>L'importo supera il tuo limite</value>
+  </data>
+  <data name="AgentReasonToolSimulated" xml:space="preserve">
+    <value>Prova: nessun invio reale</value>
+  </data>
+  <data name="AgentReasonConfirmStep" xml:space="preserve">
+    <value>Aspetto la tua conferma</value>
+  </data>
+  <data name="AgentReasonConfirmApproved" xml:space="preserve">
+    <value>Hai accettato</value>
+  </data>
+  <data name="AgentReasonConfirmRejected" xml:space="preserve">
+    <value>Hai rifiutato</value>
+  </data>
+  <data name="AgentReasonConfirmExpired" xml:space="preserve">
+    <value>Nessuno ha risposto in tempo</value>
+  </data>
+  <data name="AgentReasonConfirmSimulated" xml:space="preserve">
+    <value>Qui il flusso chiederebbe a te</value>
+  </data>
+  <data name="AgentReasonGoalReached" xml:space="preserve">
+    <value>Obiettivo raggiunto</value>
+  </data>
+  <data name="AgentReasonGoalPending" xml:space="preserve">
+    <value>Aspetto il risultato</value>
+  </data>
+  <data name="AgentReasonGoalStepsDone" xml:space="preserve">
+    <value>Tutti i passi sono finiti</value>
+  </data>
+  <data name="AgentReasonLimitDeadline" xml:space="preserve">
+    <value>Il tempo è finito</value>
+  </data>
+  <data name="AgentReasonDeadlineAtRisk" xml:space="preserve">
+    <value>Rischia di non finire in tempo</value>
+  </data>
+  <data name="AgentReasonLimitSteps" xml:space="preserve">
+    <value>Ha raggiunto il numero massimo di passi</value>
+  </data>
+  <data name="AgentReasonLimitTokens" xml:space="preserve">
+    <value>Ha raggiunto il limite di token</value>
+  </data>
+  <data name="AgentReasonLimitDecisions" xml:space="preserve">
+    <value>Ha raggiunto il numero massimo di decisioni</value>
+  </data>
+  <data name="AgentReasonLimitRevisions" xml:space="preserve">
+    <value>Il lavoro è stato rifatto troppe volte</value>
+  </data>
+  <data name="AgentReasonLoopNoProgress" xml:space="preserve">
+    <value>Non riesce ad andare avanti</value>
+  </data>
+  <data name="AgentReasonLoopSameAction" xml:space="preserve">
+    <value>Stava ripetendo la stessa azione</value>
+  </data>
+  <data name="AgentReasonAiOutOfCredit" xml:space="preserve">
+    <value>Il credito AI è finito</value>
+  </data>
+  <data name="AgentReasonAiUnavailable" xml:space="preserve">
+    <value>L'assistente AI non risponde</value>
+  </data>
+  <data name="AgentReasonAiAnswerInvalid" xml:space="preserve">
+    <value>L'assistente AI non ha dato una risposta utilizzabile</value>
+  </data>
+  <data name="AgentReasonAiAsksPerson" xml:space="preserve">
+    <value>Ha una domanda per te</value>
+  </data>
+  <data name="AgentReasonAiDecided" xml:space="preserve">
+    <value>Ha scelto che cosa fare</value>
+  </data>
+  <data name="AgentReasonAiRejected" xml:space="preserve">
+    <value>Il lavoro non va bene</value>
+  </data>
+  <data name="AgentReasonAmountSetByPerson" xml:space="preserve">
+    <value>Hai fissato un massimo di {amount}</value>
+  </data>
+  <data name="AgentReasonAmountSetByPersonShort" xml:space="preserve">
+    <value>Hai fissato un nuovo massimo</value>
+  </data>
+  <data name="AgentReasonRunModuleMissing" xml:space="preserve">
+    <value>Il tuo piano non include gli agenti</value>
+  </data>
+  <data name="AgentReasonRunOwnerMissing" xml:space="preserve">
+    <value>Nessuno può gestire questo flusso</value>
+  </data>
+  <data name="AgentReasonRunOwnerNoAccess" xml:space="preserve">
+    <value>Chi gestisce il flusso non ha più accesso a questa casa</value>
+  </data>
+  <data name="AgentReasonRunSubjectGone" xml:space="preserve">
+    <value>La prenotazione o la casa non c'è più</value>
+  </data>
+  <data name="AgentReasonRunFlowDeleted" xml:space="preserve">
+    <value>Il flusso è stato eliminato</value>
+  </data>
+  <data name="AgentReasonRunFlowPaused" xml:space="preserve">
+    <value>Il flusso è in pausa</value>
+  </data>
+  <data name="AgentReasonRunFlowInvalid" xml:space="preserve">
+    <value>Il flusso ha dei passi da correggere</value>
+  </data>
+  <data name="AgentReasonRunTakenOver" xml:space="preserve">
+    <value>Ci pensi tu</value>
+  </data>
+  <data name="AgentReasonRunCancelled" xml:space="preserve">
+    <value>Incarico annullato</value>
+  </data>
+  <data name="AgentReasonRunResumed" xml:space="preserve">
+    <value>Incarico ripreso</value>
+  </data>
+  <data name="AgentReasonRunStarted" xml:space="preserve">
+    <value>Incarico iniziato</value>
+  </data>
+  <data name="AgentReasonWaitEvent" xml:space="preserve">
+    <value>È arrivato quello che aspettavo</value>
+  </data>
+  <data name="AgentReasonWaitTime" xml:space="preserve">
+    <value>È arrivata l'ora</value>
+  </data>
+  <data name="AgentReasonFlowOwnerChanged" xml:space="preserve">
+    <value>Il flusso è passato a un'altra persona</value>
+  </data>
+  <data name="AgentRoutineInUse" xml:space="preserve">
+    <value>Questa routine lavora nel flusso «{0}». Toglila da lì e riprova.</value>
+  </data>
+  <data name="AgentRoutineEveryHouse" xml:space="preserve">
+    <value>Una routine lavora su tutte le case. Per sceglierne alcune, aggiungi un passo al flusso.</value>
+  </data>
+  <data name="AgentRunBelongsToRoutine" xml:space="preserve">
+    <value>Questo lavoro l'ha fatto una routine da sola: qui puoi solo leggerlo.</value>
+  </data>
+  <data name="AgentBuiltinReadOnly" xml:space="preserve">
+    <value>Questo lavoro lo fa CasaZen: puoi accenderlo e spegnerlo, non cambiarlo.</value>
+  </data>
+  <data name="AgentBuiltinNoTrial" xml:space="preserve">
+    <value>Questo lavoro di CasaZen non ha una prova.</value>
+  </data>
+  <data name="AgentBuiltinNotSwitchable" xml:space="preserve">
+    <value>I messaggi programmati seguono le routine che li scrivono. Accendi o spegni quelle.</value>
+  </data>
+  <data name="GuestStayOfferEnded" xml:space="preserve">
+    <value>Questa proposta non vale più. Puoi chiedere un nuovo cambio dalla pagina del soggiorno.</value>
+  </data>
+  <data name="BookingExportFileName" xml:space="preserve">
+    <value>prenotazioni</value>
+  </data>
+  <data name="BookingExportCode" xml:space="preserve">
+    <value>Codice</value>
+  </data>
+  <data name="BookingExportProperty" xml:space="preserve">
+    <value>Casa</value>
+  </data>
+  <data name="BookingExportGuest" xml:space="preserve">
+    <value>Ospite</value>
+  </data>
+  <data name="BookingExportEmail" xml:space="preserve">
+    <value>Email dell’ospite</value>
+  </data>
+  <data name="BookingExportArrival" xml:space="preserve">
+    <value>Arrivo</value>
+  </data>
+  <data name="BookingExportDeparture" xml:space="preserve">
+    <value>Partenza</value>
+  </data>
+  <data name="BookingExportNights" xml:space="preserve">
+    <value>Notti</value>
+  </data>
+  <data name="BookingExportGuests" xml:space="preserve">
+    <value>Ospiti</value>
+  </data>
+  <data name="BookingExportChannel" xml:space="preserve">
+    <value>Canale</value>
+  </data>
+  <data name="BookingExportStatus" xml:space="preserve">
+    <value>Stato</value>
+  </data>
+  <data name="BookingExportTotal" xml:space="preserve">
+    <value>Totale</value>
+  </data>
+  <data name="BookingExportCurrency" xml:space="preserve">
+    <value>Valuta</value>
+  </data>
+  <data name="BookingExportPaid" xml:space="preserve">
+    <value>Pagato</value>
+  </data>
+  <data name="BookingExportStatusPending" xml:space="preserve">
+    <value>Da confermare</value>
+  </data>
+  <data name="BookingExportStatusConfirmed" xml:space="preserve">
+    <value>Confermata</value>
+  </data>
+  <data name="BookingExportStatusCheckedIn" xml:space="preserve">
+    <value>In corso</value>
+  </data>
+  <data name="BookingExportStatusCheckedOut" xml:space="preserve">
+    <value>Conclusa</value>
+  </data>
+  <data name="BookingExportStatusCancelled" xml:space="preserve">
+    <value>Annullata</value>
+  </data>
+  <data name="BookingExportStatusNoShow" xml:space="preserve">
+    <value>Ospite non arrivato</value>
+  </data>
+  <data name="BookingExportChannelDirect" xml:space="preserve">
+    <value>Diretto</value>
+  </data>
+  <data name="BookingExportChannelManual" xml:space="preserve">
+    <value>Inserita a mano</value>
+  </data>
+  <data name="BookingExportChannelOther" xml:space="preserve">
+    <value>Altro</value>
+  </data>
+  <data name="AgentRequestNotFound" xml:space="preserve">
+    <value>Questa richiesta non esiste più.</value>
+  </data>
+  <data name="AgentRequestExpired" xml:space="preserve">
+    <value>Questa richiesta è scaduta. Scrivila di nuovo.</value>
+  </data>
+  <data name="AgentRequestBusy" xml:space="preserve">
+    <value>Sto ancora lavorando alla tua richiesta. Aspetta qualche secondo.</value>
+  </data>
+  <data name="AgentRequestClosed" xml:space="preserve">
+    <value>Questa richiesta è già conclusa. Scrivine una nuova.</value>
+  </data>
+  <data name="AgentRequestNotReady" xml:space="preserve">
+    <value>Prima di confermare serve una proposta. Rispondi alla domanda o scrivi cosa cambiare.</value>
+  </data>
+  <data name="AgentRequestTextRequired" xml:space="preserve">
+    <value>Scrivi cosa ti serve.</value>
+  </data>
+  <data name="AgentRequestTextTooLong" xml:space="preserve">
+    <value>Il testo è troppo lungo. Usa al massimo {0} caratteri.</value>
+  </data>
+  <data name="AgentRequestPlaceNotFound" xml:space="preserve">
+    <value>La casa o la prenotazione da cui sei partito non è più disponibile.</value>
+  </data>
+  <data name="AgentRequestChoiceInvalid" xml:space="preserve">
+    <value>Questa scelta non esiste.</value>
+  </data>
+  <data name="AgentRequestFileEmpty" xml:space="preserve">
+    <value>Il file è vuoto. Scegline un altro.</value>
+  </data>
+  <data name="AgentRequestFileTooLarge" xml:space="preserve">
+    <value>Il file è troppo grande. Il massimo è {0} MB.</value>
+  </data>
+  <data name="AgentRequestFileType" xml:space="preserve">
+    <value>Questo tipo di file non va bene. Usa PDF, foto, Word, Excel o CSV.</value>
+  </data>
+  <data name="PortalConnectionNotFound" xml:space="preserve">
+    <value>Questo collegamento non esiste o non riguarda le tue case.</value>
+  </data>
+  <data name="PortalNotHolder" xml:space="preserve">
+    <value>Solo la persona titolare può cambiare questo accesso.</value>
+  </data>
+  <data name="PortalUnknown" xml:space="preserve">
+    <value>CasaZen non conosce questo sito.</value>
+  </data>
+  <data name="PortalNotVerified" xml:space="preserve">
+    <value>Questo sito non è ancora disponibile.</value>
+  </data>
+  <data name="PortalAccessInvalid" xml:space="preserve">
+    <value>Questo modo di entrare non è disponibile per il sito.</value>
+  </data>
+  <data name="PortalConsentRequired" xml:space="preserve">
+    <value>Leggi e accetta il testo, poi riprova.</value>
+  </data>
+  <data name="PortalCredentialsMissing" xml:space="preserve">
+    <value>Scrivi nome utente e password.</value>
+  </data>
+  <data name="PortalTotpInvalid" xml:space="preserve">
+    <value>La chiave dell’app di autenticazione non è valida. Copiala di nuovo dal sito.</value>
+  </data>
+  <data name="PortalSpidNotAutomatic" xml:space="preserve">
+    <value>Con questo gestore puoi entrare solo tu.</value>
+  </data>
+  <data name="PortalHousesInvalid" xml:space="preserve">
+    <value>Scegli almeno una casa tra quelle che gestisci.</value>
+  </data>
+  <data name="PortalDelegateInvalid" xml:space="preserve">
+    <value>Scegli una persona del team che può usare gli agenti.</value>
+  </data>
+  <data name="PortalOperationUnknown" xml:space="preserve">
+    <value>CasaZen non sa fare questo lavoro sul sito.</value>
+  </data>
+  <data name="PortalCodeInvalid" xml:space="preserve">
+    <value>Il codice ha da 4 a 10 cifre o lettere.</value>
+  </data>
+  <data name="PortalCodeRejected" xml:space="preserve">
+    <value>Il sito non ha accettato il codice. Mi sono fermato per non bloccare l’accesso.</value>
+  </data>
+  <data name="PortalCodeExpired" xml:space="preserve">
+    <value>La pagina non aspetta più. Riprova dall’inizio.</value>
+  </data>
+  <data name="PortalPasswordRejected" xml:space="preserve">
+    <value>Il sito non accetta la password. Scrivi quella nuova.</value>
+  </data>
+  <data name="PortalAccountLocked" xml:space="preserve">
+    <value>Il sito ha bloccato l’accesso. Sbloccalo e scrivi la password nuova.</value>
+  </data>
+  <data name="PortalCaptcha" xml:space="preserve">
+    <value>Il sito chiede di provare che sei una persona. Entra tu e poi continuo io.</value>
+  </data>
+  <data name="PortalSiteRefused" xml:space="preserve">
+    <value>Il sito ha rifiutato la richiesta. Mi sono fermato.</value>
+  </data>
+  <data name="PortalSiteDown" xml:space="preserve">
+    <value>Il sito non risponde. Riprova più tardi.</value>
+  </data>
+  <data name="PortalPageChanged" xml:space="preserve">
+    <value>La pagina del sito è cambiata. Non sono andato avanti.</value>
+  </data>
+  <data name="PortalBrowserUnavailable" xml:space="preserve">
+    <value>I lavori sui siti non sono disponibili in questo momento.</value>
+  </data>
+  <data name="PortalSecretsUnavailable" xml:space="preserve">
+    <value>Le credenziali non si possono salvare in questo momento.</value>
+  </data>
+  <data name="PortalBusy" xml:space="preserve">
+    <value>È in corso un altro lavoro su questo sito. Riprova tra un minuto.</value>
+  </data>
+  <data name="PortalConnectionClosed" xml:space="preserve">
+    <value>Questo collegamento è chiuso. Collega di nuovo il sito.</value>
+  </data>
+  <data name="PortalAccessFailed" xml:space="preserve">
+    <value>L’accesso al sito non è riuscito.</value>
+  </data>
+  <data name="PortalInputInvalid" xml:space="preserve">
+    <value>Questo comando non si può usare nella pagina.</value>
+  </data>
+  <data name="PortalContactMissing" xml:space="preserve">
+    <value>Aggiungi l’email della tua attività nelle impostazioni, poi riprova.</value>
+  </data>
+  <data name="PortalRequestNotSent" xml:space="preserve">
+    <value>La richiesta non è partita. Copia il testo e inviala tu.</value>
+  </data>
 </root>

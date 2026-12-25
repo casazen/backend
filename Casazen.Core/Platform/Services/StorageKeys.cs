@@ -121,6 +121,9 @@ public static partial class StorageKeys
     public static string AccountantPackage(Guid orgId, string period) =>
         EnsureValid($"accountant-packages/{orgId:D}/{period}.zip");
 
+    public static string PortalReceipt(Guid orgId, Guid connectionId, string fileName) =>
+        EnsureValid($"agent-portals/{orgId}/{connectionId}/{fileName}");
+
     public static string NewFileName(string? originalFileName) =>
         $"{Guid.NewGuid()}{Path.GetExtension(originalFileName ?? string.Empty).ToLowerInvariant()}";
 

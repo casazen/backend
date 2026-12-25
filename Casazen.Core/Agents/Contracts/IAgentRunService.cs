@@ -1,0 +1,34 @@
+using System.Text.Json;
+using Casazen.Core.Agents.Entities;
+using Casazen.Core.Agents.Enums;
+using Casazen.Core.Agents.Models;
+
+namespace Casazen.Core.Agents.Contracts;
+
+/// <summary>What a person sees and does with the runs: the steps themselves belong to <see cref="IAgentRunEngine"/>.</summary>
+public interface IAgentRunService
+{
+    Task<AgentOverview> OverviewAsync(Guid orgId, string userId, CancellationToken ct);
+
+    Task<IReadOnlyList<AgentRunView>> ListAsync(Guid orgId, string userId, AgentRunFilter filter, CancellationToken ct);
+
+    Task<AgentRunView> GetAsync(Guid orgId, string userId, Guid runId, CancellationToken ct);
+
+    Task<AgentRunView> StartAsync(Guid orgId, string userId, Guid flowId, string subjectType, Guid subjectId, CancellationToken ct);
+
+    Task<AgentRunView> AnswerAsync(Guid orgId, string userId, Guid runId, Guid waitId, string option, JsonElement? value, CancellationToken ct);
+
+    Task<AgentRunView> TakeOverAsync(Guid orgId, string userId, Guid runId, CancellationToken ct);
+
+    Task<AgentRunView> CancelAsync(Guid orgId, string userId, Guid runId, CancellationToken ct);
+
+    Task<AgentRunView> ResumeAsync(Guid orgId, string userId, Guid runId, CancellationToken ct);
+}
+
+public sealed record AgentRunFilter(Guid? FlowId = null, AgentRunStatus? Status = null, Guid? SubjectId = null);
+
+public sealed record AgentOverview(IReadOnlyList<AgentRunView> Questions, int Flows, int RunsToday, int MemoryToConfirm, int Suggestions);
+
+public sealed record AgentRunView(AgentRun Run, string FlowName, AgentSubjectLabel? Subject, AgentWait? OpenWait, AgentRunDetailView? Detail = null);
+
+public sealed record AgentRunDetailView(AgentFlowDefinition Definition, string Goal, IReadOnlyList<AgentStep> Steps, IReadOnlyDictionary<string, bool?> Checks);

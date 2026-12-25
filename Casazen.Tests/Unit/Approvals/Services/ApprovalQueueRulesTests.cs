@@ -180,10 +180,10 @@ public class ApprovalQueueRulesTests
     }
 
     [Fact]
-    public void OriginActions_AreTheFourOfTheBrief_AndTheCategoryOfThePushIsTheOneOfTheApp()
+    public void OriginActions_AreTheKnownOnes_AndTheCategoryOfThePushIsTheOneOfTheApp()
     {
         Assert.Equal(
-            ["ApproveCampaign", "None", "SendGuestMessage", "SendReviewReply"],
+            ["ApproveCampaign", "None", "ResumeAgentRun", "SendGuestMessage", "SendReviewReply"],
             typeof(ApprovalOriginActions).GetFields(BindingFlags.Public | BindingFlags.Static).Select(f => (string)f.GetRawConstantValue()!).Order(StringComparer.Ordinal));
         Assert.Equal("draft-ready", ApprovalQueueRules.PushCategory);
         Assert.Equal(7, ApprovalQueueRules.ExpirationDays);

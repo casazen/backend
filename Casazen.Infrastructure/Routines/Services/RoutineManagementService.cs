@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json;
+using Casazen.Core.Agents.Contracts;
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Exceptions;
@@ -38,7 +39,8 @@ public class RoutineManagementService(
     AppDbContext db,
     IConditionEvaluator conditionEvaluator,
     IFeatureFlags featureFlags,
-    ILogger<RoutineManagementService> logger) : IRoutineManagementService
+    ILogger<RoutineManagementService> logger,
+    IAgentRoutineFlows? agentFlows = null) : IRoutineManagementService
 {
     private static readonly RoutineEventType[] TimeEvents = [.. TimeTrigger.StayKinds.Keys];
 
@@ -56,10 +58,32 @@ public class RoutineManagementService(
             .FirstOrDefaultAsync(r => r.Id == id && r.OrgId == orgId, cancellationToken)
         ?? throw NotFound(id);
 
-    public async Task<Routine> CreateAsync(Guid orgId, RoutineCommand command, CancellationToken cancellationToken = default)
+    public Task<Routine> CreateAsync(Guid orgId, RoutineCommand command, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(command);
+        return FollowedAsync(orgId, () => InsertAsync(orgId, command, cancellationToken), cancellationToken, command.CreatedByUserId ?? string.Empty);
+    }
 
+    public Task<Routine> UpdateAsync(Guid orgId, Guid id, RoutineCommand command, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+        return FollowedAsync(orgId, () => ChangeAsync(orgId, id, command, cancellationToken), cancellationToken);
+    }
+
+    public Task DeleteAsync(Guid orgId, Guid id, CancellationToken cancellationToken = default) =>
+        FollowedAsync(orgId, () => RemoveAsync(orgId, id, cancellationToken), cancellationToken);
+
+    public Task<Routine> SetActiveAsync(Guid orgId, Guid id, bool active, CancellationToken cancellationToken = default) =>
+        FollowedAsync(orgId, () => SwitchAsync(orgId, id, active, cancellationToken), cancellationToken);
+
+    public Task<Routine> SetTestModeAsync(Guid orgId, Guid id, bool testMode, CancellationToken cancellationToken = default) =>
+        FollowedAsync(orgId, () => SwitchTestModeAsync(orgId, id, testMode, cancellationToken), cancellationToken);
+
+    private Task<T> FollowedAsync<T>(Guid orgId, Func<Task<T>> change, CancellationToken cancellationToken, string? createdBy = null) =>
+        agentFlows is null ? change() : agentFlows.FollowAsync(orgId, createdBy, change, cancellationToken);
+
+    private async Task<Routine> InsertAsync(Guid orgId, RoutineCommand command, CancellationToken cancellationToken)
+    {
         var definition = Define(command, existing: null);
         if (await db.Routines.CountAsync(r => r.OrgId == orgId, cancellationToken) >= RoutineLimits.MaxRoutinesPerOrg)
             throw new DomainConflictException(RoutineCodes.LimitReached, "RoutineLimitReached", RoutineLimits.MaxRoutinesPerOrg);
@@ -83,10 +107,8 @@ public class RoutineManagementService(
         return routine;
     }
 
-    public async Task<Routine> UpdateAsync(Guid orgId, Guid id, RoutineCommand command, CancellationToken cancellationToken = default)
+    private async Task<Routine> ChangeAsync(Guid orgId, Guid id, RoutineCommand command, CancellationToken cancellationToken)
     {
-        ArgumentNullException.ThrowIfNull(command);
-
         var routine = await FindAsync(orgId, id, cancellationToken);
         var definition = Define(command, routine);
 
@@ -104,17 +126,20 @@ public class RoutineManagementService(
         return routine;
     }
 
-    public async Task DeleteAsync(Guid orgId, Guid id, CancellationToken cancellationToken = default)
+    private async Task<bool> RemoveAsync(Guid orgId, Guid id, CancellationToken cancellationToken)
     {
         var routine = await FindAsync(orgId, id, cancellationToken);
+        if (agentFlows is not null)
+            await agentFlows.LeaveAsync(routine, cancellationToken);
 
         db.Routines.Remove(routine);
         await db.SaveChangesAsync(cancellationToken);
 
         logger.LogInformation("Routine {RoutineId} of org {OrgId} deleted", id, orgId);
+        return true;
     }
 
-    public async Task<Routine> SetActiveAsync(Guid orgId, Guid id, bool active, CancellationToken cancellationToken = default)
+    private async Task<Routine> SwitchAsync(Guid orgId, Guid id, bool active, CancellationToken cancellationToken)
     {
         var routine = await FindAsync(orgId, id, cancellationToken);
         if (active && !routine.TestMode)
@@ -127,7 +152,7 @@ public class RoutineManagementService(
         return routine;
     }
 
-    public async Task<Routine> SetTestModeAsync(Guid orgId, Guid id, bool testMode, CancellationToken cancellationToken = default)
+    private async Task<Routine> SwitchTestModeAsync(Guid orgId, Guid id, bool testMode, CancellationToken cancellationToken)
     {
         var routine = await FindAsync(orgId, id, cancellationToken);
         if (!testMode && routine.Active)

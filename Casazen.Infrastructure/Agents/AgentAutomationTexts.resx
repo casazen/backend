@@ -1,0 +1,216 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="AgentReasonScriptOk" xml:space="preserve">
+    <value>Lo script ha finito il lavoro</value>
+  </data>
+  <data name="AgentReasonScriptNothingToDo" xml:space="preserve">
+    <value>Lo script non ha trovato niente da fare</value>
+  </data>
+  <data name="AgentReasonScriptOff" xml:space="preserve">
+    <value>Gli script non sono attivi</value>
+  </data>
+  <data name="AgentReasonScriptMissing" xml:space="preserve">
+    <value>Manca lo script di questo passo</value>
+  </data>
+  <data name="AgentReasonScriptAltered" xml:space="preserve">
+    <value>Lo script non è quello salvato: non l'ho eseguito</value>
+  </data>
+  <data name="AgentReasonScriptTimeout" xml:space="preserve">
+    <value>Lo script ha impiegato troppo tempo</value>
+  </data>
+  <data name="AgentReasonScriptMemory" xml:space="preserve">
+    <value>Lo script ha usato troppa memoria</value>
+  </data>
+  <data name="AgentReasonScriptTooManyStatements" xml:space="preserve">
+    <value>Lo script ha fatto troppi calcoli</value>
+  </data>
+  <data name="AgentReasonScriptRecursion" xml:space="preserve">
+    <value>Lo script si è ripetuto senza fine</value>
+  </data>
+  <data name="AgentReasonScriptSyntax" xml:space="preserve">
+    <value>Lo script contiene un errore</value>
+  </data>
+  <data name="AgentReasonScriptError" xml:space="preserve">
+    <value>Lo script si è fermato per un errore</value>
+  </data>
+  <data name="AgentReasonScriptOutputInvalid" xml:space="preserve">
+    <value>Il risultato dello script non si può usare</value>
+  </data>
+  <data name="AgentReasonScriptOutputTooLarge" xml:space="preserve">
+    <value>Il risultato dello script è troppo grande</value>
+  </data>
+  <data name="AgentReasonScriptCallInputInvalid" xml:space="preserve">
+    <value>Lo script ha chiesto una cosa nel modo sbagliato</value>
+  </data>
+  <data name="AgentReasonScriptFunctionNotDeclared" xml:space="preserve">
+    <value>Lo script ha provato a usare una funzione non prevista</value>
+  </data>
+  <data name="AgentReasonScriptToolRejected" xml:space="preserve">
+    <value>CasaZen ha rifiutato una richiesta dello script</value>
+  </data>
+  <data name="AgentReasonScriptToolFailed" xml:space="preserve">
+    <value>Una funzione usata dallo script non ha funzionato</value>
+  </data>
+  <data name="AgentReasonScriptAnalysisFailed" xml:space="preserve">
+    <value>Lo script non ha superato i controlli</value>
+  </data>
+  <data name="AgentReasonScriptCodeTooLarge" xml:space="preserve">
+    <value>Lo script è troppo lungo</value>
+  </data>
+  <data name="AgentReasonScriptInputTooLarge" xml:space="preserve">
+    <value>I dati per lo script sono troppi</value>
+  </data>
+  <data name="AgentReasonScriptFunctionsInvalid" xml:space="preserve">
+    <value>Le funzioni dello script non sono valide</value>
+  </data>
+  <data name="AgentReasonScriptTooManyCalls" xml:space="preserve">
+    <value>Lo script ha fatto troppe richieste</value>
+  </data>
+  <data name="AgentReasonScriptToolTimeout" xml:space="preserve">
+    <value>CasaZen ha risposto troppo tardi allo script</value>
+  </data>
+  <data name="AgentReasonScriptToolResultTooLarge" xml:space="preserve">
+    <value>Lo script ha chiesto troppi dati insieme</value>
+  </data>
+  <data name="AgentReasonScriptNeedsConfirmation" xml:space="preserve">
+    <value>Lo script aspetta una tua conferma</value>
+  </data>
+  <data name="AgentReasonScriptBusy" xml:space="preserve">
+    <value>Ci sono troppi script in corso</value>
+  </data>
+  <data name="AgentReasonScriptIsolationUnavailable" xml:space="preserve">
+    <value>Gli script non sono disponibili in questo momento</value>
+  </data>
+  <data name="AgentReasonScriptProtocolViolation" xml:space="preserve">
+    <value>Lo script si è comportato in modo anomalo: l'ho fermato</value>
+  </data>
+  <data name="AgentReasonScriptTerminated" xml:space="preserve">
+    <value>Lo script è stato interrotto</value>
+  </data>
+  <data name="AgentReasonWebhookOff" xml:space="preserve">
+    <value>I webhook non sono attivi</value>
+  </data>
+  <data name="AgentReasonWebhookSent" xml:space="preserve">
+    <value>Ho avvisato {host}</value>
+  </data>
+  <data name="AgentReasonWebhookSentShort" xml:space="preserve">
+    <value>Ho avvisato l'altro servizio</value>
+  </data>
+  <data name="AgentReasonWebhookSimulated" xml:space="preserve">
+    <value>Avrei avvisato {host}</value>
+  </data>
+  <data name="AgentReasonWebhookSimulatedShort" xml:space="preserve">
+    <value>Avrei avvisato l'altro servizio</value>
+  </data>
+  <data name="AgentReasonWebhookSend" xml:space="preserve">
+    <value>Ti ho chiesto se posso inviare i dati a {host}</value>
+  </data>
+  <data name="AgentReasonWebhookSendShort" xml:space="preserve">
+    <value>Ti ho chiesto se posso inviare i dati</value>
+  </data>
+  <data name="AgentReasonWebhookTargetMissing" xml:space="preserve">
+    <value>L'indirizzo {host} non è tra quelli confermati: aggiungilo e riprova</value>
+  </data>
+  <data name="AgentReasonWebhookTargetMissingShort" xml:space="preserve">
+    <value>Manca l'indirizzo a cui inviare i dati</value>
+  </data>
+  <data name="AgentReasonWebhookNotConfirmed" xml:space="preserve">
+    <value>Un amministratore deve confermare l'indirizzo {host}</value>
+  </data>
+  <data name="AgentReasonWebhookNotConfirmedShort" xml:space="preserve">
+    <value>Un amministratore deve confermare l'indirizzo</value>
+  </data>
+  <data name="AgentReasonWebhookAddressBlocked" xml:space="preserve">
+    <value>L'indirizzo {host} non è raggiungibile da Internet: non ho inviato nulla</value>
+  </data>
+  <data name="AgentReasonWebhookAddressBlockedShort" xml:space="preserve">
+    <value>L'indirizzo non è raggiungibile da Internet: non ho inviato nulla</value>
+  </data>
+  <data name="AgentReasonWebhookRedirected" xml:space="preserve">
+    <value>{host} rimanda a un altro indirizzo: mi sono fermato</value>
+  </data>
+  <data name="AgentReasonWebhookRedirectedShort" xml:space="preserve">
+    <value>Il servizio rimanda a un altro indirizzo: mi sono fermato</value>
+  </data>
+  <data name="AgentReasonWebhookRefused" xml:space="preserve">
+    <value>{host} ha rifiutato i dati (risposta {status})</value>
+  </data>
+  <data name="AgentReasonWebhookRefusedShort" xml:space="preserve">
+    <value>Il servizio ha rifiutato i dati</value>
+  </data>
+  <data name="AgentReasonWebhookUnreachable" xml:space="preserve">
+    <value>{host} non risponde</value>
+  </data>
+  <data name="AgentReasonWebhookUnreachableShort" xml:space="preserve">
+    <value>Il servizio non risponde</value>
+  </data>
+  <data name="AgentReasonWebhookRetrying" xml:space="preserve">
+    <value>{host} non ha risposto: riprovo tra poco</value>
+  </data>
+  <data name="AgentReasonWebhookRetryingShort" xml:space="preserve">
+    <value>Il servizio non ha risposto: riprovo tra poco</value>
+  </data>
+  <data name="AgentReasonWebhookTooLarge" xml:space="preserve">
+    <value>I dati per {host} sono troppi</value>
+  </data>
+  <data name="AgentReasonWebhookTooLargeShort" xml:space="preserve">
+    <value>I dati da inviare sono troppi</value>
+  </data>
+  <data name="AgentQuestionWebhookSend" xml:space="preserve">
+    <value>Posso inviare i dati a {host}?</value>
+  </data>
+  <data name="AgentQuestionWebhookSendShort" xml:space="preserve">
+    <value>Posso inviare i dati?</value>
+  </data>
+  <data name="AgentQuestionWebhookSendDetail" xml:space="preserve">
+    <value>I dati escono da CasaZen e non si possono richiamare.</value>
+  </data>
+  <data name="AgentReasonVersionUpdated" xml:space="preserve">
+    <value>Adattato alle funzioni nuove di CasaZen</value>
+  </data>
+  <data name="AgentUpdateTitle" xml:space="preserve">
+    <value>Che cosa è successo</value>
+  </data>
+  <data name="AgentUpdateApplied" xml:space="preserve">
+    <value>CasaZen ha cambiato {functions}. Ho adattato il flusso e l'ho provato su {count} casi.</value>
+  </data>
+  <data name="AgentUpdateAppliedOneCase" xml:space="preserve">
+    <value>CasaZen ha cambiato {functions}. Ho adattato il flusso e l'ho provato su un caso.</value>
+  </data>
+  <data name="AgentUpdateAppliedNoCases" xml:space="preserve">
+    <value>CasaZen ha cambiato {functions}. Ho adattato il flusso. Non c'erano casi recenti su cui provarlo.</value>
+  </data>
+  <data name="AgentUpdateAvailable" xml:space="preserve">
+    <value>CasaZen ha cambiato {functions}. La versione nuova del flusso può fare di più o chiederti meno conferme: la accendi tu. Intanto il flusso lavora come prima.</value>
+  </data>
+  <data name="AgentUpdateAvailableStopped" xml:space="preserve">
+    <value>CasaZen ha cambiato {functions}. Il flusso è fermo: la versione nuova è pronta, ma può fare di più o chiederti meno conferme. La accendi tu.</value>
+  </data>
+  <data name="AgentUpdateKept" xml:space="preserve">
+    <value>CasaZen ha cambiato {functions}. Non sono sicuro di poter adattare il flusso, quindi non l'ho toccato: lavora come prima.</value>
+  </data>
+  <data name="AgentUpdateStopped" xml:space="preserve">
+    <value>CasaZen ha cambiato {functions} e il flusso non può più lavorare così. Non sono sicuro di poterlo adattare, quindi l'ho fermato. Aprilo e modificalo.</value>
+  </data>
+  <data name="AgentUpdateWaitingCredit" xml:space="preserve">
+    <value>Il flusso è fermo perché CasaZen ha cambiato {functions}.</value>
+  </data>
+  <data name="AgentUpdateWhere" xml:space="preserve">
+    <value>Nel passo «{step}»</value>
+  </data>
+  <data name="AgentUpdateSomeFunction" xml:space="preserve">
+    <value>una funzione che usavi</value>
+  </data>
+</root>

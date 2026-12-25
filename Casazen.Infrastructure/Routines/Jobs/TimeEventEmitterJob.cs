@@ -1,3 +1,5 @@
+using Casazen.Core.Agents;
+using Casazen.Core.Agents.Enums;
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Features;
@@ -6,6 +8,7 @@ using Casazen.Core.Regulatory;
 using Casazen.Core.Routines.Services;
 using Casazen.Core.Services;
 using Casazen.Core.Utilities;
+using Casazen.Infrastructure.Agents.Services;
 using Casazen.Infrastructure.Data;
 using Casazen.Infrastructure.Events;
 using Hangfire;
@@ -39,7 +42,7 @@ namespace Casazen.Infrastructure.Jobs;
 /// created after it) is not emitted late.</item>
 /// <item><b>Never twice</b>: the dedup key names the due hour (<see cref="TimeTrigger.DedupKey"/>); a run skips the keys already
 /// written, and the unique index of the org refuses a key another run wrote meanwhile.</item>
-/// <item><b>Behind <c>Features:Routines</c></b> (E01/F04/US01/T03): with the module closed a run writes nothing.</item>
+/// <item><b>Behind <c>Features:Routines</c></b> (E01/F04/US01/T03) and <c>Features:AgentEngine</c>: each adds the offsets of its own; with both closed a run writes nothing.</item>
 /// <item>A system job over every org (<c>IgnoreQueryFilters([TenantQueryFilter])</c>): each event carries the org of its booking.
 /// The payload holds ids, the kind and the offset, no personal data (ADR-022-R21).</item>
 /// </list>
@@ -62,9 +65,11 @@ public class TimeEventEmitterJob(
     [AutomaticRetry(Attempts = 0, OnAttemptsExceeded = AttemptsExceededAction.Delete)]
     public async Task ExecuteAsync(CancellationToken cancellationToken)
     {
-        if (!featureFlags.IsEnabled(FeatureFlags.Routines))
+        var forRoutines = featureFlags.IsEnabled(FeatureFlags.Routines);
+        var forAgents = featureFlags.IsOn(FeatureFlags.AgentEngine);
+        if (!forRoutines && !forAgents)
         {
-            logger.LogDebug("Routines are off (Features:Routines): no time trigger is written");
+            logger.LogDebug("Routines and agent flows are off: no time trigger is written");
             return;
         }
 
@@ -72,31 +77,18 @@ public class TimeEventEmitterJob(
         var twoIntervals = TimeSpan.FromMinutes(2 * options.Value.EffectiveEvaluationIntervalMinutes);
         var windowStart = now - (twoIntervals > CatchUpWindow ? twoIntervals : CatchUpWindow);
 
-        var routines = await db.Routines
-            .IgnoreQueryFilters([AppDbContext.TenantQueryFilter])
-            .AsNoTracking()
-            .Where(r => r.Active && StayEventTypes.Contains(r.EventType))
-            .Select(r => new { r.Id, r.OrgId, r.EventType, r.EventConfig })
-            .ToListAsync(cancellationToken);
+        var asked = new Dictionary<Guid, HashSet<TriggerPoint>>();
+        if (forRoutines)
+            await AddRoutinePointsAsync(asked, cancellationToken);
+        if (forAgents)
+            await AddAgentPointsAsync(asked, cancellationToken);
 
         var emitted = 0;
         var skipped = 0;
-        foreach (var org in routines.GroupBy(r => r.OrgId))
+        foreach (var (orgId, points) in asked)
         {
-            var points = new HashSet<TriggerPoint>();
-            foreach (var routine in org)
-            {
-                if (TimeTrigger.OffsetHours(routine.EventConfig) is { } offset)
-                    points.Add(new TriggerPoint(TimeTrigger.StayKinds[routine.EventType], offset));
-                else
-                    logger.LogWarning("Routine {RoutineId} of org {OrgId} has no valid offset in its configuration: no time trigger", routine.Id, org.Key);
-            }
-
-            if (points.Count == 0)
-                continue;
-
-            var due = await DueTriggersAsync(org.Key, points, windowStart, now, cancellationToken);
-            var (orgEmitted, orgSkipped) = await EmitAsync(org.Key, due, cancellationToken);
+            var due = await DueTriggersAsync(orgId, points, windowStart, now, cancellationToken);
+            var (orgEmitted, orgSkipped) = await EmitAsync(orgId, due, cancellationToken);
             emitted += orgEmitted;
             skipped += orgSkipped;
         }
@@ -107,6 +99,50 @@ public class TimeEventEmitterJob(
             now,
             emitted,
             skipped);
+    }
+
+    private async Task AddRoutinePointsAsync(Dictionary<Guid, HashSet<TriggerPoint>> asked, CancellationToken cancellationToken)
+    {
+        var routines = await db.Routines
+            .IgnoreQueryFilters([AppDbContext.TenantQueryFilter])
+            .AsNoTracking()
+            .Where(r => r.Active && StayEventTypes.Contains(r.EventType))
+            .Select(r => new { r.Id, r.OrgId, r.EventType, r.EventConfig })
+            .ToListAsync(cancellationToken);
+        foreach (var routine in routines)
+        {
+            if (TimeTrigger.OffsetHours(routine.EventConfig) is { } offset)
+                Add(asked, routine.OrgId, new TriggerPoint(TimeTrigger.StayKinds[routine.EventType], offset));
+            else
+                logger.LogWarning("Routine {RoutineId} of org {OrgId} has no valid offset in its configuration: no time trigger", routine.Id, routine.OrgId);
+        }
+    }
+
+    // The flows of the agents start from the same moments of a stay: one event serves both, and each engine takes its own offsets.
+    private async Task AddAgentPointsAsync(Dictionary<Guid, HashSet<TriggerPoint>> asked, CancellationToken cancellationToken)
+    {
+        var kinds = TimeTrigger.StayKinds.ToDictionary(kind => AgentVocabulary.NameOf(kind.Key), kind => kind.Value, StringComparer.Ordinal);
+        var names = kinds.Keys.ToList();
+        var triggers = await db.AgentTriggers
+            .IgnoreQueryFilters([AppDbContext.TenantQueryFilter])
+            .AsNoTracking()
+            .Where(t => t.Kind == AgentTriggerKind.Event && t.RevokedAt == null && t.OffsetHours != null && t.EventType != null && names.Contains(t.EventType))
+            .Join(
+                db.AgentFlows.IgnoreQueryFilters([AppDbContext.TenantQueryFilter]).Where(f => f.Status == AgentFlowStatus.Active && f.DeletedAt == null),
+                trigger => trigger.FlowId,
+                flow => flow.Id,
+                (trigger, _) => new { trigger.OrgId, trigger.EventType, trigger.OffsetHours })
+            .Distinct()
+            .ToListAsync(cancellationToken);
+        foreach (var trigger in triggers)
+            Add(asked, trigger.OrgId, new TriggerPoint(kinds[trigger.EventType!], trigger.OffsetHours!.Value));
+    }
+
+    private static void Add(Dictionary<Guid, HashSet<TriggerPoint>> asked, Guid orgId, TriggerPoint point)
+    {
+        if (!asked.TryGetValue(orgId, out var points))
+            asked[orgId] = points = [];
+        points.Add(point);
     }
 
     private async Task<List<DueTrigger>> DueTriggersAsync(

@@ -1,6 +1,6 @@
 # Listino prezzi CasaZen
 
-**Versione 3.10 · Uso interno**
+**Versione 3.11 · Uso interno**
 
 Il listino separa **il canone pagato dal cliente** dai costi dei fornitori di CasaZen. Tutti gli importi sono IVA esclusa, salvo le pratiche RLI e a canone concordato indicate negli extra. Oggi il listino è il riferimento commerciale. Dal go-live si applica quando catalogo, checkout e moduli sono pronti. Il piano a 36 mesi usa gli stessi prezzi, senza aumenti automatici.
 
@@ -20,8 +20,10 @@ Per Agency il prezzo è **per appartamento attivo**. I prezzi dei moduli sono pe
 
 | Piano | Comprende |
 |---|---|
-| **Host** | Calendario e iCal, Channel Manager, Booking Engine, check-in e identificazione locale, adempimenti supportati, operatività degli affitti brevi e lunghi. Include la preparazione dei documenti fiscali. |
-| **Agency** | Le funzioni Base più gestione del team, portale proprietari e rendicontazione su più immobili. Comprende il CRM: profilazione degli ospiti e dei contatti, gruppi, consensi e campagne e-mail e WhatsApp. |
+| **Host** | Calendario e iCal, Channel Manager, Booking Engine, prezzi suggeriti e configuratore dei prezzi per gli affitti brevi, check-in e identificazione locale, adempimenti supportati, operatività degli affitti brevi e lunghi. Include la preparazione dei documenti fiscali. |
+| **Agency** | Le funzioni Base, compresi i prezzi suggeriti e il configuratore dei prezzi, più gestione del team, portale proprietari e rendicontazione su più immobili. Comprende il CRM: profilazione degli ospiti e dei contatti, gruppi, consensi e campagne e-mail e WhatsApp. |
+
+**Prezzi.** Il configuratore calcola un prezzo suggerito per ogni notte in base a stagioni e festività. Comprende anche gli sconti per i soggiorni lunghi. I prezzi calcolati con l’AI e l’agente dei prezzi richiedono il modulo facoltativo AI operativa e ne consumano i token.
 
 Il CRM non è compreso in Host Base. WhatsApp usa il numero del cliente e il relativo costo è pagato direttamente dal cliente a Meta o al suo fornitore. La pubblicazione diretta su Facebook e Instagram è inclusa dove supportata. Le funzioni legate a credenziali, deleghe e abilitazioni diventano disponibili quando questi requisiti sono soddisfatti.
 

@@ -41,5 +41,8 @@ public class RoutineExecution : ITenantOwned
 
     public DateTime? ResumeAt { get; set; }
 
+    // The run of an agent flow this execution is a step of: it is shown there and not a second time by itself.
+    public Guid? AgentRunId { get; set; }
+
     public string ResultJson { get; set; } = "{}";
 }

@@ -3540,4 +3540,55 @@ Thank you.</value>
   <data name="ReportEmail_Pdf_Amount" xml:space="preserve">
     <value>Amount</value>
   </data>
+  <data name="Guest_StayOffer_Subject" xml:space="preserve">
+    <value>A proposal for your stay: {0}</value>
+  </data>
+  <data name="Guest_StayOffer_Title" xml:space="preserve">
+    <value>{0}, here is a proposal for your stay</value>
+  </data>
+  <data name="Guest_StayOffer_Dates" xml:space="preserve">
+    <value>You can stay at &lt;strong&gt;{0}&lt;/strong&gt; from &lt;strong&gt;{1}&lt;/strong&gt; to &lt;strong&gt;{2}&lt;/strong&gt;. Nights: &lt;strong&gt;{3}&lt;/strong&gt;.</value>
+  </data>
+  <data name="Guest_StayOffer_Before" xml:space="preserve">
+    <value>Total today</value>
+  </data>
+  <data name="Guest_StayOffer_Total" xml:space="preserve">
+    <value>New total</value>
+  </data>
+  <data name="Guest_StayOffer_Pay" xml:space="preserve">
+    <value>If you accept, we will send you the link to pay the difference of &lt;strong&gt;{0}&lt;/strong&gt;.</value>
+  </data>
+  <data name="Guest_StayOffer_Refund" xml:space="preserve">
+    <value>If you accept, we will refund you &lt;strong&gt;{0}&lt;/strong&gt;.</value>
+  </data>
+  <data name="Guest_StayOffer_Until" xml:space="preserve">
+    <value>The proposal is valid until &lt;strong&gt;{0}&lt;/strong&gt;. Until you accept, your booking stays as it is.</value>
+  </data>
+  <data name="Guest_StayOffer_Cta" xml:space="preserve">
+    <value>See and accept</value>
+  </data>
+  <data name="PortalRequest_Subject" xml:space="preserve">
+    <value>Request for access to {0} for {1}</value>
+  </data>
+  <data name="PortalRequest_Greeting" xml:space="preserve">
+    <value>Good morning,</value>
+  </data>
+  <data name="PortalRequest_Body" xml:space="preserve">
+    <value>{0} manages {1} rental properties and asks for a user name and a password for its management software to access {2}.</value>
+  </data>
+  <data name="PortalRequest_Operator" xml:space="preserve">
+    <value>Operator: {0}</value>
+  </data>
+  <data name="PortalRequest_Office" xml:space="preserve">
+    <value>Registered office: {0}</value>
+  </data>
+  <data name="PortalRequest_Phone" xml:space="preserve">
+    <value>Phone: {0}</value>
+  </data>
+  <data name="PortalRequest_Houses" xml:space="preserve">
+    <value>Properties:</value>
+  </data>
+  <data name="PortalRequest_Answer" xml:space="preserve">
+    <value>You can reply to this email: the reply goes straight to {0}.</value>
+  </data>
 </root>

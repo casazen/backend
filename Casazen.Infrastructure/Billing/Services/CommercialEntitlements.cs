@@ -32,6 +32,10 @@ public sealed record CommercialEntitlements(bool Active, string[] Modules)
         if (org.CommercialCatalog == CommercialCatalogs.Base31 && org.PlanTier == PlanTier.Agency &&
             configuration.GetValue<bool>("Features:AgencyBaseCrm") && Base31Offer.Enabled(configuration, "crm") && !enabled.Contains("crm"))
             enabled = [.. enabled, "crm"];
+        // The Base plans include the prices; in the earlier offers they came with the revenue module, which also has the reports.
+        // Outside the catalog, so that they are never sold, metered or invoiced.
+        if (CommercialPricing.IsIncluded(org.PlanTier, CommercialAddon.Pricing, org.CommercialCatalog) || enabled.Contains("revenue"))
+            enabled = [.. enabled, CommercialAddon.Pricing];
         // The base offer includes preparation and XML export. Append it after resolving old bundles:
         // a free fiscal module must never imply a paid SDI entitlement.
         if (CommercialPricing.SeparateSdi(configuration) && CommercialPricing.IsEnabled(configuration, CommercialAddon.Fiscal) &&

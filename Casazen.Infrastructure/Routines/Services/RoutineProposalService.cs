@@ -32,8 +32,6 @@ public sealed class RoutineProposalService(
         [nameof(ActivityType.OwnerDocumentExpiring)] = RecurringWorkAutomation.OwnerDocuments,
     };
 
-    private bool MessagesCarryLinks => featureFlags.IsEnabled(FeatureFlags.ScheduledMessages);
-
     public async Task<RoutineProposal?> ProposeAsync(Guid orgId, IReadOnlyList<RoutineConversationTurn> turns, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(turns);
@@ -45,7 +43,7 @@ public sealed class RoutineProposalService(
         if (cleaned.Count == 0 || !cleaned[^1].FromHost)
             return RoutineProposal.Unclear;
 
-        var abilities = Abilities();
+        var abilities = AbilitiesOf(featureFlags);
         var request = RoutineProposalPrompt.Build(cleaned, abilities);
         var answer = await ai.GenerateAsync(
             request, AiModelTier.Standard, $"routine-proposal:{orgId:N}:{ServiceRequestAssistPrompt.CacheKey(request)}", cancellationToken);
@@ -61,10 +59,13 @@ public sealed class RoutineProposalService(
         };
     }
 
-    private RoutineProposalAbilities Abilities()
+    /// <summary>What a routine may do with the features that are on.</summary>
+    public static RoutineProposalAbilities AbilitiesOf(IFeatureFlags featureFlags)
     {
+        ArgumentNullException.ThrowIfNull(featureFlags);
+
         // Without the scheduled messages the engine fills only what a conversation knows: a template with a link would block at every send.
-        IEnumerable<string> variables = MessagesCarryLinks
+        IEnumerable<string> variables = featureFlags.IsEnabled(FeatureFlags.ScheduledMessages)
             ? MessageTemplateRenderer.Variables
             :
             [
@@ -83,7 +84,7 @@ public sealed class RoutineProposalService(
 
     private async Task<RoutineProposal> OnPropertyAsync(Guid orgId, ProposedRoutine routine, CancellationToken ct)
     {
-        routine = routine with { CheckInLinkDays = CheckInLinkDaysOf(routine) };
+        routine = routine with { CheckInLinkDays = CheckInLinkDaysOf(routine, (int)checkInOptions.Value.SessionLifetime.TotalDays) };
         if (routine.Conditions.PropertyName is not { } named)
             return new RoutineProposal(RoutineProposalOutcome.Proposal, Routine: routine);
 
@@ -104,13 +105,17 @@ public sealed class RoutineProposalService(
                 RoutineProposalOutcome.Question, Options: [.. (matches.Count > 0 ? matches : properties).Select(property => property.Name).Distinct().Take(MaxPropertyOptions)]);
     }
 
-    // The link of the online check-in expires a few days after it is made: sent at the confirmation of a stay booked months ahead, it would be dead at the arrival.
-    private int? CheckInLinkDaysOf(ProposedRoutine routine)
+    /// <summary>
+    /// The link of the online check-in expires a few days after it is made: sent at the confirmation of a stay booked months ahead, it would be dead at the arrival.
+    /// </summary>
+    /// <returns><paramref name="lifetime"/> when the routine may send a link that is dead at the arrival, otherwise <c>null</c>.</returns>
+    public static int? CheckInLinkDaysOf(ProposedRoutine routine, int lifetime)
     {
+        ArgumentNullException.ThrowIfNull(routine);
+
         if (!routine.Actions.Any(action => action.Message?.Body.Contains(MessageTemplateRenderer.CheckInLinkVariable, StringComparison.OrdinalIgnoreCase) == true))
             return null;
 
-        var lifetime = (int)checkInOptions.Value.SessionLifetime.TotalDays;
         return routine.Event switch
         {
             RoutineEventType.BeforeCheckin => (routine.Days ?? 0) >= lifetime ? lifetime : null,

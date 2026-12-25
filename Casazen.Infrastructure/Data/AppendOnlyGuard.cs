@@ -1,3 +1,4 @@
+using Casazen.Core.Agents.Entities;
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Exceptions;
@@ -35,6 +36,9 @@ internal static class AppendOnlyGuard
 
             if (entry.Entity is IAppendOnlyRecord || (entry.Entity is OwnerStatementVersion && entry.State == EntityState.Deleted))
                 throw Immutable();
+
+            if (entry.Entity is AgentFlowVersion or AgentScript)
+                throw new DomainConflictException("flow_version_immutable", "AgentFlowVersionImmutable");
 
             if (entry.Entity is OwnerStatementVersion version && !MayChange(entry, version))
                 throw Immutable();

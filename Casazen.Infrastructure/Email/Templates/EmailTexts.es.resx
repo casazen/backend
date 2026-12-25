@@ -352,4 +352,31 @@
   <data name="BookingPaymentLink_Reason" xml:space="preserve">
     <value>Concepto: {0}</value>
   </data>
+  <data name="Guest_StayOffer_Subject" xml:space="preserve">
+    <value>Una propuesta para tu estancia: {0}</value>
+  </data>
+  <data name="Guest_StayOffer_Title" xml:space="preserve">
+    <value>{0}, aquí tienes una propuesta para tu estancia</value>
+  </data>
+  <data name="Guest_StayOffer_Dates" xml:space="preserve">
+    <value>Puedes alojarte en &lt;strong&gt;{0}&lt;/strong&gt; del &lt;strong&gt;{1}&lt;/strong&gt; al &lt;strong&gt;{2}&lt;/strong&gt;. Noches: &lt;strong&gt;{3}&lt;/strong&gt;.</value>
+  </data>
+  <data name="Guest_StayOffer_Before" xml:space="preserve">
+    <value>Total actual</value>
+  </data>
+  <data name="Guest_StayOffer_Total" xml:space="preserve">
+    <value>Nuevo total</value>
+  </data>
+  <data name="Guest_StayOffer_Pay" xml:space="preserve">
+    <value>Si aceptas, te enviaremos el enlace para pagar la diferencia de &lt;strong&gt;{0}&lt;/strong&gt;.</value>
+  </data>
+  <data name="Guest_StayOffer_Refund" xml:space="preserve">
+    <value>Si aceptas, te reembolsaremos &lt;strong&gt;{0}&lt;/strong&gt;.</value>
+  </data>
+  <data name="Guest_StayOffer_Until" xml:space="preserve">
+    <value>La propuesta es válida hasta &lt;strong&gt;{0}&lt;/strong&gt;. Mientras no aceptes, tu reserva no cambia.</value>
+  </data>
+  <data name="Guest_StayOffer_Cta" xml:space="preserve">
+    <value>Ver y aceptar</value>
+  </data>
 </root>

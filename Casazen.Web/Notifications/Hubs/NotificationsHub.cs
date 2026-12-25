@@ -26,6 +26,14 @@ public sealed class NotificationsHub : Hub
 
     public const string AlertMethod = "alertReceived";
 
+    public const string AgentRunChangedMethod = "agentRunChanged";
+
+    public const string AgentQuestionMethod = "agentQuestion";
+
+    public const string AgentNoticeMethod = "agentNotice";
+
+    public const string AgentSuggestionMethod = "agentSuggestion";
+
     public static string GroupFor(string userId) => $"user:{userId}";
 
     public override async Task OnConnectedAsync()

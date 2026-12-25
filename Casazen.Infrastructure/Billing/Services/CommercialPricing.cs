@@ -14,7 +14,7 @@ public static class CommercialPricing
     public static bool IsIncluded(PlanTier tier, string code, int catalog = CommercialCatalogs.Current) =>
         catalog == CommercialCatalogs.Base31
             ? tier is PlanTier.Starter or PlanTier.Agency && code is CommercialAddon.Identification or "direct-booking" or
-                "compliance" or "operations" or CommercialAddon.Channels or CommercialAddon.Fiscal
+                "compliance" or "operations" or CommercialAddon.Channels or CommercialAddon.Fiscal or CommercialAddon.Pricing
             : tier switch
             {
                 PlanTier.Agency => AgencyUsagePricing.IncludedFor(catalog).Contains(code),
@@ -32,7 +32,7 @@ public static class CommercialPricing
 
     public static bool IsEnabled(IConfiguration configuration, string code) => code switch
     {
-        CommercialAddon.Ai => configuration.GetValue<bool>("Features:Routines") || configuration.GetValue<bool>("Features:MessageAssistant"),
+        CommercialAddon.Ai => configuration.GetValue<bool>("Features:Routines") || configuration.GetValue<bool>("Features:MessageAssistant") || configuration.GetValue<bool>("Features:AgentEngine"),
         _ => Flag(code) is not { } flag || configuration.GetValue<bool>($"Features:{flag}"),
     };
 

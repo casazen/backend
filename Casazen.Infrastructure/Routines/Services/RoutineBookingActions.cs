@@ -1,6 +1,7 @@
 using Casazen.Core.Authorization;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Exceptions;
+using Casazen.Core.Messages.Contracts;
 using Casazen.Core.Models;
 using Casazen.Core.Options;
 using Casazen.Core.Services;
@@ -23,7 +24,8 @@ public sealed class RoutineBookingActions(
     IBackgroundJobClient jobs,
     TimeProvider clock,
     IGuestEmailBrandingProvider? emailBranding = null,
-    IOptions<CrmOptions>? crmOptions = null)
+    IOptions<CrmOptions>? crmOptions = null,
+    IGuestConversationDesk? conversations = null)
 {
     public async Task<RoutineActionResult> ExecuteAsync(
         Guid orgId, Guid executionId, int index, RoutineAction action,
@@ -43,7 +45,7 @@ public sealed class RoutineBookingActions(
             reason = action.Type switch
             {
                 RoutineActionType.MessageToGuest => await SendMessageAsync(orgId, bookingId, Guid.Parse(action.GetString("templateId")!), key,
-                    action.IsOnUnlessFalse("isCampaign"), ct),
+                    action.IsOnUnlessFalse("isCampaign"), payload.ContainsKey("threadKey"), ct),
                 RoutineActionType.SendAccessCode => await SendCodeAsync(orgId, bookingId, ct),
                 RoutineActionType.AddTag => await AddTagAsync(orgId, bookingId, action.GetString("tag")!.Trim(), ct),
                 RoutineActionType.NotifyOwner => QueueNotification(bookingId, key, PushTypes.RoutineOwner),
@@ -64,14 +66,14 @@ public sealed class RoutineBookingActions(
         return reason switch
         {
             null => RoutineActionResult.Done(index, action.Type),
-            "routine_access_code_unavailable" or "no_conversation" or "routine_crm_profile_missing"
+            RoutineCodes.AgentAnswers or "routine_access_code_unavailable" or "no_conversation" or "routine_crm_profile_missing"
                 or RoutineCodes.CampaignNeedsEmail or RoutineCodes.CampaignNeedsConsent or RoutineCodes.CampaignEmailOff =>
                 RoutineActionResult.Blocked(index, action.Type, reason),
             _ => RoutineActionResult.Failed(index, action.Type, reason),
         };
     }
 
-    private async Task<string?> SendMessageAsync(Guid orgId, Guid bookingId, Guid templateId, string key, bool commercial, CancellationToken ct)
+    private async Task<string?> SendMessageAsync(Guid orgId, Guid bookingId, Guid templateId, string key, bool commercial, bool answersMessage, CancellationToken ct)
     {
         if (!await db.MessageTemplates.AnyAsync(t => t.Id == templateId && t.OrgId == orgId && t.IsActive, ct))
             return "message_template_not_found";
@@ -89,6 +91,9 @@ public sealed class RoutineBookingActions(
         }
         else
         {
+            if (answersMessage && conversations is not null && await IsAnsweredByAgentAsync(orgId, bookingId, ct))
+                return RoutineCodes.AgentAnswers;
+
             var contact = await messages.ChooseChannelAsync(scope, bookingId, ct);
             if (contact.ThreadKey is not { } thread)
                 return contact.Reason ?? "no_conversation";
@@ -98,6 +103,12 @@ public sealed class RoutineBookingActions(
         }
 
         return result.State == OtaMessageDeliveryState.Sent ? null : result.ErrorCode ?? "routine_message_unconfirmed";
+    }
+
+    private async Task<bool> IsAnsweredByAgentAsync(Guid orgId, Guid bookingId, CancellationToken ct)
+    {
+        var propertyId = await db.Bookings.AsNoTracking().Where(b => b.Id == bookingId && b.OrgId == orgId).Select(b => b.PropertyId).SingleAsync(ct);
+        return await conversations!.IsFollowedByAgentAsync(orgId, propertyId, bookingId, ct);
     }
 
     private async Task<string?> SendCodeAsync(Guid orgId, Guid bookingId, CancellationToken ct)

@@ -103,4 +103,85 @@ public class CommercialEntitlementsTests
         Assert.True(access.Active);
         Assert.Equal(expected, access.Modules.Contains("crm"));
     }
+
+    [Theory]
+    [InlineData(PlanTier.Starter, "[]")]
+    [InlineData(PlanTier.Starter, """["revenue"]""")]
+    [InlineData(PlanTier.Agency, "[]")]
+    [InlineData(PlanTier.Agency, """["revenue"]""")]
+    public void Resolve_BasePlans_IncludeThePricesAndNotTheReports(PlanTier tier, string paid)
+    {
+        var access = CommercialEntitlements.Resolve(Paying(CommercialCatalogs.Base31, tier, paid), Config);
+
+        Assert.Single(access.Modules, CommercialAddon.Pricing);
+        Assert.DoesNotContain("revenue", access.Modules);
+    }
+
+    [Theory]
+    [InlineData(CommercialCatalogs.Legacy, PlanTier.Pro, """["revenue"]""", true)]
+    [InlineData(CommercialCatalogs.Addons2026, PlanTier.Pro, """["revenue"]""", true)]
+    [InlineData(CommercialCatalogs.Current, PlanTier.Scale, """["revenue"]""", true)]
+    [InlineData(CommercialCatalogs.Current, PlanTier.Agency, """["revenue"]""", true)]
+    [InlineData(CommercialCatalogs.Legacy, PlanTier.Pro, "[]", false)]
+    [InlineData(CommercialCatalogs.Addons2026, PlanTier.Scale, "[]", false)]
+    [InlineData(CommercialCatalogs.Current, PlanTier.Agency, "[]", false)]
+    [InlineData(CommercialCatalogs.Current, PlanTier.Starter, "[]", false)]
+    [InlineData(CommercialCatalogs.Current, PlanTier.Pro, """["pricing"]""", false)]
+    public void Resolve_EarlierOffers_KeepThePricesTogetherWithRevenue(int catalog, PlanTier tier, string paid, bool expected)
+    {
+        var access = CommercialEntitlements.Resolve(Paying(catalog, tier, paid), Config);
+
+        Assert.True(access.Active);
+        Assert.Equal(expected, access.Modules.Contains("revenue"));
+        Assert.Equal(expected, access.Modules.Contains(CommercialAddon.Pricing));
+    }
+
+    [Theory]
+    [InlineData(CommercialCatalogs.Base31, PlanTier.Starter, SubscriptionStatus.None)]
+    [InlineData(CommercialCatalogs.Base31, PlanTier.Agency, SubscriptionStatus.Canceled)]
+    [InlineData(CommercialCatalogs.Base31, PlanTier.Agency, SubscriptionStatus.Unpaid)]
+    [InlineData(CommercialCatalogs.Current, PlanTier.Pro, SubscriptionStatus.Canceled)]
+    public void Resolve_WithoutAnActiveSubscription_GivesNoPrices(int catalog, PlanTier tier, SubscriptionStatus status)
+    {
+        var org = Paying(catalog, tier, """["revenue"]""");
+        org.SubscriptionStatus = status;
+
+        var access = CommercialEntitlements.Resolve(org, Config);
+
+        Assert.False(access.Active);
+        Assert.Empty(access.Modules);
+    }
+
+    [Fact]
+    public void Resolve_BasePlanNotYetPaid_GivesNoPrices()
+    {
+        var org = Paying(CommercialCatalogs.Base31, PlanTier.Starter, "[]");
+        org.CommercialPaymentConfirmed = false;
+
+        Assert.Empty(CommercialEntitlements.Resolve(org, Config).Modules);
+    }
+
+    [Theory]
+    [InlineData(CommercialCatalogs.Legacy)]
+    [InlineData(CommercialCatalogs.Addons2026)]
+    [InlineData(CommercialCatalogs.Current)]
+    [InlineData(CommercialCatalogs.Base31)]
+    public void Pricing_IsNeverSoldNorMetered(int catalog)
+    {
+        Assert.DoesNotContain(CommercialAddon.For(catalog), addon => addon.Code == CommercialAddon.Pricing);
+        Assert.NotNull(new CommercialSignup { Catalog = catalog, PlanTier = "Pro", Addons = [CommercialAddon.Pricing] }.Validate(catalog));
+        Assert.NotNull(new CommercialSignup { Catalog = catalog, Addons = [CommercialAddon.Pricing] }.Validate(catalog));
+        Assert.DoesNotContain(CommercialAddon.Pricing, AgencyUsagePricing.IncludedFor(catalog));
+    }
+
+    private static OrgEntity Paying(int catalog, PlanTier tier, string paid) => new()
+    {
+        CommercialCatalog = catalog,
+        PlanTier = tier,
+        CommercialPaymentConfirmed = true,
+        CommercialRoomAllowance = 1,
+        CommercialPaidAddonsJson = paid,
+        SubscriptionId = "sub_prices",
+        SubscriptionStatus = SubscriptionStatus.Active,
+    };
 }

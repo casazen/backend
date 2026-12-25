@@ -120,7 +120,7 @@ public sealed class BookingCleaningAssignmentService(
                     outcome = BookingCleaningAssignOutcome.Reassigned;
                     break;
                 default:
-                    changed = await CreateAsync(orgId, stay, supplierOrgId, userId, askedStart, details?.Notes, cancellationToken);
+                    changed = await CreateAsync(orgId, stay, supplierOrgId, userId, askedStart, details, cancellationToken);
                     outcome = BookingCleaningAssignOutcome.Created;
                     break;
             }
@@ -148,7 +148,7 @@ public sealed class BookingCleaningAssignmentService(
         Guid supplierOrgId,
         string userId,
         DateTime? askedStart,
-        string? askedNotes,
+        BookingCleaningDetails? details,
         CancellationToken cancellationToken)
     {
         var setup = await BookingCleaningReader.ActiveSetupAsync(db, orgId, stay.PropertyId, cancellationToken);
@@ -156,7 +156,7 @@ public sealed class BookingCleaningAssignmentService(
 
         // The agreed price of the setup is the one of its supplier: another supplier answers with its own.
         var agreed = AgreedPriceOf(setup, supplierOrgId);
-        var notes = !string.IsNullOrWhiteSpace(askedNotes) ? askedNotes.Trim()
+        var notes = !string.IsNullOrWhiteSpace(details?.Notes) ? details.Notes.Trim()
             : agreed is null ? null
             : await BookingTodoItems.ReasonAsync(db, orgId, CleaningAutomationService.RequestNoteKey, cancellationToken);
 
@@ -177,7 +177,8 @@ public sealed class BookingCleaningAssignmentService(
                 DurationMinutes: CleaningSchedule.DurationOf(setup?.DurationMinutes),
                 UseBackupSuppliers: null,
                 LeaseContractId: null,
-                AgreedAmountCents: agreed),
+                AgreedAmountCents: agreed,
+                Kind: details is { AskPrice: true } && agreed is null ? ServiceRequestKind.Quote : ServiceRequestKind.Standard),
             cancellationToken);
     }
 

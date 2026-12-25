@@ -890,6 +890,28 @@ public static class FeatureFlags
     // Off, the check-out stays the wizard of five steps and the request to the cleaner carries no agreed price.
     public const string CheckoutOnePage = nameof(CheckoutOnePage);
 
+    public const string AgentEngine = nameof(AgentEngine);
+
+    public const string AgentBuilder = nameof(AgentBuilder);
+
+    public const string AgentScripts = nameof(AgentScripts);
+
+    public const string AgentWebhooks = nameof(AgentWebhooks);
+
+    public const string AgentFlowUpdates = nameof(AgentFlowUpdates);
+
+    public const string AgentMemory = nameof(AgentMemory);
+
+    public const string AgentImprovement = nameof(AgentImprovement);
+
+    public const string AutomationSuggestions = nameof(AutomationSuggestions);
+
+    public const string AgentMcp = nameof(AgentMcp);
+
+    public const string AgentBrowser = nameof(AgentBrowser);
+
+    public const string AgentSpidAccess = nameof(AgentSpidAccess);
+
     public static IReadOnlyList<string> All { get; } =
     [
         OtaPartnerApi,
@@ -1039,5 +1061,16 @@ public static class FeatureFlags
         ReportsSuite,
         ComplianceWorkbench,
         CheckoutOnePage,
+        AgentEngine,
+        AgentBuilder,
+        AgentScripts,
+        AgentWebhooks,
+        AgentFlowUpdates,
+        AgentMemory,
+        AgentImprovement,
+        AutomationSuggestions,
+        AgentMcp,
+        AgentBrowser,
+        AgentSpidAccess,
     ];
 }

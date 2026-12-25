@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using Casazen.Web.Agents.Support;
 using Microsoft.EntityFrameworkCore;
 using Casazen.Infrastructure.Data;
 using Casazen.Core.Authorization;
@@ -82,6 +83,7 @@ public class AlloggiatiController(
 
     /// <summary>The register of the communications of the arrivals in the period (both days included, at most 24 months) as a CSV: no document or birth data.</summary>
     [HttpGet("register/export")]
+    [RecordsExport("guestRegister")]
     [FeatureGate(FeatureFlags.ComplianceWorkbench)]
     public async Task<IActionResult> ExportRegister(
         [FromQuery(Name = "from")] DateOnly? fromDay, [FromQuery(Name = "to")] DateOnly? toDay, [FromQuery] Guid? propertyId)

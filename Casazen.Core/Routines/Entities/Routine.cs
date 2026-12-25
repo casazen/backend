@@ -32,4 +32,8 @@ public class Routine : ITenantOwned
     public bool TestMode { get; set; } = false;
 
     public bool Active { get; set; } = true;
+
+    // The agent flow that starts this routine in its place: written with the version of the flow, so an event finds one owner of the start and never two.
+    // Worth something only while the engine of the agents is on: without it the routine starts by itself again.
+    public Guid? AgentFlowId { get; set; }
 }

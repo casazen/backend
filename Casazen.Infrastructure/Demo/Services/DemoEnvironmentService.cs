@@ -346,7 +346,7 @@ public partial class DemoEnvironmentService(
             .ExecuteDeleteAsync(cancellationToken);
     }
 
-    private async Task RemoveShowcaseRoutinesAsync(Guid orgId, CancellationToken cancellationToken)
+    internal async Task RemoveShowcaseRoutinesAsync(Guid orgId, CancellationToken cancellationToken)
     {
         var routineIds = await Markers()
             .Where(m => m.OrgId == orgId && m.Origin == TestDataOrigins.Showcase && m.EntityType == TestDataEntities.Routine)
@@ -355,6 +355,10 @@ public partial class DemoEnvironmentService(
         if (routineIds.Count == 0)
             return;
 
+        // The flow of a routine goes away with it: left behind, it would be a flow with a step that no longer exists.
+        await db.AgentFlows.IgnoreQueryFilters([Tenant])
+            .Where(f => f.OrgId == orgId && f.RoutineId != null && routineIds.Contains(f.RoutineId.Value))
+            .ExecuteDeleteAsync(cancellationToken);
         await db.Routines.IgnoreQueryFilters([Tenant]).Where(r => r.OrgId == orgId && routineIds.Contains(r.Id)).ExecuteDeleteAsync(cancellationToken);
         await Markers()
             .Where(m => m.OrgId == orgId && m.Origin == TestDataOrigins.Showcase && m.EntityType == TestDataEntities.Routine)

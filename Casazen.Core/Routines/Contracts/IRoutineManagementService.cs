@@ -34,6 +34,7 @@ public static class RoutineLimits
 /// <param name="TestMode">Test mode: the routine simulates its actions (new routines: off).</param>
 /// <param name="Active">Whether the routine runs (new routines: off).</param>
 /// <param name="AgentObjective">Instructions for selecting the configured actions for each event.</param>
+/// <param name="CreatedByUserId">Who creates it: with the administrators, the only one who changes it once the agents are on.</param>
 public sealed record RoutineCommand(
     string? Name,
     string? EventType,
@@ -42,7 +43,8 @@ public sealed record RoutineCommand(
     IReadOnlyList<RoutineActionInput>? Actions,
     bool? TestMode,
     bool? Active,
-    string? AgentObjective = null);
+    string? AgentObjective = null,
+    string? CreatedByUserId = null);
 
 public sealed record RoutineActionInput(string? Type, JsonElement? Config);
 

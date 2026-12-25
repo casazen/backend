@@ -121,6 +121,10 @@ public static class CasazenPolicies
 
     public const string GuestPortalManage = ShortRent + HostPermissions.GuestPortalManage;
 
+    public const string AgentsRead = AnyRentalContext + HostPermissions.AgentsRead;
+
+    public const string AgentsWrite = AnyRentalContext + HostPermissions.AgentsWrite;
+
     public const string LongRentPropertyRead = LongRent + "property.read";
 
     public const string LongRentPropertyWrite = LongRent + "property.write";
@@ -181,6 +185,7 @@ public static class CasazenPolicies
         VerificationDecision,
         ApprovalDecide,
         GuestPortalManage,
+        AgentsRead, AgentsWrite,
         LongRentPropertyRead, LongRentPropertyWrite,
         LeaseRead, LeaseCreate, LeaseSign, LeaseRegister,
         OrgMembersManage, OrgActivityRead,

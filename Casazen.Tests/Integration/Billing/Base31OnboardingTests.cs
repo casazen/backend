@@ -5,6 +5,7 @@ using Casazen.Core.Entities.Enums;
 using Casazen.Core.Services;
 using Casazen.Infrastructure.Data;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
@@ -25,6 +26,7 @@ public class Base31OnboardingTests(Base31OnboardingTests.TestApp factory) : ICla
                 ["Features:CheckInIdentityVerification"] = "true",
                 ["Features:AiTokenCredit"] = "true",
                 ["Features:MessageAssistant"] = "true",
+                ["Features:ReportsSuite"] = "true",
                 ["Billing:Base31:Prices:host"] = "price_base_host",
                 ["Billing:Base31:Prices:extra-home"] = "price_extra_home",
                 ["Billing:Base31:Prices:agency"] = "price_base_agency",
@@ -95,7 +97,7 @@ public class Base31OnboardingTests(Base31OnboardingTests.TestApp factory) : ICla
         var after = await client.GetFromJsonAsync<JsonElement>("/api/users/me");
         var modules = after.GetProperty("commercialEnabledAddons").Deserialize<string[]>()!;
         Assert.True(after.GetProperty("workspaceSubscriptionActive").GetBoolean());
-        foreach (var included in new[] { "channels", "identification", "direct-booking", "compliance", "operations" })
+        foreach (var included in new[] { "channels", "identification", "direct-booking", "compliance", "operations", "pricing" })
             Assert.Contains(included, modules);
         foreach (var blocked in new[] { "ai", "sdi", "crm", "revenue" })
             Assert.DoesNotContain(blocked, modules);
@@ -104,7 +106,71 @@ public class Base31OnboardingTests(Base31OnboardingTests.TestApp factory) : ICla
         var paid = await client.GetFromJsonAsync<JsonElement>("/api/users/me");
         var enabled = paid.GetProperty("commercialEnabledAddons").Deserialize<string[]>()!;
         Assert.Contains("ai", enabled);
+        Assert.Contains("pricing", enabled);
         Assert.DoesNotContain("revenue", enabled);
+    }
+
+    [Theory]
+    [InlineData(PlanTier.Starter)]
+    [InlineData(PlanTier.Agency)]
+    public async Task BasePlan_UsesThePrices_WhileTheReportsStayClosedAndNothingIsForSale(PlanTier tier)
+    {
+        var user = $"auth0|prices31-{Guid.NewGuid():N}";
+        using var client = factory.CreateAuthenticatedClient(user, "PropertyOwner");
+        var property = await factory.SeedPropertyAsync(user, nightlyRate: 180m);
+        async Task SetAsync(SubscriptionStatus status, string addons)
+        {
+            using var scope = factory.Services.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var org = (await db.Orgs.FindAsync(property.OrgId))!;
+            org.CommercialCatalog = CommercialCatalogs.Base31;
+            org.PlanTier = tier;
+            org.SubscriptionId = $"sub_{org.Id:N}";
+            org.StripeCustomerId = $"cus_{org.Id:N}";
+            org.SubscriptionStatus = status;
+            org.CommercialPaymentConfirmed = true;
+            org.CommercialRoomAllowance = 5;
+            org.CommercialPaidAddonsJson = addons;
+            await db.SaveChangesAsync();
+        }
+        async Task AssertMissingAsync(string module, HttpResponseMessage response)
+        {
+            Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+            var error = await response.Content.ReadFromJsonAsync<JsonElement>();
+            Assert.Equal(("commercial_module_required", module), (error.GetProperty("code").GetString(), error.GetProperty("module").GetString()));
+        }
+        var config = $"/api/pricing-adapter/config/{property.Id}";
+        var discounts = $"/api/properties/{property.Id}/stay-discounts";
+        var withAi = $"/api/properties/{property.Id}/price-suggestion";
+        await SetAsync(SubscriptionStatus.Active, "[]");
+
+        var saved = await client.PostAsJsonAsync(config, new { isEnabled = true, adaptationFrequency = "daily", includeSeasonality = true, includePublicHolidays = true });
+
+        Assert.Equal(HttpStatusCode.OK, saved.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync(discounts)).StatusCode);
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            Assert.Equal(90, await db.SeasonalPriceSuggestions.IgnoreQueryFilters().CountAsync(row => row.PropertyId == property.Id));
+        }
+        foreach (var report in new[] { "/api/reports/performance", "/api/reports/suite/margins", "/api/reports/suite/revenue" })
+            await AssertMissingAsync("revenue", await client.GetAsync(report));
+        if (tier == PlanTier.Agency)
+            await AssertMissingAsync("revenue", await client.GetAsync("/api/reports/by-owner"));
+
+        await AssertMissingAsync("ai", await client.GetAsync(withAi));
+        await SetAsync(SubscriptionStatus.Active, """["ai"]""");
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync(withAi)).StatusCode);
+
+        foreach (var list in new[] { $"/api/billing/commercial-catalog?catalog={CommercialCatalogs.Base31}", "/api/billing/addons" })
+            Assert.DoesNotContain((await client.GetFromJsonAsync<JsonElement[]>(list))!, item => item.GetProperty("code").GetString() == "pricing");
+        var purchase = await client.PostAsJsonAsync("/api/billing/addons/pricing",
+            new { planTier = tier.ToString(), unitPriceMonthly = 1m, quantity = 1, perUnitUsage = false });
+        Assert.Equal("commercial_addon_unavailable", (await purchase.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString());
+
+        await SetAsync(SubscriptionStatus.Canceled, "[]");
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync(config)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync(discounts)).StatusCode);
     }
 
     [Fact]

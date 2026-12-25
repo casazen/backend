@@ -1,0 +1,402 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="ActionDone" xml:space="preserve">
+    <value>Fatto.</value>
+  </data>
+  <data name="ActionEveryTime" xml:space="preserve">
+    <value>Se vuoi che lo faccia ogni volta, scrivilo.</value>
+  </data>
+  <data name="ActionNotDone" xml:space="preserve">
+    <value>Va bene, non l'ho fatto.</value>
+  </data>
+  <data name="AskDeadline" xml:space="preserve">
+    <value>Se rischia di non finire in tempo</value>
+  </data>
+  <data name="AskOtherWords" xml:space="preserve">
+    <value>Non riesco a preparare un flusso che funzioni. Puoi dirmelo in un altro modo?</value>
+  </data>
+  <data name="AskOverAmount" xml:space="preserve">
+    <value>Se costa di più</value>
+  </data>
+  <data name="AskWhat" xml:space="preserve">
+    <value>Raccontami meglio: cosa deve succedere, e quando?</value>
+  </data>
+  <data name="ChangedWhilePaused" xml:space="preserve">
+    <value>Il flusso è in pausa. Quando lo riattivi userà la versione nuova.</value>
+  </data>
+  <data name="Colleague" xml:space="preserve">
+    <value>Un collega</value>
+  </data>
+  <data name="ColleagueAsks" xml:space="preserve">
+    <value>{0} ti chiede di cambiare «{1}»: «{2}»</value>
+  </data>
+  <data name="ColleagueNo" xml:space="preserve">
+    <value>No, lascia com'è</value>
+  </data>
+  <data name="ColleagueQuestion" xml:space="preserve">
+    <value>Vuoi che prepari la modifica?</value>
+  </data>
+  <data name="ColleagueYes" xml:space="preserve">
+    <value>Sì, preparala</value>
+  </data>
+  <data name="ConfirmAction" xml:space="preserve">
+    <value>Posso procedere?</value>
+  </data>
+  <data name="ConflictKeep" xml:space="preserve">
+    <value>Continua come adesso</value>
+  </data>
+  <data name="ConflictNew" xml:space="preserve">
+    <value>Il nuovo flusso</value>
+  </data>
+  <data name="ConflictNewDetail" xml:space="preserve">
+    <value>«{0}» va in pausa</value>
+  </data>
+  <data name="ConflictQuestion" xml:space="preserve">
+    <value>C'è già un flusso che fa questo lavoro. Chi se ne occupa?</value>
+  </data>
+  <data name="FactAllHouses" xml:space="preserve">
+    <value>Tutte</value>
+  </data>
+  <data name="FactAmount" xml:space="preserve">
+    <value>Spesa massima</value>
+  </data>
+  <data name="FactAsks" xml:space="preserve">
+    <value>Ti chiede</value>
+  </data>
+  <data name="FactHouses" xml:space="preserve">
+    <value>Case</value>
+  </data>
+  <data name="FactLinked" xml:space="preserve">
+    <value>Non parte più da sola</value>
+  </data>
+  <data name="FactPauses" xml:space="preserve">
+    <value>Va in pausa</value>
+  </data>
+  <data name="FactStarts" xml:space="preserve">
+    <value>Parte</value>
+  </data>
+  <data name="FileSent" xml:space="preserve">
+    <value>Ti mando il file «{0}»</value>
+  </data>
+  <data name="FileUnreadable" xml:space="preserve">
+    <value>Non riesco a leggere questo file. Prova con un PDF o una foto più nitida, oppure scrivimi cosa c'è scritto.</value>
+  </data>
+  <data name="FlowChangedMeanwhile" xml:space="preserve">
+    <value>Qualcuno ha cambiato il flusso mentre lo guardavi. Ho rifatto la modifica sulla versione nuova.</value>
+  </data>
+  <data name="GapAiDetail" xml:space="preserve">
+    <value>Per affidare un lavoro a CasaZen serve il modulo AI. Lo trovi in Amministrazione, nella pagina dell'abbonamento.</value>
+  </data>
+  <data name="GapChangedDetail" xml:space="preserve">
+    <value>Qualcosa che serve a questo flusso non è più disponibile per te. Chiedi a un amministratore.</value>
+  </data>
+  <data name="GapDetail" xml:space="preserve">
+    <value>CasaZen non ha ancora una funzione per questo lavoro.</value>
+  </data>
+  <data name="GapInvalidDetail" xml:space="preserve">
+    <value>Ho provato a prepararlo, ma non funzionerebbe bene. Prova con un lavoro più piccolo: una cosa alla volta.</value>
+  </data>
+  <data name="GapMemoryDetail" xml:space="preserve">
+    <value>Non posso ricordare password, documenti o altri dati riservati, e nemmeno qualcosa che vale solo per oggi.</value>
+  </data>
+  <data name="GapMemoryOffDetail" xml:space="preserve">
+    <value>La memoria di CasaZen è spenta. Un amministratore può accenderla nelle regole dei flussi.</value>
+  </data>
+  <data name="GapMemoryOffTitle" xml:space="preserve">
+    <value>La memoria è spenta</value>
+  </data>
+  <data name="GapMemoryTitle" xml:space="preserve">
+    <value>Questo non posso ricordarlo</value>
+  </data>
+  <data name="GapNotYoursAsk" xml:space="preserve">
+    <value>Chiedi a {0} di cambiarlo</value>
+  </data>
+  <data name="GapNotYoursAskNoName" xml:space="preserve">
+    <value>Chiedi a chi lo gestisce di cambiarlo</value>
+  </data>
+  <data name="GapNotYoursDetail" xml:space="preserve">
+    <value>Lo gestisce {0}. Può cambiarlo solo chi lo gestisce o un amministratore.</value>
+  </data>
+  <data name="GapNotYoursDetailNoName" xml:space="preserve">
+    <value>Può cambiarlo solo chi lo gestisce o un amministratore.</value>
+  </data>
+  <data name="GapNotYoursTitle" xml:space="preserve">
+    <value>«{0}» non è tuo</value>
+  </data>
+  <data name="GapPageDetail" xml:space="preserve">
+    <value>Non hai il permesso di aprire questa pagina. Chiedi a un amministratore.</value>
+  </data>
+  <data name="GapPermissionDetail" xml:space="preserve">
+    <value>CasaZen sa farlo, ma tu non hai il permesso. Chiedi a un amministratore.</value>
+  </data>
+  <data name="GapPermissionTitle" xml:space="preserve">
+    <value>Non hai il permesso</value>
+  </data>
+  <data name="GapPlanDetail" xml:space="preserve">
+    <value>CasaZen sa farlo, ma il modulo che serve non è nel tuo piano. Lo trovi in Amministrazione, nella pagina dell'abbonamento.</value>
+  </data>
+  <data name="GapPlanTitle" xml:space="preserve">
+    <value>Non è nel tuo piano</value>
+  </data>
+  <data name="GapTitle" xml:space="preserve">
+    <value>Non posso ancora farlo</value>
+  </data>
+  <data name="GapUnclearDetail" xml:space="preserve">
+    <value>Non ho capito cosa ti serve. Scrivi cosa deve succedere e quando, per esempio: «Quando un ospite parte, chiedi la pulizia».</value>
+  </data>
+  <data name="GapUnclearTitle" xml:space="preserve">
+    <value>Non ho capito</value>
+  </data>
+  <data name="MemoryAbout" xml:space="preserve">
+    <value>Di chi parli?</value>
+  </data>
+  <data name="MemoryConflict" xml:space="preserve">
+    <value>Dice il contrario di qualcosa che so già. Scegli tu quale dei due vale.</value>
+  </data>
+  <data name="MemoryConflictTitle" xml:space="preserve">
+    <value>Scegli cosa devo ricordare</value>
+  </data>
+  <data name="MemoryInSettings" xml:space="preserve">
+    <value>Questa informazione ha già il suo posto nelle impostazioni. Cambiala lì, così vale ovunque.</value>
+  </data>
+  <data name="MemoryInSettingsTitle" xml:space="preserve">
+    <value>Si cambia nelle impostazioni</value>
+  </data>
+  <data name="MemorySaved" xml:space="preserve">
+    <value>Me lo ricordo</value>
+  </data>
+  <data name="MissingBooking" xml:space="preserve">
+    <value>Di quale prenotazione parli? Scrivi il nome dell'ospite o il codice.</value>
+  </data>
+  <data name="MissingHouse" xml:space="preserve">
+    <value>Per quale casa?</value>
+  </data>
+  <data name="MissingOwner" xml:space="preserve">
+    <value>Per quale proprietario?</value>
+  </data>
+  <data name="MissingSupplier" xml:space="preserve">
+    <value>Per quale fornitore?</value>
+  </data>
+  <data name="NoAgentNeeded" xml:space="preserve">
+    <value>Qui non serve un agente: i passi sono sempre gli stessi.</value>
+  </data>
+  <data name="NothingChanges" xml:space="preserve">
+    <value>Va bene, non cambia niente.</value>
+  </data>
+  <data name="OptionNo" xml:space="preserve">
+    <value>No</value>
+  </data>
+  <data name="OptionRetry" xml:space="preserve">
+    <value>Riprova</value>
+  </data>
+  <data name="OptionYes" xml:space="preserve">
+    <value>Sì, procedi</value>
+  </data>
+  <data name="OwnerAsked" xml:space="preserve">
+    <value>{0} riceve una notifica con la tua richiesta. Il flusso resta com'è finché non decide.</value>
+  </data>
+  <data name="Page_agent_settings" xml:space="preserve">
+    <value>Regole dei flussi</value>
+  </data>
+  <data name="Page_alloggiati" xml:space="preserve">
+    <value>Alloggiati Web</value>
+  </data>
+  <data name="Page_alloggiati_receipts" xml:space="preserve">
+    <value>Ricevute di Alloggiati Web</value>
+  </data>
+  <data name="Page_automations" xml:space="preserve">
+    <value>Automazioni</value>
+  </data>
+  <data name="Page_booking" xml:space="preserve">
+    <value>La prenotazione</value>
+  </data>
+  <data name="Page_booking_dates" xml:space="preserve">
+    <value>Modifica la prenotazione</value>
+  </data>
+  <data name="Page_booking_new" xml:space="preserve">
+    <value>Nuova prenotazione</value>
+  </data>
+  <data name="Page_bookings" xml:space="preserve">
+    <value>Prenotazioni</value>
+  </data>
+  <data name="Page_calendar" xml:space="preserve">
+    <value>Calendario</value>
+  </data>
+  <data name="Page_calendar_changes" xml:space="preserve">
+    <value>Prezzi e disponibilità</value>
+  </data>
+  <data name="Page_check_ins" xml:space="preserve">
+    <value>Check-in</value>
+  </data>
+  <data name="Page_compliance" xml:space="preserve">
+    <value>Adempimenti</value>
+  </data>
+  <data name="Page_dashboard" xml:space="preserve">
+    <value>Cruscotto</value>
+  </data>
+  <data name="Page_guest_invoices" xml:space="preserve">
+    <value>Ricevute e fatture</value>
+  </data>
+  <data name="Page_guest_requests" xml:space="preserve">
+    <value>Richieste degli ospiti</value>
+  </data>
+  <data name="Page_guests" xml:space="preserve">
+    <value>Ospiti</value>
+  </data>
+  <data name="Page_house" xml:space="preserve">
+    <value>La casa</value>
+  </data>
+  <data name="Page_house_guide" xml:space="preserve">
+    <value>Guida della casa</value>
+  </data>
+  <data name="Page_house_new" xml:space="preserve">
+    <value>Nuova casa</value>
+  </data>
+  <data name="Page_house_prices" xml:space="preserve">
+    <value>Prezzi della casa</value>
+  </data>
+  <data name="Page_houses" xml:space="preserve">
+    <value>Case</value>
+  </data>
+  <data name="Page_identity_checks" xml:space="preserve">
+    <value>Documenti da controllare</value>
+  </data>
+  <data name="Page_istat" xml:space="preserve">
+    <value>Dati ISTAT</value>
+  </data>
+  <data name="Page_job_new" xml:space="preserve">
+    <value>Nuovo intervento</value>
+  </data>
+  <data name="Page_jobs" xml:space="preserve">
+    <value>Interventi</value>
+  </data>
+  <data name="Page_messages" xml:space="preserve">
+    <value>Messaggi</value>
+  </data>
+  <data name="Page_occupancy" xml:space="preserve">
+    <value>Occupazione</value>
+  </data>
+  <data name="Page_owner_month" xml:space="preserve">
+    <value>Mese del proprietario</value>
+  </data>
+  <data name="Page_owners" xml:space="preserve">
+    <value>Proprietari</value>
+  </data>
+  <data name="Page_payment_new" xml:space="preserve">
+    <value>Nuovo pagamento</value>
+  </data>
+  <data name="Page_payments" xml:space="preserve">
+    <value>Pagamenti degli ospiti</value>
+  </data>
+  <data name="Page_reports" xml:space="preserve">
+    <value>Report</value>
+  </data>
+  <data name="Page_reviews" xml:space="preserve">
+    <value>Recensioni</value>
+  </data>
+  <data name="Page_suppliers" xml:space="preserve">
+    <value>Fornitori</value>
+  </data>
+  <data name="Page_tasks" xml:space="preserve">
+    <value>Attività</value>
+  </data>
+  <data name="Page_team_invite" xml:space="preserve">
+    <value>Invita un collega</value>
+  </data>
+  <data name="Page_tourist_tax" xml:space="preserve">
+    <value>Imposta di soggiorno</value>
+  </data>
+  <data name="ResultAction" xml:space="preserve">
+    <value>Fatto</value>
+  </data>
+  <data name="ResultAnswer" xml:space="preserve">
+    <value>Ecco la risposta</value>
+  </data>
+  <data name="ResultFlowChanged" xml:space="preserve">
+    <value>«{0}» è cambiato</value>
+  </data>
+  <data name="ResultFlowOn" xml:space="preserve">
+    <value>«{0}» è attivo</value>
+  </data>
+  <data name="ResultFlowStays" xml:space="preserve">
+    <value>«{0}» continua come adesso</value>
+  </data>
+  <data name="ResultNothing" xml:space="preserve">
+    <value>Non ho fatto niente</value>
+  </data>
+  <data name="ResultOwnerAsked" xml:space="preserve">
+    <value>Richiesta inviata</value>
+  </data>
+  <data name="RetryAction" xml:space="preserve">
+    <value>Non so ancora com'è andata. Riprovo: se era già fatto, non lo faccio due volte.</value>
+  </data>
+  <data name="RetryOutOfCredit" xml:space="preserve">
+    <value>I crediti AI sono finiti. La tua richiesta è salvata: aggiungi crediti, poi riprova.</value>
+  </data>
+  <data name="RetryUnavailable" xml:space="preserve">
+    <value>L'assistente non risponde in questo momento. La tua richiesta è salvata: riprova tra poco.</value>
+  </data>
+  <data name="RetryUnusable" xml:space="preserve">
+    <value>Non riesco a preparare una risposta. La tua richiesta è salvata: riprova.</value>
+  </data>
+  <data name="StartsAlone" xml:space="preserve">
+    <value>Da adesso parte da solo.</value>
+  </data>
+  <data name="StartsOnRequest" xml:space="preserve">
+    <value>Parte quando lo avvii tu.</value>
+  </data>
+  <data name="StartsWhen" xml:space="preserve">
+    <value>Quando parte: {0}.</value>
+  </data>
+  <data name="TrialAllFailed" xml:space="preserve">
+    <value>Nella prova non è arrivato in fondo a nessun caso. Prima di attivarlo, dimmi cosa cambiare.</value>
+  </data>
+  <data name="TrialNoCases" xml:space="preserve">
+    <value>Non ci sono ancora casi passati su cui provarlo. Lo vedrai al lavoro dal prossimo.</value>
+  </data>
+  <data name="UnknownBooking" xml:space="preserve">
+    <value>Non trovo la prenotazione di «{0}». Scrivi il nome completo dell'ospite o il codice.</value>
+  </data>
+  <data name="UnknownColleague" xml:space="preserve">
+    <value>Non trovo «{0}» nel tuo team. Chi intendi?</value>
+  </data>
+  <data name="UnknownHouse" xml:space="preserve">
+    <value>Non trovo la casa «{0}». Quale intendi?</value>
+  </data>
+  <data name="UnknownOwner" xml:space="preserve">
+    <value>Non trovo il proprietario «{0}». Chi intendi?</value>
+  </data>
+  <data name="UnknownSupplier" xml:space="preserve">
+    <value>Non trovo «{0}» tra i tuoi fornitori. Chi intendi?</value>
+  </data>
+  <data name="WhichBooking" xml:space="preserve">
+    <value>Ho trovato più prenotazioni per «{0}». Quale intendi?</value>
+  </data>
+  <data name="WhichColleague" xml:space="preserve">
+    <value>Ho trovato più colleghi per «{0}». Chi intendi?</value>
+  </data>
+  <data name="WhichGuest" xml:space="preserve">
+    <value>Ho trovato più ospiti per «{0}». Chi intendi?</value>
+  </data>
+  <data name="WhichHouse" xml:space="preserve">
+    <value>Ho trovato più case per «{0}». Quale intendi?</value>
+  </data>
+  <data name="WhichOwner" xml:space="preserve">
+    <value>Ho trovato più proprietari per «{0}». Chi intendi?</value>
+  </data>
+  <data name="WhichSupplier" xml:space="preserve">
+    <value>Ho trovato più fornitori per «{0}». Chi intendi?</value>
+  </data>
+</root>

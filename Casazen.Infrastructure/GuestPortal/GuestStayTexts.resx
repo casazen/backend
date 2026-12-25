@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="Offer" xml:space="preserve">
+    <value>Ecco la proposta per il tuo soggiorno: dal {0} al {1}, notti: {2}. In totale {3} invece di {4}. Vale fino alle {5} del {6}. Per accettarla apri la pagina del tuo soggiorno: finché non accetti non cambia nulla.</value>
+  </data>
+  <data name="NotPossibleTaken" xml:space="preserve">
+    <value>Abbiamo controllato: nelle date che chiedi la casa non è libera. La tua prenotazione resta com’è, dal {0} al {1}.</value>
+  </data>
+  <data name="NotPossibleTooLate" xml:space="preserve">
+    <value>L’arrivo è troppo vicino per cambiare le date. La tua prenotazione resta com’è, dal {0} al {1}.</value>
+  </data>
+  <data name="NotPossibleChannel" xml:space="preserve">
+    <value>Le date di questa prenotazione si cambiano dal portale dove hai prenotato. Se mandi la richiesta da lì, la guardiamo subito. Per ora resta com’è, dal {0} al {1}.</value>
+  </data>
+  <data name="NotPossibleRefused" xml:space="preserve">
+    <value>Purtroppo non possiamo fare questo cambio. La tua prenotazione resta com’è, dal {0} al {1}.</value>
+  </data>
+</root>

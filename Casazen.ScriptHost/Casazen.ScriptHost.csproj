@@ -1,0 +1,34 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <UseAppHost>false</UseAppHost>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <ServerGarbageCollector>false</ServerGarbageCollector>
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+    <TieredPGO>false</TieredPGO>
+    <UseSystemResourceKeys>true</UseSystemResourceKeys>
+  </PropertyGroup>
+
+  <!-- Jint before 4.18.2 lets a script reach arbitrary .NET methods (GHSA-w2w8-h26g-7qx3, GHSA-7m9w-cr38-h9m8). Only this project may reference
+       the interpreter. Acornima is the parser of that Jint release: Casazen.Infrastructure analyses the scripts with the same version. -->
+  <ItemGroup>
+    <PackageReference Include="Jint" Version="4.18.2" />
+    <PackageReference Include="Acornima" Version="1.9.1" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\Casazen.Core\Agents\AgentScriptReasons.cs" Link="AgentScriptReasons.cs" />
+  </ItemGroup>
+
+  <!-- A fixed place, whatever output folder the build is given (the Dockerfile uses -o), from which Casazen.Infrastructure takes the program. -->
+  <Target Name="BundleScriptHost" AfterTargets="Build">
+    <Copy SourceFiles="@(IntermediateAssembly);$(ProjectDepsFilePath);$(ProjectRuntimeConfigFilePath);@(ReferenceCopyLocalPaths)"
+          DestinationFolder="$(MSBuildProjectDirectory)\obj\bundle\$(Configuration)" SkipUnchangedFiles="true" />
+  </Target>
+
+</Project>

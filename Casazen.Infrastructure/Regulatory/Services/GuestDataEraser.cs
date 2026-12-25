@@ -3,6 +3,7 @@ using Casazen.Core.Entities.Enums;
 using Casazen.Core.Identity;
 using Casazen.Core.Services;
 using Casazen.Core.Utilities;
+using Casazen.Infrastructure.Agents.Services;
 using Casazen.Infrastructure.Data;
 using Casazen.Infrastructure.Identity;
 using Microsoft.EntityFrameworkCore;
@@ -44,6 +45,7 @@ public sealed class GuestDataEraser(AppDbContext db, IFileStorage fileStorage, I
     /// ends), the special requests of its bookings with their arrival time and where the guest came from (the attribution, E27/F01/US01/T01), the name shown on its reviews (DB-12a: the
     /// mark and the text stay, anonymous); the words and the names of the copy of its conversations with the channels (E05/F01/US01/T03, ADR-032-R13) and the words of the
     /// items of the approval queue about those conversations (<see cref="ClearApprovalItemsOfGuestAsync"/>, E05/F04/US01);
+    /// what the agents hold about its stays (<see cref="AgentGuestDataEraser"/>);
     /// open check-in links of its bookings expire; and what the CRM holds of the guest
     /// (<see cref="EraseCrmDataAsync"/>), in the same unit of work. <see cref="GuestErasureOutcome.Changed"/> is false when there was nothing left to remove (idempotent).
     /// </summary>
@@ -69,11 +71,12 @@ public sealed class GuestDataEraser(AppDbContext db, IFileStorage fileStorage, I
         var threads = await DeleteMessageThreadsAsync(guest.Id, cancellationToken);
         var otaThreads = (await AnonymizeOtaThreadsOfGuestAsync(guest.Id, now, cancellationToken)).Threads;
         var approvalItems = await ClearApprovalItemsOfGuestAsync(guest.Id, cancellationToken);
+        var agentData = await AgentGuestDataEraser.EraseAsync(db, guest.Id, now, cancellationToken);
         var crm = await EraseCrmDataAsync(guest, now, cancellationToken);
 
         var changed = Fingerprint(guest) != before
             || filesDeleted > 0 || stayGuests > 0 || taxReasons > 0 || consentEvidence > 0 || marketingConsents > 0
-            || specialRequests > 0 || reviews > 0 || channelReviews > 0 || threads > 0 || otaThreads > 0 || approvalItems > 0 || crm.Changed
+            || specialRequests > 0 || reviews > 0 || channelReviews > 0 || threads > 0 || otaThreads > 0 || approvalItems > 0 || agentData > 0 || crm.Changed
             || guest.DataAnonymizedDate is null;
         guest.AlloggiatiDataErasedAt ??= now;
         guest.DataAnonymizedDate ??= now;

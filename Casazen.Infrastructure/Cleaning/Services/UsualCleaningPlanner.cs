@@ -1,3 +1,4 @@
+using Casazen.Core.Agents;
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Features;
@@ -7,6 +8,7 @@ using Casazen.Core.Routines.Services;
 using Casazen.Core.Services;
 using Casazen.Core.Suppliers;
 using Casazen.Core.Utilities;
+using Casazen.Infrastructure.Agents.Services.Builtins;
 using Casazen.Infrastructure.Data;
 using Casazen.Infrastructure.Services;
 using Microsoft.EntityFrameworkCore;
@@ -104,6 +106,9 @@ public sealed class UsualCleaningPlanner(AppDbContext db, IFeatureFlags flags, T
         var cleanings = db.StayCleanings.IgnoreQueryFilters([AppDbContext.TenantQueryFilter]);
         var activities = db.InternalActivities.IgnoreQueryFilters([AppDbContext.TenantQueryFilter]);
         var raised = nameof(ActivityType.CleaningDue);
+        if (AgentBuiltinSwitch.OffIn(db, flags, AgentBuiltinKeys.UsualCleaning) is { } off)
+            stays = stays.Where(b => !off.Contains(b.OrgId));
+
         return stays
             .Where(b => AlloggiatiStatusRules.ActiveBookingStatuses.Contains(b.Status) && b.Status != BookingStatus.CheckedOut && b.NoShowAt == null)
             .Where(b => setups.Any(s => s.OrgId == b.OrgId && s.PropertyId == b.PropertyId && s.Active))

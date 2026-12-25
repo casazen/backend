@@ -3,6 +3,7 @@ using Casazen.Core.Features;
 using Casazen.Core.Options;
 using Casazen.Core.Repositories;
 using Casazen.Core.Services;
+using Casazen.Infrastructure.Agents.Services.Suggestions;
 using Casazen.Infrastructure.Data;
 using Casazen.Infrastructure.Features;
 using Casazen.Infrastructure.OTA;
@@ -35,7 +36,7 @@ public static class ServiceCollectionExtensions
                 .ForEntityFramework();
         }
 
-        services.AddDbContext<AppDbContext>(options =>
+        services.AddDbContext<AppDbContext>((provider, options) =>
         {
             if (!string.IsNullOrEmpty(connectionString))
             {
@@ -48,6 +49,9 @@ public static class ServiceCollectionExtensions
                 options.UseInMemoryDatabase("CasazenTest");
                 options.ConfigureWarnings(w => w.Ignore(InMemoryEventId.TransactionIgnoredWarning));
             }
+
+            if (provider.GetService<OperatorActionInterceptor>() is { } operatorActions)
+                options.AddInterceptors(operatorActions);
         });
         return services;
     }

@@ -61,7 +61,8 @@ internal static class CommercialEndpointModules
             "OnboardingBulk" when action == "Apply" => "compliance",
             "Booking" when action == "GetAlloggiatiStatus" => "compliance",
             "AssistantRules" or "AssistantDrafts" or "AssistantKnowledge" or "AssistantSituations" or "ReviewDrafts" or "GuestPortalAutoReplySettings" => CommercialAddon.Ai,
-            "Routines" => CommercialAddon.Ai,
+            "Routines" or "AgentOverview" or "AgentFlows" or "AgentRuns" or "AgentSettings" or "AgentMemory" or "AgentSuggestions" or "AgentReports" => CommercialAddon.Ai,
+            "AgentWebhookTargets" or "AgentFlowWebhook" or "AgentNotices" => CommercialAddon.Ai,
             "ServiceRequests" when action == "List" && string.Equals(view as string, "supplier", StringComparison.OrdinalIgnoreCase) => null,
             "ServiceRequests" or "ServiceRequestSuppliers" or "ServiceRequestAssist" or "LongRentServiceRequests" or
             "HostServiceRequestDisputes" or "HostSupplierCatalog" or "TrustedSuppliers" or "PropertyCleaningSetup" or
@@ -77,17 +78,18 @@ internal static class CommercialEndpointModules
             "OctorateDocuments" or "LongRentFiscal" or "AccountantPackage" or "OwnerInvoices" or
             "OwnerIssuerProfiles" or "OwnerTaxDecisions" or "AgencyInvoices" or "SelfBilling" or
             "Withholding" or "InvoiceData" or "OwnerFiscalProfiles" => "fiscal",
-            "PricingAdapter" or "PropertyPriceSuggestion" or "Reports" or "ReportSuiteRevenue" or "ReportSuiteOccupancy" or "ReportSuiteChannels" or "CollectionsReports" or "ChannelCostsReports" or "OwnerReports" => "revenue",
+            "PricingAdapter" or "PropertyPriceSuggestion" => CommercialAddon.Pricing,
+            "PropertyListingData" when action is "GetStayDiscounts" or "PutStayDiscounts" => CommercialAddon.Pricing,
+            "Reports" or "ReportSuiteRevenue" or "ReportSuiteOccupancy" or "ReportSuiteChannels" or "CollectionsReports" or "ChannelCostsReports" or "OwnerReports" => "revenue",
             "ReportSuiteMoney" => "revenue",
             "ReportSuiteFiles" when action == "MarginsFile" => "revenue",
-            "PropertyListingData" when action is "GetStayDiscounts" or "PutStayDiscounts" => "revenue",
             "MarketingImport" or "Crm" or "CrmContacts" or "Campaigns" or "PropertyWelcomeLinks" => "crm",
             _ => null,
         };
         if (module is not null) yield return module;
         if (controller == "BiometricSettings")
             yield return CommercialAddon.Ai;
-        // These helpers also require the underlying revenue or operations module.
+        // These helpers also require the underlying pricing or operations module.
         if (controller is "PropertyPriceSuggestion" or "ServiceRequestAssist" ||
             controller == "ServiceRequests" && action == "MatchSupplier")
             yield return CommercialAddon.Ai;
@@ -134,14 +136,14 @@ internal static class CommercialEndpointModules
     {
         ApprovalItemTypes.MessageDraft or ApprovalItemTypes.ReviewReply => CommercialAddon.Ai,
         ApprovalItemTypes.Campaign => "crm",
-        ApprovalItemTypes.Routine or ApprovalItemTypes.AiText => CommercialAddon.Ai,
+        ApprovalItemTypes.Routine or ApprovalItemTypes.AiText or ApprovalItemTypes.AgentAction => CommercialAddon.Ai,
         _ => null,
     };
 
     private static string? PartModule(OnboardingPartKey part) => part switch
     {
         OnboardingPartKey.OctorateConnection or OnboardingPartKey.Channels or OnboardingPartKey.Listings => "channels",
-        OnboardingPartKey.PricesRules => "revenue",
+        OnboardingPartKey.PricesRules => CommercialAddon.Pricing,
         OnboardingPartKey.Compliance => "compliance",
         OnboardingPartKey.Identification => "identification",
         OnboardingPartKey.MessagesAi => CommercialAddon.Ai,

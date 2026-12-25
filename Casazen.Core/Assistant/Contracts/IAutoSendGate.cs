@@ -40,5 +40,7 @@ public sealed record AutoSendVerdict(bool Allowed, IReadOnlyList<string> Failure
 {
     public const string NotEnabledCode = "auto_send_not_enabled";
 
+    public const string AgentAnswersCode = "agent_answers";
+
     public static AutoSendVerdict Refused(params string[] codes) => new(false, codes);
 }

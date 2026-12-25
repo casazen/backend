@@ -29,6 +29,9 @@ public sealed record HostServiceRequestExtras(
     public string? PropertyAddress { get; init; }
     public int? PaymentRefundedCents { get; init; }
     public int? PaymentGuaranteeCents { get; init; }
+
+    /// <summary>The job of an agent that opened the request.</summary>
+    public Guid? AgentRunId { get; init; }
 }
 
 public sealed record HostServiceRequestPage(

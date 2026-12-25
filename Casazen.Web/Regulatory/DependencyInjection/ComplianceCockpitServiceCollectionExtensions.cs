@@ -1,5 +1,7 @@
 using Casazen.Core.Options;
+using Casazen.Core.Regulatory.Contracts;
 using Casazen.Core.Services;
+using Casazen.Infrastructure.Regulatory.Services;
 using Casazen.Infrastructure.Services;
 
 namespace Casazen.Web.Extensions;
@@ -29,6 +31,9 @@ public static class ComplianceCockpitServiceCollectionExtensions
         services.AddScoped<IGuestDocumentPurgeService, GuestDocumentPurgeService>();
         services.AddScoped<Casazen.Infrastructure.Jobs.GuestDocumentPurgeJob>();
         services.AddScoped<IComplianceActivityFeeder, ComplianceActivityFeeder>();
+        services.AddScoped<AlloggiatiReceiptReader>();
+        services.AddScoped<IComplianceReview, ComplianceReviewService>();
+        services.AddScoped<IComplianceReviewFollowUp, ComplianceReviewFollowUpService>();
         services.AddScoped<IComplianceWizardService, ComplianceWizardService>();
         services.AddScoped<IAutopilotMessageWriter, AutopilotMessageWriter>();
         services.AddScoped<IComplianceAutopilotService, ComplianceAutopilotService>();
