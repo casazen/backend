@@ -8,7 +8,17 @@ using Casazen.Core.Utilities;
 namespace Casazen.Infrastructure.Ross1000;
 
 public sealed record Ross1000Capacity(bool Open, int OccupiedRooms, int AvailableRooms, int AvailableBeds);
-public sealed class Ross1000Problem(string code) : Exception(code);
+public sealed class Ross1000Problem(string code, Ross1000AreaStatus? area = null) : Exception(code)
+{
+    /// <summary>Set when the territory of the property is what stops the day: its address is unknown, or still to be verified.</summary>
+    public string? Area { get; } = area switch
+    {
+        null or Ross1000AreaStatus.Verified => null,
+        Ross1000AreaStatus.ToVerify => "to_verify",
+        _ => "no_address",
+    };
+}
+
 public sealed record Ross1000Movement(XElement Xml, string[] RecordKeys, int Arrivals, int Departures)
 {
     public string Hash => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(Xml.ToString(SaveOptions.DisableFormatting))));

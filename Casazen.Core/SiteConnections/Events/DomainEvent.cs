@@ -18,4 +18,8 @@ public record DomainEvent(
     DomainEventType Type,
     Guid EntityId,
     DateTime OccurredAt,
-    string PayloadJson);
+    string PayloadJson)
+{
+    /// <summary>The agent run whose action caused the event, when one did.</summary>
+    public Guid? AgentRunId { get; init; }
+}

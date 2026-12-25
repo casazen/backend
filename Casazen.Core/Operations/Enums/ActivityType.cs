@@ -156,4 +156,6 @@ public enum ActivityType
     ImportedPropertyReview = 180,
     CheckInArrivalFollowUp = 200,
     PoliceNotificationDue = 210,
+    ReceiptToCheck = 220,
+    IstatToCheck = 221,
 }

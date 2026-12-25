@@ -118,7 +118,7 @@ public class ActivitiesController(
     }
 
     private static readonly ActivityType[] PoliceSendTypes =
-        [ActivityType.AlloggiatiDeadline, ActivityType.ReceiptToRetrieve, ActivityType.CredentialsToRenew, ActivityType.PoliceNotificationDue];
+        [ActivityType.AlloggiatiDeadline, ActivityType.ReceiptToRetrieve, ActivityType.CredentialsToRenew, ActivityType.PoliceNotificationDue, ActivityType.ReceiptToCheck];
 
     private async Task<HostScope?> ScopeAsync(CancellationToken cancellationToken)
     {

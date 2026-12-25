@@ -4,6 +4,7 @@ using Casazen.Core.Entities.Enums;
 using Casazen.Core.Services;
 using Casazen.Core.Utilities;
 using Casazen.Infrastructure.Services;
+using Casazen.Web.Agents.Support;
 using Casazen.Web.Authorization;
 using Casazen.Web.DTOs.Fiscal;
 using Casazen.Web.Infrastructure;
@@ -38,6 +39,7 @@ public class FiscalDocumentExportsController(
     public const string InvalidRangeCode = "fiscal_export_invalid_range";
 
     [HttpGet]
+    [RecordsExport("fiscalDocuments")]
     [ProducesResponseType(typeof(FileContentResult), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]

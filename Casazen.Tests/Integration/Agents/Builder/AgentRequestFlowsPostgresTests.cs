@@ -1,0 +1,436 @@
+using System.Net;
+using System.Text.Json;
+using Casazen.Core.Agents.Contracts;
+using Casazen.Core.Agents.Enums;
+using Casazen.Core.Agents.Models;
+using Casazen.Core.Entities;
+using Casazen.Core.Entities.Enums;
+using Casazen.Infrastructure.Agents;
+using Casazen.Infrastructure.Agents.Jobs;
+using Casazen.Infrastructure.Agents.Services;
+using Casazen.Tests.Integration.Postgres;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Xunit;
+using static Casazen.Tests.Integration.Agents.Builder.Simulated;
+
+namespace Casazen.Tests.Integration.Agents.Builder;
+
+/// <summary>From the words to the flow that works: the trial, the switch, the change of the one that is there, the choice between two.</summary>
+public class AgentRequestFlowsPostgresTests(AgentBuilderFactory factory) : AgentBuilderTestBase(factory), IClassFixture<AgentBuilderFactory>
+{
+    // What the agent of a step answers during a trial.
+    private static readonly JsonElement StepDone = Json(new { status = "done", reason = "", summary = "Fatto", output = new { } });
+
+    private const string AskMarco = """
+        const domenica = new Date(input.now).getDay() === 0;
+        return { askFirst: domenica ? "supplier_1" : null };
+        """;
+
+    private static object[] MarcoOnSundays(string afterText = "La domenica chiama prima Marco Riva.") =>
+    [
+        Understood("change", "La domenica le pulizie le fa supplier_1", flows: ["flow_1"], functions: ["supplier.request"]),
+        Flow("Pulizie", "Come adesso, ma la domenica chiama prima supplier_1.",
+            [Script("domenica", "La domenica sceglie supplier_1.", AskMarco, []), Keep("pulizie", ["domenica"], "Trova chi pulisce. Se c'è askFirst, chiedi prima a lui."), Keep("controllo")],
+            relation: "change", flow: "flow_1", before: "Sceglie chi è libero.", after: afterText),
+    ];
+
+    private static object[] Linen(string name = "Biancheria del venerdì") =>
+    [
+        Understood("automation", "Ogni venerdì ordinare la biancheria", starts: ["schedule"]),
+        Flow(name, "Ogni venerdì prepara l'ordine e, dopo il tuo sì, lo manda.",
+            [
+                Script("conta", "Conta i letti da preparare.", CountBeds, ["bookings.arrivals"]),
+                Confirm("si", "Mando l'ordine?", ["conta"], "step.conta.ok"),
+                Webhook("ordine", BuilderWorld.Shop, ["si"], when: "step.si.ok", input: ["conta"]),
+            ],
+            [At("9:00", 5)]),
+    ];
+
+    private Task<Booking> PastStayAsync(BuilderWorld world, int daysAgo = 8, bool withPets = false) =>
+        Factory.SeedBookingAsync(world.Trastevere, Now.Date.AddDays(-daysAgo), booking => (booking.Status, booking.TravelsWithPets) = (BookingStatus.CheckedOut, withPets));
+
+    private static int CasesOf(JsonElement request, string outcome) => request.GetProperty("test").GetProperty("summary").GetProperty(outcome).GetInt32();
+
+    [PostgresFact]
+    public async Task Change_OfTheFlowThatIsThere_AsksWhichMarcoShowsBeforeAndAfterAndMakesNoSecondFlow()
+    {
+        var world = await WorldAsync();
+        await PastStayAsync(world);
+        var client = Client(world.OwnerId);
+        Thinks([Understood("change", "La domenica le pulizie le fa Marco", names: [("supplier", "Marco")], flows: ["flow_1"]), .. MarcoOnSundays(), StepDone]);
+
+        var asked = await StartAsync(client, "La domenica usa Marco");
+        var found = await AnswerAsync(client, asked, KeyOf(asked, "Marco Riva TEST"));
+        var tried = await ConfirmAsync(client, found, "modify");
+        var done = await ConfirmAsync(client, tried, "modify");
+
+        Assert.Equal(("asking", "match", "ready", "done"), (StatusOf(asked), StatusOf(found), StatusOf(tried), StatusOf(done)));
+        var match = found.GetProperty("match");
+        Assert.Equal((world.Cleaning, "Sceglie chi è libero.", "La domenica chiama prima Marco Riva."), (match.GetProperty("flowId").GetGuid(), match.GetProperty("before").GetString(), match.GetProperty("after").GetString()));
+        Assert.Equal(["script", "agent", "check"], KindsOf(tried));
+        Assert.Equal(1, CasesOf(tried, "ok"));
+        Assert.Equal(("flow", world.Cleaning), (done.GetProperty("result").GetProperty("kind").GetString(), done.GetProperty("result").GetProperty("flowId").GetGuid()));
+        var flow = Assert.Single(await FlowsAsync(world.OrgId));
+        Assert.Equal((AgentFlowStatus.Active, 2, 60m), (flow.Status, flow.ActiveVersion, flow.MaxAmount));
+
+        // The script names the supplier by the identifier found in the server.
+        await Factory.WithDbAsync(async db => Assert.Contains(world.MarcoRiva.ToString("D"), (await db.AgentScripts.IgnoreQueryFilters().SingleAsync(script => script.OrgId == world.OrgId)).Code));
+    }
+
+    [PostgresFact]
+    public async Task NewFlow_IsTriedAndThenSwitchedOnWithTheChosenAutonomy()
+    {
+        var world = await WorldAsync();
+        var client = Client(world.OwnerId);
+        Thinks(Linen());
+
+        var proposal = await StartAsync(client, "Ogni venerdì ordina la biancheria");
+        var tried = await ConfirmAsync(client, proposal, "create");
+        var done = await ConfirmAsync(client, tried, "create", "ask");
+
+        Assert.Equal(("proposal", "ready", "done"), (StatusOf(proposal), StatusOf(tried), StatusOf(done)));
+        Assert.Contains(AgentBuilderTexts.Of("NoAgentNeeded"), SaidBy(proposal, "casazen"));
+        Assert.Equal("Tutte", FactOf(proposal, "Case"));
+        Assert.Equal("Ogni venerdì alle 9", FactOf(proposal, "Parte"));
+        Assert.Equal(("«Biancheria del venerdì» è attivo", JsonValueKind.Null), (done.GetProperty("result").GetProperty("label").GetString(), done.GetProperty("proposal").ValueKind));
+        var made = (await FlowsAsync(world.OrgId)).Single(flow => flow.Id != world.Cleaning);
+        Assert.Equal((AgentFlowStatus.Active, AgentAutonomy.Ask, "Biancheria del venerdì"), (made.Status, made.Autonomy, made.Name));
+        Assert.Equal(done.GetProperty("result").GetProperty("flowId").GetGuid(), made.Id);
+        await ProblemAsync(await PostAnswerAsync(client, done, "e adesso?"), HttpStatusCode.Conflict, "agent_request_closed");
+    }
+
+    [PostgresFact]
+    public async Task NewFlow_ThatStartsFromTheReadyOne_KeepsItsStepsControlsAndQuestions()
+    {
+        var world = await WorldAsync(withCleaning: false);
+        var client = Client(world.OwnerId);
+        var script = Thinks(
+            Understood("automation", "Dopo ogni partenza trovare chi pulisce", starts: ["checkoutOccurred"], functions: ["cleaning.find_window", "supplier.request"]),
+            Json(new
+            {
+                relation = "none",
+                ready = "cleanings-between-stays",
+                name = "Pulizie",
+                words = "Trova chi pulisce, controlla le foto e avvisa l'ospite che arriva.",
+                steps = new[] { "pulizie", "accettata", "lavoro", "ospite", "avvisato" }.Select(key => Keep(key)),
+            }));
+
+        var proposal = await StartAsync(client, "dopo ogni partenza trova qualcuno che pulisca");
+        var done = await ConfirmAsync(client, await ConfirmAsync(client, proposal, "create"), "create", "withinLimits");
+
+        Assert.Equal(["agent", "check", "check", "agent", "check"], KindsOf(proposal));
+        var ready = Factory.Services.GetRequiredService<IAgentFlowTemplates>().DefinitionOf("cleanings-between-stays", "it", null)!;
+        var written = AgentFlowDefinition.Parse(DefinitionOf(proposal));
+        Assert.Equal(ready.Goal!.Checks, written.Goal!.Checks);
+        Assert.Equal(ready.Ask.Order(StringComparer.Ordinal), written.Ask.Order(StringComparer.Ordinal));
+        Assert.Equal((ready.Triggers.Count, ready.Limits!.MaxSteps), (written.Triggers.Count, written.Limits!.MaxSteps));
+        Assert.Equal(ready.Steps.Select(step => step.OnReject), written.Steps.Select(step => step.OnReject));
+        Assert.All(proposal.GetProperty("proposal").GetProperty("steps").EnumerateArray(), step => Assert.False(string.IsNullOrWhiteSpace(step.GetProperty("detail").GetString())));
+        Assert.Contains("## Who can work", script.Requests[1].System);
+        Assert.Equal(("done", AgentFlowStatus.Active), (StatusOf(done), Assert.Single(await FlowsAsync(world.OrgId)).Status));
+    }
+
+    [PostgresFact]
+    public async Task NewFlow_ThatStartsFromAReadyOneWithScripts_BringsTheirCodeAlong()
+    {
+        var world = await WorldAsync(withCleaning: false);
+        var client = Client(world.OwnerId);
+        var templates = Factory.Services.GetRequiredService<IAgentFlowTemplates>();
+        var steps = templates.DefinitionOf(ReceiptsAndSubmissions.Key, "it", null)!.Steps;
+        var code = templates.ScriptsOf(ReceiptsAndSubmissions.Key, "it");
+        Thinks(
+            Understood("automation", "Ogni sera controllare che le comunicazioni siano partite", starts: ["schedule"], functions: [.. code.SelectMany(script => script.AllowedFunctions).Distinct()]),
+            Json(new { relation = "none", ready = ReceiptsAndSubmissions.Key, name = "Controllo della sera", words = "Ogni sera controlla le comunicazioni e ti dice che cosa manca.", steps = steps.Select(step => Keep(step.Key)) }));
+
+        var proposal = await StartAsync(client, "ogni sera guarda se è partito tutto per gli ospiti arrivati");
+        var tried = await ConfirmAsync(client, proposal, "create");
+        var done = await ConfirmAsync(client, tried, "create", "withinLimits");
+
+        Assert.Equal(["script", "script", "script", "check", "agent", "confirm", "script"], KindsOf(proposal));
+        Assert.Equal(("ready", 0, "done"), (StatusOf(tried), CasesOf(tried, "fail"), StatusOf(done)));
+        var made = Assert.Single(await FlowsAsync(world.OrgId));
+        await Factory.WithDbAsync(async db =>
+        {
+            var saved = await db.AgentScripts.IgnoreQueryFilters().Where(script => script.OrgId == world.OrgId).Select(script => new { script.StepKey, script.Code }).ToListAsync();
+            Assert.Equal(code.Select(script => (script.StepKey, script.Code)).Order(), saved.Select(script => (script.StepKey, script.Code)).Order());
+        });
+        Assert.Equal(AgentFlowStatus.Active, made.Status);
+    }
+
+    [PostgresFact]
+    public async Task Trial_OfAFlowForSomeCasesOnly_AsksOnlyInThose()
+    {
+        var world = await WorldAsync();
+        await PastStayAsync(world, daysAgo: 20);
+        await PastStayAsync(world, daysAgo: 10, withPets: true);
+        var client = Client(world.OwnerId);
+        var request = BuilderRequests.All.Single(item => item.Id == "mai-vista-01");
+        Thinks(request.Model(world, Now));
+
+        var tried = await ConfirmAsync(client, await StartAsync(client, request.Text), "create");
+
+        Assert.Equal(("ready", 1, 1, 0), (StatusOf(tried), CasesOf(tried, "ok"), CasesOf(tried, "ask"), CasesOf(tried, "fail")));
+    }
+
+    [PostgresFact]
+    public async Task Trial_ReadsTheRealCalendarAndOffersNothing()
+    {
+        var world = await WorldAsync();
+        await PastStayAsync(world, daysAgo: 20);
+        var client = Client(world.OwnerId);
+        var request = BuilderRequests.All.Single(item => item.Id == "raccontata-02");
+        Thinks(request.Model(world, Now));
+
+        var tried = await ConfirmAsync(client, await StartAsync(client, request.Text), "create");
+
+        Assert.Equal(("ready", 0, 1, 0), (StatusOf(tried), CasesOf(tried, "ok"), CasesOf(tried, "ask"), CasesOf(tried, "fail")));
+        Assert.Empty(Factory.Work.Of(world.OrgId));
+    }
+
+    [PostgresFact]
+    public async Task NewFlow_WhoseNameIsTaken_GetsAnotherOne()
+    {
+        var world = await WorldAsync();
+        Thinks(Linen(BuilderWorld.CleaningName));
+
+        var proposal = await StartAsync(Client(world.OwnerId), "Ogni venerdì ordina la biancheria");
+
+        Assert.Equal($"{BuilderWorld.CleaningName} (2)", proposal.GetProperty("proposal").GetProperty("name").GetString());
+    }
+
+    [PostgresFact]
+    public async Task Draft_ChangedWithWords_IsWrittenAgainFromTheDraft()
+    {
+        var world = await WorldAsync();
+        var client = Client(world.OwnerId);
+        var script = Thinks(
+        [
+            .. Linen(),
+            Understood("automation", "Come prima, ma di giovedì", starts: ["schedule"]),
+            Flow("Biancheria", "Ogni giovedì prepara l'ordine e, dopo il tuo sì, lo manda.", [Keep("conta"), Keep("si"), Keep("ordine")], [At("9:00", 4)]),
+        ]);
+
+        var proposal = await StartAsync(client, "Ogni venerdì ordina la biancheria");
+        var changed = await AnswerAsync(client, proposal, "meglio di giovedì");
+
+        Assert.Equal(("proposal", 0), (StatusOf(changed), script.Remaining));
+        Assert.Equal(["script", "confirm", "webhook"], KindsOf(changed));
+        Assert.Equal([4], DefinitionOf(changed).GetProperty("triggers")[0].GetProperty("days").EnumerateArray().Select(day => day.GetInt32()));
+        Assert.Equal("Conta i letti da preparare.", changed.GetProperty("proposal").GetProperty("steps")[0].GetProperty("detail").GetString());
+    }
+
+    [PostgresFact]
+    public async Task Match_WithACopyApart_ProposesAFlowOfItsOwn()
+    {
+        var world = await WorldAsync();
+        await PastStayAsync(world);
+        var client = Client(world.OwnerId);
+        Thinks(
+        [
+            Understood("change", "La domenica le pulizie le fa Marco Riva", names: [("supplier", "Marco Riva")], flows: ["flow_1"]),
+            MarcoOnSundays()[1],
+            Flow("Pulizie della domenica", "La domenica chiede a supplier_1 di pulire le case che si liberano.",
+                [Script("chiedi", "Chiede la pulizia delle case che si liberano oggi.", """
+                    const oggi = input.now.slice(0, 10);
+                    const partenze = casazen.bookings.search({ from: oggi, to: oggi }).bookings.filter(booking => booking.checkOut === oggi);
+                    for (const booking of partenze) casazen.supplier.request({ bookingId: booking.bookingId, supplierId: "supplier_1" });
+                    return { chieste: partenze.length };
+                    """, ["bookings.search", "supplier.request"])], [At("08:00", 7)]),
+        ]);
+
+        var match = await StartAsync(client, "La domenica usa Marco Riva");
+        var separate = await ConfirmAsync(client, match, "separate");
+        var tried = await ConfirmAsync(client, separate, "separate");
+        var done = await ConfirmAsync(client, tried, "separate", "withinLimits");
+
+        Assert.Equal(("match", "proposal", "ready", "done"), (StatusOf(match), StatusOf(separate), StatusOf(tried), StatusOf(done)));
+        var flows = await FlowsAsync(world.OrgId);
+        Assert.Equal(2, flows.Count);
+        Assert.Equal(1, flows.Single(flow => flow.Id == world.Cleaning).ActiveVersion);
+    }
+
+    [PostgresTheory]
+    [InlineData("keep")]
+    [InlineData("new")]
+    public async Task Conflict_IsDecidedByThePerson(string choice)
+    {
+        var world = await WorldAsync();
+        var client = Client(world.OwnerId);
+        var request = BuilderRequests.All.Single(item => item.Id == "mai-vista-08");
+        Thinks(request.Model(world, Now));
+
+        var conflict = await StartAsync(client, request.Text);
+        Assert.False(conflict.GetProperty("question").GetProperty("allowText").GetBoolean());
+        await ProblemAsync(await PostConfirmAsync(client, conflict, "create"), HttpStatusCode.Conflict, "agent_request_not_ready");
+        var decided = await AnswerAsync(client, conflict, choice);
+
+        if (choice == "keep")
+        {
+            Assert.Equal(("done", world.Cleaning), (StatusOf(decided), decided.GetProperty("result").GetProperty("flowId").GetGuid()));
+            Assert.Equal(AgentFlowStatus.Active, Assert.Single(await FlowsAsync(world.OrgId)).Status);
+            return;
+        }
+
+        Assert.Equal(("proposal", BuilderWorld.CleaningName), (StatusOf(decided), FactOf(decided, "Va in pausa")));
+        var done = await ConfirmAsync(client, await ConfirmAsync(client, decided, "create"), "create", "ask");
+        Assert.Equal("done", StatusOf(done));
+        var statuses = (await FlowsAsync(world.OrgId)).ToDictionary(flow => flow.Id == world.Cleaning, flow => flow.Status);
+        Assert.Equal((AgentFlowStatus.Paused, AgentFlowStatus.Active), (statuses[true], statuses[false]));
+    }
+
+    [PostgresFact]
+    public async Task OpenedFlow_IsChangedWithoutAskingWhichOne()
+    {
+        var world = await WorldAsync();
+        var client = Client(world.OwnerId);
+        Thinks(
+            Understood("change", "Dopo il controllo chiedere conferma"),
+            Flow("Pulizie", "Come adesso, e alla fine ti chiede un ok.", [Keep("pulizie"), Keep("controllo"), Confirm("ok", "Va bene così?", ["controllo"])], relation: "change", flow: "flow_1", before: "Finisce da solo.", after: "Alla fine ti chiede un ok."));
+
+        var proposal = await StartAsync(client, "alla fine chiedimi l'ok", world.Cleaning, new { intent = "addStep" });
+
+        Assert.Equal("proposal", StatusOf(proposal));
+        Assert.Equal(["agent", "check", "confirm"], KindsOf(proposal));
+        Assert.Equal((BuilderWorld.CleaningName, "60 €"), (proposal.GetProperty("proposal").GetProperty("name").GetString(), FactOf(proposal, "Spesa massima")?.Replace('\u00a0', ' ')));
+    }
+
+    [PostgresFact]
+    public async Task Change_OnAFlowSomebodyChangedInTheMeantime_IsWrittenAgainOnTheNewOne()
+    {
+        var world = await WorldAsync();
+        var client = Client(world.OwnerId);
+        object[] change = MarcoOnSundays();
+        Thinks([Understood("change", "La domenica le pulizie le fa Marco Riva", names: [("supplier", "Marco Riva")], flows: ["flow_1"]), change[1], change[1]]);
+        var tried = await ConfirmAsync(client, await StartAsync(client, "La domenica usa Marco Riva"), "modify");
+        await InOrgAsync(world.OrgId, async services =>
+        {
+            var flows = services.GetRequiredService<IAgentFlowService>();
+            var now = await flows.GetAsync(world.OrgId, world.OwnerId, world.Cleaning, CancellationToken.None);
+            await flows.AddVersionAsync(world.OrgId, world.OwnerId, world.Cleaning, new AgentVersionDraft(now.Definition with { Goal = now.Definition.Goal! with { Text = "Ogni casa è pulita e profumata" } }, "a mano", 1, AgentVersionAuthor.Person), CancellationToken.None);
+        });
+
+        var again = await ConfirmAsync(client, tried, "modify");
+
+        Assert.Equal("match", StatusOf(again));
+        Assert.Contains(AgentBuilderTexts.Of("FlowChangedMeanwhile"), SaidBy(again, "casazen"));
+        var done = await ConfirmAsync(client, await ConfirmAsync(client, again, "modify"), "modify");
+        Assert.Equal(("done", 3), (StatusOf(done), Assert.Single(await FlowsAsync(world.OrgId)).ActiveVersion));
+    }
+
+    [PostgresFact]
+    public async Task Routine_IsMadeOnlyForTheTrialAndStartsOnlyAfterTheYes()
+    {
+        var world = await WorldAsync();
+        var client = Client(world.OwnerId);
+        var request = BuilderRequests.All.Single(item => item.Id == "raccontata-16");
+        Thinks(request.Model(world, Now));
+
+        var proposal = await StartAsync(client, request.Text);
+        Assert.Empty(await RoutinesAsync(world.OrgId));
+        var tried = await ConfirmAsync(client, proposal, "create");
+        Assert.All(await RoutinesAsync(world.OrgId), routine => Assert.False(routine.Active));
+        var done = await ConfirmAsync(client, tried, "create", "withinLimits");
+
+        Assert.Equal(("ready", "done"), (StatusOf(tried), StatusOf(done)));
+        var made = Assert.Single(await RoutinesAsync(world.OrgId));
+        Assert.Equal((true, false, "BeforeCheckin"), (made.Active, made.TestMode, made.EventType.ToString()));
+        Assert.Equal(made.Id, (await FlowsAsync(world.OrgId)).Single(flow => flow.Id != world.Cleaning).RoutineId);
+    }
+
+    [PostgresTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Routine_OfATrialNobodyWentOnWith_IsTakenAway(bool cancelled)
+    {
+        var world = await WorldAsync();
+        var client = Client(world.OwnerId);
+        var request = BuilderRequests.All.Single(item => item.Id == "raccontata-17");
+        Thinks(request.Model(world, Now));
+        var tried = await ConfirmAsync(client, await StartAsync(client, request.Text), "create");
+        Assert.Single(await RoutinesAsync(world.OrgId));
+
+        if (cancelled)
+        {
+            Assert.Equal("done", StatusOf(await ConfirmAsync(client, tried, "cancel")));
+        }
+        else
+        {
+            Factory.Clock.Advance(TimeSpan.FromDays(8));
+            await using var scope = Factory.Services.CreateAsyncScope();
+            await scope.ServiceProvider.GetRequiredService<AgentLearningRetentionJob>().ExecuteAsync(CancellationToken.None);
+            await Factory.WithDbAsync(async db => Assert.False(await db.AgentRequests.IgnoreQueryFilters().AnyAsync(row => row.OrgId == world.OrgId)));
+        }
+
+        Assert.Empty(await RoutinesAsync(world.OrgId));
+        Assert.Single(await FlowsAsync(world.OrgId));
+    }
+
+    [PostgresFact]
+    public async Task Confirm_WhenThePlanEndedInTheMeantime_SaysItAndCreatesNothing()
+    {
+        var world = await WorldAsync();
+        var client = Client(world.OwnerId);
+        Thinks(Linen());
+        var tried = await ConfirmAsync(client, await StartAsync(client, "Ogni venerdì ordina la biancheria"), "create");
+        await Factory.WithDbAsync(db => db.Orgs.IgnoreQueryFilters().Where(org => org.Id == world.OrgId)
+            .ExecuteUpdateAsync(set => set.SetProperty(org => org.CommercialPaidAddonsJson, "[]").SetProperty(org => org.PlanTier, PlanTier.Pro)));
+
+        var stopped = await ConfirmAsync(client, tried, "create", "ask");
+
+        Assert.Equal("notPossible", StatusOf(stopped));
+        Assert.Single(await FlowsAsync(world.OrgId));
+    }
+
+    [PostgresFact]
+    public async Task Confirm_TwiceAtTheSameTime_MakesOneFlow()
+    {
+        var world = await WorldAsync();
+        var client = Client(world.OwnerId);
+        Thinks(Linen());
+        var tried = await ConfirmAsync(client, await StartAsync(client, "Ogni venerdì ordina la biancheria"), "create");
+
+        var answers = await Task.WhenAll(Enumerable.Range(0, 3).Select(_ => PostConfirmAsync(client, tried, "create", "ask")));
+
+        Assert.Single(answers, answer => answer.StatusCode == HttpStatusCode.OK);
+        Assert.Equal(2, (await FlowsAsync(world.OrgId)).Count);
+    }
+
+    [PostgresFact]
+    public async Task FlowOfSomebodyElse_IsNotChangedButItsOwnerIsAsked()
+    {
+        var world = await WorldAsync();
+        var owner = Client(world.OwnerId);
+        var member = Client(await OrgTeamHttp.AddMemberAsync(Factory, world.OrgId, OrgRole.PropertyManager, ["short-rent"]));
+        var change = MarcoOnSundays()[1];
+        Thinks(
+            Understood("change", "La domenica le pulizie le fa Marco Riva", names: [("supplier", "Marco Riva")], flows: ["flow_1"]), change,
+            Understood("change", "La domenica le pulizie le fa Marco Riva", names: [("supplier", "Marco Riva")], flows: ["flow_1"]), change);
+
+        var refused = await StartAsync(member, "La domenica usa Marco Riva");
+        var sent = await AnswerAsync(member, refused, refused.GetProperty("gap").GetProperty("alternative").GetString()!);
+
+        Assert.Equal(("notPossible", "done"), (StatusOf(refused), StatusOf(sent)));
+        Assert.Equal(1, Assert.Single(await FlowsAsync(world.OrgId)).ActiveVersion);
+        var asked = await TheirsAsync(world);
+        Assert.Contains("La domenica usa Marco Riva", Assert.Single(SaidBy(asked, "casazen")));
+        await Factory.WithDbAsync(async db => Assert.True(await db.InAppNotifications.IgnoreQueryFilters().AnyAsync(notice => notice.UserId == world.OwnerId && notice.Type == AgentNotificationTypes.ChangeRequested && notice.EntityId == IdOf(asked))));
+
+        var proposal = await AnswerAsync(owner, asked, "yes");
+        Assert.Equal(("proposal", BuilderWorld.CleaningName), (StatusOf(proposal), proposal.GetProperty("proposal").GetProperty("name").GetString()));
+    }
+
+    private async Task<JsonElement> TheirsAsync(BuilderWorld world)
+    {
+        var id = Guid.Empty;
+        await Factory.WithDbAsync(async db => id = await db.AgentRequests.IgnoreQueryFilters().Where(request => request.UserId == world.OwnerId).Select(request => request.Id).SingleAsync());
+        return Shown(await ReadAsync(await Client(world.OwnerId).GetAsync($"{Url}/{id}")));
+    }
+
+    private async Task<List<Routine>> RoutinesAsync(Guid orgId)
+    {
+        List<Routine> rows = [];
+        await Factory.WithDbAsync(async db => rows = await db.Routines.IgnoreQueryFilters().AsNoTracking().Where(routine => routine.OrgId == orgId).ToListAsync());
+        return rows;
+    }
+}

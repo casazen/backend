@@ -46,7 +46,11 @@ public sealed class AssistantMessageHandler(
         if (!featureFlags.IsEnabled(FeatureFlags.MessageAssistant))
             return;
 
-        if (KeyOf(domainEvent) is not { } key)
+        var payload = PayloadOf(domainEvent);
+        if (payload?.AssistantDrafts == false)
+            return;
+
+        if (KeyOf(payload) is not { } key)
         {
             logger.LogWarning(
                 "Event {EventId} ({EventType}) of org {OrgId} does not name a conversation of a guest the assistant can read: nothing is queued",
@@ -77,18 +81,20 @@ public sealed class AssistantMessageHandler(
         logger.LogInformation("Message {MessageId} of conversation {ThreadKey} (org {OrgId}) goes to the assistant (job {JobId})", messageId, threadKey, orgId, jobId);
     }
 
-    private static MessageThreadKey? KeyOf(DomainEvent domainEvent)
+    private static GuestMessageReceivedPayload? PayloadOf(DomainEvent domainEvent)
     {
-        GuestMessageReceivedPayload? payload;
         try
         {
-            payload = JsonSerializer.Deserialize<GuestMessageReceivedPayload>(domainEvent.PayloadJson, PayloadOptions);
+            return JsonSerializer.Deserialize<GuestMessageReceivedPayload>(domainEvent.PayloadJson, PayloadOptions);
         }
         catch (JsonException)
         {
             return null;
         }
+    }
 
+    private static MessageThreadKey? KeyOf(GuestMessageReceivedPayload? payload)
+    {
         if (payload is null || !MessageThreadKey.TryParse(payload.ThreadKey, out var key))
             return null;
 

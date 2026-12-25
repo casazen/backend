@@ -21,7 +21,7 @@ public sealed partial class Ross1000DayService(AppDbContext db, IRoss1000DirectR
     public async Task<Ross1000Preview> RunAsync(Guid org, Guid property, DateOnly day, Ross1000Capacity capacity,
         string? confirmedHash, CancellationToken ct)
     {
-        await RequireSupportedAsync(org, property, ct);
+        var area = await RequireSupportedAsync(org, property, ct);
         var enabled = IsEnabled(configuration, environment);
         if (confirmedHash != null && !enabled) throw new Ross1000Problem("disabled");
         await using var guard = confirmedHash == null ? null : await PropertyIstatCredentialsService.LockAsync(db, property, ct);
@@ -50,7 +50,7 @@ public sealed partial class Ross1000DayService(AppDbContext db, IRoss1000DirectR
         if (claimed != 1) throw new Ross1000Problem("already_processing");
 
         await StoreCapacityAsync(org, property, day, capacity, ct);
-        var result = await client.SendAsync(credentials!, movement, ct);
+        var result = await client.SendAsync(area.Address!, credentials!, movement, ct);
         await db.Database.ExecuteSqlInterpolatedAsync($"""
             UPDATE "Ross1000Days" SET "State" = {result.State}, "Accepted" = {result.Accepted},
                 "Rejected" = {result.Rejected}, "Outcomes" = {JsonSerializer.Serialize(result.Records)}, "UpdatedAt" = now()
@@ -59,11 +59,12 @@ public sealed partial class Ross1000DayService(AppDbContext db, IRoss1000DirectR
         return PreviewOf(movement, result.State, result.Accepted, result.Rejected, result.Records);
     }
 
-    private async Task RequireSupportedAsync(Guid org, Guid property, CancellationToken ct)
+    private async Task<Ross1000Area> RequireSupportedAsync(Guid org, Guid property, CancellationToken ct)
     {
-        var eligible = await db.Properties.AsNoTracking().AnyAsync(p => p.Id == property && p.OrgId == org &&
-            p.Country == "IT" && p.ComuneIstatCode != null && p.ComuneIstatCode.StartsWith("013"), ct);
-        if (!eligible) throw new Ross1000Problem("unsupported");
+        var area = await Ross1000Areas.From(configuration).OfPropertyAsync(db, org, property, ct);
+        return area is { Status: Ross1000AreaStatus.Verified }
+            ? area
+            : throw new Ross1000Problem("unsupported", area?.Status ?? Ross1000AreaStatus.NoAddress);
     }
 
     private string? StructureCode(PropertyIstatCredentials? credentials, bool sending)

@@ -2,6 +2,7 @@ using Casazen.Core.Authorization;
 using Casazen.Core.Entities;
 using Casazen.Core.Features;
 using Casazen.Core.Exceptions;
+using Casazen.Core.GuestPortal.Contracts;
 using Casazen.Core.Services;
 using Casazen.Infrastructure.Data;
 using Casazen.Web.Authorization;
@@ -18,7 +19,7 @@ namespace Casazen.Web.Controllers;
 [Authorize(Policy = CasazenPolicies.BookingWrite)]
 [PrivateAnswer]
 public sealed class HostStayChangeController(AppDbContext db, IHostResourceLookup resources,
-    IAuthorizationService authorization, IHostBookingService bookings, TimeProvider clock) : ControllerBase
+    IAuthorizationService authorization, IHostBookingService bookings, IGuestStayOffers offers, TimeProvider clock) : ControllerBase
 {
     [HttpGet]
     public async Task<IActionResult> Read(Guid bookingId, CancellationToken ct)
@@ -28,7 +29,11 @@ public sealed class HostStayChangeController(AppDbContext db, IHostResourceLooku
             return denied;
 
         var change = await Changes(booking!).Where(change => change.ApprovedAt == null && change.RejectedAt == null).SingleOrDefaultAsync(ct);
-        return Ok(new { pending = change is null ? null : GuestStayChangeController.StayChangeView.From(change) });
+        return Ok(new
+        {
+            pending = change is null ? null : GuestStayChangeController.StayChangeView.From(change),
+            offer = GuestStayChangeController.StayOfferView.FromOpen(await offers.LatestAsync(booking!.OrgId, bookingId, ct))
+        });
     }
 
     [HttpPost("{id:guid}/approve")]
@@ -66,6 +71,17 @@ public sealed class HostStayChangeController(AppDbContext db, IHostResourceLooku
             throw new DomainConflictException("guest_stay_change_stale", "GuestStayChangeStale");
 
         return NotFound();
+    }
+
+    [HttpPost("offer/{offerId:guid}/withdraw")]
+    public async Task<IActionResult> WithdrawOffer(Guid bookingId, Guid offerId, CancellationToken ct)
+    {
+        var (booking, _, denied) = await Access(bookingId, ct);
+        if (denied is not null)
+            return denied;
+
+        await offers.WithdrawAsync(booking!.OrgId, bookingId, offerId, ct);
+        return NoContent();
     }
 
     private async Task<(Booking?, HostResource?, IActionResult?)> Access(Guid bookingId, CancellationToken ct)

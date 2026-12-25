@@ -1,0 +1,14 @@
+[
+  {"key": "aruba", "name": "Aruba", "status": "toVerify", "hosts": ["loginspid.aruba.it"], "choice": [{"by": "role", "value": "link", "name": "Aruba ID"}, {"by": "role", "value": "button", "name": "Aruba ID"}]},
+  {"key": "etna", "name": "EtnaID", "status": "toVerify", "hosts": ["id.eht.eu"], "choice": [{"by": "role", "value": "link", "name": "Etna ID"}, {"by": "role", "value": "button", "name": "Etna ID"}]},
+  {"key": "infocamere", "name": "InfoCamere", "status": "toVerify", "hosts": ["loginspid.infocamere.it"], "choice": [{"by": "role", "value": "link", "name": "InfoCamere ID"}, {"by": "role", "value": "button", "name": "InfoCamere ID"}]},
+  {"key": "infocert", "name": "InfoCert", "status": "toVerify", "hosts": ["identity.infocert.it"], "choice": [{"by": "role", "value": "link", "name": "Infocert ID"}, {"by": "role", "value": "button", "name": "Infocert ID"}]},
+  {"key": "intesi", "name": "Intesi Group", "status": "toVerify", "hosts": ["idp.intesigroup.com"], "choice": [{"by": "role", "value": "link", "name": "Intesi Group SPID"}, {"by": "role", "value": "button", "name": "Intesi Group SPID"}]},
+  {"key": "lepida", "name": "Lepida", "status": "toVerify", "hosts": ["id.lepida.it"], "choice": [{"by": "role", "value": "link", "name": "Lepida ID"}, {"by": "role", "value": "button", "name": "Lepida ID"}]},
+  {"key": "namirial", "name": "Namirial", "status": "toVerify", "hosts": ["idp.namirialtsp.com"], "choice": [{"by": "role", "value": "link", "name": "Namirial ID"}, {"by": "role", "value": "button", "name": "Namirial ID"}]},
+  {"key": "poste", "name": "Poste", "status": "toVerify", "hosts": ["posteid.poste.it"], "choice": [{"by": "role", "value": "link", "name": "Poste ID"}, {"by": "role", "value": "button", "name": "Poste ID"}]},
+  {"key": "register", "name": "SpidItalia", "status": "toVerify", "hosts": ["spid.register.it"], "choice": [{"by": "role", "value": "link", "name": "SpidItalia"}, {"by": "role", "value": "button", "name": "SpidItalia"}]},
+  {"key": "sielte", "name": "Sielte", "status": "toVerify", "hosts": ["identity.sieltecloud.it"], "choice": [{"by": "role", "value": "link", "name": "Sielte ID"}, {"by": "role", "value": "button", "name": "Sielte ID"}]},
+  {"key": "teamsystem", "name": "TeamSystem", "status": "toVerify", "hosts": ["spid.teamsystem.com"], "choice": [{"by": "role", "value": "link", "name": "TeamSystem ID"}, {"by": "role", "value": "button", "name": "TeamSystem ID"}]},
+  {"key": "tim", "name": "TIM", "status": "toVerify", "hosts": ["login.id.tim.it"], "choice": [{"by": "role", "value": "link", "name": "Tim ID"}, {"by": "role", "value": "button", "name": "Tim ID"}]}
+]

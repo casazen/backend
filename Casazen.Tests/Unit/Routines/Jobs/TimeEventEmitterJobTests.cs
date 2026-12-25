@@ -1,4 +1,6 @@
 using System.Reflection;
+using Casazen.Core.Agents.Entities;
+using Casazen.Core.Agents.Enums;
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Features;
@@ -81,6 +83,24 @@ public class TimeEventEmitterJobTests
 
         await RunAsync(TwoDaysBeforeCheckIn.AddMinutes(2));
         Assert.Single(await EventsAsync());
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_AFlowOfTheAgents_AsksForItsMomentWithTheRoutinesOff()
+    {
+        await SeedFlowAsync(OrgA, "beforeCheckin", 48);
+        await SeedFlowAsync(OrgB, "beforeCheckin", 48, AgentFlowStatus.Paused);
+        var stay = await SeedBookingAsync(OrgA, BookingStatus.Confirmed);
+        await SeedBookingAsync(OrgB, BookingStatus.Confirmed);
+        var due = TwoDaysBeforeCheckIn.AddMinutes(2);
+
+        await using (var db = NewDb())
+            await Job(db, due, routinesOn: false).ExecuteAsync(CancellationToken.None);
+        Assert.Empty(await EventsAsync());
+
+        await using (var db = NewDb())
+            await Job(db, due, new TestFeatureFlags(FeatureFlags.AgentEngine)).ExecuteAsync(CancellationToken.None);
+        Assert.Equal($"BeforeCheckIn:48:{stay.Id}:2026-11-07T23Z", Assert.Single(await EventsAsync()).DedupKey);
     }
 
     [Fact]
@@ -319,14 +339,17 @@ public class TimeEventEmitterJobTests
         await Job(db, utcNow).ExecuteAsync(CancellationToken.None);
     }
 
-    private static TimeEventEmitterJob Job(AppDbContext db, DateTime utcNow, bool routinesOn = true)
+    private static TimeEventEmitterJob Job(AppDbContext db, DateTime utcNow, bool routinesOn = true) =>
+        Job(db, utcNow, routinesOn ? new TestFeatureFlags(FeatureFlags.Routines) : new TestFeatureFlags());
+
+    private static TimeEventEmitterJob Job(AppDbContext db, DateTime utcNow, TestFeatureFlags flags)
     {
         var clock = new FixedTimeProvider(new DateTimeOffset(utcNow, TimeSpan.Zero));
         return new TimeEventEmitterJob(
             db,
             new DomainEventRecorder(db, NullTenantContext.Instance, clock),
             Options.Create(new RoutineOptions()),
-            routinesOn ? new TestFeatureFlags(FeatureFlags.Routines) : new TestFeatureFlags(),
+            flags,
             clock,
             NullLogger<TimeEventEmitterJob>.Instance);
     }
@@ -337,6 +360,14 @@ public class TimeEventEmitterJobTests
     {
         await using var db = NewDb();
         return await db.OutboxEvents.ToListAsync();
+    }
+
+    private async Task SeedFlowAsync(Guid orgId, string eventName, int offsetHours, AgentFlowStatus status = AgentFlowStatus.Active)
+    {
+        await using var db = NewDb();
+        var flow = new AgentFlow { OrgId = orgId, Name = "Arrivi", NormalizedName = "arrivi", CreatedByUserId = "auth0|a", OwnerUserId = "auth0|a", Status = status };
+        db.AddRange(flow, new AgentTrigger { OrgId = orgId, FlowId = flow.Id, Kind = AgentTriggerKind.Event, EventType = eventName, OffsetHours = offsetHours });
+        await db.SaveChangesAsync();
     }
 
     private async Task SeedRoutineAsync(Guid orgId, RoutineEventType type, string eventConfig, bool active = true)

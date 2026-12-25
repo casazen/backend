@@ -43,10 +43,10 @@ public static class DomainEventTypeMap
 
         var clrType = ClrTypeOf(row.EventType);
         if (clrType == typeof(DomainEvent))
-            return new DomainEvent(row.Id, row.OrgId, row.EventType, row.EntityId, row.OccurredAt, row.PayloadJson);
+            return new DomainEvent(row.Id, row.OrgId, row.EventType, row.EntityId, row.OccurredAt, row.PayloadJson) { AgentRunId = row.AgentRunId };
 
         var factory = Factories.GetOrAdd(clrType, BuildFactory);
-        return factory(row.Id, row.OrgId, row.EventType, row.EntityId, row.OccurredAt, row.PayloadJson);
+        return factory(row.Id, row.OrgId, row.EventType, row.EntityId, row.OccurredAt, row.PayloadJson) with { AgentRunId = row.AgentRunId };
     }
 
     private static Func<Guid, Guid, DomainEventType, Guid, DateTime, string, DomainEvent> BuildFactory(Type clrType)

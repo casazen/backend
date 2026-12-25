@@ -71,11 +71,6 @@ public static partial class AssistantPromptBuilder
     /// <summary>The completion limit of a call made again because its first answer held no text (<see cref="WithRoomToReason"/>).</summary>
     public const int ReasoningRetryMaxTokens = 4096;
 
-    private static readonly HashSet<string> NameParticles = new(StringComparer.OrdinalIgnoreCase)
-    {
-        "de", "da", "di", "del", "della", "dei", "dal", "dalla", "van", "von", "der", "den", "des", "al", "el", "bin", "ibn",
-    };
-
     private static readonly IReadOnlyDictionary<AssistantSituation, string> SituationMeanings = new Dictionary<AssistantSituation, string>
     {
         [AssistantSituation.CheckInTime] = "when or how to arrive: the check-in time or method",
@@ -112,7 +107,7 @@ public static partial class AssistantPromptBuilder
     /// <summary>
     /// The names of <paramref name="names"/> replaced by <paramref name="placeholder"/>: a word of a name of at least <see cref="MinNamePartLength"/> letters by itself, a name that has a
     /// shorter word as a whole (its words in order, any space between them); the particles and the initials alone are never a name. Whole words only, in any case, with the accents and
-    /// the typographic apostrophes folded on both sides (<see cref="Fold"/>: «José» is found as «Jose», «D’Angelo» as «D'Angelo»), and never a word that touches a square bracket
+    /// the typographic apostrophes folded on both sides (<see cref="PersonNameText.Fold"/>: «José» is found as «Jose», «D’Angelo» as «D'Angelo»), and never a word that touches a square bracket
     /// (the placeholders already there).
     /// </summary>
     private static string ReplaceNames(string text, IReadOnlyList<string?> names, string placeholder)
@@ -120,10 +115,10 @@ public static partial class AssistantPromptBuilder
         var fragments = new List<(string Literal, string Pattern)>();
         foreach (var name in names.Where(name => !string.IsNullOrWhiteSpace(name)))
         {
-            var parts = Fold(name!).Text
+            var parts = PersonNameText.Fold(name!).Text
                 .Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
                 .Select(word => word.Trim(',', '.', ';', ':', '(', ')', '"', '\''))
-                .Where(word => word.Length >= 2 && !NameParticles.Contains(word))
+                .Where(word => word.Length >= 2 && !PersonNameText.Particles.Contains(word))
                 .ToList();
             if (parts.Count == 0)
                 continue;
@@ -146,7 +141,7 @@ public static partial class AssistantPromptBuilder
             @"(?<![\p{L}\p{N}\[])(?:" + string.Join('|', alternatives) + @")(?![\p{L}\p{N}\]])",
             RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
-        var (folded, origin) = Fold(text);
+        var (folded, origin) = PersonNameText.Fold(text);
         var matches = pattern.Matches(folded);
         if (matches.Count == 0)
             return text;
@@ -157,7 +152,7 @@ public static partial class AssistantPromptBuilder
         {
             var start = origin[match.Index];
             var end = origin[match.Index + match.Length - 1] + 1;
-            while (end < text.Length && IsCombiningMark(text[end]))
+            while (end < text.Length && PersonNameText.IsCombiningMark(text[end]))
                 end++;
 
             if (start < copied)
@@ -169,42 +164,6 @@ public static partial class AssistantPromptBuilder
 
         return result.Append(text, copied, text.Length - copied).ToString();
     }
-
-    private static (string Text, int[] Origin) Fold(string text)
-    {
-        var folded = new StringBuilder(text.Length);
-        var origin = new List<int>(text.Length);
-        for (var i = 0; i < text.Length; i++)
-        {
-            var c = text[i];
-            if (c is '’' or '‘' or 'ʼ' or '′')
-            {
-                folded.Append('\'');
-                origin.Add(i);
-                continue;
-            }
-
-            if (char.IsSurrogate(c) || c < 'À')
-            {
-                folded.Append(c);
-                origin.Add(i);
-                continue;
-            }
-
-            foreach (var part in c.ToString().Normalize(NormalizationForm.FormD))
-            {
-                if (CharUnicodeInfo.GetUnicodeCategory(part) == UnicodeCategory.NonSpacingMark)
-                    continue;
-
-                folded.Append(part);
-                origin.Add(i);
-            }
-        }
-
-        return (folded.ToString(), origin.ToArray());
-    }
-
-    private static bool IsCombiningMark(char c) => CharUnicodeInfo.GetUnicodeCategory(c) == UnicodeCategory.NonSpacingMark;
 
     private static string ReplaceCodes(string text, IReadOnlyList<string?> codes)
     {

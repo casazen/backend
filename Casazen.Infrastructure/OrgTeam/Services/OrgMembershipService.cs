@@ -1,3 +1,4 @@
+using Casazen.Core.Agents.Contracts;
 using Casazen.Core.Authorization;
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
@@ -24,7 +25,9 @@ public sealed partial class OrgMembershipService(
     AppDbContext db,
     IUserAuthorizationCache authorizationCache,
     ILogger<OrgMembershipService> logger,
-    TimeProvider? timeProvider = null) : IOrgMembershipService
+    TimeProvider? timeProvider = null,
+    IAgentFlowOwnership? agentFlows = null,
+    IAgentMemberDataEraser? agentData = null) : IOrgMembershipService
 {
     private static readonly string[] ManagedContexts =
         [AccountContext.Key, OrgRoleCatalog.ShortRent, OrgRoleCatalog.LongRent];
@@ -236,10 +239,18 @@ public sealed partial class OrgMembershipService(
 
         member.Status = OrgMemberStatus.Deactivated;
         member.DeactivatedAt = _clock.GetUtcNow().UtcDateTime;
+        await HandOverAgentFlowsAsync(member, cancellationToken);
         await SaveAsync(transaction, userId, cancellationToken);
 
         logger.LogInformation("Org member deactivated: userId={UserId} orgId={OrgId}", userId, member.OrgId);
         return member;
+    }
+
+    // Staged with the change of the member: a flow never stays with a person who can no longer run it.
+    private async Task HandOverAgentFlowsAsync(OrgMember member, CancellationToken cancellationToken)
+    {
+        if (agentFlows is not null)
+            await agentFlows.HandOverFlowsAsync(member.OrgId, member.UserId, cancellationToken);
     }
 
     public async Task<OrgMember> ReactivateAsync(string userId, CancellationToken cancellationToken = default)
@@ -272,6 +283,9 @@ public sealed partial class OrgMembershipService(
 
         var released = await PropertyResponsibility.ReleaseAsync(
             db, member.OrgId, userId, keep: [], _clock.GetUtcNow().UtcDateTime, cancellationToken);
+        await HandOverAgentFlowsAsync(member, cancellationToken);
+        if (agentData is not null)
+            await agentData.EraseAsync(member.OrgId, member.Id, userId, cancellationToken);
         db.OrgMembers.Remove(member);
         await ProjectAsync(userId, [], ManagedContexts, cancellationToken);
         await UnlinkOrgAsync(userId, member.OrgId, cancellationToken);

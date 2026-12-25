@@ -1,0 +1,84 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="Problem_not_sent" xml:space="preserve">
+    <value>Non risulta che gli ospiti siano stati comunicati ad Alloggiati. Controlla i dati e conferma l'invio.</value>
+  </data>
+  <data name="Problem_refused" xml:space="preserve">
+    <value>Alloggiati ha rifiutato i dati degli ospiti. Correggili e invia di nuovo.</value>
+  </data>
+  <data name="Problem_partly_accepted" xml:space="preserve">
+    <value>Alloggiati ha accettato solo una parte degli ospiti. Controlla chi manca e invia solo quelli.</value>
+  </data>
+  <data name="Problem_no_answer" xml:space="preserve">
+    <value>Non sappiamo se Alloggiati ha ricevuto gli ospiti. Guarda sul portale prima di inviare di nuovo.</value>
+  </data>
+  <data name="Problem_sending" xml:space="preserve">
+    <value>L'invio ad Alloggiati è partito ma non è arrivata una risposta. Guarda sul portale prima di inviare di nuovo.</value>
+  </data>
+  <data name="Problem_guests_incomplete" xml:space="preserve">
+    <value>Gli ospiti comunicati sono meno di quelli della prenotazione. Controlla se manca qualcuno.</value>
+  </data>
+  <data name="Problem_receipt_by_hand" xml:space="preserve">
+    <value>CasaZen non può scaricare la ricevuta Alloggiati di questo immobile. Collega l'account Alloggiati nelle impostazioni, oppure carica tu la ricevuta.</value>
+  </data>
+  <data name="Problem_credentials_refused" xml:space="preserve">
+    <value>Alloggiati ha rifiutato le credenziali. CasaZen si è fermata e non scarica le ricevute: aggiorna la password nelle impostazioni.</value>
+  </data>
+  <data name="Problem_count_differs" xml:space="preserve">
+    <value>I numeri non coincidono: la ricevuta Alloggiati del {day} dice {found} schedine, CasaZen ne aspettava {expected}. Controlla sul portale e carica la ricevuta giusta.</value>
+  </data>
+  <data name="Problem_count_open" xml:space="preserve">
+    <value>I numeri delle ricevute Alloggiati fino al {day} non dicono con certezza se questi ospiti ci sono. Controlla sul portale e carica la ricevuta giusta.</value>
+  </data>
+  <data name="Problem_receipt_missing" xml:space="preserve">
+    <value>Manca la ricevuta Alloggiati del {day}. Controlla sul portale che gli ospiti siano stati inviati.</value>
+  </data>
+  <data name="Problem_receipt_unreadable" xml:space="preserve">
+    <value>La ricevuta Alloggiati del {day} è in archivio, ma CasaZen non riesce a leggere il numero di schedine. Aprila e controlla.</value>
+  </data>
+  <data name="Problem_istat_deadline_unknown" xml:space="preserve">
+    <value>Manca la prova dell'invio ISTAT di {month}. CasaZen non conosce la scadenza della tua regione: controlla sul portale della regione e carica la prova.</value>
+  </data>
+  <data name="Problem_istat_missing" xml:space="preserve">
+    <value>Manca la prova dell'invio ISTAT di {month}. Controlla il portale della regione e carica la prova.</value>
+  </data>
+  <data name="Problem_istat_refused" xml:space="preserve">
+    <value>La regione ha rifiutato dei dati ISTAT di {month}. Giorni da controllare: {days}. Correggi e conferma di nuovo l'invio.</value>
+  </data>
+  <data name="Problem_istat_partial" xml:space="preserve">
+    <value>La regione ha accettato solo una parte dei dati ISTAT di {month}. Giorni da controllare: {days}.</value>
+  </data>
+  <data name="Problem_istat_no_answer" xml:space="preserve">
+    <value>Non sappiamo se la regione ha ricevuto i dati ISTAT di {month}. Giorni da controllare: {days}. Guarda sul portale prima di inviare di nuovo.</value>
+  </data>
+  <data name="Problem_istat_credentials_refused" xml:space="preserve">
+    <value>La regione ha rifiutato le credenziali ISTAT. CasaZen si è fermata: aggiornale nelle impostazioni, poi conferma l'invio di {month}.</value>
+  </data>
+  <data name="OneMore" xml:space="preserve">
+    <value>Riguarda anche un altro soggiorno.</value>
+  </data>
+  <data name="Others" xml:space="preserve">
+    <value>Riguarda anche altri {others} soggiorni.</value>
+  </data>
+  <data name="Expiring" xml:space="preserve">
+    <value>Hai tempo fino al {last}: dopo, il portale non dà più la ricevuta.</value>
+  </data>
+  <data name="Summary" xml:space="preserve">
+    <value>Arrivi degli ultimi 30 giorni: {0}. Con la prova: {1}. Ancora in attesa: {2}. Da controllare: {3}. Mesi ISTAT da controllare: {4}.</value>
+  </data>
+  <data name="SummaryActivities" xml:space="preserve">
+    <value>Trovi che cosa fare nelle attività aperte.</value>
+  </data>
+</root>

@@ -1,12 +1,15 @@
 using System.Globalization;
 using System.Linq.Expressions;
+using Casazen.Core.Agents.Enums;
 using Casazen.Core.Authorization;
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
+using Casazen.Core.Features;
 using Casazen.Core.Options;
 using Casazen.Core.Services;
 using Casazen.Core.Suppliers;
 using Casazen.Core.Utilities;
+using Casazen.Infrastructure.Agents.Services;
 using Casazen.Infrastructure.Data;
 using Casazen.Infrastructure.Email.Templates;
 using Microsoft.EntityFrameworkCore;
@@ -25,7 +28,8 @@ namespace Casazen.Infrastructure.Services;
 public sealed class HostServiceRequestReader(
     AppDbContext db,
     IOptions<ServiceRequestOptions> options,
-    TimeProvider? timeProvider = null) : IHostServiceRequestReader
+    TimeProvider? timeProvider = null,
+    IFeatureFlags? features = null) : IHostServiceRequestReader
 {
     private readonly TimeProvider _clock = timeProvider ?? TimeProvider.System;
 
@@ -261,6 +265,7 @@ public sealed class HostServiceRequestReader(
         var payments = await SupplierPaymentReadModels.HostStatesAsync(db, hostOrgId, ids, cancellationToken);
         var stays = await StaysAsync(hostOrgId, requests, cancellationToken);
         var contacts = await ContactsAsync(hostOrgId, requests, cancellationToken);
+        var agentRuns = await AgentRunsAsync(hostOrgId, requests, cancellationToken);
         var now = _clock.GetUtcNow().UtcDateTime;
         var remindIntervalHours = options.Value.RemindIntervalHours;
 
@@ -286,7 +291,30 @@ public sealed class HostServiceRequestReader(
                 PropertyAddress = string.IsNullOrWhiteSpace(r.Property?.Address) ? null : r.Property.Address,
                 PaymentRefundedCents = payments.GetValueOrDefault(r.Id)?.RefundedCents,
                 PaymentGuaranteeCents = payments.GetValueOrDefault(r.Id)?.GuaranteeCents,
+                AgentRunId = agentRuns.TryGetValue(r.Id, out var run) ? run : null,
             });
+    }
+
+    // What a write of an agent gave back is encrypted and the database cannot look inside: the moment the request was written at leaves only the writes that were under way.
+    private async Task<Dictionary<Guid, Guid>> AgentRunsAsync(Guid hostOrgId, IReadOnlyCollection<ServiceRequest> requests, CancellationToken cancellationToken)
+    {
+        if (features?.IsEnabled(FeatureFlags.AgentEngine) != true)
+            return [];
+
+        var ids = requests.Select(r => r.Id).ToList();
+        var writes = await db.ServiceRequests
+            .AsNoTracking()
+            .IgnoreQueryFilters()
+            .Where(r => r.OrgId == hostOrgId && ids.Contains(r.Id))
+            .SelectMany(
+                r => db.AgentToolExecutions.IgnoreQueryFilters().Where(write =>
+                    write.OrgId == hostOrgId && write.RunId != null && write.Outcome == AgentStepOutcome.Ok && write.StartedAt <= r.CreatedAt && write.CompletedAt >= r.CreatedAt),
+                (r, write) => new { RequestId = r.Id, write.RunId, write.ResultJson })
+            .ToListAsync(cancellationToken);
+        return writes
+            .Where(write => AgentCaseFacts.Of(write.ResultJson).ServiceRequestId == write.RequestId)
+            .DistinctBy(write => write.RequestId)
+            .ToDictionary(write => write.RequestId, write => write.RunId!.Value);
     }
 
     private sealed record StayPlan(HostRequestStay Stay, Guid? AutomaticRequestId);

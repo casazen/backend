@@ -410,6 +410,24 @@ public class InternalActivityService(
             .ToListAsync(ct);
     }
 
+    public async Task<int> AssignAsync(Guid orgId, IReadOnlyCollection<Guid> activityIds, string userId, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(activityIds);
+        ArgumentException.ThrowIfNullOrWhiteSpace(userId);
+        var person = Bounded(userId, TodoLimits.UserIdMaxLength, nameof(userId))!;
+        if (activityIds.Count == 0)
+            return 0;
+
+        var ids = activityIds.Distinct().ToList();
+        var nobodys = await context.InternalActivities
+            .Where(a => a.OrgId == orgId && ids.Contains(a.Id) && a.Action != null && a.CompletedAt == null && a.StaffUserId == null)
+            .ToListAsync(ct);
+        foreach (var activity in nobodys)
+            activity.StaffUserId = person;
+        await context.SaveChangesAsync(ct);
+        return nobodys.Count;
+    }
+
     private static ActivityAction ParseAction(string action)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(action);

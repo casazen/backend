@@ -3,16 +3,14 @@ using System.Text.Json;
 using Casazen.Core.Entities;
 using Casazen.Core.Features;
 using Casazen.Core.GuestPortal;
+using Casazen.Core.GuestPortal.Contracts;
 using Casazen.Core.Services;
 using Casazen.Infrastructure.Data;
 using Casazen.Web.Authorization;
-using Casazen.Web.BackgroundJobs;
 using Casazen.Web.Infrastructure;
-using Hangfire;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Logging;
 
 namespace Casazen.Web.Controllers;
 
@@ -23,7 +21,7 @@ namespace Casazen.Web.Controllers;
 [PrivateAnswer]
 public sealed class GuestHouseGuideController(
     AppDbContext db, IHostResourceLookup resources, IAuthorizationService authorization, GuestHouseGuideStorage guides,
-    GuestGuideFiles files, IFeatureFlags flags, IBackgroundJobClient jobs, ILogger<GuestHouseGuideController> logger) : ControllerBase
+    GuestGuideFiles files, IFeatureFlags flags, IGuestGuideTranslationQueue translations) : ControllerBase
 {
     private bool RichContent => flags.IsEnabled(FeatureFlags.GuestGuideMedia);
 
@@ -126,7 +124,7 @@ public sealed class GuestHouseGuideController(
         await transaction.CommitAsync(CancellationToken.None);
         if (incoming is not null && previous.Content is not null)
             await files.DeleteAsync(propertyId, previous.Content.Media.Select(m => m.Id).Except(content!.Media.Select(m => m.Id)));
-        QueueTranslation(row.OrgId, propertyId);
+        translations.Queue(row.OrgId, propertyId);
         return incoming is null ? NoContent() : Ok(next.ForEditor(true));
     }
 
@@ -136,17 +134,5 @@ public sealed class GuestHouseGuideController(
         if (scope is null || !await authorization.IsAuthorizedAsync(User, scope, PropertyOperations.Write))
             return null;
         return db.Properties.Where(p => p.Id == propertyId && p.OrgId == scope.OrgId);
-    }
-
-    private void QueueTranslation(Guid orgId, Guid propertyId)
-    {
-        try
-        {
-            jobs.Enqueue<GuestGuideTranslationJob>(job => job.ExecuteAsync(orgId, propertyId, CancellationToken.None));
-        }
-        catch (Exception ex)
-        {
-            logger.LogError(ex, "Could not queue the translation of the guest guide of property {PropertyId}", propertyId);
-        }
     }
 }

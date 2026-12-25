@@ -122,6 +122,29 @@ public static class RoutineProposalPrompt
         return new AiRequest(conversation, [], SystemPrompt(abilities), Temperature: 0, MaxCompletionTokens: 1500);
     }
 
+    /// <summary>The starts and the steps a routine may have today, for whoever else asks a model to write one: <see cref="Read"/> takes what it answers.</summary>
+    public static string Describe(RoutineProposalAbilities abilities)
+    {
+        ArgumentNullException.ThrowIfNull(abilities);
+        return $$$"""
+            event of a routine (days and hours only with the first four):
+            {{{Lines(Events.Where(e => Offers(abilities, e.Event)).Select(e => (e.Event.ToString(), e.Meaning)))}}}
+            channels: {{{string.Join(", ", Channels)}}}.
+            actions of a routine, in the order they happen, at most {{{MaxSteps}}}:
+            {{{Lines(Actions.Where(a => abilities.Actions.Contains(a.Action)).Select(a => (a.Action.ToString(), a.Meaning)))}}}
+            {{{(abilities.Actions.Contains(RoutineActionType.ApplyStayChange) ? StayChangeCase : string.Empty)}}}{{{(abilities.Cases ? CasesAroundAStay : string.Empty)}}}
+            In body, polite and short, use only these variables, written with double braces like {{guest_name}}:
+            {{{Lines(VariableMeanings.Where(v => abilities.Variables.Contains(v.Key)).Select(v => (v.Key, v.Value)))}}}
+            """;
+    }
+
+    /// <summary>One routine a model wrote, or <c>null</c> when a part of it is something CasaZen cannot run.</summary>
+    public static ProposedRoutine? Read(JsonElement routine, RoutineProposalAbilities abilities)
+    {
+        ArgumentNullException.ThrowIfNull(abilities);
+        return RoutineOf(routine, abilities);
+    }
+
     private static string SystemPrompt(RoutineProposalAbilities abilities) => $$$"""
         You turn what a holiday-rental host asks CasaZen to do by itself into one routine. Read the whole conversation: a later turn corrects the earlier ones.
         Answer with one JSON object only, without Markdown. Write message, options, name, summary, notCovered and body in the language of the host.

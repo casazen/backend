@@ -489,6 +489,9 @@ internal static class PostgresAdvisoryLocks
         /// </summary>
         Auth0HostRegistration = 40_021,
 
+        // The police portal of one account (key: org id and account key): two readings at once are two logins, and wrong passwords may lock the account.
+        AlloggiatiAccountReceipts = 40_031,
+
         // The register of the verifications is a hash chain per organization (key: org id): two entries appended at once would both link to the same previous one.
         IdentityVerificationRegister = 70_501,
 
@@ -497,6 +500,30 @@ internal static class PostgresAdvisoryLocks
         BookingLabels = 70_512,
 
         OwnerPortalSettings = 70_513,
+
+        // One case at a time for all the flows (key: org, type and id of the subject), held while a step runs: two flows never act on the same booking together.
+        AgentSubject = 70_521,
+
+        // The changes to the flows of an organization (key: org id): names, versions and owners are decided one at a time.
+        AgentFlows = 70_522,
+
+        // One call of a tool (key: org id and idempotency key), held until its outcome is written.
+        AgentToolCall = 70_523,
+
+        // The memories of an organization (key: org id): a new one is compared with all the others before it is saved.
+        AgentMemory = 70_524,
+
+        // The suggestions of a person (key: org and user id): one notice a day, whatever opens them.
+        AutomationSuggestions = 70_525,
+
+        // One answer at a time for a request to the Builder (key: id of the request), held until the answer is saved: a double click never does an action twice.
+        AgentRequest = 70_526,
+
+        // The update of one flow after a release (key: flow id): two servers never prepare the same version twice.
+        AgentFlowUpdate = 70_531,
+
+        // The access to an outside site (key: portal connection id): one at a time, or two codes are sent and a refusal counts twice.
+        AgentPortalAccess = 70_540,
     }
 
     public static bool IsSupported(DbContext context) => context.Database.IsNpgsql();

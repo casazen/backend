@@ -142,7 +142,7 @@ public class OrgCapabilityCatalogTests
         var collaborator = RoleOf(OrgRole.Collaborator);
 
         Assert.False(collaborator.PermissionsByContext.ContainsKey("account"));
-        Assert.Equal(["property.read"], collaborator.PermissionsByContext["long-rent"].Permissions);
+        Assert.Equal(["agents.read", "agents.write", "property.read"], collaborator.PermissionsByContext["long-rent"].Permissions);
     }
 
     [Fact]

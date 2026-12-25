@@ -1,7 +1,6 @@
 using Casazen.Core.Authorization;
 using Casazen.Infrastructure.Data;
 using Casazen.Infrastructure.Ross1000;
-using Microsoft.EntityFrameworkCore;
 using Casazen.Core.Features;
 using Casazen.Core.Services;
 using Casazen.Web.Authorization;
@@ -22,7 +21,7 @@ namespace Casazen.Web.Controllers;
 /// <para>TN-3: the property is authorized as a <see cref="HostResource"/> (org, <c>property.*</c> permission, owner of the property or org-wide role).
 /// Another org's property answers 404, a property of the same org the caller may not manage answers 403. Every change is logged with the user and
 /// the property, never with a value.</para>
-/// <para>Available through onboarding or for a property in the enabled Como direct-submission pilot.</para>
+/// <para>Available through onboarding or for a property in a territory whose ROSS1000 direct link is verified.</para>
 /// </remarks>
 [ApiController]
 [Route("api/properties/{propertyId:guid}/istat-credentials")]
@@ -103,8 +102,9 @@ public sealed class PropertyIstatCredentialsController(
     {
         var resource = await hostResources.ForPropertyAsync(propertyId, HttpContext.RequestAborted);
         if (resource is null || (!flags.IsEnabled(FeatureFlags.OctorateOnboarding) &&
-            (!Ross1000DayService.IsEnabled(configuration, environment) || !await db.Properties.AnyAsync(p => p.Id == propertyId &&
-                p.OrgId == resource.OrgId && p.Country == "IT" && p.ComuneIstatCode != null && p.ComuneIstatCode.StartsWith("013"), HttpContext.RequestAborted))))
+            (!Ross1000DayService.IsEnabled(configuration, environment) ||
+                await Ross1000Areas.From(configuration).OfPropertyAsync(db, resource.OrgId, propertyId, HttpContext.RequestAborted)
+                    is not { Status: Ross1000AreaStatus.Verified })))
             return (null, this.ApiProblem(StatusCodes.Status404NotFound, "property_not_found", "PropertyNotFound"));
 
         if (!await authorizationService.IsAuthorizedAsync(User, resource, operation))

@@ -1,0 +1,546 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="AgentToolBookingsList" xml:space="preserve">
+    <value>List of bookings</value>
+  </data>
+  <data name="AgentToolBookingsListDetail" xml:space="preserve">
+    <value>Counts the bookings with the filters of the page and opens the list already filtered, ready to download.</value>
+  </data>
+  <data name="AgentToolNewsBookingsListV1" xml:space="preserve">
+    <value>Now you can ask for a list of bookings already filtered and download it.</value>
+  </data>
+  <data name="AgentToolBookingsQuote" xml:space="preserve">
+    <value>Price and availability</value>
+  </data>
+  <data name="AgentToolBookingsQuoteDetail" xml:space="preserve">
+    <value>Works out the real price of a stay and says whether the nights are free. If they are not, it suggests other periods and other properties.</value>
+  </data>
+  <data name="AgentToolNewsBookingsQuoteV1" xml:space="preserve">
+    <value>Now you can get the price and availability of a stay before booking it.</value>
+  </data>
+  <data name="AgentToolBookingsCreate" xml:space="preserve">
+    <value>Create a booking</value>
+  </data>
+  <data name="AgentToolBookingsCreateDetail" xml:space="preserve">
+    <value>Prepares a booking with property, dates, guests, price and contact, and creates it only after your yes.</value>
+  </data>
+  <data name="AgentToolNewsBookingsCreateV1" xml:space="preserve">
+    <value>Now you can have a new booking prepared: you check the summary and confirm.</value>
+  </data>
+  <data name="AgentToolStaysCheckChange" xml:space="preserve">
+    <value>Check a change of dates</value>
+  </data>
+  <data name="AgentToolStaysCheckChangeDetail" xml:space="preserve">
+    <value>Says whether the new dates are free, what they cost and what changes for cleaning, rules and tourist tax.</value>
+  </data>
+  <data name="AgentToolNewsStaysCheckChangeV1" xml:space="preserve">
+    <value>Now you can know at once whether one more night is possible and what it costs.</value>
+  </data>
+  <data name="AgentToolStaysOfferChange" xml:space="preserve">
+    <value>Offer new dates to the guest</value>
+  </data>
+  <data name="AgentToolStaysOfferChangeDetail" xml:space="preserve">
+    <value>Sends the guest an offer with a price and an end. The dates change only if the guest accepts. For refunds and lower prices it asks you first.</value>
+  </data>
+  <data name="AgentToolNewsStaysOfferChangeV1" xml:space="preserve">
+    <value>Now you can offer one more night to a guest, who accepts in the portal.</value>
+  </data>
+  <data name="AgentToolStaysSayNotPossible" xml:space="preserve">
+    <value>Say the dates are not possible</value>
+  </data>
+  <data name="AgentToolStaysSayNotPossibleDetail" xml:space="preserve">
+    <value>Tells the guest, in their language, when the dates they asked for are not possible.</value>
+  </data>
+  <data name="AgentToolNewsStaysSayNotPossibleV1" xml:space="preserve">
+    <value>Now you can answer the guest also when the dates they asked for are not free.</value>
+  </data>
+  <data name="AgentToolGuestsReadMessage" xml:space="preserve">
+    <value>Read the guest’s message</value>
+  </data>
+  <data name="AgentToolGuestsReadMessageDetail" xml:space="preserve">
+    <value>Understands what the guest asks: dates, people or information. The text does not leave this reading.</value>
+  </data>
+  <data name="AgentToolNewsGuestsReadMessageV1" xml:space="preserve">
+    <value>Now you can have the messages of the guests read and start the right step.</value>
+  </data>
+  <data name="AgentToolGuestsHouseInfo" xml:space="preserve">
+    <value>Information for the guest</value>
+  </data>
+  <data name="AgentToolGuestsHouseInfoDetail" xml:space="preserve">
+    <value>Reads hours, rules, parking and the guide of the property. Codes and passwords stay hidden.</value>
+  </data>
+  <data name="AgentToolNewsGuestsHouseInfoV1" xml:space="preserve">
+    <value>Now you can use the guide of the property to answer the guests.</value>
+  </data>
+  <data name="AgentToolGuestsReply" xml:space="preserve">
+    <value>Answer the guest</value>
+  </data>
+  <data name="AgentToolGuestsReplyDetail" xml:space="preserve">
+    <value>Answers the last message once. CasaZen stops prices, hours and promises that are not in the data of the property.</value>
+  </data>
+  <data name="AgentToolNewsGuestsReplyV1" xml:space="preserve">
+    <value>Now you can have the guests answered with the real data of the property.</value>
+  </data>
+  <data name="AgentToolGuideStatus" xml:space="preserve">
+    <value>Check the guide of the property</value>
+  </data>
+  <data name="AgentToolGuideStatusDetail" xml:space="preserve">
+    <value>Says which parts of the guide are there, what CasaZen already knows and what is missing.</value>
+  </data>
+  <data name="AgentToolNewsGuideStatusV1" xml:space="preserve">
+    <value>Now you can know what is missing from the guide of each property.</value>
+  </data>
+  <data name="AgentToolGuideSaveSection" xml:space="preserve">
+    <value>Write the guide of the property</value>
+  </data>
+  <data name="AgentToolGuideSaveSectionDetail" xml:space="preserve">
+    <value>Saves a part of the guide with your answers. It never changes a part already written without asking you.</value>
+  </data>
+  <data name="AgentToolNewsGuideSaveSectionV1" xml:space="preserve">
+    <value>Now you can create the guide of the property by answering a few questions.</value>
+  </data>
+  <data name="AgentCheckBookingsCreated" xml:space="preserve">
+    <value>Booking created</value>
+  </data>
+  <data name="AgentCheckGuestsAnswered" xml:space="preserve">
+    <value>The guest got an answer</value>
+  </data>
+  <data name="AgentCheckGuideFinished" xml:space="preserve">
+    <value>Guide complete</value>
+  </data>
+  <data name="AgentCheckStaysAnswered" xml:space="preserve">
+    <value>The guest answered the offer</value>
+  </data>
+  <data name="AgentCheckStaysUpdated" xml:space="preserve">
+    <value>Stay updated with the new dates</value>
+  </data>
+  <data name="AgentReasonBookingNothingCreated" xml:space="preserve">
+    <value>No booking was created</value>
+  </data>
+  <data name="AgentReasonGuestsAnswered" xml:space="preserve">
+    <value>The guest already has an answer</value>
+  </data>
+  <data name="AgentReasonGuestsWaitsForAnswer" xml:space="preserve">
+    <value>The guest is still waiting for an answer</value>
+  </data>
+  <data name="AgentReasonGuideNotFinished" xml:space="preserve">
+    <value>Something is still missing from the guide</value>
+  </data>
+  <data name="AgentReasonStaysPossible" xml:space="preserve">
+    <value>The new dates are free</value>
+  </data>
+  <data name="AgentReasonStaysChangeable" xml:space="preserve">
+    <value>The dates of this stay can be changed</value>
+  </data>
+  <data name="AgentReasonStaysByPortal" xml:space="preserve">
+    <value>This booking can only be changed on the portal it came from</value>
+  </data>
+  <data name="AgentReasonStaysByHost" xml:space="preserve">
+    <value>You change the dates of this booking from its page</value>
+  </data>
+  <data name="AgentReasonStaysStarted" xml:space="preserve">
+    <value>The stay has already begun</value>
+  </data>
+  <data name="AgentReasonStaysNotConfirmed" xml:space="preserve">
+    <value>The booking is not confirmed yet</value>
+  </data>
+  <data name="AgentReasonStaysCancelled" xml:space="preserve">
+    <value>The booking is cancelled</value>
+  </data>
+  <data name="AgentReasonStaysNoChange" xml:space="preserve">
+    <value>The dates and the guests are already these</value>
+  </data>
+  <data name="AgentReasonStaysDatesInvalid" xml:space="preserve">
+    <value>The dates asked for are not valid</value>
+  </data>
+  <data name="AgentReasonStaysAgesNeeded" xml:space="preserve">
+    <value>The ages of the children are needed to work out the price</value>
+  </data>
+  <data name="AgentReasonStaysTooManyGuests" xml:space="preserve">
+    <value>There are more guests than the property can take</value>
+  </data>
+  <data name="AgentReasonStaysTaken" xml:space="preserve">
+    <value>Those nights are already taken</value>
+  </data>
+  <data name="AgentReasonStaysTooLate" xml:space="preserve">
+    <value>It is too close to the arrival to make an offer</value>
+  </data>
+  <data name="AgentReasonStaysPaymentInProgress" xml:space="preserve">
+    <value>A payment is in progress on this booking</value>
+  </data>
+  <data name="AgentReasonStaysRequestPending" xml:space="preserve">
+    <value>The guest has already asked for a change that waits for your answer</value>
+  </data>
+  <data name="AgentReasonStaysNoChannel" xml:space="preserve">
+    <value>There is no way to send the offer to this guest</value>
+  </data>
+  <data name="AgentReasonStaysOffered" xml:space="preserve">
+    <value>I offered the guest the stay from {from} to {to} for {after}</value>
+  </data>
+  <data name="AgentReasonStaysOfferedShort" xml:space="preserve">
+    <value>I sent the offer to the guest</value>
+  </data>
+  <data name="AgentReasonStaysAlreadyOffered" xml:space="preserve">
+    <value>The guest already has this offer</value>
+  </data>
+  <data name="AgentReasonStaysAlreadyDeclined" xml:space="preserve">
+    <value>The guest has already refused these dates</value>
+  </data>
+  <data name="AgentReasonStaysIsPossible" xml:space="preserve">
+    <value>These dates can be offered</value>
+  </data>
+  <data name="AgentReasonStaysTold" xml:space="preserve">
+    <value>I told the guest that the dates they asked for are not possible</value>
+  </data>
+  <data name="AgentReasonStaysAlreadyTold" xml:space="preserve">
+    <value>The guest already knows</value>
+  </data>
+  <data name="AgentReasonStaysNothingOffered" xml:space="preserve">
+    <value>There is no open offer</value>
+  </data>
+  <data name="AgentReasonStaysWaitingForGuest" xml:space="preserve">
+    <value>Waiting for the guest’s answer</value>
+  </data>
+  <data name="AgentReasonStaysWaitingForHost" xml:space="preserve">
+    <value>The guest accepted: your confirmation is needed in the booking</value>
+  </data>
+  <data name="AgentReasonStaysOfferAccepted" xml:space="preserve">
+    <value>The guest accepted and the stay is updated</value>
+  </data>
+  <data name="AgentReasonStaysOfferDeclined" xml:space="preserve">
+    <value>The guest refused the offer</value>
+  </data>
+  <data name="AgentReasonStaysOfferEnded" xml:space="preserve">
+    <value>The offer ended without an answer</value>
+  </data>
+  <data name="AgentReasonBookingEmailInvalid" xml:space="preserve">
+    <value>The email address is not valid</value>
+  </data>
+  <data name="AgentReasonBookingDataMissing" xml:space="preserve">
+    <value>Some details of the booking are missing</value>
+  </data>
+  <data name="AgentReasonBookingQuoted" xml:space="preserve">
+    <value>Nights free and price worked out</value>
+  </data>
+  <data name="AgentReasonBookingHousesFree" xml:space="preserve">
+    <value>These properties are free on those dates</value>
+  </data>
+  <data name="AgentReasonBookingDatesTaken" xml:space="preserve">
+    <value>Those nights are already taken</value>
+  </data>
+  <data name="AgentReasonBookingDatesInvalid" xml:space="preserve">
+    <value>The dates are not valid</value>
+  </data>
+  <data name="AgentReasonBookingTooManyGuests" xml:space="preserve">
+    <value>There are more guests than the property can take</value>
+  </data>
+  <data name="AgentReasonBookingPriceChanged" xml:space="preserve">
+    <value>The price is no longer the one you saw</value>
+  </data>
+  <data name="AgentReasonBookingPortalSendsIt" xml:space="preserve">
+    <value>The bookings of a portal come from the portal: here you only complete the ones already in the calendar</value>
+  </data>
+  <data name="AgentReasonBookingGuestNotFound" xml:space="preserve">
+    <value>This guest is not one of yours</value>
+  </data>
+  <data name="AgentReasonBookingCreated" xml:space="preserve">
+    <value>Booking created for {guest}, from {from} to {to}</value>
+  </data>
+  <data name="AgentReasonBookingCreatedShort" xml:space="preserve">
+    <value>Booking created</value>
+  </data>
+  <data name="AgentReasonBookingAlreadyCreated" xml:space="preserve">
+    <value>This booking is already there</value>
+  </data>
+  <data name="AgentReasonGuestsNoMessage" xml:space="preserve">
+    <value>There are no messages of the guest without an answer</value>
+  </data>
+  <data name="AgentReasonGuestsMessageRead" xml:space="preserve">
+    <value>I read what the guest asks</value>
+  </data>
+  <data name="AgentReasonGuestsMessageUnclear" xml:space="preserve">
+    <value>I did not understand what the guest asks</value>
+  </data>
+  <data name="AgentReasonGuestsReplied" xml:space="preserve">
+    <value>I answered the guest</value>
+  </data>
+  <data name="AgentReasonGuestsReplyUnconfirmed" xml:space="preserve">
+    <value>The portal did not confirm the answer to the guest: check the conversation</value>
+  </data>
+  <data name="AgentReasonGuestsReplyNotSent" xml:space="preserve">
+    <value>The answer to the guest was not sent</value>
+  </data>
+  <data name="AgentReasonGuestsAlreadyAnswered" xml:space="preserve">
+    <value>Somebody has already answered this message</value>
+  </data>
+  <data name="AgentReasonGuestsPersonAnswers" xml:space="preserve">
+    <value>You are already talking with this guest</value>
+  </data>
+  <data name="AgentReasonGuestsReplyInvalid" xml:space="preserve">
+    <value>The answer is empty or too long</value>
+  </data>
+  <data name="AgentReasonGuestsReplyContacts" xml:space="preserve">
+    <value>The answer contained a contact or a web address</value>
+  </data>
+  <data name="AgentReasonGuestsReplySecret" xml:space="preserve">
+    <value>The answer contained a code or a password</value>
+  </data>
+  <data name="AgentReasonGuestsReplyAmount" xml:space="preserve">
+    <value>The answer contained a price CasaZen does not have</value>
+  </data>
+  <data name="AgentReasonGuestsReplyHour" xml:space="preserve">
+    <value>The answer contained an hour CasaZen does not have</value>
+  </data>
+  <data name="AgentReasonGuestsReplyDate" xml:space="preserve">
+    <value>The answer contained a date CasaZen does not have</value>
+  </data>
+  <data name="AgentReasonGuestsReplyNumber" xml:space="preserve">
+    <value>The answer contained a number CasaZen does not have</value>
+  </data>
+  <data name="AgentReasonGuestsReplyPromise" xml:space="preserve">
+    <value>The answer promised something CasaZen cannot confirm</value>
+  </data>
+  <data name="AgentReasonGuestsReplyUnsupported" xml:space="preserve">
+    <value>The answer spoke of something that is not in the data of the property</value>
+  </data>
+  <data name="AgentReasonGuideRead" xml:space="preserve">
+    <value>I read the guide of the property</value>
+  </data>
+  <data name="AgentReasonGuideComplete" xml:space="preserve">
+    <value>The guide of the property is complete</value>
+  </data>
+  <data name="AgentReasonGuideSaved" xml:space="preserve">
+    <value>I updated the guide of {house}</value>
+  </data>
+  <data name="AgentReasonGuideSavedShort" xml:space="preserve">
+    <value>I updated the guide of the property</value>
+  </data>
+  <data name="AgentReasonGuideSectionFilled" xml:space="preserve">
+    <value>This part of the guide is already written</value>
+  </data>
+  <data name="AgentReasonGuidePrivateData" xml:space="preserve">
+    <value>You write codes, passwords and contacts in the page of the guide</value>
+  </data>
+  <data name="AgentReasonGuideNotSaid" xml:space="preserve">
+    <value>The text has a number or an hour that nobody said</value>
+  </data>
+  <data name="AgentReasonGuideTooLong" xml:space="preserve">
+    <value>The text is too long for this part of the guide</value>
+  </data>
+  <data name="AgentReasonGuideChanged" xml:space="preserve">
+    <value>The guide changed in the meantime</value>
+  </data>
+  <data name="AgentReasonPropertyNotFound" xml:space="preserve">
+    <value>The property does not exist or you cannot see it</value>
+  </data>
+  <data name="AgentReasonStaysRefund" xml:space="preserve">
+    <value>The guest would get a refund</value>
+  </data>
+  <data name="AgentReasonStaysLowerPrice" xml:space="preserve">
+    <value>With the new dates the total goes down</value>
+  </data>
+  <data name="AgentReasonStaysOutsideRules" xml:space="preserve">
+    <value>The new dates break the rules of the property</value>
+  </data>
+  <data name="AgentReasonStaysSameDayArrival" xml:space="preserve">
+    <value>Another guest arrives that day</value>
+  </data>
+  <data name="AgentReasonBookingBelowMinimum" xml:space="preserve">
+    <value>These are fewer nights than the minimum of the property</value>
+  </data>
+  <data name="AgentQuestionStaysOfferChange" xml:space="preserve">
+    <value>Shall I offer the guest the stay from {from} to {to} for {after}?</value>
+  </data>
+  <data name="AgentQuestionStaysOfferChangeShort" xml:space="preserve">
+    <value>Shall I offer the guest the new dates?</value>
+  </data>
+  <data name="AgentQuestionStaysOfferChangeDetail" xml:space="preserve">
+    <value>{house}. The total now is {before}. The dates change only if the guest accepts.</value>
+  </data>
+  <data name="AgentQuestionStaysOfferChangeDetailShort" xml:space="preserve">
+    <value>The dates change only if the guest accepts.</value>
+  </data>
+  <data name="AgentQuestionStaysRefund" xml:space="preserve">
+    <value>The guest would get {refund} back. Shall I offer the guest the stay from {from} to {to} for {after}?</value>
+  </data>
+  <data name="AgentQuestionStaysRefundShort" xml:space="preserve">
+    <value>The guest would get a refund. Shall I offer the new dates?</value>
+  </data>
+  <data name="AgentQuestionStaysRefundDetail" xml:space="preserve">
+    <value>{house}. The total now is {before}. The dates change only if the guest accepts.</value>
+  </data>
+  <data name="AgentQuestionStaysRefundDetailShort" xml:space="preserve">
+    <value>The dates change only if the guest accepts.</value>
+  </data>
+  <data name="AgentQuestionStaysLowerPrice" xml:space="preserve">
+    <value>The total goes down. Shall I offer the guest the stay from {from} to {to} for {after}?</value>
+  </data>
+  <data name="AgentQuestionStaysLowerPriceShort" xml:space="preserve">
+    <value>The total goes down. Shall I offer the new dates?</value>
+  </data>
+  <data name="AgentQuestionStaysLowerPriceDetail" xml:space="preserve">
+    <value>{house}. The total now is {before}. The dates change only if the guest accepts.</value>
+  </data>
+  <data name="AgentQuestionStaysLowerPriceDetailShort" xml:space="preserve">
+    <value>The dates change only if the guest accepts.</value>
+  </data>
+  <data name="AgentQuestionStaysOutsideRules" xml:space="preserve">
+    <value>These dates break the rules of the property. Shall I offer the guest the stay from {from} to {to} for {after}?</value>
+  </data>
+  <data name="AgentQuestionStaysOutsideRulesShort" xml:space="preserve">
+    <value>These dates break the rules of the property. Shall I offer them anyway?</value>
+  </data>
+  <data name="AgentQuestionStaysOutsideRulesDetail" xml:space="preserve">
+    <value>{house}. The total now is {before}. The dates change only if the guest accepts.</value>
+  </data>
+  <data name="AgentQuestionStaysOutsideRulesDetailShort" xml:space="preserve">
+    <value>The dates change only if the guest accepts.</value>
+  </data>
+  <data name="AgentQuestionStaysSameDayArrival" xml:space="preserve">
+    <value>Another guest arrives that day and little time is left for the cleaning. Shall I offer the guest the stay from {from} to {to} for {after}?</value>
+  </data>
+  <data name="AgentQuestionStaysSameDayArrivalShort" xml:space="preserve">
+    <value>Another guest arrives that day. Shall I offer the new dates anyway?</value>
+  </data>
+  <data name="AgentQuestionStaysSameDayArrivalDetail" xml:space="preserve">
+    <value>{house}. The total now is {before}. The dates change only if the guest accepts.</value>
+  </data>
+  <data name="AgentQuestionStaysSameDayArrivalDetailShort" xml:space="preserve">
+    <value>The dates change only if the guest accepts.</value>
+  </data>
+  <data name="AgentQuestionStaysSayNotPossible" xml:space="preserve">
+    <value>Shall I tell the guest that the dates from {from} to {to} are not possible?</value>
+  </data>
+  <data name="AgentQuestionStaysSayNotPossibleShort" xml:space="preserve">
+    <value>Shall I tell the guest that the dates they asked for are not possible?</value>
+  </data>
+  <data name="AgentQuestionBookingsCreate" xml:space="preserve">
+    <value>Shall I create the booking of {guest} from {from} to {to} for {total}?</value>
+  </data>
+  <data name="AgentQuestionBookingsCreateShort" xml:space="preserve">
+    <value>Shall I create the booking?</value>
+  </data>
+  <data name="AgentQuestionBookingsCreateDetail" xml:space="preserve">
+    <value>{house}. Nights: {nights}. Guests: {guests}. Email: {email}. I do not ask for any payment.</value>
+  </data>
+  <data name="AgentQuestionBookingsCreateDetailShort" xml:space="preserve">
+    <value>I do not ask for any payment.</value>
+  </data>
+  <data name="AgentQuestionBookingBelowMinimum" xml:space="preserve">
+    <value>These are fewer nights than the minimum of the property ({limit}). Shall I still create the booking of {guest} from {from} to {to} for {total}?</value>
+  </data>
+  <data name="AgentQuestionBookingBelowMinimumShort" xml:space="preserve">
+    <value>These are fewer nights than the minimum of the property. Shall I still create the booking?</value>
+  </data>
+  <data name="AgentQuestionBookingBelowMinimumDetail" xml:space="preserve">
+    <value>{house}. Nights: {nights}. Guests: {guests}. Email: {email}. I do not ask for any payment.</value>
+  </data>
+  <data name="AgentQuestionBookingBelowMinimumDetailShort" xml:space="preserve">
+    <value>I do not ask for any payment.</value>
+  </data>
+  <data name="AgentQuestionGuestsReply" xml:space="preserve">
+    <value>Shall I send this answer to the guest of {house}?</value>
+  </data>
+  <data name="AgentQuestionGuestsReplyShort" xml:space="preserve">
+    <value>Shall I send this answer to the guest?</value>
+  </data>
+  <data name="AgentQuestionGuestsReplyDetail" xml:space="preserve">
+    <value>{text}</value>
+  </data>
+  <data name="AgentQuestionGuestsReplyDetailShort" xml:space="preserve">
+    <value>The text is in the details of the step.</value>
+  </data>
+  <data name="AgentQuestionGuideSaveSection" xml:space="preserve">
+    <value>Shall I save this text in the guide of {house}?</value>
+  </data>
+  <data name="AgentQuestionGuideSaveSectionShort" xml:space="preserve">
+    <value>Shall I save this text in the guide of the property?</value>
+  </data>
+  <data name="AgentQuestionGuideSaveSectionDetail" xml:space="preserve">
+    <value>{text}</value>
+  </data>
+  <data name="AgentQuestionGuideSaveSectionDetailShort" xml:space="preserve">
+    <value>The text is in the details of the step.</value>
+  </data>
+  <data name="AgentQuestionGuideSectionFilled" xml:space="preserve">
+    <value>This part of the guide of {house} is already written. Shall I change it to this text?</value>
+  </data>
+  <data name="AgentQuestionGuideSectionFilledShort" xml:space="preserve">
+    <value>This part of the guide is already written. Shall I change it?</value>
+  </data>
+  <data name="AgentQuestionGuideSectionFilledDetail" xml:space="preserve">
+    <value>{text}</value>
+  </data>
+  <data name="AgentQuestionGuideSectionFilledDetailShort" xml:space="preserve">
+    <value>The text is in the details of the step.</value>
+  </data>
+  <data name="AgentSkillBookingsNewStay" xml:space="preserve">
+    <value>Prepare a booking</value>
+  </data>
+  <data name="AgentSkillStaysChange" xml:space="preserve">
+    <value>Change a stay</value>
+  </data>
+  <data name="AgentSkillGuestsConverse" xml:space="preserve">
+    <value>Answer the guests</value>
+  </data>
+  <data name="AgentSkillGuideWrite" xml:space="preserve">
+    <value>Write the guide of the property</value>
+  </data>
+  <data name="AgentTemplateOneMoreNight" xml:space="preserve">
+    <value>One more night</value>
+  </data>
+  <data name="AgentTemplateOneMoreNightDescription" xml:space="preserve">
+    <value>When a guest asks for other dates, it checks whether they are free, sends an offer with the price and its end, and updates the stay only if the guest accepts.</value>
+  </data>
+  <data name="AgentTemplateOneMoreNightGoal" xml:space="preserve">
+    <value>A guest who asks for other dates gets an answer, and the stay changes only if they accept.</value>
+  </data>
+  <data name="AgentTemplateOneMoreNightStepRead" xml:space="preserve">
+    <value>Reads what the guest asks</value>
+  </data>
+  <data name="AgentTemplateOneMoreNightStepOffer" xml:space="preserve">
+    <value>Checks the dates and answers</value>
+  </data>
+  <data name="AgentTemplateOneMoreNightStepTold" xml:space="preserve">
+    <value>The guest got an answer</value>
+  </data>
+  <data name="AgentTemplateOneMoreNightStepAnswer" xml:space="preserve">
+    <value>The guest answered</value>
+  </data>
+  <data name="AgentTemplateOneMoreNightTaskRead" xml:space="preserve">
+    <value>Read the message of the guest. If it asks for other dates or another number of people, put the request in output. If it asks for anything else, or there is nothing to read, answer rejected: this flow is not needed.</value>
+  </data>
+  <data name="AgentTemplateOneMoreNightTaskOffer" xml:space="preserve">
+    <value>Check the dates the guest asked for. If they can be had, send the offer; if they cannot, tell the guest.</value>
+  </data>
+  <data name="AgentTemplateHouseGuide" xml:space="preserve">
+    <value>Guide of the property</value>
+  </data>
+  <data name="AgentTemplateHouseGuideDescription" xml:space="preserve">
+    <value>Checks what is already in the guide of a property, asks you only for what is missing, one question at a time, and writes it.</value>
+  </data>
+  <data name="AgentTemplateHouseGuideGoal" xml:space="preserve">
+    <value>The guide of the property has all the information the guests need.</value>
+  </data>
+  <data name="AgentTemplateHouseGuideStepWrite" xml:space="preserve">
+    <value>Completes the guide</value>
+  </data>
+  <data name="AgentTemplateHouseGuideStepFinished" xml:space="preserve">
+    <value>The guide is complete</value>
+  </data>
+  <data name="AgentTemplateHouseGuideTaskWrite" xml:space="preserve">
+    <value>Complete the guide of this property. Use what CasaZen already knows and ask for the rest, one question at a time.</value>
+  </data>
+</root>

@@ -150,6 +150,29 @@ public class AppDbContext(
 
     public DbSet<Casazen.Core.CheckIn.Entities.CheckinQueueAlert> CheckinQueueAlerts { get; set; } = null!;
 
+    public DbSet<Casazen.Core.Agents.Entities.AgentFlow> AgentFlows { get; set; } = null!;
+    public DbSet<Casazen.Core.Agents.Entities.AgentFlowVersion> AgentFlowVersions { get; set; } = null!;
+    public DbSet<Casazen.Core.Agents.Entities.AgentScript> AgentScripts { get; set; } = null!;
+    public DbSet<Casazen.Core.Agents.Entities.AgentFlowDependency> AgentFlowDependencies { get; set; } = null!;
+    public DbSet<Casazen.Core.Agents.Entities.AgentWebhookTarget> AgentWebhookTargets { get; set; } = null!;
+    public DbSet<Casazen.Core.Agents.Entities.AgentTrigger> AgentTriggers { get; set; } = null!;
+    public DbSet<Casazen.Core.Agents.Entities.AgentFlowNotice> AgentFlowNotices { get; set; } = null!;
+    public DbSet<Casazen.Core.Agents.Entities.AgentOrgSettings> AgentOrgSettings { get; set; } = null!;
+    public DbSet<Casazen.Core.Agents.Entities.AgentRequest> AgentRequests { get; set; } = null!;
+    public DbSet<Casazen.Core.Agents.Entities.AgentRun> AgentRuns { get; set; } = null!;
+    public DbSet<Casazen.Core.Agents.Entities.AgentStep> AgentSteps { get; set; } = null!;
+    public DbSet<Casazen.Core.Agents.Entities.AgentWait> AgentWaits { get; set; } = null!;
+    public DbSet<Casazen.Core.Agents.Entities.AgentToolExecution> AgentToolExecutions { get; set; } = null!;
+    public DbSet<Casazen.Core.Agents.Entities.AgentTokenUsage> AgentTokenUsages { get; set; } = null!;
+    public DbSet<Casazen.Core.Agents.Entities.AgentMemory> AgentMemories { get; set; } = null!;
+    public DbSet<Casazen.Core.Agents.Entities.AgentLesson> AgentLessons { get; set; } = null!;
+    public DbSet<Casazen.Core.Agents.Entities.AgentCandidate> AgentCandidates { get; set; } = null!;
+    public DbSet<Casazen.Core.Agents.Entities.AgentTestCase> AgentTestCases { get; set; } = null!;
+    public DbSet<Casazen.Core.Agents.Entities.OperatorAction> OperatorActions { get; set; } = null!;
+    public DbSet<Casazen.Core.Agents.Entities.AutomationSuggestion> AutomationSuggestions { get; set; } = null!;
+    public DbSet<Casazen.Core.Agents.Entities.PortalConnection> PortalConnections { get; set; } = null!;
+    public DbSet<Casazen.Core.Agents.Entities.PortalAccessLog> PortalAccessLogs { get; set; } = null!;
+
     public DbSet<Casazen.Core.Properties.Entities.PropertyAccessField> PropertyAccessFields { get; set; } = null!;
     public DbSet<PropertyStayDiscount> PropertyStayDiscounts { get; set; } = null!;
     public DbSet<TestDataMarker> TestDataMarkers { get; set; } = null!;
@@ -579,6 +602,28 @@ public class AppDbContext(
         modelBuilder.ApplyConfiguration(new Casazen.Infrastructure.Operations.Configurations.StayJourneySettingsConfiguration());
         modelBuilder.ApplyConfiguration(new Casazen.Infrastructure.Routines.Configurations.HostAutomationConfiguration());
         modelBuilder.ApplyConfiguration(new Casazen.Infrastructure.Routines.Configurations.HostAutomationRunConfiguration());
+        modelBuilder.ApplyConfiguration(new Casazen.Infrastructure.Agents.Configurations.AgentFlowConfiguration());
+        modelBuilder.ApplyConfiguration(new Casazen.Infrastructure.Agents.Configurations.AgentFlowVersionConfiguration());
+        modelBuilder.ApplyConfiguration(new Casazen.Infrastructure.Agents.Configurations.AgentScriptConfiguration());
+        modelBuilder.ApplyConfiguration(new Casazen.Infrastructure.Agents.Configurations.AgentFlowDependencyConfiguration());
+        modelBuilder.ApplyConfiguration(new Casazen.Infrastructure.Agents.Configurations.AgentWebhookTargetConfiguration());
+        modelBuilder.ApplyConfiguration(new Casazen.Infrastructure.Agents.Configurations.AgentTriggerConfiguration());
+        modelBuilder.ApplyConfiguration(new Casazen.Infrastructure.Agents.Configurations.AgentFlowNoticeConfiguration());
+        modelBuilder.ApplyConfiguration(new Casazen.Infrastructure.Agents.Configurations.AgentOrgSettingsConfiguration());
+        modelBuilder.ApplyConfiguration(new Casazen.Infrastructure.Agents.Configurations.AgentRequestConfiguration());
+        modelBuilder.ApplyConfiguration(new Casazen.Infrastructure.Agents.Configurations.AgentRunConfiguration());
+        modelBuilder.ApplyConfiguration(new Casazen.Infrastructure.Agents.Configurations.AgentStepConfiguration());
+        modelBuilder.ApplyConfiguration(new Casazen.Infrastructure.Agents.Configurations.AgentWaitConfiguration());
+        modelBuilder.ApplyConfiguration(new Casazen.Infrastructure.Agents.Configurations.AgentToolExecutionConfiguration());
+        modelBuilder.ApplyConfiguration(new Casazen.Infrastructure.Agents.Configurations.AgentTokenUsageConfiguration());
+        modelBuilder.ApplyConfiguration(new Casazen.Infrastructure.Agents.Configurations.AgentMemoryConfiguration());
+        modelBuilder.ApplyConfiguration(new Casazen.Infrastructure.Agents.Configurations.AgentLessonConfiguration());
+        modelBuilder.ApplyConfiguration(new Casazen.Infrastructure.Agents.Configurations.AgentCandidateConfiguration());
+        modelBuilder.ApplyConfiguration(new Casazen.Infrastructure.Agents.Configurations.AgentTestCaseConfiguration());
+        modelBuilder.ApplyConfiguration(new Casazen.Infrastructure.Agents.Configurations.OperatorActionConfiguration());
+        modelBuilder.ApplyConfiguration(new Casazen.Infrastructure.Agents.Configurations.AutomationSuggestionConfiguration());
+        modelBuilder.ApplyConfiguration(new Casazen.Infrastructure.Agents.Configurations.PortalConnectionConfiguration());
+        modelBuilder.ApplyConfiguration(new Casazen.Infrastructure.Agents.Configurations.PortalAccessLogConfiguration());
         modelBuilder.ApplyConfiguration(new Casazen.Infrastructure.CheckIn.Configurations.CheckinQueueAlertConfiguration());
         modelBuilder.ApplyConfiguration(new Casazen.Infrastructure.Properties.Configurations.PropertyAccessFieldConfiguration());
         modelBuilder.ApplyConfiguration(new BookingConfiguration());

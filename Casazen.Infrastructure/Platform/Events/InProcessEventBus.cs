@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Reflection;
+using Casazen.Core.Agents;
 using Casazen.Core.Events;
 using Casazen.Core.Multitenancy;
 using Casazen.Core.Services;
@@ -33,6 +34,9 @@ public sealed class InProcessEventBus(IServiceScopeFactory scopeFactory, ILogger
     public async Task PublishAsync(DomainEvent domainEvent, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(domainEvent);
+
+        // What a handler records because of an event is caused by the same run that caused the event.
+        using var agentRun = AgentRunScope.Enter(domainEvent.AgentRunId);
 
         var failed = new List<(string Handler, Exception Error)>();
         var ran = 0;

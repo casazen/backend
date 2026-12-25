@@ -110,6 +110,19 @@ public sealed class AssistantMessageHandlerTests : IDisposable
         Assert.Equal(AssistantDraftJob.Attempts, run.GetCustomAttribute<AutomaticRetryAttribute>()!.Attempts);
     }
 
+    // The guest wrote in the portal, where the assistant drafts nothing: only the agents hear of it.
+    [Fact]
+    public async Task AMessageWrittenOnlyForTheAgents_QueuesNothing()
+    {
+        await SwitchOnAsync();
+        var (domainEvent, key) = Received(GuestMessageReceivedPayload.DirectSource, MessageThreadKey.ForDirect(Guid.NewGuid()));
+        var payload = new GuestMessageReceivedPayload(key.ToString(), GuestMessageReceivedPayload.DirectSource, Guid.NewGuid(), key.Id, GuestMessageReceivedPayload.DirectSource) { AssistantDrafts = false };
+
+        await Handler().HandleAsync(domainEvent with { PayloadJson = JsonSerializer.Serialize(payload) }, CancellationToken.None);
+
+        Assert.Empty(_created);
+    }
+
     private AssistantMessageHandler Handler() => new(_db, _flags, _jobs.Object, NullLogger<AssistantMessageHandler>.Instance);
 
     private async Task SwitchOnAsync()

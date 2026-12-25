@@ -1,0 +1,324 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="AgentToolPortalRead" xml:space="preserve">
+    <value>Leggere da un sito collegato</value>
+  </data>
+  <data name="AgentToolPortalReadDetail" xml:space="preserve">
+    <value>Entra in un sito che hai collegato e legge ciò che serve, senza cambiare nulla.</value>
+  </data>
+  <data name="AgentToolNewsPortalReadV1" xml:space="preserve">
+    <value>Adesso puoi far leggere a un agente ciò che c’è in un sito collegato, per esempio le ricevute già rilasciate.</value>
+  </data>
+  <data name="AgentToolPortalSubmit" xml:space="preserve">
+    <value>Inviare su un sito collegato</value>
+  </data>
+  <data name="AgentToolPortalSubmitDetail" xml:space="preserve">
+    <value>Compila e invia una pratica su un sito che hai collegato. Prima dell’invio chiede sempre la tua conferma.</value>
+  </data>
+  <data name="AgentToolNewsPortalSubmitV1" xml:space="preserve">
+    <value>Adesso puoi far preparare a un agente l’invio su un sito collegato e confermarlo tu.</value>
+  </data>
+  <data name="AgentOptionEnter" xml:space="preserve">
+    <value>Entra</value>
+  </data>
+  <data name="AgentOptionLater" xml:space="preserve">
+    <value>Ricordamelo domani</value>
+  </data>
+  <data name="AgentPortalConsentCodes" xml:space="preserve">
+    <value>Autorizzo CasaZen a usare la password e i codici di questo sito solo per i lavori che ho scelto. Posso smettere quando voglio: CasaZen cancella tutto subito.</value>
+  </data>
+  <data name="AgentPortalConsentSpid" xml:space="preserve">
+    <value>SPID è personale. Il tuo gestore ne chiede un uso solo tuo. Se accetti, CasaZen entra al posto tuo e ti avvisa ogni volta. Lo SPID è mio e autorizzo CasaZen. Posso smettere quando voglio: CasaZen cancella tutto subito.</value>
+  </data>
+  <data name="AgentQuestionPortalSubmit" xml:space="preserve">
+    <value>Invio «{operation}» di {period} a {portal}?</value>
+  </data>
+  <data name="AgentQuestionPortalSubmitShort" xml:space="preserve">
+    <value>Invio «{operation}» a {portal}?</value>
+  </data>
+  <data name="AgentQuestionPortalSubmitBare" xml:space="preserve">
+    <value>Invio i dati al sito?</value>
+  </data>
+  <data name="AgentQuestionPortalSubmitDetail" xml:space="preserve">
+    <value>Case: {houses}. Scadenza: {due}.</value>
+  </data>
+  <data name="AgentQuestionPortalSubmitDetailShort" xml:space="preserve">
+    <value>Case: {houses}.</value>
+  </data>
+  <data name="AgentQuestionPortalSubmitDetailBare" xml:space="preserve">
+    <value>Dopo l’invio controllo che il sito lo mostri.</value>
+  </data>
+  <data name="AgentQuestionPortalAccessNeeded" xml:space="preserve">
+    <value>Manca solo il tuo accesso</value>
+  </data>
+  <data name="AgentQuestionPortalAccessNeededDetail" xml:space="preserve">
+    <value>Entra in {portal}: preparo «{operation}» entro il {due}. Basta un accesso per tutte le case.</value>
+  </data>
+  <data name="AgentQuestionPortalAccessNeededDetailShort" xml:space="preserve">
+    <value>Entra in {portal}: poi continuo io. Basta un accesso per tutte le case.</value>
+  </data>
+  <data name="AgentQuestionPortalAccessNeededDetailBare" xml:space="preserve">
+    <value>Entra nel sito: poi continuo io.</value>
+  </data>
+  <data name="AgentQuestionPortalCodeNeeded" xml:space="preserve">
+    <value>Scrivi il codice che hai ricevuto</value>
+  </data>
+  <data name="AgentQuestionPortalCodeNeededDetail" xml:space="preserve">
+    <value>{portal} ti ha mandato un codice. Serve per entrare e fare «{operation}».</value>
+  </data>
+  <data name="AgentQuestionPortalCodeNeededDetailShort" xml:space="preserve">
+    <value>{portal} ti ha mandato un codice.</value>
+  </data>
+  <data name="AgentQuestionPortalCodeNeededDetailBare" xml:space="preserve">
+    <value>Il sito ti ha mandato un codice.</value>
+  </data>
+  <data name="AgentQuestionPortalCaptcha" xml:space="preserve">
+    <value>Il sito chiede di provare che sei una persona</value>
+  </data>
+  <data name="AgentQuestionPortalCaptchaDetail" xml:space="preserve">
+    <value>Entra tu in {portal}: poi continuo io.</value>
+  </data>
+  <data name="AgentQuestionPortalCaptchaDetailShort" xml:space="preserve">
+    <value>Entra tu nel sito: poi continuo io.</value>
+  </data>
+  <data name="AgentQuestionPortalPasswordRejected" xml:space="preserve">
+    <value>Il sito non accetta più la password</value>
+  </data>
+  <data name="AgentQuestionPortalPasswordRejectedDetail" xml:space="preserve">
+    <value>Mi sono fermato per non bloccare l’accesso a {portal}. Scrivi quella nuova e riprendo da qui.</value>
+  </data>
+  <data name="AgentQuestionPortalPasswordRejectedDetailShort" xml:space="preserve">
+    <value>Mi sono fermato per non bloccare l’accesso. Scrivi quella nuova e riprendo da qui.</value>
+  </data>
+  <data name="AgentQuestionPortalCodeRejected" xml:space="preserve">
+    <value>Il sito non ha accettato il codice</value>
+  </data>
+  <data name="AgentQuestionPortalCodeRejectedDetail" xml:space="preserve">
+    <value>Mi sono fermato per non bloccare l’accesso a {portal}. Controlla l’accesso e riprendo da qui.</value>
+  </data>
+  <data name="AgentQuestionPortalCodeRejectedDetailShort" xml:space="preserve">
+    <value>Mi sono fermato per non bloccare l’accesso. Controlla l’accesso e riprendo da qui.</value>
+  </data>
+  <data name="AgentQuestionPortalAccountLocked" xml:space="preserve">
+    <value>Il sito ha bloccato l’accesso</value>
+  </data>
+  <data name="AgentQuestionPortalAccountLockedDetail" xml:space="preserve">
+    <value>Sblocca l’accesso a {portal} e scrivi la password nuova. Poi riprendo da qui.</value>
+  </data>
+  <data name="AgentQuestionPortalAccountLockedDetailShort" xml:space="preserve">
+    <value>Sblocca l’accesso e scrivi la password nuova. Poi riprendo da qui.</value>
+  </data>
+  <data name="AgentReasonPortalSignedIn" xml:space="preserve">
+    <value>Accesso riuscito</value>
+  </data>
+  <data name="AgentReasonPortalSignedInByPerson" xml:space="preserve">
+    <value>Hai fatto l’accesso nel sito</value>
+  </data>
+  <data name="AgentReasonPortalSessionReused" xml:space="preserve">
+    <value>L’accesso di prima era ancora valido</value>
+  </data>
+  <data name="AgentReasonPortalRead" xml:space="preserve">
+    <value>Ho letto «{operation}» di {period} da {portal}</value>
+  </data>
+  <data name="AgentReasonPortalReadShort" xml:space="preserve">
+    <value>Ho letto «{operation}» da {portal}</value>
+  </data>
+  <data name="AgentReasonPortalReadBare" xml:space="preserve">
+    <value>Dati letti dal sito</value>
+  </data>
+  <data name="AgentReasonPortalSubmitted" xml:space="preserve">
+    <value>Ho inviato «{operation}» di {period} a {portal} e il sito lo mostra</value>
+  </data>
+  <data name="AgentReasonPortalSubmittedShort" xml:space="preserve">
+    <value>Ho inviato «{operation}» a {portal} e il sito lo mostra</value>
+  </data>
+  <data name="AgentReasonPortalSubmittedBare" xml:space="preserve">
+    <value>Invio riuscito e controllato</value>
+  </data>
+  <data name="AgentReasonPortalAlreadyDone" xml:space="preserve">
+    <value>«{operation}» di {period} era già su {portal}: non ho inviato niente</value>
+  </data>
+  <data name="AgentReasonPortalAlreadyDoneShort" xml:space="preserve">
+    <value>«{operation}» era già su {portal}: non ho inviato niente</value>
+  </data>
+  <data name="AgentReasonPortalAlreadyDoneBare" xml:space="preserve">
+    <value>Era già nel sito: non ho inviato niente</value>
+  </data>
+  <data name="AgentReasonPortalSimulated" xml:space="preserve">
+    <value>Farei «{operation}» di {period} su {portal}</value>
+  </data>
+  <data name="AgentReasonPortalSimulatedShort" xml:space="preserve">
+    <value>Farei «{operation}» su {portal}</value>
+  </data>
+  <data name="AgentReasonPortalSimulatedBare" xml:space="preserve">
+    <value>Prova: non sono entrato nel sito</value>
+  </data>
+  <data name="AgentReasonPortalPageRepaired" xml:space="preserve">
+    <value>La pagina era cambiata: ho ritrovato il comando giusto</value>
+  </data>
+  <data name="AgentReasonPortalCodeAccepted" xml:space="preserve">
+    <value>Codice accettato</value>
+  </data>
+  <data name="AgentReasonPortalAccessNeeded" xml:space="preserve">
+    <value>Serve il tuo accesso a {portal}</value>
+  </data>
+  <data name="AgentReasonPortalAccessNeededShort" xml:space="preserve">
+    <value>Serve il tuo accesso al sito</value>
+  </data>
+  <data name="AgentReasonPortalCodeNeeded" xml:space="preserve">
+    <value>{portal} chiede il codice che hai ricevuto</value>
+  </data>
+  <data name="AgentReasonPortalCodeNeededShort" xml:space="preserve">
+    <value>Il sito chiede il codice che hai ricevuto</value>
+  </data>
+  <data name="AgentReasonPortalCodeAwaited" xml:space="preserve">
+    <value>Aspetto il codice di {portal}</value>
+  </data>
+  <data name="AgentReasonPortalCodeAwaitedShort" xml:space="preserve">
+    <value>Aspetto il codice del sito</value>
+  </data>
+  <data name="AgentReasonPortalAccessShared" xml:space="preserve">
+    <value>Aspetto l’accesso a {portal} già chiesto per un altro flusso</value>
+  </data>
+  <data name="AgentReasonPortalAccessSharedShort" xml:space="preserve">
+    <value>Aspetto l’accesso già chiesto per un altro flusso</value>
+  </data>
+  <data name="AgentReasonPortalAccessPostponed" xml:space="preserve">
+    <value>Ti richiedo l’accesso domani mattina</value>
+  </data>
+  <data name="AgentReasonPortalPasswordRejected" xml:space="preserve">
+    <value>{portal} non accetta più la password</value>
+  </data>
+  <data name="AgentReasonPortalPasswordRejectedShort" xml:space="preserve">
+    <value>Il sito non accetta più la password</value>
+  </data>
+  <data name="AgentReasonPortalCodeRejected" xml:space="preserve">
+    <value>{portal} non ha accettato il codice</value>
+  </data>
+  <data name="AgentReasonPortalCodeRejectedShort" xml:space="preserve">
+    <value>Il sito non ha accettato il codice</value>
+  </data>
+  <data name="AgentReasonPortalCodeExpired" xml:space="preserve">
+    <value>Il codice è scaduto: ne serve uno nuovo</value>
+  </data>
+  <data name="AgentReasonPortalAccountLocked" xml:space="preserve">
+    <value>{portal} ha bloccato l’accesso</value>
+  </data>
+  <data name="AgentReasonPortalAccountLockedShort" xml:space="preserve">
+    <value>Il sito ha bloccato l’accesso</value>
+  </data>
+  <data name="AgentReasonPortalCaptcha" xml:space="preserve">
+    <value>{portal} chiede di provare che c’è una persona</value>
+  </data>
+  <data name="AgentReasonPortalCaptchaShort" xml:space="preserve">
+    <value>Il sito chiede di provare che c’è una persona</value>
+  </data>
+  <data name="AgentReasonPortalSiteRefused" xml:space="preserve">
+    <value>{portal} ha rifiutato la richiesta: mi sono fermato</value>
+  </data>
+  <data name="AgentReasonPortalSiteRefusedShort" xml:space="preserve">
+    <value>Il sito ha rifiutato la richiesta: mi sono fermato</value>
+  </data>
+  <data name="AgentReasonPortalSiteDown" xml:space="preserve">
+    <value>{portal} non risponde</value>
+  </data>
+  <data name="AgentReasonPortalSiteDownShort" xml:space="preserve">
+    <value>Il sito non risponde</value>
+  </data>
+  <data name="AgentReasonPortalPageChanged" xml:space="preserve">
+    <value>La pagina di {portal} è cambiata e non sono sicuro di che cosa fare</value>
+  </data>
+  <data name="AgentReasonPortalPageChangedShort" xml:space="preserve">
+    <value>La pagina del sito è cambiata e non sono sicuro di che cosa fare</value>
+  </data>
+  <data name="AgentReasonPortalAddressNotApproved" xml:space="preserve">
+    <value>Il sito mi ha portato a un indirizzo non approvato: mi sono fermato</value>
+  </data>
+  <data name="AgentReasonPortalFileRejected" xml:space="preserve">
+    <value>Il file del sito non è del tipo atteso: non l’ho tenuto</value>
+  </data>
+  <data name="AgentReasonPortalSubmitRejected" xml:space="preserve">
+    <value>{portal} ha rifiutato l’invio di «{operation}»</value>
+  </data>
+  <data name="AgentReasonPortalSubmitRejectedShort" xml:space="preserve">
+    <value>Il sito ha rifiutato l’invio</value>
+  </data>
+  <data name="AgentReasonPortalSubmitUncertain" xml:space="preserve">
+    <value>Non sono sicuro che {portal} abbia ricevuto l’invio: controlla tu, io non lo ripeto</value>
+  </data>
+  <data name="AgentReasonPortalSubmitUncertainShort" xml:space="preserve">
+    <value>Non sono sicuro che il sito abbia ricevuto l’invio: controlla tu, io non lo ripeto</value>
+  </data>
+  <data name="AgentReasonPortalBrowserUnavailable" xml:space="preserve">
+    <value>I lavori sui siti non sono disponibili in questo momento</value>
+  </data>
+  <data name="AgentReasonPortalBrowserBusy" xml:space="preserve">
+    <value>Ci sono altri lavori sui siti in corso</value>
+  </data>
+  <data name="AgentReasonPortalBrowserFailed" xml:space="preserve">
+    <value>La pagina si è chiusa prima della fine</value>
+  </data>
+  <data name="AgentReasonPortalNotConnected" xml:space="preserve">
+    <value>{portal} non è collegato per queste case</value>
+  </data>
+  <data name="AgentReasonPortalNotConnectedShort" xml:space="preserve">
+    <value>Il sito non è collegato per queste case</value>
+  </data>
+  <data name="AgentReasonPortalNotVerified" xml:space="preserve">
+    <value>{portal} non è ancora disponibile</value>
+  </data>
+  <data name="AgentReasonPortalNotVerifiedShort" xml:space="preserve">
+    <value>Il sito non è ancora disponibile</value>
+  </data>
+  <data name="AgentReasonPortalUnknown" xml:space="preserve">
+    <value>CasaZen non conosce questo sito</value>
+  </data>
+  <data name="AgentReasonPortalOperationUnknown" xml:space="preserve">
+    <value>CasaZen non sa fare questo lavoro sul sito</value>
+  </data>
+  <data name="AgentReasonPortalOperationNotAllowed" xml:space="preserve">
+    <value>«{operation}» non è attivo per il collegamento a {portal}</value>
+  </data>
+  <data name="AgentReasonPortalOperationNotAllowedShort" xml:space="preserve">
+    <value>Questo lavoro non è attivo per il collegamento</value>
+  </data>
+  <data name="AgentReasonPortalInputMissing" xml:space="preserve">
+    <value>Manca un dato per completare «{operation}»</value>
+  </data>
+  <data name="AgentReasonPortalInputMissingShort" xml:space="preserve">
+    <value>Manca un dato per completare il lavoro</value>
+  </data>
+  <data name="AgentReasonPortalSecretsUnavailable" xml:space="preserve">
+    <value>Non riesco a leggere le credenziali salvate</value>
+  </data>
+  <data name="AgentReasonPortalConsentMissing" xml:space="preserve">
+    <value>Manca il tuo consenso a usare codici e password</value>
+  </data>
+  <data name="AgentReasonPortalBusy" xml:space="preserve">
+    <value>È in corso un altro lavoro sullo stesso sito</value>
+  </data>
+  <data name="AgentReasonPortalCredentialsRequested" xml:space="preserve">
+    <value>Richiesta inviata: aspettiamo la password dall’ufficio</value>
+  </data>
+  <data name="AgentReasonPortalConsented" xml:space="preserve">
+    <value>Autorizzazione data</value>
+  </data>
+  <data name="AgentReasonPortalRevoked" xml:space="preserve">
+    <value>Collegamento chiuso: credenziali e accessi cancellati</value>
+  </data>
+  <data name="AgentReasonPortalAutomaticStopped" xml:space="preserve">
+    <value>CasaZen non entra più al posto tuo: credenziali e accessi cancellati</value>
+  </data>
+</root>

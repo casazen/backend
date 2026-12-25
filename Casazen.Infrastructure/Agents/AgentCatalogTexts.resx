@@ -1,0 +1,672 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="AgentToolBookingsSearch" xml:space="preserve">
+    <value>Cerca prenotazioni</value>
+  </data>
+  <data name="AgentToolBookingsSearchDetail" xml:space="preserve">
+    <value>Trova le prenotazioni per casa, date e stato.</value>
+  </data>
+  <data name="AgentToolNewsBookingsSearchV1" xml:space="preserve">
+    <value>Adesso puoi far cercare le prenotazioni a un agente, per casa, date e stato.</value>
+  </data>
+  <data name="AgentToolBookingsArrivals" xml:space="preserve">
+    <value>Prossimi arrivi</value>
+  </data>
+  <data name="AgentToolBookingsArrivalsDetail" xml:space="preserve">
+    <value>Elenca chi arriva nei prossimi giorni, con ospiti e letti da preparare.</value>
+  </data>
+  <data name="AgentToolNewsBookingsArrivalsV1" xml:space="preserve">
+    <value>Adesso puoi sapere chi arriva e quanti letti preparare, casa per casa.</value>
+  </data>
+  <data name="AgentToolBookingsGet" xml:space="preserve">
+    <value>Dettaglio della prenotazione</value>
+  </data>
+  <data name="AgentToolBookingsGetDetail" xml:space="preserve">
+    <value>Legge date, orari, numero di ospiti e stato di una prenotazione.</value>
+  </data>
+  <data name="AgentToolNewsBookingsGetV1" xml:space="preserve">
+    <value>Adesso puoi usare i dati di una prenotazione nei passi di un flusso.</value>
+  </data>
+  <data name="AgentToolGuestsRequests" xml:space="preserve">
+    <value>Richieste degli ospiti</value>
+  </data>
+  <data name="AgentToolGuestsRequestsDetail" xml:space="preserve">
+    <value>Legge i cambi di date e orari e i servizi ordinati che aspettano una risposta.</value>
+  </data>
+  <data name="AgentToolNewsGuestsRequestsV1" xml:space="preserve">
+    <value>Adesso puoi far controllare le richieste degli ospiti ancora aperte.</value>
+  </data>
+  <data name="AgentToolPropertiesList" xml:space="preserve">
+    <value>Elenco delle case</value>
+  </data>
+  <data name="AgentToolPropertiesListDetail" xml:space="preserve">
+    <value>Elenca le case con città, posti letto e stato.</value>
+  </data>
+  <data name="AgentToolNewsPropertiesListV1" xml:space="preserve">
+    <value>Adesso puoi lavorare su tutte le tue case con un solo flusso.</value>
+  </data>
+  <data name="AgentToolPropertiesGet" xml:space="preserve">
+    <value>Dettaglio della casa</value>
+  </data>
+  <data name="AgentToolPropertiesGetDetail" xml:space="preserve">
+    <value>Legge orari, letti, stanze e servizi di una casa.</value>
+  </data>
+  <data name="AgentToolNewsPropertiesGetV1" xml:space="preserve">
+    <value>Adesso puoi usare orari, letti e servizi della casa nei passi di un flusso.</value>
+  </data>
+  <data name="AgentToolCalendarAvailability" xml:space="preserve">
+    <value>Calendario e disponibilità</value>
+  </data>
+  <data name="AgentToolCalendarAvailabilityDetail" xml:space="preserve">
+    <value>Dice quali notti sono libere e quali occupate.</value>
+  </data>
+  <data name="AgentToolNewsCalendarAvailabilityV1" xml:space="preserve">
+    <value>Adesso puoi far controllare le notti libere di ogni casa.</value>
+  </data>
+  <data name="AgentToolSupplierRequests" xml:space="preserve">
+    <value>Richieste ai fornitori</value>
+  </data>
+  <data name="AgentToolSupplierRequestsDetail" xml:space="preserve">
+    <value>Elenca i lavori chiesti ai fornitori, con stato, orario e prezzo.</value>
+  </data>
+  <data name="AgentToolNewsSupplierRequestsV1" xml:space="preserve">
+    <value>Adesso puoi far seguire i lavori chiesti ai tuoi fornitori.</value>
+  </data>
+  <data name="AgentToolActivitiesList" xml:space="preserve">
+    <value>Attività da fare</value>
+  </data>
+  <data name="AgentToolActivitiesListDetail" xml:space="preserve">
+    <value>Elenca le attività della squadra, con data e stato.</value>
+  </data>
+  <data name="AgentToolNewsActivitiesListV1" xml:space="preserve">
+    <value>Adesso puoi far leggere le attività della tua squadra.</value>
+  </data>
+  <data name="AgentToolCleaningFindWindow" xml:space="preserve">
+    <value>Trova l’orario per la pulizia</value>
+  </data>
+  <data name="AgentToolCleaningFindWindowDetail" xml:space="preserve">
+    <value>Calcola quando la casa si può pulire tra una partenza e un arrivo, e chi è libero.</value>
+  </data>
+  <data name="AgentToolNewsCleaningFindWindowV1" xml:space="preserve">
+    <value>Adesso puoi trovare da solo l’orario giusto tra una partenza e un arrivo.</value>
+  </data>
+  <data name="AgentToolCleaningStatus" xml:space="preserve">
+    <value>Stato della pulizia</value>
+  </data>
+  <data name="AgentToolCleaningStatusDetail" xml:space="preserve">
+    <value>Legge se la pulizia è stata chiesta, accettata e finita.</value>
+  </data>
+  <data name="AgentToolNewsCleaningStatusV1" xml:space="preserve">
+    <value>Adesso puoi seguire una pulizia dalla richiesta alla fine.</value>
+  </data>
+  <data name="AgentToolCleaningProof" xml:space="preserve">
+    <value>Prove del lavoro</value>
+  </data>
+  <data name="AgentToolCleaningProofDetail" xml:space="preserve">
+    <value>Conta le foto richieste, i punti della lista e controlla l’orario.</value>
+  </data>
+  <data name="AgentToolNewsCleaningProofV1" xml:space="preserve">
+    <value>Adesso puoi controllare foto, lista e orario di ogni pulizia.</value>
+  </data>
+  <data name="AgentToolSupplierRequest" xml:space="preserve">
+    <value>Chiedi a un fornitore</value>
+  </data>
+  <data name="AgentToolSupplierRequestDetail" xml:space="preserve">
+    <value>Chiede la pulizia a un tuo fornitore. Sopra il tuo limite chiede prima a te.</value>
+  </data>
+  <data name="AgentToolNewsSupplierRequestV1" xml:space="preserve">
+    <value>Adesso puoi far chiedere le pulizie ai tuoi fornitori, entro il tuo limite di spesa.</value>
+  </data>
+  <data name="AgentToolSupplierRemind" xml:space="preserve">
+    <value>Sollecita il fornitore</value>
+  </data>
+  <data name="AgentToolSupplierRemindDetail" xml:space="preserve">
+    <value>Ricorda la richiesta a chi non ha ancora risposto.</value>
+  </data>
+  <data name="AgentToolNewsSupplierRemindV1" xml:space="preserve">
+    <value>Adesso puoi far sollecitare chi non risponde.</value>
+  </data>
+  <data name="AgentToolSupplierReplace" xml:space="preserve">
+    <value>Passa a un altro fornitore</value>
+  </data>
+  <data name="AgentToolSupplierReplaceDetail" xml:space="preserve">
+    <value>Annulla la richiesta e la passa a un altro fornitore. Se il primo aveva accettato chiede prima a te.</value>
+  </data>
+  <data name="AgentToolNewsSupplierReplaceV1" xml:space="preserve">
+    <value>Adesso puoi passare la pulizia a un altro fornitore quando il primo non può.</value>
+  </data>
+  <data name="AgentToolSupplierAcceptOffer" xml:space="preserve">
+    <value>Accetta la proposta del fornitore</value>
+  </data>
+  <data name="AgentToolSupplierAcceptOfferDetail" xml:space="preserve">
+    <value>Accetta il prezzo o l’orario proposto. Sopra il tuo limite chiede prima a te.</value>
+  </data>
+  <data name="AgentToolNewsSupplierAcceptOfferV1" xml:space="preserve">
+    <value>Adesso puoi accettare prezzi e orari proposti dai fornitori, entro il tuo limite.</value>
+  </data>
+  <data name="AgentToolSupplierDeclineOffer" xml:space="preserve">
+    <value>Rifiuta la proposta del fornitore</value>
+  </data>
+  <data name="AgentToolSupplierDeclineOfferDetail" xml:space="preserve">
+    <value>Rifiuta il prezzo o l’orario proposto. La prima richiesta resta aperta.</value>
+  </data>
+  <data name="AgentToolNewsSupplierDeclineOfferV1" xml:space="preserve">
+    <value>Adesso puoi rifiutare una proposta che non va bene.</value>
+  </data>
+  <data name="AgentToolCleaningMove" xml:space="preserve">
+    <value>Sposta la pulizia</value>
+  </data>
+  <data name="AgentToolCleaningMoveDetail" xml:space="preserve">
+    <value>Sposta la pulizia a un altro orario con lo stesso fornitore, che riceve un avviso.</value>
+  </data>
+  <data name="AgentToolNewsCleaningMoveV1" xml:space="preserve">
+    <value>Adesso puoi spostare la pulizia quando il soggiorno cambia.</value>
+  </data>
+  <data name="AgentToolCleaningAskProof" xml:space="preserve">
+    <value>Chiedi le foto mancanti</value>
+  </data>
+  <data name="AgentToolCleaningAskProofDetail" xml:space="preserve">
+    <value>Chiede al fornitore, una sola volta, di aggiungere le foto e chiudere il lavoro.</value>
+  </data>
+  <data name="AgentToolNewsCleaningAskProofV1" xml:space="preserve">
+    <value>Adesso puoi far chiedere le foto e la chiusura del lavoro a chi è in ritardo.</value>
+  </data>
+  <data name="AgentToolGuestsSendHouseNotice" xml:space="preserve">
+    <value>Avvisa l’ospite in arrivo</value>
+  </data>
+  <data name="AgentToolGuestsSendHouseNoticeDetail" xml:space="preserve">
+    <value>Scrive all’ospite che la casa è pronta. Se sarà in ritardo chiede prima a te.</value>
+  </data>
+  <data name="AgentToolNewsGuestsSendHouseNoticeV1" xml:space="preserve">
+    <value>Adesso puoi avvisare l’ospite in arrivo quando la casa è pronta.</value>
+  </data>
+  <data name="AgentCheckCleaningAccepted" xml:space="preserve">
+    <value>Pulizia accettata da un fornitore</value>
+  </data>
+  <data name="AgentCheckCleaningCompleted" xml:space="preserve">
+    <value>Pulizia finita</value>
+  </data>
+  <data name="AgentCheckCleaningPhotosPresent" xml:space="preserve">
+    <value>Foto della pulizia presenti</value>
+  </data>
+  <data name="AgentCheckCleaningAtRisk" xml:space="preserve">
+    <value>Arrivo vicino e nessuno confermato</value>
+  </data>
+  <data name="AgentCheckCleaningPhotosMissing" xml:space="preserve">
+    <value>Pulizia chiusa senza foto</value>
+  </data>
+  <data name="AgentCheckGuestsInformed" xml:space="preserve">
+    <value>Ospite in arrivo avvisato</value>
+  </data>
+  <data name="AgentReasonCleaningNotRequested" xml:space="preserve">
+    <value>La pulizia non è ancora stata chiesta</value>
+  </data>
+  <data name="AgentReasonCleaningWaitingAnswer" xml:space="preserve">
+    <value>Aspetto la risposta del fornitore</value>
+  </data>
+  <data name="AgentReasonCleaningNoAnswer" xml:space="preserve">
+    <value>Il fornitore non ha risposto</value>
+  </data>
+  <data name="AgentReasonCleaningRefused" xml:space="preserve">
+    <value>Il fornitore ha rifiutato</value>
+  </data>
+  <data name="AgentReasonCleaningCancelled" xml:space="preserve">
+    <value>La pulizia è stata annullata</value>
+  </data>
+  <data name="AgentReasonCleaningOfferWaiting" xml:space="preserve">
+    <value>Il fornitore ha proposto un prezzo o un orario</value>
+  </data>
+  <data name="AgentReasonCleaningSupplierGone" xml:space="preserve">
+    <value>Il fornitore non lavora più con CasaZen</value>
+  </data>
+  <data name="AgentReasonCleaningTimeChanged" xml:space="preserve">
+    <value>Il soggiorno è cambiato e l’orario della pulizia non va più bene</value>
+  </data>
+  <data name="AgentReasonCleaningPriceOverLimit" xml:space="preserve">
+    <value>Il fornitore ha scritto un prezzo sopra il tuo limite</value>
+  </data>
+  <data name="AgentReasonCleaningAccepted" xml:space="preserve">
+    <value>Il fornitore ha accettato</value>
+  </data>
+  <data name="AgentReasonCleaningInProgress" xml:space="preserve">
+    <value>Aspetto la fine della pulizia</value>
+  </data>
+  <data name="AgentReasonCleaningLate" xml:space="preserve">
+    <value>La pulizia doveva essere finita ma non è chiusa</value>
+  </data>
+  <data name="AgentReasonCleaningCompleted" xml:space="preserve">
+    <value>Pulizia finita</value>
+  </data>
+  <data name="AgentReasonCleaningPhotosMissing" xml:space="preserve">
+    <value>La pulizia è chiusa ma mancano le foto</value>
+  </data>
+  <data name="AgentReasonCleaningPhotosPresent" xml:space="preserve">
+    <value>Le foto ci sono</value>
+  </data>
+  <data name="AgentReasonCleaningPhotosPending" xml:space="preserve">
+    <value>Le foto non ci sono ancora</value>
+  </data>
+  <data name="AgentReasonCleaningPhotosAccepted" xml:space="preserve">
+    <value>Hai accettato la pulizia senza foto</value>
+  </data>
+  <data name="AgentReasonCleaningAtRisk" xml:space="preserve">
+    <value>L’arrivo è vicino e nessuno ha confermato la pulizia</value>
+  </data>
+  <data name="AgentReasonCleaningTeamDoesIt" xml:space="preserve">
+    <value>Della pulizia si occupa la tua squadra</value>
+  </data>
+  <data name="AgentReasonCleaningOutsideWindow" xml:space="preserve">
+    <value>L’orario non sta tra la partenza e l’arrivo</value>
+  </data>
+  <data name="AgentReasonCleaningNoTimeLeft" xml:space="preserve">
+    <value>Non c’è più tempo per la pulizia prima dell’arrivo</value>
+  </data>
+  <data name="AgentReasonCleaningTakenOver" xml:space="preserve">
+    <value>Della pulizia ti stavi già occupando tu</value>
+  </data>
+  <data name="AgentReasonCleaningAlreadyStarted" xml:space="preserve">
+    <value>La pulizia è già cominciata</value>
+  </data>
+  <data name="AgentReasonCleaningProofAlreadyAsked" xml:space="preserve">
+    <value>Le foto sono già state chieste una volta</value>
+  </data>
+  <data name="AgentReasonCleaningTooEarlyForProof" xml:space="preserve">
+    <value>La pulizia non doveva ancora essere finita</value>
+  </data>
+  <data name="AgentReasonCleaningNotReady" xml:space="preserve">
+    <value>La casa non è ancora pronta</value>
+  </data>
+  <data name="AgentReasonCleaningMoved" xml:space="preserve">
+    <value>Pulizia spostata al {day} alle {time}</value>
+  </data>
+  <data name="AgentReasonCleaningMovedShort" xml:space="preserve">
+    <value>Pulizia spostata</value>
+  </data>
+  <data name="AgentReasonCleaningProofAsked" xml:space="preserve">
+    <value>Ho chiesto a {who} le foto e la chiusura del lavoro</value>
+  </data>
+  <data name="AgentReasonCleaningProofAskedShort" xml:space="preserve">
+    <value>Ho chiesto le foto e la chiusura del lavoro</value>
+  </data>
+  <data name="AgentReasonSupplierRequested" xml:space="preserve">
+    <value>Pulizia chiesta a {who} per il {day} alle {time}</value>
+  </data>
+  <data name="AgentReasonSupplierRequestedShort" xml:space="preserve">
+    <value>Pulizia chiesta al fornitore</value>
+  </data>
+  <data name="AgentReasonSupplierPriceAsked" xml:space="preserve">
+    <value>Ho chiesto a {who} il prezzo per il {day} alle {time}</value>
+  </data>
+  <data name="AgentReasonSupplierPriceAskedShort" xml:space="preserve">
+    <value>Ho chiesto il prezzo al fornitore</value>
+  </data>
+  <data name="AgentReasonSupplierAlreadyRequested" xml:space="preserve">
+    <value>La pulizia è già chiesta a questo fornitore</value>
+  </data>
+  <data name="AgentReasonSupplierAlreadyRefused" xml:space="preserve">
+    <value>Questo fornitore ha già rifiutato</value>
+  </data>
+  <data name="AgentReasonSupplierAnotherHasIt" xml:space="preserve">
+    <value>La pulizia è già di un altro fornitore</value>
+  </data>
+  <data name="AgentReasonSupplierReminded" xml:space="preserve">
+    <value>Ho sollecitato {who}</value>
+  </data>
+  <data name="AgentReasonSupplierRemindedShort" xml:space="preserve">
+    <value>Ho sollecitato il fornitore</value>
+  </data>
+  <data name="AgentReasonSupplierReplaced" xml:space="preserve">
+    <value>Pulizia passata a {who} per il {day} alle {time}</value>
+  </data>
+  <data name="AgentReasonSupplierReplacedShort" xml:space="preserve">
+    <value>Pulizia passata a un altro fornitore</value>
+  </data>
+  <data name="AgentReasonSupplierReplaceAccepted" xml:space="preserve">
+    <value>Il primo fornitore aveva già accettato</value>
+  </data>
+  <data name="AgentReasonSupplierChargesCard" xml:space="preserve">
+    <value>Con questo fornitore la tua carta paga subito</value>
+  </data>
+  <data name="AgentReasonSupplierOfferWaiting" xml:space="preserve">
+    <value>C’è una proposta del fornitore a cui rispondere</value>
+  </data>
+  <data name="AgentReasonSupplierNoOffer" xml:space="preserve">
+    <value>Il fornitore non ha fatto proposte</value>
+  </data>
+  <data name="AgentReasonSupplierOfferChanged" xml:space="preserve">
+    <value>La proposta del fornitore è cambiata</value>
+  </data>
+  <data name="AgentReasonSupplierOfferAccepted" xml:space="preserve">
+    <value>Accettata la proposta di {who}: {amount}</value>
+  </data>
+  <data name="AgentReasonSupplierOfferAcceptedShort" xml:space="preserve">
+    <value>Accettata la proposta di {who}</value>
+  </data>
+  <data name="AgentReasonSupplierOfferAcceptedBare" xml:space="preserve">
+    <value>Proposta del fornitore accettata</value>
+  </data>
+  <data name="AgentReasonSupplierOfferDeclined" xml:space="preserve">
+    <value>Rifiutata la proposta di {who}</value>
+  </data>
+  <data name="AgentReasonSupplierOfferDeclinedShort" xml:space="preserve">
+    <value>Proposta del fornitore rifiutata</value>
+  </data>
+  <data name="AgentReasonGuestsNobodyArrives" xml:space="preserve">
+    <value>Oggi non arriva nessuno in questa casa</value>
+  </data>
+  <data name="AgentReasonGuestsNoChannel" xml:space="preserve">
+    <value>Non c’è un modo per scrivere a questo ospite</value>
+  </data>
+  <data name="AgentReasonGuestsInformed" xml:space="preserve">
+    <value>Ho avvisato l’ospite in arrivo</value>
+  </data>
+  <data name="AgentReasonGuestsNotInformed" xml:space="preserve">
+    <value>L’ospite in arrivo non è ancora stato avvisato</value>
+  </data>
+  <data name="AgentReasonGuestsAlreadyInformed" xml:space="preserve">
+    <value>L’ospite in arrivo è già stato avvisato</value>
+  </data>
+  <data name="AgentReasonGuestsHouseLate" xml:space="preserve">
+    <value>La casa sarà pronta dopo l’orario di arrivo</value>
+  </data>
+  <data name="AgentReasonGuestsHouseNotLate" xml:space="preserve">
+    <value>La pulizia finisce prima dell’arrivo</value>
+  </data>
+  <data name="AgentReasonGuestsPersonWillTell" xml:space="preserve">
+    <value>All’ospite in arrivo pensi tu</value>
+  </data>
+  <data name="AgentReasonBookingNotFound" xml:space="preserve">
+    <value>La prenotazione non esiste più</value>
+  </data>
+  <data name="AgentReasonBookingCleaningStayNotDue" xml:space="preserve">
+    <value>Per questo soggiorno non serve una pulizia</value>
+  </data>
+  <data name="AgentReasonSupplierNotFound" xml:space="preserve">
+    <value>Questo fornitore non è tra i tuoi</value>
+  </data>
+  <data name="AgentReasonSupplierCommitmentConflict" xml:space="preserve">
+    <value>Il fornitore ha già un altro impegno a quell’ora</value>
+  </data>
+  <data name="AgentReasonSupplierSlotUnavailable" xml:space="preserve">
+    <value>Il fornitore non è libero a quell’ora</value>
+  </data>
+  <data name="AgentReasonServiceRequestRemindTooSoon" xml:space="preserve">
+    <value>È troppo presto per un altro sollecito</value>
+  </data>
+  <data name="AgentReasonServiceRequestSupplierNotActive" xml:space="preserve">
+    <value>Il fornitore non lavora più con CasaZen</value>
+  </data>
+  <data name="AgentReasonServiceRequestStateChanged" xml:space="preserve">
+    <value>Nel frattempo la richiesta è cambiata</value>
+  </data>
+  <data name="AgentReasonNoContactChannel" xml:space="preserve">
+    <value>Non c’è un modo per scrivere a questo ospite</value>
+  </data>
+  <data name="AgentQuestionAmountOverLimitDetail" xml:space="preserve">
+    <value>Pulizia del {day} alle {time}.</value>
+  </data>
+  <data name="AgentQuestionSupplierRequest" xml:space="preserve">
+    <value>Chiedo la pulizia a {who} per il {day} alle {time}?</value>
+  </data>
+  <data name="AgentQuestionSupplierRequestShort" xml:space="preserve">
+    <value>Chiedo la pulizia al fornitore?</value>
+  </data>
+  <data name="AgentQuestionSupplierRequestDetail" xml:space="preserve">
+    <value>Prezzo: {amount}.</value>
+  </data>
+  <data name="AgentQuestionSupplierRequestDetailShort" xml:space="preserve">
+    <value>Il prezzo lo dirà il fornitore.</value>
+  </data>
+  <data name="AgentQuestionSupplierReplace" xml:space="preserve">
+    <value>Passo la pulizia a {who} per il {day} alle {time}?</value>
+  </data>
+  <data name="AgentQuestionSupplierReplaceShort" xml:space="preserve">
+    <value>Passo la pulizia a un altro fornitore?</value>
+  </data>
+  <data name="AgentQuestionSupplierReplaceDetail" xml:space="preserve">
+    <value>Prezzo: {amount}.</value>
+  </data>
+  <data name="AgentQuestionSupplierReplaceDetailShort" xml:space="preserve">
+    <value>Il prezzo lo dirà il fornitore.</value>
+  </data>
+  <data name="AgentQuestionSupplierReplaceAccepted" xml:space="preserve">
+    <value>Il fornitore aveva già accettato. Passo la pulizia a {who} per il {day} alle {time}?</value>
+  </data>
+  <data name="AgentQuestionSupplierReplaceAcceptedShort" xml:space="preserve">
+    <value>Il fornitore aveva già accettato. Passo la pulizia a un altro?</value>
+  </data>
+  <data name="AgentQuestionSupplierReplaceAcceptedDetail" xml:space="preserve">
+    <value>Prezzo: {amount}.</value>
+  </data>
+  <data name="AgentQuestionSupplierReplaceAcceptedDetailShort" xml:space="preserve">
+    <value>Il prezzo lo dirà il fornitore.</value>
+  </data>
+  <data name="AgentQuestionSupplierChargesCard" xml:space="preserve">
+    <value>{who} è pagato con la tua carta appena accetta. Vado avanti?</value>
+  </data>
+  <data name="AgentQuestionSupplierChargesCardShort" xml:space="preserve">
+    <value>Questo fornitore è pagato con la tua carta appena accetta. Vado avanti?</value>
+  </data>
+  <data name="AgentQuestionSupplierChargesCardDetail" xml:space="preserve">
+    <value>Prezzo: {amount}.</value>
+  </data>
+  <data name="AgentQuestionSupplierChargesCardDetailShort" xml:space="preserve">
+    <value>Il prezzo lo dirà il fornitore.</value>
+  </data>
+  <data name="AgentQuestionSupplierRemind" xml:space="preserve">
+    <value>Sollecito {who}?</value>
+  </data>
+  <data name="AgentQuestionSupplierRemindShort" xml:space="preserve">
+    <value>Sollecito il fornitore?</value>
+  </data>
+  <data name="AgentQuestionSupplierAcceptOffer" xml:space="preserve">
+    <value>Accetto la proposta di {who} per il {day} alle {time}?</value>
+  </data>
+  <data name="AgentQuestionSupplierAcceptOfferShort" xml:space="preserve">
+    <value>Accetto la proposta del fornitore?</value>
+  </data>
+  <data name="AgentQuestionSupplierAcceptOfferDetail" xml:space="preserve">
+    <value>Prezzo: {amount}.</value>
+  </data>
+  <data name="AgentQuestionSupplierDeclineOffer" xml:space="preserve">
+    <value>Rifiuto la proposta di {who}?</value>
+  </data>
+  <data name="AgentQuestionSupplierDeclineOfferShort" xml:space="preserve">
+    <value>Rifiuto la proposta del fornitore?</value>
+  </data>
+  <data name="AgentQuestionCleaningTakenOver" xml:space="preserve">
+    <value>Della pulizia ti stavi già occupando tu. La chiedo a {who} per il {day} alle {time}?</value>
+  </data>
+  <data name="AgentQuestionCleaningTakenOverShort" xml:space="preserve">
+    <value>Della pulizia ti stavi già occupando tu. Vado avanti io?</value>
+  </data>
+  <data name="AgentQuestionCleaningTakenOverDetail" xml:space="preserve">
+    <value>Prezzo: {amount}.</value>
+  </data>
+  <data name="AgentQuestionCleaningTakenOverDetailShort" xml:space="preserve">
+    <value>Il prezzo lo dirà il fornitore.</value>
+  </data>
+  <data name="AgentQuestionCleaningMove" xml:space="preserve">
+    <value>Sposto la pulizia di {who} al {day} alle {time}?</value>
+  </data>
+  <data name="AgentQuestionCleaningMoveShort" xml:space="preserve">
+    <value>Sposto la pulizia?</value>
+  </data>
+  <data name="AgentQuestionCleaningAskProof" xml:space="preserve">
+    <value>Chiedo a {who} le foto e la chiusura del lavoro?</value>
+  </data>
+  <data name="AgentQuestionCleaningAskProofShort" xml:space="preserve">
+    <value>Chiedo al fornitore le foto e la chiusura del lavoro?</value>
+  </data>
+  <data name="AgentQuestionGuestsSendHouseNotice" xml:space="preserve">
+    <value>Scrivo all’ospite in arrivo che la casa è pronta dalle {time}?</value>
+  </data>
+  <data name="AgentQuestionGuestsSendHouseNoticeShort" xml:space="preserve">
+    <value>Avviso l’ospite in arrivo?</value>
+  </data>
+  <data name="AgentQuestionGuestsHouseLate" xml:space="preserve">
+    <value>La casa sarà pronta alle {time}, dopo l’arrivo. Avviso l’ospite?</value>
+  </data>
+  <data name="AgentQuestionGuestsHouseLateShort" xml:space="preserve">
+    <value>La casa sarà pronta dopo l’arrivo. Avviso l’ospite?</value>
+  </data>
+  <data name="AgentQuestionCleaningAtRisk" xml:space="preserve">
+    <value>L’arrivo è vicino e nessuno ha confermato la pulizia. Continuo a cercare?</value>
+  </data>
+  <data name="AgentQuestionCleaningPhotosMissing" xml:space="preserve">
+    <value>La pulizia è chiusa ma mancano le foto. La accetti così?</value>
+  </data>
+  <data name="AgentQuestionCleaningPhotosMissingDetail" xml:space="preserve">
+    <value>Se rifiuti te ne occupi tu.</value>
+  </data>
+  <data name="AgentSpecialistCoordinator" xml:space="preserve">
+    <value>Coordinatore</value>
+  </data>
+  <data name="AgentSpecialistCoordinatorMission" xml:space="preserve">
+    <value>Ordina i passi, segue l’obiettivo e applica i tuoi limiti. Non usa l’AI.</value>
+  </data>
+  <data name="AgentSpecialistCoordinatorNeverAlone" xml:space="preserve">
+    <value>Non prende decisioni aperte: le chiede a te.</value>
+  </data>
+  <data name="AgentSpecialistBookings" xml:space="preserve">
+    <value>Prenotazioni</value>
+  </data>
+  <data name="AgentSpecialistBookingsMission" xml:space="preserve">
+    <value>Controlla disponibilità e prezzi, prepara nuove prenotazioni e offre altre date agli ospiti.</value>
+  </data>
+  <data name="AgentSpecialistBookingsNeverAlone" xml:space="preserve">
+    <value>Non cancella una prenotazione, non fa rimborsi e non ne crea una senza il tuo sì.</value>
+  </data>
+  <data name="AgentSpecialistGuests" xml:space="preserve">
+    <value>Ospiti</value>
+  </data>
+  <data name="AgentSpecialistGuestsMission" xml:space="preserve">
+    <value>Legge le richieste degli ospiti, risponde con i dati della casa e scrive la guida con te.</value>
+  </data>
+  <data name="AgentSpecialistGuestsNeverAlone" xml:space="preserve">
+    <value>Non approva un documento d’identità e non promette prezzi, sconti o date.</value>
+  </data>
+  <data name="AgentSpecialistCleaning" xml:space="preserve">
+    <value>Pulizie e fornitori</value>
+  </data>
+  <data name="AgentSpecialistCleaningMission" xml:space="preserve">
+    <value>Trova l’orario, chiede la pulizia, sollecita e passa a un altro fornitore se serve.</value>
+  </data>
+  <data name="AgentSpecialistCleaningNeverAlone" xml:space="preserve">
+    <value>Non paga nessuno e non supera il tuo limite di spesa.</value>
+  </data>
+  <data name="AgentSpecialistQuality" xml:space="preserve">
+    <value>Qualità</value>
+  </data>
+  <data name="AgentSpecialistQualityMission" xml:space="preserve">
+    <value>Controlla foto, lista e orario del lavoro di un altro.</value>
+  </data>
+  <data name="AgentSpecialistQualityNeverAlone" xml:space="preserve">
+    <value>Non corregge il lavoro che controlla.</value>
+  </data>
+  <data name="AgentSpecialistPrices" xml:space="preserve">
+    <value>Prezzi</value>
+  </data>
+  <data name="AgentSpecialistPricesMission" xml:space="preserve">
+    <value>Prepara la proposta con il prezzo prima e dopo di ogni notte, per casa e canale.</value>
+  </data>
+  <data name="AgentSpecialistPricesNeverAlone" xml:space="preserve">
+    <value>Non cambia un prezzo senza la tua conferma.</value>
+  </data>
+  <data name="AgentSpecialistAccounting" xml:space="preserve">
+    <value>Contabilità</value>
+  </data>
+  <data name="AgentSpecialistAccountingMission" xml:space="preserve">
+    <value>Legge pagamenti e rendiconti dei proprietari, apre la pagina giusta e prepara i report.</value>
+  </data>
+  <data name="AgentSpecialistAccountingNeverAlone" xml:space="preserve">
+    <value>Non emette fatture e non muove denaro.</value>
+  </data>
+  <data name="AgentSpecialistProperties" xml:space="preserve">
+    <value>Immobili</value>
+  </data>
+  <data name="AgentSpecialistPropertiesMission" xml:space="preserve">
+    <value>Prepara una casa nuova una domanda alla volta e dice che cosa manca alle altre.</value>
+  </data>
+  <data name="AgentSpecialistPropertiesNeverAlone" xml:space="preserve">
+    <value>Non pubblica una casa senza la tua conferma.</value>
+  </data>
+  <data name="AgentSpecialistCompliance" xml:space="preserve">
+    <value>Adempimenti</value>
+  </data>
+  <data name="AgentSpecialistComplianceMission" xml:space="preserve">
+    <value>Tiene d’occhio le scadenze e i dati che mancano.</value>
+  </data>
+  <data name="AgentSpecialistComplianceNeverAlone" xml:space="preserve">
+    <value>Non invia e non corregge le schedine.</value>
+  </data>
+  <data name="AgentSkillCleaningOrganize" xml:space="preserve">
+    <value>Organizzare le pulizie</value>
+  </data>
+  <data name="AgentSkillCleaningReview" xml:space="preserve">
+    <value>Controllare la pulizia</value>
+  </data>
+  <data name="AgentSkillGuestsReadRequests" xml:space="preserve">
+    <value>Leggere le richieste degli ospiti</value>
+  </data>
+  <data name="AgentSkillGuestsInform" xml:space="preserve">
+    <value>Avvisare chi arriva</value>
+  </data>
+  <data name="AgentSkillBookingsAssist" xml:space="preserve">
+    <value>Seguire le prenotazioni</value>
+  </data>
+  <data name="AgentSkillPricesAssist" xml:space="preserve">
+    <value>Rivedere i prezzi</value>
+  </data>
+  <data name="AgentSkillAccountingAssist" xml:space="preserve">
+    <value>Controllare gli importi</value>
+  </data>
+  <data name="AgentSkillPropertiesAssist" xml:space="preserve">
+    <value>Preparare le case</value>
+  </data>
+  <data name="AgentSkillComplianceAssist" xml:space="preserve">
+    <value>Seguire le scadenze</value>
+  </data>
+  <data name="AgentTemplateCleaningsBetweenStays" xml:space="preserve">
+    <value>Pulizie tra i soggiorni</value>
+  </data>
+  <data name="AgentTemplateCleaningsBetweenStaysDescription" xml:space="preserve">
+    <value>A ogni partenza chiede la pulizia ai tuoi fornitori, sollecita, passa al successivo se serve, controlla le foto e avvisa l’ospite in arrivo.</value>
+  </data>
+  <data name="AgentTemplateCleaningsBetweenStaysGoal" xml:space="preserve">
+    <value>La casa è pulita e controllata almeno un’ora prima dell’arrivo successivo.</value>
+  </data>
+  <data name="AgentTemplateCleaningsBetweenStaysStepOrganize" xml:space="preserve">
+    <value>Organizza la pulizia</value>
+  </data>
+  <data name="AgentTemplateCleaningsBetweenStaysStepAccepted" xml:space="preserve">
+    <value>Il fornitore ha accettato</value>
+  </data>
+  <data name="AgentTemplateCleaningsBetweenStaysStepDone" xml:space="preserve">
+    <value>Pulizia finita con le foto</value>
+  </data>
+  <data name="AgentTemplateCleaningsBetweenStaysStepGuest" xml:space="preserve">
+    <value>Avvisa l’ospite in arrivo</value>
+  </data>
+  <data name="AgentTemplateCleaningsBetweenStaysStepTold" xml:space="preserve">
+    <value>L’ospite è stato avvisato</value>
+  </data>
+  <data name="AgentTemplateCleaningsBetweenStaysTaskOrganize" xml:space="preserve">
+    <value>Trova chi pulisce la casa dopo questa partenza e segui la richiesta finché un fornitore accetta. Se ti viene rimandato il lavoro, risolvi il motivo indicato.</value>
+  </data>
+  <data name="AgentTemplateCleaningsBetweenStaysTaskGuest" xml:space="preserve">
+    <value>Avvisa l’ospite in arrivo che la casa è pronta.</value>
+  </data>
+</root>

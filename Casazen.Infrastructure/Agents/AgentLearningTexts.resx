@@ -1,0 +1,208 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="Day_mon" xml:space="preserve"><value>lunedì</value></data>
+  <data name="Day_tue" xml:space="preserve"><value>martedì</value></data>
+  <data name="Day_wed" xml:space="preserve"><value>mercoledì</value></data>
+  <data name="Day_thu" xml:space="preserve"><value>giovedì</value></data>
+  <data name="Day_fri" xml:space="preserve"><value>venerdì</value></data>
+  <data name="Day_sat" xml:space="preserve"><value>sabato</value></data>
+  <data name="Day_sun" xml:space="preserve"><value>domenica</value></data>
+  <data name="Days_mon" xml:space="preserve"><value>lunedì</value></data>
+  <data name="Days_tue" xml:space="preserve"><value>martedì</value></data>
+  <data name="Days_wed" xml:space="preserve"><value>mercoledì</value></data>
+  <data name="Days_thu" xml:space="preserve"><value>giovedì</value></data>
+  <data name="Days_fri" xml:space="preserve"><value>venerdì</value></data>
+  <data name="Days_sat" xml:space="preserve"><value>sabati</value></data>
+  <data name="Days_sun" xml:space="preserve"><value>domeniche</value></data>
+  <data name="TheDay_mon" xml:space="preserve"><value>il lunedì</value></data>
+  <data name="TheDay_tue" xml:space="preserve"><value>il martedì</value></data>
+  <data name="TheDay_wed" xml:space="preserve"><value>il mercoledì</value></data>
+  <data name="TheDay_thu" xml:space="preserve"><value>il giovedì</value></data>
+  <data name="TheDay_fri" xml:space="preserve"><value>il venerdì</value></data>
+  <data name="TheDay_sat" xml:space="preserve"><value>il sabato</value></data>
+  <data name="TheDay_sun" xml:space="preserve"><value>la domenica</value></data>
+  <data name="Short_arrival-0d" xml:space="preserve"><value>il giorno stesso</value></data>
+  <data name="Short_arrival-1d" xml:space="preserve"><value>il giorno prima</value></data>
+  <data name="Short_arrival-2d" xml:space="preserve"><value>due giorni prima</value></data>
+  <data name="Short_arrival-3d" xml:space="preserve"><value>tre giorni prima</value></data>
+  <data name="Short_arrival-week" xml:space="preserve"><value>nella settimana prima</value></data>
+  <data name="Short_arrival-early" xml:space="preserve"><value>più di una settimana prima</value></data>
+  <data name="Moment_arrival-0d" xml:space="preserve"><value>il giorno dell'arrivo</value></data>
+  <data name="Moment_arrival-1d" xml:space="preserve"><value>il giorno prima dell'arrivo</value></data>
+  <data name="Moment_arrival-2d" xml:space="preserve"><value>due giorni prima dell'arrivo</value></data>
+  <data name="Moment_arrival-3d" xml:space="preserve"><value>tre giorni prima dell'arrivo</value></data>
+  <data name="Moment_arrival-week" xml:space="preserve"><value>nella settimana prima dell'arrivo</value></data>
+  <data name="Moment_arrival-early" xml:space="preserve"><value>più di una settimana prima dell'arrivo</value></data>
+  <data name="Moment_stay" xml:space="preserve"><value>durante il soggiorno</value></data>
+  <data name="Moment_departure-0d" xml:space="preserve"><value>il giorno della partenza</value></data>
+  <data name="Moment_departure+1d" xml:space="preserve"><value>il giorno dopo la partenza</value></data>
+  <data name="Moment_departure+2d" xml:space="preserve"><value>due giorni dopo la partenza</value></data>
+  <data name="Moment_departure+3d" xml:space="preserve"><value>tre giorni dopo la partenza</value></data>
+  <data name="Moment_departure+week" xml:space="preserve"><value>nella settimana dopo la partenza</value></data>
+  <data name="Moment_departure+later" xml:space="preserve"><value>più di una settimana dopo la partenza</value></data>
+  <data name="Moment_night-0d" xml:space="preserve"><value>per la notte stessa</value></data>
+  <data name="Moment_night-1d" xml:space="preserve"><value>un giorno prima</value></data>
+  <data name="Moment_night-2d" xml:space="preserve"><value>due giorni prima</value></data>
+  <data name="Moment_night-3d" xml:space="preserve"><value>tre giorni prima</value></data>
+  <data name="Moment_night-week" xml:space="preserve"><value>nella settimana prima</value></data>
+  <data name="Moment_night-early" xml:space="preserve"><value>più di una settimana prima</value></data>
+  <data name="Category_cleaning" xml:space="preserve"><value>pulizie</value></data>
+  <data name="Category_maintenance" xml:space="preserve"><value>manutenzione</value></data>
+  <data name="Category_plumbing" xml:space="preserve"><value>idraulico</value></data>
+  <data name="Category_laundry" xml:space="preserve"><value>lavanderia</value></data>
+  <data name="Category_linen" xml:space="preserve"><value>biancheria</value></data>
+  <data name="Category_check-in" xml:space="preserve"><value>accoglienza</value></data>
+  <data name="Category_gardening" xml:space="preserve"><value>giardinaggio</value></data>
+  <data name="Category_events" xml:space="preserve"><value>eventi</value></data>
+  <data name="Category_rental" xml:space="preserve"><value>noleggio</value></data>
+  <data name="Category_excursions" xml:space="preserve"><value>escursioni</value></data>
+  <data name="Category_electrical" xml:space="preserve"><value>elettricista</value></data>
+  <data name="Category_breakfast" xml:space="preserve"><value>colazione</value></data>
+  <data name="Category_other" xml:space="preserve"><value>altri servizi</value></data>
+  <data name="List_bookings" xml:space="preserve"><value>le prenotazioni</value></data>
+  <data name="List_documents" xml:space="preserve"><value>i documenti</value></data>
+  <data name="List_compliance" xml:space="preserve"><value>l'archivio degli adempimenti</value></data>
+  <data name="List_guestRegister" xml:space="preserve"><value>il registro degli ospiti</value></data>
+  <data name="List_property" xml:space="preserve"><value>i dati degli immobili</value></data>
+  <data name="List_touristTax" xml:space="preserve"><value>il riepilogo dell'imposta di soggiorno</value></data>
+  <data name="List_channelCosts" xml:space="preserve"><value>i costi dei canali</value></data>
+  <data name="List_ownerReport" xml:space="preserve"><value>i report dei proprietari</value></data>
+  <data name="List_activity" xml:space="preserve"><value>il registro attività</value></data>
+  <data name="List_fiscalDocuments" xml:space="preserve"><value>i documenti fiscali</value></data>
+  <data name="List_withholding" xml:space="preserve"><value>le ritenute</value></data>
+  <data name="List_fiscalReport" xml:space="preserve"><value>i report fiscali</value></data>
+  <data name="Topic_selfcheckin" xml:space="preserve"><value>il self check-in</value></data>
+  <data name="Topic_earlycheckin" xml:space="preserve"><value>di entrare prima</value></data>
+  <data name="Topic_latecheckout" xml:space="preserve"><value>di uscire più tardi</value></data>
+  <data name="Topic_parking" xml:space="preserve"><value>dove parcheggiare</value></data>
+  <data name="Topic_wifi" xml:space="preserve"><value>il Wi-Fi</value></data>
+  <data name="Topic_directions" xml:space="preserve"><value>come arrivare</value></data>
+  <data name="Topic_luggage" xml:space="preserve"><value>dove lasciare i bagagli</value></data>
+  <data name="Topic_crib" xml:space="preserve"><value>la culla o il seggiolone</value></data>
+  <data name="Topic_pets" xml:space="preserve"><value>se possono portare animali</value></data>
+  <data name="Topic_invoice" xml:space="preserve"><value>la fattura</value></data>
+  <data name="Topic_breakfast" xml:space="preserve"><value>la colazione</value></data>
+  <data name="Topic_transfer" xml:space="preserve"><value>un transfer</value></data>
+  <data name="Topic_airconditioning" xml:space="preserve"><value>l'aria condizionata</value></data>
+  <data name="Context_arrival.after21" xml:space="preserve"><value>che arrivano dopo le 21</value></data>
+  <data name="Context_arrival.before21" xml:space="preserve"><value>che arrivano prima delle 21</value></data>
+  <data name="Context_group.family" xml:space="preserve"><value>in famiglia</value></data>
+  <data name="Context_group.single" xml:space="preserve"><value>che viaggiano da soli</value></data>
+  <data name="Context_group.couple" xml:space="preserve"><value>in coppia</value></data>
+  <data name="Context_group.friends" xml:space="preserve"><value>in gruppo</value></data>
+  <data name="Context_language.it" xml:space="preserve"><value>che parlano italiano</value></data>
+  <data name="Context_language.en" xml:space="preserve"><value>che parlano inglese</value></data>
+  <data name="Context_language.de" xml:space="preserve"><value>che parlano tedesco</value></data>
+  <data name="Context_language.fr" xml:space="preserve"><value>che parlano francese</value></data>
+  <data name="Context_language.es" xml:space="preserve"><value>che parlano spagnolo</value></data>
+  <data name="Context_language.other" xml:space="preserve"><value>che parlano altre lingue</value></data>
+  <data name="Context_season.winter" xml:space="preserve"><value>in inverno</value></data>
+  <data name="Context_season.spring" xml:space="preserve"><value>in primavera</value></data>
+  <data name="Context_season.summer" xml:space="preserve"><value>in estate</value></data>
+  <data name="Context_season.autumn" xml:space="preserve"><value>in autunno</value></data>
+  <data name="Memory_supplier.dayOff" xml:space="preserve"><value>{subject} non lavora {theDay}</value></data>
+  <data name="Memory_property.checkOutTime" xml:space="preserve"><value>A {subject} il check-out è alle {time}</value></data>
+  <data name="Memory_guests.request" xml:space="preserve"><value>{outOfTen} ospiti su 10 chiedono {topic}</value></data>
+  <data name="Memory_guests.request_Context" xml:space="preserve"><value>{outOfTen} ospiti su 10 {context} chiedono {topic}</value></data>
+  <data name="Source_supplier.dayOff" xml:space="preserve"><value>Ha rifiutato {cases} {days} su {total}</value></data>
+  <data name="Source_property.checkOutTime" xml:space="preserve"><value>Lo hai concordato {cases} volte</value></data>
+  <data name="Source_guests.request" xml:space="preserve"><value>{requests} richieste in {months} mesi</value></data>
+  <data name="Title_MessageSend" xml:space="preserve"><value>Scrivi spesso agli ospiti {moment}</value></data>
+  <data name="Title_MessageSend_Late" xml:space="preserve"><value>Scrivi spesso a chi arriva tardi</value></data>
+  <data name="Title_MessageSend_Named" xml:space="preserve"><value>Mandi spesso «{name}»</value></data>
+  <data name="Title_MessageSend_Weekly" xml:space="preserve"><value>Ogni {day} scrivi agli ospiti</value></data>
+  <data name="Title_CleaningRequest" xml:space="preserve"><value>Chiedi spesso le pulizie</value></data>
+  <data name="Title_CleaningRequest_Weekly" xml:space="preserve"><value>Ogni {day} chiedi le pulizie</value></data>
+  <data name="Title_ServiceRequest" xml:space="preserve"><value>Chiedi spesso un servizio: {category}</value></data>
+  <data name="Title_ServiceRequest_Weekly" xml:space="preserve"><value>Ogni {day} chiedi un servizio: {category}</value></data>
+  <data name="Title_SupplierChoose" xml:space="preserve"><value>Scegli spesso lo stesso fornitore: {category}</value></data>
+  <data name="Title_SupplierChoose_Named" xml:space="preserve"><value>Scegli spesso {name}: {category}</value></data>
+  <data name="Title_SupplierChoose_Weekly" xml:space="preserve"><value>Scegli sempre lo stesso fornitore per {theDay}</value></data>
+  <data name="Title_SupplierChoose_NamedWeekly" xml:space="preserve"><value>Scegli sempre {name} per {theDay}</value></data>
+  <data name="Title_SupplierRemind" xml:space="preserve"><value>Solleciti spesso i fornitori</value></data>
+  <data name="Title_SupplierRemind_Weekly" xml:space="preserve"><value>Ogni {day} solleciti i fornitori</value></data>
+  <data name="Title_PriceChange" xml:space="preserve"><value>Cambi spesso i prezzi</value></data>
+  <data name="Title_PriceChange_Weekend" xml:space="preserve"><value>Cambi spesso i prezzi del fine settimana</value></data>
+  <data name="Title_PriceChange_Weekly" xml:space="preserve"><value>Ogni {day} cambi i prezzi</value></data>
+  <data name="Title_CalendarBlock" xml:space="preserve"><value>Blocchi spesso le date</value></data>
+  <data name="Title_CalendarBlock_Weekly" xml:space="preserve"><value>Blocchi sempre {theDay}</value></data>
+  <data name="Title_ReceiptUpload" xml:space="preserve"><value>Carichi spesso le ricevute</value></data>
+  <data name="Title_ReceiptUpload_Weekly" xml:space="preserve"><value>Ogni {day} carichi le ricevute</value></data>
+  <data name="Title_ListExport" xml:space="preserve"><value>Esporti spesso {list}</value></data>
+  <data name="Title_ListExport_Weekly" xml:space="preserve"><value>Ogni {day} esporti {list}</value></data>
+  <data name="Title_DraftApprove" xml:space="preserve"><value>Approvi spesso le bozze senza cambiarle</value></data>
+  <data name="Title_DraftApprove_Weekly" xml:space="preserve"><value>Ogni {day} approvi le bozze senza cambiarle</value></data>
+  <data name="Detail" xml:space="preserve"><value>Lo hai fatto {count} volte negli ultimi {window} giorni.</value></data>
+  <data name="Detail_House" xml:space="preserve"><value>A {house} lo hai fatto {count} volte negli ultimi {window} giorni.</value></data>
+  <data name="Detail_Weekly" xml:space="preserve"><value>Lo hai fatto {count} {days} di fila.</value></data>
+  <data name="Detail_HouseWeekly" xml:space="preserve"><value>A {house} lo hai fatto {count} {days} di fila.</value></data>
+  <data name="Detail_MessageSend_Late" xml:space="preserve"><value>Negli ultimi {window} giorni hai mandato {count} volte le istruzioni per l'arrivo dopo le 21.</value></data>
+  <data name="Detail_SupplierChoose_Named" xml:space="preserve"><value>Negli ultimi {window} giorni hai scelto {name} {count} volte.</value></data>
+  <data name="Detail_SupplierChoose_NamedWeekly" xml:space="preserve"><value>Hai scelto {name} per {count} {days} di fila.</value></data>
+  <data name="When" xml:space="preserve"><value>Quando serve</value></data>
+  <data name="When_Weekly" xml:space="preserve"><value>Ogni {day}</value></data>
+  <data name="When_MessageSend" xml:space="preserve"><value>Soggiorno: {moment}</value></data>
+  <data name="When_MessageSend_Late" xml:space="preserve"><value>Un ospite arriva dopo le 21</value></data>
+  <data name="When_CleaningRequest" xml:space="preserve"><value>C'è una partenza</value></data>
+  <data name="When_ServiceRequest" xml:space="preserve"><value>Serve un servizio: {category}</value></data>
+  <data name="When_SupplierChoose" xml:space="preserve"><value>Serve un fornitore: {category}</value></data>
+  <data name="When_SupplierChoose_Weekly" xml:space="preserve"><value>Serve un fornitore {theDay}: {category}</value></data>
+  <data name="When_SupplierRemind" xml:space="preserve"><value>Un fornitore non risponde</value></data>
+  <data name="When_PriceChange" xml:space="preserve"><value>Le notti libere si avvicinano</value></data>
+  <data name="When_CalendarBlock" xml:space="preserve"><value>Vuoi tenere libere le date</value></data>
+  <data name="When_ReceiptUpload" xml:space="preserve"><value>Arriva una nuova ricevuta</value></data>
+  <data name="When_ListExport" xml:space="preserve"><value>Serve l'esportazione</value></data>
+  <data name="When_DraftApprove" xml:space="preserve"><value>Una bozza è pronta</value></data>
+  <data name="What_MessageSend" xml:space="preserve"><value>Mando il messaggio al posto tuo</value></data>
+  <data name="What_MessageSend_Late" xml:space="preserve"><value>Mando le istruzioni {short}</value></data>
+  <data name="What_MessageSend_Named" xml:space="preserve"><value>Mando «{name}» al posto tuo</value></data>
+  <data name="What_CleaningRequest" xml:space="preserve"><value>Chiedo io le pulizie</value></data>
+  <data name="What_ServiceRequest" xml:space="preserve"><value>Preparo io la richiesta</value></data>
+  <data name="What_SupplierChoose" xml:space="preserve"><value>Scelgo io il fornitore</value></data>
+  <data name="What_SupplierChoose_Named" xml:space="preserve"><value>Contatto prima {name}</value></data>
+  <data name="What_SupplierRemind" xml:space="preserve"><value>Mando io il sollecito</value></data>
+  <data name="What_PriceChange" xml:space="preserve"><value>Preparo i nuovi prezzi e ti chiedo il sì</value></data>
+  <data name="What_CalendarBlock" xml:space="preserve"><value>Blocco io le date</value></data>
+  <data name="What_ReceiptUpload" xml:space="preserve"><value>Carico io la ricevuta</value></data>
+  <data name="What_ListExport" xml:space="preserve"><value>Preparo io l'esportazione</value></data>
+  <data name="What_DraftApprove" xml:space="preserve"><value>Le mando senza chiederti il sì ogni volta</value></data>
+  <data name="Request_MessageSend" xml:space="preserve"><value>Scrivi agli ospiti {moment}.</value></data>
+  <data name="Request_MessageSend_Late" xml:space="preserve"><value>Quando un ospite arriva dopo le 21, manda le istruzioni {short}.</value></data>
+  <data name="Request_MessageSend_Named" xml:space="preserve"><value>Manda il messaggio «{name}» agli ospiti {moment}.</value></data>
+  <data name="Request_MessageSend_Weekly" xml:space="preserve"><value>Ogni {day} scrivi agli ospiti.</value></data>
+  <data name="Request_MessageSend_NamedWeekly" xml:space="preserve"><value>Ogni {day} manda il messaggio «{name}» agli ospiti.</value></data>
+  <data name="Request_CleaningRequest" xml:space="preserve"><value>Chiedi le pulizie dopo ogni partenza.</value></data>
+  <data name="Request_CleaningRequest_House" xml:space="preserve"><value>Chiedi le pulizie a {house} dopo ogni partenza.</value></data>
+  <data name="Request_CleaningRequest_Weekly" xml:space="preserve"><value>Ogni {day} chiedi le pulizie.</value></data>
+  <data name="Request_CleaningRequest_HouseWeekly" xml:space="preserve"><value>Ogni {day} chiedi le pulizie a {house}.</value></data>
+  <data name="Request_ServiceRequest" xml:space="preserve"><value>Quando serve, chiedi il servizio: {category}.</value></data>
+  <data name="Request_ServiceRequest_Weekly" xml:space="preserve"><value>Ogni {day} chiedi il servizio: {category}.</value></data>
+  <data name="Request_SupplierChoose" xml:space="preserve"><value>Scegli tu il fornitore: {category}.</value></data>
+  <data name="Request_SupplierChoose_Weekly" xml:space="preserve"><value>Scegli tu il fornitore {theDay}: {category}.</value></data>
+  <data name="Request_SupplierChoose_Named" xml:space="preserve"><value>Contatta prima {name}: {category}.</value></data>
+  <data name="Request_SupplierChoose_NamedWeekly" xml:space="preserve"><value>Contatta prima {name} {theDay}: {category}.</value></data>
+  <data name="Request_SupplierRemind" xml:space="preserve"><value>Se un fornitore non risponde, mandagli un sollecito.</value></data>
+  <data name="Request_PriceChange" xml:space="preserve"><value>Proponi i prezzi delle notti ancora libere.</value></data>
+  <data name="Request_PriceChange_Weekend" xml:space="preserve"><value>Proponi i prezzi del fine settimana per le notti ancora libere.</value></data>
+  <data name="Request_PriceChange_Weekly" xml:space="preserve"><value>Ogni {day} proponi i prezzi delle notti ancora libere.</value></data>
+  <data name="Request_CalendarBlock" xml:space="preserve"><value>Blocca le date quando serve.</value></data>
+  <data name="Request_CalendarBlock_House" xml:space="preserve"><value>Blocca le date a {house} quando serve.</value></data>
+  <data name="Request_CalendarBlock_Weekly" xml:space="preserve"><value>Blocca le date {theDay}.</value></data>
+  <data name="Request_CalendarBlock_HouseWeekly" xml:space="preserve"><value>Blocca le date {theDay} a {house}.</value></data>
+  <data name="Request_ReceiptUpload" xml:space="preserve"><value>Quando arriva una ricevuta, caricala nel suo posto.</value></data>
+  <data name="Request_ListExport" xml:space="preserve"><value>Prepara l'esportazione e avvisami: {list}.</value></data>
+  <data name="Request_ListExport_Weekly" xml:space="preserve"><value>Ogni {day} prepara l'esportazione e avvisami: {list}.</value></data>
+  <data name="Request_DraftApprove" xml:space="preserve"><value>Manda le bozze senza chiedermi il sì ogni volta.</value></data>
+</root>

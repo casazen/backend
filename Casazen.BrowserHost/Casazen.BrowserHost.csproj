@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <ServerGarbageCollector>false</ServerGarbageCollector>
+  </PropertyGroup>
+
+  <!-- A program of its own, deployed apart from the API: it shares two source files with it and references no project. -->
+  <ItemGroup>
+    <Compile Include="..\Casazen.Core\Agents\Models\PortalBrowserProtocol.cs" Link="PortalBrowserProtocol.cs" />
+    <Compile Include="..\Casazen.Infrastructure\Http\ExternalUrlPolicy.cs" Link="ExternalUrlPolicy.cs" />
+    <EmbeddedResource Include="page.js" LogicalName="page.js" />
+    <InternalsVisibleTo Include="Casazen.Tests" />
+    <SupportedPlatform Remove="windows" />
+  </ItemGroup>
+
+</Project>

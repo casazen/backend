@@ -50,4 +50,14 @@ public static class HostPermissions
     /// <see cref="ShortRentFine"/>: it comes with the migration <c>AddGuestPortalLinks</c>.
     /// </summary>
     public const string GuestPortalManage = "guestportal.manage";
+
+    public const string AgentsRead = "agents.read";
+
+    public const string AgentsWrite = "agents.write";
+
+    /// <summary>
+    /// Every role that reaches a rental area holds them, in both areas: a flow never does more than its owner may do, so what limits it is the permission of each tool, not
+    /// these two. Changing somebody else's flow stays with the administrators.
+    /// </summary>
+    public static IReadOnlyList<string> Agents { get; } = [AgentsRead, AgentsWrite];
 }

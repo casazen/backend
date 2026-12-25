@@ -9,7 +9,9 @@ import sys
 from urllib.parse import unquote, urlsplit
 
 ROOT = Path(__file__).resolve().parents[2]
-PROJECTS = {"Casazen.Core", "Casazen.Infrastructure", "Casazen.Web", "Casazen.Tests"}
+PROJECTS = {"Casazen.BrowserHost", "Casazen.Core", "Casazen.Infrastructure", "Casazen.ScriptHost", "Casazen.Web", "Casazen.Tests"}
+# A program with one task keeps its sources at the root of the project.
+FLAT_PROJECTS = {"Casazen.BrowserHost", "Casazen.ScriptHost"}
 TEST_KINDS = {"Unit", "Integration"}
 TEST_SUPPORT = {"Fixtures", "Qualification"}
 TEST_AREAS = {"Unit": {"Architecture"}, "Integration": {"Acceptance", "Architecture", "Fakes", "Postgres"}}
@@ -40,7 +42,10 @@ def check(paths, areas):
             errors.append(f"{path}: collisione con {seen[key]}")
         seen[key] = path
 
-        if project == "Casazen.Tests":
+        if project in FLAT_PROJECTS:
+            if folders:
+                errors.append(f"{path}: {project} non ha sottocartelle")
+        elif project == "Casazen.Tests":
             if folders and folders[0] in TEST_SUPPORT:
                 continue
             if len(folders) < 2 or folders[0] not in TEST_KINDS:

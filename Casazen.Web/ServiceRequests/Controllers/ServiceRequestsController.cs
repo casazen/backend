@@ -1160,6 +1160,7 @@ public class ServiceRequestsController(
         dto.PropertyCode = extras.PropertyCode;
         dto.PropertyAddress = extras.PropertyAddress;
         dto.CreatedByCleaningRoutine = extras.CreatedByCleaningRoutine;
+        dto.AgentRunId = extras.AgentRunId;
         dto.Stay = extras.Stay is null
             ? null
             : new ServiceRequestStayDto

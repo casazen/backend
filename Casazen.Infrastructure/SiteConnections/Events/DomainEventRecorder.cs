@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Casazen.Core.Agents;
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Multitenancy;
@@ -45,6 +46,7 @@ public sealed class DomainEventRecorder(
             PayloadJson = JsonSerializer.Serialize(payload, payload.GetType(), PayloadJsonOptions),
             DedupKey = dedupKey,
             ActorUserId = actorUserId is { Length: <= OutboxEvent.ActorUserIdMaxLength } ? actorUserId : null,
+            AgentRunId = AgentRunScope.Current,
         });
     }
 

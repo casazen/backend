@@ -335,6 +335,8 @@ public class ServiceRequestDto
 
     public bool? CreatedByCleaningRoutine { get; set; }
 
+    public Guid? AgentRunId { get; set; }
+
     public ServiceRequestStayDto? Stay { get; set; }
 
     public ServiceRequestSupplierContactDto? SupplierContact { get; set; }

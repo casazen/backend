@@ -207,6 +207,10 @@ public sealed class ComplianceActivityFeeder(
         }
     }
 
+    /// <summary>The To do this feed raises for one item, when it raises one.</summary>
+    internal static CreateTodoRequest? RequestFor(ComplianceStatusItem item) =>
+        DesiredTodos(new ComplianceStatusResult([item], ComplianceEvaluatedUniverse.None)).Values.SingleOrDefault() is { } todo ? Request(todo) : null;
+
     private static Dictionary<TodoKey, Desired> DesiredTodos(ComplianceStatusResult status)
     {
         var desired = new Dictionary<TodoKey, Desired>();

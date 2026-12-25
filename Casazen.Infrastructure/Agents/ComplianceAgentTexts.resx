@@ -1,0 +1,138 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="AgentToolComplianceExpected" xml:space="preserve">
+    <value>Invii attesi</value>
+  </data>
+  <data name="AgentToolComplianceExpectedDetail" xml:space="preserve">
+    <value>Dice quali arrivi e quali mesi ISTAT devono avere un invio, e a che punto sono.</value>
+  </data>
+  <data name="AgentToolNewsComplianceExpectedV1" xml:space="preserve">
+    <value>Adesso puoi far controllare a un agente quali invii mancano, arrivo per arrivo.</value>
+  </data>
+  <data name="AgentToolAlloggiatiReceiptFetch" xml:space="preserve">
+    <value>Scarica le ricevute Alloggiati</value>
+  </data>
+  <data name="AgentToolAlloggiatiReceiptFetchDetail" xml:space="preserve">
+    <value>Prende dal portale le ricevute degli ultimi 30 giorni che mancano. Se la password è rifiutata si ferma.</value>
+  </data>
+  <data name="AgentToolNewsAlloggiatiReceiptFetchV1" xml:space="preserve">
+    <value>Adesso puoi recuperare da solo le ricevute Alloggiati che mancano, prima che il portale le tolga.</value>
+  </data>
+  <data name="AgentToolIstatOutcomeFetch" xml:space="preserve">
+    <value>Esiti ISTAT</value>
+  </data>
+  <data name="AgentToolIstatOutcomeFetchDetail" xml:space="preserve">
+    <value>Legge che cosa ha risposto la regione, casa per casa e mese per mese. Non invia.</value>
+  </data>
+  <data name="AgentToolNewsIstatOutcomeFetchV1" xml:space="preserve">
+    <value>Adesso puoi sapere quali giorni ISTAT la regione ha rifiutato o non ha confermato.</value>
+  </data>
+  <data name="AgentToolComplianceProofAttach" xml:space="preserve">
+    <value>Collega le ricevute alle prenotazioni</value>
+  </data>
+  <data name="AgentToolComplianceProofAttachDetail" xml:space="preserve">
+    <value>Mette la ricevuta del giorno su tutte le prenotazioni che copre, solo se il numero di schedine coincide.</value>
+  </data>
+  <data name="AgentToolNewsComplianceProofAttachV1" xml:space="preserve">
+    <value>Adesso puoi trovare la ricevuta Alloggiati già dentro la prenotazione, senza caricarla a mano.</value>
+  </data>
+  <data name="AgentToolComplianceReconcile" xml:space="preserve">
+    <value>Verifica degli invii</value>
+  </data>
+  <data name="AgentToolComplianceReconcileDetail" xml:space="preserve">
+    <value>Confronta gli invii con le risposte. Per ogni problema apre un’attività e la assegna a una persona.</value>
+  </data>
+  <data name="AgentToolNewsComplianceReconcileV1" xml:space="preserve">
+    <value>Adesso puoi avere un’attività per ogni invio che non torna, con scritto che cosa fare.</value>
+  </data>
+  <data name="AgentCheckComplianceProven" xml:space="preserve">
+    <value>Nessun invio da controllare</value>
+  </data>
+  <data name="AgentCheckComplianceAccounted" xml:space="preserve">
+    <value>Ogni arrivo ha la sua ricevuta, oppure qualcuno segue il problema</value>
+  </data>
+  <data name="AgentReasonComplianceAllProven" xml:space="preserve">
+    <value>Ogni invio ha la sua prova</value>
+  </data>
+  <data name="AgentReasonComplianceOnlyWaiting" xml:space="preserve">
+    <value>Nessun problema. Alcune ricevute devono ancora arrivare</value>
+  </data>
+  <data name="AgentReasonComplianceToCheck" xml:space="preserve">
+    <value>Ci sono invii da controllare</value>
+  </data>
+  <data name="AgentReasonComplianceAssigned" xml:space="preserve">
+    <value>I problemi aperti hanno una persona che li segue</value>
+  </data>
+  <data name="AgentReasonComplianceUnassigned" xml:space="preserve">
+    <value>C’è un problema che nessuno segue ancora</value>
+  </data>
+  <data name="AgentReasonReceiptsDownloadOff" xml:space="preserve">
+    <value>Qui CasaZen non scarica le ricevute Alloggiati: carica tu quelle che mancano</value>
+  </data>
+  <data name="AgentReasonReceiptsCredentialsRefused" xml:space="preserve">
+    <value>Alloggiati ha rifiutato la password: CasaZen si è fermata. Aggiornala nelle impostazioni</value>
+  </data>
+  <data name="AgentReasonReceiptsPortalSilent" xml:space="preserve">
+    <value>Il portale Alloggiati non ha risposto per tutti gli account. Riprovo al prossimo controllo</value>
+  </data>
+  <data name="AgentReasonIstatRegionToVerify" xml:space="preserve">
+    <value>Per una regione il collegamento diretto è ancora da verificare: CasaZen non invia e lo fai tu dal suo portale</value>
+  </data>
+  <data name="AgentTemplateReceiptsAndSubmissions" xml:space="preserve">
+    <value>Ricevute e verifica degli invii</value>
+  </data>
+  <data name="AgentTemplateReceiptsAndSubmissionsDescription" xml:space="preserve">
+    <value>Ogni sera scarica le ricevute Alloggiati, le mette nelle prenotazioni e controlla gli invii ad Alloggiati e ISTAT. Ti scrive solo se c’è qualcosa da fare.</value>
+  </data>
+  <data name="AgentTemplateReceiptsAndSubmissionsGoal" xml:space="preserve">
+    <value>Ogni arrivo ha un esito e la ricevuta del suo giorno, oppure un problema aperto e assegnato a una persona.</value>
+  </data>
+  <data name="AgentTemplateReceiptsAndSubmissionsStepExpected" xml:space="preserve">
+    <value>Elenco atteso</value>
+  </data>
+  <data name="AgentTemplateReceiptsAndSubmissionsStepDownload" xml:space="preserve">
+    <value>Scarica e riprova i mancanti</value>
+  </data>
+  <data name="AgentTemplateReceiptsAndSubmissionsStepMatch" xml:space="preserve">
+    <value>Abbina</value>
+  </data>
+  <data name="AgentTemplateReceiptsAndSubmissionsStepCheck" xml:space="preserve">
+    <value>Verifica</value>
+  </data>
+  <data name="AgentTemplateReceiptsAndSubmissionsStepExplain" xml:space="preserve">
+    <value>Spiega che cosa manca</value>
+  </data>
+  <data name="AgentTemplateReceiptsAndSubmissionsStepConfirm" xml:space="preserve">
+    <value>Il tuo sì</value>
+  </data>
+  <data name="AgentTemplateReceiptsAndSubmissionsStepAgain" xml:space="preserve">
+    <value>Ricontrolla</value>
+  </data>
+  <data name="AgentTemplateReceiptsAndSubmissionsTaskExplain" xml:space="preserve">
+    <value>Spiega a chi gestisce le case che cosa manca e che cosa fare, partendo da ciò che scade prima. Usa i problemi già trovati dai controlli.</value>
+  </data>
+  <data name="AgentTemplateReceiptsAndSubmissionsQuestion" xml:space="preserve">
+    <value>Ci sono invii da controllare. Apri le attività, correggi e conferma l’invio dalle schermate degli adempimenti. Quando hai fatto rispondi sì e ricontrollo tutto.</value>
+  </data>
+  <data name="AgentTemplateReceiptsAndSubmissionsScriptExpected" xml:space="preserve">
+    <value>Conta gli arrivi degli ultimi 30 giorni e i mesi ISTAT che devono avere un invio.</value>
+  </data>
+  <data name="AgentTemplateReceiptsAndSubmissionsScriptDownload" xml:space="preserve">
+    <value>Scarica le ricevute Alloggiati che mancano, da quelle che scadono prima, e legge gli esiti ISTAT.</value>
+  </data>
+  <data name="AgentTemplateReceiptsAndSubmissionsScriptMatch" xml:space="preserve">
+    <value>Mette ogni ricevuta nelle prenotazioni dello stesso account e giorno, poi apre un’attività per ogni problema.</value>
+  </data>
+</root>

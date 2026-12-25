@@ -32,7 +32,7 @@ public static class CommercialPricing
 
     public static bool IsEnabled(IConfiguration configuration, string code) => code switch
     {
-        CommercialAddon.Ai => configuration.GetValue<bool>("Features:Routines") || configuration.GetValue<bool>("Features:MessageAssistant"),
+        CommercialAddon.Ai => configuration.GetValue<bool>("Features:Routines") || configuration.GetValue<bool>("Features:MessageAssistant") || configuration.GetValue<bool>("Features:AgentEngine"),
         _ => Flag(code) is not { } flag || configuration.GetValue<bool>($"Features:{flag}"),
     };
 

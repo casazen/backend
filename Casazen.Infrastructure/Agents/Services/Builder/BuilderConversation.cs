@@ -1,0 +1,410 @@
+using System.Globalization;
+using Casazen.Core.Agents;
+using Casazen.Core.Agents.Contracts;
+using Casazen.Core.Agents.Entities;
+using Casazen.Core.Agents.Enums;
+using Casazen.Core.Agents.Models;
+using Casazen.Core.Agents.Options;
+using Casazen.Core.Search;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+
+namespace Casazen.Infrastructure.Agents.Services.Builder;
+
+/// <summary>
+/// One turn of the conversation: what the person means, one question at a time when something is missing, and then the outcome. The AI understands and writes; every choice about
+/// what may be shown, asked, changed or done is of the code.
+/// </summary>
+public sealed class BuilderConversation(
+    AgentFlowComposer composer, BuilderDirectory directory, BuilderActions actions, BuilderModel model, IAgentMemoryRequests memory, IOptions<AgentBuilderOptions> options,
+    ILogger<BuilderConversation> logger)
+{
+    private const string RememberThat = "Ricordati che ";
+
+    /// <summary>Reads the whole conversation again and goes on from its last words.</summary>
+    internal async Task<BuilderTurn> GoOnAsync(AgentRequest request, AgentRequestState state, CancellationToken ct)
+    {
+        state = await PlacedAsync(request, state, ct);
+        var context = await ContextAsync(request, state, ct);
+        if (!context.Abilities.HasAi)
+            return BuilderTurn.Stop(state, new AgentRequestGap(AgentBuilderTexts.Of("GapPlanTitle"), AgentBuilderTexts.Of("GapAiDetail"), null));
+
+        using var shield = AgentPromptShield.Enter(BuilderShield.For(context.Places, state, context.Abilities));
+        var mayAsk = context.MayAsk(options.Value.MaxQuestions);
+        var answer = await model.AskAsync<Understanding>(
+            context.OrgId, BuilderPrompts.Understand(context, mayAsk), [new AgentModelMessage(AgentModelRole.User, RequestOf(context))], BuilderSchemas.Understanding, context.Purpose, ct);
+        if (answer.Value is not { } said)
+            return BuilderTurn.TryLater(state, answer.Failure);
+
+        logger.LogInformation("Request {RequestId} of org {OrgId} was understood as {Intent}", request.Id, request.OrgId, said.Intent);
+        var (named, question) = await NamesAsync(context, said, ct);
+        if (named.Count > state.Names.Count)
+        {
+            state = state with { Names = named };
+            context = Again(context, state);
+        }
+
+        if (question is not null)
+            return BuilderTurn.Ask(state, question);
+        if (said.Question is { } asked && mayAsk && said.Intent is not (Understanding.OpenPage or Understanding.Unsupported))
+            return Ask(context, asked);
+
+        using var known = AgentPromptShield.Enter(BuilderShield.For(context.Places, state, context.Abilities));
+        return said.Intent switch
+        {
+            Understanding.Automation or Understanding.Change => await ComposeAsync(context, said, ct),
+            Understanding.Action => await ActAsync(context, request.Id, said, ct),
+            Understanding.OpenPage when said.Page is { } page => Open(context, page, said.Reply),
+            Understanding.Remember => await RememberAsync(context, said.Memory ?? said.Wish, null, ct),
+            Understanding.Unsupported => Lacks(context, said),
+            _ => mayAsk ? BuilderTurn.AskAgain(state with { Asked = state.Asked + 1 }, AgentBuilderTexts.Of("AskWhat")) : BuilderTurn.Stop(state, NotUnderstood()),
+        };
+    }
+
+    /// <summary>The person wants a flow of its own and not the change of the one that is there.</summary>
+    internal async Task<BuilderTurn> SeparateAsync(AgentRequest request, AgentRequestState state, CancellationToken ct)
+    {
+        state = state with { Place = state.Place with { Separate = true, Intent = null, FlowId = null }, Proposal = null };
+        return await AgainAsync(request, state, null, ct);
+    }
+
+    /// <summary>Writes the flow again on what is there now, without asking what was already understood.</summary>
+    /// <param name="changedFlow">The flow the draft was a change of: it has to be read again as it is now.</param>
+    internal async Task<BuilderTurn> AgainAsync(AgentRequest request, AgentRequestState state, Guid? changedFlow, CancellationToken ct)
+    {
+        var context = await ContextAsync(request, state, ct);
+        using var shield = AgentPromptShield.Enter(BuilderShield.For(context.Places, state, context.Abilities));
+        return await ComposeAsync(
+            context,
+            changedFlow is { } flow && context.Refs.OfFlow(flow) is { } reference ? new Understanding { Intent = Understanding.Change, Flows = [reference] } : new Understanding { Intent = Understanding.Automation },
+            ct);
+    }
+
+    /// <summary>The answer to «which one do you mean?»: one of the real ones, or a name nobody knows, which stays as it was written.</summary>
+    internal async Task<(AgentRequestState State, string Said)> ChooseAsync(AgentRequest request, AgentRequestState state, AgentRequestName about, string answer, CancellationToken ct)
+    {
+        var context = await ContextAsync(request, state, ct);
+        var words = about.Words.Length > 0 ? about.Words : answer;
+        var found = context.Places.Of(about.Kind).FirstOrDefault(name => string.Equals(name.Id, answer, StringComparison.OrdinalIgnoreCase));
+        if (found is null && about.Kind == AgentRequestNameKind.Booking && Guid.TryParse(answer, out var booking))
+            found = await directory.BookingAsync(request.OrgId, context.Abilities.Reach, booking, ct);
+        if (found is null && state.Question?.Options.FirstOrDefault(option => option.Key == answer) is { } option)
+            found = new AgentRequestName(about.Kind, words, option.Key, option.Label);
+        if (found is null && await directory.FindAsync(request.OrgId, context.Places, context.Abilities.Reach, about.Kind, answer, ct) is [var only])
+            found = only;
+
+        var name = found is null ? new AgentRequestName(about.Kind, words, null, answer) : found with { Words = words };
+        return (state with { Names = [.. state.Names.Where(other => other.Kind != name.Kind || !SameWords(other.Words, words)), name] }, name.Label);
+    }
+
+    internal async Task<BuilderTurn> RememberChosenAsync(AgentRequest request, AgentRequestState state, string sentence, AgentMemorySubjectView chosen, CancellationToken ct) =>
+        await RememberAsync(await ContextAsync(request, state, ct), sentence, chosen, ct);
+
+    /// <summary>Does what the person just said yes to, and goes on with the rest of the job.</summary>
+    internal async Task<BuilderTurn> CarryOutAsync(AgentRequest request, AgentRequestState state, CancellationToken ct)
+    {
+        var context = await ContextAsync(request, state, ct);
+        using var shield = AgentPromptShield.Enter(BuilderShield.For(context.Places, state, context.Abilities));
+        var (result, after) = await actions.CarryOutAsync(context, request.Id, ct);
+        if (result.Outcome == AgentStepOutcome.Failed)
+            return AskToRetry(after);
+        if (after.Question is not null)
+            return new BuilderTurn(after, AgentRequestStatus.Asking);
+
+        var turn = Read(context with { State = after }, await actions.GoOnAsync(context with { State = after }, request.Id, null, ct), didSomething: result.Outcome == AgentStepOutcome.Ok, BuilderActions.PageOf(result));
+
+        // The write was done: the AI that stops answering right after it cannot make it look undone.
+        return turn.State.Question?.Purpose == AgentRequestQuestionPurpose.Retry && result.Outcome == AgentStepOutcome.Ok
+            ? Did(after.Said(AgentRequestMessage.Casazen, AgentBuilderTexts.Of("ActionDone")), BuilderActions.PageOf(result))
+            : turn;
+    }
+
+    internal static BuilderTurn AskToRetry(AgentRequestState state) => BuilderTurn.Ask(
+        state,
+        new AgentRequestQuestion(AgentBuilderTexts.Of("RetryAction"), AgentRequestQuestionKind.Choice, AgentRequestQuestionPurpose.Retry)
+        {
+            Options = [new AgentRequestOption(BuilderKeys.Retry, AgentBuilderTexts.Of("OptionRetry"))],
+        });
+
+    private async Task<BuilderContext> ContextAsync(AgentRequest request, AgentRequestState state, CancellationToken ct) =>
+        await composer.ContextAsync(request.OrgId, request.UserId, state, AgentTokenPurposes.Agents, ct);
+
+    // The house and the booking of the open page are what the person speaks of when they name none.
+    private async Task<AgentRequestState> PlacedAsync(AgentRequest request, AgentRequestState state, CancellationToken ct)
+    {
+        if (state.Names.Count > 0 || state.Place is { PropertyId: null, BookingId: null })
+            return state;
+
+        var context = await ContextAsync(request, state, ct);
+        var names = new List<AgentRequestName>();
+        if (state.Place.PropertyId is { } house && context.Places.HouseName(house) is { } label)
+            names.Add(new AgentRequestName(AgentRequestNameKind.House, label, house.ToString("D"), label));
+        if (state.Place.BookingId is { } id && await directory.BookingAsync(request.OrgId, context.Abilities.Reach, id, ct) is { } booking)
+            names.Add(booking with { Words = booking.Label });
+        return state with { Names = names };
+    }
+
+    // The references are numbered on the names: new names, new references.
+    private static BuilderContext Again(BuilderContext context, AgentRequestState state) =>
+        new(context.OrgId, context.UserId, context.Abilities, context.Places, context.Flows, state, context.Now, context.Purpose);
+
+    private async Task<(IReadOnlyList<AgentRequestName> Names, AgentRequestQuestion? Question)> NamesAsync(BuilderContext context, Understanding said, CancellationToken ct)
+    {
+        var names = context.State.Names.ToList();
+        AgentRequestQuestion? question = null;
+        foreach (var item in said.Names)
+        {
+            var words = context.Refs.InText(item.Text);
+            if (string.IsNullOrWhiteSpace(words) || context.Refs.Name(item.Text) is not null || !Enum.TryParse<AgentRequestNameKind>(item.Kind, ignoreCase: true, out var kind)
+                || names.Exists(name => name.Kind == kind && (SameWords(name.Words, words) || SameWords(name.Label, words))))
+            {
+                continue;
+            }
+
+            var found = await directory.FindAsync(context.OrgId, context.Places, context.Abilities.Reach, kind, words, ct);
+            if (found is [var only])
+                names.Add(only with { Words = words });
+            // A guest nobody knows is a new guest.
+            else if (found.Count == 0 && kind == AgentRequestNameKind.Guest)
+                names.Add(new AgentRequestName(kind, words, null, words));
+            else
+                question ??= WhichOne(context, kind, words, found);
+        }
+
+        return (names, question);
+    }
+
+    private static AgentRequestQuestion WhichOne(BuilderContext context, AgentRequestNameKind kind, string words, IReadOnlyList<AgentRequestName> found)
+    {
+        var text = found.Count > 1
+            ? AgentBuilderTexts.Of($"Which{kind}", words)
+            : AgentBuilderTexts.Of($"Unknown{kind}", words);
+        var among = found.Count > 0 ? found : context.Places.Of(kind);
+        return new AgentRequestQuestion(text, KindOf(kind, among.Count > 0), AgentRequestQuestionPurpose.Name)
+        {
+            Options = OptionsOf(kind, among),
+            AllowText = true,
+            About = new AgentRequestName(kind, words, null, words),
+        };
+    }
+
+    private static BuilderTurn Ask(BuilderContext context, SaidQuestion asked)
+    {
+        var text = BuilderPlanReader.Cut(context.Refs.InText(asked.Text), 200) ?? AgentBuilderTexts.Of("AskWhat");
+        var state = context.State with { Asked = context.State.Asked + 1 };
+        if (Enum.TryParse<AgentRequestNameKind>(asked.Kind, ignoreCase: true, out var kind) && Enum.IsDefined(kind))
+        {
+            var among = context.Places.Of(kind);
+            return BuilderTurn.Ask(state, new AgentRequestQuestion(text, KindOf(kind, among.Count > 0), AgentRequestQuestionPurpose.Detail)
+            {
+                Options = OptionsOf(kind, among),
+                AllowText = true,
+                About = new AgentRequestName(kind, string.Empty, null, string.Empty),
+            });
+        }
+
+        var options = (asked.Options ?? [])
+            .Select((option, index) => (Label: BuilderPlanReader.Cut(context.Refs.InText(option.Label), 80), Detail: BuilderPlanReader.Cut(context.Refs.InText(option.Detail), 160), Index: index + 1))
+            .Where(option => option.Label is not null)
+            .Select(option => new AgentRequestOption(option.Index.ToString(CultureInfo.InvariantCulture), option.Label!, option.Detail))
+            .ToList();
+        var questionKind = asked.Kind switch
+        {
+            "amount" => AgentRequestQuestionKind.Amount,
+            "date" => AgentRequestQuestionKind.Date,
+            "file" => AgentRequestQuestionKind.File,
+            _ => options.Count > 1 ? AgentRequestQuestionKind.Choice : AgentRequestQuestionKind.Text,
+        };
+        return BuilderTurn.Ask(state, new AgentRequestQuestion(text, questionKind, AgentRequestQuestionPurpose.Detail)
+        {
+            Options = questionKind == AgentRequestQuestionKind.Text ? [] : options,
+            AllowText = true,
+        });
+    }
+
+    // The app lists the houses by itself, with their pictures: options are only for when there are few to choose from.
+    private static IReadOnlyList<AgentRequestOption> OptionsOf(AgentRequestNameKind kind, IReadOnlyList<AgentRequestName> among) =>
+        among.Count > BuilderDirectory.MaxFound && kind == AgentRequestNameKind.House
+            ? []
+            : [.. among.Take(BuilderDirectory.MaxFound).Select(name => new AgentRequestOption(name.Id!, name.Label))];
+
+    private static AgentRequestQuestionKind KindOf(AgentRequestNameKind kind, bool hasOptions) => kind switch
+    {
+        AgentRequestNameKind.House => AgentRequestQuestionKind.Property,
+        AgentRequestNameKind.Booking => hasOptions ? AgentRequestQuestionKind.Choice : AgentRequestQuestionKind.Text,
+        _ => AgentRequestQuestionKind.Person,
+    };
+
+    private async Task<BuilderTurn> ComposeAsync(BuilderContext context, Understanding said, CancellationToken ct)
+    {
+        var state = context.State;
+        var composition = await composer.ComposeAsync(context, said, state.Proposal, ct);
+        var result = composition.Result;
+        switch (result.Outcome)
+        {
+            case AgentFlowCompositionOutcome.OutOfCredit:
+                return BuilderTurn.TryLater(state, BuilderFailure.OutOfCredit);
+            case AgentFlowCompositionOutcome.Unavailable:
+                return BuilderTurn.TryLater(state, BuilderFailure.Unavailable);
+            case AgentFlowCompositionOutcome.NotPossible:
+                return Stopped(context, result.Gap!, "composition");
+            case AgentFlowCompositionOutcome.NeedsAnswer:
+                return Ask(context, composition.Question!);
+            case AgentFlowCompositionOutcome.Invalid:
+                return context.MayAsk(options.Value.MaxQuestions)
+                    ? BuilderTurn.AskAgain(state with { Asked = state.Asked + 1 }, AgentBuilderTexts.Of("AskOtherWords"))
+                    : Stopped(context, new AgentRequestGap(AgentBuilderTexts.Of("GapTitle"), AgentBuilderTexts.Of("GapInvalidDetail"), null), "invalid");
+            case AgentFlowCompositionOutcome.AlreadyDone:
+                return new BuilderTurn(state with { Match = result.Change, Proposal = null }, AgentRequestStatus.Match);
+        }
+
+        var proposal = result.Proposal!;
+        if (result.Conflict is { } conflict)
+            return Conflicts(context, composition, proposal, conflict);
+
+        if (result.Change is { } change)
+        {
+            if (context.Flows.First(flow => flow.Flow.Id == change.FlowId) is { CanEdit: false } theirs)
+                return BuilderTurn.Stop(state, SomebodyElses(theirs));
+
+            state = Said(state with { Proposal = proposal, Match = change }, proposal);
+
+            // Who opened the flow to change it already knows which one it is: what comes next is the draft, not «there is already one».
+            return new BuilderTurn(state, state.Place.FlowId == change.FlowId ? AgentRequestStatus.Proposal : AgentRequestStatus.Match);
+        }
+
+        return new BuilderTurn(Said(state with { Proposal = proposal }, proposal), AgentRequestStatus.Proposal);
+    }
+
+    private static AgentRequestState Said(AgentRequestState state, AgentRequestProposal proposal) =>
+        state.Said(AgentRequestMessage.Casazen, proposal.Words)
+            .Said(AgentRequestMessage.Casazen, proposal.Definition.Steps.Any(step => step.Kind == AgentStepKind.Agent) ? string.Empty : AgentBuilderTexts.Of("NoAgentNeeded"));
+
+    private static BuilderTurn Conflicts(BuilderContext context, BuilderComposition composition, AgentRequestProposal proposal, AgentRequestMatch conflict)
+    {
+        if (context.Flows.First(flow => flow.Flow.Id == conflict.FlowId) is { CanEdit: false } theirs)
+            return BuilderTurn.Stop(context.State, SomebodyElses(theirs));
+
+        var question = new AgentRequestQuestion(
+            BuilderPlanReader.Cut(context.Refs.InText(composition.Question?.Text), 200) ?? AgentBuilderTexts.Of("ConflictQuestion"), AgentRequestQuestionKind.Choice, AgentRequestQuestionPurpose.Conflict)
+        {
+            Options =
+            [
+                new AgentRequestOption(BuilderKeys.Keep, conflict.Name, AgentBuilderTexts.Of("ConflictKeep")),
+                new AgentRequestOption(BuilderKeys.New, AgentBuilderTexts.Of("ConflictNew"), AgentBuilderTexts.Of("ConflictNewDetail", conflict.Name)),
+            ],
+        };
+        return BuilderTurn.Ask(context.State with { Proposal = proposal, Match = conflict }, question);
+    }
+
+    internal static AgentRequestGap SomebodyElses(AgentFlowView flow)
+    {
+        var owner = flow.People.GetValueOrDefault(flow.Flow.OwnerUserId);
+        return owner is null
+            ? new AgentRequestGap(AgentBuilderTexts.Of("GapNotYoursTitle", flow.Flow.Name), AgentBuilderTexts.Of("GapNotYoursDetailNoName"), AgentBuilderTexts.Of("GapNotYoursAskNoName")) { OwnersFlowId = flow.Flow.Id }
+            : new AgentRequestGap(AgentBuilderTexts.Of("GapNotYoursTitle", flow.Flow.Name), AgentBuilderTexts.Of("GapNotYoursDetail", owner), AgentBuilderTexts.Of("GapNotYoursAsk", owner)) { OwnersFlowId = flow.Flow.Id };
+    }
+
+    private async Task<BuilderTurn> ActAsync(BuilderContext context, Guid requestId, Understanding said, CancellationToken ct)
+    {
+        if (context.Abilities.Tools.Count == 0)
+            return said.Page is { } page ? Open(context, page, said.Reply) : Lacks(context, said);
+
+        return Read(context, await actions.GoOnAsync(context, requestId, context.WishOf(said), ct), didSomething: false, null);
+    }
+
+    private BuilderTurn Read(BuilderContext context, BuilderWork work, bool didSomething, string? url)
+    {
+        var state = work.State;
+        if (work.WaitsForYes)
+            return new BuilderTurn(state with { Proposal = null }, AgentRequestStatus.Asking);
+        if (work.Answer is not { } answer)
+            return BuilderTurn.TryLater(state, work.Failure);
+
+        context = context with { State = state };
+        var words = context.Refs.InText(answer.Text);
+        switch (answer.Status)
+        {
+            case ActionAnswer.Ask when answer.Question is { } question && context.MayAsk(options.Value.MaxQuestions):
+                return Ask(context, question);
+            case ActionAnswer.OpenPage when answer.Page is { } page:
+                return Open(context, page, answer.Text);
+            case ActionAnswer.Cannot or ActionAnswer.OpenPage or ActionAnswer.Ask:
+                return Stopped(context, BuilderGaps.From(answer.Lacking ?? new SaidLack(null, words, null, null), context), "action");
+            default:
+                state = state.Said(AgentRequestMessage.Casazen, words is { Length: > 0 } ? words : AgentBuilderTexts.Of("ActionDone"));
+                return didSomething || state.Actions > 0 ? Did(state, url) : BuilderTurn.Finish(state, new AgentRequestResult(AgentRequestResultKind.Action, AgentBuilderTexts.Of("ResultAnswer")));
+        }
+    }
+
+    private static BuilderTurn Did(AgentRequestState state, string? url) => BuilderTurn.Finish(
+        state.Said(AgentRequestMessage.Casazen, AgentBuilderTexts.Of("ActionEveryTime")), new AgentRequestResult(AgentRequestResultKind.Action, AgentBuilderTexts.Of("ResultAction"), Url: url));
+
+    private BuilderTurn Open(BuilderContext context, SaidPage page, string? reply)
+    {
+        var destination = BuilderNavigator.To(page, context);
+        if (destination?.Result is { } result)
+            return BuilderTurn.Finish(context.State.Said(AgentRequestMessage.Casazen, context.Refs.InText(reply) ?? string.Empty), result);
+        if (destination?.Unknown is { } unknown)
+            return BuilderTurn.Ask(context.State, WhichOne(context, unknown.Kind, unknown.Words.Length > 0 ? unknown.Words : unknown.Label, []));
+        if (destination?.Missing is { } missing)
+            return Ask(context, new SaidQuestion(AgentBuilderTexts.Of($"Missing{missing}"), missing.ToString(), null));
+
+        return Stopped(context, new AgentRequestGap(AgentBuilderTexts.Of("GapPermissionTitle"), AgentBuilderTexts.Of("GapPageDetail"), null), "page");
+    }
+
+    private async Task<BuilderTurn> RememberAsync(BuilderContext context, string sentence, AgentMemorySubjectView? chosen, CancellationToken ct)
+    {
+        var fact = context.Refs.InText(sentence) ?? string.Empty;
+        var answer = await memory.HandleAsync(context.OrgId, context.UserId, RememberThat + fact, new AgentMemoryPlace(context.State.Place.PropertyId, chosen), ct);
+        var state = context.State;
+        switch (answer.Outcome)
+        {
+            case AgentMemoryRequestOutcome.Saved:
+                return BuilderTurn.Finish(state.Said(AgentRequestMessage.Casazen, fact), new AgentRequestResult(AgentRequestResultKind.Action, AgentBuilderTexts.Of("MemorySaved")));
+            case AgentMemoryRequestOutcome.Conflict:
+                return BuilderTurn.Finish(
+                    state.Said(AgentRequestMessage.Casazen, AgentBuilderTexts.Of("MemoryConflict")),
+                    new AgentRequestResult(AgentRequestResultKind.Navigation, AgentBuilderTexts.Of("MemoryConflictTitle"), Url: AgentPages.Memory));
+            case AgentMemoryRequestOutcome.InSettings when answer.Memory?.Setting is { } setting:
+                return BuilderTurn.Finish(
+                    state.Said(AgentRequestMessage.Casazen, AgentBuilderTexts.Of("MemoryInSettings")),
+                    new AgentRequestResult(AgentRequestResultKind.Navigation, AgentBuilderTexts.Of("MemoryInSettingsTitle"), Url: setting.Url));
+            case AgentMemoryRequestOutcome.AskWhich:
+                return BuilderTurn.Ask(state, new AgentRequestQuestion(AgentBuilderTexts.Of("MemoryAbout"), AgentRequestQuestionKind.Choice, AgentRequestQuestionPurpose.Memory)
+                {
+                    Options = [.. answer.Choices.Select(choice => new AgentRequestOption($"{choice.Type}:{choice.Id:D}", choice.Label ?? choice.Type))],
+                    Memory = fact,
+                });
+            case AgentMemoryRequestOutcome.Off:
+                return Stopped(context, new AgentRequestGap(AgentBuilderTexts.Of("GapMemoryOffTitle"), AgentBuilderTexts.Of("GapMemoryOffDetail"), null), "memory off");
+            default:
+                return Stopped(context, new AgentRequestGap(AgentBuilderTexts.Of("GapMemoryTitle"), AgentBuilderTexts.Of("GapMemoryDetail"), null), "memory refused");
+        }
+    }
+
+    private BuilderTurn Lacks(BuilderContext context, Understanding said) =>
+        Stopped(context, BuilderGaps.From(said.Lacking ?? new SaidLack(null, null, null, null), context), "understanding");
+
+    // This line is the request for the development: it names the function that is missing, and never the words of the person.
+    private BuilderTurn Stopped(BuilderContext context, AgentRequestGap gap, string stage)
+    {
+        logger.LogInformation("CasaZen could not do what a request of org {OrgId} asks: function {MissingFunction}, stage {Stage}", context.OrgId, gap.Missing ?? "unknown", stage);
+        return BuilderTurn.Stop(context.State, gap);
+    }
+
+    private static AgentRequestGap NotUnderstood() => new(AgentBuilderTexts.Of("GapUnclearTitle"), AgentBuilderTexts.Of("GapUnclearDetail"), null);
+
+    private static bool SameWords(string left, string right) => SearchText.Fold(left) == SearchText.Fold(right);
+
+    private static string RequestOf(BuilderContext context) => AgentJson.Serialize(new
+    {
+        today = context.Today(),
+        conversation = context.Conversation(),
+        known = context.KnownNames(),
+        files = context.Files(),
+        place = context.Place(),
+        flows = context.Refs.Flows.Select(flow => BuilderFlowText.Short(flow.Key, flow.Value)),
+        draft = context.State.Proposal is { } draft ? new { note = "The person was looking at this draft: the last message is probably about it.", draft.Name, does = draft.Words } : null,
+    });
+}

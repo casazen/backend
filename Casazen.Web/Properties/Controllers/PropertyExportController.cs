@@ -4,6 +4,7 @@ using Casazen.Core.Properties.Contracts;
 using Casazen.Core.Properties.Services;
 using Casazen.Core.Services;
 using Casazen.Core.Utilities;
+using Casazen.Web.Agents.Support;
 using Casazen.Web.Authorization;
 using Casazen.Web.Infrastructure;
 using Microsoft.AspNetCore.Authorization;
@@ -22,6 +23,7 @@ public class PropertyExportController(
     TimeProvider timeProvider) : ControllerBase
 {
     [HttpGet]
+    [RecordsExport("property")]
     [Produces(PropertyExportCsv.ContentType)]
     [ProducesResponseType(typeof(FileContentResult), StatusCodes.Status200OK, PropertyExportCsv.ContentType)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]

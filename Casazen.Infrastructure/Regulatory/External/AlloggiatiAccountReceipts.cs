@@ -28,11 +28,11 @@ public sealed class AlloggiatiAccountReceipts(AppDbContext db, DirectAlloggiatiS
     /// <summary>After these days a receipt the portal does not have is no longer asked for every day; the first run of an account looks at all of <see cref="PortalDays"/>.</summary>
     public const int RetryDays = 7;
 
-    private const string AuthenticationFailed = "alloggiati_authentication_failed";
+    public const string AuthenticationFailed = "alloggiati_authentication_failed";
 
     private const string ReceiptUnavailable = "alloggiati_receipt_unavailable";
 
-    private bool Enabled => downloads.Allowed && flags.IsEnabled(FeatureFlags.HostTaskAutomation);
+    public bool Enabled => downloads.Allowed && flags.IsEnabled(FeatureFlags.HostTaskAutomation);
 
     /// <summary>
     /// The newest credentials of an account speak for it. Refused, they are not tried again until the host replaces them: repeated wrong passwords may
@@ -52,10 +52,20 @@ public sealed class AlloggiatiAccountReceipts(AppDbContext db, DirectAlloggiatiS
             .ToList();
     }
 
-    public async Task<int> DownloadAsync(AlloggiatiAccountTarget target, CancellationToken ct)
+    public Task<int> DownloadAsync(AlloggiatiAccountTarget target, CancellationToken ct) => DownloadAsync(target, days: null, ct);
+
+    /// <summary>The same download for the days somebody still looks for, however old: only the ones the archive does not have, and only what the portal keeps.</summary>
+    /// <exception cref="TimeoutException">The same account is being read right now.</exception>
+    public async Task<int> DownloadAsync(AlloggiatiAccountTarget target, IReadOnlyCollection<DateOnly>? days, CancellationToken ct)
     {
+        ArgumentNullException.ThrowIfNull(target);
         if (!Enabled)
             return 0;
+
+        await using var turn = await PostgresAdvisoryLocks.TryAcquireSessionLockAsync(
+            db, PostgresAdvisoryLocks.Scope.AlloggiatiAccountReceipts, $"{target.OrgId:N}:{target.AccountKey:N}", ct);
+        if (turn is null)
+            return days is null ? 0 : throw new TimeoutException("The receipts of this police account are already being downloaded.");
 
         var rows = await db.PropertyQuesturaCredentials.AsNoTracking()
             .Where(c => c.OrgId == target.OrgId && c.AccountKey == target.AccountKey)
@@ -65,8 +75,11 @@ public sealed class AlloggiatiAccountReceipts(AppDbContext db, DirectAlloggiatiS
             return 0;
 
         var account = rows[0];
-        var arrivals = await ArrivalsWithoutReceiptAsync(target, rows.Select(c => c.PropertyId).ToList(), account.LastVerificationOk is null, ct);
-        if (arrivals.Count == 0)
+        var today = clock.TodayInRomeAsDateOnly();
+        IReadOnlyList<IReadOnlyList<DateOnly>> wanted = days is null
+            ? (await ArrivalsWithoutReceiptAsync(target, rows.Select(c => c.PropertyId).ToList(), account.LastVerificationOk is null, ct)).Select(AlloggiatiReceiptDays.Of).ToList()
+            : (await WithoutReceiptAsync(target, days.Where(day => day >= today.AddDays(-PortalDays) && day < today), ct)).Select(day => new[] { day }).ToList();
+        if (wanted.Count == 0)
             return 0;
 
         string token;
@@ -83,11 +96,10 @@ public sealed class AlloggiatiAccountReceipts(AppDbContext db, DirectAlloggiatiS
         if (account.LastVerificationOk is null)
             await RecordVerificationAsync(account, ok: true, ct);
 
-        var today = clock.TodayInRomeAsDateOnly();
         var tried = new Dictionary<DateOnly, bool>();
-        foreach (var arrival in arrivals)
+        foreach (var either in wanted)
         {
-            foreach (var day in AlloggiatiReceiptDays.Of(arrival).Where(day => day < today))
+            foreach (var day in either.Where(day => day < today))
             {
                 if (!tried.TryGetValue(day, out var found))
                     tried[day] = found = await DownloadDayAsync(target, account, token, day, ct);
@@ -116,6 +128,23 @@ public sealed class AlloggiatiAccountReceipts(AppDbContext db, DirectAlloggiatiS
         return true;
     }
 
+    private async Task<IReadOnlyList<DateOnly>> WithoutReceiptAsync(AlloggiatiAccountTarget target, IEnumerable<DateOnly> days, CancellationToken ct)
+    {
+        var asked = days.Distinct().Order().ToList();
+        if (asked.Count == 0)
+            return asked;
+
+        var archived = await ArchivedAsync(target, asked[0].ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc), ct);
+        return asked.Where(day => !archived.Contains(day)).ToList();
+    }
+
+    private async Task<IReadOnlySet<DateOnly>> ArchivedAsync(AlloggiatiAccountTarget target, DateTime from, CancellationToken ct) =>
+        (await db.AlloggiatiReceipts.AsNoTracking()
+            .Where(r => r.OrgId == target.OrgId && r.AccountKey == target.AccountKey && r.Mode == AlloggiatiMode.Live && r.ReceiptDate >= from)
+            .Select(r => r.ReceiptDate)
+            .ToListAsync(ct))
+        .Select(DateOnly.FromDateTime).ToHashSet();
+
     private async Task<IReadOnlyList<DateTime>> ArrivalsWithoutReceiptAsync(
         AlloggiatiAccountTarget target, IReadOnlyCollection<Guid> propertyIds, bool firstRun, CancellationToken ct)
     {
@@ -130,11 +159,7 @@ public sealed class AlloggiatiAccountReceipts(AppDbContext db, DirectAlloggiatiS
         if (arrivals.Count == 0)
             return arrivals;
 
-        var archived = (await db.AlloggiatiReceipts.AsNoTracking()
-                .Where(r => r.OrgId == target.OrgId && r.AccountKey == target.AccountKey && r.Mode == AlloggiatiMode.Live && r.ReceiptDate >= from)
-                .Select(r => r.ReceiptDate)
-                .ToListAsync(ct))
-            .Select(DateOnly.FromDateTime).ToHashSet();
+        var archived = await ArchivedAsync(target, from, ct);
         return arrivals.Where(arrival => !AlloggiatiReceiptDays.Of(arrival).Any(archived.Contains)).ToList();
     }
 

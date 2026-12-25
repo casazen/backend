@@ -3,6 +3,7 @@ using Casazen.Core.Entities;
 using Casazen.Core.GuestPortal;
 using Casazen.Core.Identity.Contracts;
 using Casazen.Core.Platform.Contracts;
+using Casazen.Core.Regulatory;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Fiscal;
 using Casazen.Core.ServiceRequests.Enums;
@@ -119,6 +120,8 @@ public static partial class DemoShowcaseCatalog
         public const string SupplierStayCounts = "supplier-stay-counts";
 
         public const string BookingMove = "booking-move";
+
+        public const string ManagementAgents = "management-agents";
 
         public const string StayJourneyBlocked = "stay-journey-blocked";
 
@@ -645,6 +648,9 @@ public static partial class DemoShowcaseCatalog
         // Template only (Features:ComplianceWorkbench): the rooms a host confirms day by day before the ROSS1000 month goes out.
         public const string ComplianceWorkbench = "compliance-workbench";
 
+        // Template only (Features:AgentEngine, AgentScripts, HostTaskAutomation): an evening of the ready flow «Ricevute e verifica degli invii», with what each receipt says.
+        public const string ComplianceEveningCheck = "compliance-evening-check";
+
         // Template only (Features:DashboardTodayCards): the work a card opens, with the data its panel finds ready.
         public const string DashboardWorkPanels = "dashboard-work-panels";
 
@@ -724,6 +730,7 @@ public static partial class DemoShowcaseCatalog
         Scenario.CompliancePlaces,
         Scenario.SupplierStayCounts,
         Scenario.BookingMove,
+        Scenario.ManagementAgents,
         Scenario.StayJourneyBlocked,
         Scenario.StayTasksPanel,
         Scenario.CheckinQueueCases,
@@ -886,6 +893,7 @@ public static partial class DemoShowcaseCatalog
         Scenario.HostAutomations,
         Scenario.DashboardGuestPanels,
         Scenario.ComplianceWorkbench,
+        Scenario.ComplianceEveningCheck,
         Scenario.DashboardWorkPanels,
         Scenario.GuestListGroupFilter,
         Scenario.AgencyLateArrival,
@@ -1185,6 +1193,14 @@ public static partial class DemoShowcaseCatalog
     public static IReadOnlyList<DemoGuestGroupFilterTemplate> GuestGroupFilterExamples { get; } =
     [
         new("TEST Ospiti di lingua tedesca", Language: "de", ["ospite.de.uno@example.com", "ospite.de.due@example.com"], Scenario.GuestListGroupFilter),
+    ];
+
+    public static IReadOnlyList<DemoReceiptCheckTemplate> ReceiptCheckExamples { get; } =
+    [
+        new(ArrivedDaysAgo: 5, Guests: 2, HasReceipt: true, RecordsInReceipt: 2, Problem: null, Scenario.ComplianceEveningCheck),
+        new(ArrivedDaysAgo: 4, Guests: 3, HasReceipt: true, RecordsInReceipt: 2, Problem: LedgerCodes.CountDiffers, Scenario.ComplianceEveningCheck),
+        new(ArrivedDaysAgo: 3, Guests: 2, HasReceipt: true, RecordsInReceipt: null, Problem: LedgerCodes.ReceiptUnreadable, Scenario.ComplianceEveningCheck),
+        new(ArrivedDaysAgo: 2, Guests: 4, HasReceipt: false, RecordsInReceipt: null, Problem: LedgerCodes.ReceiptMissing, Scenario.ComplianceEveningCheck),
     ];
 
     public static IReadOnlyList<DemoAgencyLateArrivalTemplate> AgencyLateArrivalExamples { get; } =
@@ -3561,6 +3577,10 @@ public sealed record DemoDashboardCleaningAssignTemplate(
     string Scenario);
 
 public sealed record DemoGuestGroupFilterTemplate(string GroupName, string Language, IReadOnlyList<string> GuestEmails, string Scenario);
+
+/// <param name="RecordsInReceipt">Null when there is no receipt, or its number cannot be read.</param>
+/// <param name="Problem">Null when the receipt proves the arrival.</param>
+public sealed record DemoReceiptCheckTemplate(int ArrivedDaysAgo, int Guests, bool HasReceipt, int? RecordsInReceipt, string? Problem, string Scenario);
 
 public sealed record DemoAgencyLateArrivalTemplate(
     TimeOnly AgencyLateArrivalUntil, string PropertyKey, TimeOnly? CheckInTo, TimeOnly? OwnLateArrivalUntil, string Scenario);

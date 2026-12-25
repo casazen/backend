@@ -70,7 +70,6 @@ public class DeepSeekAiProvider(
         AiOptions config,
         CancellationToken cancellationToken)
     {
-        var baseUrl = config.AnthropicBaseUrl.TrimEnd('/');
         var payload = new
         {
             model = config.Model,
@@ -78,16 +77,7 @@ public class DeepSeekAiProvider(
             messages = new[] { new { role = "user", content = prompt } },
         };
 
-        var client = httpClientFactory.CreateClient("DeepSeek");
-        using var request = new HttpRequestMessage(HttpMethod.Post, $"{baseUrl}/v1/messages");
-        request.Headers.Add("x-api-key", config.ApiKey);
-        request.Headers.Add("anthropic-version", "2023-06-01");
-        request.Content = new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json");
-
-        using var response = await client.SendAsync(request, cancellationToken);
-        response.EnsureSuccessStatusCode();
-
-        var json = await response.Content.ReadAsStringAsync(cancellationToken);
+        var json = await PostMessagesAsync(httpClientFactory.CreateClient("DeepSeek"), config, payload, cancellationToken);
         var content = DeepSeekWebSearchClient.ExtractTextContent(json) ?? string.Empty;
         var (promptTokens, completionTokens) = DeepSeekWebSearchClient.ExtractUsage(json);
         return new AiGenerationResult(content, promptTokens, completionTokens, tier, false);
@@ -180,15 +170,7 @@ public class DeepSeekAiProvider(
             if (request.Temperature is { } anthropicTemperature)
                 anthropicPayload["temperature"] = anthropicTemperature;
 
-            using var anthropicRequest = new HttpRequestMessage(HttpMethod.Post, $"{config.AnthropicBaseUrl.TrimEnd('/')}/v1/messages");
-            anthropicRequest.Headers.Add("x-api-key", config.ApiKey);
-            anthropicRequest.Headers.Add("anthropic-version", "2023-06-01");
-            anthropicRequest.Content = new StringContent(JsonSerializer.Serialize(anthropicPayload), Encoding.UTF8, "application/json");
-
-            using var anthropicResponse = await client.SendAsync(anthropicRequest, cancellationToken);
-            anthropicResponse.EnsureSuccessStatusCode();
-
-            var anthropicJson = await anthropicResponse.Content.ReadAsStringAsync(cancellationToken);
+            var anthropicJson = await PostMessagesAsync(client, config, anthropicPayload, cancellationToken);
             var (anthropicPrompt, anthropicCompletion) = DeepSeekWebSearchClient.ExtractUsage(anthropicJson);
             return new AiGenerationResult(
                 DeepSeekWebSearchClient.ExtractTextContent(anthropicJson) ?? string.Empty,
@@ -245,6 +227,18 @@ public class DeepSeekAiProvider(
         return new AiGenerationResult(content, promptTokens, completionTokens, tier, FromCache: false, ImagesRead: images.Count);
     }
 
+    private static async Task<string> PostMessagesAsync(HttpClient client, AiOptions config, object payload, CancellationToken cancellationToken)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Post, $"{config.AnthropicBaseUrl.TrimEnd('/')}/v1/messages");
+        request.Headers.Add("x-api-key", config.ApiKey);
+        request.Headers.Add("anthropic-version", "2023-06-01");
+        request.Content = new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json");
+
+        using var response = await client.SendAsync(request, cancellationToken);
+        response.EnsureSuccessStatusCode();
+        return await response.Content.ReadAsStringAsync(cancellationToken);
+    }
+
     private async Task<string> PostChatAsync(
         HttpClient client,
         AiOptions config,
@@ -292,12 +286,12 @@ public class DeepSeekAiProvider(
         httpRequest.Content = new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json");
 
         using var response = await client.SendAsync(httpRequest, cancellationToken);
-        ReportDroppedFields(response, url, config);
+        ReportDroppedFields(response, url, config, logger);
         response.EnsureSuccessStatusCode();
         return await response.Content.ReadAsStringAsync(cancellationToken);
     }
 
-    private void ReportDroppedFields(HttpResponseMessage response, string url, AiOptions config)
+    internal static void ReportDroppedFields(HttpResponseMessage response, string url, AiOptions config, ILogger logger)
     {
         if (!response.Headers.TryGetValues(DroppedFieldsHeader, out var values))
             return;

@@ -210,6 +210,17 @@ public class ConfigurationFeatureFlagsTests
                 "ReportsSuite",
                 "ComplianceWorkbench",
                 "CheckoutOnePage",
+                "AgentEngine",
+                "AgentBuilder",
+                "AgentScripts",
+                "AgentWebhooks",
+                "AgentFlowUpdates",
+                "AgentMemory",
+                "AgentImprovement",
+                "AutomationSuggestions",
+                "AgentMcp",
+                "AgentBrowser",
+                "AgentSpidAccess",
             },
             FeatureFlags.All);
     }

@@ -1,9 +1,12 @@
 using System.Reflection;
 using Casazen.Core.Events;
 using Casazen.Core.GuestPortal;
+using Casazen.Core.GuestPortal.Contracts;
 using Casazen.Core.Services;
 using Casazen.Infrastructure.GuestPortal;
+using Casazen.Infrastructure.GuestPortal.Services;
 using Casazen.Web.BackgroundJobs;
+using Casazen.Web.GuestPortal.Jobs;
 using Casazen.Web.Infrastructure;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
@@ -35,6 +38,11 @@ public static class GuestPortalServiceCollectionExtensions
         services.AddScoped<GuestSupplierCaseFiles>();
         services.AddScoped<GuestSupplierPayouts>();
         services.AddScoped<GuestPortalHostNotifications>();
+        services.AddScoped<IGuestStayChangeService, GuestStayChangeService>();
+        services.AddScoped<GuestStayOfferNotice>();
+        services.AddScoped<IGuestStayOffers, GuestStayOffers>();
+        services.AddScoped<IGuestGuideTranslationQueue, GuestGuideTranslationQueue>();
+        services.AddScoped<IGuestHouseGuideWriter, GuestHouseGuideWriter>();
         services.AddScoped<GuestPortalInvoiceData>();
         services.AddScoped<GuestHostExtraTranslator>();
         services.AddScoped<GuestGuideTranslator>();

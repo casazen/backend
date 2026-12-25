@@ -1,0 +1,81 @@
+using Casazen.Core.Agents;
+using Casazen.Core.Agents.Entities;
+using Casazen.Core.Agents.Enums;
+using Casazen.Core.Agents.Models;
+using Casazen.Core.Features;
+using Casazen.Infrastructure.Agents.Services.Builder;
+using Casazen.Infrastructure.Data;
+using Hangfire;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
+
+namespace Casazen.Infrastructure.Agents.Jobs;
+
+/// <summary>Deletes what has been kept long enough. It runs with the engine off too: turning a function off never makes its data stay longer.</summary>
+[DisableConcurrentExecution(timeoutInSeconds: 60)]
+public sealed class AgentLearningRetentionJob(AppDbContext db, BuilderDraftCleaner drafts, IFeatureFlags featureFlags, TimeProvider clock, ILogger<AgentLearningRetentionJob> logger)
+{
+    public const string RecurringJobId = "agent-learning-retention";
+    public const string Cron = "25 3 * * *";
+
+    public async Task ExecuteAsync(CancellationToken ct)
+    {
+        var now = clock.GetUtcNow().UtcDateTime;
+        var oldestAction = now.AddDays(-OperatorAction.RetentionDays);
+        var actions = await db.OperatorActions.IgnoreQueryFilters([AppDbContext.TenantQueryFilter]).Where(a => a.OccurredAt < oldestAction).ExecuteDeleteAsync(ct);
+        var suggestions = await db.AutomationSuggestions.IgnoreQueryFilters([AppDbContext.TenantQueryFilter])
+            .Where(s => s.Status == AutomationSuggestionStatus.Proposed && s.UpdatedAt < oldestAction).ExecuteDeleteAsync(ct);
+        await drafts.DiscardExpiredAsync(now, ct);
+        var requests = await db.AgentRequests.IgnoreQueryFilters([AppDbContext.TenantQueryFilter])
+            .Where(r => r.ExpiresAt < now && r.Status != AgentRequestStatus.Done).ExecuteDeleteAsync(ct);
+
+        var asked = await AskAgainAsync(now, ct);
+        var memories = await DeleteMemoriesAsync(now, ct);
+        logger.LogInformation(
+            "Agent learning retention: {Actions} actions, {Suggestions} suggestions, {Requests} requests and {Memories} memories deleted, {Asked} memories to confirm again",
+            actions, suggestions, requests, memories, asked);
+    }
+
+    // Agreements with people change: after six months the memory goes back to the person, who has a month to say it is still true.
+    private async Task<int> AskAgainAsync(DateTime now, CancellationToken ct)
+    {
+        if (!featureFlags.IsOn(FeatureFlags.AgentMemory))
+            return 0;
+
+        var until = now.AddDays(AgentMemoryRules.RecheckAnswerDays);
+        var settings = db.AgentOrgSettings.IgnoreQueryFilters([AppDbContext.TenantQueryFilter]);
+        return await db.AgentMemories.IgnoreQueryFilters([AppDbContext.TenantQueryFilter])
+            .Where(m => m.Status == AgentMemoryStatus.Active && m.ExpiresAt <= now && (m.Scope == AgentMemoryScope.Person || m.Scope == AgentMemoryScope.Supplier))
+            .Where(m => m.SourceReference == null || m.SourceReference != AgentMemoryRules.UntilReference)
+            .Where(m => !settings.Any(s => s.OrgId == m.OrgId && !s.MemoryEnabled))
+            .ExecuteUpdateAsync(
+                set => set.SetProperty(m => m.Status, AgentMemoryStatus.Proposed)
+                    .SetProperty(m => m.SourceReference, AgentMemoryRules.RecheckReference)
+                    .SetProperty(m => m.ExpiresAt, until)
+                    .SetProperty(m => m.UpdatedAt, now),
+                ct);
+    }
+
+    private async Task<int> DeleteMemoriesAsync(DateTime now, CancellationToken ct)
+    {
+        var refusedBefore = now.AddDays(-AgentMemoryRules.RejectedDays);
+        var rows = db.AgentMemories.IgnoreQueryFilters([AppDbContext.TenantQueryFilter]);
+        var deleted = await rows
+            .Where(m => m.ExpiresAt <= now || (m.Status == AgentMemoryStatus.Rejected && m.UpdatedAt < refusedBefore))
+            .ExecuteDeleteAsync(ct);
+
+        // A house sold, a supplier left, a flow removed: nobody could find what was remembered about them.
+        var houses = db.Properties.IgnoreQueryFilters();
+        var suppliers = db.TrustedSuppliers.IgnoreQueryFilters();
+        var members = db.OrgMembers.IgnoreQueryFilters();
+        var flows = db.AgentFlows.IgnoreQueryFilters();
+        var guests = db.Guests.IgnoreQueryFilters();
+        return deleted + await rows
+            .Where(m => (m.PropertyId != null && !houses.Any(p => p.Id == m.PropertyId && p.OrgId == m.OrgId))
+                        || (m.SubjectType == AgentMemorySubjectTypes.Supplier && !suppliers.Any(s => s.OrgId == m.OrgId && s.SupplierOrgId == m.SubjectId && s.RemovedAt == null))
+                        || (m.SubjectType == AgentMemorySubjectTypes.Member && !members.Any(member => member.Id == m.SubjectId && member.OrgId == m.OrgId))
+                        || (m.SubjectType == AgentMemorySubjectTypes.Flow && !flows.Any(f => f.Id == m.SubjectId && f.OrgId == m.OrgId && f.DeletedAt == null))
+                        || (m.SubjectType == AgentMemorySubjectTypes.Guest && !guests.Any(g => g.Id == m.SubjectId && g.OrgId == m.OrgId && !g.IsDeleted && g.DataAnonymizedDate == null)))
+            .ExecuteDeleteAsync(ct);
+    }
+}

@@ -31,6 +31,8 @@
     <ProjectReference Include="..\Casazen.Web\Casazen.Web.csproj" />
     <ProjectReference Include="..\Casazen.Core\Casazen.Core.csproj" />
     <ProjectReference Include="..\Casazen.Infrastructure\Casazen.Infrastructure.csproj" />
+    <!-- It compiles two sources of the other projects too: its names stay behind an alias. -->
+    <ProjectReference Include="..\Casazen.BrowserHost\Casazen.BrowserHost.csproj" Aliases="BrowserHost" />
   </ItemGroup>
 
   <ItemGroup>

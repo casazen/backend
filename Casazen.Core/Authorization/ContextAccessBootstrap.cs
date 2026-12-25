@@ -28,6 +28,7 @@ public static class ContextAccessBootstrap
                 HostPermissions.VerificationDecision,
                 HostPermissions.GuestPortalManage,
                 HostPermissions.Marketing,
+                .. HostPermissions.Agents,
             ]),
         new(
             JwtRole: "LongTermLandlord",
@@ -43,6 +44,7 @@ public static class ContextAccessBootstrap
                 "lease.create",
                 "lease.sign",
                 "lease.register",
+                .. HostPermissions.Agents,
             ]),
         new(
             JwtRole: "Admin",

@@ -5,6 +5,7 @@ using Casazen.Core.Entities.Enums;
 using Casazen.Core.Enums;
 using Casazen.Core.Features;
 using Casazen.Core.GuestPortal;
+using Casazen.Core.Messages.Contracts;
 using Casazen.Core.Services;
 using Casazen.Infrastructure.Services;
 using Microsoft.EntityFrameworkCore;
@@ -72,6 +73,21 @@ public sealed class AssistantAutoSendPipelineTests : IDisposable
 
         Assert.Equal(AssistantDecision.Drafted, outcome.Decision);
         Assert.Equal([AutoSendRules.BelowThresholdCode], (await _rig.Db.AssistantDecisionLogs.SingleAsync()).GateFailures);
+        NothingSent();
+    }
+
+    [Fact]
+    public async Task ProcessInbound_AnAgentAnswersThisHouse_LeavesTheDraftToAPerson()
+    {
+        await SeedAsync(autoSend: true);
+        var message = await _rig.GuestWritesAsync("Dove posso parcheggiare?");
+        var desk = new Mock<IGuestConversationDesk>();
+        desk.Setup(d => d.IsFollowedByAgentAsync(_rig.OrgId, _rig.World.Granted.Id, It.IsAny<Guid?>(), It.IsAny<CancellationToken>())).ReturnsAsync(true);
+
+        var outcome = await _rig.Service(new ThresholdAutoSendGate(_rig.Db, _rig.Flags, desk.Object)).ProcessInboundAsync(_rig.OrgId, _rig.Key, message.Id, AssistantProcessOptions.Automatic);
+
+        Assert.Equal(AssistantDecision.Drafted, outcome.Decision);
+        Assert.Equal([AutoSendVerdict.AgentAnswersCode], (await _rig.Db.AssistantDecisionLogs.SingleAsync()).GateFailures);
         NothingSent();
     }
 

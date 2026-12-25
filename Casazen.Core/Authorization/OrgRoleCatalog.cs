@@ -128,12 +128,14 @@ public static class OrgRoleCatalog
         "property.read", "property.write", "booking.read", "booking.write", "payment.read", "payment.write",
         "ota.read", "ota.write", "guest.read", "guest.write",
         .. HostPermissions.ShortRentFine,
+        .. HostPermissions.Agents,
     ];
 
     private static readonly string[] LongRentOperational =
     [
         "property.read", "property.write", "lease.read", "lease.create", "lease.sign", "lease.register",
         "rent.read", "rent.manage",
+        .. HostPermissions.Agents,
     ];
 
     /// <summary>
@@ -159,11 +161,11 @@ public static class OrgRoleCatalog
         // Collaborator: reads properties and bookings, handles guests and asks the suppliers for interventions (AM-03); no
         // prices, CIN, bookings, payments, no erasure of guests, no Alloggiati declaration. In long-term only the property list.
         new(9, ShortRent, StaffRoleKey,
-            ["property.read", "booking.read", "guest.read", "guest.write", HostPermissions.ServiceRequestWrite]),
-        new(10, LongRent, StaffRoleKey, ["property.read"]),
+            ["property.read", "booking.read", "guest.read", "guest.write", HostPermissions.ServiceRequestWrite, .. HostPermissions.Agents]),
+        new(10, LongRent, StaffRoleKey, ["property.read", .. HostPermissions.Agents]),
 
-        new(11, ShortRent, AccountantRoleKey, ["property.read", "booking.read", "payment.read"]),
-        new(12, LongRent, AccountantRoleKey, ["property.read", "lease.read"]),
+        new(11, ShortRent, AccountantRoleKey, ["property.read", "booking.read", "payment.read", .. HostPermissions.Agents]),
+        new(12, LongRent, AccountantRoleKey, ["property.read", "lease.read", .. HostPermissions.Agents]),
 
         new(13, AccountContext.Key, AccountContext.RoleKeys.Manager, [AccountContext.Permissions.SuppliersManage]),
     ];

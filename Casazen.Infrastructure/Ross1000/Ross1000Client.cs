@@ -18,11 +18,11 @@ public sealed class Ross1000Client(HttpClient http)
     internal static readonly XNamespace Soap = "http://schemas.xmlsoap.org/soap/envelope/";
     internal static readonly XNamespace Service = "http://checkin.ws.service.turismo5.gies.it/";
 
-    public async Task<Ross1000Result> SendAsync(PropertyIstatCredentials credentials, Ross1000Movement movement, CancellationToken ct)
+    public async Task<Ross1000Result> SendAsync(Uri address, PropertyIstatCredentials credentials, Ross1000Movement movement, CancellationToken ct)
     {
         var envelope = new XElement(Soap + "Envelope", new XElement(Soap + "Body",
             new XElement(Service + "inviaMovimentazioneList", movement.Xml)));
-        using var request = new HttpRequestMessage(HttpMethod.Post, Lombardia);
+        using var request = new HttpRequestMessage(HttpMethod.Post, address);
         request.Headers.Authorization = new AuthenticationHeaderValue("Basic",
             Convert.ToBase64String(Encoding.UTF8.GetBytes($"{credentials.Username}:{credentials.Password}")));
         request.Headers.Add("SOAPAction", "\"\"");

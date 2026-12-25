@@ -5,6 +5,7 @@ using Casazen.Core.Services;
 using Casazen.Infrastructure.Data;
 using Casazen.Infrastructure.Ross1000;
 using Casazen.Tests.Integration.Postgres;
+using Casazen.Tests.Unit;
 using Casazen.Web.Extensions;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.EntityFrameworkCore;
@@ -100,5 +101,29 @@ public sealed class Ross1000SubmissionIntegrationTests(Ross1000SubmissionFactory
             Assert.Equal("accepted", (await sent.Content.ReadFromJsonAsync<Ross1000Preview>())!.State);
         }
         Assert.Equal(1, factory.Transport.Sends);
+    }
+
+    [PostgresFact]
+    public async Task ARegionStillToVerifySendsNothingAndSaysWhy()
+    {
+        var owner = "ross1000-region-" + Guid.NewGuid().ToString("N");
+        var property = await factory.SeedPropertyAsync(owner);
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            await db.Properties.IgnoreQueryFilters().Where(p => p.Id == property.Id)
+                .ExecuteUpdateAsync(s => s.SetProperty(p => p.ComuneIstatCode, ComuneTestData.Bologna).SetProperty(p => p.Country, "IT"));
+        }
+
+        using var client = factory.CreateAuthenticatedClient(owner, "PropertyOwner");
+        var sends = factory.Transport.Sends;
+        var answer = await client.PostAsJsonAsync($"/api/properties/{property.Id}/ross1000/2026-01-02/send",
+            new { capacity = new Ross1000Capacity(false, 0, 0, 0), hash = "any" });
+
+        Assert.Equal(HttpStatusCode.Conflict, answer.StatusCode);
+        var problem = await answer.Content.ReadFromJsonAsync<System.Text.Json.JsonElement>();
+        Assert.Equal("unsupported", problem.GetProperty("code").GetString());
+        Assert.Equal("to_verify", problem.GetProperty("area").GetString());
+        Assert.Equal(sends, factory.Transport.Sends);
     }
 }

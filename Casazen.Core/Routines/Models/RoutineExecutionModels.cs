@@ -49,6 +49,9 @@ public static class RoutineCodes
 
     public const string ReviewInviteNotSent = "review_invite_not_sent";
 
+    // An active automation answers the guests of this house: two answers to one message would confuse them.
+    public const string AgentAnswers = "routine_agent_answers";
+
     public const string BookingNotActive = "routine_booking_not_active";
 
     public const string StayChangeMissing = "routine_stay_change_missing";

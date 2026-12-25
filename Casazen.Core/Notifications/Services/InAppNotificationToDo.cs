@@ -1,3 +1,5 @@
+using Casazen.Core.Agents.Contracts;
+using Casazen.Core.Agents.Portals;
 using Casazen.Core.Entities;
 using Casazen.Core.Services;
 
@@ -56,6 +58,10 @@ public static class InAppNotificationToDo
         PushTypes.OwnerCloseReminder,
         PushTypes.CampaignFailed,
         PushTypes.SocialPostFailed,
+        AgentNotificationTypes.Question,
+        AgentNotificationTypes.HandedOver,
+        PortalNotificationTypes.AccessNeeded,
+        PortalNotificationTypes.Stopped,
     ];
 
     private static readonly HashSet<string> TypeSet = new(Types, StringComparer.Ordinal);

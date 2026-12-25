@@ -1,5 +1,6 @@
 using Casazen.Core.Services;
 using Casazen.Infrastructure.Data;
+using Casazen.Infrastructure.Ross1000;
 using Casazen.Infrastructure.Services;
 using Casazen.Web.Authorization;
 using Microsoft.AspNetCore.Authorization;
@@ -18,7 +19,10 @@ public sealed class DirectPortalRoutesController(
     IConfiguration configuration, IWebHostEnvironment environment) : ControllerBase
 {
     public sealed record CutoverRequest(bool PreviousSendersDisabled, bool PeriodReconciled, string? DelegationVersion, ExpectedPropertySenders? ExpectedSenders = null);
-    public sealed record RoutesView(DirectPortalDates EffectiveFrom, bool AlloggiatiAvailable, bool IstatAvailable, bool IstatSupported, string DelegationVersion);
+    public sealed record RoutesView(DirectPortalDates EffectiveFrom, bool AlloggiatiAvailable, bool IstatAvailable, bool IstatSupported, string DelegationVersion, IstatAreaView? IstatArea = null);
+
+    /// <param name="Status"><c>NoAddress</c>, <c>ToVerify</c> or <c>Verified</c>: CasaZen sends only where it is verified.</param>
+    public sealed record IstatAreaView(string Status, string? Host, string Source, DateOnly CheckedOn);
 
     [HttpGet]
     public async Task<ActionResult<RoutesView>> Get(Guid propertyId, CancellationToken ct)
@@ -68,9 +72,12 @@ public sealed class DirectPortalRoutesController(
         var italy = string.Equals(property.Country, "IT", StringComparison.OrdinalIgnoreCase);
         var police = italy && environment.IsProduction() && configuration.GetValue<bool>("Alloggiati:DirectEnabled")
             && await db.PropertyQuesturaCredentials.AnyAsync(r => r.OrgId == orgId && r.PropertyId == propertyId, ct);
-        var istatSupported = italy && property.ComuneIstatCode is { Length: 6 } code && code.StartsWith("013", StringComparison.Ordinal)
-            && environment.IsProduction() && configuration.GetValue<bool>("Ross1000:Enabled");
+        var area = italy && property.ComuneIstatCode is { Length: 6 } code
+            ? await Ross1000Areas.From(configuration).OfComuneAsync(db, code, ct)
+            : null;
+        var istatSupported = area is { Status: Ross1000AreaStatus.Verified } && Ross1000DayService.IsEnabled(configuration, environment);
         var istat = istatSupported && await db.PropertyIstatCredentials.AnyAsync(r => r.OrgId == orgId && r.PropertyId == propertyId && r.StructureCode != null, ct);
-        return new(await routes.ReadAsync(orgId, propertyId, ct), police, istat, istatSupported, AlloggiatiDelegationTexts.CurrentVersion);
+        return new(await routes.ReadAsync(orgId, propertyId, ct), police, istat, istatSupported, AlloggiatiDelegationTexts.CurrentVersion,
+            area is null ? null : new(area.Status.ToString(), area.Address?.Host, area.Source, area.CheckedOn));
     }
 }

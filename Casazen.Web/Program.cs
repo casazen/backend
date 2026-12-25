@@ -13,6 +13,7 @@ using Casazen.Infrastructure.Services;
 using Casazen.Infrastructure.Data;
 using Casazen.Infrastructure.Data.Encryption;
 using Casazen.Infrastructure.Octorate;
+using Casazen.Web.Agents.DependencyInjection;
 using Casazen.Web.BackgroundJobs;
 using Casazen.Web.Configuration;
 using Casazen.Web.Extensions;
@@ -115,6 +116,8 @@ builder.Services.AddScoped<IAlloggiatiWebService, AlloggiatiWebService>();
 builder.Services.AddScoped<IPricingAdapterService, PricingAdapterService>();
 builder.Services.AddScoped<IListingPriceSuggestionService, ListingPriceSuggestionService>();
 builder.Services.AddCasazenAiProvider(builder.Configuration);
+builder.Services.AddAgentEngine();
+builder.Services.AddAgentModel();
 builder.Services.AddScoped<ITrustedSupplierService, TrustedSupplierService>();
 builder.Services.AddScoped<ILeaseWorkflowService, LeaseWorkflowService>();
 builder.Services.AddScoped<ILeaseDocumentService, LeaseDocumentService>();
@@ -152,6 +155,8 @@ builder.Services.AddApprovalQueueActions();
 builder.Services.AddMessageAssistant();
 
 builder.Services.AddOtaReviews();
+
+builder.Services.AddAgentScripts();
 
 builder.Services.AddCasazenMarketplace(builder.Configuration);
 

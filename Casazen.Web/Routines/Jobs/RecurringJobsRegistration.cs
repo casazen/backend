@@ -1,3 +1,4 @@
+using Casazen.Core.Agents;
 using Casazen.Core.Features;
 using Casazen.Core.Options;
 using Hangfire;
@@ -35,5 +36,8 @@ public static partial class RecurringJobsRegistration
         RegisterMaintenanceJobs(recurringJobManager);
         ConfigureHostTaskAutomation(recurringJobManager, featureFlags.IsEnabled(FeatureFlags.HostTaskAutomation));
         ConfigureHostAutomations(recurringJobManager, featureFlags.IsEnabled(FeatureFlags.DashboardTodayCards));
+        ConfigureAgentEngine(recurringJobManager, featureFlags.IsEnabled(FeatureFlags.AgentEngine));
+        ConfigureAgentFlowUpdates(recurringJobManager, featureFlags.IsOn(FeatureFlags.AgentFlowUpdates));
+        ConfigureAgentLearning(recurringJobManager, featureFlags);
     }
 }

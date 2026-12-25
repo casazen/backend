@@ -12,6 +12,8 @@ API **.NET 10** + **PostgreSQL 16** per CasaZen: immobili, prenotazioni, ospiti,
 | `Casazen.Core` | entità, regole di dominio, interfacce di servizio e repository, `Features/FeatureFlags.cs` |
 | `Casazen.Infrastructure` | EF Core e migrazioni, repository, servizi, integrazioni esterne |
 | `Casazen.Web` | controller, DTO, autenticazione e policy, middleware, DI, job Hangfire |
+| `Casazen.BrowserHost` | servizio separato con il browser isolato che entra nei siti collegati; unico progetto che avvia Chromium |
+| `Casazen.ScriptHost` | processo isolato che esegue gli script degli agenti; unico progetto che usa l'interprete JavaScript |
 | `Casazen.Tests` | test unitari, di integrazione (PostgreSQL reale) e vincoli architetturali |
 
 Il flusso delle dipendenze è Web → Core/Infrastructure; il dominio resta in Core. L'organizzazione (`OrgId`) e l'ambito sugli immobili sono controlli di accesso ai dati, non filtri opzionali: usa lo scope e le policy esistenti e non accettare un `OrgId` del client come autorità. Stack: Auth0 (JWT su ogni `/api`), Stripe (webhook con firma verificata), Resend (email in coda su Hangfire), Hangfire (uno schema per ambiente). Ogni funzione nuova va dietro un **feature flag** spento di default nella configurazione versionata (`Features:<Nome>`, variabile `Features__<Nome>`, dichiarate in `Casazen.Core/Features/FeatureFlags.cs`). Ogni rilascio sull'ambiente di test (merge in `develop`) accende sul backend di test, su Railway, i flag `Features__<Nome>` delle funzioni rilasciate, perché vanno provate. Restano spenti solo i flag dichiarati senza un flusso completo. In produzione i flag restano spenti finché l'utente non ne approva l'attivazione.
@@ -33,7 +35,7 @@ Prima di creare un file, individua il caso d'uso e cerca il suo contratto, l'imp
 | Account e accessi | `Users`, `Authorization`, `Organizations`, `OrgTeam`, `HostInvites`, `Onboarding`, `Multitenancy` |
 | Comunicazioni e acquisizione | `Messages`, `WhatsApp`, `Email`, `Notifications`, `Push`, `Crm`, `Marketing` |
 | Siti e ricerca | `SiteConnections`, `SiteDocuments`, `SiteProfile`, `Branding`, `Seo`, `Search` |
-| Operatività | `Dashboard`, `Operations`, `Scheduling`, `Approvals`, `Routines`, `Assistant`, `Demo` |
+| Operatività | `Dashboard`, `Operations`, `Scheduling`, `Approvals`, `Routines`, `Assistant`, `Agents`, `Demo` |
 | Componenti tecnici condivisi | `Platform`, `Data`, `Features`, `HealthChecks`, `Http`, `Middleware`, `Resources`, `Storage`, `Exceptions`, `Utilities`, `Validation` |
 <!-- areas:end -->
 
@@ -48,6 +50,8 @@ Prima di creare un file, individua il caso d'uso e cerca il suo contratto, l'imp
 | Casazen.Core | `<Area>/Contracts` per contratti applicativi, `Entities`, `Enums`, `Events`, `Options`, `Repositories` per le relative definizioni. Regole pure senza dipendenze da EF, HTTP o provider. |
 | Casazen.Infrastructure | `<Area>/Services` per implementazioni, `Repositories` e `Configurations` per persistenza e mapping EF, `External` per adattatori, `Jobs` per lavori asincroni. `Data` ospita il contesto, la cifratura e i seed condivisi. Le migrazioni e lo snapshot restano in `Migrations`. |
 | Casazen.Web | `<Area>/Controllers`, `DTOs`, `Mapping`, `DependencyInjection`, `Configuration`, `HostedServices`, `Jobs` e `Hubs`. Controller sottili per autorizzazione, input e risposta. In `Program.cs` componi le registrazioni. |
+| Casazen.BrowserHost | Sorgenti alla radice del progetto, senza sottocartelle: ha un solo compito e un proprio `Dockerfile`. Nessun riferimento agli altri progetti, che gli parlano solo via HTTP (`Casazen.Infrastructure/Agents/External/PortalBrowserClient.cs`). Condivide due sorgenti compilati in entrambi: il protocollo e la regola sugli indirizzi interni. |
+| Casazen.ScriptHost | Sorgenti alla radice del progetto, senza sottocartelle: ha un solo compito. Nessun riferimento agli altri progetti, che lo avviano come programma separato (`Casazen.Infrastructure/Agents/Services/Scripts`). |
 | Casazen.Tests | `Unit/<Area>` e `Integration/<Area>`, con lo stesso sottoambito quando utile. Vincoli trasversali in `Unit/Architecture` e `Integration/Architecture`. Supporto condiviso in `Fixtures`, test di qualificazione in `Qualification`, infrastruttura di integrazione in `Integration/Postgres`, `Integration/Fakes` e `Integration/Acceptance`. |
 
 Segui, ad esempio, il percorso di una prenotazione da `Casazen.Web/Bookings/Controllers/BookingController.cs` a `Casazen.Core/Bookings/Contracts/IBookingService.cs`, `Casazen.Infrastructure/Bookings/Services/BookingService.cs` e `Casazen.Tests/Unit/Bookings/Services/BookingServiceTests.cs`.

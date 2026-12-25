@@ -1,0 +1,377 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+using Casazen.Core.Agents.Contracts;
+using Casazen.Core.Agents.Enums;
+using Casazen.Core.Entities;
+using Casazen.Core.Entities.Enums;
+using Casazen.Core.Services;
+using Casazen.Infrastructure.Agents.Jobs;
+using Casazen.Tests.Integration.Postgres;
+using Hangfire.Common;
+using Hangfire.States;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Moq;
+using Xunit;
+
+namespace Casazen.Tests.Integration.Agents;
+
+public class AgentApiPostgresTests(AgentEngineFactory factory) : AgentEngineTestBase(factory)
+{
+    private const string Manager = "PropertyOwner,PropertyManager";
+
+    private HttpClient Client(string userId) => Factory.CreateAuthenticatedClient(userId, Manager);
+
+    private static object NewFlow(string definition, string? name = null, object? propertyIds = null) =>
+        new { name = name ?? $"Pulizie {Guid.NewGuid():N}", goal = "La casa è pronta", definition = Json(definition), autonomy = "withinLimits", propertyIds };
+
+    private static async Task<JsonElement> CreateAsync(HttpClient client, string definition = OneAgent, string? name = null, object? propertyIds = null) =>
+        await ReadAsync(await client.PostAsJsonAsync("/api/agents/flows", NewFlow(definition, name, propertyIds)), HttpStatusCode.Created);
+
+    private static string PathOf(JsonElement flow) => $"/api/agents/flows/{flow.GetProperty("id").GetGuid()}";
+
+    [PostgresFact]
+    public async Task Flow_FromCreationToDelete_HasTheShapeOfTheContract()
+    {
+        var workspace = await SeedAsync();
+        var client = Client(workspace.OwnerId);
+
+        var created = await CreateAsync(client);
+
+        Assert.Equal("draft", created.GetProperty("status").GetString());
+        Assert.Equal("withinLimits", created.GetProperty("autonomy").GetString());
+        Assert.Equal("La casa è pronta", created.GetProperty("goal").GetString());
+        Assert.Equal(1, created.GetProperty("version").GetInt32());
+        Assert.True(created.GetProperty("canEdit").GetBoolean());
+        Assert.True(created.GetProperty("usesAi").GetBoolean());
+        Assert.Equal(workspace.OwnerId, created.GetProperty("owner").GetProperty("id").GetString());
+        Assert.Equal(JsonValueKind.Null, created.GetProperty("propertyIds").ValueKind);
+        Assert.Equal(JsonValueKind.Null, created.GetProperty("routine").ValueKind);
+        Assert.Equal(2, created.GetProperty("definition").GetProperty("schema").GetInt32());
+        Assert.Equal(60, created.GetProperty("limits").GetProperty("maxAmount").GetDecimal());
+        Assert.False(string.IsNullOrWhiteSpace(created.GetProperty("trigger").GetProperty("label").GetString()));
+        var step = Assert.Single(created.GetProperty("steps").EnumerateArray());
+        Assert.Equal(("lavoro", "agent", "Pulizie"), (step.GetProperty("key").GetString(), step.GetProperty("kind").GetString(), step.GetProperty("agentName").GetString()));
+        Assert.False(created.TryGetProperty("summary", out _));
+
+        var active = await ReadAsync(await client.PostAsync($"{PathOf(created)}/activate", null));
+        Assert.Equal("active", active.GetProperty("status").GetString());
+        var list = await ReadAsync(await client.GetAsync("/api/agents/flows?status=active&kind=agent&q=pulizie"));
+        Assert.Single(list.EnumerateArray());
+        Assert.Empty((await ReadAsync(await client.GetAsync("/api/agents/flows?status=paused"))).EnumerateArray());
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.GetAsync("/api/agents/flows?status=boh")).StatusCode);
+
+        Assert.Equal(HttpStatusCode.NoContent, (await client.DeleteAsync(PathOf(created))).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync(PathOf(created))).StatusCode);
+    }
+
+    [PostgresFact]
+    public async Task Definition_ReadAndSentBack_IsAccepted()
+    {
+        var workspace = await SeedAsync();
+        var client = Client(workspace.OwnerId);
+        var created = await CreateAsync(client);
+
+        var saved = await ReadAsync(await client.PostAsJsonAsync($"{PathOf(created)}/versions", new { definition = created.GetProperty("definition"), reason = "Uguale", baseVersion = 1 }));
+
+        Assert.Equal(2, saved.GetProperty("version").GetInt32());
+        Assert.Equal(created.GetProperty("definition").GetRawText(), saved.GetProperty("definition").GetRawText());
+    }
+
+    [PostgresFact]
+    public async Task Version_OnAnOldBase_IsRefusedAndRestoreBringsTheOldOneBack()
+    {
+        var workspace = await SeedAsync();
+        var client = Client(workspace.OwnerId);
+        var created = await CreateAsync(client);
+        var changed = Json(OneAgent.Replace("\"maxAmount\": 60", "\"maxAmount\": 80", StringComparison.Ordinal));
+
+        var second = await ReadAsync(await client.PostAsJsonAsync($"{PathOf(created)}/versions", new { definition = changed, reason = "Limite più alto", baseVersion = 1 }));
+        Assert.Equal(80, second.GetProperty("limits").GetProperty("maxAmount").GetDecimal());
+        var refused = await client.PostAsJsonAsync($"{PathOf(created)}/versions", new { definition = changed, reason = "Tardi", baseVersion = 1 });
+        await OrgTeamHttp.AssertProblemAsync(refused, HttpStatusCode.Conflict, "flow_version_conflict");
+
+        var restored = await ReadAsync(await client.PostAsJsonAsync($"{PathOf(created)}/restore", new { version = 1 }));
+        Assert.Equal(1, restored.GetProperty("version").GetInt32());
+        Assert.Equal(60, restored.GetProperty("limits").GetProperty("maxAmount").GetDecimal());
+        Assert.Equal([1], restored.GetProperty("versions").EnumerateArray().Where(v => v.GetProperty("active").GetBoolean()).Select(v => v.GetProperty("number").GetInt32()));
+    }
+
+    [PostgresTheory]
+    [InlineData("""{ "schema": 2, "goal": { "text": "x", "checks": ["steps.completed"] }, "steps": [{ "key": "a", "kind": "agent", "tools": ["inventato.ora"] }], "loop": { "kind": "delegated", "maxAiDecisions": 4, "maxRevisions": 1, "onTransientError": "retryOnce", "onFailure": "handOver" }, "limits": {}, "ask": ["amount.over_limit"] }""", "step.tool_unknown")]
+    [InlineData("""{ "schema": 2, "goal": { "text": "x" }, "steps": [{ "key": "a", "kind": "confirm", "message": "Sì?", "sconosciuto": 1 }] }""", "definition.malformed")]
+    [InlineData("""{ "schema": 1, "steps": [] }""", "definition.schema_unsupported")]
+    public async Task Create_InvalidDefinition_SaysWhatIsWrong(string definition, string code)
+    {
+        var workspace = await SeedAsync();
+
+        var response = await Client(workspace.OwnerId).PostAsJsonAsync("/api/agents/flows", NewFlow(definition));
+
+        var problem = await ReadAsync(response, HttpStatusCode.UnprocessableEntity);
+        Assert.Equal("agent_flow_definition_invalid", problem.GetProperty("code").GetString());
+        Assert.Equal(code, Assert.Single(problem.GetProperty("errors").EnumerateArray()).GetProperty("code").GetString());
+    }
+
+    [PostgresFact]
+    public async Task AnotherOrganization_SeesAndTouchesNothing()
+    {
+        var here = await SeedAsync();
+        var there = await SeedAsync();
+        var flow = await CreateAsync(Client(here.OwnerId), OneConfirm);
+        await ReadAsync(await Client(here.OwnerId).PostAsync($"{PathOf(flow)}/activate", null));
+        var runId = await StartAsync(here, flow.GetProperty("id").GetGuid());
+        await RunAsync(here, runId);
+        var stranger = Client(there.OwnerId);
+
+        Assert.Empty((await ReadAsync(await stranger.GetAsync("/api/agents/flows"))).EnumerateArray());
+        Assert.Empty((await ReadAsync(await stranger.GetAsync("/api/agents/runs"))).EnumerateArray());
+        Assert.Equal(HttpStatusCode.NotFound, (await stranger.GetAsync(PathOf(flow))).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await stranger.DeleteAsync(PathOf(flow))).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await stranger.PostAsync($"{PathOf(flow)}/pause", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await stranger.GetAsync($"/api/agents/runs/{runId}")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await stranger.PostAsync($"/api/agents/runs/{runId}/cancel", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await stranger.PostAsJsonAsync($"{PathOf(flow)}/run", new { subjectType = "booking", subjectId = here.Booking.Id })).StatusCode);
+        Assert.Equal(0, (await ReadAsync(await stranger.GetAsync("/api/agents/overview"))).GetProperty("counts").GetProperty("flows").GetInt32());
+        var own = await CreateAsync(stranger, OneConfirm);
+        await ReadAsync(await stranger.PostAsync($"{PathOf(own)}/activate", null));
+        Assert.Equal(HttpStatusCode.NotFound, (await stranger.PostAsJsonAsync($"{PathOf(own)}/run", new { subjectType = "booking", subjectId = here.Booking.Id })).StatusCode);
+        Assert.Equal(AgentRunStatus.WaitingPerson, (await FindRunAsync(runId)).Status);
+    }
+
+    [PostgresFact]
+    public async Task Members_ChangeOnlyTheirOwnFlows_AdministratorsChangeThemAll()
+    {
+        var workspace = await SeedAsync();
+        var manager = await OrgTeamHttp.AddMemberAsync(Factory, workspace.OrgId, OrgRole.PropertyManager, ["short-rent"]);
+        var colleague = await OrgTeamHttp.AddMemberAsync(Factory, workspace.OrgId, OrgRole.PropertyManager, ["short-rent"]);
+        var flow = await CreateAsync(Client(manager), OneConfirm);
+
+        Assert.Equal(manager, flow.GetProperty("owner").GetProperty("id").GetString());
+        var seen = await Client(colleague).GetAsync(PathOf(flow));
+        Assert.True(seen.StatusCode == HttpStatusCode.NotFound || !(await ReadAsync(seen)).GetProperty("canEdit").GetBoolean());
+        Assert.Contains((await Client(colleague).PostAsync($"{PathOf(flow)}/activate", null)).StatusCode, new[] { HttpStatusCode.NotFound, HttpStatusCode.Forbidden });
+        Assert.Contains((await Client(colleague).DeleteAsync(PathOf(flow))).StatusCode, new[] { HttpStatusCode.NotFound, HttpStatusCode.Forbidden });
+        Assert.True((await ReadAsync(await Client(workspace.OwnerId).GetAsync(PathOf(flow)))).GetProperty("canEdit").GetBoolean());
+        Assert.Equal("active", (await ReadAsync(await Client(workspace.OwnerId).PostAsync($"{PathOf(flow)}/activate", null))).GetProperty("status").GetString());
+    }
+
+    [PostgresFact]
+    public async Task MemberNoLongerInTheTeam_HasNoAgents()
+    {
+        var workspace = await SeedAsync();
+        var outside = await OrgTeamHttp.AddMemberAsync(Factory, workspace.OrgId, OrgRole.PropertyManager, ["short-rent"], deactivate: true);
+
+        Assert.Equal(HttpStatusCode.Forbidden, (await Client(outside).GetAsync("/api/agents/flows")).StatusCode);
+    }
+
+    [PostgresFact]
+    public async Task Run_StartedAskedAndAnswered_FromTheApi()
+    {
+        var workspace = await SeedAsync();
+        var client = Client(workspace.OwnerId);
+        var flow = await CreateAsync(client, OneConfirm);
+        await ReadAsync(await client.PostAsync($"{PathOf(flow)}/activate", null));
+
+        var started = await ReadAsync(await client.PostAsJsonAsync($"{PathOf(flow)}/run", new { subjectType = "booking", subjectId = workspace.Booking.Id }));
+        var runId = started.GetProperty("id").GetGuid();
+        Assert.Equal("running", started.GetProperty("status").GetString());
+        await OrgTeamHttp.AssertProblemAsync(
+            await client.PostAsJsonAsync($"{PathOf(flow)}/run", new { subjectType = "booking", subjectId = workspace.Booking.Id }), HttpStatusCode.Conflict, "agent_run_already_active");
+        await RunAsync(workspace, runId);
+
+        var overview = await ReadAsync(await client.GetAsync("/api/agents/overview"));
+        var question = Assert.Single(overview.GetProperty("questions").EnumerateArray()).GetProperty("question");
+        Assert.Equal("Procedo?", question.GetProperty("title").GetString());
+        Assert.Equal(["approve", "reject"], question.GetProperty("options").EnumerateArray().Select(o => o.GetProperty("key").GetString()));
+        Assert.All(question.GetProperty("options").EnumerateArray(), option => Assert.False(string.IsNullOrWhiteSpace(option.GetProperty("label").GetString())));
+        var answer = new { waitId = question.GetProperty("id").GetGuid(), option = "approve" };
+        await OrgTeamHttp.AssertProblemAsync(await client.PostAsJsonAsync($"/api/agents/runs/{runId}/answer", new { answer.waitId, option = "forse" }), HttpStatusCode.UnprocessableEntity, "agent_answer_invalid");
+
+        await ReadAsync(await client.PostAsJsonAsync($"/api/agents/runs/{runId}/answer", answer));
+        await OrgTeamHttp.AssertProblemAsync(await client.PostAsJsonAsync($"/api/agents/runs/{runId}/answer", answer), HttpStatusCode.Conflict, "agent_question_already_answered");
+        await RunAsync(workspace, runId);
+
+        var detail = await ReadAsync(await client.GetAsync($"/api/agents/runs/{runId}"));
+        Assert.Equal("done", detail.GetProperty("status").GetString());
+        Assert.Equal(1, detail.GetProperty("version").GetInt32());
+        Assert.NotEmpty(detail.GetProperty("steps").EnumerateArray());
+        Assert.All(detail.GetProperty("steps").EnumerateArray(), step => Assert.False(string.IsNullOrWhiteSpace(step.GetProperty("title").GetString())));
+        await Factory.WithDbAsync(async db =>
+        {
+            var item = await db.ApprovalQueueItems.IgnoreQueryFilters().SingleAsync(i => i.OrgId == workspace.OrgId);
+            Assert.Equal((ApprovalStatus.Approved, workspace.OwnerId), (item.Status, item.ApprovedByUserId));
+        });
+    }
+
+    [PostgresFact]
+    public async Task Run_ApprovedFromTheQueue_GoesOnToo()
+    {
+        var workspace = await SeedAsync();
+        var runId = await StartAsync(workspace, await ActiveFlowAsync(workspace, OneConfirm));
+        await RunAsync(workspace, runId);
+        Guid itemId = default;
+        await Factory.WithDbAsync(async db => itemId = (await db.ApprovalQueueItems.IgnoreQueryFilters().SingleAsync(i => i.OrgId == workspace.OrgId)).Id);
+
+        await ReadAsync(await Client(workspace.OwnerId).PostAsJsonAsync($"/api/approval-queue/{itemId}/approve", new { }));
+
+        Assert.Equal(AgentRunStatus.Done, (await RunAsync(workspace, runId)).Status);
+    }
+
+    [PostgresFact]
+    public async Task Run_TakenOverAndGivenBack_GoesOnFromWhereItWas()
+    {
+        var workspace = await SeedAsync();
+        var client = Client(workspace.OwnerId);
+        var runId = await StartAsync(workspace, await ActiveFlowAsync(workspace, OneAgent));
+        Factory.Model.WillCall(workspace.OrgId, "test.order", new { who = "Rossi", amount = 45 });
+        await TickAsync(workspace, runId);
+        await TickAsync(workspace, runId);
+
+        Assert.Equal("handedOver", (await ReadAsync(await client.PostAsync($"/api/agents/runs/{runId}/take-over", null))).GetProperty("status").GetString());
+        Assert.Equal(AgentTickResult.Closed, await TickAsync(workspace, runId));
+        await OrgTeamHttp.AssertProblemAsync(await client.PostAsync($"/api/agents/runs/{runId}/cancel", null), HttpStatusCode.Conflict, "agent_run_already_ended");
+        Assert.Equal("running", (await ReadAsync(await client.PostAsync($"/api/agents/runs/{runId}/resume", null))).GetProperty("status").GetString());
+        Factory.Model.WillFinish(workspace.OrgId);
+
+        Assert.Equal(AgentRunStatus.Done, (await RunAsync(workspace, runId)).Status);
+        Assert.Equal(1, Factory.Probe.OrdersOf(workspace.OrgId));
+    }
+
+    [PostgresFact]
+    public async Task Trial_ShowsWhatItWouldDoAndDoesNothing()
+    {
+        var workspace = await SeedAsync();
+        var client = Client(workspace.OwnerId);
+        var flow = await CreateAsync(client);
+        Factory.Model.WillCall(workspace.OrgId, "test.order", new { who = "Rossi", amount = 90 });
+        Factory.Model.WillFinish(workspace.OrgId);
+
+        var trial = await ReadAsync(await client.PostAsJsonAsync($"{PathOf(flow)}/test", new { subjectId = workspace.Booking.Id }));
+
+        var tried = Assert.Single(trial.GetProperty("cases").EnumerateArray());
+        Assert.Equal("ask", tried.GetProperty("outcome").GetString());
+        Assert.Equal(1, trial.GetProperty("summary").GetProperty("ask").GetInt32());
+        Assert.Equal(0, Factory.Probe.OrdersOf(workspace.OrgId));
+        Assert.Empty(await RunsOfAsync(workspace.OrgId));
+    }
+
+    [PostgresFact]
+    public async Task Patch_ChangesOnlyWhatItSays()
+    {
+        var workspace = await SeedAsync();
+        var client = Client(workspace.OwnerId);
+        var flow = await CreateAsync(client, propertyIds: new[] { workspace.Property.Id });
+
+        var renamed = await ReadAsync(await client.PatchAsJsonAsync(PathOf(flow), new { name = "Nome nuovo" }));
+        Assert.Equal("Nome nuovo", renamed.GetProperty("name").GetString());
+        Assert.Equal([workspace.Property.Id], renamed.GetProperty("propertyIds").EnumerateArray().Select(id => id.GetGuid()));
+
+        var everywhere = await ReadAsync(await client.PatchAsync(PathOf(flow), JsonContent.Create(Json("""{ "propertyIds": null, "autonomy": "ask" }"""))));
+        Assert.Equal(JsonValueKind.Null, everywhere.GetProperty("propertyIds").ValueKind);
+        Assert.Equal("ask", everywhere.GetProperty("autonomy").GetString());
+        var other = await SeedAsync();
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await client.PatchAsJsonAsync(PathOf(flow), new { propertyIds = new[] { other.Property.Id } })).StatusCode);
+    }
+
+    [PostgresFact]
+    public async Task Settings_KeepWhatIsNotSentAndShowTheCredit()
+    {
+        var workspace = await SeedAsync();
+        var client = Client(workspace.OwnerId);
+        await InOrgAsync(workspace.OrgId, async services =>
+        {
+            await services.GetRequiredService<IAgentTokenLedger>().RecordAsync(workspace.OrgId, AgentTokenPurposes.Agents, 120, CancellationToken.None);
+            await services.GetRequiredService<IAgentTokenLedger>().RecordAsync(workspace.OrgId, AgentTokenPurposes.Updates, 30, CancellationToken.None);
+            return true;
+        });
+
+        var before = await ReadAsync(await client.GetAsync("/api/agents/settings"));
+        var saved = await ReadAsync(await client.PutAsJsonAsync("/api/agents/settings", new { defaultMaxAmount = 75 }));
+
+        Assert.Equal(75, saved.GetProperty("defaultMaxAmount").GetDecimal());
+        Assert.Equal(before.GetProperty("defaultAutonomy").GetString(), saved.GetProperty("defaultAutonomy").GetString());
+        Assert.Equal((120, 30), (saved.GetProperty("credit").GetProperty("agents").GetInt64(), saved.GetProperty("credit").GetProperty("updates").GetInt64()));
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await client.PutAsJsonAsync("/api/agents/settings", new { defaultMaxAmount = -1 })).StatusCode);
+    }
+
+    [PostgresFact]
+    public async Task MemberRemoved_TheirFlowsPassToAnAdministratorAndGoOn()
+    {
+        var workspace = await SeedAsync();
+        var manager = await OrgTeamHttp.AddMemberAsync(Factory, workspace.OrgId, OrgRole.PropertyManager, ["short-rent"]);
+        var administrator = await OrgTeamHttp.AddMemberAsync(Factory, workspace.OrgId, OrgRole.Admin, ["short-rent"]);
+        var flowId = await ActiveFlowAsync(workspace with { OwnerId = manager }, OneConfirm);
+        var runId = await StartAsync(workspace, flowId);
+
+        await InOrgAsync(workspace.OrgId, async services =>
+        {
+            await services.GetRequiredService<IOrgMembershipService>().DeactivateAsync(manager);
+            return true;
+        });
+
+        await Factory.WithDbAsync(async db =>
+        {
+            var flow = await db.AgentFlows.IgnoreQueryFilters().SingleAsync(f => f.Id == flowId);
+            Assert.Equal((administrator, AgentFlowStatus.Active), (flow.OwnerUserId, flow.Status));
+            Assert.True(await db.InAppNotifications.IgnoreQueryFilters().AnyAsync(n => n.UserId == administrator && n.Type == AgentNotificationTypes.OwnerChanged));
+        });
+        var run = await RunAsync(workspace, runId);
+        Assert.Equal((AgentRunStatus.WaitingPerson, administrator), (run.Status, run.OwnerUserId));
+    }
+
+    [PostgresFact]
+    public async Task OwnerLosesThePermission_TheChosenActionIsNotDone()
+    {
+        var workspace = await SeedAsync();
+        var manager = await OrgTeamHttp.AddMemberAsync(Factory, workspace.OrgId, OrgRole.PropertyManager, ["short-rent"]);
+        var runId = await StartAsync(workspace, await ActiveFlowAsync(workspace with { OwnerId = manager }, OneAgent));
+        Factory.Model.WillCall(workspace.OrgId, "test.order", new { who = "Rossi", amount = 45 });
+        await TickAsync(workspace, runId);
+
+        await InOrgAsync(workspace.OrgId, async services =>
+        {
+            await services.GetRequiredService<IOrgMembershipService>().ChangeRoleAsync(manager, OrgRole.Accountant);
+            return true;
+        });
+        var run = await RunAsync(workspace, runId);
+
+        Assert.Equal(AgentRunStatus.HandedOver, run.Status);
+        Assert.Contains(run.StatusCode, new[] { AgentReasons.ToolForbidden, AgentReasons.OwnerNoAccess });
+        Assert.Equal(0, Factory.Probe.OrdersOf(workspace.OrgId));
+    }
+}
+
+public class AgentEngineOffPostgresTests(CasazenWebApplicationFactory factory) : IClassFixture<CasazenWebApplicationFactory>
+{
+    [PostgresTheory]
+    [InlineData("GET", "/api/agents/overview")]
+    [InlineData("GET", "/api/agents/flows")]
+    [InlineData("POST", "/api/agents/flows")]
+    [InlineData("GET", "/api/agents/runs")]
+    [InlineData("GET", "/api/agents/settings")]
+    public async Task FlagOff_EveryAddressIsNotFound(string method, string path)
+    {
+        var (ownerId, _) = await OrgTeamHttp.SeedOwnerWithTeamRowsAsync(factory);
+        var client = factory.CreateAuthenticatedClient(ownerId, "PropertyOwner,PropertyManager");
+        using var request = new HttpRequestMessage(new HttpMethod(method), path);
+        if (method == "POST")
+            request.Content = JsonContent.Create(new { });
+
+        Assert.Equal(HttpStatusCode.NotFound, (await client.SendAsync(request)).StatusCode);
+    }
+
+    [PostgresFact]
+    public async Task FlagOff_NothingStartsAndNoJobIsQueued()
+    {
+        factory.BackgroundJobClientMock.Invocations.Clear();
+        await using var scope = factory.Services.CreateAsyncScope();
+
+        await scope.ServiceProvider.GetRequiredService<AgentSweepJob>().ExecuteAsync(CancellationToken.None);
+        var start = await scope.ServiceProvider.GetRequiredService<IAgentRunStarter>().StartAsync(
+            new AgentRunRequest(Guid.NewGuid(), Guid.NewGuid(), new AgentSubject(AgentSubjectTypes.Booking, Guid.NewGuid()), AgentTriggerKind.Request, "request:1"), CancellationToken.None);
+
+        Assert.Equal(AgentRunStartOutcome.NotAvailable, start.Outcome);
+        factory.BackgroundJobClientMock.Verify(client => client.Create(It.Is<Job>(job => job.Type == typeof(AgentRunJob)), It.IsAny<IState>()), Times.Never());
+    }
+}

@@ -1,41 +1,33 @@
 using System.ComponentModel.DataAnnotations;
 using Casazen.Core.Entities;
-using Casazen.Core.Entities.Enums;
-using Casazen.Core.GuestPortal.Events;
-using Casazen.Core.Exceptions;
-using Casazen.Core.Routines.Services;
+using Casazen.Core.GuestPortal.Contracts;
 using Casazen.Core.Services;
-using Casazen.Core.Utilities;
 using Casazen.Infrastructure.Data;
-using Casazen.Infrastructure.GuestPortal;
 using Casazen.Web.Infrastructure;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
-using Npgsql;
 
 namespace Casazen.Web.Controllers;
 
-public sealed class GuestStayChangeController(AppDbContext db, IHostBookingService bookings,
-    GuestPortalHostNotifications notifications, TimeProvider clock, IDomainEventRecorder domainEvents) : GuestPortalControllerBase
+public sealed class GuestStayChangeController(AppDbContext db, IGuestStayChangeService changes, IGuestStayOffers offers) : GuestPortalControllerBase
 {
-    internal const string NotificationType = "guest-stay-change-requested";
-
     [HttpGet("stay-change")]
     public async Task<IActionResult> Read(CancellationToken ct)
     {
-        var booking = await FindBooking(ct);
-        if (booking is null || !Portal.IsDirect)
+        if (await FindBooking(ct) is not { } booking)
             return LinkInvalid();
 
-        var latest = await Changes().OrderByDescending(change => change.CreatedAt).FirstOrDefaultAsync(ct);
+        var latest = await changes.LatestAsync(booking.OrgId, booking.Id, ct);
+        var waits = latest is { ApprovedAt: null, RejectedAt: null };
         var (adults, children) = BookingGuestCounts.Of(booking);
         return Ok(new
         {
-            canRequest = Eligible(booking) && latest is not { ApprovedAt: null, RejectedAt: null },
+            canRequest = changes.IsOpen(booking) && !waits,
             adults,
             children,
-            latest = latest is null ? null : StayChangeView.From(latest)
+            latest = latest is null ? null : StayChangeView.From(latest),
+            offer = waits ? null : StayOfferView.FromOpen(await offers.LatestAsync(booking.OrgId, booking.Id, ct))
         });
     }
 
@@ -44,108 +36,56 @@ public sealed class GuestStayChangeController(AppDbContext db, IHostBookingServi
     [RequestSizeLimit(4096)]
     public async Task<IActionResult> Quote(StayChangeInput input, CancellationToken ct)
     {
-        var booking = await FindBooking(ct);
-        if (booking is null || !Portal.IsDirect)
+        if (await FindBooking(ct) is not { } booking)
             return LinkInvalid();
 
-        var quote = await Quote(booking, input, ct);
+        var quote = await changes.QuoteAsync(booking, input.Wish(), ct);
         return Ok(new { quote.PreviousTotal, quote.NewTotal, quote.Currency });
     }
 
     [HttpPost("stay-change")]
     [EnableRateLimiting(RateLimitPolicies.GuestPortalWrite)]
     [RequestSizeLimit(4096)]
-    public async Task<IActionResult> RequestChange(StayChangeInput input, CancellationToken ct)
+    public async Task<IActionResult> RequestChange(StayChangeInput input, CancellationToken ct) =>
+        await FindBooking(ct) is { } booking
+            ? Ok(StayChangeView.From(await changes.RequestAsync(booking, input.Wish(), input.ExpectedTotal, ct)))
+            : LinkInvalid();
+
+    [HttpPost("stay-change/offer/{offerId:guid}/accept")]
+    [EnableRateLimiting(RateLimitPolicies.GuestPortalWrite)]
+    [RequestSizeLimit(4096)]
+    public async Task<IActionResult> AcceptOffer(Guid offerId, CancellationToken ct)
     {
-        var booking = await FindBooking(ct);
-        if (booking is null || !Portal.IsDirect)
+        if (await FindBooking(ct) is not { } booking)
             return LinkInvalid();
 
-        var ages = input.ChildrenAges ?? [];
-        var arrival = UtcDate(input.Arrival);
-        var departure = UtcDate(input.Departure);
-        var existing = await Changes().SingleOrDefaultAsync(change => change.ApprovedAt == null && change.RejectedAt == null, ct);
-        if (existing is not null)
-        {
-            if (existing.Arrival == arrival && existing.Departure == departure && existing.Adults == input.Adults
-                && existing.ChildrenAges.SequenceEqual(ages) && existing.ProposedTotal == input.ExpectedTotal)
-            {
-                await NotifyHostAsync(existing.Id, ct);
-                return Ok(StayChangeView.From(existing));
-            }
-
-            throw new DomainConflictException("guest_stay_change_pending", "GuestStayChangePending");
-        }
-
-        var quote = await Quote(booking, input, ct);
-        if (input.ExpectedTotal != quote.NewTotal)
-            throw new DomainConflictException("guest_stay_change_stale", "GuestStayChangeStale");
-
-        var change = new GuestStayChange
-        {
-            OrgId = booking.OrgId,
-            BookingId = booking.Id,
-            OriginalArrival = booking.CheckInDate,
-            OriginalDeparture = booking.CheckOutDate,
-            OriginalGuests = booking.NumberOfGuests,
-            OriginalChildren = booking.NumberOfChildren,
-            Arrival = arrival,
-            Departure = departure,
-            Adults = input.Adults,
-            ChildrenAges = ages,
-            OriginalTotal = quote.PreviousTotal,
-            ProposedTotal = quote.NewTotal,
-            Currency = quote.Currency,
-            CreatedAt = clock.GetUtcNow().UtcDateTime
-        };
-        db.GuestStayChanges.Add(change);
-        domainEvents.Record(DomainEventType.GuestStayChangeRequested, booking.Id,
-            new GuestStayChangeRequestedPayload(booking.Id, booking.PropertyId, change.Id), $"guest-stay-change:{change.Id}", booking.OrgId);
-        try
-        {
-            await db.SaveChangesAsync(ct);
-        }
-        catch (DbUpdateException error) when (error.InnerException is PostgresException
-        { SqlState: PostgresErrorCodes.UniqueViolation, ConstraintName: "UIX_GuestStayChanges_Pending" })
-        {
-            throw new DomainConflictException("guest_stay_change_pending", "GuestStayChangePending");
-        }
-
-        await NotifyHostAsync(change.Id, ct);
-        return Ok(StayChangeView.From(change));
+        var answer = await offers.AcceptAsync(booking, offerId, ct);
+        return Ok(new { applied = answer.State == GuestStayOfferState.Accepted, change = answer.Change is null ? null : StayChangeView.From(answer.Change) });
     }
 
-    private Task NotifyHostAsync(Guid id, CancellationToken ct) =>
-        notifications.NotifyAsync(Portal.OrgId, Portal.PropertyId, Portal.BookingId, id, NotificationType,
-            "booking.write", ct);
-
-    private async Task<BookingEditQuote> Quote(Booking booking, StayChangeInput input, CancellationToken ct)
+    [HttpPost("stay-change/offer/{offerId:guid}/decline")]
+    [EnableRateLimiting(RateLimitPolicies.GuestPortalWrite)]
+    [RequestSizeLimit(4096)]
+    public async Task<IActionResult> DeclineOffer(Guid offerId, CancellationToken ct)
     {
-        var ages = input.ChildrenAges ?? [];
-        var (adults, children) = BookingGuestCounts.Of(booking);
-        if (!Eligible(booking) || ages.Any(age => age is < 0 or > 17)
-            || input.Arrival < clock.TodayInRomeAsDateOnly() || input.Departure == default
-            || (input.Arrival == DateOnly.FromDateTime(booking.CheckInDate)
-                && input.Departure == DateOnly.FromDateTime(booking.CheckOutDate)
-                && input.Adults == adults && ages.Length == children))
-            throw new DomainRuleException("guest_stay_change_invalid", "GuestStayChangeInvalid");
+        if (await FindBooking(ct) is not { } booking)
+            return LinkInvalid();
 
-        return await bookings.QuoteEditAsync(new HostBookingUpdate(booking.Id, UtcDate(input.Arrival),
-            UtcDate(input.Departure), input.Adults + ages.Length, ages.Length, ages, booking.SpecialRequests, GuestWillPay: true), ct);
+        await offers.DeclineAsync(booking.OrgId, booking.Id, offerId, ct);
+        return NoContent();
     }
 
-    private Task<Booking?> FindBooking(CancellationToken ct) => db.Bookings.AsNoTracking().Include(b => b.Property)
-        .SingleOrDefaultAsync(b => b.Id == Portal.BookingId && b.OrgId == Portal.OrgId && b.PropertyId == Portal.PropertyId, ct);
-
-    private IQueryable<GuestStayChange> Changes() => db.GuestStayChanges.AsNoTracking()
-        .Where(change => change.BookingId == Portal.BookingId && change.OrgId == Portal.OrgId);
-
-    private bool Eligible(Booking booking) => StayChangeRules.IsOpen(booking, clock.TodayInRome());
-
-    private static DateTime UtcDate(DateOnly date) => date.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
+    // The dates of a stay that came from a portal are changed there: its guest has no such page here.
+    private async Task<Booking?> FindBooking(CancellationToken ct) => Portal.IsDirect
+        ? await db.Bookings.AsNoTracking().Include(b => b.Property)
+            .SingleOrDefaultAsync(b => b.Id == Portal.BookingId && b.OrgId == Portal.OrgId && b.PropertyId == Portal.PropertyId, ct)
+        : null;
 
     public sealed record StayChangeInput(DateOnly Arrival, DateOnly Departure, [Range(1, 100)] int Adults,
-        [MaxLength(100)] int[]? ChildrenAges, decimal? ExpectedTotal);
+        [MaxLength(100)] int[]? ChildrenAges, decimal? ExpectedTotal)
+    {
+        internal StayWish Wish() => new(Arrival, Departure, Adults, ChildrenAges ?? []);
+    }
 
     public sealed record StayChangeView(Guid Id, DateOnly Arrival, DateOnly Departure, int Adults, int Children,
         decimal PreviousTotal, decimal NewTotal, string Currency, DateTime CreatedAt, DateTime? ApprovedAt, DateTime? RejectedAt)
@@ -153,5 +93,13 @@ public sealed class GuestStayChangeController(AppDbContext db, IHostBookingServi
         public static StayChangeView From(GuestStayChange change) => new(change.Id, DateOnly.FromDateTime(change.Arrival),
             DateOnly.FromDateTime(change.Departure), change.Adults, change.ChildrenAges.Length, change.OriginalTotal,
             change.ProposedTotal, change.Currency, change.CreatedAt, change.ApprovedAt, change.RejectedAt);
+    }
+
+    public sealed record StayOfferView(Guid Id, DateOnly Arrival, DateOnly Departure, int Adults, int Children,
+        decimal PreviousTotal, decimal NewTotal, string Currency, DateTime ExpiresAt)
+    {
+        public static StayOfferView? FromOpen(GuestStayOffer? offer) => offer is { State: GuestStayOfferState.Open, Terms: var terms }
+            ? new(offer.Id, terms.Arrival, terms.Departure, terms.Adults, terms.ChildrenAges.Count, terms.PreviousTotal, terms.NewTotal, terms.Currency, terms.ExpiresAt)
+            : null;
     }
 }

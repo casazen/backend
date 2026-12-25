@@ -61,7 +61,8 @@ internal static class CommercialEndpointModules
             "OnboardingBulk" when action == "Apply" => "compliance",
             "Booking" when action == "GetAlloggiatiStatus" => "compliance",
             "AssistantRules" or "AssistantDrafts" or "AssistantKnowledge" or "AssistantSituations" or "ReviewDrafts" or "GuestPortalAutoReplySettings" => CommercialAddon.Ai,
-            "Routines" => CommercialAddon.Ai,
+            "Routines" or "AgentOverview" or "AgentFlows" or "AgentRuns" or "AgentSettings" or "AgentMemory" or "AgentSuggestions" or "AgentReports" => CommercialAddon.Ai,
+            "AgentWebhookTargets" or "AgentFlowWebhook" or "AgentNotices" => CommercialAddon.Ai,
             "ServiceRequests" when action == "List" && string.Equals(view as string, "supplier", StringComparison.OrdinalIgnoreCase) => null,
             "ServiceRequests" or "ServiceRequestSuppliers" or "ServiceRequestAssist" or "LongRentServiceRequests" or
             "HostServiceRequestDisputes" or "HostSupplierCatalog" or "TrustedSuppliers" or "PropertyCleaningSetup" or
@@ -134,7 +135,7 @@ internal static class CommercialEndpointModules
     {
         ApprovalItemTypes.MessageDraft or ApprovalItemTypes.ReviewReply => CommercialAddon.Ai,
         ApprovalItemTypes.Campaign => "crm",
-        ApprovalItemTypes.Routine or ApprovalItemTypes.AiText => CommercialAddon.Ai,
+        ApprovalItemTypes.Routine or ApprovalItemTypes.AiText or ApprovalItemTypes.AgentAction => CommercialAddon.Ai,
         _ => null,
     };
 

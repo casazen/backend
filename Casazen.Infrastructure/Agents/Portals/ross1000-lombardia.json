@@ -1,0 +1,98 @@
+{
+  "key": "ross1000-lombardia",
+  "version": 1,
+  "status": "toVerify",
+  "name": { "it": "Flussi turistici della Lombardia (ROSS1000)", "en": "Lombardy tourist flows (ROSS1000)" },
+  "office": { "it": "Regione Lombardia", "en": "Lombardy Region" },
+  "country": "IT",
+  "regions": ["03"],
+  "access": ["password", "assisted"],
+  "hosts": ["www.flussituristici.servizirl.it"],
+  "secretHosts": ["www.flussituristici.servizirl.it"],
+  "sessionMinutes": 15,
+  "login": {
+    "url": "https://www.flussituristici.servizirl.it/Turismo5/app/",
+    "signedIn": [
+      { "by": "role", "value": "link", "name": "Esci" },
+      { "by": "role", "value": "button", "name": "Esci" },
+      { "by": "role", "value": "link", "name": "Logout" }
+    ],
+    "rejected": [
+      { "by": "text", "value": "credenziali non valide" },
+      { "by": "text", "value": "utente o password errati" },
+      { "by": "text", "value": "accesso negato" }
+    ],
+    "locked": [
+      { "by": "text", "value": "utente bloccato" },
+      { "by": "text", "value": "utenza bloccata" }
+    ],
+    "steps": [
+      {
+        "do": "fill",
+        "about": "the field of the user name of the login form",
+        "target": [{ "by": "label", "value": "Nome utente" }, { "by": "label", "value": "Username" }, { "by": "label", "value": "Utente" }],
+        "secret": "userName"
+      },
+      {
+        "do": "fill",
+        "about": "the password field of the login form",
+        "target": [{ "by": "label", "value": "Password" }],
+        "secret": "password"
+      },
+      {
+        "do": "click",
+        "about": "the button that signs in",
+        "target": [{ "by": "role", "value": "button", "name": "Accedi" }, { "by": "role", "value": "button", "name": "Login" }, { "by": "role", "value": "button", "name": "Entra" }]
+      }
+    ]
+  },
+  "houses": {
+    "table": "houses",
+    "steps": [
+      {
+        "do": "click",
+        "about": "the menu entry with the list of the accommodation facilities",
+        "target": [{ "by": "role", "value": "link", "name": "Strutture" }, { "by": "role", "value": "link", "name": "Le mie strutture" }],
+        "expect": [{ "by": "role", "value": "table" }]
+      },
+      { "do": "table", "about": "the table of the accommodation facilities", "target": [{ "by": "role", "value": "table" }], "as": "houses" }
+    ]
+  },
+  "operations": [
+    {
+      "key": "istat-month",
+      "kind": "read",
+      "name": { "it": "Presenze ISTAT inviate", "en": "ISTAT presences sent" },
+      "period": "month",
+      "dueDay": 10,
+      "perHouse": true,
+      "steps": [
+        {
+          "do": "click",
+          "about": "the menu entry with the movements sent to the statistics office",
+          "target": [{ "by": "role", "value": "link", "name": "Movimentazione" }, { "by": "role", "value": "link", "name": "Movimenti" }],
+          "expect": [{ "by": "role", "value": "table" }]
+        },
+        {
+          "do": "select",
+          "about": "the choice of the accommodation facility",
+          "target": [{ "by": "label", "value": "Struttura" }],
+          "value": "{house.name}"
+        },
+        {
+          "do": "select",
+          "about": "the choice of the month",
+          "target": [{ "by": "label", "value": "Mese" }],
+          "value": "{period.monthName}"
+        },
+        {
+          "do": "select",
+          "about": "the choice of the year",
+          "target": [{ "by": "label", "value": "Anno" }],
+          "value": "{period.year}"
+        },
+        { "do": "table", "about": "the table of the movements of the month", "target": [{ "by": "role", "value": "table" }], "as": "movements" }
+      ]
+    }
+  ]
+}

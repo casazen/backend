@@ -1,0 +1,138 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="AgentToolComplianceExpected" xml:space="preserve">
+    <value>Expected submissions</value>
+  </data>
+  <data name="AgentToolComplianceExpectedDetail" xml:space="preserve">
+    <value>Says which arrivals and ISTAT months need a submission, and where they stand.</value>
+  </data>
+  <data name="AgentToolNewsComplianceExpectedV1" xml:space="preserve">
+    <value>Now you can have an agent check which submissions are missing, arrival by arrival.</value>
+  </data>
+  <data name="AgentToolAlloggiatiReceiptFetch" xml:space="preserve">
+    <value>Download Alloggiati receipts</value>
+  </data>
+  <data name="AgentToolAlloggiatiReceiptFetchDetail" xml:space="preserve">
+    <value>Gets from the portal the missing receipts of the last 30 days. It stops if the password is refused.</value>
+  </data>
+  <data name="AgentToolNewsAlloggiatiReceiptFetchV1" xml:space="preserve">
+    <value>Now you can recover the missing Alloggiati receipts on your own, before the portal removes them.</value>
+  </data>
+  <data name="AgentToolIstatOutcomeFetch" xml:space="preserve">
+    <value>ISTAT outcomes</value>
+  </data>
+  <data name="AgentToolIstatOutcomeFetchDetail" xml:space="preserve">
+    <value>Reads what the region answered, house by house and month by month. It does not send.</value>
+  </data>
+  <data name="AgentToolNewsIstatOutcomeFetchV1" xml:space="preserve">
+    <value>Now you can know which ISTAT days the region refused or did not confirm.</value>
+  </data>
+  <data name="AgentToolComplianceProofAttach" xml:space="preserve">
+    <value>Link receipts to bookings</value>
+  </data>
+  <data name="AgentToolComplianceProofAttachDetail" xml:space="preserve">
+    <value>Puts the receipt of the day on every booking it covers, only if the number of records matches.</value>
+  </data>
+  <data name="AgentToolNewsComplianceProofAttachV1" xml:space="preserve">
+    <value>Now you can find the Alloggiati receipt already in the booking, without uploading it by hand.</value>
+  </data>
+  <data name="AgentToolComplianceReconcile" xml:space="preserve">
+    <value>Submission check</value>
+  </data>
+  <data name="AgentToolComplianceReconcileDetail" xml:space="preserve">
+    <value>Compares the submissions with the answers. For each problem it opens an activity and assigns it to a person.</value>
+  </data>
+  <data name="AgentToolNewsComplianceReconcileV1" xml:space="preserve">
+    <value>Now you can have an activity for each submission that does not add up, with what to do written in it.</value>
+  </data>
+  <data name="AgentCheckComplianceProven" xml:space="preserve">
+    <value>No submissions to check</value>
+  </data>
+  <data name="AgentCheckComplianceAccounted" xml:space="preserve">
+    <value>Every arrival has its receipt, or somebody is on the problem</value>
+  </data>
+  <data name="AgentReasonComplianceAllProven" xml:space="preserve">
+    <value>Every submission has its proof</value>
+  </data>
+  <data name="AgentReasonComplianceOnlyWaiting" xml:space="preserve">
+    <value>No problems. Some receipts still have to come</value>
+  </data>
+  <data name="AgentReasonComplianceToCheck" xml:space="preserve">
+    <value>There are submissions to check</value>
+  </data>
+  <data name="AgentReasonComplianceAssigned" xml:space="preserve">
+    <value>The open problems have a person on them</value>
+  </data>
+  <data name="AgentReasonComplianceUnassigned" xml:space="preserve">
+    <value>There is a problem nobody is on yet</value>
+  </data>
+  <data name="AgentReasonReceiptsDownloadOff" xml:space="preserve">
+    <value>CasaZen does not download the Alloggiati receipts here: upload the missing ones yourself</value>
+  </data>
+  <data name="AgentReasonReceiptsCredentialsRefused" xml:space="preserve">
+    <value>Alloggiati refused the password: CasaZen has stopped. Update it in the settings</value>
+  </data>
+  <data name="AgentReasonReceiptsPortalSilent" xml:space="preserve">
+    <value>The Alloggiati portal did not answer for every account. I will try again at the next check</value>
+  </data>
+  <data name="AgentReasonIstatRegionToVerify" xml:space="preserve">
+    <value>For one region the direct link still has to be verified: CasaZen does not send, you do it on its portal</value>
+  </data>
+  <data name="AgentTemplateReceiptsAndSubmissions" xml:space="preserve">
+    <value>Receipts and submission check</value>
+  </data>
+  <data name="AgentTemplateReceiptsAndSubmissionsDescription" xml:space="preserve">
+    <value>Every evening it downloads the Alloggiati receipts, puts them in the bookings and checks the submissions to Alloggiati and ISTAT. It writes to you only if there is something to do.</value>
+  </data>
+  <data name="AgentTemplateReceiptsAndSubmissionsGoal" xml:space="preserve">
+    <value>Every arrival has an outcome and the receipt of its day, or an open problem assigned to a person.</value>
+  </data>
+  <data name="AgentTemplateReceiptsAndSubmissionsStepExpected" xml:space="preserve">
+    <value>Expected list</value>
+  </data>
+  <data name="AgentTemplateReceiptsAndSubmissionsStepDownload" xml:space="preserve">
+    <value>Download and retry the missing ones</value>
+  </data>
+  <data name="AgentTemplateReceiptsAndSubmissionsStepMatch" xml:space="preserve">
+    <value>Match</value>
+  </data>
+  <data name="AgentTemplateReceiptsAndSubmissionsStepCheck" xml:space="preserve">
+    <value>Check</value>
+  </data>
+  <data name="AgentTemplateReceiptsAndSubmissionsStepExplain" xml:space="preserve">
+    <value>Explain what is missing</value>
+  </data>
+  <data name="AgentTemplateReceiptsAndSubmissionsStepConfirm" xml:space="preserve">
+    <value>Your yes</value>
+  </data>
+  <data name="AgentTemplateReceiptsAndSubmissionsStepAgain" xml:space="preserve">
+    <value>Check again</value>
+  </data>
+  <data name="AgentTemplateReceiptsAndSubmissionsTaskExplain" xml:space="preserve">
+    <value>Explain to the person who runs the houses what is missing and what to do, starting from what expires first. Use the problems the checks already found.</value>
+  </data>
+  <data name="AgentTemplateReceiptsAndSubmissionsQuestion" xml:space="preserve">
+    <value>There are submissions to check. Open the activities, correct and confirm the submission from the compliance screens. When you are done answer yes and I will check everything again.</value>
+  </data>
+  <data name="AgentTemplateReceiptsAndSubmissionsScriptExpected" xml:space="preserve">
+    <value>Counts the arrivals of the last 30 days and the ISTAT months that need a submission.</value>
+  </data>
+  <data name="AgentTemplateReceiptsAndSubmissionsScriptDownload" xml:space="preserve">
+    <value>Downloads the missing Alloggiati receipts, starting with the ones that expire first, and reads the ISTAT outcomes.</value>
+  </data>
+  <data name="AgentTemplateReceiptsAndSubmissionsScriptMatch" xml:space="preserve">
+    <value>Puts each receipt in the bookings of the same account and day, then opens an activity for each problem.</value>
+  </data>
+</root>

@@ -51,7 +51,7 @@ public sealed class Ross1000MonthController(IHostResourceLookup hosts, IAuthoriz
         }
         catch (Ross1000Problem problem)
         {
-            return Conflict(new { code = problem.Message });
+            return Conflict(new { code = problem.Message, area = problem.Area });
         }
     }
 }

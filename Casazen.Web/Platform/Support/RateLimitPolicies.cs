@@ -215,4 +215,7 @@ public static class RateLimitPolicies
     public const string SiteApi = "SiteApi";
 
     public const string SiteDomainVerify = "SiteDomainVerify";
+
+    /// <summary>The calls that start a flow from outside (<c>POST api/webhooks/agents/{triggerKey}</c>): partitioned by client IP and address, 60 a minute.</summary>
+    public const string AgentWebhook = "AgentWebhook";
 }

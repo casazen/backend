@@ -174,14 +174,15 @@ public class OrgRoleCatalogTests
 
         foreach (var role in OrgRoleCatalog.SeededRoles.Where(r => r.RoleKey == "accountant"))
         {
-            Assert.DoesNotContain(role.Permissions, p => p.EndsWith(".write", StringComparison.Ordinal));
+            // A flow of the accountant does only what the accountant may do: agents.write opens no other write.
+            Assert.DoesNotContain(role.Permissions, p => p.EndsWith(".write", StringComparison.Ordinal) && p != HostPermissions.AgentsWrite);
             Assert.DoesNotContain(role.Permissions, p => p.EndsWith(".create", StringComparison.Ordinal));
         }
     }
 
     [Fact]
-    public void SeededRoles_LongRentCollaboratorOnlyReadsProperties() =>
-        Assert.Equal(["property.read"], OrgRoleCatalog.SeededRoles.Single(r => r is { ContextKey: "long-rent", RoleKey: "staff" }).Permissions);
+    public void SeededRoles_LongRentCollaboratorOnlyReadsPropertiesAndUsesTheAgents() =>
+        Assert.Equal(["property.read", "agents.read", "agents.write"], OrgRoleCatalog.SeededRoles.Single(r => r is { ContextKey: "long-rent", RoleKey: "staff" }).Permissions);
 
     private static IReadOnlyList<string> PermissionsOf(string context, string roleKey) =>
         OrgRoleCatalog.SeededRoles.Single(r => r.ContextKey == context && r.RoleKey == roleKey).Permissions;
@@ -200,7 +201,7 @@ public class OrgRoleCatalogTests
         var collaborator = PermissionsOf("short-rent", "staff");
 
         Assert.Equal(
-            ["booking.read", "guest.read", "guest.write", "property.read", "servicerequest.write"],
+            ["agents.read", "agents.write", "booking.read", "guest.read", "guest.write", "property.read", "servicerequest.write"],
             collaborator.Order(StringComparer.Ordinal).ToArray());
         foreach (var broad in new[] { "property.write", "booking.write", "payment.read", "payment.write", "guest.manage", "alloggiati.submit", "ota.write", "approval.decide" })
             Assert.DoesNotContain(broad, collaborator);

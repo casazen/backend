@@ -1,4 +1,5 @@
 using System.Linq.Expressions;
+using Casazen.Core.Agents.Entities;
 using Casazen.Core.Entities;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
@@ -211,6 +212,19 @@ public static class EncryptedColumns
 
     // The secrets of the typed access fields (door and key-box codes, Wi-Fi passwords): write-only, read only to release them to a verified guest. Never change it.
     public const string PropertyAccessFieldSecretPurpose = "Casazen.PropertyAccessField.Secret";
+
+    /// <summary>What the flows of the agents say and what their jobs read and answer. Never change it: stored values would become unreadable.</summary>
+    public const string AgentContentPurpose = "Casazen.Agents.Content";
+
+    public const string AgentSecretPurpose = "Casazen.Agents.Secret";
+
+    /// <summary>
+    /// The credentials and the open sessions of the external sites, SPID included: a key of their own, so no other payload of the engine can ever be read as one of them.
+    /// Never change it: every customer would have to connect the sites again.
+    /// </summary>
+    public const string PortalSecretPurpose = "Casazen.Agents.PortalSecret";
+
+    public const string PortalSessionPurpose = "Casazen.Agents.PortalSession";
 
     public const string ProtectedPayloadPrefix = "CfDJ8";
 
@@ -486,6 +500,69 @@ public static class EncryptedColumns
         new EncryptedEntity<Casazen.Core.Identity.Entities.IdentityVerificationRegisterEntry>(
             IdentityRegisterPurpose,
             nameof(Casazen.Core.Identity.Entities.IdentityVerificationRegisterEntry.PayloadJson)),
+        new EncryptedEntity<AgentFlowVersion>(
+            AgentContentPurpose,
+            nameof(AgentFlowVersion.Goal),
+            nameof(AgentFlowVersion.DefinitionJson),
+            nameof(AgentFlowVersion.Reason)),
+        new EncryptedEntity<AgentScript>(
+            AgentContentPurpose,
+            nameof(AgentScript.Code),
+            nameof(AgentScript.Explanation)),
+        new EncryptedEntity<AgentFlowNotice>(
+            AgentContentPurpose,
+            nameof(AgentFlowNotice.ItemsJson)),
+        new EncryptedEntity<AgentRequest>(
+            AgentContentPurpose,
+            nameof(AgentRequest.Text),
+            nameof(AgentRequest.StateJson)),
+        new EncryptedEntity<AgentRun>(
+            AgentContentPurpose,
+            nameof(AgentRun.StateJson)),
+        new EncryptedEntity<AgentStep>(
+            AgentContentPurpose,
+            nameof(AgentStep.InputJson),
+            nameof(AgentStep.OutputJson),
+            nameof(AgentStep.DetailJson),
+            nameof(AgentStep.EvidenceJson)),
+        new EncryptedEntity<AgentWait>(
+            AgentContentPurpose,
+            nameof(AgentWait.QuestionJson),
+            nameof(AgentWait.ValueJson)),
+        new EncryptedEntity<AgentToolExecution>(
+            AgentContentPurpose,
+            nameof(AgentToolExecution.ResultJson)),
+        new EncryptedEntity<AgentMemory>(
+            AgentContentPurpose,
+            nameof(AgentMemory.Value)),
+        new EncryptedEntity<AgentLesson>(
+            AgentContentPurpose,
+            nameof(AgentLesson.Cause),
+            nameof(AgentLesson.Fix)),
+        new EncryptedEntity<AgentCandidate>(
+            AgentContentPurpose,
+            nameof(AgentCandidate.DefinitionJson),
+            nameof(AgentCandidate.Summary),
+            nameof(AgentCandidate.ResultsJson)),
+        new EncryptedEntity<AgentTestCase>(
+            AgentContentPurpose,
+            nameof(AgentTestCase.FactsJson)),
+        new EncryptedEntity<AutomationSuggestion>(
+            AgentContentPurpose,
+            nameof(AutomationSuggestion.DetailJson)),
+        new EncryptedEntity<AgentWebhookTarget>(
+            AgentSecretPurpose,
+            nameof(AgentWebhookTarget.Url),
+            nameof(AgentWebhookTarget.Secret)),
+        new EncryptedEntity<AgentTrigger>(
+            AgentSecretPurpose,
+            nameof(AgentTrigger.Secret)),
+        new EncryptedEntity<PortalConnection>(
+            PortalSecretPurpose,
+            nameof(PortalConnection.SecretCipher)),
+        new EncryptedEntity<PortalConnection>(
+            PortalSessionPurpose,
+            nameof(PortalConnection.SessionCipher)),
     ];
 
     public static IReadOnlyList<EncryptedColumn> All { get; } =

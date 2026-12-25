@@ -4,6 +4,7 @@ using Casazen.Core.Documents;
 using Casazen.Core.Features;
 using Casazen.Core.Services;
 using Casazen.Infrastructure.Services;
+using Casazen.Web.Agents.Support;
 using Casazen.Web.Authorization;
 using Casazen.Web.DTOs;
 using Casazen.Web.Infrastructure;
@@ -59,6 +60,7 @@ public class TouristTaxSummaryController(
     private const int MaxRequestBytes = (int)TouristTaxRemittanceLimits.MaxReceiptBytes + (64 * 1024);
 
     [HttpGet("summary")]
+    [RecordsExport("touristTax")]
     [ProducesResponseType(typeof(TouristTaxSummaryDto), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
@@ -103,6 +105,7 @@ public class TouristTaxSummaryController(
     /// <c>fiscal_report_period_invalid</c> for a year the reports do not support. The JSON takes the road of the files: same policy, same refusals, same decision on <c>guest.read</c>. <c>Cache-Control: no-store</c>.
     /// </summary>
     [HttpGet("year-end/{year:int}/declaration")]
+    [RecordsExport("touristTax")]
     [FeatureGate(FeatureFlags.TaxReportingExports)]
     [ProducesResponseType(typeof(TouristTaxDeclarationDto), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(FileContentResult), StatusCodes.Status200OK)]
@@ -137,6 +140,7 @@ public class TouristTaxSummaryController(
     }
 
     [HttpGet("year-end/{year:int}/agent-account")]
+    [RecordsExport("touristTax")]
     [FeatureGate(FeatureFlags.TaxReportingExports)]
     [ProducesResponseType(typeof(TouristTaxAgentAccountDto), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(FileContentResult), StatusCodes.Status200OK)]
@@ -176,6 +180,7 @@ public class TouristTaxSummaryController(
     }
 
     [HttpGet("year-end/{year:int}/ticino")]
+    [RecordsExport("touristTax")]
     [FeatureGate(FeatureFlags.TaxReportingExports)]
     [ProducesResponseType(typeof(TicinoYearlyCountDto), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(FileContentResult), StatusCodes.Status200OK)]

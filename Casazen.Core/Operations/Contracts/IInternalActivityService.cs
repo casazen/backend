@@ -133,6 +133,9 @@ public interface IInternalActivityService
     /// </summary>
     Task<InternalActivity?> FindOpenAsync(Guid orgId, string action, string entityType, Guid entityId, CancellationToken ct = default);
 
+    /// <summary>Puts a person on the open To do that have nobody; one that already has somebody keeps them.</summary>
+    Task<int> AssignAsync(Guid orgId, IReadOnlyCollection<Guid> activityIds, string userId, CancellationToken ct);
+
     Task<IReadOnlyDictionary<Guid, InternalActivity>> FindOpenAsync(
         Guid orgId,
         string action,
