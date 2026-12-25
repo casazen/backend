@@ -83,7 +83,9 @@ public sealed class BuilderActions(IAgentToolRunner runner, IAgentToolCatalog ca
             {
                 if (BuilderModel.FailureOf(reply) is var failure and not BuilderFailure.Unusable)
                     return new BuilderWork(state, Failure: failure);
-                invalid++;
+
+                // It was already corrected once inside this call: after another one like this it would only go on spending.
+                invalid += MaxInvalid;
                 continue;
             }
 

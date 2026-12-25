@@ -86,13 +86,15 @@ public sealed record BookingsArrivalsInput(int? Days, Guid? PropertyId);
 
 public sealed class BookingsArrivalsTool(AppDbContext db, IBookingSearchService bookings, IPropertyRoomService rooms, AgentToolReach reach, TimeProvider clock) : AgentTool<BookingsArrivalsInput>
 {
+    public const string Name = "bookings.arrivals";
+
     private const int DefaultDays = 7;
     private const int MostArrivals = 50;
 
     private static readonly BookingStatus[] Expected = [BookingStatus.Pending, BookingStatus.Confirmed, BookingStatus.CheckedIn];
 
     public override AgentToolDescriptor Descriptor { get; } = new(
-        "bookings.arrivals", 1, AgentToolEffect.Read, "booking.read", null,
+        Name, 1, AgentToolEffect.Read, "booking.read", null,
         """
         {
           "type": "object",

@@ -14,6 +14,8 @@ namespace Casazen.Infrastructure.Agents.Services.Builder;
 internal sealed record BuilderProblem(string Code, string Path, string Text)
 {
     public const string NamesSomebody = "agent.names_somebody";
+    public const string WhyMissing = "agent.why_missing";
+    public const string CanBePrepared = "cannot.can_be_prepared";
     public const string NotDescribed = "function.not_described";
 
     public override string ToString() => Path.Length == 0 ? Text : $"{Path}: {Text}";
@@ -373,7 +375,7 @@ internal static partial class BuilderPlanReader
         private AgentFlowStep? AgentOf(AgentFlowStep step, PlanStep planned, string path)
         {
             if (context.Refs.InText(planned.Why) is not { Length: >= MinWhyLength } why)
-                return Problem("agent.why_missing", $"{path}.why", "an agent needs the reason why a routine, a check or a script is not enough. Without a good one use a simpler step");
+                return Problem(BuilderProblem.WhyMissing, $"{path}.why", "an agent needs the reason why a routine, a check or a script is not enough. When its functions are always called in the same way, with conditions on data, write the step as a script, with kind, code and explanation. Otherwise add why");
             if (ToolsOf(planned, path) is not { } tools || !IsTask(planned.Message, path))
                 return null;
 

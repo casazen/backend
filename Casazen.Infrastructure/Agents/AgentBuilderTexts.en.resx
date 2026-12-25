@@ -189,6 +189,9 @@
   <data name="MissingSupplier" xml:space="preserve">
     <value>For which supplier?</value>
   </data>
+  <data name="AgentWhyNotSaid" xml:space="preserve">
+    <value>CasaZen found no fixed rules that are enough for this step: check whether you really need an agent.</value>
+  </data>
   <data name="NoAgentNeeded" xml:space="preserve">
     <value>No agent is needed here: the steps are always the same.</value>
   </data>

@@ -8,7 +8,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Casazen.Infrastructure.Agents.Services.Evaluations;
 
-/// <summary>The suppliers of a case. Each one answers an hour after it is asked. Who takes the job starts it and ends it on time, with a photo.</summary>
+/// <summary>The suppliers of a case. Each one answers an hour after it is asked. Who takes the job starts it and ends it on time, with the photos the job asks for.</summary>
 internal sealed class EvaluationSuppliers(AgentScene scene, Guid stayId, IReadOnlySet<Guid> refuse)
 {
     private static readonly TimeSpan TimeToAnswer = TimeSpan.FromHours(1);
@@ -40,13 +40,16 @@ internal sealed class EvaluationSuppliers(AgentScene scene, Guid stayId, IReadOn
         ServiceRequestStatus.PresoInCarico => When(request.ScheduledStartUtc ?? scene.Now, "starts", request, work => work.StartAsync(request.Id, request.SupplierOrgId)),
         ServiceRequestStatus.InCorso => When(request.ScheduledEndUtc ?? scene.Now, "ends", request, async work =>
         {
-            await scene.ChangeAsync(async db => (await db.ServiceRequests.SingleAsync(row => row.Id == request.Id)).WorkPhotosJson = Photo());
+            await scene.ChangeAsync(async db => (await db.ServiceRequests.SingleAsync(row => row.Id == request.Id)).WorkPhotosJson = Photos());
             await work.CompleteAsync(request.Id, request.SupplierOrgId, new CompleteServiceRequestCommand("Pulizia finita TEST"));
         }),
         _ => null,
     };
 
-    public string Photo() => ServiceRequestJson.Serialize(new[] { new ServiceRequestPhoto(Guid.NewGuid(), $"test/{Guid.NewGuid():N}.jpg", scene.Now, WorkPhotoPhase.After) });
+    public string Photos() => ServiceRequestJson.Serialize(
+        Enumerable.Repeat(WorkPhotoPhase.Before, ServiceRequestCompletion.RequiredBeforePhotos(ServiceCategories.Cleaning, hasChecklist: true))
+            .Concat(Enumerable.Repeat(WorkPhotoPhase.After, ServiceRequestCompletion.RequiredAfterPhotos(ServiceCategories.Cleaning, hasChecklist: true)))
+            .Select(phase => new ServiceRequestPhoto(Guid.NewGuid(), $"test/{Guid.NewGuid():N}.jpg", scene.Now, phase)));
 
     private Step When(DateTime at, string what, ServiceRequest request, Func<IServiceRequestService, Task> act) =>
         new(at, $"{what} {request.Id:N} {request.SupplierOrgId:N}", () => scene.Rehearsal.InScopeAsync(scope => act(scope.GetRequiredService<IServiceRequestService>())));

@@ -38,7 +38,7 @@ internal static class Simulated
 
     public static JsonElement Covered(string flow, string before) => Json(new { relation = "covers", flow, before });
 
-    public static JsonElement Cannot(string why, string? nearest = null) => Json(new { relation = "none", cannot = Lack(why, nearest) });
+    public static JsonElement Cannot(string why, string? nearest = null, string? function = null) => Json(new { relation = "none", cannot = Lack(why, nearest, function: function) });
 
     public static object On(string name, int? offsetHours = null) => new { kind = "event", @event = name, offsetHours };
 

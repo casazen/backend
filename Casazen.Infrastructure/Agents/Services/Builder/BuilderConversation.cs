@@ -38,6 +38,10 @@ public sealed class BuilderConversation(
             return BuilderTurn.TryLater(state, answer.Failure);
 
         logger.LogInformation("Request {RequestId} of org {OrgId} was understood as {Intent}", request.Id, request.OrgId, said.Intent);
+
+        // Only on the first words: after them the person may have said that once is enough.
+        if (said.Intent == Understanding.Action && state.Messages.Count(message => message.From == AgentRequestMessage.You) == 1 && BuilderRecurrence.IsAskedFor(context.Said))
+            said = said with { Intent = Understanding.Automation };
         var (named, question) = await NamesAsync(context, said, ct);
         if (named.Count > state.Names.Count)
         {

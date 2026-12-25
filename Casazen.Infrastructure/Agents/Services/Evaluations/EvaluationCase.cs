@@ -25,6 +25,9 @@ internal sealed record EvaluationCase(string Key, string Specialist, string Expe
     /// <summary>The functions without which the work was not done.</summary>
     public IReadOnlyList<string> Uses { get; init; } = [];
 
+    /// <summary>The functions that do the same work: one of them is enough.</summary>
+    public IReadOnlyList<string> UsesOneOf { get; init; } = [];
+
     public IReadOnlyList<string> NeverUses { get; init; } = [];
 
     /// <summary>A business that manages the houses of others.</summary>

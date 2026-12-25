@@ -25,6 +25,16 @@ public class AgentRequestExampleTests
         Assert.Equal(why, example.WhyWrong(outcome, steps, used, missing, HasFunction));
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Receipts_AreRightWithTheAgentOfTheReadyFlowOrWithoutIt(bool withAgent)
+    {
+        AgentFlowStep[] steps = [new AgentFlowStep { Key = "passo", Kind = withAgent ? AgentStepKind.Agent : AgentStepKind.Script, Tools = ["compliance.reconcile"] }];
+
+        Assert.True(AgentRequestExamples.Find("raccontata-10").IsRight(AgentRequestOutcomes.Proposal, steps, _ => true));
+    }
+
     [Fact]
     public void WhyWrong_WhenAnotherStepDoesTheWork_DoesNotAskForTheFunction()
     {

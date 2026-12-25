@@ -256,15 +256,17 @@ public sealed class AgentModel(
             return Reading.Unusable(AgentModelReasons.Refused, null);
         if (answer.ToolCalls.Count > 0)
             return ReadToolCall(answer, answer.ToolCalls[0], call, shield);
+        if (call.Tools.Tools.Count > 0 && AgentWrittenCall.In(answer.Text, call.Tools) is { } written)
+            return ReadToolCall(answer with { Text = string.Empty }, written, call, shield);
         if (answer.Text.Length == 0)
             return Reading.Unusable(AgentModelReasons.EmptyAnswer, $"Your last answer was empty.{Shorter(answer)} Answer again.");
         if (call.Schema is not { } schema)
             return Reading.Of(new AgentModelReply(AgentModelReplyKind.Text, answer.Text, null, null, null, 0, 0, ProviderConfigured: true));
 
         IReadOnlyList<string> problems = ["$: not_json"];
-        foreach (var written in JsonCandidates(answer.Text))
+        foreach (var json in JsonCandidates(answer.Text))
         {
-            var candidate = call.IsFitted ? schema.Fit(written) : written;
+            var candidate = call.IsFitted ? schema.Fit(json) : json;
             var errors = schema.Validate(candidate);
             if (errors.Count == 0)
                 return Reading.Of(new AgentModelReply(AgentModelReplyKind.Structured, null, null, null, candidate, 0, 0, ProviderConfigured: true));

@@ -53,6 +53,14 @@ internal static class BuilderPlanRepair
         };
     }
 
+    /// <summary>The plan of a model that was asked twice why it wants an agent and did not say it: the flow is still good, and the person reads that no reason was given.</summary>
+    public static PlanAnswer WithoutReasons(PlanAnswer plan) => plan with
+    {
+        Steps = plan.Steps?.Select(step => string.IsNullOrWhiteSpace(step.Why) && string.Equals(step.Kind, nameof(AgentStepKind.Agent), StringComparison.OrdinalIgnoreCase)
+            ? step with { Why = AgentBuilderTexts.Of("AgentWhyNotSaid") }
+            : step).ToList(),
+    };
+
     private static PlanStep Written(PlanStep step, IReadOnlyList<PlanStep>? first) =>
         (step.Keep == true || IsOnlyNamed(step)) && first?.FirstOrDefault(other => other.Key == step.Key) is { } written
             ? written with { After = step.After ?? written.After, When = step.When ?? written.When }
