@@ -219,11 +219,14 @@ public sealed class ComplianceReviewFollowUpService(
         return problem.BookingIds.All(id => ofCockpit.Any(t => t.EntityId == id)) ? ofCockpit : [];
     }
 
-    /// <summary>Closed when its stay is proven or owes nothing any more; a stay that only waits keeps it, so it does not come and go.</summary>
+    /// <summary>Closed when its stay or its month is proven or owes nothing any more; what only waits keeps it, so it does not come and go.</summary>
     private async Task<HashSet<Guid>> CloseSolvedAsync(Guid orgId, ComplianceReview review, IReadOnlyList<Todo> open, CancellationToken ct)
     {
         var proven = review.Arrivals.Where(a => a.State == ComplianceReviewState.Proven).Select(a => a.BookingId).ToHashSet();
-        var months = review.IstatMonths.Where(m => m.State != ComplianceReviewState.ToCheck).Select(m => (m.PropertyId, PeriodOf(m.Month))).ToHashSet();
+        var current = new DateOnly(review.Today.Year, review.Today.Month, 1);
+        var months = review.IstatMonths
+            .Where(m => m.State == ComplianceReviewState.Proven || m.Code == ComplianceReviewCodes.IstatElsewhere || (m.State == ComplianceReviewState.Waiting && m.Month >= current))
+            .Select(m => (m.PropertyId, PeriodOf(m.Month))).ToHashSet();
         var ofStays = open.Where(t => t.Type == nameof(ActivityType.ReceiptToCheck)).ToList();
         var ids = ofStays.Select(t => t.EntityId).ToList();
         var owing = (await db.Bookings.AsNoTracking()

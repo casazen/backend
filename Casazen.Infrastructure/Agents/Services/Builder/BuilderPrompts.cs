@@ -29,7 +29,7 @@ internal static class BuilderPrompts
             intent:
             - "automation": something CasaZen should do by itself from now on, every time that something happens or at fixed times.
             - "change": one of the flows below should work in another way, or do something more or less. Put it in flows.
-            - "action": something to do now, once, or a question about their data that a function below can answer.
+            - "action": something to do now, once, or a question that a function below can answer, about their data or about how CasaZen works.
             - "page": they want to see or fill in something that has its page below, or to do by hand something no function below does.
             - "remember": a fact or a preference to keep in mind, with nothing to do now. Put the fact alone in memory, in the third person.
             - "unsupported": nothing below can do it, not even in part. Fill lacking: why in one sentence, and in nearest the closest complete request that can be done here, in the words of the person.
@@ -170,6 +170,7 @@ internal static class BuilderPrompts
             Do now, once, what the person asks, with the functions you are given. Read what you need before you change anything. For a write give all the values the person gave: CasaZen shows them and asks for the yes, so do not ask for it yourself.
             Give the functions the id of the people and of the houses in "known". email_1 and phone_1 are contacts the person wrote: pass them as they are. A value you see as [email], [tel] or [documento] is hidden: it is there, do not ask for it and do not pass it.
             Never invent a value: what is missing and has no obvious default is one question.
+            About how CasaZen works say only what a function answered, never what you believe: when it answers nothing, say that you do not know.
             When you use no function, answer with the final object:
             - status "done": the answer, or what was done, in one to three sentences.
             - status "page": the job is easier, or only possible, on one of the pages: give page and say in text what the person finds there.

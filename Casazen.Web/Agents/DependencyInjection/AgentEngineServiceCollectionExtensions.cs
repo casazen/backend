@@ -73,7 +73,11 @@ public static class AgentEngineServiceCollectionExtensions
         services.AddScoped<AgentDtoMapper>();
         services.AddSingleton<IAgentRealtimePublisher, SignalRAgentRealtimePublisher>();
         services.AddAgentLearning();
+        services.AddAgentObservability();
         services.AddAgentBuilder();
+        services.AddAgentImprovement();
+        services.AddAgentKnowledge();
+        services.AddAgentMcp();
         services.AddAgentPortals();
         return services;
     }

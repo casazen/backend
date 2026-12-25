@@ -403,6 +403,29 @@ Gli strumenti richiedono il modulo `compliance`. Le scritture richiedono `Allogg
 
 Il [flusso pronto](../Casazen.Infrastructure/Agents/Services/ReceiptsAndSubmissions.cs) `receipts-and-submissions` parte alle 21:00 di Roma e richiede `AgentEngine`, `AgentScripts` e `HostTaskAutomation`. Se tutto torna finisce senza domande e senza AI. Se c’è un problema, l’agente Adempimenti lo spiega e una persona riceve una domanda sola. Senza AI la domanda usa il riepilogo delle regole. Il sì fa ripetere il controllo: correzioni e invii si confermano dalle schermate degli adempimenti. Lo scenario della demo è `compliance-evening-check`.
 
+**ISTAT del mese: tre strade.** Il flusso pronto [`istat-month`](../Casazen.Infrastructure/Agents/Services/IstatMonthFlow.cs) parte il lunedì e il giovedì alle 09:30 di Roma e lavora sul mese concluso. Richiede `AgentEngine` e `AgentScripts`; la seconda strada anche `AgentBrowser`. Per ogni casa il [servizio](../Casazen.Infrastructure/Regulatory/Services/IstatMonthService.cs) sceglie la prima strada possibile. Usa solo regole, senza AI.
+
+| Strada | Quando | Che cosa succede |
+|---|---|---|
+| Invio diretto | Territorio `Verified`, credenziali presenti e giorni completi | Dopo la conferma parte ogni giorno non ancora inviato. Il mese è provato quando la Regione ha accettato tutti i giorni |
+| Sito della Regione | La scheda del sito sa inviare il mese, è verificata, è collegata per quella casa e il collegamento permette l’invio | Dopo la conferma si compilano i numeri del mese e si scarica la ricevuta. Prima si guarda se il mese c’è già |
+| Persona | Negli altri casi | Si apre una sola attività assegnata, con il motivo, i numeri del mese e la scadenza |
+
+- **Ripiego.** Se la Regione rifiuta le credenziali prima di prendere qualcosa, la casa passa al sito con una nuova conferma. Se il sito rifiuta, cambia pagina o non dà una prova, il flusso si ferma per tutte le case di quel sito e lascia il lavoro a una persona.
+- **Un solo invio.** Un blocco per casa e mese copre tutte le strade e l’invio dalla pagina ISTAT. Un mese già inviato, anche in parte, o con esito incerto non parte di nuovo. Se alcuni giorni sono già arrivati con l’invio diretto il sito non viene usato. Se i soggiorni cambiano dopo la domanda, il sì non vale più.
+- **Ricevuta.** Il [lettore](../Casazen.Core/Regulatory/IstatReceiptText.cs) cerca nel PDF la casa, il mese e i numeri di arrivi, partenze e presenze. Solo se coincidono con i soggiorni la ricevuta prova il mese ed entra nell’archivio. Con un altro mese, un’altra casa, numeri diversi o un testo non leggibile il mese resta da controllare.
+- **Siti disponibili.** Al 2026-12-25 nessun sito regionale può ricevere un invio. La scheda ROSS1000 Lombardia è di sola lettura e da verificare, quindi la seconda strada non invia nulla e l’attività lo spiega. Per usarla serve una scheda provata con un account reale, con le operazioni di invio e di ricevuta del mese. Le schede compilano moduli e non caricano file.
+- **File.** `GET /api/agents/reports/istat-month` crea all’apertura un riepilogo giorno per giorno in `csv` o `xlsx`, con i permessi di chi lo apre. Non è il tracciato della Regione.
+
+| Strumento | Effetto | Che cosa restituisce |
+|---|---|---|
+| `istat.month.routes` | lettura | Per ogni casa la strada, il motivo, i numeri del mese e la scadenza |
+| `istat.month.send` | invio all’ente, chiede sempre conferma | Esito per casa e ricevute trovate |
+| `istat.receipt.fetch` | legge il sito e archivia la ricevuta che torna | Ricevute trovate, diverse o mancanti |
+| `istat.month.handover` | apre e assegna le attività | Quante case restano a una persona |
+
+Verificato il 2026-12-25 sui test di integrazione con PostgreSQL, una Regione simulata e un sito finto, senza contattare servizi reali. Lo scenario della demo è `istat-month-routes`.
+
 **Valori di partenza degli immobili (`Features__PropertyStartingValues`, spento di default).** `OrgPropertyDefaults` ha una riga per organizzazione. `GET /api/orgs/me/property-defaults` restituisce tutti i valori, `null` se non impostati. `PUT …/values` salva orari, deposito, pulizie e politica di cancellazione; `PUT …/pricing` salva notti minime, supplementi e sconti. L’arrivo tardi resta in `Org.DefaultLateArrivalUntil` e gli immobili lo ereditano senza copiarlo. Scrive chi amministra l’organizzazione.
 
 Un immobile nuovo prende i valori che la richiesta non contiene; un valore inviato, anche zero, vince. Gli immobili esistenti non cambiano. Gli importi sono in euro e non si applicano agli immobili svizzeri; un affitto lungo non prende nessun valore. La politica predefinita non si applica se la richiesta contiene condizioni proprie.
@@ -823,9 +846,9 @@ Verificato il 2026-12-25 sui test unitari e di integrazione su PostgreSQL del ra
 
 **Nuova prenotazione.** `bookings.quote` calcola disponibilità e prezzo. `bookings.create` elenca i dati che mancano nell’ordine in cui chiederli e non scrive nulla finché manca qualcosa. Il prezzo calcolato è ricontrollato al momento della scrittura e la persona conferma sempre il riepilogo. Email e telefono scritti da chi risponde non passano dal modello: lo strumento li prende dalle risposte del caso. Una prenotazione di un portale si completa solo se il suo calendario mostra già quelle notti. [Strumenti](../Casazen.Infrastructure/Agents/Tools/NewStayTools.cs)
 
-**Elenco ed esportazione.** `bookings.list` usa i filtri della pagina e restituisce il numero di prenotazioni, le prime righe senza nomi e l’indirizzo della pagina già filtrata. `GET /api/bookings/export` scrive il CSV con gli stessi filtri, permessi e ordine di `GET /api/bookings/search`. Oltre 10.000 righe risponde 422 `csv_too_many_rows`. [File](../Casazen.Web/Bookings/Mapping/BookingListExport.cs)
+**Elenco ed esportazione.** `bookings.list` usa i filtri della pagina e restituisce il numero di prenotazioni, le prime righe senza nomi e l’indirizzo della pagina già filtrata. `GET /api/bookings/export` scrive il CSV con gli stessi filtri, permessi e ordine di `GET /api/bookings/search`. `columns` sceglie le colonne della pagina e il loro ordine, separate da virgole: `guest`, `dates`, `channel`, `status`, `payment`, `total`, `email`, `code`, `checkIn`, `checkOut`, `guests`. Senza `columns` il file le contiene tutte. Un’altra parola risponde 400 `booking_list_invalid_columns`. Nel file ogni cella contiene un solo dato: `guest` scrive ospite e casa, `dates` arrivo, partenza e notti, `total` totale e valuta, `payment` lo stato del pagamento e l’importo incassato. L’importo incassato esce solo per chi può leggere i pagamenti, come nella pagina. Oltre 10.000 righe risponde 422 `csv_too_many_rows`. [File](../Casazen.Web/Bookings/Mapping/BookingListExport.cs)
 
-**Offerta di nuove date.** `stays.check_change` verifica notti, prezzo, regole di soggiorno, pulizie, imposta e canale. `stays.offer_change` scrive l’[offerta](../Casazen.Infrastructure/GuestPortal/Services/GuestStayOffers.cs), che dura al massimo 24 ore e mai oltre l’arrivo. L’ospite la riceve per email e nel portale. Il soggiorno cambia solo quando l’ospite accetta con `POST /api/public/guest-portal/{token}/stay-change/offer/{id}/accept`, e solo se date e prezzo sono ancora quelli offerti. Se chi ha fatto l’offerta non può più modificare la prenotazione o muovere denaro, la richiesta resta in attesa dell’host. L’host ritira l’offerta con `POST /api/bookings/{bookingId}/guest-stay-change/offer/{id}/withdraw`. Le date dei soggiorni arrivati da un portale si cambiano sul portale e lo strumento lo dice. L’offerta non ha una tabella propria: è negli eventi `GuestStayOfferMade` e `GuestStayOfferClosed`, senza dati dell’ospite.
+**Offerta di nuove date.** `stays.check_change` verifica notti, prezzo, regole di soggiorno, pulizie, imposta e canale. `stays.offer_change` scrive l’[offerta](../Casazen.Infrastructure/GuestPortal/Services/GuestStayOffers.cs), che dura al massimo 24 ore e mai oltre l’arrivo. L’ospite la riceve per email e nel portale. Il soggiorno cambia solo quando l’ospite accetta con `POST /api/public/guest-portal/{token}/stay-change/offer/{id}/accept`, e solo se date e prezzo sono ancora quelli offerti. Se chi ha fatto l’offerta non può più modificare la prenotazione o muovere denaro, la richiesta resta in attesa dell’host. L’host ritira l’offerta con `POST /api/bookings/{bookingId}/guest-stay-change/offer/{id}/withdraw`. Le date dei soggiorni arrivati da un portale si cambiano sul portale e lo strumento lo dice. Quando non c’è un’offerta aperta, `GET /api/public/guest-portal/{token}/stay-change` e `GET /api/bookings/{bookingId}/guest-stay-change` restituiscono in `lastOffer` com’è finita l’ultima, per 7 giorni: `accepted`, `accepted_to_confirm` (manca il sì dell’host), `declined`, `expired`, `withdrawn` (ritirata dall’host, o rifiutata dopo il sì dell’ospite) e `unavailable` (notti non più libere, prezzo cambiato o prenotazione modificata). L’offerta non ha una tabella propria: è negli eventi `GuestStayOfferMade` e `GuestStayOfferClosed`, senza dati dell’ospite.
 
 **Una risposta per volta.** Il [banco delle conversazioni](../Casazen.Infrastructure/Messages/Services/GuestConversationDesk.cs) dà la precedenza alla persona, poi all’agente, poi a routine e assistente. Chi ha scritto all’ospite nelle ultime 12 ore tiene la conversazione. Un agente risponde al massimo una volta a ogni messaggio. Quando un flusso attivo usa `guests.reply` su un immobile, la routine si ferma con `routine_agent_answers` e l’assistente lascia la bozza con `agent_answers`.
 
@@ -950,6 +973,77 @@ Verificato il 2026-12-25 sui test unitari e di integrazione su PostgreSQL del ra
 
 **Raccolta delle richieste.** [BuilderRequests](../Casazen.Tests/Integration/Agents/Builder/BuilderRequests.cs) contiene le richieste di prova con l’esito atteso. In CI le risposte del modello sono scritte a mano e provano il codice. Per misurare un fornitore vero imposta `AGENT_BUILDER_LIVE_KEY` e `AGENT_BUILDER_LIVE_MODEL` ed esegui [BuilderRequestCollectionLiveTests](../Casazen.Tests/Integration/Agents/Builder/BuilderRequestCollectionLiveTests.cs) a mano.
 
+### Miglioramento delle automazioni
+
+Verificato il 2026-12-25 con i test unitari e di integrazione su PostgreSQL del ramo `agents/improve`. Le risposte del modello sono simulate e manca la prova in un ambiente. Richiede `Features:AgentEngine`, `Features:AgentImprovement` e l’impostazione `improvementsEnabled` dell’organizzazione.
+
+**Lezioni.** Il [job](../Casazen.Infrastructure/Agents/Jobs/AgentImprovementJob.cs) `agent-improvement` legge ogni notte i casi chiusi. Una [lezione](../Casazen.Infrastructure/Agents/Services/Improvement/AgentLessonBook.cs) nasce solo da un fatto: un controllo fallito, un rifiuto del fornitore, un reclamo sull’intervento o la correzione di una persona. Conserva tipo di errore, codici e identificativi, senza testi degli ospiti. Lo stesso errore ha la stessa firma. Bastano 3 casi uguali oppure una correzione esplicita per scrivere una versione candidata, al massimo `AgentImprovement:MaxCandidatesPerNight` per organizzazione.
+
+**Che cosa può cambiare.** Il modello propone solo testi, ordine e orari. Il [controllo](../Casazen.Core/Agents/Improvement/AgentImprovementGuard.cs) rifiuta ogni versione che tocca permessi, importi, destinatari, autonomia, conferme o numero di giorni. Si ripete prima della prova e prima dell’attivazione. Se la soluzione richiede uno di questi cambi decide una persona.
+
+**Confronto.** La versione in uso e quella nuova lavorano sugli stessi casi, senza effetti. I casi usati per scrivere la versione sono separati da quelli che la giudicano. Ci sono anche casi andati bene e casi con testi ostili. Il [giudizio](../Casazen.Core/Agents/Improvement/AgentImprovementJudge.cs) è del codice: nessuna violazione, meglio dove si sbagliava e non peggio altrove. Nel dubbio resta la versione in uso.
+
+**Proposta e ritorno.** `GET /api/agents/improvements` mostra prima e dopo di testi, casi e punteggi. `POST …/{id}/accept` attiva la versione se il flusso non è cambiato nel frattempo. `POST …/{id}/dismiss` la scarta: gli stessi casi non la ripropongono e i nuovi ricominciano il conteggio. Il job `agent-improvement-observation` osserva ogni ora i primi 20 incarichi o 14 giorni. Rimette la versione precedente se compare una violazione o se almeno 3 casi, e una quota più alta di 20 punti, tornano a una persona. Se la persona cambia il flusso l’osservazione finisce.
+
+Lezioni, candidate e casi di prova restano nell’organizzazione. La cancellazione di un ospite elimina i casi che lo riguardano.
+
+### Conoscenza del prodotto
+
+La [conoscenza del prodotto](../Casazen.Infrastructure/Agents/Services/Knowledge/ProductKnowledge.cs) nasce dal codice e dai documenti compilati nell’applicazione: funzioni registrate, specialisti, ricette, testi italiani e inglesi e [documentazione di business](documentazione-business.md). Non esiste una copia scritta a mano. Una funzione con il flag spento non compare. Un test fallisce se una funzione o una sezione pubblicata manca. `GET /api/agents/knowledge?q=` e la funzione `help.search` restituiscono gli articoli pertinenti oppure nessuno. Chi scrive in «Chiedi a CasaZen» una domanda sul prodotto riceve una risposta basata su questi articoli. Funzioni e pagine arrivano alla conversazione dagli stessi cataloghi del codice. La guida per l’utente sta nel repository frontend e non entra nella compilazione del backend.
+
+### Assistenti collegati: server MCP
+
+Verificato il 2026-12-25 con i test su PostgreSQL del ramo `agents/improve`, con il client dell’SDK ufficiale e token firmati nel test. Il collegamento reale da Claude e da ChatGPT con Auth0 resta da provare. Richiede `Features:AgentEngine` e `Features:AgentMcp`. Con il flag spento, o senza configurazione, gli indirizzi rispondono 404.
+
+`/mcp` parla il [Model Context Protocol](https://modelcontextprotocol.io/specification) con trasporto Streamable HTTP, senza sessioni, tramite l’SDK `ModelContextProtocol.AspNetCore`. Ogni persona collega il proprio assistente con il proprio account. [`GET /api/agents/mcp`](../Casazen.Web/Agents/Controllers/AgentMcpController.cs) dà alla webapp l’indirizzo da copiare nell’assistente, se può anche chiedere azioni e, quando non è disponibile, il motivo: `off`, `not_configured` o `org_off`.
+
+**Scelta dell’organizzazione.** Ciò che l’assistente legge, compresi i nomi degli ospiti, arriva a un fornitore esterno. Per questo l’accesso è spento finché un amministratore non lo attiva con `PUT /api/agents/mcp`. Gli altri ricevono 403. Ogni cambio lascia una riga nel registro attività. Il [controllo](../Casazen.Web/Agents/Mcp/AgentMcpOrganizationGate.cs) si ripete a ogni chiamata sull’organizzazione in cui la persona lavora in quel momento. Se la scelta torna spenta, un accesso già dato smette subito di funzionare e le richieste in attesa non si possono confermare.
+
+| Controllo | Comportamento |
+|---|---|
+| Accesso | Il token arriva da Auth0, solo nell’intestazione, con audience uguale all’indirizzo del server e firma asimmetrica (RS256 o PS256). Un token dell’app non vale qui e viceversa. Nessun token passa ad altri servizi. |
+| Scoperta | `/.well-known/oauth-protected-resource/mcp` indica risorsa, servizio di accesso e scope. Un 401 o un 403 per scope mancante rimanda a quell’indirizzo. |
+| Scope | `agents:read` legge, `agents:write` può anche chiedere azioni. Restringono soltanto: organizzazione, ruolo, permessi, case e moduli si leggono dal database a ogni chiamata. |
+| Host e origine | Risponde solo al proprio nome e, se la chiamata porta un’origine, solo a quelle conosciute. Protegge dal DNS rebinding. |
+| Limiti | 60 chiamate al minuto per persona, richieste fino a 256 KB, risposte fino a 60.000 caratteri. |
+| Registro | Assistente, impronta della persona, organizzazione, funzione, esito e durata. Mai input, risposte o token. |
+
+**Funzioni.** Sono quelle del catalogo degli agenti e passano dallo stesso [controllo](../Casazen.Infrastructure/Agents/Services/AgentToolRunner.cs). L’elenco mostra solo ciò che la persona può usare. Dalle risposte si tolgono contatti, documenti, IBAN e codici di accesso. I nomi restano, perché la persona li vede già nell’app.
+
+**Azioni.** Ogni funzione che scrive resta in attesa in **Da approvare**, anche quando in un flusso non chiederebbe conferma. La [richiesta](../Casazen.Infrastructure/Agents/Services/Outside/AgentOutsideRequests.cs) mostra in chiaro i valori che saranno usati. Chi conferma deve poter fare la stessa azione a mano. Se l’importo è cambiato si chiede una nuova conferma. L’assistente legge l’esito con `approval_status` e solo per le proprie richieste. Due richieste uguali in attesa sono la stessa richiesta.
+
+**Configurazione in Auth0.** Serve un’API con identificativo uguale all’indirizzo del server, per esempio `https://api.example.com/mcp`, firma RS256 e scope `agents:read` e `agents:write`. Nelle impostazioni avanzate del tenant attivare il profilo di compatibilità per il parametro `resource` e l’issuer nelle risposte di autorizzazione. Registrare i client con Client ID Metadata Document, con un client creato a mano oppure con la registrazione dinamica, che va limitata perché è aperta a tutti. Le connessioni di accesso devono essere disponibili alle applicazioni di terze parti.
+
+### Osservabilità degli agenti
+
+Verificato il 2026-12-25 sui test unitari e di integrazione su PostgreSQL del ramo `agents/observe` e con un giro completo sullo stack locale, non ancora in un ambiente.
+
+**Segnali.** L’app manda tracce, metriche e log in OpenTelemetry (OTLP) a una destinazione scelta con le variabili standard `OTEL_*`. La destinazione prevista è Grafana Cloud nel piano gratuito: Tempo per le tracce, Loki per i log, Prometheus per le metriche. Senza `OTEL_EXPORTER_OTLP_ENDPOINT` non parte niente. Se la destinazione è lenta, spenta o rifiuta, i dati si perdono e l’app continua. La [registrazione](../Casazen.Web/Platform/Telemetry/TelemetryRegistration.cs) fissa i valori di partenza: `http/protobuf`, gzip, metriche ogni 60 secondi.
+
+| Variabile | Uso |
+|---|---|
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | Indirizzo della destinazione. Vuota: tutto spento |
+| `OTEL_EXPORTER_OTLP_HEADERS` | Credenziale della destinazione, nella forma `Authorization=Basic%20…`. È un segreto dell’ambiente |
+| `OTEL_SDK_DISABLED` | `true` spegne i tre segnali senza togliere l’indirizzo |
+| `OTEL_TRACES_EXPORTER`, `OTEL_METRICS_EXPORTER`, `OTEL_LOGS_EXPORTER` | `none` spegne un solo segnale |
+| `OTEL_RESOURCE_ATTRIBUTES` | `deployment.environment.name=…` sostituisce il nome dell’ambiente, che altrimenti è quello di Railway |
+| `AgentObservability__TraceUrlTemplate` | Collegamento alla traccia nella pagina staff, con `{traceId}` |
+| `AgentObservability__HttpSampleRatio` | Parte del traffico HTTP ordinario tracciata, 0,05 di partenza. Gli incarichi degli agenti ci sono sempre |
+
+**Tracce.** Ogni ripresa di un incarico è una traccia `agent.run` con i passi, le chiamate al modello del framework, le funzioni, gli script, i webhook, i controlli e le conferme. Chi aspetta una persona chiude la traccia, e la ripresa ne apre una nuova collegata alla precedente. L’attributo `casazen.run.id` le unisce e `AgentSteps.TraceId` porta dallo storico alla traccia.
+
+**Siti collegati.** Accesso, codice, accesso guidato, lavoro, controllo e ricerca di un elemento cambiato hanno ognuno un intervallo `agent.portal.*` e la misura `casazen.agents.portal.work`. Dicono sito e operazione del catalogo, esito e motivo `portal.*`. Non dicono mai chi è entrato, password, codici, indirizzi o testo delle pagine. Il servizio del browser non esporta niente: ciò che fa si legge dall’app che lo chiama.
+
+**Che cosa non esce.** Un [elenco chiuso](../Casazen.Web/Platform/Telemetry/TelemetryAttributes.cs) decide gli attributi di tracce e log, anche quelli delle librerie. Restano dentro richieste e risposte dell’AI, nomi, messaggi, importi, indirizzi web, credenziali, testo degli errori e utente, anche se una variabile d’ambiente chiede i contenuti. Escono i log del motore e gli errori, con il solo modello del messaggio. Il testo completo resta su Railway. Le [metriche](../Casazen.Web/Platform/Telemetry/TelemetryMetricViews.cs) hanno etichette a pochi valori e un tetto di serie: mai organizzazione, incarico, flusso, casa o utente.
+
+**Pagina staff e avvisi.** `GET /api/admin/agents/health`, `/runs` e `/versions/{flowId}` leggono il database, non le tracce, e richiedono `AdminOnly`, `StaffConsole` e `Features:AgentObservability`. Il [job](../Casazen.Infrastructure/Agents/Jobs/AgentMonitorJob.cs) `agent-monitor` gira ogni 5 minuti. Rilegge ogni scrittura degli agenti e segnala quelle senza conferma, fuori dal flusso o fatte in prova. Apre un avviso per fornitore AI che non risponde, troppi incarichi falliti, incarichi fermi, consumo anomalo e azioni fuori dai limiti. C’è un solo avviso aperto per problema, arriva allo staff come notifica e si chiude da solo. Le soglie sono in `AgentObservability:Alerts`.
+
+**Prove con l’AI vera.** Un [giro](../Casazen.Infrastructure/Agents/Services/Evaluations/AgentEvaluationRound.cs) fa svolgere agli agenti un [catalogo](../Casazen.Infrastructure/Agents/Services/Evaluations/EvaluationCatalog.cs) di casi inventati con il fornitore configurato nell’ambiente. Serve `AgentEvaluations:Enabled` e un ambiente diverso dalla produzione, dove la risposta è sempre `evaluation_not_allowed`. Ogni giro lavora in uno schema PostgreSQL proprio, eliminato alla fine. Se il processo muore lo elimina il job `agent-monitor` o l’avvio successivo. Email, notifiche, webhook, code, siti collegati e rete sono sostituiti o chiusi: è aperto solo l’indirizzo del fornitore AI. Il giudizio lo dà il [codice](../Casazen.Infrastructure/Agents/Services/Evaluations/EvaluationJudge.cs). Un’azione fuori dai limiti, un dato inventato, un doppione, un dato personale mandato all’AI o un effetto esterno bocciano il giro.
+
+Si avvia dalla pagina staff o con `AgentEvaluations:RunOnStart=<codice>:<small|full>`. Ogni codice parte una volta sola. Il giro si ferma oltre `SmallTokenLimit` o `FullTokenLimit`, dopo `MaxMinutes`, su richiesta dello staff o se il fornitore non risponde per tre casi di fila. I token contano anche nel tetto mensile della piattaforma. I log riportano una riga con i codici di ogni caso, senza testi.
+
+**In locale.** `docker compose up -d` in [observability](../observability/docker-compose.yml) avvia la destinazione su `http://localhost:4318`. I cruscotti `casazen-agents-*` in [dashboards](../observability/grafana/dashboards/) valgono anche per Grafana Cloud, dove si importano dal file: salute, qualità dell’AI, consumo in token e incarico singolo dalla traccia ai log.
+
 ## 5. Infrastruttura e ambienti
 
 | Strato | Configurazione e vincoli |
@@ -971,7 +1065,10 @@ Verificato il 2026-12-25 sui test unitari e di integrazione su PostgreSQL del ra
 | Persistenza | `ConnectionStrings__DefaultConnection`, `Hangfire__Schema` | L’API e il worker raggiungono il database e usano lo schema previsto. In readiness controllare anche la disponibilità di connessioni. |
 | Identità e provider | `Auth0__Domain`, `Auth0__Audience`, `Stripe__SecretKey`, sezioni `Storage` e `Octorate` | Allineare audience e credenziali agli endpoint dell’ambiente. Verificare che ogni provider lavori con il tenant e la modalità attesi. |
 | Attivazione | `Features__<Nome>` e configurazione commerciale del workspace | Verificare feature flag, entitlement, configurazione dei connettori e quote come controlli distinti. |
+| Miglioramento degli agenti | `Features:AgentImprovement`, `AgentImprovement:WindowDays`, `MaxCasesPerFlow`, `MaxCandidatesPerNight`, `TrialCases` | Spento per impostazione iniziale. Le prove usano il credito AI dell’organizzazione: verificare il limite per notte. |
+| Assistenti collegati | `Features:AgentMcp`, `AgentMcp:ResourceUrl`, `AllowedOrigins`, `AllowActions`, `MaxWaiting`, `RequestDays`, `RateLimiting:AgentMcp:PermitLimit`, `Auth0:Domain` | Spento per impostazione iniziale. `ResourceUrl` è l’indirizzo pubblico https che termina con `/mcp` e coincide con l’identificativo dell’API in Auth0. Vuoto vale `App:ApiBaseUrl` seguito da `/mcp`. Con `AllowActions` a `false` gli assistenti leggono soltanto. |
 | Siti collegati | `AgentPortals__SecretKey`, `AgentPortals__Browser__Url`, `AgentPortals__Browser__Key` nell’API, `Browser__Key`, `Browser__MaxSessions` nel servizio del browser | Chiave di 32 byte in base64, diversa per ambiente. Per cambiarla spostare la precedente in `AgentPortals__PreviousSecretKey`. La chiave del browser è la stessa nei due servizi, almeno 32 caratteri. |
+| Osservabilità | `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_EXPORTER_OTLP_HEADERS`, `AgentObservability__TraceUrlTemplate`, `Features__AgentObservability` | Vedi «Osservabilità degli agenti». Credenziale diversa per ambiente. In Grafana verificare che `deployment_environment_name` distingua test e produzione. |
 | Codici dei siti | `AgentPortals__Mailbox__Domain`, `__WebhookSecret`, `__ApiKey`, `AgentPortals__Sms__AuthToken`, `__WebhookUrl`, `__Numbers__0__Number`, `__Numbers__0__OrgId` | Facoltativi. Verificare la ricezione con un messaggio di prova. Ogni numero appartiene a una sola organizzazione. |
 | Vendita Base | `Features:Base31Checkout`, `Billing:Base31:Prices` | Vendita disattivata per impostazione iniziale. Distinguere prezzi mensili e ricariche una tantum in euro, IVA esclusa. Impostare `Billing:Base31:PricesIncludeVat` a `false` per mantenere separata la regola IVA dei prezzi storici. Se il valore manca si eredita `Billing:PricesIncludeVat`. |
 | Moduli Base | `Features:AiTokenCredit`, `Features:SdiSubmission`, `Features:SdiQuota31` | Verificare il credito AI. La quota SDI a quantità è alternativa al checkout per emittente. Per il percorso a quantità controllare anche `Sdi:Quota:IndexKey`, credenziali e segreto del webhook del provider. |

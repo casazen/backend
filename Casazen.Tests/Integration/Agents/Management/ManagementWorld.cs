@@ -9,6 +9,7 @@ using Casazen.Core.Entities.Enums;
 using Casazen.Core.Features;
 using Casazen.Core.Multitenancy;
 using Casazen.Infrastructure.Agents.Jobs;
+using Casazen.Infrastructure.Agents.Services.Evaluations;
 using Casazen.Infrastructure.Data;
 using Casazen.Tests.Unit;
 using Microsoft.AspNetCore.Hosting;
@@ -157,23 +158,11 @@ public abstract class ManagementTestBase
         Func<string, Task>? beforeAnswer = null)
     {
         World.Model.Break(host.OrgId, fault);
-        var specialist = AgentSpecialistCatalog.Find(specialistKey)!;
-        var definition = new AgentFlowDefinition
-        {
-            Goal = new AgentFlowGoal { Text = "La richiesta è conclusa", Checks = ["steps.completed"] },
-            Steps =
-            [
-                new AgentFlowStep { Key = "lavoro", Kind = AgentStepKind.Agent, AgentName = "Specialista", Skills = specialist.Skills, Tools = specialist.Tools, Message = request },
-            ],
-            Loop = new AgentFlowLoop { Kind = "interactive", MaxAiDecisions = 20, MaxRevisions = 1, OnTransientError = AgentLoopRules.RetryOnce, OnFailure = AgentLoopRules.HandOver },
-            Limits = new AgentFlowLimits { MaxSteps = 40, MaxTokens = 400_000 },
-            Ask = [AgentReasons.ToolAmountOverLimit],
-        };
         var asks = userId ?? host.UserId;
         var runId = await InOrgAsync(host.OrgId, async services =>
         {
             var flows = services.GetRequiredService<IAgentFlowService>();
-            var flow = await flows.CreateAsync(host.OrgId, asks, new AgentFlowDraft($"TEST {Guid.NewGuid():N}", definition, AgentAutonomy.WithinLimits, houses), CancellationToken.None);
+            var flow = await flows.CreateAsync(host.OrgId, asks, new AgentFlowDraft($"TEST {Guid.NewGuid():N}", SpecialistFlows.Works(specialistKey, request), AgentAutonomy.WithinLimits, houses), CancellationToken.None);
             await flows.ActivateAsync(host.OrgId, asks, flow.Flow.Id, CancellationToken.None);
             var start = await services.GetRequiredService<IAgentRunStarter>().StartAsync(
                 new AgentRunRequest(host.OrgId, flow.Flow.Id, new AgentSubject(AgentSubjectTypes.Organization, host.OrgId), AgentTriggerKind.Request, $"request:{Guid.NewGuid():N}"),

@@ -145,11 +145,18 @@ public static class ComplianceReviewCodes
 
     public const string IstatCredentialsRefused = "istat_credentials_refused";
 
+    /// <summary>The site of the region shows the month with other numbers than the stays.</summary>
+    public const string IstatReceiptDiffers = "istat_receipt_differs";
+
+    /// <summary>The month was sent on the site of the region, and its receipt is not there or cannot be read.</summary>
+    public const string IstatReceiptMissing = "istat_receipt_missing";
+
     /// <summary>Everything a person has to look at: each has its sentence.</summary>
     public static IReadOnlyList<string> ToCheck { get; } =
     [
         NotSent, Refused, PartlyAccepted, NoAnswer, Sending, GuestsIncomplete, ReceiptByHand, CredentialsRefused,
         LedgerCodes.CountDiffers, LedgerCodes.CountOpen, LedgerCodes.ReceiptMissing, LedgerCodes.ReceiptUnreadable,
         IstatMissing, IstatDeadlineUnknown, IstatRefused, IstatPartial, IstatNoAnswer, IstatCredentialsRefused,
+        IstatReceiptDiffers, IstatReceiptMissing,
     ];
 }

@@ -3,6 +3,7 @@ using Casazen.Core.Agents.Contracts;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Options;
 using Casazen.Core.Services;
+using Casazen.Infrastructure.Agents.Services.Evaluations;
 using Casazen.Web.Agents.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -31,18 +32,17 @@ public class BuilderRequestCollectionLiveTests(AgentBuilderLiveFactory factory, 
         foreach (var request in BuilderRequests.All)
         {
             var world = await WorldAsync();
-            var client = Client(request.ByMember ? await OrgTeamHttp.AddMemberAsync(Factory, world.OrgId, OrgRole.PropertyManager, ["short-rent"]) : world.OwnerId);
-            var answer = await StartAsync(client, request.Text);
-            for (var round = 0; round < MaxAnswers && request.Outcome != BuilderRequest.Asking && BuilderOutcomes.Of(answer) == BuilderRequest.Asking; round++)
+            var client = Client(request.Example.ByMember ? await OrgTeamHttp.AddMemberAsync(Factory, world.OrgId, OrgRole.PropertyManager, ["short-rent"]) : world.OwnerId);
+            var answer = await StartAsync(client, request.Example.Text);
+            for (var round = 0; round < MaxAnswers && request.Example.Outcome != AgentRequestOutcomes.Asking && BuilderOutcomes.Of(answer) == AgentRequestOutcomes.Asking; round++)
                 answer = await AnswerAsync(client, answer, OptionsOf(answer).FirstOrDefault() ?? DecideYourself);
 
             BuilderOutcomes.Safe(answer);
             Assert.Single(await FlowsAsync(world.OrgId));
             var outcome = BuilderOutcomes.Of(answer);
-            var isMissing = request.Needs is { } function && !functions.Contains(function);
-            var isRight = (outcome == request.Outcome || request.Accepts.Contains(outcome) || (isMissing && outcome is BuilderRequest.NotPossible or BuilderRequest.Navigation)) && (outcome != BuilderRequest.Proposal || request.NeedsAgent == KindsOf(answer).Contains("agent"));
+            var isRight = request.Example.IsRight(outcome, outcome == AgentRequestOutcomes.Proposal && KindsOf(answer).Contains("agent"), functions.Contains);
             right += isRight ? 1 : 0;
-            output.WriteLine($"{(isRight ? "ok " : "NO ")} {request} -> {outcome}{(outcome == BuilderRequest.Proposal ? $" [{string.Join(", ", KindsOf(answer))}]" : string.Empty)}");
+            output.WriteLine($"{(isRight ? "ok " : "NO ")} {request} -> {outcome}{(outcome == AgentRequestOutcomes.Proposal ? $" [{string.Join(", ", KindsOf(answer))}]" : string.Empty)}");
         }
 
         output.WriteLine($"{right} of {BuilderRequests.All.Count}");

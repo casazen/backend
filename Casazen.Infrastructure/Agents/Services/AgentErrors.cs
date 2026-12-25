@@ -11,6 +11,8 @@ internal static class AgentErrors
 
     public static DomainForbiddenException NoAccess() => new("agent_no_access", "AgentNoAccess");
 
+    public static DomainForbiddenException SettingsForAdministrators() => new("agent_settings_administrators_only", "AgentSettingsAdministratorsOnly");
+
     public static DomainForbiddenException NotYours() => new("agent_flow_not_yours", "AgentFlowNotYours");
 
     public static DomainRuleException Invalid(IReadOnlyList<AgentFlowProblem> problems) => new("agent_flow_definition_invalid", "AgentFlowDefinitionInvalid")
@@ -31,4 +33,8 @@ internal static class AgentErrors
     };
 
     public static NotFoundException SuggestionNotFound() => new("The suggestion was not found") { Code = "agent_suggestion_not_found", MessageKey = "AgentSuggestionNotFound" };
+
+    public static NotFoundException ImprovementNotFound() => new("The improvement was not found or is not within reach") { Code = "agent_improvement_not_found", MessageKey = "AgentImprovementNotFound" };
+
+    public static DomainConflictException ImprovementStale() => new("agent_improvement_stale", "AgentImprovementStale");
 }

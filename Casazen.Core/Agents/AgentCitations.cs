@@ -13,6 +13,12 @@ public static partial class AgentCitations
 
     public const string Hint = "Write each amount only as its reference between double braces, for example {{ref}}, with the references under \"cite\". Never write an amount yourself.";
 
+    /// <summary>For the description of a tool that has them.</summary>
+    public const string ByReference = "The amounts are under «cite»: quote them by reference.";
+
+    /// <summary>In its place for who reads the answer with no CasaZen in between: there nobody puts the amounts back, so they are already where they belong.</summary>
+    public const string AsGiven = "The amounts are ready to be quoted: write them as they are and never add or round them.";
+
     public static IReadOnlyDictionary<string, string> Of(IEnumerable<JsonElement> results)
     {
         ArgumentNullException.ThrowIfNull(results);

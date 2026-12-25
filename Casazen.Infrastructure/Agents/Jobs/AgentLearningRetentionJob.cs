@@ -31,9 +31,26 @@ public sealed class AgentLearningRetentionJob(AppDbContext db, BuilderDraftClean
 
         var asked = await AskAgainAsync(now, ct);
         var memories = await DeleteMemoriesAsync(now, ct);
+        var lessons = await DeleteLessonsAsync(now, ct);
         logger.LogInformation(
-            "Agent learning retention: {Actions} actions, {Suggestions} suggestions, {Requests} requests and {Memories} memories deleted, {Asked} memories to confirm again",
-            actions, suggestions, requests, memories, asked);
+            "Agent learning retention: {Actions} actions, {Suggestions} suggestions, {Requests} requests, {Memories} memories and {Lessons} lessons deleted, {Asked} memories to confirm again",
+            actions, suggestions, requests, memories, lessons, asked);
+    }
+
+    // With the flow go its lessons, the cases it was tried on and the versions nobody accepted.
+    private async Task<int> DeleteLessonsAsync(DateTime now, CancellationToken ct)
+    {
+        var oldest = now.AddDays(-AgentLesson.RetentionDays);
+        var flows = db.AgentFlows.IgnoreQueryFilters();
+        await db.AgentTestCases.IgnoreQueryFilters([AppDbContext.TenantQueryFilter])
+            .Where(row => row.CreatedAt < oldest || (row.FlowId != null && !flows.Any(flow => flow.Id == row.FlowId && flow.OrgId == row.OrgId && flow.DeletedAt == null)))
+            .ExecuteDeleteAsync(ct);
+        await db.AgentCandidates.IgnoreQueryFilters([AppDbContext.TenantQueryFilter])
+            .Where(row => row.UpdatedAt < oldest || !flows.Any(flow => flow.Id == row.FlowId && flow.OrgId == row.OrgId && flow.DeletedAt == null))
+            .ExecuteDeleteAsync(ct);
+        return await db.AgentLessons.IgnoreQueryFilters([AppDbContext.TenantQueryFilter])
+            .Where(row => row.CreatedAt < oldest || (row.FlowId != null && !flows.Any(flow => flow.Id == row.FlowId && flow.OrgId == row.OrgId && flow.DeletedAt == null)))
+            .ExecuteDeleteAsync(ct);
     }
 
     // Agreements with people change: after six months the memory goes back to the person, who has a month to say it is still true.

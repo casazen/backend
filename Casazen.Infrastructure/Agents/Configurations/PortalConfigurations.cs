@@ -35,6 +35,7 @@ public sealed class PortalAccessLogConfiguration : IEntityTypeConfiguration<Port
         builder.Property(l => l.Kind).AsText();
         builder.Property(l => l.Outcome).AsText();
         builder.Property(l => l.ReasonCode).HasMaxLength(PortalAccessLog.CodeMaxLength);
+        builder.HasIndex(l => l.At);
         builder.HasIndex(l => new { l.ConnectionId, l.At }).HasDatabaseName(PortalAccessLog.ConnectionIndexName);
         builder.HasOne<PortalConnection>().WithMany().HasForeignKey(l => l.ConnectionId).OnDelete(DeleteBehavior.Cascade);
         builder.HasOne<AgentRun>().WithMany().HasForeignKey(l => l.RunId).OnDelete(DeleteBehavior.SetNull);

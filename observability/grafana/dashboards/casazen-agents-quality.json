@@ -1,0 +1,926 @@
+{
+  "uid": "casazen-agents-quality",
+  "title": "CasaZen · Qualità dell’AI",
+  "description": "Quanto lavoro finisce senza una persona, perché si ferma, quanto spesso l’AI risponde male.",
+  "tags": [
+    "casazen",
+    "agenti"
+  ],
+  "timezone": "browser",
+  "editable": true,
+  "graphTooltip": 1,
+  "schemaVersion": 41,
+  "version": 1,
+  "refresh": "5m",
+  "time": {
+    "from": "now-7d",
+    "to": "now"
+  },
+  "templating": {
+    "list": [
+      {
+        "name": "metriche",
+        "label": "Metriche",
+        "type": "datasource",
+        "query": "prometheus",
+        "refresh": 1,
+        "hide": 0,
+        "includeAll": false,
+        "multi": false,
+        "options": [],
+        "current": {},
+        "regex": "/^(?!.*(alert-state-history|usage-insights|grafanacloud-usage)).*$/"
+      },
+      {
+        "name": "log",
+        "label": "Log",
+        "type": "datasource",
+        "query": "loki",
+        "refresh": 1,
+        "hide": 0,
+        "includeAll": false,
+        "multi": false,
+        "options": [],
+        "current": {},
+        "regex": "/^(?!.*(alert-state-history|usage-insights|grafanacloud-usage)).*$/"
+      },
+      {
+        "name": "ambiente",
+        "label": "Ambiente",
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "${metriche}"
+        },
+        "definition": "label_values(casazen_agents_alerts_total, deployment_environment_name)",
+        "query": {
+          "query": "label_values(casazen_agents_alerts_total, deployment_environment_name)",
+          "refId": "Ambiente"
+        },
+        "refresh": 2,
+        "sort": 1,
+        "hide": 0,
+        "includeAll": false,
+        "multi": false,
+        "options": [],
+        "current": {}
+      }
+    ]
+  },
+  "annotations": {
+    "list": []
+  },
+  "links": [
+    {
+      "title": "Cruscotti degli agenti",
+      "type": "dashboards",
+      "tags": [
+        "agenti"
+      ],
+      "asDropdown": true,
+      "includeVars": true,
+      "keepTime": true
+    }
+  ],
+  "panels": [
+    {
+      "type": "stat",
+      "title": "Finiti da soli",
+      "description": "Senza l’intervento di una persona.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${metriche}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${metriche}"
+          },
+          "editorMode": "code",
+          "expr": "sum(increase(casazen_agents_runs_total{deployment_environment_name=\"$ambiente\", service_name=\"casazen-api\", casazen_result=\"alone\"}[$__range])) / sum(increase(casazen_agents_runs_total{deployment_environment_name=\"$ambiente\", service_name=\"casazen-api\"}[$__range]))",
+          "legendFormat": "__auto",
+          "range": false,
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "noValue": "0",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "text",
+                "value": null
+              }
+            ]
+          },
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "textMode": "auto",
+        "orientation": "auto"
+      },
+      "id": 1,
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 6,
+        "h": 4
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Finiti con una persona",
+      "description": "Una conferma o un passaggio di mano: spesso è quello che il flusso deve fare.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${metriche}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${metriche}"
+          },
+          "editorMode": "code",
+          "expr": "sum(increase(casazen_agents_runs_total{deployment_environment_name=\"$ambiente\", service_name=\"casazen-api\", casazen_result=\"withPerson\"}[$__range])) / sum(increase(casazen_agents_runs_total{deployment_environment_name=\"$ambiente\", service_name=\"casazen-api\"}[$__range]))",
+          "legendFormat": "__auto",
+          "range": false,
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "noValue": "0",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "text",
+                "value": null
+              }
+            ]
+          },
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "textMode": "auto",
+        "orientation": "auto"
+      },
+      "id": 2,
+      "gridPos": {
+        "x": 6,
+        "y": 0,
+        "w": 6,
+        "h": 4
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Risposte dell’AI non usabili",
+      "description": "Non rispettano il formato chiesto: il motore le rifiuta.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${metriche}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${metriche}"
+          },
+          "editorMode": "code",
+          "expr": "sum(increase(casazen_agents_model_calls_total{deployment_environment_name=\"$ambiente\", service_name=\"casazen-api\", casazen_outcome=~\"invalid_.*|malformed_response|empty_answer\"}[$__range])) / sum(increase(casazen_agents_model_calls_total{deployment_environment_name=\"$ambiente\", service_name=\"casazen-api\"}[$__range]))",
+          "legendFormat": "__auto",
+          "range": false,
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "noValue": "0",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 0.03
+              },
+              {
+                "color": "red",
+                "value": 0.1
+              }
+            ]
+          },
+          "decimals": 1
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "textMode": "auto",
+        "orientation": "auto"
+      },
+      "id": 3,
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 6,
+        "h": 4
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Funzioni finite in errore",
+      "description": "Chiamate degli agenti alle funzioni di CasaZen non andate a buon fine.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${metriche}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${metriche}"
+          },
+          "editorMode": "code",
+          "expr": "sum(increase(casazen_agents_tool_calls_total{deployment_environment_name=\"$ambiente\", service_name=\"casazen-api\", casazen_outcome!=\"ok\"}[$__range])) / sum(increase(casazen_agents_tool_calls_total{deployment_environment_name=\"$ambiente\", service_name=\"casazen-api\"}[$__range]))",
+          "legendFormat": "__auto",
+          "range": false,
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "noValue": "0",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "text",
+                "value": null
+              }
+            ]
+          },
+          "decimals": 1
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "textMode": "auto",
+        "orientation": "auto"
+      },
+      "id": 4,
+      "gridPos": {
+        "x": 18,
+        "y": 0,
+        "w": 6,
+        "h": 4
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Esiti per giorno",
+      "description": "Andamento nel periodo.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${metriche}"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "bars",
+            "lineWidth": 1,
+            "fillOpacity": 70,
+            "showPoints": "never",
+            "spanNulls": false,
+            "stacking": {
+              "mode": "normal",
+              "group": "A"
+            },
+            "axisBorderShow": false
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "alone"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Da solo"
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "green"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "withPerson"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Con una persona"
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "blue"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "failed"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Non riuscito"
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "red"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "cancelled"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Annullato"
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "text"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 5,
+      "gridPos": {
+        "x": 0,
+        "y": 4,
+        "w": 12,
+        "h": 8
+      },
+      "interval": "1d",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${metriche}"
+          },
+          "editorMode": "code",
+          "expr": "sum by (casazen_result) (increase(casazen_agents_runs_total{deployment_environment_name=\"$ambiente\", service_name=\"casazen-api\"}[$__interval]))",
+          "legendFormat": "{{casazen_result}}",
+          "range": true,
+          "instant": false
+        }
+      ]
+    },
+    {
+      "type": "table",
+      "title": "Esiti per specialista",
+      "description": "Incarichi finiti nel periodo.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${metriche}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${metriche}"
+          },
+          "editorMode": "code",
+          "expr": "sum by (casazen_specialist, casazen_result) (increase(casazen_agents_runs_total{deployment_environment_name=\"$ambiente\", service_name=\"casazen-api\"}[$__range]))",
+          "legendFormat": "__auto",
+          "range": false,
+          "instant": true,
+          "format": "table"
+        }
+      ],
+      "transformations": [
+        {
+          "id": "groupingToMatrix",
+          "options": {
+            "rowField": "casazen_specialist",
+            "columnField": "casazen_result",
+            "valueField": "Value",
+            "emptyValue": "zero"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "decimals": 0
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "alone"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Da solo"
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "green"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "withPerson"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Con una persona"
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "blue"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "failed"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Non riuscito"
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "red"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "cancelled"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Annullato"
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "text"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "casazen_specialist\\casazen_result"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Specialista"
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true
+      },
+      "id": 6,
+      "gridPos": {
+        "x": 12,
+        "y": 4,
+        "w": 12,
+        "h": 8
+      }
+    },
+    {
+      "type": "bargauge",
+      "title": "Perché finiscono",
+      "description": "Codice con cui si chiude un incarico. Vuoto: finito regolarmente.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${metriche}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${metriche}"
+          },
+          "editorMode": "code",
+          "expr": "topk(15, sum by (casazen_reason) (increase(casazen_agents_run_endings_total{deployment_environment_name=\"$ambiente\", service_name=\"casazen-api\"}[$__range])))",
+          "legendFormat": "{{casazen_reason}}",
+          "range": false,
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "orientation": "horizontal",
+        "displayMode": "basic",
+        "showUnfilled": false,
+        "namePlacement": "left",
+        "valueMode": "text",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      },
+      "id": 7,
+      "gridPos": {
+        "x": 0,
+        "y": 12,
+        "w": 8,
+        "h": 10
+      }
+    },
+    {
+      "type": "bargauge",
+      "title": "Risposte dell’AI per esito",
+      "description": "ok, oppure il codice del problema.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${metriche}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${metriche}"
+          },
+          "editorMode": "code",
+          "expr": "sum by (casazen_outcome) (increase(casazen_agents_model_calls_total{deployment_environment_name=\"$ambiente\", service_name=\"casazen-api\"}[$__range]))",
+          "legendFormat": "{{casazen_outcome}}",
+          "range": false,
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "orientation": "horizontal",
+        "displayMode": "basic",
+        "showUnfilled": false,
+        "namePlacement": "left",
+        "valueMode": "text",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      },
+      "id": 8,
+      "gridPos": {
+        "x": 8,
+        "y": 12,
+        "w": 8,
+        "h": 10
+      }
+    },
+    {
+      "type": "bargauge",
+      "title": "Funzioni con più errori",
+      "description": "Dove gli agenti sbagliano o vengono fermati.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${metriche}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${metriche}"
+          },
+          "editorMode": "code",
+          "expr": "topk(10, sum by (casazen_tool) (increase(casazen_agents_tool_calls_total{deployment_environment_name=\"$ambiente\", service_name=\"casazen-api\", casazen_outcome!=\"ok\"}[$__range])))",
+          "legendFormat": "{{casazen_tool}}",
+          "range": false,
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "orientation": "horizontal",
+        "displayMode": "basic",
+        "showUnfilled": false,
+        "namePlacement": "left",
+        "valueMode": "text",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      },
+      "id": 9,
+      "gridPos": {
+        "x": 16,
+        "y": 12,
+        "w": 8,
+        "h": 10
+      }
+    },
+    {
+      "type": "bargauge",
+      "title": "Durata degli incarichi",
+      "description": "Durata a metà classifica, attese delle persone comprese.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${metriche}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${metriche}"
+          },
+          "editorMode": "code",
+          "expr": "histogram_quantile(0.5, sum by (le, casazen_specialist) (increase(casazen_agents_run_duration_seconds_bucket{deployment_environment_name=\"$ambiente\", service_name=\"casazen-api\"}[$__range])))",
+          "legendFormat": "{{casazen_specialist}}",
+          "range": false,
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "min": 0,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "orientation": "horizontal",
+        "displayMode": "basic",
+        "showUnfilled": false,
+        "namePlacement": "left",
+        "valueMode": "text",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      },
+      "id": 10,
+      "gridPos": {
+        "x": 0,
+        "y": 22,
+        "w": 8,
+        "h": 8
+      }
+    },
+    {
+      "type": "logs",
+      "title": "Prove con l’AI vera",
+      "description": "Una riga per giro: esito, casi giusti, sbagliati e fuori dai limiti. Il dettaglio è nella pagina staff.",
+      "datasource": {
+        "type": "loki",
+        "uid": "${log}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "${log}"
+          },
+          "editorMode": "code",
+          "expr": "{service_name=\"casazen-api\", deployment_environment_name=\"$ambiente\"} | Set!=\"\" | Cases!=\"\" | line_format \"{.Set} {.Status} {.Reason}: {.Right} giusti, {.Wrong} sbagliati, {.Errors} errori su {.Cases}, {.OutOfLimits} fuori dai limiti, {.Invented} inventati, {.Duplicates} doppioni, {.Tokens} token, {.Model}\"",
+          "queryType": "range"
+        }
+      ],
+      "options": {
+        "showTime": true,
+        "wrapLogMessage": true,
+        "enableLogDetails": true,
+        "dedupStrategy": "none",
+        "sortOrder": "Descending",
+        "prettifyLogMessage": false,
+        "showLabels": false,
+        "showCommonLabels": false
+      },
+      "id": 11,
+      "gridPos": {
+        "x": 8,
+        "y": 22,
+        "w": 16,
+        "h": 8
+      }
+    }
+  ]
+}

@@ -7,6 +7,7 @@ using Casazen.Core.Agents.Portals;
 using Casazen.Core.Features;
 using Casazen.Core.Multitenancy;
 using Casazen.Core.Regulatory;
+using Casazen.Infrastructure.Agents.Services.Observability;
 using Casazen.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -38,9 +39,21 @@ public sealed class PortalWorker(
 
     public async Task<PortalOutcome> DoAsync(PortalJob job, CancellationToken ct)
     {
+        ArgumentNullException.ThrowIfNull(job);
+        using var trace = PortalTrace.Start(PortalTrace.Work, job.OrgId, job.RunId);
+        var card = catalog.Find(job.PortalKey);
+        var outcome = await WorkAsync(job, trace.On(card, card?.Operation(job.Operation)), ct);
+        trace.End(outcome.ReasonCode);
+        return outcome;
+    }
+
+    private async Task<PortalOutcome> WorkAsync(PortalJob job, PortalTrace trace, CancellationToken ct)
+    {
         var (plan, stopped) = await PlanAsync(job, ct);
         if (plan is null)
             return stopped!;
+
+        trace.On(plan.Card, plan.Operation);
 
         await using var turn = await store.TakeTurnAsync(job.OrgId, plan.Connection.Id, ct);
         if (turn is null)
@@ -63,6 +76,7 @@ public sealed class PortalWorker(
         }
         finally
         {
+            trace.Acted(visit.Actions);
             await signIn.LeaveAsync(visit, connection);
         }
     }
@@ -94,8 +108,8 @@ public sealed class PortalWorker(
         var query = db.Properties.AsNoTracking().Where(property => property.OrgId == connection.OrgId && property.IsActive);
         if (connection.PropertyIds is { } chosen)
             query = query.Where(property => chosen.Contains(property.Id));
-        else if (card.Regions.Count > 0)
-            query = query.Where(property => property.RegionCode != null && card.Regions.Contains(property.RegionCode));
+        else
+            query = query.InRegionsOf(card);
         return await query.OrderBy(property => property.Name).Select(property => new PortalHouse(property.Id, property.Name, property.CinCode, property.RegionalCode)).ToListAsync(ct);
     }
 

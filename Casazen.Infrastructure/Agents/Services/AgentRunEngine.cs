@@ -9,6 +9,7 @@ using Casazen.Core.Agents.Options;
 using Casazen.Core.Authorization;
 using Casazen.Core.Features;
 using Casazen.Core.Services;
+using Casazen.Infrastructure.Agents.Services.Observability;
 using Casazen.Infrastructure.Agents.Services.Routines;
 using Casazen.Infrastructure.Data;
 using Casazen.Infrastructure.Services;
@@ -82,6 +83,7 @@ public sealed class AgentRunEngine(
         if (run.Status == AgentRunStatus.Running && (run.NextStepAt is not { } due || due > now + EarlyTolerance))
             return AgentTickResult.NothingToDo;
 
+        using var trace = run.Status == AgentRunStatus.Running ? AgentTelemetry.StartRun(run) : null;
         if (await LoadAsync(run, now, ct) is not { } tick)
             return run.IsActive ? AgentTickResult.NothingToDo : AgentTickResult.Closed;
 
@@ -462,13 +464,21 @@ public sealed class AgentRunEngine(
         run.Status = forPerson ? AgentRunStatus.WaitingPerson : AgentRunStatus.Waiting;
         run.StatusCode = request.Code;
         run.NextStepAt = null;
+        if (forPerson)
+        {
+            using var asked = AgentTelemetry.Start(AgentTelemetry.Confirmation);
+            asked?.SetTag(AgentTelemetryNames.Reason, request.Code).SetTag(AgentTelemetryNames.Tool, request.Tool);
+        }
+
+        AgentTelemetry.EndStretch(run);
         if (tick.State.UsedWaitId == wait.Id)
             tick.State.UsedWaitId = null;
         run.StateJson = AgentJson.Serialize(tick.State);
         if (!await SaveAsync(run, row, ct))
             return AgentTickResult.Closed;
 
-        logger.LogInformation("Agent run {RunId} of org {OrgId} waits: {Kind} {Code}", run.Id, run.OrgId, wait.Kind, wait.Code);
+        logger.LogInformation(
+            "Agent run {RunId} of org {OrgId} waits: {Kind} {Code}, trace {TraceId}", run.Id, run.OrgId, wait.Kind, wait.Code, AgentTelemetry.CurrentTraceId());
         if (request.Question is not null)
             await questions.PublishAsync(run.OrgId, wait.Id, ct);
         else if (await AgentWaitMatcher.AlreadyCameAsync(db, run, wait, row?.StartedAt ?? now, ct))
@@ -492,12 +502,16 @@ public sealed class AgentRunEngine(
         run.StatusCode = code;
         run.EndedAt = now;
         run.NextStepAt = null;
+        AgentTelemetry.EndStretch(run);
         if (state is not null)
             run.StateJson = AgentJson.Serialize(state);
         if (!await SaveAsync(run, row, ct))
             return AgentTickResult.Closed;
 
-        logger.LogInformation("Agent run {RunId} of org {OrgId} ended: {Status} {Code}, {Steps} steps, {Tokens} tokens", run.Id, run.OrgId, status, code, run.StepsUsed, run.TokensUsed);
+        AgentMetrics.RunEnded(run);
+        logger.LogInformation(
+            "Agent run {RunId} of org {OrgId} ended: {Status} {Code}, {Steps} steps, {Tokens} tokens, trace {TraceId}",
+            run.Id, run.OrgId, status, code, run.StepsUsed, run.TokensUsed, AgentTelemetry.CurrentTraceId());
         if (open is not null)
             await questions.WithdrawAsync(run.OrgId, open.Id, ct);
         if (status is AgentRunStatus.HandedOver or AgentRunStatus.Failed)
@@ -616,6 +630,7 @@ public sealed class AgentRunEngine(
             ReasonCode = code,
             StartedAt = now,
             CompletedAt = outcome is null ? null : now,
+            TraceId = AgentTelemetry.CurrentTraceId(),
         };
     }
 
@@ -632,6 +647,7 @@ public sealed class AgentRunEngine(
         row.EvidenceJson = result.Evidence.Count == 0 ? null : AgentJson.Serialize(result.Evidence);
         row.Tokens += result.Tokens;
         row.CompletedAt = clock.GetUtcNow().UtcDateTime;
+        row.TraceId = AgentTelemetry.CurrentTraceId() ?? row.TraceId;
     }
 
     private sealed record Holder(JsonElement? Value);

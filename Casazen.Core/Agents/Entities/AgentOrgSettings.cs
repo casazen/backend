@@ -18,6 +18,10 @@ public class AgentOrgSettings : ITenantOwned
     public bool MemoryEnabled { get; set; } = true;
     public bool ImprovementsEnabled { get; set; } = true;
     public bool SuggestionsEnabled { get; set; } = true;
+
+    /// <summary>What an assistant of others reads, names of the guests included, goes to another company: nobody connects one until an administrator says yes.</summary>
+    public bool OutsideAssistantsAllowed { get; set; }
+
     public string? UpdatedByUserId { get; set; }
     public DateTime CreatedAt { get; set; }
     public DateTime UpdatedAt { get; set; }

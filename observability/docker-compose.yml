@@ -37,6 +37,8 @@ services:
     ports:
       - "9090:9090"
     command:
+      - --web.enable-otlp-receiver
+      - --web.enable-remote-write-receiver
       - --config.file=/etc/prometheus/prometheus.yml
       - --storage.tsdb.path=/prometheus
       - --storage.tsdb.retention.time=30d
@@ -87,11 +89,29 @@ services:
     command: -config.file=/etc/tempo/config.yml
     ports:
       - "3200:3200"    # Tempo HTTP API + Grafana datasource
-      - "4317:4317"    # OTLP gRPC (WebhookRunner sends traces here)
-      - "4318:4318"    # OTLP HTTP (alternative)
     volumes:
       - ./config/tempo-config.yml:/etc/tempo/config.yml:ro
       - tempo-data:/var/tempo
+    restart: unless-stopped
+    networks:
+      - observability
+
+  # ── OpenTelemetry Collector ────────────────────────────────────────────────
+  # One address for traces, metrics and logs, as the OTLP gateway of Grafana Cloud.
+  #   OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318
+  otel-collector:
+    image: otel/opentelemetry-collector:0.167.0
+    container_name: casazen-otel-collector
+    command: --config=/etc/otelcol/config.yml
+    ports:
+      - "4317:4317"    # OTLP gRPC (WebhookRunner sends traces here)
+      - "4318:4318"    # OTLP HTTP (Casazen.Web sends the three signals here)
+    volumes:
+      - ./config/otel-collector-config.yml:/etc/otelcol/config.yml:ro
+    depends_on:
+      - tempo
+      - loki
+      - prometheus
     restart: unless-stopped
     networks:
       - observability

@@ -9,6 +9,7 @@ using Casazen.Core.Exceptions;
 using Casazen.Core.Features;
 using Casazen.Core.Multitenancy;
 using Casazen.Core.Services;
+using Casazen.Infrastructure.Agents.Services.Observability;
 using Casazen.Infrastructure.Data;
 using Casazen.Infrastructure.Services;
 using Microsoft.EntityFrameworkCore;
@@ -32,7 +33,8 @@ public sealed class AgentToolRunner(
     IFeatureFlags featureFlags,
     IConfiguration configuration,
     TimeProvider clock,
-    ILogger<AgentToolRunner> logger) : IAgentToolRunner
+    ILogger<AgentToolRunner> logger,
+    IAgentCallLog? calls = null) : IAgentToolRunner
 {
     private readonly Dictionary<Guid, IReadOnlyList<string>> _askedByFlow = [];
 
@@ -43,10 +45,19 @@ public sealed class AgentToolRunner(
         ArgumentNullException.ThrowIfNull(limits);
 
         var started = Stopwatch.GetTimestamp();
+        using var span = AgentTelemetry.Start(AgentTelemetry.Tool);
         var result = await GuardAsync(tool, call, limits, ct);
+        var elapsed = Stopwatch.GetElapsedTime(started);
+
+        // Who asks is an AI or a script: a name nobody registered can hold anything, and it stops here.
+        var name = catalog.All.Any(known => string.Equals(known.Name, tool, StringComparison.Ordinal)) ? tool : AgentTelemetry.Unknown;
         logger.LogInformation(
             "Agent tool {Tool} for run {RunId} of org {OrgId}: {Outcome} {ReasonCode}, dry run {DryRun}, {Elapsed} ms",
-            tool, call.RunId, call.OrgId, result.Outcome, result.ReasonCode, call.DryRun, (int)Stopwatch.GetElapsedTime(started).TotalMilliseconds);
+            name, call.RunId, call.OrgId, result.Outcome, result.ReasonCode, call.DryRun, (int)elapsed.TotalMilliseconds);
+        span?.SetTag(AgentTelemetryNames.Tool, name).SetTag(AgentTelemetryNames.DryRun, call.DryRun);
+        AgentTelemetry.End(span, result.Outcome, result.ReasonCode);
+        if (calls is not null && !call.DryRun)
+            await calls.RecordAsync(new AgentCallRecord(call.OrgId, AgentCallKind.Tool, result.Outcome, result.ReasonCode, elapsed) { RunId = call.RunId, Tool = name });
         return result;
     }
 

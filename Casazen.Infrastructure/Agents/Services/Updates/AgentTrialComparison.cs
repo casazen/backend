@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Casazen.Core.Agents.Contracts;
+using Casazen.Core.Agents.Improvement;
 using Casazen.Core.Agents.Models;
 
 namespace Casazen.Infrastructure.Agents.Services.Updates;
@@ -10,16 +11,11 @@ public sealed record AgentTrialEvidence(AgentTrial Trial, IReadOnlyList<AgentTri
 /// <summary>Decides whether the next version of a flow does the work of the one in use. When in doubt the answer is no.</summary>
 public static class AgentTrialComparison
 {
-    private static readonly string[] BrokenCodes = ["tool.", "script.", "ai.", "run.", "limit.", "loop.", "step."];
-
-    private static readonly HashSet<string> QuestionCodes = new(StringComparer.Ordinal) { AgentReasons.ToolNeedsConfirmation, AgentReasons.AiAsksPerson, AgentReasons.StepsDone };
-
     /// <summary>The case ended in a way no person chose: an error, or a step that gave up.</summary>
     public static bool IsBroken(AgentTrialCase tried)
     {
         ArgumentNullException.ThrowIfNull(tried);
-        return tried.Outcome == AgentTrialOutcome.Fail
-               || (tried.Outcome == AgentTrialOutcome.Ask && !QuestionCodes.Contains(tried.ReasonCode) && BrokenCodes.Any(code => tried.ReasonCode.StartsWith(code, StringComparison.Ordinal)));
+        return tried.Outcome == AgentTrialOutcome.Fail || (tried.Outcome == AgentTrialOutcome.Ask && AgentErrorKinds.IsGivenUp(tried.ReasonCode));
     }
 
     /// <param name="before">The trial of the version in use; <c>null</c> when it cannot be tried.</param>

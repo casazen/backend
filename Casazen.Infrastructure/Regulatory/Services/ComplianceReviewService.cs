@@ -328,6 +328,10 @@ public sealed class ComplianceReviewService(
             return (ComplianceReviewState.ToCheck, ComplianceReviewCodes.IstatRefused);
         if (states.Contains("partial"))
             return (ComplianceReviewState.ToCheck, ComplianceReviewCodes.IstatPartial);
+        if (states.Contains(Ross1000States.ReceiptDiffers))
+            return (ComplianceReviewState.ToCheck, ComplianceReviewCodes.IstatReceiptDiffers);
+        if (states.Contains(Ross1000States.ReceiptMissing) && !states.Contains("unknown"))
+            return (ComplianceReviewState.ToCheck, ComplianceReviewCodes.IstatReceiptMissing);
         if (states.Count > 0)
             return (ComplianceReviewState.ToCheck, ComplianceReviewCodes.IstatNoAnswer);
 

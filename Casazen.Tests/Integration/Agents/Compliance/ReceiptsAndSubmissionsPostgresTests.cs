@@ -183,52 +183,9 @@ public class ReceiptsAndSubmissionsPostgresTests(ComplianceWorld world) : Compli
         Assert.Empty(await TodosAsync(host));
     }
 
-    private Task<Guid> CreateAsync(Host host) => InOrgAsync(host.OrgId, async services =>
-    {
-        var templates = services.GetRequiredService<IAgentFlowTemplates>();
-        var flows = services.GetRequiredService<IAgentFlowService>();
-        var draft = new AgentFlowDraft(
-            "Ricevute", templates.DefinitionOf(ReceiptsAndSubmissions.Key, "it", null)!, AgentAutonomy.WithinLimits, Author: AgentVersionAuthor.Builder,
-            Scripts: templates.ScriptsOf(ReceiptsAndSubmissions.Key, "it"));
-        var flow = await flows.CreateAsync(host.OrgId, host.OwnerId, draft, CancellationToken.None);
-        await flows.ActivateAsync(host.OrgId, host.OwnerId, flow.Flow.Id, CancellationToken.None);
-        return flow.Flow.Id;
-    });
+    private Task<Guid> CreateAsync(Host host) => CreateAsync(host, ReceiptsAndSubmissions.Key);
 
-    private async Task<Guid> StartAsync(Host host)
-    {
-        var flowId = await CreateAsync(host);
-        var start = await InOrgAsync(host.OrgId, services => services.GetRequiredService<IAgentRunStarter>().StartAsync(
-            new AgentRunRequest(host.OrgId, flowId, new AgentSubject(AgentSubjectTypes.Organization, host.OrgId), AgentTriggerKind.Request, $"request:{Guid.NewGuid():N}"),
-            CancellationToken.None));
-        Assert.Equal(AgentRunStartOutcome.Started, start.Outcome);
-        return start.Run!.Id;
-    }
+    private Task<Guid> StartAsync(Host host) => StartAsync(host, ReceiptsAndSubmissions.Key);
 
-    private async Task<AgentRun> RunAsync(Host host, Guid runId)
-    {
-        for (var tick = 0; tick < 40; tick++)
-        {
-            var result = await InOrgAsync(host.OrgId, services => services.GetRequiredService<IAgentRunEngine>().TickAsync(runId, CancellationToken.None));
-            if (result != AgentTickResult.Stepped)
-                break;
-        }
-
-        return await FindRunAsync(runId);
-    }
-
-    private Task<AgentAnswerResult> AnswerAsync(Host host, Guid runId, string option) => InOrgAsync(host.OrgId, async services =>
-    {
-        var wait = await services.GetRequiredService<Casazen.Infrastructure.Data.AppDbContext>().AgentWaits.AsNoTracking().SingleAsync(w => w.RunId == runId && w.ResolvedAt == null);
-        return await services.GetRequiredService<IAgentQuestions>().AnswerAsync(host.OrgId, wait.Id, host.OwnerId, option, null, CancellationToken.None);
-    });
-
-    private async Task<string> QuestionAsync(Guid runId)
-    {
-        string? question = null;
-        await Factory.WithDbAsync(async db => question = await db.AgentWaits.IgnoreQueryFilters().Where(w => w.RunId == runId && w.ResolvedAt == null).Select(w => w.QuestionJson).SingleAsync());
-        return Json(question!).GetProperty("detail").GetString()!;
-    }
-
-    private static JsonElement Output(AgentRun run, string step) => Json(run.StateJson!).GetProperty("steps").GetProperty(step).GetProperty("output");
+    private async Task<string> QuestionAsync(Guid runId) => (await AskedAsync(runId)).Detail!;
 }

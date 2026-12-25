@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -20,6 +21,19 @@ using Xunit;
 
 namespace Casazen.Tests.Integration.GuestPortal;
 
+public enum StayOfferEnding
+{
+    GuestAccepts,
+    GuestAcceptsAndNobodyMayApply,
+    HostRefusesWhatTheGuestAccepted,
+    GuestDeclines,
+    TimeRunsOut,
+    HostWithdraws,
+    NightsAreTaken,
+    PriceChanges,
+    HostChangesTheStay,
+}
+
 /// <summary>An offer of other dates without any agent: what the guest agrees to, how long it holds and who still has to say yes.</summary>
 [Collection(StaySimulations.Name)]
 public sealed class GuestStayOffersPostgresTests(StaySimulationFactory factory)
@@ -40,7 +54,7 @@ public sealed class GuestStayOffersPostgresTests(StaySimulationFactory factory)
         {
             Assert.Equal(offer.Id, shown.GetProperty("id").GetGuid());
             Assert.Equal(offer.Terms.NewTotal, shown.GetProperty("newTotal").GetDecimal());
-            Assert.Equal(world.Day(Last + 1), DateOnly.Parse(shown.GetProperty("departure").GetString()!, System.Globalization.CultureInfo.InvariantCulture));
+            Assert.Equal(world.Day(Last + 1), DateOnly.Parse(shown.GetProperty("departure").GetString()!, CultureInfo.InvariantCulture));
         }
 
         Assert.Equal(world.Day(Last), DateOnly.FromDateTime((await world.StayAsync()).CheckOutDate));
@@ -196,6 +210,211 @@ public sealed class GuestStayOffersPostgresTests(StaySimulationFactory factory)
         Assert.Equal(HttpStatusCode.OK, await AnswerAsync(world, offer.Id, "accept"));
     }
 
+    [PostgresTheory]
+    [InlineData(StayOfferEnding.GuestAccepts, "accepted")]
+    [InlineData(StayOfferEnding.GuestAcceptsAndNobodyMayApply, "accepted_to_confirm")]
+    [InlineData(StayOfferEnding.HostRefusesWhatTheGuestAccepted, "withdrawn")]
+    [InlineData(StayOfferEnding.GuestDeclines, "declined")]
+    [InlineData(StayOfferEnding.TimeRunsOut, "expired")]
+    [InlineData(StayOfferEnding.HostWithdraws, "withdrawn")]
+    [InlineData(StayOfferEnding.NightsAreTaken, "unavailable")]
+    [InlineData(StayOfferEnding.PriceChanges, "unavailable")]
+    [InlineData(StayOfferEnding.HostChangesTheStay, "unavailable")]
+    public async Task LastOffer_TellsGuestAndHostHowItEnded(StayOfferEnding ending, string status)
+    {
+        var world = await WorldAsync();
+        using var host = await ManagerAsync(world);
+        var offer = await OfferAsync(world, Last + 1);
+        Assert.All(await LastOffersAsync(world, host), last => Assert.Equal(JsonValueKind.Null, last.ValueKind));
+
+        world.Wait(TimeSpan.FromMinutes(20));
+        var ended = await EndAsync(world, host, offer, ending);
+        world.Wait(TimeSpan.FromMinutes(20));
+
+        Assert.All(await LastOffersAsync(world, host), last =>
+        {
+            Assert.Equal(offer.Id, last.GetProperty("id").GetGuid());
+            Assert.Equal(status, last.GetProperty("status").GetString());
+            Assert.Equal(ended, last.GetProperty("closedAt").GetDateTime());
+            Assert.Equal(Written(world.Day(First)), last.GetProperty("checkIn").GetString());
+            Assert.Equal(Written(world.Day(Last + 1)), last.GetProperty("checkOut").GetString());
+            Assert.Equal(offer.Terms.NewTotal, last.GetProperty("total").GetDecimal());
+            Assert.Equal("EUR", last.GetProperty("currency").GetString());
+        });
+    }
+
+    // The guest of a cancelled stay has no portal any more: only the host is told.
+    [PostgresFact]
+    public async Task LastOffer_OfACancelledStay_IsUnavailable()
+    {
+        var world = await WorldAsync();
+        using var host = await ManagerAsync(world);
+        await OfferAsync(world, Last + 1);
+        world.Wait(TimeSpan.FromMinutes(20));
+        var ended = world.Now;
+        await world.InOrgAsync(services =>
+            services.GetRequiredService<IBookingCancellationService>().CancelAsync(new BookingCancellationRequest(world.StayId, null, "Prova", world.OwnerId), CancellationToken.None));
+
+        world.Wait(TimeSpan.FromDays(2));
+        var last = await HostLastOfferAsync(host, world.StayId);
+
+        Assert.Equal("unavailable", last.GetProperty("status").GetString());
+        Assert.Equal(ended, last.GetProperty("closedAt").GetDateTime());
+    }
+
+    [PostgresFact]
+    public async Task LastOffer_StaysForAWeek()
+    {
+        var world = await WorldAsync();
+        using var host = await ManagerAsync(world);
+        var offer = await OfferAsync(world, Last + 1);
+        await AnswerAsync(world, offer.Id, "decline");
+
+        world.Wait(TimeSpan.FromDays(7));
+        Assert.All(await LastOffersAsync(world, host), last => Assert.Equal("declined", last.GetProperty("status").GetString()));
+
+        world.Wait(TimeSpan.FromSeconds(1));
+        Assert.All(await LastOffersAsync(world, host), last => Assert.Equal(JsonValueKind.Null, last.ValueKind));
+    }
+
+    [PostgresFact]
+    public async Task LastOffer_WithANewOneOpen_IsNothing()
+    {
+        var world = await WorldAsync();
+        using var host = await ManagerAsync(world);
+        await AnswerAsync(world, (await OfferAsync(world, Last + 1)).Id, "decline");
+        world.Wait(TimeSpan.FromMinutes(5));
+        var open = await OfferAsync(world, Last + 2);
+
+        Assert.All(await LastOffersAsync(world, host), last => Assert.Equal(JsonValueKind.Null, last.ValueKind));
+        Assert.Equal(open.Id, (await PortalAsync(world, client => client.GetFromJsonAsync<JsonElement>("stay-change"))).GetProperty("offer").GetProperty("id").GetGuid());
+    }
+
+    // An offer left without an answer ran out: the arrival of the guest, days later, does not turn it into nights that were not free.
+    [PostgresFact]
+    public async Task LastOffer_WithoutAnAnswer_IsStillExpiredAfterTheArrival()
+    {
+        var world = await WorldAsync();
+        using var host = await ManagerAsync(world);
+        world.Wait(TimeSpan.FromDays(First - 2));
+        var offer = await OfferAsync(world, Last + 1);
+
+        world.Wait(TimeSpan.FromDays(4));
+
+        Assert.All(await LastOffersAsync(world, host), last =>
+        {
+            Assert.Equal("expired", last.GetProperty("status").GetString());
+            Assert.Equal(offer.Terms.ExpiresAt, last.GetProperty("closedAt").GetDateTime());
+        });
+    }
+
+    [PostgresFact]
+    public async Task LastOffer_EndedByAChangeOfTheStay_StaysTheSameAfterItsTimeAndOtherChanges()
+    {
+        var world = await WorldAsync();
+        using var host = await ManagerAsync(world);
+        var offer = await OfferAsync(world, Last + 1);
+        world.Wait(TimeSpan.FromMinutes(20));
+        var ended = await EndAsync(world, host, offer, StayOfferEnding.HostChangesTheStay);
+
+        world.Wait(TimeSpan.FromDays(2));
+        await ChangeStayAsync(world, Last + 3);
+
+        Assert.All(await LastOffersAsync(world, host), last =>
+        {
+            Assert.Equal("unavailable", last.GetProperty("status").GetString());
+            Assert.Equal(ended, last.GetProperty("closedAt").GetDateTime());
+        });
+    }
+
+    [PostgresFact]
+    public async Task LastOffer_IsOnlyOfItsStayAndItsOrganization()
+    {
+        var world = await WorldAsync();
+        using var host = await ManagerAsync(world);
+        await AnswerAsync(world, (await OfferAsync(world, Last + 1)).Id, "decline");
+        var neighbour = await world.AddStayAsync(world.HouseId, Last + 4, Last + 6);
+        var other = await WorldAsync();
+        using var stranger = await ManagerAsync(other);
+        using var collaborator = factory.CreateAuthenticatedClient(await OrgTeamHttp.AddMemberAsync(factory, world.OrgId, OrgRole.Collaborator, ["short-rent"]));
+        using var anonymous = factory.CreateClient();
+        var path = $"/api/bookings/{world.StayId}/guest-stay-change";
+
+        Assert.All(await LastOffersAsync(world, host), last => Assert.Equal("declined", last.GetProperty("status").GetString()));
+        Assert.All(await LastOffersAsync(world, host, neighbour), last => Assert.Equal(JsonValueKind.Null, last.ValueKind));
+        Assert.All(await LastOffersAsync(other, stranger), last => Assert.Equal(JsonValueKind.Null, last.ValueKind));
+        Assert.Equal(HttpStatusCode.NotFound, (await stranger.GetAsync(path)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await collaborator.GetAsync(path)).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.GetAsync(path)).StatusCode);
+    }
+
+    private async Task<DateTime> EndAsync(StaySimulation world, HttpClient host, GuestStayOffer offer, StayOfferEnding ending)
+    {
+        var path = $"/api/bookings/{world.StayId}/guest-stay-change";
+        switch (ending)
+        {
+            case StayOfferEnding.GuestAccepts:
+                Assert.Equal(HttpStatusCode.OK, await AnswerAsync(world, offer.Id, "accept"));
+                break;
+            case StayOfferEnding.GuestAcceptsAndNobodyMayApply:
+                await world.OwnerLosesAccessAsync();
+                Assert.Equal(HttpStatusCode.OK, await AnswerAsync(world, offer.Id, "accept"));
+                break;
+            case StayOfferEnding.HostRefusesWhatTheGuestAccepted:
+                await world.OwnerLosesAccessAsync();
+                Assert.Equal(HttpStatusCode.OK, await AnswerAsync(world, offer.Id, "accept"));
+                world.Wait(TimeSpan.FromHours(1));
+                Assert.Equal(HttpStatusCode.NoContent, (await host.PostAsync($"{path}/{offer.Id}/decline", null)).StatusCode);
+                break;
+            case StayOfferEnding.GuestDeclines:
+                Assert.Equal(HttpStatusCode.NoContent, await AnswerAsync(world, offer.Id, "decline"));
+                break;
+            case StayOfferEnding.TimeRunsOut:
+                world.Wait(offer.Terms.ExpiresAt - world.Now);
+                break;
+            case StayOfferEnding.HostWithdraws:
+                Assert.Equal(HttpStatusCode.NoContent, (await host.PostAsync($"{path}/offer/{offer.Id}/withdraw", null)).StatusCode);
+                break;
+            case StayOfferEnding.NightsAreTaken:
+                await world.AddStayAsync(world.HouseId, Last, Last + 2);
+                Assert.Equal(HttpStatusCode.Conflict, await AnswerAsync(world, offer.Id, "accept"));
+                break;
+            case StayOfferEnding.PriceChanges:
+                await world.ChangeHouseAsync(house => house.NightlyRate = 150m);
+                Assert.Equal(HttpStatusCode.Conflict, await AnswerAsync(world, offer.Id, "accept"));
+                break;
+            case StayOfferEnding.HostChangesTheStay:
+                await ChangeStayAsync(world, Last + 2);
+                break;
+            default:
+                throw new ArgumentOutOfRangeException(nameof(ending), ending, null);
+        }
+
+        return world.Now;
+    }
+
+    private static Task ChangeStayAsync(StaySimulation world, int departure) => world.InOrgAsync(services =>
+        services.GetRequiredService<IHostBookingService>().UpdateAsync(
+            new HostBookingUpdate(world.StayId, Midnight(world.Day(First)), Midnight(world.Day(departure)), 2, 0, [], string.Empty, RequestedByUserId: world.OwnerId, CanMoveMoney: true, GuestWillPay: true),
+            CancellationToken.None));
+
+    private static DateTime Midnight(DateOnly day) => DateTime.SpecifyKind(day.ToDateTime(TimeOnly.MinValue), DateTimeKind.Utc);
+
+    private static string Written(DateOnly day) => day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+
+    // Not the person who offered: that one may lose the access while the offer is open.
+    private async Task<HttpClient> ManagerAsync(StaySimulation world) =>
+        factory.CreateAuthenticatedClient(await OrgTeamHttp.AddMemberAsync(factory, world.OrgId, OrgRole.PropertyManager, ["short-rent"]));
+
+    private async Task<JsonElement[]> LastOffersAsync(StaySimulation world, HttpClient host, Guid? stayId = null)
+    {
+        var guest = await PortalAsync(world, client => client.GetFromJsonAsync<JsonElement>("stay-change"), stayId);
+        return [guest.GetProperty("lastOffer"), await HostLastOfferAsync(host, stayId ?? world.StayId)];
+    }
+
+    private static async Task<JsonElement> HostLastOfferAsync(HttpClient host, Guid stayId) =>
+        (await host.GetFromJsonAsync<JsonElement>($"/api/bookings/{stayId}/guest-stay-change")).GetProperty("lastOffer");
+
     private async Task<StaySimulation> WorldAsync()
     {
         var world = new StaySimulation(factory);
@@ -221,9 +440,10 @@ public sealed class GuestStayOffersPostgresTests(StaySimulationFactory factory)
         return response.StatusCode;
     });
 
-    private async Task<T> PortalAsync<T>(StaySimulation world, Func<HttpClient, Task<T>> visit)
+    private async Task<T> PortalAsync<T>(StaySimulation world, Func<HttpClient, Task<T>> visit, Guid? stayId = null)
     {
-        var token = await world.InOrgAsync(async services => (await services.GetRequiredService<IGuestPortalLinkService>().GetOrCreateAsync(world.OrgId, world.StayId, null))!.Link.Token);
+        var token = await world.InOrgAsync(async services =>
+            (await services.GetRequiredService<IGuestPortalLinkService>().GetOrCreateAsync(world.OrgId, stayId ?? world.StayId, null))!.Link.Token);
         using var client = factory.CreateClient();
         client.BaseAddress = new Uri(client.BaseAddress!, $"/api/public/guest-portal/{token}/");
         return await visit(client);

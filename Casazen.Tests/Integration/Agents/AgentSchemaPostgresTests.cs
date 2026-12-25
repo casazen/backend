@@ -6,6 +6,7 @@ using Casazen.Infrastructure.Data;
 using Casazen.Tests.Integration.Postgres;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
@@ -16,6 +17,12 @@ namespace Casazen.Tests.Integration.Agents;
 public class AgentSchemaPostgresTests(CasazenWebApplicationFactory factory) : IClassFixture<CasazenWebApplicationFactory>
 {
     private const string Before = "20261224130000_AddRoss1000DayCapacities";
+
+    // What the staff looks at: it says nothing of an organization, so it has no column for it.
+    private static readonly Type[] OfThePlatform = [typeof(AgentAlert), typeof(AgentEvaluation), typeof(AgentEvaluationResult)];
+
+    private static IEnumerable<IEntityType> TablesOfTheOrgs(AppDbContext db) =>
+        db.Model.GetEntityTypes().Where(type => type.ClrType.Namespace == typeof(AgentFlow).Namespace && !OfThePlatform.Contains(type.ClrType));
 
     private static AgentFlow Flow(Guid orgId, string name = "Pulizie") => new()
     {
@@ -176,13 +183,14 @@ public class AgentSchemaPostgresTests(CasazenWebApplicationFactory factory) : IC
                 new AgentStep { OrgId = orgId, RunId = run.Id, Number = 1, StepKey = "a", IdempotencyKey = $"{run.Id:N}:1", StartedAt = DateTime.UtcNow },
                 new AgentWait { OrgId = orgId, RunId = run.Id, StepKey = "a", Code = "confirm.step", CreatedAt = DateTime.UtcNow },
                 new AgentTokenUsage { OrgId = orgId, Period = new DateOnly(2026, 12, 1), Purpose = "agents", Tokens = 5 },
+                new AgentCall { OrgId = orgId, RunId = run.Id, Kind = AgentCallKind.Model, Outcome = AgentStepOutcome.Ok, At = DateTime.UtcNow },
                 new PortalAccessLog { OrgId = orgId, ConnectionId = connection.Id, RunId = run.Id, At = DateTime.UtcNow });
             await db.SaveChangesAsync();
             db.ChangeTracker.Clear();
 
             await db.Orgs.Where(o => o.Id == orgId).ExecuteDeleteAsync();
 
-            foreach (var type in db.Model.GetEntityTypes().Where(t => t.ClrType.Namespace == typeof(AgentFlow).Namespace))
+            foreach (var type in TablesOfTheOrgs(db))
             {
                 var table = type.GetTableName();
                 var rows = await db.Database.SqlQuery<string>($"""SELECT query_to_xml(format('SELECT 1 FROM %I WHERE "OrgId" = %L', {table}, {orgId}), false, true, '')::text AS "Value" """).SingleAsync();
@@ -210,9 +218,8 @@ public class AgentSchemaPostgresTests(CasazenWebApplicationFactory factory) : IC
         await AsOrgAsync(mine, async db =>
         {
             Assert.Single(await db.AgentRuns.ToListAsync());
-            Assert.All(
-                db.Model.GetEntityTypes().Where(t => t.ClrType.Namespace == typeof(AgentFlow).Namespace),
-                type => Assert.True(typeof(ITenantOwned).IsAssignableFrom(type.ClrType), type.ClrType.Name));
+            Assert.All(TablesOfTheOrgs(db), type => Assert.True(typeof(ITenantOwned).IsAssignableFrom(type.ClrType), type.ClrType.Name));
+            Assert.All(OfThePlatform, type => Assert.Null(db.Model.FindEntityType(type)!.FindProperty(nameof(ITenantOwned.OrgId))));
         });
 
         async Task AsOrgAsync(Guid orgId, Func<AppDbContext, Task> action)

@@ -10,10 +10,11 @@ public static class AgentBuiltinKeys
     public const string GuestDocuments = "host.guestDocuments";
     public const string OwnerDocuments = "host.ownerDocuments";
     public const string BookingRequests = "host.bookingRequests";
+    public const string IstatMonth = "istat.month";
 
     public static IReadOnlyList<string> All { get; } =
         [AlloggiatiReceipts, UsualCleaning, ScheduledMessages, Balances, GuestDocuments, OwnerDocuments, BookingRequests];
 
-    /// <summary>The ones that work on one stay or one house. The documents of the owners belong to no case of a flow.</summary>
-    public static IReadOnlyList<string> Steps { get; } = [AlloggiatiReceipts, UsualCleaning, ScheduledMessages, Balances, GuestDocuments, BookingRequests];
+    /// <summary>The ones a flow can name. The documents of the owners belong to no case of a flow, and the ISTAT month runs only in one: it asks before each sending.</summary>
+    public static IReadOnlyList<string> Steps { get; } = [AlloggiatiReceipts, UsualCleaning, ScheduledMessages, Balances, GuestDocuments, BookingRequests, IstatMonth];
 }

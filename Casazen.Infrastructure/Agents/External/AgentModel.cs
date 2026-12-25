@@ -1,6 +1,9 @@
+using System.Diagnostics;
 using System.Text.Encodings.Web;
 using System.Text.Json;
+using Casazen.Core.Agents;
 using Casazen.Core.Agents.Contracts;
+using Casazen.Core.Agents.Enums;
 using Casazen.Core.Agents.Models;
 using Casazen.Core.Exceptions;
 using Casazen.Core.Options;
@@ -27,7 +30,8 @@ public sealed class AgentModel(
     IAiBudgetGuard budget,
     IAgentTokenLedger ledger,
     IAgentNameDirectory directory,
-    ILogger<AgentModel> logger) : IAgentModel
+    ILogger<AgentModel> logger,
+    IAgentCallLog? calls = null) : IAgentModel
 {
     private const int Attempts = 2;
 
@@ -67,16 +71,19 @@ public sealed class AgentModel(
         long completionTokens = 0;
         for (var attempt = 1; ; attempt++)
         {
+            var started = Stopwatch.GetTimestamp();
             var sent = await SendAsync(config, call, request, ct);
+            var elapsed = Stopwatch.GetElapsedTime(started);
             promptTokens += sent.PromptTokens;
             completionTokens += sent.CompletionTokens;
-            if (sent.Answer is null)
+            var reading = sent.Answer is { } answer ? Read(answer, call, shield) : null;
+            await RecordAsync(config, request, sent, reading?.Reason ?? sent.Reason, elapsed);
+            if (reading is null)
             {
                 var kind = sent.Reason == AgentModelReasons.OutOfCredit ? AgentModelReplyKind.OutOfCredit : AgentModelReplyKind.Unavailable;
                 return Ended(kind, sent.Reason!, promptTokens, completionTokens);
             }
 
-            var reading = Read(sent.Answer, call, shield);
             if (reading.Reply is { } reply)
                 return reply with { PromptTokens = Tokens(promptTokens), CompletionTokens = Tokens(completionTokens) };
 
@@ -89,6 +96,18 @@ public sealed class AgentModel(
             call = call with { Messages = [.. call.Messages, new ChatMessage(ChatRole.User, reading.Correction)] };
         }
     }
+
+    private Task RecordAsync(AiOptions config, AgentModelRequest request, Sent sent, string? reason, TimeSpan elapsed) =>
+        // A call the credit did not let out never reached the provider: it says nothing of how it is doing.
+        calls is null || reason == AgentModelReasons.OutOfCredit
+            ? Task.CompletedTask
+            : calls.RecordAsync(new AgentCallRecord(request.OrgId, AgentCallKind.Model, reason is null ? AgentStepOutcome.Ok : AgentStepOutcome.Failed, reason, elapsed)
+            {
+                RunId = AgentRunScope.Current,
+                Provider = config.Provider,
+                Model = config.Model,
+                Tokens = sent.PromptTokens + sent.CompletionTokens,
+            });
 
     private async Task<Call> PrepareAsync(AgentModelRequest request, AgentJsonSchema? schema, AiOptions config, AgentPromptShield shield, CancellationToken ct)
     {

@@ -131,8 +131,8 @@ public sealed class OwnerPaymentsTool(IOwnerMonthlyStatementService statements, 
         }
         """,
         AgentConfirmation.Never,
-        "The payments to the owners made or planned in some months, with their state, and what is still owed today to one owner. The amounts are under «cite»: quote them by reference. "
-        + "It only reads: no function of CasaZen moves money from here.");
+        "The payments to the owners made or planned in some months, with their state, and what is still owed today to one owner. " + AgentCitations.ByReference
+        + " It only reads: no function of CasaZen moves money from here.");
 
     protected override async Task<AgentToolResult> ExecuteAsync(OwnerPaymentsInput input, AgentToolCall call, CancellationToken ct)
     {
@@ -215,7 +215,7 @@ public sealed class OwnerStatementTool(IOwnerMonthlyStatementService statements,
         """,
         AgentConfirmation.Never,
         "The month of one owner: nights, stays, commissions, costs, what is left to the owner and the payments of the month. While the month is open the amounts are an estimate. "
-        + "The amounts are under «cite»: quote them by reference.");
+        + AgentCitations.ByReference);
 
     protected override async Task<AgentToolResult> ExecuteAsync(OwnerStatementInput input, AgentToolCall call, CancellationToken ct)
     {

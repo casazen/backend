@@ -651,6 +651,9 @@ public static partial class DemoShowcaseCatalog
         // Template only (Features:AgentEngine, AgentScripts, HostTaskAutomation): an evening of the ready flow «Ricevute e verifica degli invii», with what each receipt says.
         public const string ComplianceEveningCheck = "compliance-evening-check";
 
+        // Template only (Features:AgentEngine, AgentScripts): which way the ISTAT month of each house takes in the ready flow, and what its receipt says.
+        public const string IstatMonthRoutes = "istat-month-routes";
+
         // Template only (Features:DashboardTodayCards): the work a card opens, with the data its panel finds ready.
         public const string DashboardWorkPanels = "dashboard-work-panels";
 
@@ -894,6 +897,7 @@ public static partial class DemoShowcaseCatalog
         Scenario.DashboardGuestPanels,
         Scenario.ComplianceWorkbench,
         Scenario.ComplianceEveningCheck,
+        Scenario.IstatMonthRoutes,
         Scenario.DashboardWorkPanels,
         Scenario.GuestListGroupFilter,
         Scenario.AgencyLateArrival,

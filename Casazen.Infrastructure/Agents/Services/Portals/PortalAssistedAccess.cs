@@ -4,6 +4,7 @@ using Casazen.Core.Agents.Enums;
 using Casazen.Core.Agents.Models;
 using Casazen.Core.Agents.Options;
 using Casazen.Core.Agents.Portals;
+using Casazen.Infrastructure.Agents.Services.Observability;
 using Microsoft.Extensions.Options;
 
 namespace Casazen.Infrastructure.Agents.Services.Portals;
@@ -46,6 +47,8 @@ public sealed class PortalAssistedAccess(
             await browser.CloseAsync(known.BrowserSession);
         }
 
+        using var trace = PortalTrace.Start(PortalTrace.Assisted, orgId).On(card);
+
         // The person chooses their identity provider on the page of the site: the browser may go to all of them, and nowhere else.
         var hosts = card.Login.Spid.Count > 0 || card.Access.Contains(PortalAccessKind.Assisted) ? catalog.SpidProviders : [];
         var seconds = options.CurrentValue.AssistedMinutes * 60;
@@ -56,7 +59,7 @@ public sealed class PortalAssistedAccess(
                 [], seconds, seconds, width, height),
             ct);
         if (opening.Session is null)
-            throw PortalErrors.Stopped(opening.Error == PortalBrowserErrors.Busy ? PortalReasons.BrowserBusy : PortalReasons.BrowserFailed);
+            throw PortalErrors.Stopped(trace.End(opening.Error == PortalBrowserErrors.Busy ? PortalReasons.BrowserBusy : PortalReasons.BrowserFailed));
 
         var session = new PortalAssistedSession(opening.Session, userId, store.Now.AddSeconds(seconds));
         await ChangeAsync(connection, known => known with { Assisted = session }, ct);
@@ -64,9 +67,11 @@ public sealed class PortalAssistedAccess(
         if (page.Error is PortalBrowserErrors.SiteDown or PortalBrowserErrors.HostNotAllowed or PortalBrowserErrors.BrowserFailed or PortalBrowserErrors.Refused)
         {
             await EndAsync(connection, session);
-            throw PortalErrors.Stopped(PortalVisit.ReasonOf(page));
+            throw PortalErrors.Stopped(trace.End(PortalVisit.ReasonOf(page)));
         }
 
+        // The page is there and waits for the person.
+        trace.End(PortalReasons.AccessNeeded);
         return new PortalAssistedView(PortalAssistedState.Open, session.ExpiresAt, page.Host);
     }
 
@@ -110,6 +115,7 @@ public sealed class PortalAssistedAccess(
         if (!mine)
             return SignedInView;
 
+        using var trace = PortalTrace.Start(PortalTrace.Assisted, orgId).On(card);
         try
         {
             await signIn.KeepAsync(new PortalVisit(browser, session.BrowserSession, card, orgId, id, null, userId), connection, ct);
@@ -120,6 +126,7 @@ public sealed class PortalAssistedAccess(
         }
 
         await store.LogAsync(connection, PortalAccessLogKind.Login, PortalAccessOutcome.Ok, PortalReasons.SignedInByPerson, null, userId, ct);
+        trace.End(PortalReasons.SignedInByPerson);
         await followUp.EnteredAsync(orgId, id, ct);
         return SignedInView;
     }

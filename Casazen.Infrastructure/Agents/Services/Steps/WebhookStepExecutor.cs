@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
@@ -8,13 +9,15 @@ using Casazen.Core.Agents.Enums;
 using Casazen.Core.Agents.Models;
 using Casazen.Core.Features;
 using Casazen.Core.Services;
+using Casazen.Infrastructure.Agents.Services.Observability;
 using Casazen.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
 
 namespace Casazen.Infrastructure.Agents.Services.Steps;
 
 /// <summary>Sends what the steps before found to a service outside CasaZen, at an address an administrator confirmed.</summary>
-public sealed class WebhookStepExecutor(AppDbContext db, AgentWebhookPayload payload, IAgentWebhookSender sender, IFeatureFlags featureFlags) : IAgentStepExecutor
+public sealed class WebhookStepExecutor(
+    AppDbContext db, AgentWebhookPayload payload, IAgentWebhookSender sender, IFeatureFlags featureFlags, IAgentCallLog? calls = null) : IAgentStepExecutor
 {
     public static IReadOnlyList<TimeSpan> Pauses { get; } =
         [TimeSpan.FromMinutes(1), TimeSpan.FromMinutes(5), TimeSpan.FromMinutes(30), TimeSpan.FromHours(2), TimeSpan.FromHours(6)];
@@ -51,7 +54,7 @@ public sealed class WebhookStepExecutor(AppDbContext db, AgentWebhookPayload pay
         if (body.Length > AgentWebhookPayload.MaxBytes)
             return AgentStepResult.Fail(AgentWebhookReasons.TooLarge) with { Facts = facts };
 
-        var answer = await sender.SendAsync(new AgentWebhookMessage(target.Url, target.Secret, id, body), ct);
+        var answer = await SendAsync(context, new AgentWebhookMessage(target.Url, target.Secret, id, body), ct);
         if (answer.Status is { } status)
             facts["status"] = status.ToString(CultureInfo.InvariantCulture);
         return answer.Outcome switch
@@ -62,6 +65,25 @@ public sealed class WebhookStepExecutor(AppDbContext db, AgentWebhookPayload pay
             AgentWebhookOutcome.Redirected => AgentStepResult.ToPerson(AgentWebhookReasons.Redirected) with { Facts = facts },
             _ => AgentStepResult.Fail(AgentWebhookReasons.Refused) with { Facts = facts },
         };
+    }
+
+    private async Task<AgentWebhookAnswer> SendAsync(AgentStepContext context, AgentWebhookMessage message, CancellationToken ct)
+    {
+        var started = Stopwatch.GetTimestamp();
+        using var span = AgentTelemetry.Start(AgentTelemetry.Webhook);
+        var answer = await sender.SendAsync(message, ct);
+        var (outcome, code) = answer.Outcome switch
+        {
+            AgentWebhookOutcome.Delivered => (AgentStepOutcome.Ok, AgentWebhookReasons.Sent),
+            AgentWebhookOutcome.Unreachable => (AgentStepOutcome.Failed, AgentWebhookReasons.Unreachable),
+            AgentWebhookOutcome.Blocked => (AgentStepOutcome.Failed, AgentWebhookReasons.AddressBlocked),
+            AgentWebhookOutcome.Redirected => (AgentStepOutcome.Failed, AgentWebhookReasons.Redirected),
+            _ => (AgentStepOutcome.Failed, AgentWebhookReasons.Refused),
+        };
+        AgentTelemetry.End(span, outcome, code);
+        if (calls is not null)
+            await calls.RecordAsync(new AgentCallRecord(context.OrgId, AgentCallKind.Webhook, outcome, code, Stopwatch.GetElapsedTime(started)) { RunId = context.RunId });
+        return answer;
     }
 
     public static string IdOf(string idempotencyKey) => $"msg_{Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(idempotencyKey)))[..32]}";

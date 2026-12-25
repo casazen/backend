@@ -14,12 +14,14 @@ using Casazen.Infrastructure.Data;
 using Casazen.Infrastructure.Data.Encryption;
 using Casazen.Infrastructure.Octorate;
 using Casazen.Web.Agents.DependencyInjection;
+using Casazen.Web.Agents.Mcp;
 using Casazen.Web.BackgroundJobs;
 using Casazen.Web.Configuration;
 using Casazen.Web.Extensions;
 using Casazen.Web.HostedServices;
 using Casazen.Web.Infrastructure;
 using Casazen.Web.Middleware;
+using Casazen.Web.Platform.Telemetry;
 using Casazen.Web.Resources;
 using Hangfire;
 using Microsoft.AspNetCore.Mvc;
@@ -38,6 +40,7 @@ if (args is ["--ensure-agency-test-meter", .. var modules])
 }
 
 var builder = WebApplication.CreateBuilder(args);
+builder.AddCasazenTelemetry();
 
 builder.Services.AddCasazenDataProtection(builder.Configuration, builder.Environment);
 
@@ -440,12 +443,14 @@ app.UseRequestLocalization();
 app.UseErrorHandling();
 
 app.UseFeatureGates();
+app.UseAgentMcpGuard();
 
 app.UseAuthentication();
 app.UseTenantResolution();
 app.UseInactiveAccountBlock();
 app.UseAuthorization();
 app.UseRateLimiter();
+app.UseAgentMcpOrganizationGate();
 
 if (hangfireStorage is not null)
 {
@@ -487,6 +492,7 @@ if (hangfireStorage is not null)
 app.MapControllers();
 app.MapHub<Casazen.Web.Hubs.NotificationsHub>(Casazen.Web.Hubs.NotificationsHub.Path);
 app.MapCasazenHealthChecks();
+app.MapAgentMcp();
 
 app.Lifetime.ApplicationStarted.Register(() =>
 {

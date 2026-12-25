@@ -16,6 +16,20 @@ namespace Casazen.Tests.Integration.Agents.Portals;
 
 public abstract class PortalTestBase : AgentEngineTestBase, IClassFixture<PortalWorld>, IAsyncLifetime
 {
+    protected static readonly string SubmitWithAmount = $$"""
+        {
+          "schema": 2,
+          "goal": { "text": "La dichiarazione è presentata", "checks": ["steps.completed"] },
+          "steps": [
+            { "key": "conto", "kind": "agent", "agentName": "Conti", "tools": ["test.look"] },
+            { "key": "invio", "kind": "browser", "target": "{{FakePortalCards.Key}}/{{FakePortalCards.Submit}}", "input": ["conto"] }
+          ],
+          "loop": { "kind": "delegated", "maxAiDecisions": 4, "maxRevisions": 0, "onTransientError": "retryOnce", "onFailure": "stop" },
+          "limits": { "maxSteps": 12, "maxTokens": 60000, "maxAmount": 60, "currency": "EUR" },
+          "ask": ["amount.over_limit"]
+        }
+        """;
+
     protected const string Route = "/api/agents/portals";
 
     private const string Manager = "PropertyOwner,PropertyManager";
@@ -162,11 +176,31 @@ public abstract class PortalTestBase : AgentEngineTestBase, IClassFixture<Portal
         return await Factory.CreateClient().SendAsync(request);
     }
 
-    /// <summary>Nothing that was entrusted is in clear in the answers, in the database, in the logs, in the queue or in what the model was asked.</summary>
+    /// <summary>The person writes in the page of the site, as they see it in CasaZen.</summary>
+    protected static async Task SignInByHandAsync(HttpClient client, Guid id)
+    {
+        var path = $"{Route}/{id}/assisted-session";
+        Assert.Equal("open", Text(await ReadAsync(await client.PostAsync(path, null)), "state"));
+        foreach (var (kind, value) in new[] { ("key", "Tab"), ("type", FakePortal.User), ("key", "Tab"), ("type", FakePortal.Password), ("key", "Enter") })
+            Assert.Equal(HttpStatusCode.NoContent, (await client.PostAsJsonAsync($"{path}/input", new { kind, value })).StatusCode);
+
+        for (var look = 0; look < 40; look++)
+        {
+            if (Text(await ReadAsync(await client.GetAsync(path)), "state") == "signedIn")
+                return;
+            await Task.Delay(250);
+        }
+
+        Assert.Fail("The site never let the person in.");
+    }
+
+    /// <summary>Nothing that was entrusted is in clear in the answers, in the database, in the logs, in the queue, in what the model was asked or in what is told outside of how it went.</summary>
     protected async Task AssertNothingLeakedAsync(Workspace workspace, Guid id, params string[] secrets)
     {
+        World.Flush();
         var places = new Dictionary<string, string>
         {
+            ["telemetry"] = World.Collector.Everything,
             ["answer"] = (await GetAsync(workspace, id)).GetRawText(),
             ["history"] = await Client(workspace.OwnerId).GetStringAsync($"{Route}/{id}/accesses"),
             ["row"] = JsonSerializer.Serialize(await RowAsync(id)),

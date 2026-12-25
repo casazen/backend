@@ -141,4 +141,9 @@
     <EmbeddedResource Include="Data\Seeds\swiss\swiss-localities.csv" LogicalName="Casazen.Infrastructure.Data.Seeds.swiss.swiss-localities.csv" Condition="Exists('Data\Seeds\swiss\swiss-localities.csv')" />
   </ItemGroup>
 
+  <!-- What the agents know of CasaZen (ProductGuide): the published document itself, so it never says something else than what is published. -->
+  <ItemGroup>
+    <EmbeddedResource Include="..\docs\documentazione-business.md" LogicalName="Casazen.Infrastructure.Agents.documentazione-business.md" Link="Agents\documentazione-business.md" />
+  </ItemGroup>
+
 </Project>

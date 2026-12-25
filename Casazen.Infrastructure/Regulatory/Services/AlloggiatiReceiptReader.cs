@@ -4,7 +4,6 @@ using Casazen.Core.Regulatory;
 using Casazen.Core.Services;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Logging;
-using UglyToad.PdfPig;
 
 namespace Casazen.Infrastructure.Regulatory.Services;
 
@@ -12,7 +11,6 @@ namespace Casazen.Infrastructure.Regulatory.Services;
 public sealed class AlloggiatiReceiptReader(IFileStorage storage, IMemoryCache cache, ILogger<AlloggiatiReceiptReader> logger)
 {
     private const int MaxBytes = 5_000_000;
-    private const int MaxPages = 10;
     private static readonly TimeSpan Kept = TimeSpan.FromHours(12);
 
     public async Task<AlloggiatiReceiptReading> ReadAsync(AlloggiatiReceipt receipt, CancellationToken ct)
@@ -39,12 +37,7 @@ public sealed class AlloggiatiReceiptReader(IFileStorage storage, IMemoryCache c
         ArgumentNullException.ThrowIfNull(pdf);
         try
         {
-            using var document = PdfDocument.Open(pdf);
-            var words = document.GetPages().Take(MaxPages)
-                .SelectMany(page => page.GetWords().Select(word =>
-                    new ReceiptWord(word.Text, page.Number, word.BoundingBox.Left, word.BoundingBox.Bottom, word.BoundingBox.Height)))
-                .ToList();
-            return AlloggiatiReceiptText.Read(words, day);
+            return AlloggiatiReceiptText.Read(ReceiptPdf.WordsOf(pdf), day);
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {

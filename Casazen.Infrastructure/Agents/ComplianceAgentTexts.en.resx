@@ -135,4 +135,157 @@
   <data name="AgentTemplateReceiptsAndSubmissionsScriptMatch" xml:space="preserve">
     <value>Puts each receipt in the bookings of the same account and day, then opens an activity for each problem.</value>
   </data>
+  <data name="AgentToolIstatMonthRoutes" xml:space="preserve">
+    <value>Ways for ISTAT</value>
+  </data>
+  <data name="AgentToolIstatMonthRoutesDetail" xml:space="preserve">
+    <value>Says, house by house, how the ISTAT report of the closed month can leave and, if it cannot, why. It does not send.</value>
+  </data>
+  <data name="AgentToolNewsIstatMonthRoutesV1" xml:space="preserve">
+    <value>Now you can know before sending which way the ISTAT report of each house has.</value>
+  </data>
+  <data name="AgentToolIstatMonthSend" xml:space="preserve">
+    <value>Send the ISTAT report of the month</value>
+  </data>
+  <data name="AgentToolIstatMonthSendDetail" xml:space="preserve">
+    <value>Sends the ISTAT report of the closed month by the direct link or on the site of the region you connected. It always asks you to confirm and never sends the same month twice.</value>
+  </data>
+  <data name="AgentToolNewsIstatMonthSendV1" xml:space="preserve">
+    <value>Now you can have the ISTAT report of the month sent for all the houses and confirm it yourself.</value>
+  </data>
+  <data name="AgentToolIstatReceiptFetch" xml:space="preserve">
+    <value>Look for the ISTAT receipt</value>
+  </data>
+  <data name="AgentToolIstatReceiptFetchDetail" xml:space="preserve">
+    <value>Reads the receipt on the connected site of the region and files it on the right house and month, only if the numbers match.</value>
+  </data>
+  <data name="AgentToolNewsIstatReceiptFetchV1" xml:space="preserve">
+    <value>Now you can find in the archive the ISTAT receipt taken from the site of the region, already checked.</value>
+  </data>
+  <data name="AgentToolIstatMonthHandover" xml:space="preserve">
+    <value>Leave the ISTAT report to a person</value>
+  </data>
+  <data name="AgentToolIstatMonthHandoverDetail" xml:space="preserve">
+    <value>Opens an activity for each house CasaZen cannot send, with the reason, the numbers of the month and what to do.</value>
+  </data>
+  <data name="AgentToolNewsIstatMonthHandoverV1" xml:space="preserve">
+    <value>Now you can have the ISTAT numbers ready when you have to send them yourself.</value>
+  </data>
+  <data name="AgentCheckIstatMonthAccounted" xml:space="preserve">
+    <value>The ISTAT report of the month has its proof, or somebody is on it</value>
+  </data>
+  <data name="AgentQuestionIstatSendDirect" xml:space="preserve">
+    <value>Shall I send the ISTAT report of {periodEn} to the region?</value>
+  </data>
+  <data name="AgentQuestionIstatSendDirectShort" xml:space="preserve">
+    <value>Shall I send the ISTAT report of the month to the region?</value>
+  </data>
+  <data name="AgentQuestionIstatSendDirectDetail" xml:space="preserve">
+    <value>Houses: {houses}. Arrivals {arrivals}, departures {departures}, nights {nights}. On {usualDays} days I use the rooms and beds written on the house.</value>
+  </data>
+  <data name="AgentQuestionIstatSendDirectDetailShort" xml:space="preserve">
+    <value>Houses: {houses}. Arrivals {arrivals}, departures {departures}, nights {nights}.</value>
+  </data>
+  <data name="AgentQuestionIstatSendDirectDetailBare" xml:space="preserve">
+    <value>After sending I check that the region accepted it.</value>
+  </data>
+  <data name="AgentQuestionIstatSendSite" xml:space="preserve">
+    <value>Shall I send the ISTAT report of {periodEn} on {portalEn}?</value>
+  </data>
+  <data name="AgentQuestionIstatSendSiteShort" xml:space="preserve">
+    <value>Shall I send the ISTAT report of the month on the site of the region?</value>
+  </data>
+  <data name="AgentQuestionIstatSendSiteDetail" xml:space="preserve">
+    <value>Houses: {houses}. Arrivals {arrivals}, departures {departures}, nights {nights}. Then I download the receipt and compare it with these numbers.</value>
+  </data>
+  <data name="AgentQuestionIstatSendSiteDetailShort" xml:space="preserve">
+    <value>Then I download the receipt and compare it with the stays.</value>
+  </data>
+  <data name="AgentReasonIstatMonthProven" xml:space="preserve">
+    <value>The ISTAT report of the month has its proof</value>
+  </data>
+  <data name="AgentReasonIstatSentByOthers" xml:space="preserve">
+    <value>Another program sends the ISTAT report of this house</value>
+  </data>
+  <data name="AgentReasonIstatSending" xml:space="preserve">
+    <value>The ISTAT report of the month is leaving: I look again in an hour</value>
+  </data>
+  <data name="AgentReasonIstatDirect" xml:space="preserve">
+    <value>The ISTAT report can leave by the direct link</value>
+  </data>
+  <data name="AgentReasonIstatSite" xml:space="preserve">
+    <value>The ISTAT report can leave from the site of the region</value>
+  </data>
+  <data name="AgentReasonIstatNoRoute" xml:space="preserve">
+    <value>CasaZen cannot send the ISTAT report by itself: you do it</value>
+  </data>
+  <data name="AgentReasonIstatDataIncomplete" xml:space="preserve">
+    <value>Some stays have to be completed before the ISTAT report</value>
+  </data>
+  <data name="AgentReasonIstatSentToCheck" xml:space="preserve">
+    <value>Something already reached the region: it has to be checked, I do not send it again</value>
+  </data>
+  <data name="AgentReasonIstatSent" xml:space="preserve">
+    <value>ISTAT report sent and checked</value>
+  </data>
+  <data name="AgentReasonIstatReceiptDiffers" xml:space="preserve">
+    <value>The receipt has numbers different from the stays: please check</value>
+  </data>
+  <data name="AgentReasonIstatReceiptMissing" xml:space="preserve">
+    <value>The site shows the report, but the receipt is missing or cannot be read: please check</value>
+  </data>
+  <data name="AgentReasonIstatReceiptNotFound" xml:space="preserve">
+    <value>There is no receipt on the site of the region yet</value>
+  </data>
+  <data name="AgentReasonIstatRefused" xml:space="preserve">
+    <value>The region refused the report: I stopped</value>
+  </data>
+  <data name="AgentReasonIstatPartlyAccepted" xml:space="preserve">
+    <value>The region accepted only a part: I stopped</value>
+  </data>
+  <data name="AgentReasonIstatNoAnswer" xml:space="preserve">
+    <value>I do not know if the region received the report: please check, I do not repeat it</value>
+  </data>
+  <data name="AgentReasonIstatCredentialsRefused" xml:space="preserve">
+    <value>The region refused the ISTAT credentials: update them in the settings</value>
+  </data>
+  <data name="AgentReasonIstatChanged" xml:space="preserve">
+    <value>The stays changed after the question: I sent nothing</value>
+  </data>
+  <data name="AgentReasonIstatDeclined" xml:space="preserve">
+    <value>The sending was not confirmed: I sent nothing</value>
+  </data>
+  <data name="AgentReasonIstatSiteStopped" xml:space="preserve">
+    <value>I stopped on the site of the region before sending</value>
+  </data>
+  <data name="AgentReasonIstatLeftToPerson" xml:space="preserve">
+    <value>The ISTAT report of the month is in the activities, with the numbers ready</value>
+  </data>
+  <data name="AgentReasonIstatUnfollowed" xml:space="preserve">
+    <value>There is an ISTAT report to send or check that nobody is on yet</value>
+  </data>
+  <data name="AgentReasonIstatSendDirect" xml:space="preserve">
+    <value>I would ask you to confirm before sending to the region</value>
+  </data>
+  <data name="AgentReasonIstatSendSite" xml:space="preserve">
+    <value>I would ask you to confirm before sending on the site of the region</value>
+  </data>
+  <data name="AgentTemplateIstatMonth" xml:space="preserve">
+    <value>ISTAT report of the month</value>
+  </data>
+  <data name="AgentTemplateIstatMonthDescription" xml:space="preserve">
+    <value>When the month is closed it chooses the way for each house: direct link, site of the region or a file ready for you. It asks you to confirm, downloads the receipt and compares it with the stays.</value>
+  </data>
+  <data name="AgentTemplateIstatMonthGoal" xml:space="preserve">
+    <value>The ISTAT report of the last closed month has its proof for each house, or a person is on it with the numbers ready.</value>
+  </data>
+  <data name="AgentTemplateIstatMonthStepRoutes" xml:space="preserve">
+    <value>Choose the way for each house</value>
+  </data>
+  <data name="AgentTemplateIstatMonthStepSend" xml:space="preserve">
+    <value>Send, check the receipt or hand over to you</value>
+  </data>
+  <data name="AgentTemplateIstatMonthScriptRoutes" xml:space="preserve">
+    <value>Counts the houses that can send the ISTAT report of the last closed month by themselves and the ones that need you.</value>
+  </data>
 </root>

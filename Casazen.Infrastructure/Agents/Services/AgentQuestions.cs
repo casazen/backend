@@ -90,6 +90,7 @@ public sealed class AgentQuestions(
         if (amount is not null)
             wait.Amount = amount;
         wait.ResolvedByUserId = userId;
+        run.WithPerson = true;
         return await ResolveAsync(wait, run, option, answer, ct) ? AgentAnswerResult.Answered : AgentAnswerResult.AlreadyAnswered;
     }
 

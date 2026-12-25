@@ -912,6 +912,10 @@ public static class FeatureFlags
 
     public const string AgentSpidAccess = nameof(AgentSpidAccess);
 
+    // The staff page on how the agents are doing, its alerts and the trials with a real AI. It does not follow AgentEngine: what went wrong has to stay readable after the
+    // engine is switched off.
+    public const string AgentObservability = nameof(AgentObservability);
+
     public static IReadOnlyList<string> All { get; } =
     [
         OtaPartnerApi,
@@ -1072,5 +1076,6 @@ public static class FeatureFlags
         AgentMcp,
         AgentBrowser,
         AgentSpidAccess,
+        AgentObservability,
     ];
 }

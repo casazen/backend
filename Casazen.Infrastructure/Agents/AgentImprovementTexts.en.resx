@@ -1,0 +1,135 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="AgentImprovementTitle" xml:space="preserve">
+    <value>{0}: I can do better</value>
+  </data>
+  <data name="AgentImprovementNoticeTitle" xml:space="preserve">
+    <value>Improvement</value>
+  </data>
+  <data name="AgentImprovementWentBack" xml:space="preserve">
+    <value>With version {0} you had to deal with more cases yourself. I went back to version {1}.</value>
+  </data>
+  <data name="AgentImprovementWentBackViolation" xml:space="preserve">
+    <value>Version {0} tried to do something it is not allowed to do. I blocked it and went back to version {1}.</value>
+  </data>
+  <data name="AgentImprovementStopped" xml:space="preserve">
+    <value>With version {0} you had to deal with more cases yourself, and version {1} no longer works. I stopped the flow: open it and choose how to go on.</value>
+  </data>
+  <data name="AgentImprovementStoppedViolation" xml:space="preserve">
+    <value>Version {0} tried to do something it is not allowed to do, and version {1} no longer works. I stopped the flow: open it and choose how to go on.</value>
+  </data>
+  <data name="AgentReasonVersionImproved" xml:space="preserve">
+    <value>Improvement accepted</value>
+  </data>
+  <data name="AgentMistakeCorrected" xml:space="preserve">
+    <value>You told me what was wrong.</value>
+  </data>
+  <data name="AgentMistakeSupplierDeclined" xml:space="preserve">
+    <value>Suppliers declined {1} jobs out of {2}.</value>
+  </data>
+  <data name="AgentMistakeSupplierDeclinedOnDay" xml:space="preserve">
+    <value>On {3}s suppliers declined {1} jobs out of {2}.</value>
+  </data>
+  <data name="AgentMistakeSupplierDeclinedNamed" xml:space="preserve">
+    <value>{0} declined {1} jobs out of {2}.</value>
+  </data>
+  <data name="AgentMistakeSupplierDeclinedNamedOnDay" xml:space="preserve">
+    <value>On {3}s {0} declined {1} jobs out of {2}.</value>
+  </data>
+  <data name="AgentMistakeWorkComplained" xml:space="preserve">
+    <value>You gave a low rating to {1} jobs out of {2}.</value>
+  </data>
+  <data name="AgentMistakeWorkComplainedNamed" xml:space="preserve">
+    <value>You gave a low rating to {1} jobs out of {2} done by {0}.</value>
+  </data>
+  <data name="AgentMistakeActionUndone" xml:space="preserve">
+    <value>You cancelled {1} requests out of {2}.</value>
+  </data>
+  <data name="AgentMistakeActionUndoneOnDay" xml:space="preserve">
+    <value>On {3}s you cancelled {1} requests out of {2}.</value>
+  </data>
+  <data name="AgentMistakeActionUndoneNamed" xml:space="preserve">
+    <value>You cancelled {1} requests out of {2} sent to {0}.</value>
+  </data>
+  <data name="AgentMistakeConfirmRejected" xml:space="preserve">
+    <value>You said no {1} times out of {2}.</value>
+  </data>
+  <data name="AgentMistakeConfirmRejectedOnDay" xml:space="preserve">
+    <value>On {3}s you said no {1} times out of {2}.</value>
+  </data>
+  <data name="AgentMistakeOther" xml:space="preserve">
+    <value>In {1} cases out of {2} it ended like this: {0}.</value>
+  </data>
+  <data name="AgentMistakeOtherOnDay" xml:space="preserve">
+    <value>On {3}s, in {1} cases out of {2}, it ended like this: {0}.</value>
+  </data>
+  <data name="AgentChangeTask" xml:space="preserve">
+    <value>What to do: {0}</value>
+  </data>
+  <data name="AgentChangeOrder" xml:space="preserve">
+    <value>When it is the turn of: {0}</value>
+  </data>
+  <data name="AgentChangeCondition" xml:space="preserve">
+    <value>When it is needed: {0}</value>
+  </data>
+  <data name="AgentChangeStart" xml:space="preserve">
+    <value>When it starts</value>
+  </data>
+  <data name="AgentOrderFirst" xml:space="preserve">
+    <value>At the start</value>
+  </data>
+  <data name="AgentOrderAfter" xml:space="preserve">
+    <value>After: {0}</value>
+  </data>
+  <data name="AgentWhenAlways" xml:space="preserve">
+    <value>Always</value>
+  </data>
+  <data name="AgentWhenOk" xml:space="preserve">
+    <value>Only if this succeeds: {0}</value>
+  </data>
+  <data name="AgentWhenNotOk" xml:space="preserve">
+    <value>Only if this does not succeed: {0}</value>
+  </data>
+  <data name="AgentWhenRejected" xml:space="preserve">
+    <value>Only if the answer is no: {0}</value>
+  </data>
+  <data name="AgentWhenNotRejected" xml:space="preserve">
+    <value>Only if the answer is not no: {0}</value>
+  </data>
+  <data name="AgentWhenFailed" xml:space="preserve">
+    <value>Only if there is an error: {0}</value>
+  </data>
+  <data name="AgentWhenNotFailed" xml:space="preserve">
+    <value>Only if there are no errors: {0}</value>
+  </data>
+  <data name="AgentWhenSkipped" xml:space="preserve">
+    <value>Only if this was skipped: {0}</value>
+  </data>
+  <data name="AgentWhenNotSkipped" xml:space="preserve">
+    <value>Only if this was not skipped: {0}</value>
+  </data>
+  <data name="AgentWhenCheck" xml:space="preserve">
+    <value>Only if this is true: {0}</value>
+  </data>
+  <data name="AgentWhenNotCheck" xml:space="preserve">
+    <value>Only if this is not true: {0}</value>
+  </data>
+  <data name="AgentWhenDeadline" xml:space="preserve">
+    <value>Only if time is running out</value>
+  </data>
+  <data name="AgentWhenNotDeadline" xml:space="preserve">
+    <value>Only if there is still time</value>
+  </data>
+</root>

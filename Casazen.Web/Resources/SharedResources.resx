@@ -2475,6 +2475,9 @@
   <data name="BookingListInvalidSort" xml:space="preserve">
     <value>Ordinamento non valido: usa checkIn, createdAt, total, status o guest, seguiti da :asc o :desc.</value>
   </data>
+  <data name="BookingListInvalidColumns" xml:space="preserve">
+    <value>Colonne non valide: usa i nomi guest, dates, channel, status, payment, total, email, code, checkIn, checkOut o guests, separati da virgole.</value>
+  </data>
   <data name="SeoCounselRequired" xml:space="preserve">
     <value>Questa pagina è tra le prime {0} e può essere pubblicata solo dopo la revisione legale: conferma che il testo è stato revisionato.</value>
   </data>
@@ -10459,6 +10462,12 @@ Una volta attiva, la funzione lavora sui dati che il channel manager ha già.</v
   <data name="AgentSuggestionNotFound" xml:space="preserve">
     <value>Il suggerimento non esiste più.</value>
   </data>
+  <data name="AgentImprovementNotFound" xml:space="preserve">
+    <value>Questo miglioramento non esiste più.</value>
+  </data>
+  <data name="AgentImprovementStale" xml:space="preserve">
+    <value>Il flusso è cambiato nel frattempo, o qualcuno ha già risposto. Aggiorna la pagina.</value>
+  </data>
   <data name="AgentSuggestionAlreadyAccepted" xml:space="preserve">
     <value>Hai già accettato questo suggerimento.</value>
   </data>
@@ -10563,6 +10572,18 @@ Una volta attiva, la funzione lavora sui dati che il channel manager ha già.</v
   </data>
   <data name="AgentRunNotResumable" xml:space="preserve">
     <value>Puoi riprendere solo un incarico passato a te o non riuscito.</value>
+  </data>
+  <data name="AgentEvaluationRunning" xml:space="preserve">
+    <value>C'è già una prova in corso. Aspetta che finisca o fermala.</value>
+  </data>
+  <data name="AgentEvaluationNotAllowed" xml:space="preserve">
+    <value>In questo ambiente non puoi avviare le prove con l'AI vera.</value>
+  </data>
+  <data name="AgentEvaluationNotFound" xml:space="preserve">
+    <value>La prova non esiste più.</value>
+  </data>
+  <data name="AgentEvaluationSetUnknown" xml:space="preserve">
+    <value>Scegli un gruppo di casi dell'elenco.</value>
   </data>
   <data name="AgentStepKindRoutine" xml:space="preserve">
     <value>Routine AI</value>
@@ -10972,6 +10993,42 @@ Una volta attiva, la funzione lavora sui dati che il channel manager ha già.</v
   <data name="AgentReasonFlowOwnerChanged" xml:space="preserve">
     <value>Il flusso è passato a un'altra persona</value>
   </data>
+  <data name="AgentRequestNotFound" xml:space="preserve">
+    <value>Questa richiesta non esiste più.</value>
+  </data>
+  <data name="AgentRequestExpired" xml:space="preserve">
+    <value>Questa richiesta è scaduta. Scrivila di nuovo.</value>
+  </data>
+  <data name="AgentRequestBusy" xml:space="preserve">
+    <value>Sto ancora lavorando alla tua richiesta. Aspetta qualche secondo.</value>
+  </data>
+  <data name="AgentRequestClosed" xml:space="preserve">
+    <value>Questa richiesta è già conclusa. Scrivine una nuova.</value>
+  </data>
+  <data name="AgentRequestNotReady" xml:space="preserve">
+    <value>Prima di confermare serve una proposta. Rispondi alla domanda o scrivi cosa cambiare.</value>
+  </data>
+  <data name="AgentRequestTextRequired" xml:space="preserve">
+    <value>Scrivi cosa ti serve.</value>
+  </data>
+  <data name="AgentRequestTextTooLong" xml:space="preserve">
+    <value>Il testo è troppo lungo. Usa al massimo {0} caratteri.</value>
+  </data>
+  <data name="AgentRequestPlaceNotFound" xml:space="preserve">
+    <value>La casa o la prenotazione da cui sei partito non è più disponibile.</value>
+  </data>
+  <data name="AgentRequestChoiceInvalid" xml:space="preserve">
+    <value>Questa scelta non esiste.</value>
+  </data>
+  <data name="AgentRequestFileEmpty" xml:space="preserve">
+    <value>Il file è vuoto. Scegline un altro.</value>
+  </data>
+  <data name="AgentRequestFileTooLarge" xml:space="preserve">
+    <value>Il file è troppo grande. Il massimo è {0} MB.</value>
+  </data>
+  <data name="AgentRequestFileType" xml:space="preserve">
+    <value>Questo tipo di file non va bene. Usa PDF, foto, Word, Excel o CSV.</value>
+  </data>
   <data name="AgentRoutineInUse" xml:space="preserve">
     <value>Questa routine lavora nel flusso «{0}». Toglila da lì e riprova.</value>
   </data>
@@ -11035,6 +11092,21 @@ Una volta attiva, la funzione lavora sui dati che il channel manager ha già.</v
   <data name="BookingExportPaid" xml:space="preserve">
     <value>Pagato</value>
   </data>
+  <data name="BookingExportPayment" xml:space="preserve">
+    <value>Pagamento</value>
+  </data>
+  <data name="BookingExportPaymentPaid" xml:space="preserve">
+    <value>Incassato</value>
+  </data>
+  <data name="BookingExportPaymentPartial" xml:space="preserve">
+    <value>Incassato in parte</value>
+  </data>
+  <data name="BookingExportPaymentNone" xml:space="preserve">
+    <value>Non incassato</value>
+  </data>
+  <data name="BookingExportPaymentRefunded" xml:space="preserve">
+    <value>Rimborsato</value>
+  </data>
   <data name="BookingExportStatusPending" xml:space="preserve">
     <value>Da confermare</value>
   </data>
@@ -11061,42 +11133,6 @@ Una volta attiva, la funzione lavora sui dati che il channel manager ha già.</v
   </data>
   <data name="BookingExportChannelOther" xml:space="preserve">
     <value>Altro</value>
-  </data>
-  <data name="AgentRequestNotFound" xml:space="preserve">
-    <value>Questa richiesta non esiste più.</value>
-  </data>
-  <data name="AgentRequestExpired" xml:space="preserve">
-    <value>Questa richiesta è scaduta. Scrivila di nuovo.</value>
-  </data>
-  <data name="AgentRequestBusy" xml:space="preserve">
-    <value>Sto ancora lavorando alla tua richiesta. Aspetta qualche secondo.</value>
-  </data>
-  <data name="AgentRequestClosed" xml:space="preserve">
-    <value>Questa richiesta è già conclusa. Scrivine una nuova.</value>
-  </data>
-  <data name="AgentRequestNotReady" xml:space="preserve">
-    <value>Prima di confermare serve una proposta. Rispondi alla domanda o scrivi cosa cambiare.</value>
-  </data>
-  <data name="AgentRequestTextRequired" xml:space="preserve">
-    <value>Scrivi cosa ti serve.</value>
-  </data>
-  <data name="AgentRequestTextTooLong" xml:space="preserve">
-    <value>Il testo è troppo lungo. Usa al massimo {0} caratteri.</value>
-  </data>
-  <data name="AgentRequestPlaceNotFound" xml:space="preserve">
-    <value>La casa o la prenotazione da cui sei partito non è più disponibile.</value>
-  </data>
-  <data name="AgentRequestChoiceInvalid" xml:space="preserve">
-    <value>Questa scelta non esiste.</value>
-  </data>
-  <data name="AgentRequestFileEmpty" xml:space="preserve">
-    <value>Il file è vuoto. Scegline un altro.</value>
-  </data>
-  <data name="AgentRequestFileTooLarge" xml:space="preserve">
-    <value>Il file è troppo grande. Il massimo è {0} MB.</value>
-  </data>
-  <data name="AgentRequestFileType" xml:space="preserve">
-    <value>Questo tipo di file non va bene. Usa PDF, foto, Word, Excel o CSV.</value>
   </data>
   <data name="PortalConnectionNotFound" xml:space="preserve">
     <value>Questo collegamento non esiste o non riguarda le tue case.</value>

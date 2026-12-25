@@ -7,8 +7,8 @@ namespace Casazen.Core.Services;
 /// send writes one line, from the place that knows it succeeded: the channel manager sending the guests of a stay
 /// (<c>CheckInOctorateSyncService</c>, sender <see cref="ComplianceSender.ChannelManager"/>) and the host declaring that it sent them on the
 /// portal (<c>AlloggiatiWebService.MarkSentManuallyAsync</c>, sender <see cref="ComplianceSender.Manual"/>). A failed send, a send that
-/// sent nothing and a draft write no line. The transmission of CasaZen itself (sender <see cref="ComplianceSender.CasaZen"/>) is postponed
-/// with the direct Alloggiati client (plan of 2026-11-05): the value and this log are ready for it, and nothing writes it today.
+/// sent nothing and a draft write no line. CasaZen itself (sender <see cref="ComplianceSender.CasaZen"/>) writes one for each ISTAT
+/// month it sent (<see cref="IIstatMonths"/>); its own Alloggiati client is postponed (plan of 2026-11-05).
 /// </summary>
 /// <remarks>
 /// A line holds no guest data: the property, the stay, the kind, the sender, the instant, the person and a receipt or confirmation id.

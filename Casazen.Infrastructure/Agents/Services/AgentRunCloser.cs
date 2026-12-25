@@ -1,6 +1,7 @@
 using Casazen.Core.Agents.Contracts;
 using Casazen.Core.Agents.Entities;
 using Casazen.Core.Agents.Enums;
+using Casazen.Infrastructure.Agents.Services.Observability;
 using Casazen.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
 
@@ -31,8 +32,10 @@ public sealed class AgentRunCloser(AppDbContext db, IAgentQuestions questions, I
             run.Status = status;
             run.StatusCode = code;
             run.TakenOverByUserId = takenOverBy;
+            run.WithPerson |= takenOverBy is not null;
             run.EndedAt = now;
             run.NextStepAt = null;
+            AgentTelemetry.EndStretch(run);
             try
             {
                 await db.SaveChangesAsync(ct);
@@ -46,6 +49,7 @@ public sealed class AgentRunCloser(AppDbContext db, IAgentQuestions questions, I
                 continue;
             }
 
+            AgentMetrics.RunEnded(run);
             if (open is not null)
                 await questions.WithdrawAsync(orgId, open.Id, ct);
             await realtime.RunChangedAsync(orgId, runId, run.FlowId, run.PropertyId, status, ct);

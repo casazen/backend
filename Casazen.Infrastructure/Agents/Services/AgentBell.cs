@@ -17,14 +17,25 @@ public sealed class AgentBell(AppDbContext db, INotificationPreferenceService pr
 {
     private const NotificationEventType Kind = NotificationEventType.AiDraftToApprove;
 
-    public async Task RingAsync(AgentRun run, string type, string key, CancellationToken ct)
+    public Task RingAsync(AgentRun run, string type, string key, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(run);
-        var userId = run.OwnerUserId;
-        if (await db.InAppNotifications.AsNoTracking().AnyAsync(n => n.DeliveryKey == key && n.UserId == userId, ct) || !await WantsAsync(run.OrgId, run.PropertyId, userId, ct))
+        return RingAsync(run.OrgId, run.PropertyId, run.OwnerUserId, type, run.Id, key, ct);
+    }
+
+    /// <summary>For what belongs to a whole flow and not to one of its cases.</summary>
+    public Task RingAsync(AgentFlow flow, string type, string key, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(flow);
+        return RingAsync(flow.OrgId, null, flow.OwnerUserId, type, flow.Id, key, ct);
+    }
+
+    private async Task RingAsync(Guid orgId, Guid? propertyId, string userId, string type, Guid entityId, string key, CancellationToken ct)
+    {
+        if (await db.InAppNotifications.AsNoTracking().AnyAsync(n => n.DeliveryKey == key && n.UserId == userId, ct) || !await WantsAsync(orgId, propertyId, userId, ct))
             return;
 
-        var row = Notice(run.OrgId, userId, type, run.Id, key);
+        var row = Notice(orgId, userId, type, entityId, key);
         db.InAppNotifications.Add(row);
         try
         {

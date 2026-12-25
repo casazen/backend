@@ -23,6 +23,9 @@ public sealed record AgentTrialDraft(string Name, AgentFlowDefinition Definition
     /// <summary>The moment the trial pretends to be in; two versions are compared at the same one.</summary>
     public DateTime? At { get; init; }
 
+    /// <summary>The cases to try it on; <c>null</c> for the last ones. Those out of the reach of who tries are left out.</summary>
+    public IReadOnlyList<AgentSubject>? Subjects { get; init; }
+
     /// <summary>Keeps what the scripts would have done, for who compares two versions.</summary>
     public AgentTrialRecorder? Recorder { get; init; }
 }

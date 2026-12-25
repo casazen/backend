@@ -99,7 +99,7 @@ public sealed partial class Ross1000DayService
 
             if (previous != null && stored == null)
             {
-                days.Add(new(day, arrivals, departures, present, null, false, previous.State, null, null, previous.Accepted, previous.Rejected));
+                days.Add(new(day, arrivals, departures, present, null, false, Ross1000States.OfDay(previous.State), null, null, previous.Accepted, previous.Rejected));
                 continue;
             }
 

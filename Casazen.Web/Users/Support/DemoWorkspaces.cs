@@ -13,7 +13,7 @@ public static class DemoWorkspaces
     private const string DemoPrefix = "demo:";
     private const string WorkspacePrefix = "workspace:";
 
-    private static bool IsLocal(string sub) =>
+    public static bool IsLocal(string sub) =>
         sub.StartsWith(DemoPrefix, StringComparison.Ordinal) || sub.StartsWith(WorkspacePrefix, StringComparison.Ordinal);
 
     // The picker uses the same HTTP contract in all environments. Production must never accept a demo link.

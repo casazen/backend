@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Casazen.Core.Entities.Enums;
+using Casazen.Infrastructure.Agents.Services.Evaluations;
 using Casazen.Tests.Integration.Postgres;
 using Microsoft.EntityFrameworkCore;
 using Xunit;
@@ -28,11 +29,11 @@ public class BuilderRequestCollectionPostgresTests(AgentBuilderFactory factory) 
         var request = BuilderRequests.All.Single(item => item.Id == id);
         var world = await WorldAsync();
         var script = Thinks(request.Model(world, Now));
-        var client = Client(request.ByMember ? await OrgTeamHttp.AddMemberAsync(Factory, world.OrgId, OrgRole.PropertyManager, ["short-rent"]) : world.OwnerId);
+        var client = Client(request.Example.ByMember ? await OrgTeamHttp.AddMemberAsync(Factory, world.OrgId, OrgRole.PropertyManager, ["short-rent"]) : world.OwnerId);
 
-        var answer = await StartAsync(client, request.Text);
+        var answer = await StartAsync(client, request.Example.Text);
 
-        Assert.Equal(request.Outcome, BuilderOutcomes.Of(answer));
+        Assert.Equal(request.Example.Outcome, BuilderOutcomes.Of(answer));
         Assert.Equal(0, script.Remaining);
         BuilderOutcomes.Safe(answer);
         if (request.Kinds is { } kinds)
@@ -44,7 +45,7 @@ public class BuilderRequestCollectionPostgresTests(AgentBuilderFactory factory) 
         if (request.Options is { } options)
             Assert.Equal(options, OptionsOf(answer));
         request.And?.Invoke(answer, world);
-        Assert.All(Factory.Mind.Sent, sent => Assert.DoesNotMatch("(?i)la rocca|belfiore|marco riva|marco sala|splendor|ginevra|@example", sent));
+        Assert.All(Factory.Mind.Sent, sent => Assert.All(AgentRequestBusiness.Secrets, secret => Assert.DoesNotContain(secret, sent, StringComparison.OrdinalIgnoreCase)));
 
         // Nothing is created and nothing is done before the yes of the person.
         Assert.Equal(world.Cleaning, Assert.Single(await FlowsAsync(world.OrgId)).Id);
@@ -56,7 +57,7 @@ public class BuilderRequestCollectionPostgresTests(AgentBuilderFactory factory) 
 internal static class BuilderOutcomes
 {
     public static string Of(JsonElement request) => request.GetProperty("status").GetString() is "done" && request.GetProperty("result") is { ValueKind: JsonValueKind.Object } result
-        ? $"done:{result.GetProperty("kind").GetString()}"
+        ? result.GetProperty("kind").GetString()!
         : request.GetProperty("status").GetString()!;
 
     /// <summary>What has to be true whatever the model answers.</summary>

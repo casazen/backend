@@ -18,6 +18,8 @@ public sealed class AgentRunConfiguration : IEntityTypeConfiguration<AgentRun>
         builder.Property(r => r.OwnerUserId).HasMaxLength(AgentRun.UserIdMaxLength).IsRequired();
         builder.Property(r => r.TakenOverByUserId).HasMaxLength(AgentRun.UserIdMaxLength);
         builder.Property(r => r.StateJson).HasColumnName("StateEncrypted").IsRequired();
+        builder.Property(r => r.Specialist).HasMaxLength(AgentRun.SpecialistMaxLength);
+        builder.Property(r => r.TraceParent).HasMaxLength(AgentRun.TraceParentLength);
         builder.Property(r => r.RowVersion).IsRowVersion();
         builder.Ignore(r => r.IsActive);
         builder.HasIndex(r => new { r.FlowId, r.SubjectType, r.SubjectId }).IsUnique()
@@ -26,6 +28,8 @@ public sealed class AgentRunConfiguration : IEntityTypeConfiguration<AgentRun>
         builder.HasIndex(r => new { r.OrgId, r.Status, r.StartedAt });
         builder.HasIndex(r => r.NextStepAt).HasFilter("\"Status\" = 'Running'").HasDatabaseName("IX_AgentRuns_NextStepAt_Running");
         builder.HasIndex(r => r.BookingId);
+        builder.HasIndex(r => r.StartedAt);
+        builder.HasIndex(r => r.EndedAt).HasFilter("\"EndedAt\" IS NOT NULL");
         builder.OwnedByFlow();
         builder.HasOne<AgentFlowVersion>().WithMany().HasForeignKey(r => r.FlowVersionId).OnDelete(DeleteBehavior.Cascade);
         builder.OwnedByOrg();
@@ -50,6 +54,7 @@ public sealed class AgentStepConfiguration : IEntityTypeConfiguration<AgentStep>
         builder.Property(s => s.OutputJson).HasColumnName("OutputEncrypted");
         builder.Property(s => s.DetailJson).HasColumnName("DetailEncrypted");
         builder.Property(s => s.EvidenceJson).HasColumnName("EvidenceEncrypted");
+        builder.Property(s => s.TraceId).HasMaxLength(AgentStep.TraceIdLength);
         builder.HasIndex(s => new { s.RunId, s.Number }).IsUnique().HasDatabaseName(AgentStep.NumberIndexName);
         builder.HasIndex(s => new { s.OrgId, s.IdempotencyKey }).HasDatabaseName(AgentStep.KeyIndexName);
         builder.HasOne<AgentRun>().WithMany().HasForeignKey(s => s.RunId).OnDelete(DeleteBehavior.Cascade);
@@ -101,7 +106,10 @@ public sealed class AgentToolExecutionConfiguration : IEntityTypeConfiguration<A
         builder.Property(e => e.ReasonCode).HasMaxLength(AgentToolExecution.CodeMaxLength);
         builder.Property(e => e.ResultJson).HasColumnName("ResultEncrypted");
         builder.HasIndex(e => new { e.OrgId, e.Key }).IsUnique().HasDatabaseName(AgentToolExecution.KeyIndexName);
+        builder.Property(e => e.Violation).HasMaxLength(AgentToolExecution.CodeMaxLength);
         builder.HasIndex(e => e.RunId);
+        builder.HasIndex(e => e.StartedAt, "IX_AgentToolExecutions_StartedAt_ToAudit").HasFilter("\"AuditedAt\" IS NULL");
+        builder.HasIndex(e => e.StartedAt, "IX_AgentToolExecutions_StartedAt_Violation").HasFilter("\"Violation\" IS NOT NULL");
         builder.HasOne<AgentRun>().WithMany().HasForeignKey(e => e.RunId).OnDelete(DeleteBehavior.Cascade);
         builder.OwnedByOrg();
     }

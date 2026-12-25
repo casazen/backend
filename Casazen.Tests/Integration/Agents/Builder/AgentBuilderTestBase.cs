@@ -7,6 +7,7 @@ using Casazen.Core.Agents.Enums;
 using Casazen.Core.Agents.Models;
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
+using Casazen.Infrastructure.Agents.Services.Evaluations;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
@@ -16,11 +17,11 @@ namespace Casazen.Tests.Integration.Agents.Builder;
 /// <summary>A small business to talk about: two houses, a cleaner, two people called Marco, a guest, a flow that is on and the address of a shop somebody confirmed.</summary>
 internal sealed record BuilderWorld(Guid OrgId, string OwnerId, Property Trastevere, Property Navigli, Guid Splendor, Guid MarcoRiva, Guid MarcoSala, Booking Booking, Guid Cleaning)
 {
-    public const string CleaningName = "Pulizie tra i soggiorni";
-    public const string Shop = "ordini.example.com";
-    public const string GuestFirstName = "Ginevra";
-    public const string GuestLastName = "Quaranta";
-    public const string OwnerLastName = "Belfiore";
+    public const string CleaningName = AgentRequestBusiness.CleaningName;
+    public const string Shop = AgentRequestBusiness.Shop;
+    public const string GuestFirstName = AgentRequestBusiness.GuestFirstName;
+    public const string GuestLastName = AgentRequestBusiness.GuestLastName;
+    public const string OwnerLastName = AgentRequestBusiness.OwnerLastName;
 }
 
 public abstract class AgentBuilderTestBase(AgentBuilderFactory factory) : AgentLearningTestBase(factory)
@@ -33,8 +34,8 @@ public abstract class AgentBuilderTestBase(AgentBuilderFactory factory) : AgentL
 
     private protected async Task<BuilderWorld> WorldAsync(bool withCleaning = true)
     {
-        var workspace = await SeedAsync("Casa Trastevere (TEST)");
-        var navigli = await SeedHouseAsync(workspace.OwnerId, "Casa Navigli (TEST)");
+        var workspace = await SeedAsync(AgentRequestBusiness.FirstHouse);
+        var navigli = await SeedHouseAsync(workspace.OwnerId, AgentRequestBusiness.SecondHouse);
         var booking = await Factory.SeedBookingAsync(workspace.House, Now.Date.AddDays(3));
         await Factory.WithDbAsync(async db =>
         {
@@ -58,7 +59,7 @@ public abstract class AgentBuilderTestBase(AgentBuilderFactory factory) : AgentL
         });
         return new BuilderWorld(
             workspace.OrgId, workspace.OwnerId, workspace.House, navigli,
-            await SupplierAsync(workspace.OrgId, "Pulizie Splendor TEST"), await SupplierAsync(workspace.OrgId, "Marco Riva TEST"), await SupplierAsync(workspace.OrgId, "Marco Sala TEST"),
+            await SupplierAsync(workspace.OrgId, AgentRequestBusiness.Splendor), await SupplierAsync(workspace.OrgId, AgentRequestBusiness.FirstMarco), await SupplierAsync(workspace.OrgId, AgentRequestBusiness.SecondMarco),
             booking, withCleaning ? await FlowAsync(workspace.OrgId, workspace.OwnerId, BuilderWorld.CleaningName) : Guid.Empty);
     }
 
@@ -75,25 +76,10 @@ public abstract class AgentBuilderTestBase(AgentBuilderFactory factory) : AgentL
         return supplierOrgId;
     }
 
-    /// <summary>A flow that finds a cleaner and asks them, after every departure.</summary>
     private protected Task<Guid> FlowAsync(Guid orgId, string userId, string name, IReadOnlyList<Guid>? houses = null, bool on = true) => InOrgAsync(orgId, async services =>
     {
-        const string Definition = """
-            {
-              "schema": 2,
-              "goal": { "text": "Ogni casa è pulita prima dell'arrivo", "checks": ["cleaning.completed"], "deadline": { "before": "nextArrival", "minutes": 60 } },
-              "triggers": [{ "kind": "event", "event": "checkoutOccurred" }],
-              "steps": [
-                { "key": "pulizie", "kind": "agent", "agentName": "Pulizie", "name": { "it": "Trova chi pulisce", "en": "Finds a cleaner" }, "tools": ["cleaning.find_window", "supplier.request"] },
-                { "key": "controllo", "kind": "check", "after": ["pulizie"], "input": ["cleaning.completed"], "name": { "it": "Casa pronta", "en": "House ready" } }
-              ],
-              "loop": { "kind": "delegated", "maxAiDecisions": 4, "maxRevisions": 1, "onTransientError": "retryOnce", "onFailure": "handOver" },
-              "limits": { "maxSteps": 12, "maxTokens": 60000, "maxAmount": 60, "currency": "EUR" },
-              "ask": ["amount.over_limit", "deadline.at_risk"]
-            }
-            """;
         var flows = services.GetRequiredService<IAgentFlowService>();
-        var flow = await flows.CreateAsync(orgId, userId, new AgentFlowDraft(name, AgentFlowDefinition.Parse(JsonDocument.Parse(Definition).RootElement), AgentAutonomy.WithinLimits, houses), CancellationToken.None);
+        var flow = await flows.CreateAsync(orgId, userId, new AgentFlowDraft(name, AgentFlowDefinition.Parse(JsonDocument.Parse(AgentRequestBusiness.CleaningFlow).RootElement), AgentAutonomy.WithinLimits, houses), CancellationToken.None);
         if (on)
             await flows.ActivateAsync(orgId, userId, flow.Flow.Id, CancellationToken.None);
         return flow.Flow.Id;

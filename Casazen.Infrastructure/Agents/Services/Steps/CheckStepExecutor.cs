@@ -2,6 +2,7 @@ using Casazen.Core.Agents.Contracts;
 using Casazen.Core.Agents.Enums;
 using Casazen.Core.Agents.Models;
 using Casazen.Core.Agents.Options;
+using Casazen.Infrastructure.Agents.Services.Observability;
 using Microsoft.Extensions.Options;
 
 namespace Casazen.Infrastructure.Agents.Services.Steps;
@@ -26,8 +27,10 @@ public sealed class CheckStepExecutor(IAgentGoalCheckCatalog checks, IOptions<Ag
             if (checks.Find(code) is not { } check)
                 return AgentStepResult.ToPerson(AgentReasons.CheckUnknown) with { Facts = new Dictionary<string, string> { ["check"] = code } };
 
+            using var span = AgentTelemetry.Start(AgentTelemetry.Check);
             var result = await check.EvaluateAsync(
                 new AgentCheckContext(context.OrgId, context.Subject, context.UserId, context.Now, context.Deadline, context.DryRun, context.Step.Key, context.IdempotencyKey, context.Limits.MaxAmount, context.Limits.Currency, context.Limits.PropertyIds), ct);
+            span?.SetTag(AgentTelemetryNames.Check, code).SetTag(AgentTelemetryNames.Reason, result.ReasonCode);
             tokens += result.Tokens;
             evidence.AddRange(result.Evidence ?? []);
             facts[code] = result.Passed switch { true => "ok", false => "no", null => "wait" };

@@ -5,6 +5,7 @@ using Casazen.Core.Agents.Entities;
 using Casazen.Core.Agents.Enums;
 using Casazen.Core.Agents.Portals;
 using Casazen.Core.Regulatory;
+using Casazen.Infrastructure.Agents.Services.Observability;
 
 namespace Casazen.Infrastructure.Agents.Services.Portals;
 
@@ -18,15 +19,18 @@ public sealed class PortalChecker(PortalStore store, IPortalCatalog catalog, Por
         await using var turn = await store.TakeTurnAsync(orgId, id, ct);
         if (await store.FindAsync(orgId, id, ct) is not { Status: PortalConnectionStatus.Testing } connection || catalog.Find(connection.PortalKey) is not { } card)
             return;
+
+        using var trace = PortalTrace.Start(PortalTrace.Check, orgId).On(card);
         if (turn is null)
         {
-            await StopAsync(connection, PortalReasons.Busy, ct);
+            await StopAsync(connection, trace.End(PortalReasons.Busy), ct);
             return;
         }
 
         var entry = await signIn.EnterAsync(connection, card, null, ct);
         if (entry.Visit is not { } visit)
         {
+            trace.End(entry.ReasonCode);
             // A code can still arrive: the check goes on from there.
             if (entry.ReasonCode is PortalReasons.CodeNeeded or PortalReasons.CodeAwaited)
                 await store.ChangeAsync(orgId, id, row => row.LastErrorCode = entry.ReasonCode, ct);
@@ -51,9 +55,11 @@ public sealed class PortalChecker(PortalStore store, IPortalCatalog catalog, Por
                     vault.Put(row, vault.Work(row) with { Report = report });
                 },
                 ct);
+            trace.End(report.Operations.FirstOrDefault(tried => !tried.Ok)?.ReasonCode ?? PortalReasons.ReadDone);
         }
         finally
         {
+            trace.Acted(visit.Actions);
             await signIn.LeaveAsync(visit, connection);
         }
 
