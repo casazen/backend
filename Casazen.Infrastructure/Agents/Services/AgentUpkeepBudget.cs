@@ -1,6 +1,7 @@
 using Casazen.Core.Agents.Contracts;
 using Casazen.Core.Agents.Enums;
 using Casazen.Core.Agents.Options;
+using Casazen.Core.Utilities;
 using Casazen.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
@@ -17,7 +18,7 @@ public sealed class AgentUpkeepBudget(AppDbContext db, TimeProvider clock, IOpti
         if (most <= 0)
             return true;
 
-        var today = clock.GetUtcNow().UtcDateTime.Date;
+        var today = RomeCalendar.StartOfDayUtc(clock.TodayInRomeAsDateOnly());
         var spent = await db.AgentCalls.AsNoTracking()
             .Where(call => call.OrgId == orgId && call.At >= today && call.Kind == AgentCallKind.Model && call.Tool == AgentTokenPurposes.Updates)
             .SumAsync(call => (long)call.Tokens, ct);

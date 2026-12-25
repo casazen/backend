@@ -1,4 +1,5 @@
 using Casazen.Core.Agents.Options;
+using Casazen.Core.Utilities;
 using Casazen.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
@@ -17,7 +18,7 @@ public sealed class AgentFlowBudget(AppDbContext db, TimeProvider clock, IOption
         if (most <= 0)
             return true;
 
-        var today = clock.GetUtcNow().UtcDateTime.Date;
+        var today = RomeCalendar.StartOfDayUtc(clock.TodayInRomeAsDateOnly());
         var spent = await db.AgentRuns.AsNoTracking()
             .Where(run => run.OrgId == orgId && run.FlowId == flowId && run.StartedAt >= today && !run.DryRun)
             .SumAsync(run => (long)run.TokensUsed, ct);
