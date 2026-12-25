@@ -8,7 +8,7 @@ using ChatFinishReason = Microsoft.Extensions.AI.ChatFinishReason;
 
 namespace Casazen.Infrastructure.Agents.External;
 
-internal sealed record AgentAnswer(string Text, IReadOnlyList<AgentAnswerCall> ToolCalls, bool Refused, bool CutShort, long PromptTokens, long CompletionTokens)
+internal sealed record AgentAnswer(string Text, IReadOnlyList<AgentAnswerCall> ToolCalls, bool Refused, bool CutShort, long PromptTokens, long CompletionTokens, long CachedTokens)
 {
     public static AgentAnswer From(AgentResponse response)
     {
@@ -19,7 +19,8 @@ internal sealed record AgentAnswer(string Text, IReadOnlyList<AgentAnswerCall> T
             Refused: response.FinishReason == ChatFinishReason.ContentFilter || contents.OfType<ErrorContent>().Any(error => !string.IsNullOrWhiteSpace(error.Message)),
             CutShort: response.FinishReason == ChatFinishReason.Length,
             response.Usage?.InputTokenCount ?? 0,
-            response.Usage?.OutputTokenCount ?? 0);
+            response.Usage?.OutputTokenCount ?? 0,
+            response.Usage?.CachedInputTokenCount ?? 0);
     }
 
     // The text the model wrote, and not the members the library read from it: it drops a text that is not JSON and keeps the last of two members with the same name,

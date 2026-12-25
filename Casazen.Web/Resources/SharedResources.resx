@@ -11005,6 +11005,9 @@ Una volta attiva, la funzione lavora sui dati che il channel manager ha già.</v
   <data name="AgentRequestClosed" xml:space="preserve">
     <value>Questa richiesta è già conclusa. Scrivine una nuova.</value>
   </data>
+  <data name="AgentRequestQuestionChanged" xml:space="preserve">
+    <value>La domanda è cambiata nel frattempo. Leggi quella nuova e rispondi.</value>
+  </data>
   <data name="AgentRequestNotReady" xml:space="preserve">
     <value>Prima di confermare serve una proposta. Rispondi alla domanda o scrivi cosa cambiare.</value>
   </data>
@@ -11028,6 +11031,12 @@ Una volta attiva, la funzione lavora sui dati che il channel manager ha già.</v
   </data>
   <data name="AgentRequestFileType" xml:space="preserve">
     <value>Questo tipo di file non va bene. Usa PDF, foto, Word, Excel o CSV.</value>
+  </data>
+  <data name="AgentRejectReasonTooLong" xml:space="preserve">
+    <value>Il motivo può avere al massimo {0} caratteri.</value>
+  </data>
+  <data name="AgentTemplateNotFound" xml:space="preserve">
+    <value>Questo flusso pronto non c'è, o non puoi usarlo.</value>
   </data>
   <data name="AgentRoutineInUse" xml:space="preserve">
     <value>Questa routine lavora nel flusso «{0}». Toglila da lì e riprova.</value>

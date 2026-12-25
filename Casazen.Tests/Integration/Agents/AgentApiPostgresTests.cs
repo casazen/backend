@@ -205,6 +205,77 @@ public class AgentApiPostgresTests(AgentEngineFactory factory) : AgentEngineTest
     }
 
     [PostgresFact]
+    public async Task Run_Refused_KeepsWhatThePersonSaid_WhereTheApprovalQueueKeepsIt()
+    {
+        var workspace = await SeedAsync();
+        var answer = await AskedAsync(workspace);
+
+        await ReadAsync(await answer(new { option = "reject", reason = "  Oggi ci pensa Marco\r\n(TEST) " }));
+
+        Assert.Equal((ApprovalStatus.Rejected, "Oggi ci pensa Marco\n(TEST)"), await QueueItemAsync(workspace));
+    }
+
+    [PostgresFact]
+    public async Task Run_RefusedWithoutSayingWhy_IsStillANo()
+    {
+        var workspace = await SeedAsync();
+        var answer = await AskedAsync(workspace);
+
+        await ReadAsync(await answer(new { option = "reject", reason = "   " }));
+
+        Assert.Equal((ApprovalStatus.Rejected, null), await QueueItemAsync(workspace));
+    }
+
+    [PostgresFact]
+    public async Task Run_RefusedWithATextTooLong_StaysOpen()
+    {
+        var workspace = await SeedAsync();
+        var answer = await AskedAsync(workspace);
+
+        await OrgTeamHttp.AssertProblemAsync(await answer(new { option = "reject", reason = new string('r', 501) }), HttpStatusCode.BadRequest, "agent_reject_reason_too_long");
+        Assert.Equal((ApprovalStatus.Pending, null), await QueueItemAsync(workspace));
+
+        await ReadAsync(await answer(new { option = "reject", reason = new string('r', 500) }));
+        Assert.Equal((ApprovalStatus.Rejected, new string('r', 500)), await QueueItemAsync(workspace));
+    }
+
+    [PostgresFact]
+    public async Task Run_Approved_LeavesOutTheReason()
+    {
+        var workspace = await SeedAsync();
+        var answer = await AskedAsync(workspace);
+
+        await ReadAsync(await answer(new { option = "approve", reason = new string('r', 501) }));
+
+        Assert.Equal((ApprovalStatus.Approved, null), await QueueItemAsync(workspace));
+    }
+
+    private async Task<Func<object, Task<HttpResponseMessage>>> AskedAsync(Workspace workspace)
+    {
+        var runId = await StartAsync(workspace, await ActiveFlowAsync(workspace, OneConfirm));
+        await RunAsync(workspace, runId);
+        var client = Client(workspace.OwnerId);
+        var question = Assert.Single((await ReadAsync(await client.GetAsync("/api/agents/overview"))).GetProperty("questions").EnumerateArray()).GetProperty("question");
+        return answer =>
+        {
+            var body = System.Text.Json.JsonSerializer.SerializeToNode(answer)!.AsObject();
+            body["waitId"] = question.GetProperty("id").GetGuid();
+            return client.PostAsJsonAsync($"/api/agents/runs/{runId}/answer", body);
+        };
+    }
+
+    private async Task<(ApprovalStatus Status, string? Reason)> QueueItemAsync(Workspace workspace)
+    {
+        (ApprovalStatus, string?) found = default;
+        await Factory.WithDbAsync(async db =>
+        {
+            var item = await db.ApprovalQueueItems.IgnoreQueryFilters().SingleAsync(row => row.OrgId == workspace.OrgId);
+            found = (item.Status, item.RejectionReason);
+        });
+        return found;
+    }
+
+    [PostgresFact]
     public async Task Run_ApprovedFromTheQueue_GoesOnToo()
     {
         var workspace = await SeedAsync();
@@ -236,6 +307,59 @@ public class AgentApiPostgresTests(AgentEngineFactory factory) : AgentEngineTest
 
         Assert.Equal(AgentRunStatus.Done, (await RunAsync(workspace, runId)).Status);
         Assert.Equal(1, Factory.Probe.OrdersOf(workspace.OrgId));
+    }
+
+    [PostgresFact]
+    public async Task Run_SaysWhatThePersonCanDoWithIt_AsTheActionsAnswer()
+    {
+        var workspace = await SeedAsync();
+        var flowId = await ActiveFlowAsync(workspace, OneAgent);
+        var runId = await StartAsync(workspace, flowId);
+        var colleague = await OrgTeamHttp.AddMemberAsync(Factory, workspace.OrgId, OrgRole.PropertyManager, ["short-rent"]);
+        var client = Client(workspace.OwnerId);
+
+        Assert.Equal((false, true), await CanAsync(workspace.OwnerId));
+        await OrgTeamHttp.AssertProblemAsync(await client.PostAsync($"/api/agents/runs/{runId}/resume", null), HttpStatusCode.Conflict, "agent_run_not_resumable");
+
+        await ReadAsync(await client.PostAsync($"/api/agents/runs/{runId}/take-over", null));
+        Assert.Equal((true, false), await CanAsync(workspace.OwnerId));
+        Assert.Equal((false, false), await CanAsync(colleague));
+        await OrgTeamHttp.AssertProblemAsync(await Client(colleague).PostAsync($"/api/agents/runs/{runId}/resume", null), HttpStatusCode.Forbidden, "agent_flow_not_yours");
+
+        var another = await StartAsync(workspace, flowId);
+        Assert.Equal((false, false), await CanAsync(workspace.OwnerId));
+        await OrgTeamHttp.AssertProblemAsync(await client.PostAsync($"/api/agents/runs/{runId}/resume", null), HttpStatusCode.Conflict, "agent_run_already_active");
+        await ReadAsync(await client.PostAsync($"/api/agents/runs/{another}/cancel", null));
+        Assert.Equal((true, false), await CanAsync(workspace.OwnerId));
+
+        await ReadAsync(await client.PostAsync($"/api/agents/flows/{flowId}/pause", null));
+        Assert.Equal((false, false), await CanAsync(workspace.OwnerId));
+        await OrgTeamHttp.AssertProblemAsync(await client.PostAsync($"/api/agents/runs/{runId}/resume", null), HttpStatusCode.Conflict, "agent_flow_not_active");
+
+        async Task<(bool Resume, bool Cancel)> CanAsync(string userId)
+        {
+            var run = await ReadAsync(await Client(userId).GetAsync($"/api/agents/runs/{runId}"));
+            return (run.GetProperty("canResume").GetBoolean(), run.GetProperty("canCancel").GetBoolean());
+        }
+    }
+
+    [PostgresFact]
+    public async Task Question_AboutAnAmount_SaysInWhichCurrency()
+    {
+        var workspace = await SeedAsync();
+        var client = Client(workspace.OwnerId);
+        var overLimit = await StartAsync(workspace, await ActiveFlowAsync(workspace, OneAgent));
+        Factory.Model.WillCall(workspace.OrgId, "test.order", new { who = "Bianchi", amount = 90 });
+        await RunAsync(workspace, overLimit);
+        var yesOrNo = await StartAsync(workspace, await ActiveFlowAsync(workspace, OneConfirm));
+        await RunAsync(workspace, yesOrNo);
+
+        var input = (await QuestionAsync(overLimit)).GetProperty("input");
+
+        Assert.Equal(("amount", 90m, "EUR"), (input.GetProperty("kind").GetString(), input.GetProperty("value").GetDecimal(), input.GetProperty("currency").GetString()));
+        Assert.Equal(JsonValueKind.Null, (await QuestionAsync(yesOrNo)).GetProperty("input").ValueKind);
+
+        async Task<JsonElement> QuestionAsync(Guid runId) => (await ReadAsync(await client.GetAsync($"/api/agents/runs/{runId}"))).GetProperty("question");
     }
 
     [PostgresFact]

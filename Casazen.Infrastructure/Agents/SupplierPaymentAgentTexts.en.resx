@@ -1,0 +1,102 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="AgentToolSupplierPaymentPrepare" xml:space="preserve">
+    <value>Gets the payment to the supplier ready</value>
+  </data>
+  <data name="AgentToolSupplierPaymentPrepareDetail" xml:space="preserve">
+    <value>Checks the finished work and leaves you “Ready to pay” with the amount and the outcome. It never pays: you do.</value>
+  </data>
+  <data name="AgentToolNewsSupplierPaymentPrepareV1" xml:space="preserve">
+    <value>Now you can find the payment of the supplier ready, with the amount and the outcome of the check. You always pay yourself.</value>
+  </data>
+  <data name="AgentCheckSupplierWorkChecked" xml:space="preserve">
+    <value>Work finished and in order: photos, list and time</value>
+  </data>
+  <data name="AgentReasonSupplierPaymentReady" xml:space="preserve">
+    <value>{amount} to {who}. You pay, whenever you want.</value>
+  </data>
+  <data name="AgentReasonSupplierPaymentReadyShort" xml:space="preserve">
+    <value>Payment ready. You pay, whenever you want.</value>
+  </data>
+  <data name="AgentReasonSupplierPaymentReadyToLook" xml:space="preserve">
+    <value>{amount} to {who}. To look at: {proof}. You decide whether to pay.</value>
+  </data>
+  <data name="AgentReasonSupplierPaymentReadyToLookShort" xml:space="preserve">
+    <value>There is something to look at. You decide whether to pay.</value>
+  </data>
+  <data name="AgentReasonSupplierPaymentStartsByItself" xml:space="preserve">
+    <value>The payment starts by itself. There is nothing for you to do.</value>
+  </data>
+  <data name="AgentReasonSupplierPaymentStartsByItselfToLook" xml:space="preserve">
+    <value>The payment starts by itself. To look at: {proof}. If the work is not right, dispute it now from the job.</value>
+  </data>
+  <data name="AgentReasonSupplierPaymentStartsByItselfToLookShort" xml:space="preserve">
+    <value>The payment starts by itself. If the work is not right, dispute it now from the job.</value>
+  </data>
+  <data name="AgentReasonSupplierPaymentUnderWay" xml:space="preserve">
+    <value>The payment is already under way. There is nothing for you to do.</value>
+  </data>
+  <data name="AgentReasonSupplierPaymentAlreadyPaid" xml:space="preserve">
+    <value>This job is already paid. There is nothing for you to do.</value>
+  </data>
+  <data name="AgentReasonSupplierPaymentGivenBack" xml:space="preserve">
+    <value>The money of this job was given back to you. There is nothing to pay.</value>
+  </data>
+  <data name="AgentReasonSupplierPaymentDisputed" xml:space="preserve">
+    <value>You have an open dispute on this job. The payment waits until it is closed.</value>
+  </data>
+  <data name="AgentReasonSupplierPaymentAmountToConfirm" xml:space="preserve">
+    <value>The supplier asked for more than agreed. Confirm the amount from the job, then you can pay.</value>
+  </data>
+  <data name="AgentReasonSupplierPaymentNoAmount" xml:space="preserve">
+    <value>The work is finished but it has no amount. Agree on it with the supplier.</value>
+  </data>
+  <data name="AgentReasonSupplierPaymentNotFinished" xml:space="preserve">
+    <value>The work is not finished yet.</value>
+  </data>
+  <data name="AgentReasonSupplierPaymentNotFound" xml:space="preserve">
+    <value>This job is no longer there, or you cannot see it.</value>
+  </data>
+  <data name="AgentReasonSupplierWorkInOrder" xml:space="preserve">
+    <value>All in order: {proof}.</value>
+  </data>
+  <data name="AgentReasonSupplierWorkInOrderShort" xml:space="preserve">
+    <value>The work is in order.</value>
+  </data>
+  <data name="AgentReasonSupplierWorkToLook" xml:space="preserve">
+    <value>To look at: {proof}.</value>
+  </data>
+  <data name="AgentReasonSupplierWorkToLookShort" xml:space="preserve">
+    <value>There is something to look at in the work.</value>
+  </data>
+  <data name="AgentTemplatePaySupplier" xml:space="preserve">
+    <value>Pay the supplier after the check</value>
+  </data>
+  <data name="AgentTemplatePaySupplierDescription" xml:space="preserve">
+    <value>When a supplier marks a job as finished, it checks photos, list and time. Then it leaves you the payment ready with the amount, or tells you what to look at. You always pay yourself.</value>
+  </data>
+  <data name="AgentTemplatePaySupplierGoal" xml:space="preserve">
+    <value>Every finished job is checked and its payment is ready for you.</value>
+  </data>
+  <data name="AgentTemplatePaySupplierStepCheck" xml:space="preserve">
+    <value>Checks the work</value>
+  </data>
+  <data name="AgentTemplatePaySupplierStepPrepare" xml:space="preserve">
+    <value>Gets the payment ready</value>
+  </data>
+  <data name="AgentTemplatePaySupplierStepTell" xml:space="preserve">
+    <value>Tells you what to look at</value>
+  </data>
+</root>

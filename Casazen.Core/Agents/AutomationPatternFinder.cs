@@ -99,7 +99,6 @@ public static class AutomationPatternFinder
     private static bool SaysSomething(Row row, string? choice) => row.Count.ActionCode switch
     {
         OperatorActionCodes.MessageSend => row.Situation.Count > 0 || choice?.StartsWith(OperatorActionConditions.ChoiceTemplate, StringComparison.Ordinal) == true,
-        OperatorActionCodes.DraftApprove => choice == OperatorActionConditions.ChoiceAsWritten,
         _ => true,
     };
 

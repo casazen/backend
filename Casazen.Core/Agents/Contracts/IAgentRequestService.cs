@@ -15,9 +15,11 @@ public interface IAgentRequestService
     Task<AgentRequestView> GetAsync(Guid orgId, string userId, Guid id, CancellationToken ct);
 
     /// <summary><paramref name="answer"/> is the key of an option, a value, or a sentence.</summary>
-    Task<AgentRequestView> AnswerAsync(Guid orgId, string userId, Guid id, string answer, CancellationToken ct);
+    /// <param name="questionId">The question it answers, or <c>null</c> when none is open. When it is not the open one nothing is done.</param>
+    Task<AgentRequestView> AnswerAsync(Guid orgId, string userId, Guid id, string answer, string? questionId, CancellationToken ct);
 
-    Task<AgentRequestView> AttachAsync(Guid orgId, string userId, Guid id, AgentRequestUpload file, CancellationToken ct);
+    /// <param name="questionId">As in <see cref="AnswerAsync"/>.</param>
+    Task<AgentRequestView> AttachAsync(Guid orgId, string userId, Guid id, AgentRequestUpload file, string? questionId, CancellationToken ct);
 
     /// <summary>The first yes to a proposal tries it on the past cases; the one after the trial switches it on.</summary>
     Task<AgentRequestView> ConfirmAsync(Guid orgId, string userId, Guid id, AgentRequestChoice choice, AgentAutonomy? autonomy, CancellationToken ct);

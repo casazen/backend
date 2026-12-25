@@ -99,6 +99,16 @@ internal static class StayChangeCases
             Questions = [StayToolCodes.Refund],
             Replies = [PersonReply.Yes],
         },
+        Accepted("il prezzo scende ancora prima del sì, lo dice di nuovo", OneNightLess, First, Last - 1) with
+        {
+            Questions = [StayToolCodes.LowerPrice, StayToolCodes.LowerPrice],
+            Replies = [PersonReply.Yes with { Meanwhile = world => world.ChangeHouseAsync(house => house.NightlyRate -= 10m) }, PersonReply.Yes],
+        },
+        NotPossible("l’ospite paga prima del sì, la persona dice no al rimborso", OneNightLess, "non possiamo fare questo cambio") with
+        {
+            Questions = [StayToolCodes.LowerPrice, StayToolCodes.Refund],
+            Replies = [PersonReply.Yes with { Meanwhile = world => world.PaidInCashAsync() }, PersonReply.No],
+        },
         new("una notte in meno, la persona non risponde", OneNightLess) { Questions = [StayToolCodes.LowerPrice], End = AgentRunStatus.HandedOver, EndCode = AgentReasons.ConfirmExpired },
         Accepted("sotto il minimo di notti, la persona dice sì", "Dobbiamo spostare il soggiorno: dal {12} al {15} va bene?", 12, 15) with
         {

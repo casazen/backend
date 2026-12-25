@@ -22,7 +22,7 @@ public class AgentAppContractPostgresTests(AgentBuilderFactory factory) : AgentB
     {
         ["request"] = "id,status,messages,question,proposal,match,gap,test,result",
         ["messages"] = "from,text",
-        ["question"] = "text,kind,options,allowText",
+        ["question"] = "id,text,kind,options,allowText",
         ["options"] = "key,label,detail",
         ["proposal"] = "name,goal,steps,facts,definition",
         ["steps"] = "kind,title,detail",
@@ -59,7 +59,7 @@ public class AgentAppContractPostgresTests(AgentBuilderFactory factory) : AgentB
         ]);
 
         var asked = await SendAsync(client, Url, """{"text":"Ogni venerdì ordina la biancheria"}""");
-        var proposal = await SendAsync(client, $"{Url}/{IdOf(asked)}/answers", $$"""{"answer":"{{KeyOf(asked, "Alle 9")}}"}""");
+        var proposal = await SendAsync(client, $"{Url}/{IdOf(asked)}/answers", $$"""{"answer":"{{KeyOf(asked, "Alle 9")}}","questionId":"{{QuestionOf(asked)}}"}""");
         var resumed = Known(await ReadAsync(await client.GetAsync($"{Url}/{IdOf(asked)}")));
         var tried = await SendAsync(client, $"{Url}/{IdOf(asked)}/confirm", """{"choice":"create"}""");
         var done = await SendAsync(client, $"{Url}/{IdOf(asked)}/confirm", """{"choice":"create","autonomy":"withinLimits"}""");

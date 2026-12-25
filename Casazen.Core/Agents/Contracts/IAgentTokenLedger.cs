@@ -10,4 +10,6 @@ public static class AgentTokenPurposes
     public const string Agents = "agents";
 
     public const string Updates = "updates";
+
+    public static bool IsKnown(string purpose) => purpose is Agents or Updates;
 }

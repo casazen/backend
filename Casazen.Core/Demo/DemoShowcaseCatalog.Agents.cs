@@ -15,6 +15,10 @@ public static partial class DemoShowcaseCatalog
     public static DemoAgentReadyFlowTemplate AgentCleaningFlow { get; } =
         new("pulizie-tra-soggiorni", "Pulizie tra un soggiorno e l'altro (TEST)", "cleanings-between-stays", MaxAmount: 80m, Scenario.AgentCleaningFlow);
 
+    /// <summary>It counts photos, list and hours without the AI and leaves the payment ready: the person pays. Paused like the one of the cleanings.</summary>
+    public static DemoAgentReadyFlowTemplate AgentPayFlow { get; } =
+        new("paga-dopo-il-controllo", "Paga il fornitore dopo il controllo (TEST)", "pay-supplier-after-check", MaxAmount: null, Scenario.AgentPayFlow);
+
     /// <summary>It starts only on request. Its address is confirmed and marked as test data: the engine writes that it would have sent, and nothing leaves CasaZen.</summary>
     public static DemoAgentScriptFlowTemplate AgentArrivalsFlow { get; } = new(
         Key: "arrivi-al-gestionale",
@@ -219,6 +223,15 @@ public static partial class DemoShowcaseCatalog
         },
         Scenario.AgentImprovement);
 
+    /// <summary>The improvement of before, accepted and confirmed: the flow already works this way, and the memory «Errori risolti» tells it.</summary>
+    public static DemoAgentSolvedErrorTemplate AgentSolvedError { get; } = new(
+        Key: "prima-quella-che-scade",
+        FlowKey: "richieste-degli-ospiti",
+        StepKey: "riepilogo",
+        FirstTask: "Leggi le richieste ancora aperte dell'ospite e prepara un riepilogo breve.",
+        What: new("Metto prima la richiesta che scade prima.", "I put the request that expires first at the top."),
+        Scenario.AgentSolvedError);
+
     /// <summary>What CasaZen would propose after the same question came back in most of the cases. The results are of the showcase: no model was asked.</summary>
     public static DemoAgentImprovementTemplate AgentImprovement { get; } = new(
         Key: "prima-la-prenotazione",
@@ -244,16 +257,16 @@ public static partial class DemoShowcaseCatalog
 
     public static IReadOnlyList<string> AgentScenarios { get; } =
     [
-        AgentRoutineFlow.Scenario, AgentCleaningFlow.Scenario, AgentArrivalsFlow.Scenario, AgentWaitingRun.Scenario, Scenario.AgentUpdateNotice,
+        AgentRoutineFlow.Scenario, AgentCleaningFlow.Scenario, AgentPayFlow.Scenario, AgentArrivalsFlow.Scenario, AgentWaitingRun.Scenario, Scenario.AgentUpdateNotice,
         .. AgentMemories.Select(memory => memory.Scenario).Distinct(StringComparer.Ordinal), AgentSuggestion.Scenario, AgentConnectedSite.Scenario,
-        AgentStayOffer.Scenario, AgentImprovement.Scenario, AgentOutsideAccess.Scenario,
+        AgentStayOffer.Scenario, AgentImprovement.Scenario, AgentSolvedError.Scenario, AgentOutsideAccess.Scenario,
     ];
 }
 
 /// <param name="RoutineKey">The routine of the showcase the flow shows, and nothing else.</param>
 public sealed record DemoAgentRoutineFlowTemplate(string RoutineKey, string Scenario);
 
-public sealed record DemoAgentReadyFlowTemplate(string Key, string Name, string TemplateKey, decimal MaxAmount, string Scenario);
+public sealed record DemoAgentReadyFlowTemplate(string Key, string Name, string TemplateKey, decimal? MaxAmount, string Scenario);
 
 /// <param name="Versions">The code of each version of the flow, from the first: the steps are the same.</param>
 /// <param name="ActiveVersion">The version the flow works with. The ones after it wait for the person.</param>
@@ -280,6 +293,9 @@ public sealed record DemoAgentSiteTemplate(string Key, string PortalKey, string 
 public sealed record DemoAgentStayOfferTemplate(string Key, string BookingKey, int ArrivalDays, int DepartureDays, int OpenDays, string Scenario);
 
 public sealed record DemoAgentImprovedFlowTemplate(string Key, string Name, AgentFlowDefinition Definition, string Scenario);
+
+/// <param name="FirstTask">What the step was asked to do in the first version of the flow.</param>
+public sealed record DemoAgentSolvedErrorTemplate(string Key, string FlowKey, string StepKey, string FirstTask, AgentFlowText What, string Scenario);
 
 /// <param name="Task">What the step would be asked to do instead.</param>
 /// <param name="Code">How the cases that went wrong ended.</param>

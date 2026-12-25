@@ -385,7 +385,7 @@
     <value>The dates change only if the guest accepts.</value>
   </data>
   <data name="AgentQuestionStaysLowerPrice" xml:space="preserve">
-    <value>The total goes down. Shall I offer the guest the stay from {from} to {to} for {after}?</value>
+    <value>The total goes down by {amount}. Shall I offer the guest the stay from {from} to {to} for {after}?</value>
   </data>
   <data name="AgentQuestionStaysLowerPriceShort" xml:space="preserve">
     <value>The total goes down. Shall I offer the new dates?</value>

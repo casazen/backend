@@ -4,6 +4,7 @@ using Casazen.Core.Agents.Enums;
 using Casazen.Core.Agents.Models;
 using Casazen.Core.Features;
 using Casazen.Infrastructure.Agents.Services;
+using Casazen.Tests.Fixtures;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.Configuration;
@@ -60,6 +61,7 @@ public sealed class FakeAgentModel : IAgentModel
 
     public Task<AgentModelReply> DecideAsync(AgentModelRequest request, CancellationToken ct)
     {
+        ScriptedAgentModel.RequireKnownPurpose(request);
         Requests.Enqueue(request);
         return Task.FromResult(
             _replies.TryGetValue(request.OrgId, out var queue) && queue.TryDequeue(out var reply)
@@ -80,6 +82,9 @@ public sealed class AgentProbe
 
     // How many times the flaky service of an organization still fails.
     public ConcurrentDictionary<Guid, int> Failures { get; } = new();
+
+    // The same for the orders: here the code itself breaks, and nobody tries again without a person.
+    public ConcurrentDictionary<Guid, int> BrokenOrders { get; } = new();
 
     public ConcurrentDictionary<Guid, bool?> Ready { get; } = new();
 
@@ -113,6 +118,9 @@ public sealed class OrderTool(AgentProbe probe) : IAgentTool
         var request = new AgentConfirmationRequest("test.order", amount, "EUR", new Dictionary<string, string> { ["who"] = who }, null);
         if (call.DryRun)
             return Task.FromResult(new AgentToolResult(AgentStepOutcome.Ok, "step.done", null, request));
+
+        if (probe.BrokenOrders.AddOrUpdate(call.OrgId, -1, (_, left) => left - 1) >= 0)
+            throw new InvalidOperationException("The order could not be written.");
 
         probe.Orders.Enqueue(call);
         return Task.FromResult(new AgentToolResult(AgentStepOutcome.Ok, "step.done", AgentJson.ToElement(new { order = "A1" }), request));

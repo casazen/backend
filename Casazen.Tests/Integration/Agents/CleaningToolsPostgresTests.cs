@@ -160,6 +160,20 @@ public sealed class CleaningToolsPostgresTests(CleaningSimulationFactory factory
     }
 
     [PostgresTheory]
+    [InlineData(75)]
+    [InlineData(50)]
+    public async Task Request_ToASupplierPaidWithTheCard_SaysSoAlsoOverTheLimit(int price)
+    {
+        var world = await WorldAsync(new CleaningScenario("carta", CleaningEnd.Ready) { AgreedPrice = price, A = new(SupplierAnswer.Accepts) { FromMarketplace = true } });
+
+        var result = await RunAsync(world, SupplierRequestTool.Name, new { bookingId = world.BookingId, supplierId = world.SupplierOf('A') });
+
+        Assert.Equal((AgentStepOutcome.NeedsConfirmation, CleaningToolCodes.ChargesCard), (result.Outcome, result.Confirmation?.Code));
+        Assert.Equal((price, price > 60), (result.Confirmation!.Amount, result.Confirmation.Facts.ContainsKey("limit")));
+        Assert.Empty(await RequestsAsync(world));
+    }
+
+    [PostgresTheory]
     [InlineData(AgentAutonomy.Ask, AgentStepOutcome.NeedsConfirmation)]
     [InlineData(AgentAutonomy.TestOnly, AgentStepOutcome.Ok)]
     public async Task Request_WithoutTheAutonomyToAct_WritesNothing(AgentAutonomy autonomy, AgentStepOutcome expected)

@@ -69,6 +69,9 @@
   <data name="AgentInputBookingId" xml:space="preserve">
     <value>Prenotazione</value>
   </data>
+  <data name="AgentInputServiceRequestId" xml:space="preserve">
+    <value>Intervento</value>
+  </data>
   <data name="AgentInputSupplierId" xml:space="preserve">
     <value>Fornitore</value>
   </data>

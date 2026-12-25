@@ -20,6 +20,15 @@ internal sealed record Understanding
 
     public IReadOnlyList<string> Functions { get; init; } = [];
 
+    /// <summary>A message, a task or an alert around a stay is all of the job.</summary>
+    public bool Routine { get; init; }
+
+    /// <summary>The key of the flow of CasaZen that does this job, or almost.</summary>
+    public string? Ready { get; init; }
+
+    /// <summary>The ready flow is all and only what the person wants.</summary>
+    public bool Exact { get; init; }
+
     public SaidPage? Page { get; init; }
 
     public string? Memory { get; init; }
@@ -51,7 +60,7 @@ internal sealed record SaidLack(string? Title, string? Why, string? Nearest, str
 
 internal sealed record PlanAnswer
 {
-    public string Relation { get; init; } = NoRelation;
+    public string? Relation { get; init; }
 
     public string? Flow { get; init; }
 
@@ -100,9 +109,7 @@ internal sealed record PlanStep
 
     public string? Kind { get; init; }
 
-    public string? TitleIt { get; init; }
-
-    public string? TitleEn { get; init; }
+    public string? Title { get; init; }
 
     public string? AgentName { get; init; }
 
@@ -137,8 +144,11 @@ internal sealed record PlanStep
     public AgentFlowReject? OnReject { get; init; }
 }
 
-internal sealed record ActionAnswer(string Status, string Text, SaidQuestion? Question, SaidPage? Page, SaidLack? Lacking)
+internal sealed record ActionAnswer(string Status, string? Text, SaidQuestion? Question, SaidPage? Page, SaidLack? Lacking, IReadOnlyList<string>? Functions = null)
 {
+    /// <summary>It wants functions it was only told the names of.</summary>
+    public const string Need = "need";
+
     public const string Done = "done";
     public const string Ask = "ask";
     public const string OpenPage = "page";

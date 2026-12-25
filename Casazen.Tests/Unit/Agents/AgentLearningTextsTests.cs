@@ -43,8 +43,7 @@ public partial class AgentLearningTextsTests
         {
             string[] situation = kind.Code switch
             {
-                OperatorActionCodes.ListExport => ["list.guestRegister"],
-                OperatorActionCodes.MessageSend or OperatorActionCodes.DraftApprove or OperatorActionCodes.ReceiptUpload or OperatorActionCodes.PriceChange or OperatorActionCodes.CalendarBlock => [],
+                OperatorActionCodes.MessageSend or OperatorActionCodes.ReceiptUpload or OperatorActionCodes.PriceChange => [],
                 _ => ["category.linen"],
             };
             foreach (var extra in new[] { null, OperatorActionConditions.LateArrival, OperatorActionConditions.WeekendNights })

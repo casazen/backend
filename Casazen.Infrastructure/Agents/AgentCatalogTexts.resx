@@ -448,9 +448,12 @@
     <value>Il fornitore aveva già accettato. Passo la pulizia a un altro?</value>
   </data>
   <data name="AgentQuestionSupplierReplaceAcceptedDetail" xml:space="preserve">
-    <value>Prezzo: {amount}.</value>
+    <value>Prezzo: {amount}. Il tuo limite è {limit}.</value>
   </data>
   <data name="AgentQuestionSupplierReplaceAcceptedDetailShort" xml:space="preserve">
+    <value>Prezzo: {amount}.</value>
+  </data>
+  <data name="AgentQuestionSupplierReplaceAcceptedDetailBare" xml:space="preserve">
     <value>Il prezzo lo dirà il fornitore.</value>
   </data>
   <data name="AgentQuestionSupplierChargesCard" xml:space="preserve">
@@ -460,9 +463,12 @@
     <value>Questo fornitore è pagato con la tua carta appena accetta. Vado avanti?</value>
   </data>
   <data name="AgentQuestionSupplierChargesCardDetail" xml:space="preserve">
-    <value>Prezzo: {amount}.</value>
+    <value>Prezzo: {amount}. Il tuo limite è {limit}.</value>
   </data>
   <data name="AgentQuestionSupplierChargesCardDetailShort" xml:space="preserve">
+    <value>Prezzo: {amount}.</value>
+  </data>
+  <data name="AgentQuestionSupplierChargesCardDetailBare" xml:space="preserve">
     <value>Il prezzo lo dirà il fornitore.</value>
   </data>
   <data name="AgentQuestionSupplierRemind" xml:space="preserve">
@@ -493,9 +499,12 @@
     <value>Della pulizia ti stavi già occupando tu. Vado avanti io?</value>
   </data>
   <data name="AgentQuestionCleaningTakenOverDetail" xml:space="preserve">
-    <value>Prezzo: {amount}.</value>
+    <value>Prezzo: {amount}. Il tuo limite è {limit}.</value>
   </data>
   <data name="AgentQuestionCleaningTakenOverDetailShort" xml:space="preserve">
+    <value>Prezzo: {amount}.</value>
+  </data>
+  <data name="AgentQuestionCleaningTakenOverDetailBare" xml:space="preserve">
     <value>Il prezzo lo dirà il fornitore.</value>
   </data>
   <data name="AgentQuestionCleaningMove" xml:space="preserve">

@@ -220,6 +220,9 @@ internal sealed class StaySimulation(StaySimulationFactory factory)
     public Task<int> OffersMadeAsync() => InOrgAsync(services =>
         services.GetRequiredService<AppDbContext>().OutboxEvents.AsNoTracking().CountAsync(row => row.OrgId == OrgId && row.EventType == DomainEventType.GuestStayOfferMade));
 
+    public Task<List<AgentWait>> AskedAsync(string tool) => InOrgAsync(services =>
+        services.GetRequiredService<AppDbContext>().AgentWaits.AsNoTracking().Where(wait => wait.OrgId == OrgId && wait.Tool == tool).ToListAsync());
+
     /// <summary>What an agent wrote to the guest, oldest first.</summary>
     public Task<List<GuestMessage>> AnswersToGuestAsync() => Scene.AnswersToGuestsAsync();
 

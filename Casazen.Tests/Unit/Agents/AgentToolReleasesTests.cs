@@ -65,6 +65,7 @@ public class AgentToolReleasesTests
         ["stays.say_not_possible@1"] = "571c3603515efe9a3505f16a076028e09ec27b916d9121ac96f1abc1ab6555bc",
         ["supplier.accept_offer@1"] = "19c9e3c029c918687cebca172e9053a2f8d11a489560fd6a6671f603c57a85cd",
         ["supplier.decline_offer@1"] = "f10f254f212e84558c5e65cae04a9933a0f841b843aed621ea46200d6f0f81ff",
+        ["supplier.payment.prepare@1"] = "a9651c3a5c975cb3dc3aba7e239915486552fd5b0d44c63108b8313d4acf63d4",
         ["supplier.remind@1"] = "af9e3ffd04d6e48bc1086cdd4f79f83471a891ec151a6ec10cceae54c678c96a",
         ["supplier.replace@1"] = "a02d9499957763c3138cea6505cacd1d1043e9fb2eb6fd7b2429c2d91b33a2c8",
         ["supplier.request@1"] = "ac0490efe29a66fcc396852124d0a2f7ed642924540bbd28c05ff6b3401d75de",

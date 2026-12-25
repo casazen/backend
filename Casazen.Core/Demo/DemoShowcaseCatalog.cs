@@ -126,6 +126,7 @@ public static partial class DemoShowcaseCatalog
         // The engine of the agents (Features:AgentEngine and, for each piece, its own flag): seeded only where the function is on.
         public const string AgentRoutineFlow = "agent-routine-flow";
         public const string AgentCleaningFlow = "agent-cleaning-flow";
+        public const string AgentPayFlow = "agent-pay-supplier-flow";
         public const string AgentScriptFlow = "agent-script-webhook-flow";
         public const string AgentWaitingRun = "agent-run-waiting";
         public const string AgentUpdateNotice = "agent-update-notice";
@@ -134,6 +135,7 @@ public static partial class DemoShowcaseCatalog
         public const string AgentConnectedSite = "agent-connected-site";
         public const string AgentStayOffer = "agent-stay-offer";
         public const string AgentImprovement = "agent-improvement";
+        public const string AgentSolvedError = "agent-solved-error";
         public const string AgentOutsideAccess = "agent-outside-access-off";
 
         public const string StayJourneyBlocked = "stay-journey-blocked";
@@ -749,6 +751,7 @@ public static partial class DemoShowcaseCatalog
         Scenario.ManagementAgents,
         Scenario.AgentRoutineFlow,
         Scenario.AgentCleaningFlow,
+        Scenario.AgentPayFlow,
         Scenario.AgentScriptFlow,
         Scenario.AgentWaitingRun,
         Scenario.AgentUpdateNotice,
@@ -757,6 +760,7 @@ public static partial class DemoShowcaseCatalog
         Scenario.AgentConnectedSite,
         Scenario.AgentStayOffer,
         Scenario.AgentImprovement,
+        Scenario.AgentSolvedError,
         Scenario.AgentOutsideAccess,
         Scenario.StayJourneyBlocked,
         Scenario.StayTasksPanel,

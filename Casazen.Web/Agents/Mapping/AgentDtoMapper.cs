@@ -131,6 +131,8 @@ public sealed class AgentDtoMapper(AgentTexts texts)
             // A line with no outcome is an action still under way: it has nothing to tell yet.
             Steps = detail.Steps.Where(step => step.Outcome is not null).Select(step => Step(step, detail.Definition)).ToList(),
             Version = view.Run.FlowVersionNumber,
+            CanResume = detail.CanResume,
+            CanCancel = detail.CanCancel,
         };
     }
 
@@ -169,7 +171,7 @@ public sealed class AgentDtoMapper(AgentTexts texts)
             text.Detail,
             wait.Deadline,
             question.Options.Select(option => new AgentQuestionOptionDto(option.Key, text.Options[option.Key], option.Primary)).ToList(),
-            question.Input is null ? null : new AgentQuestionInputDto(question.Input.Kind, question.Input.Value));
+            question.Input is null ? null : new AgentQuestionInputDto(question.Input.Kind, question.Input.Value, question.Input.Kind == AgentQuestionInput.AmountKind ? question.Currency : null));
     }
 
     private AgentLabelDto Trigger(AgentFlowView view)

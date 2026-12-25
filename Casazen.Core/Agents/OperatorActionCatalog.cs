@@ -10,10 +10,7 @@ public static class OperatorActionCodes
     public const string SupplierChoose = "supplier.choose";
     public const string SupplierRemind = "supplier.remind";
     public const string PriceChange = "price.change";
-    public const string CalendarBlock = "calendar.block";
     public const string ReceiptUpload = "receipt.upload";
-    public const string ListExport = "list.export";
-    public const string DraftApprove = "draft.approve";
 }
 
 /// <param name="ToolAreas">The areas of the tools (<c>area.action</c>) that do the same work: a flow with a write tool of these areas already covers the action.</param>
@@ -21,9 +18,12 @@ public static class OperatorActionCodes
 /// <param name="MinutesSaved">How long it takes by hand, to put first what saves more time.</param>
 public sealed record OperatorActionKind(string Code, IReadOnlyList<string> ToolAreas, IReadOnlyList<RoutineActionType> RoutineActions, int MinutesSaved);
 
-/// <summary>The only actions of the operators that are written down. Anything else a person does in CasaZen leaves no trace here.</summary>
+/// <summary>The only actions of the operators that are written down: the ones an agent could do in their place. Anything else a person does in CasaZen leaves no trace here.</summary>
 public static class OperatorActionCatalog
 {
+    // Paying who has worked is not asking for a job, though both are about a supplier.
+    private const string Payments = "supplier.payment.";
+
     private static readonly OperatorActionKind[] Kinds =
     [
         new(OperatorActionCodes.MessageSend, ["message", "messages", "guest", "guests"], [RoutineActionType.MessageToGuest, RoutineActionType.RequestReview, RoutineActionType.SendAccessCode], 4),
@@ -32,10 +32,7 @@ public static class OperatorActionCatalog
         new(OperatorActionCodes.SupplierChoose, ["supplier", "suppliers", "cleaning"], [], 3),
         new(OperatorActionCodes.SupplierRemind, ["supplier", "suppliers", "cleaning"], [], 3),
         new(OperatorActionCodes.PriceChange, ["price", "prices", "pricing"], [], 5),
-        new(OperatorActionCodes.CalendarBlock, ["calendar"], [], 3),
         new(OperatorActionCodes.ReceiptUpload, ["compliance", "receipt", "receipts", "portal"], [], 8),
-        new(OperatorActionCodes.ListExport, ["export", "exports", "report", "reports"], [], 5),
-        new(OperatorActionCodes.DraftApprove, ["message", "messages", "review", "reviews"], [], 2),
     ];
 
     private static readonly Dictionary<string, OperatorActionKind> ByCode = Kinds.ToDictionary(kind => kind.Code, StringComparer.Ordinal);
@@ -49,7 +46,7 @@ public static class OperatorActionCatalog
         ArgumentNullException.ThrowIfNull(kind);
         ArgumentNullException.ThrowIfNull(tool);
         var dot = tool.IndexOf('.', StringComparison.Ordinal);
-        return dot > 0 && kind.ToolAreas.Contains(tool[..dot], StringComparer.Ordinal);
+        return dot > 0 && !tool.StartsWith(Payments, StringComparison.Ordinal) && kind.ToolAreas.Contains(tool[..dot], StringComparer.Ordinal);
     }
 }
 
@@ -58,11 +55,7 @@ public static class OperatorActionConditions
     public const string LateArrival = "guest.arrival.after21";
     public const string DayPrefix = "day.";
     public const string CategoryPrefix = "category.";
-    public const string ReasonPrefix = "reason.";
     public const string ProofPrefix = "proof.";
-    public const string ListPrefix = "list.";
-    public const string ItemPrefix = "item.";
-    public const string SituationPrefix = "situation.";
     public const string WeekendNights = "nights.weekend";
     public const string WeekNights = "nights.week";
 
@@ -73,8 +66,6 @@ public static class OperatorActionConditions
     public const string ChoiceSupplier = "choice.supplier.";
     public const string ChoiceUp = "choice.up";
     public const string ChoiceDown = "choice.down";
-    public const string ChoiceAsWritten = "choice.asWritten";
-    public const string ChoiceEdited = "choice.edited";
 
     private const char Separator = ' ';
 

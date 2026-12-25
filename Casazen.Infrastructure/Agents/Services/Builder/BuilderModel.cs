@@ -2,7 +2,6 @@ using System.Text.Json;
 using Casazen.Core.Agents.Contracts;
 using Casazen.Core.Agents.Models;
 using Casazen.Core.Agents.Options;
-using Casazen.Core.Entities.Enums;
 using Microsoft.Extensions.Options;
 
 namespace Casazen.Infrastructure.Agents.Services.Builder;
@@ -17,7 +16,19 @@ public enum BuilderFailure
     Unusable,
 }
 
-public sealed record BuilderAnswer<T>(T? Value, BuilderFailure Failure, int Tokens)
+/// <summary>One question to the model.</summary>
+internal sealed record BuilderCall(BuilderContext Context, BuilderShape Shape, string System, IReadOnlyList<AgentModelMessage> Messages)
+{
+    public IReadOnlyList<AgentToolDescriptor> Tools { get; init; } = [];
+
+    public int Round { get; init; } = 1;
+
+    /// <summary>One correction of an answer that cannot be read is in this number.</summary>
+    public int MaxCalls { get; init; } = 2;
+}
+
+/// <param name="Calls">How many times the provider was asked.</param>
+internal sealed record BuilderAnswer<T>(T? Value, BuilderFailure Failure, int Tokens, int Calls)
     where T : class;
 
 /// <summary>One structured answer of the model, with the real names put back: only here, in the server.</summary>
@@ -29,25 +40,32 @@ public sealed class BuilderModel(IEnumerable<IAgentModel> models, IOptions<Agent
         AgentModelReasons.Refused,
     };
 
-    public async Task<BuilderAnswer<T>> AskAsync<T>(Guid orgId, string system, IReadOnlyList<AgentModelMessage> messages, string schema, string purpose, CancellationToken ct)
+    internal async Task<BuilderAnswer<T>> AskAsync<T>(BuilderCall call, CancellationToken ct)
         where T : class
     {
-        var reply = await DecideAsync(orgId, system, messages, [], schema, purpose, ct);
+        var reply = await DecideAsync(call, ct);
         var tokens = reply.PromptTokens + reply.CompletionTokens;
         if (reply is not { Kind: AgentModelReplyKind.Structured, Arguments: { } json })
-            return new BuilderAnswer<T>(null, FailureOf(reply), tokens);
+            return new BuilderAnswer<T>(null, FailureOf(reply), tokens, reply.Calls);
 
         var value = ReadAnswer<T>(json);
-        return new BuilderAnswer<T>(value, value is null ? BuilderFailure.Unusable : BuilderFailure.None, tokens);
+        return new BuilderAnswer<T>(value, value is null ? BuilderFailure.Unusable : BuilderFailure.None, tokens, reply.Calls);
     }
 
-    public async Task<AgentModelReply> DecideAsync(
-        Guid orgId, string system, IReadOnlyList<AgentModelMessage> messages, IReadOnlyList<AgentToolDescriptor> tools, string schema, string purpose, CancellationToken ct)
+    internal async Task<AgentModelReply> DecideAsync(BuilderCall call, CancellationToken ct)
     {
         if (models.LastOrDefault() is not { } model)
             return new AgentModelReply(AgentModelReplyKind.Unavailable, AgentModelReasons.NotConfigured, null, null, null, 0, 0, ProviderConfigured: false);
 
-        return await model.DecideAsync(new AgentModelRequest(orgId, system, messages, tools, schema, AiModelTier.Standard, options.Value.MaxOutputTokens, purpose), ct);
+        var (context, shape) = (call.Context, call.Shape);
+        return await model.DecideAsync(
+            new AgentModelRequest(context.OrgId, call.System, call.Messages, call.Tools, shape.Schema, shape.Tier, Math.Min(shape.MostTokens, options.Value.MaxOutputTokens), context.Purpose)
+            {
+                ResponseOutline = shape.Outline,
+                MaxCalls = call.MaxCalls,
+                Label = new AgentModelCallLabel(context.Subject, shape.Stage, call.Round),
+            },
+            ct);
     }
 
     /// <summary>Puts the names back in every text. What cannot be put back is dropped by <see cref="BuilderRefs.InText"/>, which everything a person reads goes through.</summary>

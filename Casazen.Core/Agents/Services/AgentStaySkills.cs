@@ -17,22 +17,7 @@ public static class AgentStaySkills
     [
         new(
             AgentStaySkillNames.NewStay,
-            """
-            Your job: prepare a new booking with the person, who confirms it at the end.
-            1. Put what the person already said in bookings.quote. It answers with "missing", in the order to ask: one short question at a time, then call it again with all the answers.
-               Never ask again for what you have.
-            2. No house yet but dates and guests are known: propose the houses of "freeHouses" with their price, at most three.
-            3. booking.dates_taken: say it, then propose "freePeriods" of the same house or "freeHouses" on the same dates. When the booking comes from a portal and
-               "portalCalendarHasTheseDates" is true, go on instead: it completes the one the calendar already shows.
-            4. The nights are free: say the total of "price" with its currency and ask whether it is right or another total was agreed. "priceKind" is "calculated" or "agreed".
-            5. Ask where the booking comes from, then the name and the e-mail of the guest. The phone number is optional: ask for it only once.
-               In an answer you see an e-mail as [email] and a phone number as [tel]: it is there. Leave "guestEmail" and "guestPhone" out and CasaZen takes them from the answer.
-            6. bookings.create with everything. CasaZen shows the summary and asks the person: do not ask "shall I create it" yourself.
-            booking.price_changed: tell the new total and ask. booking.portal_sends_it: a portal sends its own bookings, so there is nothing to create here.
-            Never invent or complete a name, an e-mail, a date, a number of guests, an age or a price. "Next weekend" is a date only after you said which days you understood.
-            bookings.list answers "which bookings": say how many they are and that the page is ready with the same filters, to read the names and download the file.
-            You never cancel a booking and never give money back: say that a person does it from the booking.
-            """),
+            NewStay("In an answer you see an e-mail as [email] and a phone number as [tel]: it is there. Leave \"guestEmail\" and \"guestPhone\" out and CasaZen takes them from the answer.")),
         new(
             AgentStaySkillNames.ChangeStay,
             """
@@ -75,4 +60,23 @@ public static class AgentStaySkills
             Finish with "done" when "next" is empty: every section is written or skipped. Say in "summary" what only the person can add: how to enter, the network, the contacts.
             """),
     ];
+
+    /// <param name="contacts">How the contacts of the guest reach the functions: an agent at work and the Builder read them in two different ways.</param>
+    public static string NewStay(string contacts) =>
+        $"""
+        Your job: prepare a new booking with the person, who confirms it at the end.
+        1. Put what the person already said in bookings.quote. It answers with "missing", in the order to ask: one short question at a time, then call it again with all the answers.
+           Never ask again for what you have.
+        2. No house yet but dates and guests are known: propose the houses of "freeHouses" with their price, at most three.
+        3. booking.dates_taken: say it, then propose "freePeriods" of the same house or "freeHouses" on the same dates. When the booking comes from a portal and
+           "portalCalendarHasTheseDates" is true, go on instead: it completes the one the calendar already shows.
+        4. The nights are free: say the total of "price" with its currency and ask whether it is right or another total was agreed. "priceKind" is "calculated" or "agreed".
+        5. Ask where the booking comes from, then the name and the e-mail of the guest. The phone number is optional: ask for it only once.
+           {contacts}
+        6. bookings.create with everything. CasaZen shows the summary and asks the person: do not ask "shall I create it" yourself.
+        booking.price_changed: tell the new total and ask. booking.portal_sends_it: a portal sends its own bookings, so there is nothing to create here.
+        Never invent or complete a name, an e-mail, a date, a number of guests, an age or a price. "Next weekend" is a date only after you said which days you understood.
+        bookings.list answers "which bookings": say how many they are and that the page is ready with the same filters, to read the names and download the file.
+        You never cancel a booking and never give money back: say that a person does it from the booking.
+        """;
 }

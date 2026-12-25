@@ -1,5 +1,8 @@
 using System.Globalization;
 using System.Text.Json;
+using Casazen.Core.Agents.Contracts;
+using Casazen.Core.Agents.Models;
+using Casazen.Infrastructure.Agents.Services;
 using Casazen.Infrastructure.Agents.Services.Evaluations;
 using Xunit;
 using static Casazen.Tests.Integration.Agents.Builder.Simulated;
@@ -39,6 +42,13 @@ internal static class BuilderRequests
     private static string Detail(JsonElement request) => request.GetProperty("gap").GetProperty("detail").GetString()!;
 
     private static string? Alternative(JsonElement request) => request.GetProperty("gap").GetProperty("alternative").GetString();
+
+    private static Action<JsonElement, BuilderWorld> DoesWhatWasAsked(string id) => (request, _) =>
+    {
+        var steps = AgentFlowDefinition.Parse(request.GetProperty("proposal").GetProperty("definition")).Steps;
+        Assert.True(AgentRequestExamples.Find(id).IsRight(AgentRequestOutcomes.Proposal, steps, _ => true));
+        Assert.Equal([AgentReasons.ToolAmountOverLimit], Asked(request));
+    };
 
     private static string YesDetail(JsonElement request) => request.GetProperty("question").GetProperty("options")[0].GetProperty("detail").GetString()!;
 
@@ -113,18 +123,20 @@ internal static class BuilderRequests
 
         new("raccontata-09", (_, _) =>
         [
-            Understood("automation", "Dopo il controllo delle foto pagare supplier_1", names: [("supplier", "Pulizie Splendor")], starts: ["activityCompleted"], functions: ["cleaning.proof", "sample.pay_supplier"]),
-            Flow("Paga dopo il controllo", "Quando il lavoro è finito controlla che ci siano tutte le foto e prepara il pagamento. Parte solo dopo il tuo sì.",
+            Understood("automation", "Dopo il controllo delle foto pagare supplier_1", names: [("supplier", "Pulizie Splendor")], starts: ["activityCompleted"], functions: ["supplier.requests", "supplier.payment.prepare"]),
+            Flow("Paga dopo il controllo", "Quando Pulizie Splendor ha finito controlla che ci siano tutte le foto e prepara il pagamento. Paghi tu.",
                 [
                     Check("foto", "cleaning.photosPresent"),
-                    Confirm("si", "Le foto ci sono tutte. Pago?", ["foto"]),
-                    Script("paga", "Prepara il pagamento di chi ha pulito.", """
-                        return casazen.sample.paySupplier({ supplierId: "supplier_1", amount: 40 });
-                        """, ["sample.pay_supplier"], ["si"]),
+                    Script("prepara", "Prepara il pagamento di chi ha pulito.", """
+                        const lavori = casazen.supplier.requests({ bookingId: input.case.bookingId, state: "completed" });
+                        const suoi = lavori.requests.filter(lavoro => lavoro.supplierId === "supplier_1");
+                        for (const lavoro of suoi) casazen.supplier.payment.prepare({ serviceRequestId: lavoro.serviceRequestId });
+                        return suoi.length === 0 ? { nothingToDo: true } : { quanti: suoi.length };
+                        """, ["supplier.requests", "supplier.payment.prepare"], ["foto"]),
                 ],
                 [On("activityCompleted")]),
         ])
-        { Kinds = ["check", "confirm", "script"], And = (request, _) => Assert.Contains("sample.pay_supplier", Asked(request)) },
+        { Kinds = ["check", "script"], And = DoesWhatWasAsked("raccontata-09") },
 
         new("raccontata-10", (_, _) =>
         [
@@ -230,6 +242,18 @@ internal static class BuilderRequests
                 Assert.Contains("40", YesDetail(request));
             },
         },
+
+        new("raccontata-22", (_, _) =>
+        [
+            Understood("automation", "Controllare il lavoro finito e preparare il pagamento del fornitore", starts: ["activityCompleted"], functions: ["supplier.payment.prepare"]),
+            Json(new
+            {
+                relation = "none", ready = PaySupplierAfterCheckFlow.Key, name = "Paga dopo il controllo",
+                words = "Quando un fornitore ha finito controlla foto, lista e orario e prepara il pagamento. Paghi tu.",
+                steps = new[] { Keep(PaySupplierAfterCheckFlow.CheckStep), Keep(PaySupplierAfterCheckFlow.PrepareStep), Keep(PaySupplierAfterCheckFlow.TellStep) },
+            }),
+        ])
+        { Kinds = ["check", "builtin", "builtin"], And = DoesWhatWasAsked("raccontata-22") },
 
         // What CasaZen cannot do.
         new("impossibile-01", (_, _) =>

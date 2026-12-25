@@ -1,0 +1,144 @@
+using Casazen.Core.Agents;
+using Casazen.Core.Agents.Contracts;
+using Casazen.Core.Agents.Enums;
+using Casazen.Core.Agents.Models;
+
+namespace Casazen.Infrastructure.Agents.Services.Builder;
+
+/// <summary>
+/// Puts right what the model wrote where there is only one way to understand it, so that a slip in a name is not paid with another call. What is a choice is never made here: a step
+/// that spends without asking, an amount nobody said and a function that does not exist still go back to the model.
+/// </summary>
+internal static class BuilderPlanRepair
+{
+    /// <param name="before">What the flow is written over: the draft, the flow that is on, the ready one.</param>
+    public static PlanAnswer Of(PlanAnswer plan, BuilderAbilities abilities, AgentFlowDefinition? before)
+    {
+        // Who changes only the name, the houses or the amount leaves the steps out: they stay as they are.
+        var steps = plan.Steps is { Count: > 0 } written ? written : before?.Steps.Select(step => new PlanStep { Key = step.Key, Keep = true }).ToList();
+        return plan with
+        {
+            Starts = plan.Starts?.Select(start => start.Event is { } name ? start with { Event = Known(name, abilities.Vocabulary.Events) } : start).ToList(),
+            Checks = plan.Checks?.Select(check => Known(check, abilities.Vocabulary.Checks)).ToList(),
+            Steps = steps is null ? null : InOrder([.. steps.Select(step => StepOf(step, abilities, before))]),
+        };
+    }
+
+    /// <summary>
+    /// The first plan with what the correction changes. An amount nobody said, a flow and a question that cannot be there are put right by leaving them out; any other member the
+    /// correction forgets is still the wrong one, and does not become «everywhere» or «always» without a word.
+    /// </summary>
+    public static PlanAnswer Join(PlanAnswer first, PlanAnswer corrected, IReadOnlyList<BuilderProblem> problems)
+    {
+        bool IsWrong(string member) => problems.Any(problem => problem.Path == member);
+
+        return corrected with
+        {
+            Relation = corrected.Relation ?? first.Relation,
+            Flow = corrected.Flow ?? (IsWrong("flow") ? null : first.Flow),
+            Question = corrected.Question ?? (IsWrong("question") ? null : first.Question),
+            Before = corrected.Before ?? first.Before,
+            After = corrected.After ?? first.After,
+            Name = corrected.Name ?? first.Name,
+            Goal = corrected.Goal ?? first.Goal,
+            Words = corrected.Words ?? first.Words,
+            Ready = corrected.Ready ?? (IsWrong("ready") ? null : first.Ready),
+            Houses = corrected.Houses ?? first.Houses,
+            MaxAmount = corrected.MaxAmount ?? (IsWrong("maxAmount") ? null : first.MaxAmount),
+            Starts = corrected.Starts ?? first.Starts,
+            Checks = corrected.Checks ?? first.Checks,
+            Ask = corrected.Ask ?? first.Ask,
+            Deadline = corrected.Deadline ?? first.Deadline,
+            Steps = corrected.Steps is { Count: > 0 } steps ? [.. steps.Select(step => Written(step, first.Steps))] : first.Steps,
+        };
+    }
+
+    private static PlanStep Written(PlanStep step, IReadOnlyList<PlanStep>? first) =>
+        (step.Keep == true || IsOnlyNamed(step)) && first?.FirstOrDefault(other => other.Key == step.Key) is { } written
+            ? written with { After = step.After ?? written.After, When = step.When ?? written.When }
+            : step;
+
+    private static PlanStep StepOf(PlanStep step, BuilderAbilities abilities, AgentFlowDefinition? before)
+    {
+        if (before?.Find(step.Key.Trim()) is not null && (step.Keep == true || IsOnlyNamed(step)))
+            return step with { Keep = true };
+
+        var tools = step.Tools?.Select(name => ToolOf(name, abilities)).Distinct(StringComparer.Ordinal).ToList();
+        step = step with { Kind = step.Kind ?? KindOf(step, abilities), Checks = step.Checks?.Select(check => Known(check, abilities.Vocabulary.Checks)).ToList() };
+        // What a script calls is read in its code: a list next to it that says something else would only be refused.
+        if (step.Code is { } code && BuilderScriptCalls.Of(code, abilities) is { Count: > 0 } called)
+            tools = called;
+        return step with
+        {
+            Tools = tools,
+            Skills = step.Skills?.Select(skill => Known(skill, abilities.Vocabulary.Skills)).Where(skill => abilities.Vocabulary.Skills.Contains(skill)).ToList(),
+            Explanation = step.Code is null || !string.IsNullOrWhiteSpace(step.Explanation) ? step.Explanation : step.Title,
+        };
+    }
+
+    private static bool IsOnlyNamed(PlanStep step) => step is { Kind: null, Code: null, Routine: null, ExistingRoutine: null, Target: null, Tools: null, Checks: null, Message: null };
+
+    private static string ToolOf(string name, BuilderAbilities abilities) =>
+        Known(name.StartsWith($"{AgentScriptFunctions.RootObject}.", StringComparison.Ordinal) ? name[(AgentScriptFunctions.RootObject.Length + 1)..] : name, abilities.Vocabulary.Tools);
+
+    private static string? KindOf(PlanStep step, BuilderAbilities abilities)
+    {
+        if (!string.IsNullOrWhiteSpace(step.Code))
+            return Of(AgentStepKind.Script);
+        if (step.Routine is not null || !string.IsNullOrWhiteSpace(step.ExistingRoutine))
+            return Of(AgentStepKind.Routine);
+        if (step.Target is { } target && abilities.Targets.Where(kind => kind.Value.Any(one => one.Target == target.Trim())).Select(kind => kind.Key).ToList() is [var only])
+            return Of(only);
+        if (step.Checks is { Count: > 0 })
+            return Of(AgentStepKind.Check);
+        if (step.Tools is { Count: > 0 })
+            return Of(AgentStepKind.Agent);
+        return null;
+
+        static string Of(AgentStepKind kind) => kind.ToString().ToLowerInvariant();
+    }
+
+    // A step that reads or waits for another one comes after it, even when the model says it only in one of the two places.
+    private static List<PlanStep> InOrder(List<PlanStep> steps)
+    {
+        for (var i = 0; i < steps.Count; i++)
+        {
+            var step = steps[i];
+            if (step.Keep == true)
+                continue;
+
+            var named = (step.Input ?? []).Select(key => key.Trim());
+            if (step.When is { } when && AgentFlowCondition.Parse(when.Trim()).StepKey is { } awaited)
+                named = named.Append(awaited);
+            var missing = named.Distinct(StringComparer.Ordinal).Where(key => steps.FindIndex(other => other.Key == key) is var at and >= 0 && at < i && !Follows(steps, step, key)).ToList();
+            if (missing.Count > 0)
+                steps[i] = step with { After = [.. step.After ?? [], .. missing] };
+        }
+
+        return steps;
+    }
+
+    private static bool Follows(List<PlanStep> steps, PlanStep step, string key)
+    {
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var queue = new Queue<string>(step.After ?? []);
+        while (queue.TryDequeue(out var current))
+        {
+            if (current == key)
+                return true;
+            if (seen.Add(current) && steps.Find(other => other.Key == current) is { After: { } before })
+                before.ToList().ForEach(queue.Enqueue);
+        }
+
+        return false;
+    }
+
+    /// <summary>«cleaning.findWindow» and «Cleaning.Find_Window» are the same name, when only one of the known ones reads like that.</summary>
+    internal static string Known(string name, IReadOnlyCollection<string> known)
+    {
+        var written = name.Trim();
+        return known.Contains(written) || known.Where(other => Letters(other) == Letters(written)).ToList() is not [var only] ? written : only;
+    }
+
+    private static string Letters(string name) => new([.. name.Where(char.IsAsciiLetterOrDigit).Select(char.ToLowerInvariant)]);
+}

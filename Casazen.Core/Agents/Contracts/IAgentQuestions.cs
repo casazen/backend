@@ -16,7 +16,10 @@ public interface IAgentQuestions
     Task<bool> WakeAsync(Guid orgId, Guid waitId, string option, JsonElement? value, CancellationToken ct);
 
     /// <summary>Takes a question that no longer waits for an answer out of the approval queue.</summary>
-    Task WithdrawAsync(Guid orgId, Guid waitId, CancellationToken ct);
+    Task WithdrawAsync(Guid orgId, Guid waitId, CancellationToken ct) => WithdrawAsync(orgId, waitId, null, ct);
+
+    /// <param name="reason">Why the person said no, kept where the approval queue keeps its own.</param>
+    Task WithdrawAsync(Guid orgId, Guid waitId, string? reason, CancellationToken ct);
 }
 
 public enum AgentAnswerResult

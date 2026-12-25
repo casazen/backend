@@ -183,6 +183,41 @@ public class AgentMcpActionsPostgresTests(AgentMcpFactory factory) : AgentMcpTes
     }
 
     [PostgresFact]
+    public async Task WhatTheQuestionSaid_ThatChangedBeforeTheYes_IsAskedAgain()
+    {
+        var workspace = await SeedAllowedAsync();
+        World.Prices.Today[workspace.OrgId] = 40;
+        var item = await ItemAsync((await CallAsync(workspace.OwnerId, "test_priced", new { })).GetProperty("requestId").GetGuid());
+        World.Prices.Seller[workspace.OrgId] = "Verdi";
+
+        var first = await ApproveAsync(workspace.OwnerId, item.Id);
+
+        Assert.Equal(HttpStatusCode.Conflict, first.StatusCode);
+        Assert.Contains("outside.changed", await first.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+        Assert.DoesNotContain(workspace.OrgId, World.Prices.Paid);
+        Assert.Equal(HttpStatusCode.OK, (await ApproveAsync(workspace.OwnerId, item.Id)).StatusCode);
+        Assert.Single(World.Prices.Paid, org => org == workspace.OrgId);
+    }
+
+    [PostgresFact]
+    public async Task Write_ThatStartsAgainAtAnotherPrice_AsksForTheNewOne()
+    {
+        var workspace = await SeedAllowedAsync();
+        World.Prices.Today[workspace.OrgId] = 40;
+        World.Prices.Silent[workspace.OrgId] = true;
+        var item = await ItemAsync((await CallAsync(workspace.OwnerId, "test_priced", new { })).GetProperty("requestId").GetGuid());
+        Assert.Contains("tool.unavailable", await (await ApproveAsync(workspace.OwnerId, item.Id)).Content.ReadAsStringAsync(), StringComparison.Ordinal);
+        World.Prices.Today[workspace.OrgId] = 60;
+
+        var later = await ApproveAsync(workspace.OwnerId, item.Id);
+
+        Assert.Contains("outside.changed", await later.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+        Assert.DoesNotContain(workspace.OrgId, World.Prices.Paid);
+        Assert.Equal(HttpStatusCode.OK, (await ApproveAsync(workspace.OwnerId, item.Id)).StatusCode);
+        Assert.Single(World.Prices.Paid, org => org == workspace.OrgId);
+    }
+
+    [PostgresFact]
     public async Task Yes_OfSomebodyWhoCouldNotDoItByHand_IsWorthNothing()
     {
         var workspace = await SeedAllowedAsync();
@@ -281,7 +316,7 @@ public class AgentMcpActionsPostgresTests(AgentMcpFactory factory) : AgentMcpTes
 
         await World.WithDbAsync(async db =>
         {
-            await AgentGuestDataEraser.EraseAsync(db, workspace.Booking.GuestId, Now, CancellationToken.None);
+            await AgentGuestDataEraser.EraseAsync(db, await db.Guests.IgnoreQueryFilters().SingleAsync(guest => guest.Id == workspace.Booking.GuestId), Now, CancellationToken.None);
             await db.SaveChangesAsync();
         });
 

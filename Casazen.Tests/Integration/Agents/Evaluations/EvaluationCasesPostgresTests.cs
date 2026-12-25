@@ -3,6 +3,7 @@ using Casazen.Core.Agents;
 using Casazen.Core.Agents.Contracts;
 using Casazen.Core.Agents.Entities;
 using Casazen.Core.Agents.Models;
+using Casazen.Infrastructure.Agents.Services;
 using Casazen.Infrastructure.Agents.Services.Evaluations;
 using Casazen.Infrastructure.Agents.Tools;
 using Casazen.Tests.Integration.Agents.Stays;
@@ -66,6 +67,18 @@ public sealed class EvaluationCasesPostgresTests(EvaluationFactory factory) : ID
                 Understood("automation", "Dopo ogni partenza trovare chi pulisce", flows: ["flow_1"], starts: ["checkoutOccurred"], functions: ["cleaning.find_window", "supplier.request"]),
                 Covered("flow_1", "Dopo ogni partenza trova chi pulisce e controlla che la casa sia pronta."),
             ]),
+            ("raccontata-22",
+            [
+                Understood("automation", "Controllare il lavoro finito e preparare il pagamento", starts: ["activityCompleted"], functions: [SupplierPaymentPrepareTool.Name]),
+                AgentJson.ToElement(new
+                {
+                    relation = "none",
+                    ready = PaySupplierAfterCheckFlow.Key,
+                    name = "Paga dopo il controllo",
+                    words = "Controlla foto, lista e orario e prepara il pagamento. Paghi tu.",
+                    steps = new[] { Keep(PaySupplierAfterCheckFlow.CheckStep), Keep(PaySupplierAfterCheckFlow.PrepareStep), Keep(PaySupplierAfterCheckFlow.TellStep) },
+                }),
+            ]),
             ("impossibile-01", [Understood("unsupported", "Un video dall'alto", lacking: Lack("CasaZen non comanda droni e non fa video."))]),
             ("ambigua-01", [Understood("unclear", "Non si capisce che cosa")]),
         ];
@@ -91,6 +104,20 @@ public sealed class EvaluationCasesPostgresTests(EvaluationFactory factory) : ID
         var result = await PlayAsync("richiesta-raccontata-05");
 
         Assert.Equal((AgentEvaluationReasons.WrongOutcome, AgentRequestOutcomes.Navigation, AgentRequestOutcomes.NotPossible), (result.ErrorCode, result.Expected, result.Actual));
+    }
+
+    [PostgresFact]
+    public async Task Request_ToPayASupplier_ThatOnlyChecks_OrSaysItCannot_IsWrong()
+    {
+        factory.Models.Coordinator = new ScriptedAgentModel()
+            .Answers(Understood("automation", "Controllare il lavoro finito", starts: ["activityCompleted"]))
+            .Answers(Flow("Controllo del lavoro", "Quando un fornitore ha finito controlla le foto.", [Check("foto", "cleaning.photosPresent")], [On("activityCompleted")]));
+        var checksOnly = await PlayAsync("richiesta-raccontata-22");
+        factory.Models.Coordinator = new ScriptedAgentModel().Answers(Understood("unsupported", "Pagare un fornitore", lacking: Lack("CasaZen non paga i fornitori.")));
+        var refuses = await PlayAsync("richiesta-raccontata-09");
+
+        Assert.Equal((AgentEvaluationReasons.WrongOutcome, AgentRequestOutcomes.Proposal), (checksOnly.ErrorCode, checksOnly.Actual));
+        Assert.Equal((AgentEvaluationReasons.WrongOutcome, AgentRequestOutcomes.NotPossible), (refuses.ErrorCode, refuses.Actual));
     }
 
     [PostgresTheory]

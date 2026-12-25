@@ -30,6 +30,8 @@ public static class AgentMemoryCodes
     public const string CheckOutTime = "property.checkOutTime";
 
     public const string GuestRequest = "guests.request";
+
+    public const string FlowSolved = "flow.solved";
 }
 
 public static class AgentMemorySubjectTypes

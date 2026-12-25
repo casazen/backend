@@ -489,6 +489,49 @@ public class AgentModelTests
         Assert.NotEqual(first, second);
     }
 
+    [Theory]
+    [InlineData(AiOptions.CompatibleProvider, """{"choices":[{"finish_reason":"stop","message":{"role":"assistant","content":"ok"}}],"usage":{"prompt_tokens":90,"completion_tokens":10,"prompt_tokens_details":{"cached_tokens":64}}}""", 90)]
+    [InlineData(AiOptions.AnthropicProvider, """{"id":"msg_1","type":"message","role":"assistant","model":"small-model","content":[{"type":"text","text":"ok"}],"stop_reason":"end_turn","stop_sequence":null,"usage":{"input_tokens":26,"output_tokens":10,"cache_read_input_tokens":64,"cache_creation_input_tokens":0}}""", 90)]
+    public async Task DecideAsync_TokensOfTheCacheOfTheProvider_AreToldApart(string provider, string body, int prompt)
+    {
+        var setup = new AgentModelSetup(Options(provider, $"cache-{provider}"), Ok(body));
+
+        var reply = await setup.Model.DecideAsync(Ask("Ciao") with { Label = new AgentModelCallLabel(OrgId, "understand", 1) }, CancellationToken.None);
+
+        Assert.Equal((prompt, 64, 10), (reply.PromptTokens, reply.CachedTokens, reply.CompletionTokens));
+        Assert.Contains("stage understand, round 1, 90 tokens in, 64 of them cached, 10 out, result ok", setup.Logger.AllOutput, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task DecideAsync_AnswerInAShortForm_PutsTheRulesFirstAndCorrectsTheSpelling()
+    {
+        var setup = new AgentModelSetup(Options(), ChatText("""{"Urgent":"true","note":null}"""));
+
+        var reply = await setup.Model.DecideAsync(Ask("È urgente?") with { ResponseSchema = OutputSchema, ResponseOutline = AgentJsonSchema.Parse(OutputSchema).Outline() }, CancellationToken.None);
+
+        Assert.Equal((AgentModelReplyKind.Structured, 1), (reply.Kind, reply.Calls));
+        Assert.Equal("""{"urgent":true}""", reply.Arguments!.Value.GetRawText());
+        var system = Json(setup.Handler.Bodies[0]).GetProperty("messages")[0].GetProperty("content").GetString()!;
+        Assert.EndsWith("Sei un agente", system, StringComparison.Ordinal);
+        Assert.Contains("{urgent: boolean}", system, StringComparison.Ordinal);
+        Assert.DoesNotContain(OutputSchema, system, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    public async Task DecideAsync_AnswersThatCannotBeRead_AreNotAskedMoreThanAllowed(int most)
+    {
+        var setup = new AgentModelSetup(Options(), ChatText("non lo so"), ChatText("Luca Rossi dice di no"));
+
+        var reply = await setup.Model.DecideAsync(Ask("È urgente?") with { ResponseSchema = OutputSchema, MaxCalls = most, Label = new AgentModelCallLabel(OrgId, "compose", 1) }, CancellationToken.None);
+
+        Assert.Equal((AgentModelReplyKind.Unavailable, most, most), (reply.Kind, reply.Calls, setup.Handler.Bodies.Count));
+        Assert.Contains($"round {most}, 90 tokens in, 0 of them cached, 10 out, result {AgentModelReasons.InvalidAnswer}", setup.Logger.AllOutput, StringComparison.Ordinal);
+        Assert.DoesNotContain("urgente", setup.Logger.AllOutput, StringComparison.Ordinal);
+        Assert.DoesNotContain("Rossi", setup.Logger.AllOutput, StringComparison.Ordinal);
+    }
+
     private static AgentModelRequest Ask(string text) =>
         new(OrgId, "Sei un agente", [new AgentModelMessage(AgentModelRole.User, text)], [], null, AiModelTier.Economy, 700, AgentTokenPurposes.Agents);
 

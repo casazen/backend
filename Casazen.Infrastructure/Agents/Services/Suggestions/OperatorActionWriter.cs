@@ -68,17 +68,3 @@ public sealed class OperatorActionWriter(
 
 /// <param name="MessageId">The message the action comes from: its template can be known a moment later, or the message can be withdrawn.</param>
 public sealed record OperatorActionDraft(string Code, string SubjectType, Guid? PropertyId, string? Moment, string? Conditions, Guid? MessageId = null);
-
-/// <inheritdoc />
-public sealed class OperatorActionLog(AppDbContext db, OperatorActionWriter writer) : Core.Agents.Contracts.IOperatorActionLog
-{
-    public async Task RecordAsync(string actionCode, string subjectType, Guid? propertyId, IReadOnlyList<string> conditions, CancellationToken ct)
-    {
-        if (OperatorActionCatalog.Find(actionCode) is null || writer.Person is not { } person || !await writer.IsWantedAsync(db, person.OrgId, ct))
-            return;
-
-        db.OperatorActions.Add(writer.RowOf(person.OrgId, person.UserId, new OperatorActionDraft(actionCode, subjectType, propertyId, null, OperatorActionConditions.Join(conditions))));
-        await db.SaveChangesAsync(ct);
-        writer.LookForHabits(person.OrgId, person.UserId, [actionCode]);
-    }
-}

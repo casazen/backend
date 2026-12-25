@@ -5,7 +5,6 @@ using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Options;
 using Casazen.Core.Regulatory;
-using Casazen.Core.ServiceRequests;
 using Casazen.Core.Services;
 using Casazen.Core.Suppliers;
 using Casazen.Core.Utilities;
@@ -133,7 +132,7 @@ public sealed class CleaningCaseReader(
             request.HostSurchargePercent > 0,
             IsPriceAgreed(request),
             OfferOf(request),
-            ProofOf(request));
+            CleaningProof.Of(request));
     }
 
     private static CleaningOffer? OfferOf(ServiceRequest request)
@@ -147,20 +146,6 @@ public sealed class CleaningCaseReader(
         return request is { Status: ServiceRequestStatus.Richiesto, ProposedStartUtc: { } start, ProposedEndUtc: { } end, ProposedAt: { } sentAt }
             ? new CleaningOffer(CleaningOfferKind.Time, ServiceRequestPricing.ReferenceAmount(request.QuotedAmountCents, request.EstimatedAmountCents) / 100m, start, end, sentAt)
             : null;
-    }
-
-    private static CleaningProof ProofOf(ServiceRequest request)
-    {
-        var photos = ServiceRequestJson.ReadPhotos(request.WorkPhotosJson).Where(photo => photo.Id != Guid.Empty && !string.IsNullOrWhiteSpace(photo.Key)).ToList();
-        var checklist = ServiceRequestJson.ReadChecklist(request.ChecklistJson);
-        return new CleaningProof(
-            photos.Count(photo => photo.Phase == WorkPhotoPhase.Before),
-            photos.Count(photo => photo.Phase == WorkPhotoPhase.After),
-            ServiceRequestCompletion.RequiredBeforePhotos(request.Category, checklist.Count > 0),
-            ServiceRequestCompletion.RequiredAfterPhotos(request.Category, checklist.Count > 0),
-            checklist.Count - WorkChecklist.OpenCount(checklist),
-            checklist.Count,
-            !string.IsNullOrWhiteSpace(request.CompletionNotes));
     }
 
     private static bool IsPriceAgreed(ServiceRequest request) =>

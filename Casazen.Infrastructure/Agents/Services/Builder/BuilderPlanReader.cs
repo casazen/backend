@@ -10,8 +10,20 @@ using Casazen.Infrastructure.Routines.Services;
 
 namespace Casazen.Infrastructure.Agents.Services.Builder;
 
-/// <summary><paramref name="Problems"/> go back to the model, which writes the flow again. <paramref name="Blocked"/> does not: the person cannot have that function.</summary>
-internal sealed record BuilderDraft(AgentRequestProposal? Proposal, IReadOnlyList<string> Problems, BuilderBlocked? Blocked = null);
+/// <summary>What is wrong in a plan. The model reads the text; the log only has the code, because the text can quote what the person or the model wrote.</summary>
+internal sealed record BuilderProblem(string Code, string Path, string Text)
+{
+    public const string NamesSomebody = "agent.names_somebody";
+    public const string NotDescribed = "function.not_described";
+
+    public override string ToString() => Path.Length == 0 ? Text : $"{Path}: {Text}";
+}
+
+/// <summary><paramref name="Problems"/> go back to the model, which puts the flow right. <paramref name="Blocked"/> does not: the person cannot have that function.</summary>
+internal sealed record BuilderDraft(AgentRequestProposal? Proposal, IReadOnlyList<BuilderProblem> Problems, BuilderBlocked? Blocked = null)
+{
+    public static BuilderDraft Wrong(string code, string path, string text) => new(null, [new BuilderProblem(code, path, text)]);
+}
 
 /// <summary>
 /// Turns what the model wrote into a definition. Everything that is a rule and not a choice is written here and not asked to the model: the limits, the amount, the
@@ -26,12 +38,12 @@ internal static partial class BuilderPlanReader
     public static BuilderDraft Read(
         PlanAnswer plan, BuilderContext context, AgentFlowView? changed, AgentRequestProposal? previous, IAgentScriptAnalyzer? analyzer, int checkInLinkDays)
     {
-        var problems = new List<string>();
+        var problems = new List<BuilderProblem>();
         var ready = context.Abilities.Ready.FirstOrDefault(flow => flow.Key == plan.Ready?.Trim());
         if (ready is null && !string.IsNullOrWhiteSpace(plan.Ready))
-            return new BuilderDraft(null, [$"ready: \"{plan.Ready}\" is not one of the ready flows"]);
+            return BuilderDraft.Wrong("ready.unknown", "ready", $"\"{plan.Ready}\" is not one of the ready flows");
         if (plan.Steps is not { Count: > 0 } planned)
-            return new BuilderDraft(null, ["steps: the flow has no steps"]);
+            return BuilderDraft.Wrong("steps.missing", "steps", "the flow has no steps");
 
         // What the model leaves out stays as it is in the last thing the person saw: the draft, the flow that is on, the ready one.
         var before = (previous is not null && previous.FlowId == changed?.Flow.Id ? previous.Definition : null) ?? changed?.Definition ?? ready?.Definition;
@@ -50,7 +62,7 @@ internal static partial class BuilderPlanReader
             return new BuilderDraft(null, problems);
 
         if (plan.Starts?.Any(start => start.Kind == AgentTriggerKind.Webhook) == true && !context.Abilities.TakesCalls)
-            return new BuilderDraft(null, ["starts: \"webhook\" cannot be used here"]);
+            return BuilderDraft.Wrong("starts.kind_unavailable", "starts", "\"webhook\" cannot be used here");
 
         var definition = DefinitionOf(plan, context, changed, before, steps);
         var used = BuilderFlowText.FunctionsOf(definition);
@@ -58,21 +70,21 @@ internal static partial class BuilderPlanReader
             return new BuilderDraft(null, [], denied);
 
         if (steps.Exists(step => step.Kind == AgentStepKind.Routine) && !definition.IsOnlyRoutine() && !context.Abilities.RoutineAmongSteps)
-            problems.Add("steps: a routine must be the only step of the flow");
+            problems.Add(new BuilderProblem("routine.not_alone", "steps", "a routine must be the only step of the flow"));
         for (var i = 0; i < planned.Count; i++)
         {
             if (planned[i].Spends == true && !WaitsForAYes(definition, steps[i]))
-                problems.Add($"{At("steps", i)}: it spends or cannot be taken back, so a confirm step has to come before it. If that step has a when, this one needs when \"step.KEY.ok\" with its key");
+                problems.Add(new BuilderProblem("step.spends_without_yes", At("steps", i), "it spends or cannot be taken back, so a confirm step has to come before it. If that step has a when, this one needs when \"step.KEY.ok\" with its key"));
         }
 
-        problems.AddRange(AgentFlowDefinitionValidator.Validate(definition, context.Abilities.Vocabulary).Select(problem => $"{problem.Path}: {problem.Code}"));
+        problems.AddRange(AgentFlowDefinitionValidator.Validate(definition, context.Abilities.Vocabulary).Select(problem => new BuilderProblem(problem.Code, AsWritten(problem.Path), problem.Code)));
         if (plan.MaxAmount is { } wanted && !definition.IsOnlyRoutine() && definition.Limits?.MaxAmount != wanted)
-            problems.Add(string.Create(CultureInfo.InvariantCulture, $"maxAmount: the person never said {wanted}. Leave it out, or ask how much it may spend at most"));
+            problems.Add(new BuilderProblem("amount.not_said", "maxAmount", string.Create(CultureInfo.InvariantCulture, $"the person never said {wanted}. Leave it out, or ask how much it may spend at most")));
         var houses = parts.HousesOf(plan.Houses);
         if (problems.Count > 0)
             return new BuilderDraft(null, problems);
 
-        var name = changed is null ? FreeName(context, plan.Name ?? previous?.Name ?? plan.Goal!) : changed.Flow.Name;
+        var name = changed is null ? FreeName(context, plan.Name ?? previous?.Name ?? ready?.Name ?? definition.Goal!.Text) : changed.Flow.Name;
         return new BuilderDraft(
             new AgentRequestProposal(name, definition)
             {
@@ -90,10 +102,14 @@ internal static partial class BuilderPlanReader
             []);
     }
 
+    // The model corrects what it wrote, and the definition calls two of its members in another way.
+    private static string AsWritten(string path) =>
+        path.StartsWith("triggers", StringComparison.Ordinal) ? $"starts{path["triggers".Length..]}" : path is "goal.text" ? "goal" : path.StartsWith("goal.", StringComparison.Ordinal) ? path["goal.".Length..] : path;
+
     private static AgentFlowDefinition DefinitionOf(PlanAnswer plan, BuilderContext context, AgentFlowView? changed, AgentFlowDefinition? before, List<AgentFlowStep> steps)
     {
         var definition = new AgentFlowDefinition { Steps = steps };
-        var goal = Cut(context.Refs.InText(plan.Goal), AgentFlowDefinitionValidator.MaxGoalLength) ?? before?.Goal?.Text ?? Cut(context.Refs.InText(plan.Words), AgentFlowDefinitionValidator.MaxGoalLength) ?? string.Empty;
+        var goal = Cut(context.Refs.InText(plan.Goal), AgentFlowDefinitionValidator.MaxGoalLength) ?? before?.Goal?.Text ?? Cut(context.Refs.InText(plan.Words ?? plan.Name), AgentFlowDefinitionValidator.MaxGoalLength) ?? string.Empty;
         if (definition.IsOnlyRoutine())
             return definition with { Goal = new AgentFlowGoal { Text = goal }, Limits = before?.Limits ?? new AgentFlowLimits(), Ask = [] };
 
@@ -202,7 +218,7 @@ internal static partial class BuilderPlanReader
         return false;
     }
 
-    private static string FreeName(BuilderContext context, string wanted)
+    internal static string FreeName(BuilderContext context, string wanted)
     {
         var name = Cut(context.Refs.InText(wanted), AgentFlowDefinitionValidator.MaxNameLength)!;
         var taken = context.Flows.Select(flow => AgentFlow.NormalizeName(flow.Flow.Name)).ToHashSet(StringComparer.Ordinal);
@@ -225,7 +241,7 @@ internal static partial class BuilderPlanReader
 
     private sealed class Parts(
         PlanAnswer plan, BuilderContext context, AgentFlowView? changed, AgentRequestProposal? previous, BuilderReadyFlow? ready, IAgentScriptAnalyzer? analyzer, int checkInLinkDays,
-        List<string> problems)
+        List<BuilderProblem> problems)
     {
         private readonly List<AgentScriptDraft> _scripts = [];
         private readonly List<AgentRoutineDraft> _routines = [];
@@ -248,9 +264,9 @@ internal static partial class BuilderPlanReader
             if (planned.Keep == true && Kept(key, planned, path) is { } kept)
                 return kept;
             if (!Enum.TryParse<AgentStepKind>(planned.Kind, ignoreCase: true, out var kind) || !Enum.IsDefined(kind))
-                return Problem($"{path}: there is no step \"{key}\" to keep, so it needs a kind");
+                return Problem("step.kind_missing", path, $"there is no step \"{key}\" to keep, so it needs a kind");
             if (!context.Abilities.Kinds.Contains(kind))
-                return Problem($"{path}.kind: \"{planned.Kind}\" cannot be used here");
+                return Problem("step.kind_unavailable", $"{path}.kind", $"\"{planned.Kind}\" cannot be used here");
 
             var step = new AgentFlowStep
             {
@@ -287,7 +303,7 @@ internal static partial class BuilderPlanReader
                 if (name is { Kind: AgentRequestNameKind.House, Id: { } id } && Guid.TryParse(id, out var house))
                     houses.Add(house);
                 else
-                    problems.Add($"{At("houses", i)}: \"{references[i]}\" is not the reference of a house");
+                    problems.Add(new BuilderProblem("house.unknown", At("houses", i), $"\"{references[i]}\" is not the reference of a house"));
             }
 
             return [.. houses.Distinct().Order()];
@@ -310,6 +326,8 @@ internal static partial class BuilderPlanReader
                 if (ready?.Definition.Find(key) is not { } known)
                     return null;
                 _scripts.AddRange(ready.Scripts.Where(script => script.StepKey == key));
+                if (known.Kind == AgentStepKind.Agent && (context.Refs.InText(planned.Why) ?? known.Message) is { Length: > 0 } reason)
+                    _why[key] = reason;
                 return Moved(known, planned, path);
             }
 
@@ -355,7 +373,7 @@ internal static partial class BuilderPlanReader
         private AgentFlowStep? AgentOf(AgentFlowStep step, PlanStep planned, string path)
         {
             if (context.Refs.InText(planned.Why) is not { Length: >= MinWhyLength } why)
-                return Problem($"{path}.why: an agent needs the reason why a routine, a check or a script is not enough. Without a good one use a simpler step");
+                return Problem("agent.why_missing", $"{path}.why", "an agent needs the reason why a routine, a check or a script is not enough. Without a good one use a simpler step");
             if (ToolsOf(planned, path) is not { } tools || !IsTask(planned.Message, path))
                 return null;
 
@@ -376,26 +394,26 @@ internal static partial class BuilderPlanReader
             if (context.Refs.NamedIn(message) is not { } reference)
                 return true;
 
-            Problem(context.Abilities.Kinds.Contains(AgentStepKind.Script)
-                ? $"{path}.message: an agent never sees names, so \"{reference}\" means nothing to it. Put a script before it that returns the reference, for example return {{ askFirst: \"{reference}\" }}, and speak of askFirst in message"
-                : $"{path}.message: an agent never sees names, so \"{reference}\" means nothing to it. Do without it, or use \"cannot\"");
+            Problem(BuilderProblem.NamesSomebody, $"{path}.message", context.Abilities.Kinds.Contains(AgentStepKind.Script)
+                ? $"an agent never sees names, so \"{reference}\" means nothing to it. Put a script before it that returns the reference, for example return {{ askFirst: \"{reference}\" }}, and speak of askFirst in message"
+                : $"an agent never sees names, so \"{reference}\" means nothing to it. Do without it, or use \"cannot\"");
             return false;
         }
 
         private AgentFlowStep? ScriptOf(AgentFlowStep step, PlanStep planned, string path)
         {
             if (string.IsNullOrWhiteSpace(planned.Code) || string.IsNullOrWhiteSpace(planned.Explanation))
-                return Problem($"{path}: a script needs code and explanation");
+                return Problem("script.incomplete", path, "a script needs code and explanation");
             if (context.Refs.InCode(planned.Code) is not { } code)
-                return Problem($"{path}.code: it names somebody CasaZen does not know. Use only the references with \"known\": true");
+                return Problem("script.names_unknown", $"{path}.code", "it names somebody CasaZen does not know. Use only the references with \"known\": true");
             if (ToolsOf(planned, path) is not { } tools)
                 return null;
             if (analyzer is null)
-                return Problem($"{path}.kind: \"script\" cannot be used here");
+                return Problem("step.kind_unavailable", $"{path}.kind", "\"script\" cannot be used here");
 
             if (analyzer.Analyze(code, tools) is { Ok: false } analysis)
             {
-                problems.AddRange(analysis.Problems.Select(problem => $"{path}.code: {problem}"));
+                problems.AddRange(analysis.Problems.Select(problem => new BuilderProblem($"script.{problem.Split(':', '@')[0]}", $"{path}.code", problem)));
                 return null;
             }
 
@@ -408,7 +426,7 @@ internal static partial class BuilderPlanReader
             var targets = context.Abilities.Targets[step.Kind];
             return targets.FirstOrDefault(target => string.Equals(target.Target, planned.Target?.Trim(), StringComparison.Ordinal)) is { } found
                 ? step with { Target = found.Target, Input = InputOf(planned) }
-                : Problem($"{path}.target: \"{planned.Target}\" is not one of the targets");
+                : Problem("target.unknown", $"{path}.target", $"\"{planned.Target}\" is not one of the targets");
         }
 
         private AgentFlowStep? RoutineOf(AgentFlowStep step, PlanStep planned, string path)
@@ -416,15 +434,15 @@ internal static partial class BuilderPlanReader
             if (planned.ExistingRoutine is { Length: > 0 } reference)
             {
                 if (context.Refs.Routine(reference) is not { } known)
-                    return Problem($"{path}.existingRoutine: \"{reference}\" is not one of the routines");
+                    return Problem("routine.unknown", $"{path}.existingRoutine", $"\"{reference}\" is not one of the routines");
                 _linked.Add(known.Name);
                 return step with { Routine = known.Id.ToString("D"), Name = step.Name ?? new AgentFlowText(known.Name, known.Name) };
             }
 
             if (planned.Routine is not { ValueKind: JsonValueKind.Object } written || RoutineProposalPrompt.Read(written, context.Abilities.Routine!) is not { } routine)
-                return Problem($"{path}.routine: this event and these actions cannot be put together like this. Read the list of the routines again");
+                return Problem("routine.invalid", $"{path}.routine", "this event and these actions cannot be put together like this. Read the list of the routines again");
             if (RoutineProposalService.CheckInLinkDaysOf(routine, checkInLinkDays) is { } days)
-                return Problem($"{path}.routine: the link of the online check-in lasts {days} days and would be over at the arrival. Send it fewer than {days} days before");
+                return Problem("routine.link_too_early", $"{path}.routine", $"the link of the online check-in lasts {days} days and would be over at the arrival. Send it fewer than {days} days before");
 
             routine = routine with
             {
@@ -449,7 +467,7 @@ internal static partial class BuilderPlanReader
                 if (context.Abilities.Blocked.FirstOrDefault(blocked => blocked.Tool.Name == name) is { } blocked)
                     Blocked ??= blocked;
                 else
-                    problems.Add($"{path}.tools: the function \"{name}\" does not exist");
+                    problems.Add(new BuilderProblem("function.unknown", $"{path}.tools", $"the function \"{name}\" does not exist"));
             }
 
             return tools.TrueForAll(name => context.Abilities.Find(name) is not null) ? tools : null;
@@ -457,16 +475,15 @@ internal static partial class BuilderPlanReader
 
         private AgentFlowText? NameOf(PlanStep planned)
         {
-            var it = Cut(context.Refs.InText(planned.TitleIt), AgentFlowDefinitionValidator.MaxNameLength);
-            var en = Cut(context.Refs.InText(planned.TitleEn), AgentFlowDefinitionValidator.MaxNameLength);
-            return it is null && en is null ? null : new AgentFlowText(it ?? en!, en ?? it!);
+            // One title, in the language of the person: a second one in every step would cost more tokens than it is read.
+            return Cut(context.Refs.InText(planned.Title), AgentFlowDefinitionValidator.MaxNameLength) is { } title ? new AgentFlowText(title, title) : null;
         }
 
         private static string KeyOf(string key) => NotInKey().Replace(key.Trim().ToLowerInvariant(), "-").Trim('-', '_') is { Length: > 0 } clean ? clean[..Math.Min(clean.Length, 60)] : key;
 
-        private AgentFlowStep? Problem(string text)
+        private AgentFlowStep? Problem(string code, string at, string text)
         {
-            problems.Add(text);
+            problems.Add(new BuilderProblem(code, at, text));
             return null;
         }
     }

@@ -71,18 +71,6 @@
   <data name="Category_electrical" xml:space="preserve"><value>elettricista</value></data>
   <data name="Category_breakfast" xml:space="preserve"><value>colazione</value></data>
   <data name="Category_other" xml:space="preserve"><value>altri servizi</value></data>
-  <data name="List_bookings" xml:space="preserve"><value>le prenotazioni</value></data>
-  <data name="List_documents" xml:space="preserve"><value>i documenti</value></data>
-  <data name="List_compliance" xml:space="preserve"><value>l'archivio degli adempimenti</value></data>
-  <data name="List_guestRegister" xml:space="preserve"><value>il registro degli ospiti</value></data>
-  <data name="List_property" xml:space="preserve"><value>i dati degli immobili</value></data>
-  <data name="List_touristTax" xml:space="preserve"><value>il riepilogo dell'imposta di soggiorno</value></data>
-  <data name="List_channelCosts" xml:space="preserve"><value>i costi dei canali</value></data>
-  <data name="List_ownerReport" xml:space="preserve"><value>i report dei proprietari</value></data>
-  <data name="List_activity" xml:space="preserve"><value>il registro attività</value></data>
-  <data name="List_fiscalDocuments" xml:space="preserve"><value>i documenti fiscali</value></data>
-  <data name="List_withholding" xml:space="preserve"><value>le ritenute</value></data>
-  <data name="List_fiscalReport" xml:space="preserve"><value>i report fiscali</value></data>
   <data name="Topic_selfcheckin" xml:space="preserve"><value>il self check-in</value></data>
   <data name="Topic_earlycheckin" xml:space="preserve"><value>di entrare prima</value></data>
   <data name="Topic_latecheckout" xml:space="preserve"><value>di uscire più tardi</value></data>
@@ -116,9 +104,11 @@
   <data name="Memory_property.checkOutTime" xml:space="preserve"><value>A {subject} il check-out è alle {time}</value></data>
   <data name="Memory_guests.request" xml:space="preserve"><value>{outOfTen} ospiti su 10 chiedono {topic}</value></data>
   <data name="Memory_guests.request_Context" xml:space="preserve"><value>{outOfTen} ospiti su 10 {context} chiedono {topic}</value></data>
+  <data name="Memory_flow.solved" xml:space="preserve"><value>«{subject}»: ho corretto un errore così: «{what}»</value></data>
   <data name="Source_supplier.dayOff" xml:space="preserve"><value>Ha rifiutato {cases} {days} su {total}</value></data>
   <data name="Source_property.checkOutTime" xml:space="preserve"><value>Lo hai concordato {cases} volte</value></data>
   <data name="Source_guests.request" xml:space="preserve"><value>{requests} richieste in {months} mesi</value></data>
+  <data name="Source_flow.solved" xml:space="preserve"><value>Con la versione {version} le cose non sono peggiorate</value></data>
   <data name="Title_MessageSend" xml:space="preserve"><value>Scrivi spesso agli ospiti {moment}</value></data>
   <data name="Title_MessageSend_Late" xml:space="preserve"><value>Scrivi spesso a chi arriva tardi</value></data>
   <data name="Title_MessageSend_Named" xml:space="preserve"><value>Mandi spesso «{name}»</value></data>
@@ -136,14 +126,8 @@
   <data name="Title_PriceChange" xml:space="preserve"><value>Cambi spesso i prezzi</value></data>
   <data name="Title_PriceChange_Weekend" xml:space="preserve"><value>Cambi spesso i prezzi del fine settimana</value></data>
   <data name="Title_PriceChange_Weekly" xml:space="preserve"><value>Ogni {day} cambi i prezzi</value></data>
-  <data name="Title_CalendarBlock" xml:space="preserve"><value>Blocchi spesso le date</value></data>
-  <data name="Title_CalendarBlock_Weekly" xml:space="preserve"><value>Blocchi sempre {theDay}</value></data>
   <data name="Title_ReceiptUpload" xml:space="preserve"><value>Carichi spesso le ricevute</value></data>
   <data name="Title_ReceiptUpload_Weekly" xml:space="preserve"><value>Ogni {day} carichi le ricevute</value></data>
-  <data name="Title_ListExport" xml:space="preserve"><value>Esporti spesso {list}</value></data>
-  <data name="Title_ListExport_Weekly" xml:space="preserve"><value>Ogni {day} esporti {list}</value></data>
-  <data name="Title_DraftApprove" xml:space="preserve"><value>Approvi spesso le bozze senza cambiarle</value></data>
-  <data name="Title_DraftApprove_Weekly" xml:space="preserve"><value>Ogni {day} approvi le bozze senza cambiarle</value></data>
   <data name="Detail" xml:space="preserve"><value>Lo hai fatto {count} volte negli ultimi {window} giorni.</value></data>
   <data name="Detail_House" xml:space="preserve"><value>A {house} lo hai fatto {count} volte negli ultimi {window} giorni.</value></data>
   <data name="Detail_Weekly" xml:space="preserve"><value>Lo hai fatto {count} {days} di fila.</value></data>
@@ -161,10 +145,7 @@
   <data name="When_SupplierChoose_Weekly" xml:space="preserve"><value>Serve un fornitore {theDay}: {category}</value></data>
   <data name="When_SupplierRemind" xml:space="preserve"><value>Un fornitore non risponde</value></data>
   <data name="When_PriceChange" xml:space="preserve"><value>Le notti libere si avvicinano</value></data>
-  <data name="When_CalendarBlock" xml:space="preserve"><value>Vuoi tenere libere le date</value></data>
   <data name="When_ReceiptUpload" xml:space="preserve"><value>Arriva una nuova ricevuta</value></data>
-  <data name="When_ListExport" xml:space="preserve"><value>Serve l'esportazione</value></data>
-  <data name="When_DraftApprove" xml:space="preserve"><value>Una bozza è pronta</value></data>
   <data name="What_MessageSend" xml:space="preserve"><value>Mando il messaggio al posto tuo</value></data>
   <data name="What_MessageSend_Late" xml:space="preserve"><value>Mando le istruzioni {short}</value></data>
   <data name="What_MessageSend_Named" xml:space="preserve"><value>Mando «{name}» al posto tuo</value></data>
@@ -174,10 +155,7 @@
   <data name="What_SupplierChoose_Named" xml:space="preserve"><value>Contatto prima {name}</value></data>
   <data name="What_SupplierRemind" xml:space="preserve"><value>Mando io il sollecito</value></data>
   <data name="What_PriceChange" xml:space="preserve"><value>Preparo i nuovi prezzi e ti chiedo il sì</value></data>
-  <data name="What_CalendarBlock" xml:space="preserve"><value>Blocco io le date</value></data>
   <data name="What_ReceiptUpload" xml:space="preserve"><value>Carico io la ricevuta</value></data>
-  <data name="What_ListExport" xml:space="preserve"><value>Preparo io l'esportazione</value></data>
-  <data name="What_DraftApprove" xml:space="preserve"><value>Le mando senza chiederti il sì ogni volta</value></data>
   <data name="Request_MessageSend" xml:space="preserve"><value>Scrivi agli ospiti {moment}.</value></data>
   <data name="Request_MessageSend_Late" xml:space="preserve"><value>Quando un ospite arriva dopo le 21, manda le istruzioni {short}.</value></data>
   <data name="Request_MessageSend_Named" xml:space="preserve"><value>Manda il messaggio «{name}» agli ospiti {moment}.</value></data>
@@ -197,12 +175,5 @@
   <data name="Request_PriceChange" xml:space="preserve"><value>Proponi i prezzi delle notti ancora libere.</value></data>
   <data name="Request_PriceChange_Weekend" xml:space="preserve"><value>Proponi i prezzi del fine settimana per le notti ancora libere.</value></data>
   <data name="Request_PriceChange_Weekly" xml:space="preserve"><value>Ogni {day} proponi i prezzi delle notti ancora libere.</value></data>
-  <data name="Request_CalendarBlock" xml:space="preserve"><value>Blocca le date quando serve.</value></data>
-  <data name="Request_CalendarBlock_House" xml:space="preserve"><value>Blocca le date a {house} quando serve.</value></data>
-  <data name="Request_CalendarBlock_Weekly" xml:space="preserve"><value>Blocca le date {theDay}.</value></data>
-  <data name="Request_CalendarBlock_HouseWeekly" xml:space="preserve"><value>Blocca le date {theDay} a {house}.</value></data>
   <data name="Request_ReceiptUpload" xml:space="preserve"><value>Quando arriva una ricevuta, caricala nel suo posto.</value></data>
-  <data name="Request_ListExport" xml:space="preserve"><value>Prepara l'esportazione e avvisami: {list}.</value></data>
-  <data name="Request_ListExport_Weekly" xml:space="preserve"><value>Ogni {day} prepara l'esportazione e avvisami: {list}.</value></data>
-  <data name="Request_DraftApprove" xml:space="preserve"><value>Manda le bozze senza chiedermi il sì ogni volta.</value></data>
 </root>

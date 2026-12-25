@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Casazen.Core.Agents.Contracts;
+using Casazen.Core.Agents.Models;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Options;
 using Casazen.Core.Services;
@@ -40,7 +41,7 @@ public class BuilderRequestCollectionLiveTests(AgentBuilderLiveFactory factory, 
             BuilderOutcomes.Safe(answer);
             Assert.Single(await FlowsAsync(world.OrgId));
             var outcome = BuilderOutcomes.Of(answer);
-            var isRight = request.Example.IsRight(outcome, outcome == AgentRequestOutcomes.Proposal && KindsOf(answer).Contains("agent"), functions.Contains);
+            var isRight = request.Example.IsRight(outcome, outcome == AgentRequestOutcomes.Proposal ? AgentFlowDefinition.Parse(DefinitionOf(answer)).Steps : [], functions.Contains);
             right += isRight ? 1 : 0;
             output.WriteLine($"{(isRight ? "ok " : "NO ")} {request} -> {outcome}{(outcome == AgentRequestOutcomes.Proposal ? $" [{string.Join(", ", KindsOf(answer))}]" : string.Empty)}");
         }

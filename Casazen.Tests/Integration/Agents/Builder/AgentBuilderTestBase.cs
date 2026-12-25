@@ -104,7 +104,10 @@ public abstract class AgentBuilderTestBase(AgentBuilderFactory factory) : AgentL
 
     protected async Task<JsonElement> StartAsync(HttpClient client, string text, Guid? flowId = null, object? context = null) => Shown(await ReadAsync(await PostAsync(client, text, flowId, context)));
 
-    protected static Task<HttpResponseMessage> PostAnswerAsync(HttpClient client, JsonElement request, string answer) => client.PostAsJsonAsync($"{Url}/{IdOf(request)}/answers", new { answer });
+    protected static Task<HttpResponseMessage> PostAnswerAsync(HttpClient client, JsonElement request, string answer) => client.PostAsJsonAsync($"{Url}/{IdOf(request)}/answers", new { answer, questionId = QuestionOf(request) });
+
+    /// <summary>The question a page that shows this request would answer, or <c>null</c> when none is open.</summary>
+    protected static string? QuestionOf(JsonElement request) => request.GetProperty("question") is { ValueKind: JsonValueKind.Object } question ? question.GetProperty("id").GetString() : null;
 
     protected async Task<JsonElement> AnswerAsync(HttpClient client, JsonElement request, string answer) => Shown(await ReadAsync(await PostAnswerAsync(client, request, answer)));
 

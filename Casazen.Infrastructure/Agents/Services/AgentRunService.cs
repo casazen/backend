@@ -8,6 +8,7 @@ using Casazen.Core.Agents.Options;
 using Casazen.Core.Authorization;
 using Casazen.Core.Exceptions;
 using Casazen.Core.Features;
+using Casazen.Core.Services;
 using Casazen.Core.Utilities;
 using Casazen.Infrastructure.Agents.Services.Builtins;
 using Casazen.Infrastructure.Agents.Services.Routines;
@@ -87,12 +88,20 @@ public sealed class AgentRunService(
             && await routineRuns.FindAsync(orgId, runId, ct) is { } byRoutine)
             return byRoutine;
 
-        var (run, flow, _) = await FindAsync(orgId, userId, runId, HostPermissions.AgentsRead, ct);
+        var (run, flow, reach) = await FindAsync(orgId, userId, runId, HostPermissions.AgentsRead, ct);
         var view = (await ViewsAsync(orgId, [run], new Dictionary<Guid, AgentFlow> { [flow.Id] = flow }, ct))[0];
         var version = await db.AgentFlowVersions.AsNoTracking().FirstAsync(v => v.Id == run.FlowVersionId, ct);
         var definition = AgentFlowDefinition.FromStored(version.DefinitionJson) ?? new AgentFlowDefinition { Schema = 0 };
         var steps = await db.AgentSteps.AsNoTracking().Where(step => step.RunId == run.Id).OrderBy(step => step.Number).ToListAsync(ct);
-        return view with { Detail = new AgentRunDetailView(definition, version.Goal, steps, await ChecksAsync(run, definition, ct)) };
+        var canWrite = await access.CanAsync(orgId, userId, HostPermissions.AgentsWrite, null, ct);
+        return view with
+        {
+            Detail = new AgentRunDetailView(definition, version.Goal, steps, await ChecksAsync(run, definition, ct))
+            {
+                CanResume = canWrite && await RefusalToResumeAsync(run, flow, userId, reach, ct) is null,
+                CanCancel = canWrite && run.IsActive,
+            },
+        };
     }
 
     public async Task<AgentRunView> StartAsync(Guid orgId, string userId, Guid flowId, string subjectType, Guid subjectId, CancellationToken ct)
@@ -124,8 +133,9 @@ public sealed class AgentRunService(
         };
     }
 
-    public async Task<AgentRunView> AnswerAsync(Guid orgId, string userId, Guid runId, Guid waitId, string option, JsonElement? value, CancellationToken ct)
+    public async Task<AgentRunView> AnswerAsync(Guid orgId, string userId, Guid runId, Guid waitId, string option, JsonElement? value, string? reason, CancellationToken ct)
     {
+        var why = option == AgentAnswerOptions.Reject ? ApprovalQueueRules.NormalizeRejectionReason(reason) : null;
         await FindAsync(orgId, userId, runId, HostPermissions.AgentsWrite, ct);
         if (!await db.AgentWaits.AsNoTracking().AnyAsync(wait => wait.OrgId == orgId && wait.Id == waitId && wait.RunId == runId, ct))
             throw QuestionNotFound();
@@ -133,7 +143,7 @@ public sealed class AgentRunService(
         switch (await questions.AnswerAsync(orgId, waitId, userId, option, value, ct))
         {
             case AgentAnswerResult.Answered:
-                await questions.WithdrawAsync(orgId, waitId, ct);
+                await questions.WithdrawAsync(orgId, waitId, why, ct);
                 return await GetAsync(orgId, userId, runId, ct);
             case AgentAnswerResult.AlreadyAnswered:
                 throw new DomainConflictException("agent_question_already_answered", "AgentQuestionAlreadyAnswered");
@@ -155,17 +165,9 @@ public sealed class AgentRunService(
     public async Task<AgentRunView> ResumeAsync(Guid orgId, string userId, Guid runId, CancellationToken ct)
     {
         var (_, flow, reach) = await FindAsync(orgId, userId, runId, HostPermissions.AgentsWrite, ct);
-        if (!AgentFlowRules.CanEdit(flow, userId, reach))
-            throw AgentErrors.NotYours();
-
         var run = await db.AgentRuns.FirstAsync(r => r.Id == runId, ct);
-        if (run.Status is not (AgentRunStatus.HandedOver or AgentRunStatus.Failed))
-            throw new DomainConflictException("agent_run_not_resumable", "AgentRunNotResumable");
-        if (flow is not { Status: AgentFlowStatus.Active, DeletedAt: null })
-            throw new DomainConflictException("agent_flow_not_active", "AgentFlowNotActive");
-        if (await db.AgentRuns.AnyAsync(r => r.FlowId == run.FlowId && r.Id != run.Id && r.SubjectType == run.SubjectType && r.SubjectId == run.SubjectId
-                                             && (r.Status == AgentRunStatus.Running || r.Status == AgentRunStatus.Waiting || r.Status == AgentRunStatus.WaitingPerson), ct))
-            throw new DomainConflictException("agent_run_already_active", "AgentRunAlreadyActive");
+        if (await RefusalToResumeAsync(run, flow, userId, reach, ct) is { } refusal)
+            throw refusal;
 
         var now = clock.GetUtcNow().UtcDateTime;
         var state = AgentJson.Read<AgentRunState>(run.StateJson) ?? new AgentRunState();
@@ -198,6 +200,21 @@ public sealed class AgentRunService(
         await starter.ScheduleAsync(orgId, runId, ct);
         await realtime.RunChangedAsync(orgId, runId, run.FlowId, run.PropertyId, run.Status, ct);
         return await GetAsync(orgId, userId, runId, ct);
+    }
+
+    private async Task<Exception?> RefusalToResumeAsync(AgentRun run, AgentFlow flow, string userId, AgentReach reach, CancellationToken ct)
+    {
+        if (!AgentFlowRules.CanEdit(flow, userId, reach))
+            return AgentErrors.NotYours();
+        if (run.Status is not (AgentRunStatus.HandedOver or AgentRunStatus.Failed))
+            return new DomainConflictException("agent_run_not_resumable", "AgentRunNotResumable");
+        if (flow is not { Status: AgentFlowStatus.Active, DeletedAt: null })
+            return new DomainConflictException("agent_flow_not_active", "AgentFlowNotActive");
+
+        return await db.AgentRuns.AnyAsync(r => r.FlowId == run.FlowId && r.Id != run.Id && r.SubjectType == run.SubjectType && r.SubjectId == run.SubjectId
+                                                && (r.Status == AgentRunStatus.Running || r.Status == AgentRunStatus.Waiting || r.Status == AgentRunStatus.WaitingPerson), ct)
+            ? new DomainConflictException("agent_run_already_active", "AgentRunAlreadyActive")
+            : null;
     }
 
     private async Task<AgentRunView> EndAsync(Guid orgId, string userId, Guid runId, AgentRunStatus status, string code, string? takenOverBy, CancellationToken ct)

@@ -482,8 +482,6 @@ public sealed record HouseDocumentInput(Guid PropertyId, Guid? DocumentId);
 
 public sealed class PropertiesReadDocumentTool(NewHouseDesk desk, IUntrustedReader reader, IComuneDirectory comuni) : AgentTool<HouseDocumentInput>
 {
-    public const string Purpose = "house_document";
-
     private const string Wanted =
         """
         {
@@ -522,7 +520,7 @@ public sealed class PropertiesReadDocumentTool(NewHouseDesk desk, IUntrustedRead
         var setup = await desk.OpenAsync(call.OrgId, input.PropertyId, ct);
         if ((await desk.DocumentsAsync(input.PropertyId)).FirstOrDefault(paper => input.DocumentId is null || paper.Id == input.DocumentId) is not { } document)
             return Refused(NewHouseToolCodes.DocumentNotFound);
-        if (await desk.TextOfAsync(document, alsoScanned: true, ct) is not { } text || await reader.ReadAsync(call.OrgId, text, Wanted, Purpose, ct) is not { } read)
+        if (await desk.TextOfAsync(document, alsoScanned: true, ct) is not { } text || await reader.ReadAsync(call.OrgId, text, Wanted, AgentTokenPurposes.Agents, ct) is not { } read)
             return Refused(NewHouseToolCodes.DocumentUnreadable, new { documentId = document.Id, type = document.DocumentType });
 
         // Only numbers and codes checked here go to the agent: never words of the paper.

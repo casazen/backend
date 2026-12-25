@@ -33,6 +33,9 @@ public sealed record AgentCheckContext(
 /// </summary>
 public sealed record AgentCheckResult(bool? Passed, string ReasonCode, IReadOnlyList<AgentEvidence>? Evidence = null, int Tokens = 0, DateTime? LookAgainAt = null)
 {
+    /// <summary>What the person reads of the answer («5 foto su 5»). It is shown, and never goes into the output an agent reads.</summary>
+    public IReadOnlyDictionary<string, string>? Facts { get; init; }
+
     public static AgentCheckResult Yes(string reasonCode = AgentReasons.CheckPassed) => new(true, reasonCode);
 
     public static AgentCheckResult No(string reasonCode) => new(false, reasonCode);

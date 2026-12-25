@@ -19,7 +19,7 @@ public class DemoShowcaseAgentsTests
     [Fact]
     public void AgentScenarios_AreAllInTheCatalogOnce()
     {
-        Assert.Equal(11, DemoShowcaseCatalog.AgentScenarios.Count);
+        Assert.Equal(13, DemoShowcaseCatalog.AgentScenarios.Count);
         Assert.Equal(DemoShowcaseCatalog.AgentScenarios.Distinct(StringComparer.Ordinal), DemoShowcaseCatalog.AgentScenarios);
         Assert.All(DemoShowcaseCatalog.AgentScenarios, scenario => Assert.Single(DemoShowcaseCatalog.Scenarios, scenario));
     }
@@ -45,6 +45,17 @@ public class DemoShowcaseAgentsTests
         Assert.Contains(definition.Steps, step => step.Kind == AgentStepKind.Agent);
         Assert.Contains(definition.Steps, step => step.Kind == AgentStepKind.Check);
         Assert.Equal(template.MaxAmount, definition.Limits!.MaxAmount);
+    }
+
+    [Fact]
+    public void PayFlow_IsTheReadyOneThatNeverAsksTheAi()
+    {
+        var template = DemoShowcaseCatalog.AgentPayFlow;
+        var ready = new PaySupplierAfterCheckFlow();
+
+        Assert.Equal(ready.Template.Key, template.TemplateKey);
+        Assert.Contains("TEST", template.Name, StringComparison.Ordinal);
+        Assert.False(ready.DefinitionOf("it", template.MaxAmount).UsesAi());
     }
 
     [Fact]
@@ -198,6 +209,19 @@ public class DemoShowcaseAgentsTests
     }
 
     [Fact]
+    public void SolvedError_IsHowTheImprovedFlowWorkedBefore()
+    {
+        var flow = DemoShowcaseCatalog.AgentImprovedFlow;
+        var solved = DemoShowcaseCatalog.AgentSolvedError;
+        var first = new AgentFlowPatch { Steps = [new AgentStepPatch(solved.StepKey, solved.FirstTask)] }.Apply(flow.Definition);
+
+        Assert.Equal(flow.Key, solved.FlowKey);
+        Assert.NotNull(first);
+        Assert.Empty(AgentImprovementGuard.Problems(first, flow.Definition, new HashSet<Guid>()));
+        Assert.All(new[] { solved.What.It, solved.What.En }, text => Assert.True(AgentImprovementGuard.IsPlainText(text, null, new HashSet<Guid>())));
+    }
+
+    [Fact]
     public void OutsideAccess_IsOffInTheDemo() => Assert.False(DemoShowcaseCatalog.AgentOutsideAccess.Allowed);
 
     [Fact]
@@ -205,7 +229,7 @@ public class DemoShowcaseAgentsTests
     {
         string[] keys =
         [
-            DemoShowcaseCatalog.AgentCleaningFlow.Key, DemoShowcaseCatalog.AgentArrivalsFlow.Key, DemoShowcaseCatalog.AgentWaitingRun.Key,
+            DemoShowcaseCatalog.AgentCleaningFlow.Key, DemoShowcaseCatalog.AgentPayFlow.Key, DemoShowcaseCatalog.AgentSolvedError.Key, DemoShowcaseCatalog.AgentArrivalsFlow.Key, DemoShowcaseCatalog.AgentWaitingRun.Key,
             DemoShowcaseCatalog.AgentSuggestion.Key, DemoShowcaseCatalog.AgentConnectedSite.Key,
             DemoShowcaseCatalog.AgentStayOffer.Key, DemoShowcaseCatalog.AgentImprovedFlow.Key, .. DemoShowcaseCatalog.AgentMemories.Select(memory => memory.Key),
         ];

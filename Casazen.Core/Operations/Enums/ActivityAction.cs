@@ -88,4 +88,5 @@ public enum ActivityAction
     ReviewImportedProperty = 150,
     NotifyTicinoPolice = 160,
     CheckIstat = 170,
+    PaySupplier = 180,
 }

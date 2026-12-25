@@ -15,6 +15,7 @@ using Casazen.Core.GuestPortal.Events;
 using Casazen.Core.Multitenancy;
 using Casazen.Core.Services;
 using Casazen.Core.Utilities;
+using Casazen.Infrastructure.Agents.Services.Improvement;
 using Casazen.Infrastructure.Bookings.Services;
 using Casazen.Infrastructure.Data;
 using Casazen.Infrastructure.GuestPortal.Services;
@@ -42,7 +43,8 @@ public partial class DemoEnvironmentService
             return;
 
         await SeedAgentPieceAsync(orgId, DemoShowcaseCatalog.AgentRoutineFlow.Scenario, services => CreateRoutineFlowsAsync(services, orgId, ct), ct);
-        await SeedAgentPieceAsync(orgId, DemoShowcaseCatalog.AgentCleaningFlow.Scenario, services => CreateCleaningFlowAsync(services, orgId, ownerId, ct), ct);
+        await SeedAgentPieceAsync(orgId, DemoShowcaseCatalog.AgentCleaningFlow.Scenario, services => CreateReadyFlowAsync(services, orgId, ownerId, DemoShowcaseCatalog.AgentCleaningFlow, ct), ct);
+        await SeedAgentPieceAsync(orgId, DemoShowcaseCatalog.AgentPayFlow.Scenario, services => CreateReadyFlowAsync(services, orgId, ownerId, DemoShowcaseCatalog.AgentPayFlow, ct), ct);
         if (featureFlags.IsOn(FeatureFlags.AgentScripts) && featureFlags.IsOn(FeatureFlags.AgentWebhooks))
         {
             await SeedAgentPieceAsync(orgId, DemoShowcaseCatalog.AgentArrivalsFlow.Scenario, services => CreateArrivalsFlowAsync(services, orgId, ownerId, ct), ct);
@@ -61,7 +63,11 @@ public partial class DemoEnvironmentService
         if (featureFlags.IsOn(FeatureFlags.AgentBrowser))
             await SeedAgentPieceAsync(orgId, DemoShowcaseCatalog.AgentConnectedSite.Scenario, services => CreateConnectedSiteAsync(services, orgId, ownerId, ct), ct);
         if (featureFlags.IsOn(FeatureFlags.AgentImprovement))
+        {
             await SeedAgentPieceAsync(orgId, DemoShowcaseCatalog.AgentImprovement.Scenario, services => CreateImprovementAsync(services, orgId, ownerId, ct), ct);
+            await SeedAgentPieceAsync(orgId, DemoShowcaseCatalog.AgentSolvedError.Scenario, services => CreateSolvedErrorAsync(services, orgId, ct), ct);
+        }
+
         if (featureFlags.IsEnabled(FeatureFlags.GuestPortal))
             await SeedAgentPieceAsync(orgId, DemoShowcaseCatalog.AgentStayOffer.Scenario, services => CreateStayOfferAsync(services, orgId, ownerId, ct), ct);
     }
@@ -144,9 +150,8 @@ public partial class DemoEnvironmentService
         }
     }
 
-    private async Task CreateCleaningFlowAsync(IServiceProvider services, Guid orgId, string ownerId, CancellationToken ct)
+    private async Task CreateReadyFlowAsync(IServiceProvider services, Guid orgId, string ownerId, DemoAgentReadyFlowTemplate template, CancellationToken ct)
     {
-        var template = DemoShowcaseCatalog.AgentCleaningFlow;
         var templates = services.GetRequiredService<IAgentFlowTemplates>();
         var definition = templates.DefinitionOf(template.TemplateKey, "it", template.MaxAmount) ?? throw new InvalidOperationException($"The ready flow {template.TemplateKey} is missing.");
         var flows = services.GetRequiredService<IAgentFlowService>();
@@ -412,6 +417,7 @@ public partial class DemoEnvironmentService
         await context.SaveChangesAsync(ct);
         await MarkAsync(orgId, TestDataEntities.PortalConnection, connection.Id, TestDataOrigins.Showcase, template.Key, ct);
     }
+
     // As the nightly work leaves it when a better version passed its trials: from here the yes and the no of the person are the real ones.
     private async Task CreateImprovementAsync(IServiceProvider services, Guid orgId, string ownerId, CancellationToken ct)
     {
@@ -419,8 +425,13 @@ public partial class DemoEnvironmentService
         var template = DemoShowcaseCatalog.AgentImprovement;
         var context = services.GetRequiredService<AppDbContext>();
         var flows = services.GetRequiredService<IAgentFlowService>();
-        var flow = await flows.CreateAsync(orgId, ownerId, new AgentFlowDraft(improved.Name, improved.Definition, AgentAutonomy.Ask, Author: AgentVersionAuthor.Builder), ct);
+        var solved = DemoShowcaseCatalog.AgentSolvedError;
+        var first = new AgentFlowPatch { Steps = [new AgentStepPatch(solved.StepKey, solved.FirstTask)] }.Apply(improved.Definition)
+                    ?? throw new InvalidOperationException($"The correction {solved.Key} changes nothing of its flow.");
+        var flow = await flows.CreateAsync(orgId, ownerId, new AgentFlowDraft(improved.Name, first, AgentAutonomy.Ask, Author: AgentVersionAuthor.Builder), ct);
         await MarkAsync(orgId, TestDataEntities.AgentFlow, flow.Flow.Id, TestDataOrigins.Showcase, improved.Key, ct);
+        flow = await flows.AddVersionAsync(
+            orgId, ownerId, flow.Flow.Id, new AgentVersionDraft(improved.Definition, AgentImprovementReasons.Version, flow.Flow.LastVersion, AgentVersionAuthor.System), ct);
         flow = await flows.ActivateAsync(orgId, ownerId, flow.Flow.Id, ct);
 
         var next = new AgentFlowPatch { Steps = [new AgentStepPatch(template.StepKey, template.Task)] }.Apply(flow.Definition)
@@ -460,6 +471,29 @@ public partial class DemoEnvironmentService
         await context.SaveChangesAsync(ct);
 
         string CodeOf(bool right) => right ? AgentReasons.StepsDone : template.Code;
+    }
+
+    // Only the memory: the improvement of the past is not written, or the real improver would take it for one of the workspace.
+    private async Task CreateSolvedErrorAsync(IServiceProvider services, Guid orgId, CancellationToken ct)
+    {
+        var template = DemoShowcaseCatalog.AgentSolvedError;
+        var context = services.GetRequiredService<AppDbContext>();
+        var flowId = await ShowcaseIdAsync(orgId, TestDataEntities.AgentFlow, template.FlowKey, ct);
+        if (await context.AgentFlows.AsNoTracking().FirstOrDefaultAsync(f => f.OrgId == orgId && f.Id == flowId, ct) is not { } flow)
+            return;
+
+        var confirmed = new AgentCandidate
+        {
+            OrgId = orgId,
+            FlowId = flow.Id,
+            AppliedVersion = flow.ActiveVersion,
+            ResultsJson = new AgentImprovementResults { What = template.What }.ToJson(),
+        };
+        if (await services.GetRequiredService<AgentSolvedErrors>().AddAsync(confirmed, ct) is not { } memory)
+            return;
+
+        await context.SaveChangesAsync(ct);
+        await MarkAsync(orgId, TestDataEntities.AgentMemory, memory.Id, TestDataOrigins.Showcase, template.Key, ct);
     }
 
     // Written without the service that makes the offers, which would send an e-mail to the guest: the price is the one it would have asked for.

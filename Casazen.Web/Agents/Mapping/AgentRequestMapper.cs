@@ -30,7 +30,7 @@ public sealed class AgentRequestMapper(AgentTexts texts, AgentDtoMapper mapper)
     }
 
     private static AgentRequestQuestionDto Question(AgentRequestQuestion question) => new(
-        question.Text, AgentDtoMapper.NameOf(question.Kind), [.. question.Options.Select(option => new AgentRequestOptionDto(option.Key, option.Label, option.Detail))], question.AllowText);
+        question.Id, question.Text, AgentDtoMapper.NameOf(question.Kind), [.. question.Options.Select(option => new AgentRequestOptionDto(option.Key, option.Label, option.Detail))], question.AllowText);
 
     private AgentRequestProposalDto Proposal(AgentRequestProposal proposal) => new(
         proposal.Name,

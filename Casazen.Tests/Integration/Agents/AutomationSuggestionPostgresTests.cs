@@ -111,10 +111,10 @@ public class AutomationSuggestionPostgresTests(AgentLearningFactory factory) : A
     }
 
     [PostgresFact]
-    public async Task Habit_NoToolCanDo_IsNotProposed()
+    public async Task Habit_OfAnActionNoLongerWatched_IsNotProposed()
     {
         var workspace = await SeedAsync();
-        await DidAsync(workspace, OperatorActionCodes.ListExport, FiveDays, "list.guestRegister");
+        await DidAsync(workspace, "list.export", FiveDays, "list.guestRegister");
 
         await RecognizeAsync(workspace);
 

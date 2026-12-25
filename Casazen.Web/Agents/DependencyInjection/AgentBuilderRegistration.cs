@@ -27,6 +27,7 @@ public static class AgentBuilderRegistration
         services.AddScoped<AgentFlowComposer>();
         services.AddScoped<IAgentFlowComposer>(provider => provider.GetRequiredService<AgentFlowComposer>());
         services.AddScoped<IAgentRequestService, AgentRequestService>();
+        services.AddScoped<IAgentReadyFlows, AgentReadyFlows>();
         services.AddScoped<IAgentStepTargets, WebhookStepTargets>();
         services.AddScoped<AgentRequestMapper>();
         return services;

@@ -5,7 +5,7 @@ namespace Casazen.Web.Agents.DTOs;
 // Context is what the page knows (intent, propertyId, bookingId): a hint and never an authority, the server looks every value up again.
 public sealed record StartAgentRequestDto(string? Text, Guid? FlowId, IReadOnlyDictionary<string, string?>? Context);
 
-public sealed record AnswerAgentRequestDto(string? Answer);
+public sealed record AnswerAgentRequestDto(string? Answer, string? QuestionId);
 
 public sealed record ConfirmAgentRequestDto(string? Choice, string? Autonomy);
 
@@ -22,7 +22,7 @@ public sealed record AgentRequestStateDto(
 
 public sealed record AgentRequestMessageDto(string From, string Text);
 
-public sealed record AgentRequestQuestionDto(string Text, string Kind, IReadOnlyList<AgentRequestOptionDto> Options, bool AllowText);
+public sealed record AgentRequestQuestionDto(string Id, string Text, string Kind, IReadOnlyList<AgentRequestOptionDto> Options, bool AllowText);
 
 public sealed record AgentRequestOptionDto(string Key, string Label, string? Detail);
 

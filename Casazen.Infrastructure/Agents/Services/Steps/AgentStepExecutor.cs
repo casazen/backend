@@ -238,8 +238,8 @@ public sealed class AgentStepExecutor(
             case AgentStepOutcome.Failed when result.ReasonCode is AgentReasons.ToolBusy or AgentReasons.ToolUnavailable:
                 return About(AgentStepResult.Fail(result.ReasonCode, transient: true));
 
+            // It stays the action to do: who resumes the run does it again with the same key, which cannot write twice.
             case AgentStepOutcome.Failed:
-                memory.Pending = null;
                 return About(AgentStepResult.Fail(result.ReasonCode));
 
             // Nothing the model can put right by itself: a person has to give the permission, the module or the flag.

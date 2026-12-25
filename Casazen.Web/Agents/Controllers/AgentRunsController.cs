@@ -1,7 +1,9 @@
 using Casazen.Core.Agents.Contracts;
 using Casazen.Core.Agents.Enums;
+using Casazen.Core.Entities;
 using Casazen.Core.Features;
 using Casazen.Core.Multitenancy;
+using Casazen.Core.Services;
 using Casazen.Core.Validation;
 using Casazen.Web.Agents.DTOs;
 using Casazen.Web.Agents.Mapping;
@@ -39,8 +41,13 @@ public sealed class AgentRunsController(IAgentRunService runs, AgentDtoMapper ma
     [HttpPost("{id:guid}/answer")]
     [Authorize(Policy = CasazenPolicies.AgentsWrite)]
     [RequestSizeLimit(16_384)]
-    public async Task<ActionResult<AgentRunDetailDto>> Answer(Guid id, [FromBody] AnswerAgentRunDto dto, CancellationToken ct) =>
-        Ok(mapper.Detail(await runs.AnswerAsync(OrgId, UserId, id, dto.WaitId, dto.Option ?? string.Empty, dto.Value, ct)));
+    public async Task<ActionResult<AgentRunDetailDto>> Answer(Guid id, [FromBody] AnswerAgentRunDto dto, CancellationToken ct)
+    {
+        if (dto.Option == AgentAnswerOptions.Reject && !string.IsNullOrWhiteSpace(dto.Reason) && ApprovalQueueRules.NormalizeRejectionReason(dto.Reason) is null)
+            return this.ApiProblem(StatusCodes.Status400BadRequest, "agent_reject_reason_too_long", "AgentRejectReasonTooLong", ApprovalQueueItem.RejectionReasonMaxLength);
+
+        return Ok(mapper.Detail(await runs.AnswerAsync(OrgId, UserId, id, dto.WaitId, dto.Option ?? string.Empty, dto.Value, dto.Reason, ct)));
+    }
 
     [HttpPost("{id:guid}/take-over")]
     [Authorize(Policy = CasazenPolicies.AgentsWrite)]

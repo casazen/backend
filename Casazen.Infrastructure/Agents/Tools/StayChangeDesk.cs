@@ -85,7 +85,11 @@ public sealed record StayChangeLook(Booking Booking, StayWish? Wish, string? Ref
 
     public GuestStayChange? Pending { get; init; }
 
-    public bool PaysBack => Quote is { Action: BookingSettlementAction.Refund } or { OfflineRefundDue: > 0m };
+    /// <summary>All the guest gets back: what returns online and what the host gives back by hand.</summary>
+    public decimal? Refund => Quote is { } quote && (quote.Action == BookingSettlementAction.Refund ? quote.Amount : 0m) + quote.OfflineRefundDue is > 0m and var back ? back : null;
+
+    /// <summary>What the host gives up with the change: the refund, or the part of the price that will not come in.</summary>
+    public decimal? MoneyLost => Refund ?? (Quote is { } quote && quote.PreviousTotal - quote.NewTotal is > 0m and var less ? less : null);
 }
 
 public sealed class StayChangeDesk(
@@ -254,10 +258,8 @@ public sealed class StayChangeDesk(
         {
             facts["before"] = AgentAmounts.Format(quote.PreviousTotal, quote.Currency);
             facts["after"] = AgentAmounts.Format(quote.NewTotal, quote.Currency);
-            if (quote.Action == BookingSettlementAction.Refund)
-                facts["refund"] = AgentAmounts.Format(quote.Amount, quote.Currency);
-            else if (quote.OfflineRefundDue > 0m)
-                facts["refund"] = AgentAmounts.Format(quote.OfflineRefundDue, quote.Currency);
+            if (look.Refund is { } refund)
+                facts["refund"] = AgentAmounts.Format(refund, quote.Currency);
         }
 
         if (look.Rule?.Limit is { } limit)

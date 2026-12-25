@@ -158,4 +158,5 @@ public enum ActivityType
     PoliceNotificationDue = 210,
     ReceiptToCheck = 220,
     IstatToCheck = 221,
+    SupplierPaymentReady = 230,
 }

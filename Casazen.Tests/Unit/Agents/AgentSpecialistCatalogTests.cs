@@ -50,8 +50,8 @@ public partial class AgentSpecialistCatalogTests
         Assert.Equal(["pricing.apply"], AgentSpecialistCatalog.Find(AgentSpecialistKeys.Prices)!.Tools.Intersect(writes));
         Assert.Equal(
             ["properties.create", "properties.update", "properties.set_cin", "properties.publish"], AgentSpecialistCatalog.Find(AgentSpecialistKeys.Properties)!.Tools.Intersect(writes));
-        foreach (var key in new[] { AgentSpecialistKeys.Accounting, AgentSpecialistKeys.Compliance })
-            Assert.Empty(AgentSpecialistCatalog.Find(key)!.Tools.Intersect(writes));
+        Assert.Equal(["supplier.payment.prepare"], AgentSpecialistCatalog.Find(AgentSpecialistKeys.Accounting)!.Tools.Intersect(writes));
+        Assert.Empty(AgentSpecialistCatalog.Find(AgentSpecialistKeys.Compliance)!.Tools.Intersect(writes));
     }
 
     // An instruction that names a tool that is not there makes the AI invent a call: every name in the text is a tool of the catalog or a code the tools answer with.

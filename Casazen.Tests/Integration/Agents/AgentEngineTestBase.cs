@@ -86,6 +86,9 @@ public abstract class AgentEngineTestBase(AgentEngineFactory factory) : IClassFi
         return await FindRunAsync(runId);
     }
 
+    protected Task ResumeAsync(Workspace workspace, Guid runId) =>
+        InOrgAsync(workspace.OrgId, services => services.GetRequiredService<IAgentRunService>().ResumeAsync(workspace.OrgId, workspace.OwnerId, runId, CancellationToken.None));
+
     protected Task<AgentTickResult> TickAsync(Workspace workspace, Guid runId) =>
         InOrgAsync(workspace.OrgId, services => services.GetRequiredService<IAgentRunEngine>().TickAsync(runId, CancellationToken.None));
 

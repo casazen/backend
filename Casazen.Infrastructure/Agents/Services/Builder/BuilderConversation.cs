@@ -30,9 +30,9 @@ public sealed class BuilderConversation(
             return BuilderTurn.Stop(state, new AgentRequestGap(AgentBuilderTexts.Of("GapPlanTitle"), AgentBuilderTexts.Of("GapAiDetail"), null));
 
         using var shield = AgentPromptShield.Enter(BuilderShield.For(context.Places, state, context.Abilities));
-        var mayAsk = context.MayAsk(options.Value.MaxQuestions);
+        var mayAsk = context.MayAsk(options.Value);
         var answer = await model.AskAsync<Understanding>(
-            context.OrgId, BuilderPrompts.Understand(context, mayAsk), [new AgentModelMessage(AgentModelRole.User, RequestOf(context))], BuilderSchemas.Understanding, context.Purpose, ct);
+            new BuilderCall(context, BuilderSchemas.Understanding, BuilderPrompts.Understand(context, mayAsk), [new AgentModelMessage(AgentModelRole.User, BuilderPrompts.RequestOf(context))]), ct);
         if (answer.Value is not { } said)
             return BuilderTurn.TryLater(state, answer.Failure);
 
@@ -57,7 +57,7 @@ public sealed class BuilderConversation(
             Understanding.OpenPage when said.Page is { } page => Open(context, page, said.Reply),
             Understanding.Remember => await RememberAsync(context, said.Memory ?? said.Wish, null, ct),
             Understanding.Unsupported => Lacks(context, said),
-            _ => mayAsk ? BuilderTurn.AskAgain(state with { Asked = state.Asked + 1 }, AgentBuilderTexts.Of("AskWhat")) : BuilderTurn.Stop(state, NotUnderstood()),
+            _ => mayAsk ? BuilderTurn.AskAgain(state.CountingAQuestion(), AgentBuilderTexts.Of("AskWhat")) : BuilderTurn.Stop(state, NotUnderstood()),
         };
     }
 
@@ -127,7 +127,7 @@ public sealed class BuilderConversation(
         });
 
     private async Task<BuilderContext> ContextAsync(AgentRequest request, AgentRequestState state, CancellationToken ct) =>
-        await composer.ContextAsync(request.OrgId, request.UserId, state, AgentTokenPurposes.Agents, ct);
+        await composer.ContextAsync(request.OrgId, request.UserId, state, AgentTokenPurposes.Agents, ct) with { Subject = request.Id };
 
     // The house and the booking of the open page are what the person speaks of when they name none.
     private async Task<AgentRequestState> PlacedAsync(AgentRequest request, AgentRequestState state, CancellationToken ct)
@@ -146,7 +146,7 @@ public sealed class BuilderConversation(
 
     // The references are numbered on the names: new names, new references.
     private static BuilderContext Again(BuilderContext context, AgentRequestState state) =>
-        new(context.OrgId, context.UserId, context.Abilities, context.Places, context.Flows, state, context.Now, context.Purpose);
+        new(context.OrgId, context.UserId, context.Abilities, context.Places, context.Flows, state, context.Now, context.Purpose) { Subject = context.Subject };
 
     private async Task<(IReadOnlyList<AgentRequestName> Names, AgentRequestQuestion? Question)> NamesAsync(BuilderContext context, Understanding said, CancellationToken ct)
     {
@@ -191,7 +191,7 @@ public sealed class BuilderConversation(
     private static BuilderTurn Ask(BuilderContext context, SaidQuestion asked)
     {
         var text = BuilderPlanReader.Cut(context.Refs.InText(asked.Text), 200) ?? AgentBuilderTexts.Of("AskWhat");
-        var state = context.State with { Asked = context.State.Asked + 1 };
+        var state = context.State.CountingAQuestion();
         if (Enum.TryParse<AgentRequestNameKind>(asked.Kind, ignoreCase: true, out var kind) && Enum.IsDefined(kind))
         {
             var among = context.Places.Of(kind);
@@ -251,8 +251,8 @@ public sealed class BuilderConversation(
             case AgentFlowCompositionOutcome.NeedsAnswer:
                 return Ask(context, composition.Question!);
             case AgentFlowCompositionOutcome.Invalid:
-                return context.MayAsk(options.Value.MaxQuestions)
-                    ? BuilderTurn.AskAgain(state with { Asked = state.Asked + 1 }, AgentBuilderTexts.Of("AskOtherWords"))
+                return context.MayAsk(options.Value)
+                    ? BuilderTurn.AskAgain(state.CountingAQuestion(), AgentBuilderTexts.Of("AskOtherWords"))
                     : Stopped(context, new AgentRequestGap(AgentBuilderTexts.Of("GapTitle"), AgentBuilderTexts.Of("GapInvalidDetail"), null), "invalid");
             case AgentFlowCompositionOutcome.AlreadyDone:
                 return new BuilderTurn(state with { Match = result.Change, Proposal = null }, AgentRequestStatus.Match);
@@ -276,7 +276,7 @@ public sealed class BuilderConversation(
         return new BuilderTurn(Said(state with { Proposal = proposal }, proposal), AgentRequestStatus.Proposal);
     }
 
-    private static AgentRequestState Said(AgentRequestState state, AgentRequestProposal proposal) =>
+    internal static AgentRequestState Said(AgentRequestState state, AgentRequestProposal proposal) =>
         state.Said(AgentRequestMessage.Casazen, proposal.Words)
             .Said(AgentRequestMessage.Casazen, proposal.Definition.Steps.Any(step => step.Kind == AgentStepKind.Agent) ? string.Empty : AgentBuilderTexts.Of("NoAgentNeeded"));
 
@@ -310,6 +310,8 @@ public sealed class BuilderConversation(
         if (context.Abilities.Tools.Count == 0)
             return said.Page is { } page ? Open(context, page, said.Reply) : Lacks(context, said);
 
+        var needed = said.Functions.Select(name => BuilderPlanRepair.Known(name, context.Abilities.Vocabulary.Tools)).Where(name => context.Abilities.Find(name) is not null);
+        context = context with { State = context.State with { Functions = [.. context.State.Functions.Union(needed, StringComparer.Ordinal)] } };
         return Read(context, await actions.GoOnAsync(context, requestId, context.WishOf(said), ct), didSomething: false, null);
     }
 
@@ -325,7 +327,7 @@ public sealed class BuilderConversation(
         var words = context.Refs.InText(answer.Text);
         switch (answer.Status)
         {
-            case ActionAnswer.Ask when answer.Question is { } question && context.MayAsk(options.Value.MaxQuestions):
+            case ActionAnswer.Ask when answer.Question is { } question && context.MayAsk(options.Value):
                 return Ask(context, question);
             case ActionAnswer.OpenPage when answer.Page is { } page:
                 return Open(context, page, answer.Text);
@@ -396,15 +398,4 @@ public sealed class BuilderConversation(
     private static AgentRequestGap NotUnderstood() => new(AgentBuilderTexts.Of("GapUnclearTitle"), AgentBuilderTexts.Of("GapUnclearDetail"), null);
 
     private static bool SameWords(string left, string right) => SearchText.Fold(left) == SearchText.Fold(right);
-
-    private static string RequestOf(BuilderContext context) => AgentJson.Serialize(new
-    {
-        today = context.Today(),
-        conversation = context.Conversation(),
-        known = context.KnownNames(),
-        files = context.Files(),
-        place = context.Place(),
-        flows = context.Refs.Flows.Select(flow => BuilderFlowText.Short(flow.Key, flow.Value)),
-        draft = context.State.Proposal is { } draft ? new { note = "The person was looking at this draft: the last message is probably about it.", draft.Name, does = draft.Words } : null,
-    });
 }

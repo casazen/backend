@@ -21,11 +21,10 @@ public sealed class BuilderOwners(AppDbContext db, AgentBell bell, IOptions<Agen
         {
             Messages = [new AgentRequestMessage(AgentRequestMessage.Casazen, AgentBuilderTexts.Of("ColleagueAsks", who, flow.Flow.Name, text))],
             Place = new AgentRequestPlace(AgentRequestIntents.Edit, FlowId: flow.Flow.Id),
-            Question = new AgentRequestQuestion(AgentBuilderTexts.Of("ColleagueQuestion"), AgentRequestQuestionKind.Choice, AgentRequestQuestionPurpose.AskedByColleague)
-            {
-                Options = [new AgentRequestOption(BuilderKeys.Yes, AgentBuilderTexts.Of("ColleagueYes")), new AgentRequestOption(BuilderKeys.No, AgentBuilderTexts.Of("ColleagueNo"))],
-            },
-        };
+        }.Asking(new AgentRequestQuestion(AgentBuilderTexts.Of("ColleagueQuestion"), AgentRequestQuestionKind.Choice, AgentRequestQuestionPurpose.AskedByColleague)
+        {
+            Options = [new AgentRequestOption(BuilderKeys.Yes, AgentBuilderTexts.Of("ColleagueYes")), new AgentRequestOption(BuilderKeys.No, AgentBuilderTexts.Of("ColleagueNo"))],
+        });
         var theirs = new AgentRequest
         {
             OrgId = request.OrgId,

@@ -7,7 +7,7 @@ namespace Casazen.Infrastructure.Agents.Services.Builder;
 internal sealed record BuilderTurn(AgentRequestState State, AgentRequestStatus Status)
 {
     public static BuilderTurn Ask(AgentRequestState state, AgentRequestQuestion question) =>
-        new(state with { Question = question }, question.Purpose == AgentRequestQuestionPurpose.Conflict ? AgentRequestStatus.Conflict : AgentRequestStatus.Asking);
+        new(state.Asking(question), question.Purpose == AgentRequestQuestionPurpose.Conflict ? AgentRequestStatus.Conflict : AgentRequestStatus.Asking);
 
     /// <summary>A question the person answers with their own words.</summary>
     public static BuilderTurn AskAgain(AgentRequestState state, string text) =>

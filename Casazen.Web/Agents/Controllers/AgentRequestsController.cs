@@ -38,20 +38,20 @@ public sealed class AgentRequestsController(IAgentRequestService requests, Agent
     [AiRateLimit]
     [RequestSizeLimit(MaxBodyBytes)]
     public async Task<ActionResult<AgentRequestStateDto>> Answer(Guid id, [FromBody] AnswerAgentRequestDto dto, CancellationToken ct) =>
-        Ok(mapper.State(await requests.AnswerAsync(OrgId, UserId, id, dto.Answer ?? string.Empty, ct)));
+        Ok(mapper.State(await requests.AnswerAsync(OrgId, UserId, id, dto.Answer ?? string.Empty, dto.QuestionId, ct)));
 
     [HttpPost("{id:guid}/files")]
     [AiRateLimit]
     [RequestSizeLimit(MaxFormBytes)]
     [RequestFormLimits(MultipartBodyLengthLimit = MaxFormBytes)]
-    public async Task<ActionResult<AgentRequestStateDto>> Attach(Guid id, IFormFile? file, CancellationToken ct)
+    public async Task<ActionResult<AgentRequestStateDto>> Attach(Guid id, IFormFile? file, [FromForm] string? questionId, CancellationToken ct)
     {
         if (file is null)
             return this.ApiProblem(StatusCodes.Status400BadRequest, "agent_request_file_empty", "AgentRequestFileEmpty");
 
         using var content = new MemoryStream((int)Math.Min(file.Length, MaxFormBytes));
         await file.CopyToAsync(content, ct);
-        return Ok(mapper.State(await requests.AttachAsync(OrgId, UserId, id, new AgentRequestUpload(file.FileName, content.ToArray()), ct)));
+        return Ok(mapper.State(await requests.AttachAsync(OrgId, UserId, id, new AgentRequestUpload(file.FileName, content.ToArray()), questionId, ct)));
     }
 
     [HttpPost("{id:guid}/confirm")]

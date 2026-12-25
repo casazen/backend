@@ -1,4 +1,7 @@
+using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
+using Casazen.Core.ServiceRequests;
+using Casazen.Core.Suppliers;
 
 namespace Casazen.Core.Cleaning.Contracts;
 
@@ -17,6 +20,22 @@ public sealed record CleaningProof(int PhotosBefore, int PhotosAfter, int Requir
     public int NeededAfter => Math.Max(1, RequiredAfter);
 
     public int MissingPhotos => Math.Max(0, RequiredBefore - PhotosBefore) + Math.Max(0, NeededAfter - PhotosAfter);
+
+    public static CleaningProof Of(ServiceRequest request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+
+        var photos = ServiceRequestJson.ReadPhotos(request.WorkPhotosJson).Where(photo => photo.Id != Guid.Empty && !string.IsNullOrWhiteSpace(photo.Key)).ToList();
+        var checklist = ServiceRequestJson.ReadChecklist(request.ChecklistJson);
+        return new CleaningProof(
+            photos.Count(photo => photo.Phase == WorkPhotoPhase.Before),
+            photos.Count(photo => photo.Phase == WorkPhotoPhase.After),
+            ServiceRequestCompletion.RequiredBeforePhotos(request.Category, checklist.Count > 0),
+            ServiceRequestCompletion.RequiredAfterPhotos(request.Category, checklist.Count > 0),
+            checklist.Count - WorkChecklist.OpenCount(checklist),
+            checklist.Count,
+            !string.IsNullOrWhiteSpace(request.CompletionNotes));
+    }
 }
 
 // AnswerDueAtUtc: the reminder goes out while the request can still be answered, at half of the time the platform gives, and the rest of it is for the answer to the reminder.

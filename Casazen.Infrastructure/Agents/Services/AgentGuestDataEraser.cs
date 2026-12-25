@@ -1,10 +1,12 @@
 using System.Linq.Expressions;
+using System.Text.RegularExpressions;
 using Casazen.Core.Agents.Contracts;
 using Casazen.Core.Agents.Entities;
 using Casazen.Core.Agents.Enums;
 using Casazen.Core.Agents.Models;
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
+using Casazen.Core.Search;
 using Casazen.Core.Services;
 using Casazen.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
@@ -15,13 +17,19 @@ namespace Casazen.Infrastructure.Agents.Services;
 /// What the agents remember of a guest: the state, the questions and the results of the runs about their stays are emptied, the lines of the history stay with their codes
 /// and dates; memories, test cases and lessons born from them go. It works with the engine off too, and stages everything on the context of the caller.
 /// </summary>
-internal static class AgentGuestDataEraser
+internal static partial class AgentGuestDataEraser
 {
     public const string BookingSubject = "booking";
     public const string GuestSubject = "guest";
 
-    public static async Task<int> EraseAsync(AppDbContext db, Guid guestId, DateTime now, CancellationToken ct)
+    // Without the prefix of the country, which people leave out.
+    private const int PhoneDigits = 9;
+    private const int ShortestPhone = 7;
+
+    /// <summary>To be called while the guest still has a name and contacts.</summary>
+    public static async Task<int> EraseAsync(AppDbContext db, Guest guest, DateTime now, CancellationToken ct)
     {
+        var guestId = guest.Id;
         var bookings = await db.Bookings.Where(b => b.GuestId == guestId).Select(b => b.Id).ToListAsync(ct);
         var runs = await db.AgentRuns
             .Where(r => (r.BookingId != null && bookings.Contains(r.BookingId.Value))
@@ -80,7 +88,7 @@ internal static class AgentGuestDataEraser
             changed += Remove(db, await db.AgentLessons.Where(l => l.RunId != null && runIds.Contains(l.RunId.Value)).ToListAsync(ct));
         }
 
-        changed += await EraseRequestsAsync(db, guestId, bookings, ct);
+        changed += await EraseRequestsAsync(db, guest, bookings, ct);
         changed += Remove(db, await db.AgentMemories
             .Where(m => m.SubjectId != null
                         && ((m.SubjectType == GuestSubject && m.SubjectId == guestId) || (m.SubjectType == BookingSubject && bookings.Contains(m.SubjectId.Value))))
@@ -92,11 +100,13 @@ internal static class AgentGuestDataEraser
     }
 
     // What a person asked the Builder, or an assistant connected from outside, about this guest. The words are encrypted: which requests they are is only known by reading them.
-    private static async Task<int> EraseRequestsAsync(AppDbContext db, Guid guestId, List<Guid> bookings, CancellationToken ct)
+    // A booking that was never made has no identifier to look for: only the name and the contacts say whose data they are.
+    private static async Task<int> EraseRequestsAsync(AppDbContext db, Guest guest, List<Guid> bookings, CancellationToken ct)
     {
-        var ids = bookings.Append(guestId).Select(id => id.ToString("D")).ToList();
-        var requests = (await db.AgentRequests.Where(request => db.Guests.Any(guest => guest.Id == guestId && guest.OrgId == request.OrgId)).ToListAsync(ct))
-            .Where(request => ids.Any(id => request.StateJson.Contains(id, StringComparison.OrdinalIgnoreCase)))
+        var ids = bookings.Append(guest.Id).Select(id => id.ToString("D")).ToList();
+        var words = WordsOf(guest);
+        var requests = (await db.AgentRequests.Where(request => request.OrgId == guest.OrgId).ToListAsync(ct))
+            .Where(request => ids.Any(id => request.StateJson.Contains(id, StringComparison.OrdinalIgnoreCase)) || Speaks($"{request.Text} {JsonEscape().Replace(request.StateJson, " ")}", words))
             .ToList();
         if (requests.Count == 0)
             return 0;
@@ -111,6 +121,34 @@ internal static class AgentGuestDataEraser
 
         return executions.Count + await EmptyApprovalsAsync(db, item => requestIds.Contains(item.ItemId), ct) + Remove(db, requests);
     }
+
+    private static List<string> WordsOf(Guest guest)
+    {
+        var (first, last) = (SearchText.Fold(guest.FirstName), SearchText.Fold(guest.LastName));
+        var phone = string.Concat(guest.PhoneNumber.Where(char.IsAsciiDigit));
+        var words = new List<string>();
+        if (SearchText.Fold(guest.Email) is { Length: > 0 } email)
+            words.Add($" {email} ");
+        if (first.Length > 0 && last.Length > 0)
+            words.AddRange([$" {first} {last} ", $" {last} {first} "]);
+        if (phone.Length >= ShortestPhone)
+            words.Add(phone[^Math.Min(phone.Length, PhoneDigits)..]);
+        return words;
+    }
+
+    private static bool Speaks(string text, List<string> words)
+    {
+        var folded = $" {SearchText.Fold(text)} ";
+        var numbers = BetweenDigits().Replace(folded, string.Empty);
+        return words.Any(word => folded.Contains(word, StringComparison.Ordinal) || (char.IsAsciiDigit(word[0]) && numbers.Contains(word, StringComparison.Ordinal)));
+    }
+
+    // A new line in JSON is a letter after a backslash, and would become part of the word that follows.
+    [GeneratedRegex(@"\\(u[0-9a-fA-F]{4}|.)")]
+    private static partial Regex JsonEscape();
+
+    [GeneratedRegex("(?<=[0-9]) (?=[0-9])")]
+    private static partial Regex BetweenDigits();
 
     // The question went to the approval queue with the same words.
     private static async Task<int> EmptyApprovalsAsync(AppDbContext db, Expression<Func<ApprovalQueueItem, bool>> isAbout, CancellationToken ct)

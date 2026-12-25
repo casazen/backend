@@ -73,11 +73,18 @@ public sealed class ScriptedAgentModel : IAgentModel
         return this;
     }
 
+    /// <summary>The real client refuses a purpose nobody pays for: a simulated one that accepts it would hide a function that never works.</summary>
+    public static void RequireKnownPurpose(AgentModelRequest request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        if (!AgentTokenPurposes.IsKnown(request.Purpose))
+            throw new ArgumentException($"The purpose {request.Purpose} is not one of {nameof(AgentTokenPurposes)}.", nameof(request));
+    }
+
     public Task<AgentModelReply> DecideAsync(AgentModelRequest request, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
-        if (request.Purpose is not (AgentTokenPurposes.Agents or AgentTokenPurposes.Updates))
-            throw new InvalidOperationException($"The purpose {request.Purpose} is not one of {nameof(AgentTokenPurposes)}.");
+        RequireKnownPurpose(request);
 
         lock (_gate)
         {

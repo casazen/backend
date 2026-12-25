@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.RegularExpressions;
 using Casazen.Core.Agents;
 using Casazen.Core.Agents.Contracts;
@@ -17,7 +18,10 @@ internal sealed record BuilderComposition(AgentFlowComposition Result, SaidQuest
     public static BuilderComposition Of(AgentFlowCompositionOutcome outcome, int tokens, params string[] problems) => new(new AgentFlowComposition(outcome) { Tokens = tokens, Problems = problems });
 }
 
-/// <summary>Asks the model for a flow and accepts it only when the code has nothing to say. A flow that is not right goes back once, with the reasons.</summary>
+/// <summary>
+/// Asks the model for a flow and accepts it only when the code has nothing to say. A flow that is not right goes back once, with the reasons and only what is needed to put it right.
+/// A flow CasaZen already has as it is wanted is not asked at all.
+/// </summary>
 public sealed class AgentFlowComposer(
     IAgentFlowService flows,
     BuilderCatalog catalog,
@@ -29,7 +33,7 @@ public sealed class AgentFlowComposer(
     TimeProvider clock,
     ILogger<AgentFlowComposer> logger) : IAgentFlowComposer
 {
-    private const int Attempts = 2;
+    private const int MostCalls = 2;
     private const int MaxListedFlows = 60;
 
     public async Task<AgentFlowComposition> ComposeAsync(AgentFlowWish wish, CancellationToken ct)
@@ -64,61 +68,122 @@ public sealed class AgentFlowComposer(
 
     internal async Task<BuilderComposition> ComposeAsync(BuilderContext context, Understanding said, AgentRequestProposal? previous, CancellationToken ct)
     {
-        var place = context.State.Place;
+        var mayAsk = context.MayAsk(options.Value);
         var candidates = new Dictionary<string, AgentFlowView>(StringComparer.Ordinal);
+        if (BuilderReadyPlan.Of(context, said, previous) is { } known)
+        {
+            if (known.Flow is { } there)
+                candidates[there] = context.Refs.Flow(there)!;
+            if (Accept(known, context, candidates, previous, mayAsk).Composition is { } done)
+                return done;
+        }
+
         foreach (var reference in BuilderFlowFinder.Among(context, said))
             candidates[reference] = await flows.GetAsync(context.OrgId, context.UserId, context.Refs.Flow(reference)!.Flow.Id, ct);
 
-        var mayAsk = context.MayAsk(options.Value.MaxQuestions);
-        var system = BuilderPrompts.Compose(context, mayAsk, place.Separate);
-        var messages = new List<AgentModelMessage> { new(AgentModelRole.User, RequestOf(context, said, candidates, previous)) };
-        var tokens = 0;
-        for (var attempt = 1; ; attempt++)
+        // A flow that only looks alike is compared, and not taken as the one to change: what it does is not needed one step after the other.
+        var opened = context.State.Place.FlowId;
+        var changing = candidates.Where(flow => said.Flows.Contains(flow.Key) || flow.Value.Flow.Id == opened).Select(flow => flow.Value).ToList();
+        var focus = BuilderFocus.Of(context, said, changing, previous);
+        var request = new AgentModelMessage(AgentModelRole.User, RequestOf(context, said, candidates, changing, previous));
+        var answer = await model.AskAsync<PlanAnswer>(new BuilderCall(context, BuilderSchemas.Plan, BuilderPrompts.Compose(context, focus, mayAsk, candidates.Count > 0), [request]) { MaxCalls = MostCalls }, ct);
+        var tokens = answer.Tokens;
+        if (Failed(answer, tokens) is { } failed)
+            return failed;
+
+        var plan = BuilderPlanRepair.Of(answer.Value!, context.Abilities, BeforeOf(answer.Value!, context, candidates, previous));
+        var mayCorrect = answer.Calls < MostCalls;
+        var read = Accept(plan, context, candidates, previous, mayAsk);
+
+        // The model saw only the name of a function its script calls: it guessed what to pass. The one time it can be corrected, it is told.
+        var guessed = mayCorrect && read.Problems.Count == 0 ? Guessed(plan, focus, context.Abilities) : [];
+        if (read.Composition is { } composition && guessed.Count == 0)
+            return composition with { Result = composition.Result with { Tokens = tokens } };
+
+        IReadOnlyList<BuilderProblem> problems = guessed.Count > 0 ? guessed : read.Problems;
+        Refused(context, problems, answer.Calls);
+        if (mayCorrect)
         {
-            var answer = await model.AskAsync<PlanAnswer>(context.OrgId, system, messages, BuilderSchemas.Plan, context.Purpose, ct);
-            tokens += answer.Tokens;
-            if (answer.Failure is BuilderFailure.OutOfCredit or BuilderFailure.Unavailable)
-                return BuilderComposition.Of(answer.Failure == BuilderFailure.OutOfCredit ? AgentFlowCompositionOutcome.OutOfCredit : AgentFlowCompositionOutcome.Unavailable, tokens);
+            var corrected = await model.AskAsync<PlanAnswer>(CorrectionOf(context, focus.For(plan, problems, context), request, plan, problems, mayAsk, candidates.Count > 0), ct);
+            tokens += corrected.Tokens;
+            if (corrected.Failure is BuilderFailure.OutOfCredit or BuilderFailure.Unavailable && guessed.Count == 0)
+                return Failed(corrected, tokens)!;
 
-            IReadOnlyList<string> problems = ["the answer is not the object that was asked"];
-            if (answer.Value is { } plan)
+            if (corrected.Value is { } again)
             {
-                var read = Accept(plan, context, candidates, previous, mayAsk);
-                if (read.Composition is { } composition)
-                    return composition with { Result = composition.Result with { Tokens = tokens } };
+                var joined = BuilderPlanRepair.Join(plan, again, problems);
+                var second = Accept(BuilderPlanRepair.Of(joined, context.Abilities, BeforeOf(joined, context, candidates, previous)), context, candidates, previous, mayAsk);
+                if (second.Composition is { } right)
+                    return right with { Result = right.Result with { Tokens = tokens } };
 
-                problems = read.Problems;
-                messages.Add(new AgentModelMessage(AgentModelRole.Assistant, AgentJson.Serialize(plan)));
+                problems = second.Problems;
+                Refused(context, problems, MostCalls);
             }
 
-            logger.LogInformation("The Builder refused a flow of org {OrgId} at attempt {Attempt}: {Problems}", context.OrgId, attempt, string.Join("; ", problems));
-            if (attempt == Attempts)
-                return BuilderComposition.Of(AgentFlowCompositionOutcome.Invalid, tokens, [.. problems]);
-
-            messages.Add(new AgentModelMessage(
-                AgentModelRole.User,
-                $"CasaZen cannot accept this:\n- {string.Join("\n- ", problems)}\nWrite the whole object again. If it cannot be put right with what there is here, use \"cannot\"."));
+            // Everything else in the first one was right, and the trial still runs it before it is switched on.
+            if (guessed.Count > 0)
+                return read.Composition! with { Result = read.Composition!.Result with { Tokens = tokens } };
         }
+
+        return BuilderComposition.Of(AgentFlowCompositionOutcome.Invalid, tokens, [.. problems.Select(problem => problem.ToString())]);
     }
 
-    private (BuilderComposition? Composition, IReadOnlyList<string> Problems) Accept(
+    private static BuilderCall CorrectionOf(
+        BuilderContext context, BuilderFocus focus, AgentModelMessage request, PlanAnswer plan, IReadOnlyList<BuilderProblem> problems, bool mayAsk, bool hasFlows) =>
+        new(
+            context, BuilderSchemas.Plan, BuilderPrompts.Compose(context, focus, mayAsk, hasFlows),
+            [
+                request,
+                new AgentModelMessage(AgentModelRole.Assistant, BuilderFlowText.Compact(plan)),
+                new AgentModelMessage(
+                    AgentModelRole.User,
+                    $"CasaZen cannot accept this:\n- {string.Join("\n- ", problems)}\nWrite only the members that change. When a step changes write steps with all of them, the ones that stay as you wrote them with only key and keep true. If it cannot be put right with what there is here, use \"cannot\"."),
+            ])
+        { Round = MostCalls, MaxCalls = 1 };
+
+    private static BuilderComposition? Failed(BuilderAnswer<PlanAnswer> answer, int tokens) => answer.Failure switch
+    {
+        BuilderFailure.OutOfCredit => BuilderComposition.Of(AgentFlowCompositionOutcome.OutOfCredit, tokens),
+        BuilderFailure.Unavailable => BuilderComposition.Of(AgentFlowCompositionOutcome.Unavailable, tokens),
+        _ => answer.Value is null ? BuilderComposition.Of(AgentFlowCompositionOutcome.Invalid, tokens, "the answer is not the object that was asked") : null,
+    };
+
+    // What the flow is written over: BuilderPlanReader takes from there what the plan does not say.
+    private static AgentFlowDefinition? BeforeOf(PlanAnswer plan, BuilderContext context, Dictionary<string, AgentFlowView> candidates, AgentRequestProposal? previous)
+    {
+        var changed = plan.Relation == PlanAnswer.Changes && !context.State.Place.Separate && plan.Flow is { } flow ? candidates.GetValueOrDefault(flow.Trim()) : null;
+        return (previous is not null && previous.FlowId == changed?.Flow.Id ? previous.Definition : null) ?? changed?.Definition ?? context.Abilities.Ready.FirstOrDefault(ready => ready.Key == plan.Ready?.Trim())?.Definition;
+    }
+
+    private static List<BuilderProblem> Guessed(PlanAnswer plan, BuilderFocus focus, BuilderAbilities abilities) =>
+    [
+        .. (plan.Steps ?? []).SelectMany((step, index) => (step.Tools ?? []).Where(name => step.Code is { } code && !focus.Describes(name) && abilities.Find(name) is { } tool && !BuilderScriptCalls.PassesWhatIsTaken(code, tool))
+            .Select(name => new BuilderProblem(BuilderProblem.NotDescribed, $"steps[{index.ToString(CultureInfo.InvariantCulture)}].code", $"you had only read the name of {name}: now it is described. Check what you pass to it"))),
+    ];
+
+    // The codes, and never the reasons: a reason can quote what the model or the person wrote.
+    private void Refused(BuilderContext context, IReadOnlyList<BuilderProblem> problems, int round) => logger.LogInformation(
+        "The Builder refused a flow of org {OrgId} for {Subject} at round {Round}: {Problems}",
+        context.OrgId, context.Subject, round, string.Join(", ", problems.Select(problem => problem.Code).Distinct(StringComparer.Ordinal)));
+
+    private (BuilderComposition? Composition, IReadOnlyList<BuilderProblem> Problems) Accept(
         PlanAnswer plan, BuilderContext context, Dictionary<string, AgentFlowView> candidates, AgentRequestProposal? previous, bool mayAsk)
     {
         var place = context.State.Place;
         if (plan.Cannot is { } lack)
             return (new BuilderComposition(new AgentFlowComposition(AgentFlowCompositionOutcome.NotPossible) { Gap = BuilderGaps.From(lack, context) }), []);
 
-        var relation = place.Separate ? PlanAnswer.NoRelation : plan.Relation;
+        var relation = place.Separate ? PlanAnswer.NoRelation : plan.Relation ?? PlanAnswer.NoRelation;
         if (plan.Question is { } question && relation != PlanAnswer.Conflicts)
         {
             return mayAsk
                 ? (new BuilderComposition(new AgentFlowComposition(AgentFlowCompositionOutcome.NeedsAnswer) { Question = context.Refs.InText(question.Text) }, question), [])
-                : (null, ["question: you asked enough. Decide by yourself and say it in words"]);
+                : (null, [new BuilderProblem("question.too_many", "question", "you asked enough. Decide by yourself and say it in words")]);
         }
 
         AgentFlowView? other = null;
         if (relation != PlanAnswer.NoRelation && (plan.Flow is null || !candidates.TryGetValue(plan.Flow.Trim(), out other)))
-            return (null, [$"flow: \"{plan.Flow}\" is not one of \"flows\""]);
+            return (null, [new BuilderProblem("flow.unknown", "flow", $"\"{plan.Flow}\" is not one of \"flows\". When none of them is the one to change, relation is \"none\"")]);
 
         if (relation == PlanAnswer.Covers)
             return (new BuilderComposition(new AgentFlowComposition(AgentFlowCompositionOutcome.AlreadyDone) { Change = Already(context, plan, other!) }), []);
@@ -158,7 +223,7 @@ public sealed class AgentFlowComposer(
         && (!proposal.ChangesHouses || (proposal.PropertyIds ?? []).Order().SequenceEqual((flow.Flow.PropertyIds ?? []).Order()))
         && proposal.Scripts.All(script => flow.Detail?.Scripts.Any(saved => saved.StepKey == script.StepKey && saved.Code == script.Code) == true);
 
-    private static string RequestOf(BuilderContext context, Understanding said, Dictionary<string, AgentFlowView> candidates, AgentRequestProposal? previous) => AgentJson.Serialize(new
+    private static string RequestOf(BuilderContext context, Understanding said, Dictionary<string, AgentFlowView> candidates, List<AgentFlowView> changing, AgentRequestProposal? previous) => BuilderFlowText.Compact(new
     {
         today = context.Today(),
         wish = context.WishOf(said),
@@ -166,8 +231,7 @@ public sealed class AgentFlowComposer(
         known = context.KnownNames(),
         files = context.Files(),
         place = context.Place(),
-        flows = candidates.Select(flow => BuilderFlowText.Full(flow.Key, flow.Value, context.Places)),
-        otherFlows = context.Flows.Where(flow => candidates.Values.All(candidate => candidate.Flow.Id != flow.Flow.Id)).Select(flow => flow.Flow.Name),
+        flows = candidates.Select(flow => BuilderFlowText.Full(flow.Key, flow.Value, context.Places, withCode: changing.Contains(flow.Value))),
         draft = previous is null
             ? null
             : new
@@ -177,7 +241,7 @@ public sealed class AgentFlowComposer(
                 goal = previous.Definition.Goal,
                 starts = previous.Definition.Triggers,
                 maxAmount = previous.Definition.Limits?.MaxAmount,
-                steps = BuilderFlowText.Steps(previous.Definition, previous.Scripts.ToDictionary(script => script.StepKey, script => (script.Code, script.Explanation), StringComparer.Ordinal)),
+                steps = BuilderFlowText.Steps(previous.Definition, previous.Scripts.ToDictionary(script => script.StepKey, script => ((string?)script.Code, script.Explanation), StringComparer.Ordinal)),
                 routines = previous.Routines.Select(routine => new { routine.StepKey, routine.Routine.Name, routine.Routine.Summary, routine.Routine.Event, routine.Routine.Actions }),
             },
     });

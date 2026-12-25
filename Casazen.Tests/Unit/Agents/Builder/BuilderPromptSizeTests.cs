@@ -1,0 +1,101 @@
+using Casazen.Core.Agents;
+using Casazen.Core.Agents.Contracts;
+using Casazen.Core.Agents.Enums;
+using Casazen.Core.Agents.Models;
+using Casazen.Core.Services;
+using Casazen.Infrastructure.Agents.Services.Builder;
+using Casazen.Infrastructure.Agents.Services.Evaluations;
+using Casazen.Infrastructure.Agents.Tools;
+using Xunit;
+using Xunit.Abstractions;
+
+namespace Casazen.Tests.Unit.Agents.Builder;
+
+/// <summary>How long the instructions are with every function of CasaZen switched on, for every request of <see cref="AgentRequestExamples"/>.</summary>
+public class BuilderPromptSizeTests(ITestOutputHelper output)
+{
+    private const int MostSection = 2_000;
+
+    private static readonly string LongestRequest = string.Join(' ', Enumerable.Repeat("Dopo ogni partenza trova chi pulisce, avvisa gli ospiti e prepara il pagamento.", 6));
+
+    public static IEnumerable<object[]> Requests => AgentRequestExamples.All.Select(example => new object[] { example.Id });
+
+    [Theory]
+    [MemberData(nameof(Requests))]
+    public async Task Instructions_WithEveryFunctionOn_StayUnderTheirCeiling(string id)
+    {
+        var example = AgentRequestExamples.Find(id);
+        var context = BuilderWholeCatalog.Context(AgentRequestState.StartingFrom(example.Text));
+        var said = new Understanding { Intent = Understanding.Automation, Wish = example.Text, Functions = example.Needs is { } needed ? [needed] : [] };
+
+        var understanding = await SizeAsync("understand", context, BuilderSchemas.Understanding, BuilderPrompts.Understand(context, mayAsk: true));
+        var composing = await SizeAsync("compose", context, BuilderSchemas.Plan, BuilderPrompts.Compose(context, BuilderFocus.Of(context, said, [], null), mayAsk: true, hasFlows: true));
+
+        Assert.True(understanding < BuilderBill.MostToUnderstand, $"understand: {understanding}");
+        Assert.True(composing < BuilderBill.MostToCompose, $"compose: {composing}");
+    }
+
+    [Fact]
+    public async Task Instructions_OfALongRequestAboutManyThings_StayUnderTheirCeiling()
+    {
+        var context = BuilderWholeCatalog.Context(AgentRequestState.StartingFrom(LongestRequest));
+        var said = new Understanding { Intent = Understanding.Automation, Wish = LongestRequest, Functions = [.. BuilderWholeCatalog.Tools.OrderByDescending(tool => tool.InputSchema.Length).Take(5).Select(tool => tool.Name)], Routine = true };
+
+        Assert.True(await SizeAsync("understand", context, BuilderSchemas.Understanding, BuilderPrompts.Understand(context, mayAsk: true)) < BuilderBill.MostToUnderstand);
+        // The person asks for five things and all of them are described: only the whole has a ceiling.
+        Assert.True(await SizeAsync("compose", context, BuilderSchemas.Plan, BuilderPrompts.Compose(context, BuilderFocus.Of(context, said, [], null), mayAsk: true, hasFlows: true), BuilderBill.MostToCompose) < BuilderBill.MostToCompose);
+    }
+
+    /// <summary>A new booking is the longest thing done now: it comes with the instructions on how to prepare one, and with the two functions that take the most.</summary>
+    [Theory]
+    [InlineData("Crea una prenotazione per Luca La Rocca", BookingsQuoteTool.Name, BookingsCreateTool.Name)]
+    [InlineData("Quante case si liberano domani?", "calendar.availability")]
+    [InlineData("Come si collega un calendario?")]
+    public async Task Work_DoneNow_StaysUnderItsCeiling(string text, params string[] functions)
+    {
+        var context = BuilderWholeCatalog.Context(AgentRequestState.StartingFrom(text) with { Functions = functions });
+        var needed = BuilderActions.Needed(context.State);
+        var given = BuilderActions.Given(context, needed, context.Near.Functions(text));
+
+        var size = await BuilderBill.InputAsync(new AgentModelRequest(
+            context.OrgId, BuilderPrompts.Act(context, given, needed, text, mayAsk: true), [new AgentModelMessage(AgentModelRole.User, text)], given, BuilderSchemas.Action.Schema, BuilderSchemas.Action.Tier, 1_000, AgentTokenPurposes.Agents)
+        { ResponseOutline = BuilderSchemas.Action.Outline });
+
+        output.WriteLine($"act: {size}, with {string.Join(", ", given.Select(tool => tool.Name))}");
+        Assert.True(size < BuilderBill.MostToAct, $"act: {size}");
+    }
+
+    /// <summary>What a provider keeps of the last request is its beginning: whatever changes from a request to the next one comes after what never does.</summary>
+    [Fact]
+    public void Instructions_BeginWithWhatIsTheSameForEverybody()
+    {
+        var one = BuilderWholeCatalog.Context(AgentRequestState.StartingFrom("Quando partono chiedi una recensione"));
+        var other = BuilderWholeCatalog.Context(AgentRequestState.StartingFrom("Ogni venerdì ordina la biancheria"));
+
+        var understanding = SharedStart(BuilderPrompts.Understand(one, mayAsk: true), BuilderPrompts.Understand(other, mayAsk: true));
+        var composing = SharedStart(
+            BuilderPrompts.Compose(one, BuilderFocus.Of(one, new Understanding(), [], null), mayAsk: true, hasFlows: false),
+            BuilderPrompts.Compose(other, BuilderFocus.Of(other, new Understanding(), [], null), mayAsk: true, hasFlows: false));
+
+        output.WriteLine($"understand: {understanding}, compose: {composing}");
+        Assert.True(understanding > 1_024 && composing > 1_024, $"{understanding} {composing}");
+    }
+
+    private async Task<long> SizeAsync(string stage, BuilderContext context, BuilderShape shape, string system, int mostSection = MostSection)
+    {
+        var size = await BuilderBill.InstructionsAsync(new AgentModelRequest(
+            context.OrgId, system, [new AgentModelMessage(AgentModelRole.User, "{}")], [], shape.Schema, shape.Tier, 1_000, AgentTokenPurposes.Agents)
+        { ResponseOutline = shape.Outline });
+        output.WriteLine($"{stage}: {size}");
+        foreach (var section in system.Split("\n## "))
+        {
+            var (title, tokens) = (section.Split('\n')[0], AiTokenEstimator.Estimate(section));
+            output.WriteLine($"  {title[..Math.Min(40, title.Length)]}: {tokens}");
+            Assert.True(tokens < mostSection, $"{stage}, {title}: {tokens}");
+        }
+
+        return size;
+    }
+
+    private static long SharedStart(string one, string other) => AiTokenEstimator.Estimate(one[..one.Zip(other).TakeWhile(pair => pair.First == pair.Second).Count()]);
+}
