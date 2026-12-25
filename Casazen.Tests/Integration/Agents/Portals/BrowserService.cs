@@ -27,24 +27,29 @@ public sealed class BrowserService : IAsyncDisposable
 
     private readonly string _folder;
 
-    private BrowserService(WebApplication app, string folder, List<string> logs) => (_app, _folder, Logs) = (app, folder, logs);
+    private readonly Collector _collector;
+
+    private BrowserService(WebApplication app, string folder, Collector collector) => (_app, _folder, _collector) = (app, folder, collector);
 
     public string Url => _app.Urls.Single();
 
     public string Folder => _folder;
 
     /// <summary>All that the service wrote in its logs.</summary>
-    public List<string> Logs { get; }
+    public List<string> Logs => _collector.Lines;
+
+    /// <summary>What went wrong inside it, such as a browser that does not start.</summary>
+    public List<string> Errors => _collector.Errors;
 
     public static async Task<BrowserService> StartAsync(FakePortal portal, params (string Key, string Value)[] settings)
     {
         var folder = NewFolder();
-        var logs = new List<string>();
+        var collector = new Collector();
         var app = App.Build([], builder =>
         {
             builder.WebHost.UseUrls("http://127.0.0.1:0");
             builder.Logging.ClearProviders();
-            builder.Logging.AddProvider(new Collector(logs));
+            builder.Logging.AddProvider(collector);
             var values = Settings(folder);
             values[$"Browser:LocalHosts:{FakePortal.Host}"] = $"127.0.0.1:{portal.Port}";
             values[$"Browser:LocalHosts:{FakePortal.ProviderHost}"] = $"127.0.0.1:{portal.Port}";
@@ -53,7 +58,7 @@ public sealed class BrowserService : IAsyncDisposable
             builder.Configuration.AddInMemoryCollection(values);
         });
         await app.StartAsync();
-        return new BrowserService(app, folder, logs);
+        return new BrowserService(app, folder, collector);
     }
 
     // Short: Chromium opens a socket below it, and the system allows about a hundred characters.
@@ -106,7 +111,7 @@ public sealed class BrowserService : IAsyncDisposable
     public async Task<string> OpenAsync(HttpClient client, PortalBrowserSession? session = null)
     {
         var response = await client.PostAsJsonAsync(PortalBrowserProtocol.SessionsPath, session ?? Session(), JsonSerializerOptions.Web);
-        response.EnsureSuccessStatusCode();
+        Assert.True(response.IsSuccessStatusCode, $"{response.StatusCode}: {string.Join('\n', Errors)}");
         return (await response.Content.ReadFromJsonAsync<PortalBrowserSessionId>())!.Id;
     }
 
@@ -129,7 +134,8 @@ public sealed class BrowserService : IAsyncDisposable
 
     private static int SessionsIn(string folder) => Directory.Exists(folder) ? Directory.GetDirectories(folder).Length : 0;
 
-    private static string TextOf(string file)
+    /// <summary>Empty when the file is gone, as those of a process that ends while it is looked at.</summary>
+    public static string TextOf(string file)
     {
         try
         {
@@ -145,8 +151,14 @@ public sealed class BrowserService : IAsyncDisposable
         new[] { Environment.GetEnvironmentVariable("TEST_CHROMIUM") }.Concat(Places).FirstOrDefault(File.Exists)
         ?? throw new InvalidOperationException("These tests need Chromium: install it or write its path in TEST_CHROMIUM.");
 
-    private sealed class Collector(List<string> lines) : ILoggerProvider, ILogger
+    private sealed class Collector : ILoggerProvider, ILogger
     {
+        private readonly Lock _writing = new();
+
+        public List<string> Lines { get; } = [];
+
+        public List<string> Errors { get; } = [];
+
         public ILogger CreateLogger(string categoryName) => this;
 
         public IDisposable? BeginScope<TState>(TState state)
@@ -156,8 +168,13 @@ public sealed class BrowserService : IAsyncDisposable
 
         public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
         {
-            lock (lines)
-                lines.Add($"{formatter(state, exception)} {exception}");
+            var line = $"{formatter(state, exception)} {exception}";
+            lock (_writing)
+            {
+                Lines.Add(line);
+                if (logLevel >= LogLevel.Error)
+                    Errors.Add(line);
+            }
         }
 
         public void Dispose()

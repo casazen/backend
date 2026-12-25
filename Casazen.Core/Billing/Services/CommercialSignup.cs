@@ -80,6 +80,7 @@ public sealed record CommercialAddon(string Code, string Context)
     public const string Ai = "ai";
     public const string Fiscal = "fiscal";
     public const string Sdi = "sdi";
+    public const string Pricing = "pricing";
     public const string LegacyMessagesAi = "messages-ai";
     public const string LegacyAiAgents = "ai-agents";
 

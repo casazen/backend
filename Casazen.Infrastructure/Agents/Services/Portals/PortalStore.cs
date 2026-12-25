@@ -5,6 +5,7 @@ using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Multitenancy;
 using Casazen.Core.Services;
+using Casazen.Core.Utilities;
 using Casazen.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -25,6 +26,9 @@ public sealed class PortalStore(IServiceScopeFactory scopes, TimeProvider clock)
     private static readonly TimeSpan TurnPause = TimeSpan.FromMilliseconds(500);
 
     public DateTime Now => clock.GetUtcNow().UtcDateTime;
+
+    /// <summary>The day it is in Italy, where the filings are due.</summary>
+    public DateOnly Today => clock.TodayInRomeAsDateOnly();
 
     public async Task<PortalConnection?> FindAsync(Guid orgId, Guid id, CancellationToken ct)
     {

@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Diagnostics;
 using System.Text.Json;
 
@@ -49,8 +50,7 @@ internal sealed class ChromiumProcess : IAsyncDisposable
                 ct);
 
             var limit = TimeSpan.FromSeconds(options.MaxSessionSeconds) + Margin;
-            var keeper = Process.Start(BrowserKeeper.Command(folder, limit, options.Executable, Arguments(profile, gatePort, options.Sandbox)))
-                ?? throw new InvalidOperationException("The keeper of Chromium did not start");
+            var keeper = Start(BrowserKeeper.Command(folder, limit, options.Executable, Arguments(profile, gatePort, options.Sandbox)));
             chromium = new ChromiumProcess(keeper, folder);
             return (chromium, await DevToolsAsync(keeper, Path.Combine(profile, "DevToolsActivePort"), ct));
         }
@@ -101,6 +101,18 @@ internal sealed class ChromiumProcess : IAsyncDisposable
         }
     }
 
+    private static Process Start(ProcessStartInfo keeper)
+    {
+        try
+        {
+            return Process.Start(keeper)!;
+        }
+        catch (Win32Exception error)
+        {
+            throw new BrowserStartException(BrowserStartFailures.SayKeeper(error.NativeErrorCode));
+        }
+    }
+
     private static async Task<Uri> DevToolsAsync(Process keeper, string file, CancellationToken ct)
     {
         var watch = Stopwatch.StartNew();
@@ -108,13 +120,13 @@ internal sealed class ChromiumProcess : IAsyncDisposable
         {
             ct.ThrowIfCancellationRequested();
             if (keeper.HasExited)
-                throw new InvalidOperationException($"Chromium ended at once with code {keeper.ExitCode}");
+                throw new BrowserStartException(BrowserStartFailures.Say(keeper.ExitCode));
             if (File.Exists(file) && await File.ReadAllLinesAsync(file, ct) is [var port, var path, ..])
                 return new Uri($"ws://127.0.0.1:{port}{path}");
             await Task.Delay(50, ct);
         }
 
-        throw new InvalidOperationException("Chromium did not open its control port");
+        throw new BrowserStartException($"Chromium is running but did not open its control port in {StartTimeout.TotalSeconds:0} seconds");
     }
 
     private static IEnumerable<string> Arguments(string profile, int gatePort, bool sandbox)

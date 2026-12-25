@@ -3,16 +3,22 @@
 # Used by scripts/ci/test_shards.py to balance the test shards; it never decides what runs. Refresh: see that file.
 default_seconds_per_test_unit	0.0117
 default_seconds_per_test_integration	0.2550
+359.7	Casazen.Tests.Integration.Agents.CleaningsBetweenStaysPostgresTests
+211.1	Casazen.Tests.Integration.Agents.Portals.PortalAccessPostgresTests
 130.0	Casazen.Tests.Integration.ComuneImportPostgresTests
+104.9	Casazen.Tests.Integration.Agents.Portals.PortalWorkPostgresTests
 80.8	Casazen.Tests.Integration.AddPropertyRentalModeMigrationPostgresTests
 73.2	Casazen.Tests.Integration.AddGuidedLeaseDraftMigrationPostgresTests
 71.4	Casazen.Tests.Integration.AddOrgTeamCompletionsMigrationPostgresTests
 67.5	Casazen.Tests.Integration.AddSupplierBusyWindowFeedKeyPostgresTests
 65.2	Casazen.Tests.Integration.AddShowcaseBookingPostgresTests
+59.4	Casazen.Tests.Integration.Agents.Portals.PortalSpidPostgresTests
 53.7	Casazen.Tests.Integration.AddRentRegisterAndRemindersMigrationPostgresTests
+52.9	Casazen.Tests.Integration.Agents.Portals.PortalGatesPostgresTests
 51.7	Casazen.Tests.Unit.Services.GuestVerificationFlowProofTests
 50.6	Casazen.Tests.Integration.AddGlobalSearchKeysMigrationPostgresTests
 50.3	Casazen.Tests.Integration.AddOrgMembershipMigrationPostgresTests
+48.5	Casazen.Tests.Integration.Agents.Portals.BrowserServiceTests
 48.1	Casazen.Tests.Integration.AddSupplierPaymentRefundsPostgresTests
 42.5	Casazen.Tests.Integration.FieldEncryptionPostgresTests
 40.3	Casazen.Tests.Integration.PostgresMigrationTests
@@ -34,6 +40,7 @@ default_seconds_per_test_integration	0.2550
 23.0	Casazen.Tests.Integration.ChildEntityOrgBackfillPostgresTests
 22.7	Casazen.Tests.Integration.GlobalSearchPostgresTests
 22.0	Casazen.Tests.Integration.ComuneIstatSupplierIntegrationTests
+21.3	Casazen.Tests.Integration.Agents.Portals.BrowserLeftoversTests
 21.2	Casazen.Tests.Integration.AddServiceRequestSchedulePostgresTests
 20.9	Casazen.Tests.Integration.SupplierRegistrationIntegrationTests
 20.6	Casazen.Tests.Integration.OrgActivityHttpIntegrationTests

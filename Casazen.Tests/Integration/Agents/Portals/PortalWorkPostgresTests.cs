@@ -7,6 +7,7 @@ using Casazen.Core.Agents.Enums;
 using Casazen.Core.Agents.Portals;
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
+using Casazen.Core.Utilities;
 using Casazen.Infrastructure.Agents.Jobs;
 using Casazen.Infrastructure.Agents.Services.Portals;
 using Casazen.Infrastructure.Agents.Services.Steps;
@@ -391,11 +392,11 @@ public class PortalWorkPostgresTests(PortalWorld world) : PortalTestBase(world)
         var id = await CreateAsync(workspace, Assisted());
         await SignInByHandAsync(Client(workspace.OwnerId), id);
         await World.RunJobsAsync();
-        await SetNextAsync(id, Now.Date.AddDays(10));
+        await SetNextAsync(id, Factory.Clock.TodayInRome().AddDays(10));
         await RemindAsync();
         Assert.Empty(await BellsAsync(workspace.OwnerId, PortalNotificationTypes.AccessNeeded));
 
-        await SetNextAsync(id, Now.Date.AddDays(2));
+        await SetNextAsync(id, Factory.Clock.TodayInRome().AddDays(2));
         await RemindAsync();
         await RemindAsync();
 
@@ -411,10 +412,34 @@ public class PortalWorkPostgresTests(PortalWorld world) : PortalTestBase(world)
         await World.RunJobsAsync();
         await SilenceAsync(workspace);
 
-        await SetNextAsync(id, Now.Date.AddDays(2));
+        await SetNextAsync(id, Factory.Clock.TodayInRome().AddDays(2));
         await RemindAsync();
 
         Assert.Empty(await BellsAsync(workspace.OwnerId, PortalNotificationTypes.AccessNeeded));
+    }
+
+    [PostgresFact]
+    public async Task Reminder_FollowsTheDayInItaly()
+    {
+        var workspace = await SeedHouseAsync();
+        var id = await CreateAsync(workspace, Assisted());
+        await SignInByHandAsync(Client(workspace.OwnerId), id);
+        await World.RunJobsAsync();
+        var over = Factory.Clock.TodayInRome().AddDays(1);
+        // In Italy the day after has already begun.
+        Factory.Clock.SetUtcNow(new DateTimeOffset(over, TimeSpan.Zero).AddHours(23).AddMinutes(30));
+
+        await SetNextAsync(id, over);
+        await RemindAsync();
+
+        Assert.NotEqual(over, (await RowAsync(id)).NextNeededAt);
+        Assert.Empty(await BellsAsync(workspace.OwnerId, PortalNotificationTypes.AccessNeeded));
+
+        await SetNextAsync(id, over.AddDays(1));
+        await RemindAsync();
+
+        Assert.Equal(over.AddDays(1), (await RowAsync(id)).NextNeededAt);
+        Assert.Single(await BellsAsync(workspace.OwnerId, PortalNotificationTypes.AccessNeeded));
     }
 
     [PostgresFact]

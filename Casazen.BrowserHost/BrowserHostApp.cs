@@ -84,9 +84,9 @@ public static class BrowserHostApp
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            // Never the message of a site or the saved session: only the kind of failure, and what Chromium said when it did not start.
+            // Never the message of a site or the saved session: only the kind of failure, and in words of this program why the browser did not start.
             loggers.CreateLogger(nameof(BrowserHostApp)).LogError(
-                "The browser could not be opened: {Kind} {Reason}", error.GetType().Name, error is InvalidOperationException ? error.Message : string.Empty);
+                "The browser could not be opened: {Kind} {Reason}", error.GetType().Name, error is BrowserStartException ? error.Message : string.Empty);
             return Results.Json(new PortalBrowserReply(false, PortalBrowserErrors.BrowserFailed), statusCode: StatusCodes.Status503ServiceUnavailable);
         }
     }

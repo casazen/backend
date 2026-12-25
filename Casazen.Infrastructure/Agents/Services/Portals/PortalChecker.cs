@@ -5,7 +5,6 @@ using Casazen.Core.Agents.Entities;
 using Casazen.Core.Agents.Enums;
 using Casazen.Core.Agents.Portals;
 using Casazen.Core.Regulatory;
-using Casazen.Core.Utilities;
 
 namespace Casazen.Infrastructure.Agents.Services.Portals;
 
@@ -48,7 +47,7 @@ public sealed class PortalChecker(PortalStore store, IPortalCatalog catalog, Por
                     row.Status = PortalConnectionStatus.Connected;
                     row.LastCheckAt = report.At;
                     row.LastErrorCode = null;
-                    row.NextNeededAt ??= PortalDue.Next(card, row, RomeCalendar.DateInRome(store.Now));
+                    row.NextNeededAt ??= PortalDue.Next(card, row, store.Today);
                     vault.Put(row, vault.Work(row) with { Report = report });
                 },
                 ct);

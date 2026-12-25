@@ -58,7 +58,7 @@ public class AgentRoutineTextsTests
 
         Assert.NotEmpty(italian);
         Assert.Equal(italian, english);
-        Assert.Empty(italian.Where(key => !Shared[key].ResourceNotFound));
+        Assert.DoesNotContain(italian, key => !Shared[key].ResourceNotFound);
     }
 
     [Fact]

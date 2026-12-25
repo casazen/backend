@@ -14,7 +14,7 @@ public static class CommercialPricing
     public static bool IsIncluded(PlanTier tier, string code, int catalog = CommercialCatalogs.Current) =>
         catalog == CommercialCatalogs.Base31
             ? tier is PlanTier.Starter or PlanTier.Agency && code is CommercialAddon.Identification or "direct-booking" or
-                "compliance" or "operations" or CommercialAddon.Channels or CommercialAddon.Fiscal
+                "compliance" or "operations" or CommercialAddon.Channels or CommercialAddon.Fiscal or CommercialAddon.Pricing
             : tier switch
             {
                 PlanTier.Agency => AgencyUsagePricing.IncludedFor(catalog).Contains(code),

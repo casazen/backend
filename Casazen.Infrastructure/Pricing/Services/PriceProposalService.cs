@@ -28,7 +28,6 @@ public sealed class PriceProposalService(
     IConfiguration configuration,
     TimeProvider clock) : IPriceProposalService
 {
-    private const string RevenueModule = "revenue";
     private const string Booking = "Booking.com";
     private const string Airbnb = "Airbnb";
 
@@ -39,7 +38,7 @@ public sealed class PriceProposalService(
 
         DayRuleRules.EnsureRange(request.From, request.To);
         var properties = await PropertiesAsync(scope, request.PropertyIds, ct);
-        if (request.Mode == PriceProposalMode.Suggested && !await CommercialModuleAccess.HasAsync(db, scope.OrgId, RevenueModule, configuration, ct))
+        if (request.Mode == PriceProposalMode.Suggested && !await CommercialModuleAccess.HasAsync(db, scope.OrgId, CommercialAddon.Pricing, configuration, ct))
             throw new DomainRuleException(PriceProposalErrors.ModuleMissing, "Forbidden");
 
         var toExclusive = request.To.AddDays(1);

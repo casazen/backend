@@ -7,7 +7,6 @@ using Casazen.Core.Agents.Portals;
 using Casazen.Core.Features;
 using Casazen.Core.Multitenancy;
 using Casazen.Core.Regulatory;
-using Casazen.Core.Utilities;
 using Casazen.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -71,7 +70,7 @@ public sealed class PortalWorker(
     /// <summary>What a connection can do, looked at without sending anything: for a submit only its proof is read.</summary>
     internal async Task<PortalOperationCheck> TryAsync(PortalVisit visit, PortalConnection connection, PortalOperation operation, IReadOnlyList<PortalHouse> houses, CancellationToken ct)
     {
-        var period = operation.Period == PortalPeriodKind.None ? null : PortalPeriod.Last(operation.Period, Today());
+        var period = operation.Period == PortalPeriodKind.None ? null : PortalPeriod.Last(operation.Period, store.Today);
         // What the flow gives is not here yet: an operation that needs it is tried at its first use.
         if (operation.Inputs.Count > 0 && operation.Kind == PortalOperationKind.Read)
             return new PortalOperationCheck(operation.Key, period?.ToString(), true, null);
@@ -171,7 +170,7 @@ public sealed class PortalWorker(
         PortalPeriod? period = null;
         if (operation.Period != PortalPeriodKind.None)
         {
-            period = job.Period is null ? PortalPeriod.Last(operation.Period, Today()) : PortalPeriod.Parse(operation.Period, job.Period);
+            period = job.Period is null ? PortalPeriod.Last(operation.Period, store.Today) : PortalPeriod.Parse(operation.Period, job.Period);
             if (period is null)
                 return (null, Stop(PortalReasons.InputMissing));
         }
@@ -346,8 +345,6 @@ public sealed class PortalWorker(
 
     private static PortalAccessOutcome OutcomeOf(string? problem) =>
         problem is null ? PortalAccessOutcome.Ok : PortalReasons.IsAccess(problem) ? PortalAccessOutcome.NeedsPerson : PortalAccessOutcome.Failed;
-
-    private DateOnly Today() => RomeCalendar.DateInRome(store.Now);
 
     private sealed record PortalPlan(
         PortalConnection Connection, PortalCard Card, PortalOperation Operation, PortalPeriod? Period, IReadOnlyList<PortalHouse> Houses, IReadOnlyDictionary<string, string> Values);

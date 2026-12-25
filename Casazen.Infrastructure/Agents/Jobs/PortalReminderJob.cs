@@ -5,7 +5,6 @@ using Casazen.Core.Agents.Enums;
 using Casazen.Core.Agents.Options;
 using Casazen.Core.Agents.Portals;
 using Casazen.Core.Features;
-using Casazen.Core.Utilities;
 using Casazen.Infrastructure.Agents.Services.Portals;
 using Casazen.Infrastructure.Data;
 using Hangfire;
@@ -81,8 +80,9 @@ public sealed class PortalReminderJob(
 
     private async Task RemindAsync(CancellationToken ct)
     {
-        var now = store.Now;
-        var soon = now.AddDays(options.CurrentValue.ReminderDays);
+        // The day of a filing is kept as its midnight in UTC, whatever the hour is in Italy.
+        var today = store.Today.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
+        var soon = today.AddDays(options.CurrentValue.ReminderDays);
         var due = await db.PortalConnections.IgnoreQueryFilters([AppDbContext.TenantQueryFilter]).AsNoTracking()
             .Where(row => row.NextNeededAt <= soon && row.Status == PortalConnectionStatus.Connected)
             .OrderBy(row => row.NextNeededAt).Take(Batch).ToListAsync(ct);
@@ -90,9 +90,9 @@ public sealed class PortalReminderJob(
         {
             await OneAsync(connection, async () =>
             {
-                if (connection.NextNeededAt < now.Date)
+                if (connection.NextNeededAt < today)
                 {
-                    var next = catalog.Find(connection.PortalKey) is { } card ? PortalDue.Next(card, connection, RomeCalendar.DateInRome(now)) : null;
+                    var next = catalog.Find(connection.PortalKey) is { } card ? PortalDue.Next(card, connection, store.Today) : null;
                     await store.ChangeAsync(connection.OrgId, connection.Id, row => row.NextNeededAt = next, ct);
                     return;
                 }

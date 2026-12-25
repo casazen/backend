@@ -1,13 +1,18 @@
+extern alias BrowserHost;
+
 using System.Diagnostics;
 using System.Net;
 using System.Net.Http.Json;
 using System.Runtime.InteropServices;
+using System.Runtime.Versioning;
 using Casazen.Core.Agents.Models;
 using Xunit;
+using Keeper = BrowserHost::Casazen.BrowserHost.BrowserKeeper;
 
 namespace Casazen.Tests.Integration.Agents.Portals;
 
 /// <summary>However the work on a site ends, no process and no file of its browser stays on the machine.</summary>
+[SupportedOSPlatform("linux")]
 public sealed class BrowserLeftoversTests : IAsyncLifetime
 {
     private const int KillSignal = 9;
@@ -65,8 +70,84 @@ public sealed class BrowserLeftoversTests : IAsyncLifetime
         var response = await client.PostAsJsonAsync(PortalBrowserProtocol.SessionsPath, BrowserService.Session());
 
         Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+        Assert.Contains(service.Logs, line => line.Contains("there is no program at Browser:Executable", StringComparison.Ordinal));
         Assert.Empty(BrowserService.ProcessesIn(service.Folder));
         Assert.Empty(Directory.GetDirectories(service.Folder));
+    }
+
+    [Fact]
+    public async Task BuildThatLostThePermissionToRun_StillOpensTheBrowser()
+    {
+        // As the artifacts of the CI give it back: every file can only be read.
+        var file = Path.Combine(AppContext.BaseDirectory, "Casazen.BrowserHost");
+        var mode = File.GetUnixFileMode(file);
+        File.SetUnixFileMode(file, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.GroupRead | UnixFileMode.OtherRead);
+        try
+        {
+            await using var service = await BrowserService.StartAsync(_portal);
+            using var client = service.Client();
+
+            await service.OpenAsync(client);
+        }
+        finally
+        {
+            File.SetUnixFileMode(file, mode);
+        }
+    }
+
+    [Fact]
+    public async Task BrowserThatCannotRun_SaysWhy()
+    {
+        var file = Program("exit 0");
+        File.SetUnixFileMode(file, UnixFileMode.UserRead);
+        await using var service = await BrowserService.StartAsync(_portal, ("Browser:Executable", file));
+        using var client = service.Client();
+
+        await client.PostAsJsonAsync(PortalBrowserProtocol.SessionsPath, BrowserService.Session());
+
+        Assert.Contains(service.Logs, line => line.Contains("does not allow the program at Browser:Executable to run", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task BrowserWithoutItsSandbox_SaysWhyInWordsOfTheServiceOnly()
+    {
+        // What Chromium writes with an address next to it, and a child that keeps its output open.
+        await using var service = await BrowserService.StartAsync(
+            _portal,
+            ("Browser:Executable", Program($"echo 'https://portale.test/?chiave=segreta' >&2\necho '[1:1:FATAL:zygote_host_impl_linux.cc:145] No usable sandbox! If you are running' >&2\n(sleep 600 &)\nexit 134")));
+        using var client = service.Client();
+
+        var response = await client.PostAsJsonAsync(PortalBrowserProtocol.SessionsPath, BrowserService.Session());
+
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+        Assert.Contains(service.Logs, line => line.Contains("does not let Chromium make its sandbox", StringComparison.Ordinal));
+        Assert.DoesNotContain(service.Logs, line => line.Contains("segreta", StringComparison.Ordinal) || line.Contains("zygote", StringComparison.Ordinal));
+        Assert.Empty(BrowserService.ProcessesIn(service.Folder));
+        Assert.Empty(Directory.GetDirectories(service.Folder));
+    }
+
+    [Fact]
+    public async Task Sandbox_ProtectsThePagesOrTheServiceSaysWhyItCannot()
+    {
+        await using var service = await BrowserService.StartAsync(_portal, ("Browser:Sandbox", "true"));
+        using var client = service.Client();
+        if (Environment.IsPrivilegedProcess)
+        {
+            var response = await client.PostAsJsonAsync(PortalBrowserProtocol.SessionsPath, BrowserService.Session());
+
+            Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+            Assert.Contains(service.Logs, line => line.Contains("Chromium gives no sandbox to root", StringComparison.Ordinal));
+            return;
+        }
+
+        await service.OpenAsync(client);
+
+        // A page that has just been born puts its filter of the system calls (2) on a moment later.
+        await UntilAsync(() =>
+        {
+            var pages = BrowserService.ProcessesIn(service.Folder).Where(process => process.Contains("--type=renderer", StringComparison.Ordinal)).ToList();
+            return pages.Count > 0 && pages.All(page => BrowserService.TextOf($"/proc/{page.Split(' ')[0]}/status").Contains("Seccomp:\t2", StringComparison.Ordinal));
+        });
     }
 
     [Fact]
@@ -144,7 +225,8 @@ public sealed class BrowserLeftoversTests : IAsyncLifetime
     /// <summary>The service as it runs in production, a process of its own, with a browser at work.</summary>
     private static async Task<Process> StartApartAsync(string folder)
     {
-        var start = new ProcessStartInfo(Path.Combine(AppContext.BaseDirectory, "Casazen.BrowserHost")) { RedirectStandardOutput = true };
+        var start = Keeper.Program();
+        start.RedirectStandardOutput = true;
         foreach (var (name, value) in BrowserService.Settings(folder))
             start.Environment[name.Replace(":", "__", StringComparison.Ordinal)] = value;
         start.Environment["ASPNETCORE_URLS"] = "http://127.0.0.1:0";

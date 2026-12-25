@@ -34,6 +34,8 @@ public sealed class UntrustedReader(IAgentModel model, ILogger<UntrustedReader> 
             logger.LogWarning("A text of org {OrgId} is read only in part: {Length} characters, {Limit} read", orgId, content.Length, MaxContentLength);
         var text = content.Length <= MaxContentLength ? content : content[..MaxContentLength];
         var mark = RandomNumberGenerator.GetHexString(16, lowercase: true);
+        var shield = AgentPromptShield.Current ?? new AgentPromptShield();
+        using var names = AgentPromptShield.Enter(shield);
         var reply = await model.DecideAsync(
             new AgentModelRequest(
                 orgId,
@@ -52,7 +54,7 @@ public sealed class UntrustedReader(IAgentModel model, ILogger<UntrustedReader> 
             return null;
         }
 
-        var declared = schema.KeepDeclared(answer);
+        var declared = shield.RestoreFrom(schema.KeepDeclared(answer), text);
         return schema.IsValid(declared) ? declared : null;
     }
 }

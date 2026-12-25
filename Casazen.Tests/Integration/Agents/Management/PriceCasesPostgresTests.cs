@@ -9,6 +9,7 @@ using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Pricing.Contracts;
 using Casazen.Core.Pricing.Services;
+using Casazen.Core.Services;
 using Casazen.Infrastructure.Agents.Tools;
 using Casazen.Tests.Integration.Postgres;
 using Microsoft.EntityFrameworkCore;
@@ -150,6 +151,22 @@ public class PriceCasesPostgresTests(ManagementWorld world) : ManagementTestBase
         Assert.True(work.Refused(PricingProposeTool.Name, PriceProposalErrors.ModuleMissing), work.Story);
         AssertDone(work);
         Assert.Equal(105m, (await WrittenAsync(house, First, 1))[0]);
+    }
+
+    [PostgresTheory]
+    [InlineData(PlanTier.Starter)]
+    [InlineData(PlanTier.Agency)]
+    public async Task Suggested_ComesWithTheBasePlan(PlanTier tier)
+    {
+        var host = await HostAsync();
+        var house = await HouseAsync(host, "Casa Mare TEST");
+        await ConfigureAsync(host, house, highSeason: 1.35m);
+        await OnBasePlanAsync(host, tier);
+
+        var work = await AskPricesAsync(host, $"Metti i prezzi consigliati {Week} a Casa Mare TEST", Yes());
+
+        AssertDone(work);
+        Assert.Equal(Enumerable.Repeat<decimal?>(135m, 7), await WrittenAsync(house, First, 7));
     }
 
     [PostgresFact]
@@ -446,6 +463,18 @@ public class PriceCasesPostgresTests(ManagementWorld world) : ManagementTestBase
         var org = await db.Orgs.SingleAsync(row => row.Id == host.OrgId);
         org.CommercialPaidAddonsJson = JsonSerializer.Serialize(
             JsonSerializer.Deserialize<string[]>(org.CommercialPaidAddonsJson!)!.Where(code => !string.Equals(code, module, StringComparison.Ordinal)));
+        await db.SaveChangesAsync();
+    });
+
+    private Task OnBasePlanAsync(Host host, PlanTier tier) => InDbAsync(async db =>
+    {
+        var org = await db.Orgs.SingleAsync(row => row.Id == host.OrgId);
+        org.CommercialCatalog = CommercialCatalogs.Base31;
+        org.PlanTier = tier;
+        org.CommercialPaymentConfirmed = true;
+        org.CommercialRoomAllowance = 5;
+        org.SubscriptionId ??= $"sub_{org.Id:N}";
+        org.CommercialPaidAddonsJson = JsonSerializer.Serialize(new[] { CommercialAddon.Ai });
         await db.SaveChangesAsync();
     });
 

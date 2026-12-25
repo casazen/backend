@@ -14,7 +14,7 @@ using Xunit;
 
 namespace Casazen.Tests.Integration.Agents.Portals;
 
-public abstract class PortalTestBase : AgentEngineTestBase, IClassFixture<PortalWorld>
+public abstract class PortalTestBase : AgentEngineTestBase, IClassFixture<PortalWorld>, IAsyncLifetime
 {
     protected const string Route = "/api/agents/portals";
 
@@ -27,6 +27,15 @@ public abstract class PortalTestBase : AgentEngineTestBase, IClassFixture<Portal
         // The first use builds the host, and with it what the fixture hands out.
         _ = world.Services;
         world.Reset();
+    }
+
+    public Task InitializeAsync() => Task.CompletedTask;
+
+    /// <summary>The API only says that the browser failed: here the test also says why, with the words of its service.</summary>
+    public Task DisposeAsync()
+    {
+        Assert.True(World.Browser.Errors.Count == 0, string.Join('\n', World.Browser.Errors));
+        return Task.CompletedTask;
     }
 
     protected PortalWorld World { get; }

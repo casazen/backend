@@ -42,18 +42,29 @@ public class WorkspaceSubscriptionAccessTests(CasazenWebApplicationFactory facto
         await SetSubscription(otherProperty.OrgId, SubscriptionStatus.Active, "[]");
         Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/properties")).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/orgs/me/branding")).StatusCode);
-        var revenue = $"/api/pricing-adapter/config/{property.Id}";
-        Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync(revenue)).StatusCode);
+        var prices = $"/api/pricing-adapter/config/{property.Id}";
+        const string report = "/api/reports/performance?from=2026-07-01&to=2026-07-31";
+        async Task AssertMissing(string module, string path)
+        {
+            var response = await client.GetAsync(path);
+            Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+            Assert.Equal(module, (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("module").GetString());
+        }
+        await AssertMissing("pricing", prices);
+        await AssertMissing("revenue", report);
 
         await SetSubscription(property.OrgId, SubscriptionStatus.Active, """["revenue"]""");
-        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync(revenue)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync(prices)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync(report)).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await other.GetAsync($"/api/pricing-adapter/config/{otherProperty.Id}")).StatusCode);
         var profile = await client.GetFromJsonAsync<JsonElement>("/api/users/me");
         Assert.True(profile.GetProperty("workspaceSubscriptionActive").GetBoolean());
-        Assert.Contains("revenue", profile.GetProperty("commercialEnabledAddons").Deserialize<string[]>()!);
+        var enabled = profile.GetProperty("commercialEnabledAddons").Deserialize<string[]>()!;
+        Assert.Contains("revenue", enabled);
+        Assert.Contains("pricing", enabled);
 
         await SetSubscription(property.OrgId, SubscriptionStatus.Canceled, """["revenue"]""");
-        Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync(revenue)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync(prices)).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/billing/subscription")).StatusCode);
     }
 

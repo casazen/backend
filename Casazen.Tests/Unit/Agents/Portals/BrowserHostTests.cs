@@ -12,6 +12,37 @@ public class BrowserHostTests
 {
     private static readonly Dictionary<string, string> Nowhere = [];
 
+    [Fact]
+    public void Keeper_InsideAnotherProgram_DoesNotNeedAFileThatCanRun()
+    {
+        var program = BrowserKeeper.Command("/tmp/x", TimeSpan.FromSeconds(60), "/usr/bin/chromium", []);
+
+        Assert.Equal("dotnet", Path.GetFileName(program.FileName));
+        Assert.Equal("Casazen.BrowserHost.dll", Path.GetFileName(program.ArgumentList[0]));
+        Assert.Equal(BrowserKeeper.Mode, program.ArgumentList[1]);
+    }
+
+    [Theory]
+    [InlineData("[1:1:ERROR:zygote_host_impl_linux.cc:118] Running as root without --no-sandbox is not supported.", "user of its own")]
+    [InlineData("[1:1:FATAL:zygote_host_impl_linux.cc:145] No usable sandbox! If you are running on Ubuntu 23.10+", "SYS_ADMIN")]
+    [InlineData("[1:1:FATAL:setuid_sandbox_host.cc:172] The SUID sandbox helper binary was found, but is not configured correctly.", "SYS_ADMIN")]
+    [InlineData("The setuid sandbox is not running as root. Common causes:", "SYS_ADMIN")]
+    [InlineData("Failed to move to new namespace: PID namespaces supported, Network namespace supported, but failed: errno = Operation not permitted", "SYS_ADMIN")]
+    [InlineData("chromium: error while loading shared libraries: libnss3.so: cannot open shared object file", "library")]
+    public void Start_ThatFails_IsSaidFromWhatChromiumWrites(string output, string reason) =>
+        Assert.Contains(reason, BrowserStartFailures.Say((int)BrowserStartFailures.In(output)!), StringComparison.Ordinal);
+
+    [Fact]
+    public void Start_ThatFailsForAnUnknownReason_SaysOnlyTheCode()
+    {
+        Assert.Null(BrowserStartFailures.In("[1:1:ERROR:dbus/bus.cc:405] Failed to connect to the bus: https://portale.test/?chiave=segreta"));
+        Assert.Equal("Chromium ended at once with code 133", BrowserStartFailures.Say(133));
+    }
+
+    [Fact]
+    public void Keeper_ThatCannotRun_IsSaid() =>
+        Assert.Equal("the keeper of Chromium cannot run: Permission denied (13)", BrowserStartFailures.SayKeeper(13));
+
     [Theory]
     [InlineData("portale.test", true)]
     [InlineData("PORTALE.TEST.", true)]

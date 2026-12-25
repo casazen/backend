@@ -31,9 +31,6 @@ public class AgentSchemaPostgresTests(CasazenWebApplicationFactory factory) : IC
         UpdatedAt = DateTime.UtcNow,
     };
 
-    // The name comes from the model, never from an input: a table cannot be a parameter.
-    private static string RowsOfTheOrg(string table) => $"SELECT count(*)::int AS \"Value\" FROM \"{table}\" WHERE \"OrgId\" = {{0}}";
-
     private static AgentFlowVersion Version(AgentFlow flow) => new()
     {
         OrgId = flow.OrgId,
@@ -188,8 +185,8 @@ public class AgentSchemaPostgresTests(CasazenWebApplicationFactory factory) : IC
             foreach (var type in db.Model.GetEntityTypes().Where(t => t.ClrType.Namespace == typeof(AgentFlow).Namespace))
             {
                 var table = type.GetTableName();
-                var rows = await db.Database.SqlQueryRaw<int>(RowsOfTheOrg(table!), orgId).SingleAsync();
-                Assert.True(rows == 0, table);
+                var rows = await db.Database.SqlQuery<string>($"""SELECT query_to_xml(format('SELECT 1 FROM %I WHERE "OrgId" = %L', {table}, {orgId}), false, true, '')::text AS "Value" """).SingleAsync();
+                Assert.True(rows.Length == 0, table);
             }
         });
     }

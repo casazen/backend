@@ -107,6 +107,20 @@ public sealed partial class AgentPromptShield
         }
     }
 
+    /// <summary>
+    /// The names back in what the model read in a text of somebody we do not know: only those the text really holds, because who writes it could ask for the placeholder
+    /// of another person of the case.
+    /// </summary>
+    internal JsonElement RestoreFrom(JsonElement value, string source)
+    {
+        lock (_gate)
+        {
+            using var restored = JsonDocument.Parse(Rewrite(value, hideNumbers: false, (text, _) => Reversible().Replace(text, match =>
+                _originals.TryGetValue(match.Value, out var original) && source.Contains(original, StringComparison.OrdinalIgnoreCase) ? original : match.Value)));
+            return restored.RootElement.Clone();
+        }
+    }
+
     private void Add(IEnumerable<AgentPromptPerson> people, bool ofTheCase)
     {
         ArgumentNullException.ThrowIfNull(people);

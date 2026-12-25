@@ -93,7 +93,7 @@ public class PricingAdapterService(
             .Where(p => p.Id == propertyId)
             .Select(p => new { p.NightlyRate, p.OrgId })
             .SingleAsync(cancellationToken);
-        if (!await CommercialModuleAccess.HasAsync(db, property.OrgId, "revenue", configuration, cancellationToken))
+        if (!await CommercialModuleAccess.HasAsync(db, property.OrgId, CommercialAddon.Pricing, configuration, cancellationToken))
             return new SeasonalSuggestionRunResult(SeasonalSuggestionRunStatus.NotEnabled, 0, null);
 
         var existing = await db.SeasonalPriceSuggestions

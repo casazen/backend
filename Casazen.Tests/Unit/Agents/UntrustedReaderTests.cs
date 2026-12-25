@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Casazen.Core.Agents.Contracts;
+using Casazen.Core.Agents.Enums;
 using Casazen.Core.Agents.Models;
 using Casazen.Infrastructure.Agents.Services;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -60,6 +61,27 @@ public class UntrustedReaderTests
 
         Assert.Null(await Reader(new ScriptedAgentModel().Decides(_ => call)).ReadAsync(OrgId, "testo", Schema, AgentTokenPurposes.Agents, CancellationToken.None));
         Assert.Null(await Reader(new ScriptedAgentModel().Decides(_ => invented)).ReadAsync(OrgId, "testo", Schema, AgentTokenPurposes.Agents, CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task ReadAsync_NamesOfTheText_ComeBackAndThoseOfTheCaseDoNot()
+    {
+        const string schema = """{"type":"object","properties":{"cleaner":{"type":"string"},"other":{"type":"string"}},"required":["cleaner"]}""";
+        var shield = new AgentPromptShield();
+        shield.Know([new AgentPromptPerson(AgentPersonKind.Guest, "Luca La Rocca"), new AgentPromptPerson(AgentPersonKind.Supplier, "Pulizie Aurora")]);
+        var guest = shield.Protect("Luca La Rocca");
+        var model = new ScriptedAgentModel().Decides(request =>
+        {
+            var cleaner = AgentPromptShield.Current!.Protect(request.Messages[0].Content).Split('\n')[1].Split(' ')[^1];
+            return new AgentModelReply(AgentModelReplyKind.Structured, null, null, null, Json($$"""{"cleaner":"{{cleaner}}","other":"{{guest}}"}"""), 1, 1, true);
+        });
+
+        using var scope = AgentPromptShield.Enter(shield);
+        var read = await Reader(model).ReadAsync(OrgId, "Le pulizie le fa Pulizie Aurora", schema, AgentTokenPurposes.Agents, CancellationToken.None);
+
+        Assert.Equal("Pulizie Aurora", read!.Value.GetProperty("cleaner").GetString());
+        Assert.Equal(guest, read.Value.GetProperty("other").GetString());
+        Assert.DoesNotContain("Luca", guest, StringComparison.Ordinal);
     }
 
     [Fact]
