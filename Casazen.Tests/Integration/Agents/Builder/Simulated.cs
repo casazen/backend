@@ -22,8 +22,8 @@ internal static class Simulated
 
     public static JsonElement Understood(
         string intent, string wish, string reply = "Va bene.", (string Kind, string Text)[]? names = null, string[]? flows = null, string[]? starts = null, string[]? functions = null,
-        object? page = null, string? memory = null, object? question = null, object? lacking = null, string? ready = null, bool? exact = null, bool? routine = null) =>
-        Json(new { intent, wish, reply, names = names?.Select(name => new { name.Kind, name.Text }), flows, starts, functions, routine, ready, exact, page, memory, question, lacking });
+        object? page = null, string? memory = null, object? question = null, object? lacking = null, string? ready = null, bool? exact = null, bool? routine = null, bool? once = null) =>
+        Json(new { intent, wish, reply, names = names?.Select(name => new { name.Kind, name.Text }), flows, starts, functions, once, routine, ready, exact, page, memory, question, lacking });
 
     public static object Page(string key, params (string Name, string Value)[] filters) => new { key, filters = filters.Select(filter => new { filter.Name, filter.Value }) };
 
@@ -76,6 +76,9 @@ internal static class Simulated
     public static JsonElement Asks(string text, string kind = "text") => Json(new { status = "ask", text, question = Ask(text, kind) });
 
     public static JsonElement Done(string text) => Json(new { status = "done", text });
+
+    /// <summary>What the person wants now is not the job that was going on.</summary>
+    public static JsonElement SomethingElse() => Json(new { status = "other" });
 
     public static JsonElement Needs(params string[] functions) => Json(new { status = "need", functions });
 }

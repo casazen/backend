@@ -1,4 +1,6 @@
 using System.Globalization;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using Casazen.Core.Agents;
 using Casazen.Core.Agents.Contracts;
@@ -7,17 +9,21 @@ using Casazen.Core.Agents.Models;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Messages.Contracts;
 using Casazen.Core.Repositories;
+using Microsoft.Extensions.Caching.Memory;
 
 namespace Casazen.Infrastructure.Agents.Tools;
 
 public sealed record GuestMessageFacts(
     string Request, int? Nights, DateOnly? Arrival, DateOnly? Departure, int? Adults, int? Children, IReadOnlyList<string>? Topics, string? Language, bool? Urgent, bool? AboutMoney);
 
-public sealed class GuestReadMessageTool(IBookingRepository bookings, IGuestConversationDesk conversations, IUntrustedReader reader, AgentToolReach reach) : AgentTool<BookingInput>
+public sealed class GuestReadMessageTool(
+    IBookingRepository bookings, IGuestConversationDesk conversations, IUntrustedReader reader, AgentToolReach reach, IMemoryCache readings) : AgentTool<BookingInput>
 {
     public const string Name = "guests.read_message";
 
     private const int MostCharacters = 4_000;
+
+    private static readonly TimeSpan ReadingLasts = TimeSpan.FromMinutes(30);
 
     // What a stranger can say to an agent: one word of these lists, a number or a date. No text of theirs goes further.
     private static readonly string Answer =
@@ -72,7 +78,7 @@ public sealed class GuestReadMessageTool(IBookingRepository bookings, IGuestConv
             words = words[^MostCharacters..];
         var about = string.Create(CultureInfo.InvariantCulture,
             $"Written on {conversation.WrittenAt:dddd yyyy-MM-dd} by a guest whose stay is from {booking.CheckInDate:yyyy-MM-dd} to {booking.CheckOutDate:yyyy-MM-dd}.\n{words}");
-        if (await reader.ReadAsync(call.OrgId, about, Answer, AgentTokenPurposes.Agents, ct) is not { } read || read.Deserialize<GuestMessageFacts>(AgentJson.Options) is not { } facts)
+        if (await UnderstandAsync(call.OrgId, words, about, ct) is not { } facts)
             return Refused(GuestToolCodes.MessageUnclear);
 
         // The closed list of words finds what the reading missed: a topic is answered or refused, never lost.
@@ -91,6 +97,20 @@ public sealed class GuestReadMessageTool(IBookingRepository bookings, IGuestConv
             personNeeded = facts.Urgent == true || facts.AboutMoney == true || facts.Request is "cancel" or "problem",
             writtenAt = HouseTime.Of(conversation.WrittenAt, booking.Property.Timezone),
         }, GuestToolCodes.MessageRead);
+    }
+
+    // Two flows that follow the same guest, or two versions tried on the same case, read the same words: the closed answer is kept for a while, the words are not.
+    private async Task<GuestMessageFacts?> UnderstandAsync(Guid orgId, string words, string about, CancellationToken ct)
+    {
+        if (GuestCourtesy.LanguageOf(words) is { } language)
+            return new GuestMessageFacts("thanks", null, null, null, null, null, null, language, false, false);
+
+        var key = $"agents:guest-message:{orgId:N}:{Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(about)))}";
+        if (readings.TryGetValue(key, out GuestMessageFacts? known) && known is not null)
+            return known;
+
+        var facts = await reader.ReadAsync(orgId, about, Answer, AgentTokenPurposes.Agents, ct) is { } answer ? answer.Deserialize<GuestMessageFacts>(AgentJson.Options) : null;
+        return facts is null ? null : readings.Set(key, facts, ReadingLasts);
     }
 }
 

@@ -148,7 +148,7 @@
     <value>Invia l’ISTAT del mese</value>
   </data>
   <data name="AgentToolIstatMonthSendDetail" xml:space="preserve">
-    <value>Invia l’ISTAT del mese chiuso con il collegamento diretto o dal sito della Regione che hai collegato. Chiede sempre la tua conferma e non invia mai due volte lo stesso mese.</value>
+    <value>Invia l’ISTAT del mese chiuso con il collegamento diretto alla Regione. Chiede sempre la tua conferma e non invia mai due volte lo stesso mese.</value>
   </data>
   <data name="AgentToolNewsIstatMonthSendV1" xml:space="preserve">
     <value>Adesso puoi far inviare l’ISTAT del mese per tutte le case e confermarlo tu.</value>
@@ -277,7 +277,7 @@
     <value>ISTAT del mese</value>
   </data>
   <data name="AgentTemplateIstatMonthDescription" xml:space="preserve">
-    <value>Quando il mese è chiuso sceglie la strada per ogni casa: collegamento diretto, sito della Regione o file pronto per te. Chiede conferma, scarica la ricevuta e la confronta con i soggiorni.</value>
+    <value>Quando il mese è chiuso sceglie la strada per ogni casa: collegamento diretto con la Regione o file pronto per te. Chiede conferma prima di inviare e controlla che cosa ha accettato la Regione.</value>
   </data>
   <data name="AgentTemplateIstatMonthGoal" xml:space="preserve">
     <value>L’ISTAT dell’ultimo mese chiuso ha la sua prova per ogni casa, oppure una persona lo segue con i numeri pronti.</value>

@@ -69,7 +69,8 @@ public sealed partial class AgentMemoryService
             candidate.Row.SubjectId,
             AgentMemoryValue.FromStored(candidate.Row.Value),
             candidate.Row.Trust,
-            open.Exists(other => Clash(other, candidate.Row))))];
+            open.Exists(other => Clash(other, candidate.Row)),
+            candidate.Key.Topics))];
     }
 
     private IQueryable<AgentMemory> Pertinent(Guid orgId, Guid? flowId, Place place, DateTime now) =>

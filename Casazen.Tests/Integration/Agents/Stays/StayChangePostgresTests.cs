@@ -12,11 +12,15 @@ namespace Casazen.Tests.Integration.Agents.Stays;
 [Collection(StaySimulations.Name)]
 public sealed partial class StayChangePostgresTests(StaySimulationFactory factory)
 {
-    public static TheoryData<string> Cases()
+    public static TheoryData<string, bool> Cases()
     {
-        var names = new TheoryData<string>();
+        var names = new TheoryData<string, bool>();
         foreach (var row in StayChangeCases.All)
-            names.Add(row.Name);
+        {
+            foreach (var inOwnWords in OwnWords.WaysOf(row.InOwnWords))
+                names.Add(row.Name, inOwnWords);
+        }
+
         return names;
     }
 
@@ -29,7 +33,7 @@ public sealed partial class StayChangePostgresTests(StaySimulationFactory factor
 
     [PostgresTheory]
     [MemberData(nameof(Cases))]
-    public async Task Flow_EndsAsItShould(string name)
+    public async Task Flow_EndsAsItShould(string name, bool inOwnWords)
     {
         var row = StayChangeCases.All.Single(candidate => candidate.Name == name);
         var world = new StaySimulation(factory);
@@ -39,7 +43,7 @@ public sealed partial class StayChangePostgresTests(StaySimulationFactory factor
             await world.AddGuestStayAsync(row.Stay, row.Arrival);
             if (row.House is { } house)
                 await world.ChangeHouseAsync(house);
-            await world.PublishTemplateAsync(OneMoreNight.Key);
+            await (inOwnWords ? world.PublishTemplateInOwnWordsAsync(OneMoreNight.Key) : world.PublishTemplateAsync(OneMoreNight.Key));
             if (row.Before is { } before)
                 await before(world);
             var asked = await world.StayAsync();

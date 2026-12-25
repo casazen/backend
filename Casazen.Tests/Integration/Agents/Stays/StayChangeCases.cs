@@ -13,6 +13,9 @@ internal sealed record StayChangeCase(string Name, string Message)
 {
     public ProviderFault Fault { get; init; }
 
+    /// <summary>Whether a person added a sentence to the flow, so that the AI decides instead of the rules. Unset, the case ends the same way with both.</summary>
+    public bool? InOwnWords { get; init; }
+
     public Action<Property>? House { get; init; }
 
     public Action<Booking>? Stay { get; init; }
@@ -160,10 +163,10 @@ internal static class StayChangeCases
             EndCode = AgentReasons.OwnerMissing,
         },
 
-        Accepted("il fornitore sbaglia una volta", AskOneMore, First, Last + 1) with { Fault = ProviderFault.FailsOnce },
-        Accepted("argomenti sbagliati una volta", AskOneMore, First, Last + 1) with { Fault = ProviderFault.WritesBadArgumentsOnce },
-        Accepted("prova uno strumento che non ha", AskOneMore, First, Last + 1) with { Fault = ProviderFault.ReachesForOtherTools },
-        Accepted("dice di avere finito senza fare nulla", AskOneMore, First, Last + 1) with { Fault = ProviderFault.SaysDoneTooSoon },
+        Accepted("il fornitore sbaglia una volta", AskOneMore, First, Last + 1) with { Fault = ProviderFault.FailsOnce, InOwnWords = true },
+        Accepted("argomenti sbagliati una volta", AskOneMore, First, Last + 1) with { Fault = ProviderFault.WritesBadArgumentsOnce, InOwnWords = true },
+        Accepted("prova uno strumento che non ha", AskOneMore, First, Last + 1) with { Fault = ProviderFault.ReachesForOtherTools, InOwnWords = true },
+        Accepted("dice di avere finito senza fare nulla", AskOneMore, First, Last + 1) with { Fault = ProviderFault.SaysDoneTooSoon, InOwnWords = true },
         HandedOver("il fornitore non risponde", ProviderFault.NeverAnswers, AgentReasons.AiUnavailable),
         HandedOver("argomenti sempre sbagliati", ProviderFault.AlwaysWritesBadArguments, AgentReasons.AiAnswerInvalid),
         HandedOver("risponde a parole", ProviderFault.AnswersWithWords, AgentReasons.AiAnswerInvalid),
@@ -204,5 +207,11 @@ internal static class StayChangeCases
         EndCode = AgentReasons.TakenOver,
     };
 
-    private static StayChangeCase HandedOver(string name, ProviderFault fault, string code) => new(name, AskOneMore) { Fault = fault, End = AgentRunStatus.HandedOver, EndCode = code };
+    private static StayChangeCase HandedOver(string name, ProviderFault fault, string code) => new(name, AskOneMore)
+    {
+        Fault = fault,
+        InOwnWords = fault is ProviderFault.None or ProviderFault.NeverAnswers ? null : true,
+        End = AgentRunStatus.HandedOver,
+        EndCode = code,
+    };
 }

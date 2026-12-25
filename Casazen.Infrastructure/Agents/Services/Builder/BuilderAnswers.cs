@@ -20,6 +20,9 @@ internal sealed record Understanding
 
     public IReadOnlyList<string> Functions { get; init; } = [];
 
+    /// <summary>One call of one function is all of the job: after it there is nothing left to think about.</summary>
+    public bool Once { get; init; }
+
     /// <summary>A message, a task or an alert around a stay is all of the job.</summary>
     public bool Routine { get; init; }
 
@@ -153,4 +156,7 @@ internal sealed record ActionAnswer(string Status, string? Text, SaidQuestion? Q
     public const string Ask = "ask";
     public const string OpenPage = "page";
     public const string Cannot = "cannot";
+
+    /// <summary>While the person was giving the values of a function they asked for something else.</summary>
+    public const string Other = "other";
 }

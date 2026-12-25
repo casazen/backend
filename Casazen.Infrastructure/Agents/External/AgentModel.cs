@@ -5,10 +5,12 @@ using Casazen.Core.Agents;
 using Casazen.Core.Agents.Contracts;
 using Casazen.Core.Agents.Enums;
 using Casazen.Core.Agents.Models;
+using Casazen.Core.Entities.Enums;
 using Casazen.Core.Exceptions;
 using Casazen.Core.Options;
 using Casazen.Core.Services;
 using Casazen.Infrastructure.Agents.Services;
+using Casazen.Infrastructure.Services;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
 
@@ -70,6 +72,13 @@ public sealed class AgentModel(
             return Ended(AgentModelReplyKind.Unavailable, AgentModelReasons.NotConfigured, 0, 0, providerConfigured: false);
         }
 
+        if (request.Tier == AiModelTier.Economy && !string.IsNullOrWhiteSpace(config.LightModel))
+        {
+            var light = config.LightModel.Trim();
+            config = AiOptionsMerger.Clone(config);
+            config.Model = light;
+        }
+
         using var payer = AiCreditScope.Enter(request.OrgId);
         var shield = AgentPromptShield.Current ?? new AgentPromptShield();
         var call = await PrepareAsync(request, schema, config, shield, ct);
@@ -121,6 +130,7 @@ public sealed class AgentModel(
             : calls.RecordAsync(new AgentCallRecord(request.OrgId, AgentCallKind.Model, reason is null ? AgentStepOutcome.Ok : AgentStepOutcome.Failed, reason, elapsed)
             {
                 RunId = AgentRunScope.Current,
+                Tool = request.Purpose,
                 Provider = config.Provider,
                 Model = config.Model,
                 Tokens = sent.PromptTokens + sent.CompletionTokens,

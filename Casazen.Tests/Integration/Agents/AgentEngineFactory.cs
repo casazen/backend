@@ -23,6 +23,8 @@ public class AgentEngineFactory : CasazenWebApplicationFactory
 
     public AgentProbe Probe { get; } = new();
 
+    internal Consumption.AiMeter Meter { get; } = new();
+
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         base.ConfigureWebHost(builder);
@@ -42,6 +44,7 @@ public class AgentEngineFactory : CasazenWebApplicationFactory
             services.AddAgentTool<FlakyTool>();
             services.AddAgentGoalCheck<ReadyCheck>();
         });
+        Meter.Place(builder);
     }
 }
 

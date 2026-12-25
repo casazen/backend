@@ -23,7 +23,7 @@ public static class AgentRunResults
         AgentReasons.ToolUnknown, AgentReasons.ToolNotAllowed, AgentReasons.ToolOutOfScope, AgentReasons.ToolInputInvalid, AgentReasons.ToolKeyReused,
         AgentReasons.ToolError, AgentReasons.ToolBusy, AgentReasons.ToolUnavailable,
         AgentReasons.AiUnavailable, AgentReasons.AiAnswerInvalid,
-        AgentReasons.StepLimit, AgentReasons.TokenLimit, AgentReasons.DecisionLimit, AgentReasons.NoProgress, AgentReasons.SameAction,
+        AgentReasons.StepLimit, AgentReasons.TokenLimit, AgentReasons.FlowDayLimit, AgentReasons.DecisionLimit, AgentReasons.NoProgress, AgentReasons.SameAction,
         AgentReasons.FlowInvalid,
         AgentScriptReasons.Timeout, AgentScriptReasons.Memory, AgentScriptReasons.TooManyStatements, AgentScriptReasons.Recursion, AgentScriptReasons.Syntax, AgentScriptReasons.Error,
         AgentScriptReasons.OutputInvalid, AgentScriptReasons.OutputTooLarge, AgentScriptReasons.CallInputInvalid, AgentScriptReasons.FunctionNotDeclared, AgentScriptReasons.ToolRejected,

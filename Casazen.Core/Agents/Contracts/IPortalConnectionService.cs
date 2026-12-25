@@ -97,9 +97,8 @@ public sealed record PortalConnectionView(PortalConnection Connection, PortalCar
 
     public string? DelegateUserId { get; init; }
 
-    public string? DelegateName { get; init; }
-
-    public string? HolderName { get; init; }
+    /// <summary>The names of the holder and of the delegate, by their identifier: <c>null</c> for who has none to show, nothing for who is not in CasaZen any more.</summary>
+    public IReadOnlyDictionary<string, string?> People { get; init; } = new Dictionary<string, string?>();
 
     /// <summary>Where the site has to send its codes for them to be read without the person.</summary>
     public string? CodeEmail { get; init; }
@@ -115,7 +114,7 @@ public sealed record PortalConnectionView(PortalConnection Connection, PortalCar
     public IReadOnlyDictionary<Guid, string> PropertyNames { get; init; } = new Dictionary<Guid, string>();
 }
 
-public sealed record PortalAccessEntry(PortalAccessLog Log, string? UserName);
+public sealed record PortalAccessEntry(PortalAccessLog Log, IReadOnlyDictionary<string, string?> People);
 
 public enum PortalAssistedState
 {

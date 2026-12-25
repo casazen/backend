@@ -10720,6 +10720,9 @@ Una volta attiva, la funzione lavora sui dati che il channel manager ha già.</v
   <data name="AgentPersonGone" xml:space="preserve">
     <value>Persona non più presente</value>
   </data>
+  <data name="AgentPersonUnnamed" xml:space="preserve">
+    <value>Persona senza nome</value>
+  </data>
   <data name="AgentSubjectOrganization" xml:space="preserve">
     <value>Tutte le case</value>
   </data>
@@ -10914,6 +10917,9 @@ Una volta attiva, la funzione lavora sui dati che il channel manager ha già.</v
   </data>
   <data name="AgentReasonLimitTokens" xml:space="preserve">
     <value>Ha raggiunto il limite di token</value>
+  </data>
+  <data name="AgentReasonLimitFlowDay" xml:space="preserve">
+    <value>Questo flusso ha usato tutti i token di un giorno. Riparte domani</value>
   </data>
   <data name="AgentReasonLimitDecisions" xml:space="preserve">
     <value>Ha raggiunto il numero massimo di decisioni</value>

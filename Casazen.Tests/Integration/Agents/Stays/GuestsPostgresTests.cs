@@ -19,7 +19,17 @@ public sealed class GuestsPostgresTests(StaySimulationFactory factory)
 {
     public static TheoryData<string> Conversations() => new(GuestCases.All.Select(row => row.Name));
 
-    public static TheoryData<string> Guides() => new(GuideCases.All.Select(row => row.Name));
+    public static TheoryData<string, bool> Guides()
+    {
+        var names = new TheoryData<string, bool>();
+        foreach (var row in GuideCases.All)
+        {
+            foreach (var inOwnWords in OwnWords.WaysOf(row.InOwnWords))
+                names.Add(row.Name, inOwnWords);
+        }
+
+        return names;
+    }
 
     [Fact]
     public void Cases_AreAtLeastThirty_EachWithItsName()
@@ -66,7 +76,7 @@ public sealed class GuestsPostgresTests(StaySimulationFactory factory)
 
     [PostgresTheory]
     [MemberData(nameof(Guides))]
-    public async Task Guide_EndsAsItShould(string name)
+    public async Task Guide_EndsAsItShould(string name, bool inOwnWords)
     {
         var row = GuideCases.All.Single(candidate => candidate.Name == name);
         var world = new StaySimulation(factory);
@@ -75,14 +85,14 @@ public sealed class GuestsPostgresTests(StaySimulationFactory factory)
         {
             if (row.Before is { } before)
                 await world.WriteGuideAsync(before);
-            await world.PublishTemplateAsync(HouseGuideByQuestions.Key);
-            world.Person = question => SectionOf(question) is var section && row.Replies.TryGetValue(section, out var reply) ? reply : PersonReply.Says($"{GuideCases.Usual[section]}.");
+            await (inOwnWords ? world.PublishTemplateInOwnWordsAsync(HouseGuideByQuestions.Key) : world.PublishTemplateAsync(HouseGuideByQuestions.Key));
+            world.Person = question => GuidePolicy.SectionOf(question) is var section && row.Replies.TryGetValue(section, out var reply) ? reply : PersonReply.Says($"{GuideCases.Usual[section]}.");
 
             await world.StartAsync(AgentSubjectTypes.Property, world.HouseId);
             await world.LiveAsync();
 
             var story = await world.HistoryAsync();
-            Assert.True(world.Questions.Select(SectionOf).SequenceEqual(row.Asked), $"The person was asked: {string.Join(", ", world.Questions.Select(SectionOf))}\n{story}");
+            Assert.True(world.Questions.Select(GuidePolicy.SectionOf).SequenceEqual(row.Asked), $"The person was asked: {string.Join(", ", world.Questions.Select(GuidePolicy.SectionOf))}\n{story}");
             var guide = await world.GuideAsync();
             foreach (var section in GuideSections.All)
             {
@@ -98,8 +108,6 @@ public sealed class GuestsPostgresTests(StaySimulationFactory factory)
             await world.EndAsync();
         }
     }
-
-    private static string SectionOf(PersonQuestion question) => GuidePolicy.Questions.Single(asked => question.Text.Contains(asked.Value, StringComparison.Ordinal)).Key;
 
     private static async Task EndsAsync(StaySimulation world, AgentRunStatus end, string? code, string story)
     {

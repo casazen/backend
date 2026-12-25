@@ -1,8 +1,6 @@
 using System.Globalization;
 using System.Net;
-using System.Net.Http.Headers;
 using System.Net.Http.Json;
-using System.Text;
 using System.Text.Json;
 using Casazen.Core.Agents;
 using Casazen.Core.Agents.Contracts;
@@ -276,57 +274,6 @@ public class AgentRequestsPostgresTests(AgentBuilderFactory factory) : AgentBuil
     }
 
     [PostgresFact]
-    public async Task Booking_FromTheNameAlone_AsksEverythingItNeedsOneThingAtATime()
-    {
-        var world = await WorldAsync();
-        var client = Client(world.OwnerId);
-        const string Wish = "Creare una prenotazione per guest_1";
-        var from = DateOnly.FromDateTime(Now).AddDays(20);
-        var house = world.Navigli.Id;
-        var wants = Understood("action", Wish, functions: [BookingsQuoteTool.Name, BookingsCreateTool.Name]);
-        var script = Thinks(
-            Understood("action", Wish, names: [("guest", "Luca La Rocca")], functions: [BookingsQuoteTool.Name, BookingsCreateTool.Name]),
-            new Call(BookingsQuoteTool.Name, new { }), Asks("In quale casa?", "house"),
-            wants, new Call(BookingsQuoteTool.Name, new { propertyId = house }), Asks("Quando arriva?", "date"),
-            wants, new Call(BookingsQuoteTool.Name, new { propertyId = house, checkIn = from }), Asks("Per quante notti?"),
-            wants, new Call(BookingsQuoteTool.Name, new { propertyId = house, checkIn = from, nights = 2 }), Asks("In quanti sono?"),
-            wants, new Call(BookingsQuoteTool.Name, new { propertyId = house, checkIn = from, nights = 2, adults = 2 }), Asks("Va bene questo totale o ne avete deciso un altro?"),
-            wants, Asks("Da dove arriva la prenotazione?"),
-            wants, Asks("Qual è la sua email?"),
-            wants, TwoNightsOfLuca(house, from),
-            Done("La prenotazione di guest_1 è pronta."));
-
-        var request = await StartAsync(client, "Crea una prenotazione per Luca La Rocca");
-        List<string> asked = [];
-        foreach (var answer in new[] { KeyOf(request, "Casa Navigli (TEST)"), $"{from:dd/MM/yyyy}", "due", "in due", "240 euro", "ha telefonato", "luca.larocca@example.com" })
-        {
-            asked.Add(request.GetProperty("question").GetProperty("text").GetString()!);
-            request = await AnswerAsync(client, request, answer);
-        }
-
-        Assert.Equal(
-            ["In quale casa?", "Quando arriva?", "Per quante notti?", "In quanti sono?", "Va bene questo totale o ne avete deciso un altro?", "Da dove arriva la prenotazione?", "Qual è la sua email?"], asked);
-        Assert.StartsWith("Creo la prenotazione di Luca La Rocca dal ", request.GetProperty("question").GetProperty("text").GetString());
-        Assert.Equal(("done", 0), (StatusOf(await AnswerAsync(client, request, "yes")), script.Remaining));
-        await Factory.WithDbAsync(async db =>
-        {
-            var booking = await db.Bookings.IgnoreQueryFilters().Include(stay => stay.Guest).SingleAsync(stay => stay.PropertyId == house);
-            Assert.Equal((240m, 2, "luca.larocca@example.com"), (booking.TotalPrice, (booking.CheckOutDate.Date - booking.CheckInDate.Date).Days, booking.Guest.Email));
-        });
-
-        var work = script.Requests.Where(call => call.Tools.Count > 0).ToList();
-        Assert.All(work, call => Assert.Contains("prepare a new booking with the person", call.System));
-        Assert.All(work, call => Assert.Contains("email_1", call.System));
-        Assert.Equal(["house", "checkIn", "checkOut", "guests"], work.SelectMany(call => call.Messages.TakeLast(1)).Select(NextOf).OfType<string>().Distinct());
-        Assert.DoesNotContain("prepare a new booking", script.Requests[0].System);
-
-        static string? NextOf(AgentModelMessage message) =>
-            message.Role == AgentModelRole.Tool && JsonDocument.Parse(message.Content).RootElement.TryGetProperty("output", out var output) && output.ValueKind == JsonValueKind.Object && output.TryGetProperty("next", out var next)
-                ? next.GetString()
-                : null;
-    }
-
-    [PostgresFact]
     public async Task Work_WithoutANewBooking_IsNotToldHowToMakeOne()
     {
         var world = await WorldAsync();
@@ -334,7 +281,7 @@ public class AgentRequestsPostgresTests(AgentBuilderFactory factory) : AgentBuil
 
         await StartAsync(Client(world.OwnerId), "è libera la casa?");
 
-        Assert.DoesNotContain("prepare a new booking", script.Requests[1].System);
+        Assert.DoesNotContain("bookings.create at once", script.Requests[1].System);
     }
 
     [PostgresFact]
@@ -579,17 +526,6 @@ public class AgentRequestsPostgresTests(AgentBuilderFactory factory) : AgentBuil
         guestLastName = "La Rocca",
         guestEmail = "email_1",
     });
-
-    private static async Task<HttpResponseMessage> SendAsync(HttpClient client, JsonElement request, string name, string type, string content)
-    {
-        using var form = new MultipartFormDataContent();
-        var file = new ByteArrayContent(Encoding.UTF8.GetBytes(content));
-        file.Headers.ContentType = new MediaTypeHeaderValue(type);
-        form.Add(file, "file", name);
-        if (QuestionOf(request) is { } question)
-            form.Add(new StringContent(question), "questionId");
-        return await client.PostAsync($"{Url}/{IdOf(request)}/files", form);
-    }
 }
 
 public class AgentRequestsOffPostgresTests(AgentBuilderOffFactory factory) : AgentBuilderTestBase(factory), IClassFixture<AgentBuilderOffFactory>

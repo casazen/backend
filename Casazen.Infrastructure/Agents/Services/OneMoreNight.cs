@@ -81,7 +81,7 @@ internal static class OneMoreNight
                 },
             ],
             Loop = new AgentFlowLoop { Kind = "event", MaxAiDecisions = 12, MaxRevisions = 1, OnTransientError = AgentLoopRules.RetryOnce, OnFailure = AgentLoopRules.HandOver },
-            Limits = new AgentFlowLimits { MaxSteps = 20, MaxTokens = 60_000, MaxAmount = maxAmount },
+            Limits = new AgentFlowLimits { MaxSteps = 20, MaxTokens = 30_000, MaxAmount = maxAmount },
             Ask = [AgentReasons.ToolAmountOverLimit],
         };
     }
@@ -125,7 +125,7 @@ internal static class HouseGuideByQuestions
             },
         ],
         Loop = new AgentFlowLoop { Kind = "event", MaxAiDecisions = 20, MaxRevisions = 1, OnTransientError = AgentLoopRules.RetryOnce, OnFailure = AgentLoopRules.HandOver },
-        Limits = new AgentFlowLimits { MaxSteps = 40, MaxTokens = 150_000, MaxAmount = maxAmount },
+        Limits = new AgentFlowLimits { MaxSteps = 40, MaxTokens = 90_000, MaxAmount = maxAmount },
         Ask = [AgentReasons.ToolAmountOverLimit],
     };
 }

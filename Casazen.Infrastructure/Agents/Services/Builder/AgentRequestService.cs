@@ -95,8 +95,8 @@ public sealed class AgentRequestService(
             EnsureSameQuestion(state, questionId);
             var said = state.Said(AgentRequestMessage.You, AgentBuilderTexts.Of("FileSent", BuilderPlanReader.Cut(file.FileName, 120) ?? "file"));
             return await files.ReadAsync(orgId, file, ct) is { } read
-                ? await conversation.GoOnAsync(request, (said with { Files = [.. state.Files.Where(other => other.Name != read.Name), read] }).Reopened(), ct)
-                : BuilderTurn.AskAgain(said.Reopened(), AgentBuilderTexts.Of("FileUnreadable"));
+                ? await GoOnAsync(request, said with { Files = [.. state.Files.Where(other => other.Name != read.Name), read] }, ct)
+                : BuilderTurn.AskAgain(said.Form is null ? said.Reopened() : said, AgentBuilderTexts.Of("FileUnreadable"));
         }, ct);
     }
 
@@ -190,7 +190,10 @@ public sealed class AgentRequestService(
                 return await conversation.CarryOutAsync(request, state with { Question = null }, ct);
 
             case AgentRequestQuestionPurpose.Retry when chosen is not null:
-                return await conversation.GoOnAsync(request, state.Reopened(), ct);
+                return await GoOnAsync(request, state, ct);
+
+            case AgentRequestQuestionPurpose.Data when state.Form?.Need is not null:
+                return await conversation.FillInAsync(request, state, chosen?.Key ?? answer, chosen?.Label, ct);
 
             case AgentRequestQuestionPurpose.Confirm when chosen?.Key == BuilderKeys.Yes || YesWords.Contains(SearchText.Fold(answer)):
                 // Written before anything is done: the runner looks for the yes in the database, and who comes back after a call that was cut off finds how to go on.
@@ -220,11 +223,15 @@ public sealed class AgentRequestService(
         }
 
         if (question.About is not { } about)
-            return await conversation.GoOnAsync(request, said.Reopened(), ct);
+            return await GoOnAsync(request, said, ct);
 
         var (named, words) = await conversation.ChooseAsync(request, state, about, chosen?.Key ?? answer, ct);
-        return await conversation.GoOnAsync(request, named.Reopened().Said(AgentRequestMessage.You, words), ct);
+        return await GoOnAsync(request, named.Said(AgentRequestMessage.You, words), ct);
     }
+
+    // While a function is being given its values the job is known: only the words that are not about it start from what the person wants.
+    private Task<BuilderTurn> GoOnAsync(AgentRequest request, AgentRequestState state, CancellationToken ct) =>
+        state.Form is null ? conversation.GoOnAsync(request, state.Reopened(), ct) : conversation.ResumeAsync(request, state, ct);
 
     // Words written while a draft, a match or a «not possible» is open: the conversation starts again from there, with the draft at hand.
     private async Task<BuilderTurn> WrittenAsync(AgentRequest request, AgentRequestState state, string text, CancellationToken ct)

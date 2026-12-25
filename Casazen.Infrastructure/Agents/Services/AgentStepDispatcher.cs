@@ -37,6 +37,7 @@ public sealed class AgentStepDispatcher(IServiceScopeFactory scopes, ILogger<Age
         scope.ServiceProvider.GetRequiredService<IBackgroundTenantScope>().EnterOrg(context.OrgId);
         using var credit = AiCreditScope.Enter(context.OrgId);
         using var cause = context.RunId is { } runId ? AgentRunScope.Enter(runId) : null;
+        using var spending = AgentSpending.Enter();
         var executor = scope.ServiceProvider.GetServices<IAgentStepExecutor>().LastOrDefault(known => known.Kind == context.Step.Kind);
         if (executor is null)
         {
@@ -46,13 +47,14 @@ public sealed class AgentStepDispatcher(IServiceScopeFactory scopes, ILogger<Age
 
         try
         {
-            return await executor.ExecuteAsync(context, ct);
+            var result = await executor.ExecuteAsync(context, ct);
+            return result with { Tokens = result.Tokens + spending.Tokens };
         }
         catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
         {
             logger.LogError(
                 ex, "Step {StepKey} ({Kind}) of flow {FlowId}, run {RunId} of org {OrgId} raised an error", context.Step.Key, context.Step.Kind, context.FlowId, context.RunId, context.OrgId);
-            return AgentStepResult.Fail(AgentReasons.StepError, transient: true);
+            return AgentStepResult.Fail(AgentReasons.StepError, transient: true) with { Tokens = spending.Tokens };
         }
     }
 }

@@ -24,6 +24,9 @@
   <data name="AgentToolApprovalStatus" xml:space="preserve">
     <value>How a request ended</value>
   </data>
+  <data name="AgentOutsideAskedByColleague" xml:space="preserve">
+    <value>An assistant connected with the account of a colleague asked for it. If you say yes, CasaZen does it once.</value>
+  </data>
   <data name="AgentOutsideAskedBy" xml:space="preserve">
     <value>An assistant connected with the account of {who} asked for it. If you say yes, CasaZen does it once.</value>
   </data>

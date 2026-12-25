@@ -1,4 +1,6 @@
+using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.Text;
 using System.Text.Json;
 using Casazen.Core.Agents;
 using Casazen.Core.Agents.Contracts;
@@ -110,6 +112,17 @@ public abstract class AgentBuilderTestBase(AgentBuilderFactory factory) : AgentL
     protected static string? QuestionOf(JsonElement request) => request.GetProperty("question") is { ValueKind: JsonValueKind.Object } question ? question.GetProperty("id").GetString() : null;
 
     protected async Task<JsonElement> AnswerAsync(HttpClient client, JsonElement request, string answer) => Shown(await ReadAsync(await PostAnswerAsync(client, request, answer)));
+
+    protected static async Task<HttpResponseMessage> SendAsync(HttpClient client, JsonElement request, string name, string type, string content)
+    {
+        using var form = new MultipartFormDataContent();
+        var file = new ByteArrayContent(Encoding.UTF8.GetBytes(content));
+        file.Headers.ContentType = new MediaTypeHeaderValue(type);
+        form.Add(file, "file", name);
+        if (QuestionOf(request) is { } question)
+            form.Add(new StringContent(question), "questionId");
+        return await client.PostAsync($"{Url}/{IdOf(request)}/files", form);
+    }
 
     protected static Task<HttpResponseMessage> PostConfirmAsync(HttpClient client, JsonElement request, string choice, string? autonomy = null) =>
         client.PostAsJsonAsync($"{Url}/{IdOf(request)}/confirm", new { choice, autonomy });

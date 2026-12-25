@@ -150,6 +150,10 @@ internal sealed class StaySimulation(StaySimulationFactory factory)
 
     public Task PublishTemplateAsync(string key) => Scene.PublishTemplateAsync(key);
 
+    /// <summary>The ready flow with a sentence of a person in it: the AI decides what the rules would.</summary>
+    public async Task PublishTemplateInOwnWordsAsync(string key) =>
+        await Scene.PublishAsync(OwnWords.In(await InOrgAsync(services => Task.FromResult(services.GetRequiredService<IAgentFlowTemplates>().DefinitionOf(key, "it", null)!))));
+
     public Task StartAsync(string subjectType, Guid subjectId) => Scene.StartAsync(subjectType, subjectId);
 
     public Task GuestWritesAsync(string text)

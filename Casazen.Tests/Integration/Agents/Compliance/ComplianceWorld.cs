@@ -331,23 +331,24 @@ public abstract class ComplianceTestBase(ComplianceWorld world) : AgentEngineTes
     }
 
     /// <summary>The ready flow, saved and switched on as a host does.</summary>
-    protected Task<Guid> CreateAsync(Host host, string template) => InOrgAsync(host.OrgId, async services =>
+    protected Task<Guid> CreateAsync(Host host, string template, bool inOwnWords = false) => InOrgAsync(host.OrgId, async services =>
     {
         var templates = services.GetRequiredService<IAgentFlowTemplates>();
         var flows = services.GetRequiredService<IAgentFlowService>();
+        var definition = templates.DefinitionOf(template, "it", null)!;
         var draft = new AgentFlowDraft(
-            template, templates.DefinitionOf(template, "it", null)!, AgentAutonomy.WithinLimits, Author: AgentVersionAuthor.Builder, Scripts: templates.ScriptsOf(template, "it"));
+            template, inOwnWords ? OwnWords.In(definition) : definition, AgentAutonomy.WithinLimits, Author: AgentVersionAuthor.Builder, Scripts: templates.ScriptsOf(template, "it"));
         var flow = await flows.CreateAsync(host.OrgId, host.OwnerId, draft, CancellationToken.None);
         await flows.ActivateAsync(host.OrgId, host.OwnerId, flow.Flow.Id, CancellationToken.None);
         return flow.Flow.Id;
     });
 
-    protected async Task<Guid> StartAsync(Host host, string template)
+    protected async Task<Guid> StartAsync(Host host, string template, bool inOwnWords = false)
     {
         var flowId = Guid.Empty;
         await Factory.WithDbAsync(async db => flowId = await db.AgentFlows.IgnoreQueryFilters().Where(f => f.OrgId == host.OrgId && f.Name == template).Select(f => f.Id).SingleOrDefaultAsync());
         if (flowId == Guid.Empty)
-            flowId = await CreateAsync(host, template);
+            flowId = await CreateAsync(host, template, inOwnWords);
         var start = await InOrgAsync(host.OrgId, services => services.GetRequiredService<IAgentRunStarter>().StartAsync(
             new AgentRunRequest(host.OrgId, flowId, new AgentSubject(AgentSubjectTypes.Organization, host.OrgId), AgentTriggerKind.Request, $"request:{Guid.NewGuid():N}"),
             CancellationToken.None));

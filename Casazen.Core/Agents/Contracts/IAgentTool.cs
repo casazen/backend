@@ -11,7 +11,11 @@ public interface IAgentTool
     Task<AgentToolResult> ExecuteAsync(AgentToolCall call, CancellationToken ct);
 }
 
-public sealed record AgentToolDescriptor(string Name, int Version, AgentToolEffect Effect, string Permission, string? FeatureFlag, string InputSchema, AgentConfirmation Confirmation, string Description);
+public sealed record AgentToolDescriptor(string Name, int Version, AgentToolEffect Effect, string Permission, string? FeatureFlag, string InputSchema, AgentConfirmation Confirmation, string Description)
+{
+    /// <summary>Called with only some of its values it says which ones are missing, in the order to ask them: nobody has to collect them before.</summary>
+    public bool AsksForData { get; init; }
+}
 
 public sealed record AgentToolCall(Guid OrgId, string UserId, Guid? RunId, string IdempotencyKey, JsonElement Input, bool DryRun)
 {
@@ -19,7 +23,10 @@ public sealed record AgentToolCall(Guid OrgId, string UserId, Guid? RunId, strin
     public bool AskedNow { get; init; }
 }
 
-public sealed record AgentToolResult(AgentStepOutcome Outcome, string ReasonCode, JsonElement? Output = null, AgentConfirmationRequest? Confirmation = null, IReadOnlyList<AgentEvidence>? Evidence = null);
+public sealed record AgentToolResult(AgentStepOutcome Outcome, string ReasonCode, JsonElement? Output = null, AgentConfirmationRequest? Confirmation = null, IReadOnlyList<AgentEvidence>? Evidence = null)
+{
+    public AgentToolNeed? Need { get; init; }
+}
 
 public sealed record AgentConfirmationRequest(string Code, decimal? Amount, string? Currency, IReadOnlyDictionary<string, string> Facts, DateTime? Deadline)
 {

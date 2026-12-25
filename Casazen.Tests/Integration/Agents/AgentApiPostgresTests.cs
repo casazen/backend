@@ -1,3 +1,4 @@
+using System.Data.Common;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -5,12 +6,16 @@ using Casazen.Core.Agents.Contracts;
 using Casazen.Core.Agents.Enums;
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
+using Casazen.Core.Repositories;
 using Casazen.Core.Services;
 using Casazen.Infrastructure.Agents.Jobs;
+using Casazen.Infrastructure.Agents.Services;
+using Casazen.Infrastructure.Data;
 using Casazen.Tests.Integration.Postgres;
 using Hangfire.Common;
 using Hangfire.States;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 using Moq;
 using Xunit;
@@ -22,6 +27,19 @@ public class AgentApiPostgresTests(AgentEngineFactory factory) : AgentEngineTest
     private const string Manager = "PropertyOwner,PropertyManager";
 
     private HttpClient Client(string userId) => Factory.CreateAuthenticatedClient(userId, Manager);
+
+    private Task NameAsync(string userId, string firstName, string lastName) => Factory.WithDbAsync(db => db.Users.Where(user => user.Id == userId)
+        .ExecuteUpdateAsync(set => set.SetProperty(user => user.FirstName, firstName).SetProperty(user => user.LastName, lastName)));
+
+    private async Task<List<(string? Name, bool IsMe)?>> AssigneesAsync(string userId, Guid runId)
+    {
+        var client = Client(userId);
+        var listed = (await ReadAsync(await client.GetAsync("/api/agents/runs"))).EnumerateArray().Single(run => run.GetProperty("id").GetGuid() == runId);
+        return [AssigneeOf(listed), AssigneeOf(await ReadAsync(await client.GetAsync($"/api/agents/runs/{runId}")))];
+    }
+
+    private static (string? Name, bool IsMe)? AssigneeOf(JsonElement run) =>
+        run.GetProperty("assignee") is { ValueKind: JsonValueKind.Object } person ? (person.GetProperty("name").GetString(), person.GetProperty("isMe").GetBoolean()) : null;
 
     private static object NewFlow(string definition, string? name = null, object? propertyIds = null) =>
         new { name = name ?? $"Pulizie {Guid.NewGuid():N}", goal = "La casa è pronta", definition = Json(definition), autonomy = "withinLimits", propertyIds };
@@ -310,6 +328,96 @@ public class AgentApiPostgresTests(AgentEngineFactory factory) : AgentEngineTest
     }
 
     [PostgresFact]
+    public async Task Flow_OfSomeoneWhoseNameIsAnAddress_ShowsTheTeamNoAddress()
+    {
+        var workspace = await SeedAsync();
+        var flowId = await ActiveFlowAsync(workspace, OneAgent);
+        var client = Client(await OrgTeamHttp.AddMemberAsync(Factory, workspace.OrgId, OrgRole.Admin, ["short-rent"]));
+        await NameAsync(workspace.OwnerId, "rita.bianchi@example.com", string.Empty);
+
+        var listed = (await ReadAsync(await client.GetAsync("/api/agents/flows"))).EnumerateArray().Single(flow => flow.GetProperty("id").GetGuid() == flowId);
+        var opened = await ReadAsync(await client.GetAsync($"/api/agents/flows/{flowId}"));
+
+        Assert.All(new[] { listed, opened }, flow =>
+        {
+            Assert.DoesNotContain("@example.com", flow.GetRawText(), StringComparison.Ordinal);
+            Assert.All(new[] { "owner", "createdBy" }, role => Assert.Equal((workspace.OwnerId, "Persona senza nome"), PersonOf(flow, role)));
+        });
+        Assert.Equal("Persona senza nome", Assert.Single(opened.GetProperty("versions").EnumerateArray()).GetProperty("author").GetString());
+
+        await NameAsync(workspace.OwnerId, "Rita", "Bianchi");
+        Assert.Equal((workspace.OwnerId, "Rita Bianchi"), PersonOf(await ReadAsync(await client.GetAsync($"/api/agents/flows/{flowId}")), "owner"));
+
+        static (string? Id, string? Name) PersonOf(JsonElement flow, string role) => (flow.GetProperty(role).GetProperty("id").GetString(), flow.GetProperty(role).GetProperty("name").GetString());
+    }
+
+    [PostgresFact]
+    public async Task Run_TakenOver_SaysWhoHasIt_InTheListAndInTheDetail()
+    {
+        var workspace = await SeedAsync();
+        var flowId = await ActiveFlowAsync(workspace, OneAgent);
+        var runId = await StartAsync(workspace, flowId);
+        var colleague = await OrgTeamHttp.AddMemberAsync(Factory, workspace.OrgId, OrgRole.PropertyManager, ["short-rent"]);
+        await NameAsync(workspace.OwnerId, "Rita", "Bianchi");
+        Assert.Equal([null, null], await AssigneesAsync(workspace.OwnerId, runId));
+
+        var taken = await ReadAsync(await Client(workspace.OwnerId).PostAsync($"/api/agents/runs/{runId}/take-over", null));
+
+        Assert.Equal(("Rita Bianchi", true), AssigneeOf(taken));
+        Assert.Equal(["isMe", "name"], taken.GetProperty("assignee").EnumerateObject().Select(member => member.Name).Order(StringComparer.Ordinal));
+        Assert.Equal([("Rita Bianchi", true), ("Rita Bianchi", true)], await AssigneesAsync(workspace.OwnerId, runId));
+        Assert.Equal([("Rita Bianchi", false), ("Rita Bianchi", false)], await AssigneesAsync(colleague, runId));
+
+        await ReadAsync(await Client(workspace.OwnerId).PostAsync($"/api/agents/runs/{runId}/resume", null));
+        Assert.Equal([null, null], await AssigneesAsync(workspace.OwnerId, runId));
+    }
+
+    [PostgresFact]
+    public async Task Run_TakenOverBySomeoneWhoIsGone_KeepsNoNameAndNoAddress()
+    {
+        var workspace = await SeedAsync();
+        var runId = await StartAsync(workspace, await ActiveFlowAsync(workspace, OneAgent));
+        var colleague = await OrgTeamHttp.AddMemberAsync(Factory, workspace.OrgId, OrgRole.Admin, ["short-rent"]);
+        await ReadAsync(await Client(colleague).PostAsync($"/api/agents/runs/{runId}/take-over", null));
+
+        // Who signs up without a name gets the address as the name.
+        await NameAsync(colleague, "rita.bianchi@example.com", string.Empty);
+        Assert.Equal([(null, false), (null, false)], await AssigneesAsync(workspace.OwnerId, runId));
+        Assert.Equal([(null, true), (null, true)], await AssigneesAsync(colleague, runId));
+
+        await InOrgAsync(workspace.OrgId, async services =>
+        {
+            await services.GetRequiredService<IOrgMembershipService>().DeactivateAsync(colleague);
+            await services.GetRequiredService<IUserRepository>().DeleteAsync(colleague);
+            return true;
+        });
+        Assert.Equal([(null, false), (null, false)], await AssigneesAsync(workspace.OwnerId, runId));
+    }
+
+    [PostgresFact]
+    public async Task Runs_TakenOverByMorePeople_ReadTheirNamesOnce()
+    {
+        var workspace = await SeedAsync();
+        var colleague = await OrgTeamHttp.AddMemberAsync(Factory, workspace.OrgId, OrgRole.Admin, ["short-rent"]);
+        foreach (var person in new[] { workspace.OwnerId, colleague, workspace.OwnerId })
+        {
+            var runId = await StartAsync(workspace, await ActiveFlowAsync(workspace, OneAgent));
+            await ReadAsync(await Client(person).PostAsync($"/api/agents/runs/{runId}/take-over", null));
+        }
+
+        var reads = new UserReads();
+        var runs = await InOrgAsync(workspace.OrgId, async services =>
+        {
+            var watched = new DbContextOptionsBuilder<AppDbContext>(services.GetRequiredService<DbContextOptions<AppDbContext>>()).AddInterceptors(reads).Options;
+            await using var db = ActivatorUtilities.CreateInstance<AppDbContext>(services, watched);
+            return await ActivatorUtilities.CreateInstance<AgentRunService>(services, db).ListAsync(workspace.OrgId, workspace.OwnerId, new AgentRunFilter(), CancellationToken.None);
+        });
+
+        Assert.Equal((3, 2), (runs.Count, runs.Count(run => run.Assignee is { IsMe: true })));
+        Assert.Equal(1, reads.Count);
+    }
+
+    [PostgresFact]
     public async Task Run_SaysWhatThePersonCanDoWithIt_AsTheActionsAnswer()
     {
         var workspace = await SeedAsync();
@@ -463,6 +571,21 @@ public class AgentApiPostgresTests(AgentEngineFactory factory) : AgentEngineTest
         Assert.Equal(AgentRunStatus.HandedOver, run.Status);
         Assert.Contains(run.StatusCode, new[] { AgentReasons.ToolForbidden, AgentReasons.OwnerNoAccess });
         Assert.Equal(0, Factory.Probe.OrdersOf(workspace.OrgId));
+    }
+
+    private sealed class UserReads : DbCommandInterceptor
+    {
+        private int _count;
+
+        public int Count => _count;
+
+        public override ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(
+            DbCommand command, CommandEventData eventData, InterceptionResult<DbDataReader> result, CancellationToken cancellationToken = default)
+        {
+            if (command.CommandText.Contains("\"Users\"", StringComparison.Ordinal))
+                Interlocked.Increment(ref _count);
+            return base.ReaderExecutingAsync(command, eventData, result, cancellationToken);
+        }
     }
 }
 

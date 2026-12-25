@@ -5,6 +5,7 @@ using Casazen.Core.Agents.Contracts;
 using Casazen.Core.Agents.Entities;
 using Casazen.Core.Agents.Enums;
 using Casazen.Core.Agents.Models;
+using Casazen.Core.Agents.Options;
 using Casazen.Core.Features;
 using Casazen.Infrastructure.Agents.Jobs;
 using Casazen.Infrastructure.Data;
@@ -330,6 +331,43 @@ public class AgentFlowUpdatePostgresTests : AutomationTestBase
         Assert.DoesNotContain(jobs, queued => queued.Args.Contains(fine));
         await World.RunAsync(job);
         Assert.Equal((2, AgentFlowStatus.Active), await StateAsync(behind));
+    }
+
+    // A trial costs, and nobody uses a flow that is stopped: it waits, unless the function it was written with is gone.
+    [PostgresFact]
+    public async Task Sweep_LeavesAStoppedFlowAloneUntilItGoesOn()
+    {
+        var workspace = await SeedAsync();
+        var flowId = await FlowAsync(workspace, "return casazen.test.note({ text: 'Tutto pronto' });", NoteV2.Name);
+        await InOrgAsync(workspace.OrgId, services => services.GetRequiredService<IAgentFlowService>().PauseAsync(workspace.OrgId, workspace.OwnerId, flowId, CancellationToken.None));
+        World.Shelf.Release(NoteV2.Name, 2);
+
+        await SweepUpdatesAsync();
+        Assert.DoesNotContain(World.JobsOf<AgentFlowUpdateJob>(), job => job.Args.Contains(flowId));
+
+        await InOrgAsync(workspace.OrgId, services => services.GetRequiredService<IAgentFlowService>().ActivateAsync(workspace.OrgId, workspace.OwnerId, flowId, CancellationToken.None));
+        await SweepUpdatesAsync();
+        Assert.Contains(World.JobsOf<AgentFlowUpdateJob>(), job => job.Args.Contains(flowId));
+    }
+
+    [PostgresFact]
+    public async Task TokensOfTheDayOver_TheUpdateWaitsForTomorrow()
+    {
+        var workspace = await SeedAsync();
+        var flowId = await FlowAsync(workspace, OldBooking, BookV2.Name);
+        World.Shelf.Release(BookV2.Name, 2);
+        World.Adapting.WillWrite(workspace.OrgId, NewBooking);
+        await Factory.WithDbAsync(async db =>
+        {
+            db.AgentCalls.Add(new AgentCall { OrgId = workspace.OrgId, Kind = AgentCallKind.Model, Tool = AgentTokenPurposes.Updates, Tokens = new AgentImprovementOptions().MaxTokensPerDay, At = Now });
+            await db.SaveChangesAsync();
+        });
+
+        Assert.Equal(AgentFlowUpdateResult.Later, await UpdateAsync(workspace, flowId));
+        Assert.DoesNotContain(World.Adapting.Requests, request => request.OrgId == workspace.OrgId);
+
+        Factory.Clock.Advance(TimeSpan.FromDays(1));
+        Assert.Equal(AgentFlowUpdateResult.Applied, await UpdateAsync(workspace, flowId));
     }
 
     [PostgresFact]

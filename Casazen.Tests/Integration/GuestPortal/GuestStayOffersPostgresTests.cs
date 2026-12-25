@@ -130,6 +130,25 @@ public sealed class GuestStayOffersPostgresTests(StaySimulationFactory factory)
         Assert.Equal(GuestStayOfferState.Withdrawn, (await world.OfferAsync())!.State);
     }
 
+    // The two halves of a double click: the second reads the answer before the first writes it, and the stay after.
+    [PostgresFact]
+    public async Task Offer_AcceptedWhileItIsRead_IsAcceptedAndNotOver()
+    {
+        var world = await WorldAsync();
+        var offer = await OfferAsync(world, Last + 1);
+        var clock = new Mock<TimeProvider> { CallBase = true };
+        clock.Setup(time => time.GetUtcNow()).Returns(() =>
+        {
+            Assert.Equal(HttpStatusCode.OK, Task.Run(() => AnswerAsync(world, offer.Id, "accept")).GetAwaiter().GetResult());
+            return new DateTimeOffset(world.Now, TimeSpan.Zero);
+        });
+
+        var read = await world.InOrgAsync(services => ActivatorUtilities.CreateInstance<GuestStayOffers>(services, clock.Object).LatestAsync(world.OrgId, world.StayId, CancellationToken.None));
+
+        clock.Verify(time => time.GetUtcNow(), Times.Once);
+        Assert.Equal(GuestStayOfferState.Accepted, read!.State);
+    }
+
     // The link of a guest opens one stay: an offer made to somebody else is not there.
     [PostgresFact]
     public async Task Accept_WithTheLinkOfAnotherStay_IsRefused()

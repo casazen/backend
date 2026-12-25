@@ -30,7 +30,14 @@ public sealed record AgentRunFilter(Guid? FlowId = null, AgentRunStatus? Status 
 
 public sealed record AgentOverview(IReadOnlyList<AgentRunView> Questions, int Flows, int RunsToday, int MemoryToConfirm, int Suggestions);
 
-public sealed record AgentRunView(AgentRun Run, string FlowName, AgentSubjectLabel? Subject, AgentWait? OpenWait, AgentRunDetailView? Detail = null);
+public sealed record AgentRunView(AgentRun Run, string FlowName, AgentSubjectLabel? Subject, AgentWait? OpenWait, AgentRunDetailView? Detail = null)
+{
+    /// <summary>Who took it over and still has it; <c>null</c> when it is nobody's.</summary>
+    public AgentRunAssignee? Assignee { get; init; }
+}
+
+/// <param name="Name"><c>null</c> when the person has no name to show, or is not in CasaZen any more.</param>
+public sealed record AgentRunAssignee(string? Name, bool IsMe);
 
 public sealed record AgentRunDetailView(AgentFlowDefinition Definition, string Goal, IReadOnlyList<AgentStep> Steps, IReadOnlyDictionary<string, bool?> Checks)
 {

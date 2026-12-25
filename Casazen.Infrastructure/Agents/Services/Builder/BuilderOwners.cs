@@ -15,8 +15,7 @@ public sealed class BuilderOwners(AppDbContext db, AgentBell bell, IOptions<Agen
     internal async Task<BuilderTurn> AskAsync(AgentRequest request, AgentRequestState state, AgentFlowView flow, string text, CancellationToken ct)
     {
         var now = clock.GetUtcNow().UtcDateTime;
-        var name = await db.Users.AsNoTracking().Where(user => user.Id == request.UserId).Select(user => (user.FirstName + " " + user.LastName).Trim()).FirstOrDefaultAsync(ct);
-        var who = string.IsNullOrWhiteSpace(name) ? AgentBuilderTexts.Of("Colleague") : name;
+        var who = (await AgentPeople.NamesAsync(db, [request.UserId], ct)).GetValueOrDefault(request.UserId) ?? AgentBuilderTexts.Of("Colleague");
         var asked = new AgentRequestState
         {
             Messages = [new AgentRequestMessage(AgentRequestMessage.Casazen, AgentBuilderTexts.Of("ColleagueAsks", who, flow.Flow.Name, text))],

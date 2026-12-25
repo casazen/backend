@@ -11,6 +11,7 @@ using Casazen.Core.Multitenancy;
 using Casazen.Infrastructure.Agents.Jobs;
 using Casazen.Infrastructure.Agents.Services.Evaluations;
 using Casazen.Infrastructure.Data;
+using Casazen.Tests.Integration.Agents.Consumption;
 using Casazen.Tests.Unit;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.TestHost;
@@ -31,6 +32,8 @@ public sealed class ManagementWorld : CasazenWebApplicationFactory
 
     internal ManagementPolicyModel Model { get; } = new();
 
+    internal AiMeter Meter { get; } = new();
+
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         base.ConfigureWebHost(builder);
@@ -43,6 +46,7 @@ public sealed class ManagementWorld : CasazenWebApplicationFactory
             services.RemoveAll<IAgentModel>();
             services.AddSingleton<IAgentModel>(Model);
         });
+        Meter.Place(builder);
     }
 }
 

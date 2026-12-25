@@ -31,7 +31,7 @@ internal sealed record BuilderContext(Guid OrgId, string UserId, BuilderAbilitie
     public bool MayAsk(AgentBuilderOptions limits) => State.MayAsk(limits.MaxQuestions, limits.MaxDataQuestions);
 
     public object Conversation() =>
-        State.Messages.TakeLast(MaxMessages).Select(message => new { from = message.From == AgentRequestMessage.You ? "person" : "casazen", text = Refs.WithoutContacts(message.Text) });
+        State.Messages.Where(message => !message.IsNotForTheAi).TakeLast(MaxMessages).Select(message => new { from = message.From == AgentRequestMessage.You ? "person" : "casazen", text = Refs.WithoutContacts(message.Text) });
 
     /// <param name="withIds">The functions want the identifiers: a script and a flow are written with the references only.</param>
     public object KnownNames(bool withIds = false) => State.Names.Select((name, index) => new { @ref = Refs.Of(name), said = name.Words, name = name.Label, known = name.Id is not null, id = withIds ? name.Id : null });
@@ -164,10 +164,10 @@ internal sealed partial class BuilderRefs
     private static partial Regex Reference();
 
     [GeneratedRegex(@"[A-Za-z0-9._%+\-]{1,64}@[A-Za-z0-9\-]{1,64}(?:\.[A-Za-z0-9\-]{2,64})+", RegexOptions.CultureInvariant)]
-    private static partial Regex Email();
+    internal static partial Regex Email();
 
     [GeneratedRegex(@"(?<![\p{L}\p{N}])(?:\+|00)?\d(?:[ .\-/()]{0,2}\d){6,14}(?![\p{L}\p{N}])", RegexOptions.CultureInvariant)]
-    private static partial Regex Phone();
+    internal static partial Regex Phone();
 
     [GeneratedRegex(@"\[(?:(?:ospite|fornitore|proprietario|persona|prenotazione)_\d{1,5}(?:_\d{1,5})?|email|tel|cf|iban|carta|documento|codice|omesso)\]", RegexOptions.CultureInvariant)]
     private static partial Regex Hidden();

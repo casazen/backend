@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Net;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using Casazen.Core.Agents.Contracts;
 using Casazen.Core.Agents.Models;
@@ -72,7 +73,7 @@ internal sealed partial class SimulatedProvider : HttpMessageHandler
 
         // The faults are those of who decides: the reading of a text has its own way to go wrong.
         var decision = ask.IsReading ? 0 : Interlocked.Increment(ref _decisions);
-        var answer = Spoil(ask, decision) ?? Policy(ask);
+        var answer = Spoil(ask, decision) ?? Closing(ask, Policy(ask));
         if (answer.IsError)
             return new HttpResponseMessage(HttpStatusCode.ServiceUnavailable) { Content = new StringContent("{}") };
 
@@ -90,6 +91,10 @@ internal sealed partial class SimulatedProvider : HttpMessageHandler
                 Encoding.UTF8, "application/json"),
         };
     }
+
+    // In these cases the work is over once such an action succeeds, so the answer says so as the tool asks.
+    private static ProviderAnswer Closing(ProviderAsk ask, ProviderAnswer answer) =>
+        answer.Tool is { } tool && ask.Closing.Contains(tool) ? ProviderAnswer.Call(tool, JsonNode.Parse(answer.Text)!.AsObject().Append(new("closing", "Fatto.")).ToDictionary()) : answer;
 
     private ProviderAnswer? Spoil(ProviderAsk ask, int decision) => Fault switch
     {
@@ -141,6 +146,9 @@ internal sealed record ProviderAsk(string System, IReadOnlyList<string> Tools, J
 {
     public bool IsReading => Reading is not null;
 
+    /// <summary>The tools that take the words closing the work together with the last action.</summary>
+    public IReadOnlySet<string> Closing { get; private init; } = new HashSet<string>();
+
     public ProviderTurn? Last => Turns.Count == 0 ? null : Turns[^1];
 
     /// <summary>Something was said after the last action: an answer of the person, or a no.</summary>
@@ -173,6 +181,10 @@ internal sealed record ProviderAsk(string System, IReadOnlyList<string> Tools, J
         var tools = request.TryGetProperty("tools", out var offered)
             ? offered.EnumerateArray().Select(tool => tool.GetProperty("function").GetProperty("name").GetString()!.Replace("__", ".", StringComparison.Ordinal)).ToList()
             : [];
+        var closing = tools.Count == 0
+            ? []
+            : offered.EnumerateArray().Select((tool, index) => (Name: tools[index], Parameters: tool.GetProperty("function").Find("parameters")))
+                .Where(tool => tool.Parameters?.Find("properties")?.Find("closing") is not null).Select(tool => tool.Name).ToHashSet(StringComparer.Ordinal);
         var messages = request.GetProperty("messages").EnumerateArray().ToList();
         var system = TextOf(messages[0]);
         var first = TextOf(messages[1]);
@@ -203,7 +215,7 @@ internal sealed record ProviderAsk(string System, IReadOnlyList<string> Tools, J
             }
         }
 
-        return new ProviderAsk(system, tools, Parse(first[(first.IndexOf('\n', StringComparison.Ordinal) + 1)..]), turns, notes, null);
+        return new ProviderAsk(system, tools, Parse(first[(first.IndexOf('\n', StringComparison.Ordinal) + 1)..]), turns, notes, null) { Closing = closing };
     }
 
     private static string TextOf(JsonElement message) => message.GetProperty("content").GetString() ?? string.Empty;

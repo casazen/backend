@@ -89,6 +89,9 @@ internal sealed record CleaningScenario(string Name, CleaningEnd End)
 
     public ModelFault Fault { get; init; }
 
+    /// <summary>Whether a person added a sentence to the flow, so that the AI decides instead of the rules. Unset, the case ends the same way with both.</summary>
+    public bool? InOwnWords { get; init; }
+
     /// <summary>How many processes work on the same case at the same moment.</summary>
     public int Workers { get; init; } = 1;
 

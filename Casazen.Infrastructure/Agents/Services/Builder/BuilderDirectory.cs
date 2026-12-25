@@ -83,7 +83,7 @@ public sealed class BuilderDirectory(AppDbContext db, IAgentAccess access, TimeP
                     string.IsNullOrWhiteSpace(supplier.DisplayName) ? legalNames.FirstOrDefault(profile => profile.OrgId == supplier.Id)?.LegalName : supplier.DisplayName))
                 .Where(supplier => supplier.Label.Length > 0)
                 .OrderBy(supplier => supplier.Label, StringComparer.CurrentCultureIgnoreCase)],
-            [.. team.Select(person => NameOf(AgentRequestNameKind.Colleague, person.Id, $"{person.FirstName} {person.LastName}")).Where(person => person.Label.Length > 0)],
+            [.. team.Select(person => NameOf(AgentRequestNameKind.Colleague, person.Id, AgentPeople.NameToShow($"{person.FirstName} {person.LastName}"))).Where(person => person.Label.Length > 0)],
             [.. owners.Select(owner => NameOf(AgentRequestNameKind.Owner, owner.Id.ToString("D"), $"{owner.FirstName} {owner.LastName}")).Where(owner => owner.Label.Length > 0)],
             [.. houses.SelectMany(house => new[] { house.Name, house.City }).Where(word => !string.IsNullOrWhiteSpace(word)).Distinct(StringComparer.OrdinalIgnoreCase)]);
     }

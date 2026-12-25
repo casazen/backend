@@ -25,6 +25,7 @@ public sealed class AgentImprover(
     AgentCaseBook cases,
     AgentCandidateWriter writer,
     AgentImprovementTrials trials,
+    AgentUpkeepBudget budget,
     IAgentAccess access,
     IAgentSettingsService settings,
     AgentBell bell,
@@ -62,7 +63,7 @@ public sealed class AgentImprover(
         var left = options.Value.MaxCandidatesPerNight;
         foreach (var (used, group, closed) in found.OrderByDescending(one => one.Group.Corrections.Count > 0).ThenByDescending(one => one.Group.Lessons.Count))
         {
-            if (left == 0)
+            if (left == 0 || !await budget.HasRoomAsync(orgId, ct))
                 return;
 
             var plan = await cases.PlanAsync(used.Flow, group, closed, ct);

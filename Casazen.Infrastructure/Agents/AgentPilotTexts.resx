@@ -1,0 +1,120 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="CleaningDone" xml:space="preserve">
+    <value>La pulizia è organizzata: aspetto il fornitore.</value>
+  </data>
+  <data name="CleaningTeam" xml:space="preserve">
+    <value>Questa pulizia la fa la tua squadra.</value>
+  </data>
+  <data name="CleaningTakenOver" xml:space="preserve">
+    <value>Segui tu questa pulizia.</value>
+  </data>
+  <data name="CleaningNoTime" xml:space="preserve">
+    <value>Non c’è più tempo per pulire la casa prima del prossimo arrivo. Come vuoi procedere?</value>
+  </data>
+  <data name="CleaningNobodyLeft" xml:space="preserve">
+    <value>Nessuno dei tuoi fornitori può fare questa pulizia: hanno rifiutato, non hanno risposto o non sono disponibili. Come vuoi procedere?</value>
+  </data>
+  <data name="CleaningProofAsked" xml:space="preserve">
+    <value>Il lavoro dovrebbe essere finito e ho già chiesto al fornitore di chiuderlo, senza risposta. Come vuoi procedere?</value>
+  </data>
+  <data name="CleaningPhotosMissing" xml:space="preserve">
+    <value>Il lavoro è chiuso ma mancano delle foto, e non si possono più aggiungere. Come vuoi procedere?</value>
+  </data>
+  <data name="GuestTold" xml:space="preserve">
+    <value>Ho avvisato chi arriva che la casa è pronta.</value>
+  </data>
+  <data name="GuestNotTold" xml:space="preserve">
+    <value>Non c’è nessuno da avvisare.</value>
+  </data>
+  <data name="StayNothingToRead" xml:space="preserve">
+    <value>Non c’è nessun messaggio senza risposta.</value>
+  </data>
+  <data name="StayUnclear" xml:space="preserve">
+    <value>Non ho capito che cosa chiede l’ospite nel suo messaggio. Che cosa chiede?</value>
+  </data>
+  <data name="StayNoChange" xml:space="preserve">
+    <value>L’ospite non chiede di cambiare il soggiorno.</value>
+  </data>
+  <data name="StayPersonNeeded" xml:space="preserve">
+    <value>L’ospite chiede di cambiare il soggiorno, ma parla anche di soldi o di qualcosa di urgente. Come vuoi rispondere?</value>
+  </data>
+  <data name="StayChangeAsked" xml:space="preserve">
+    <value>L’ospite chiede di cambiare il soggiorno.</value>
+  </data>
+  <data name="StayWhichDates" xml:space="preserve">
+    <value>L’ospite vuole cambiare il soggiorno ma non dice quali date. Che date gli offriamo?</value>
+  </data>
+  <data name="StayOffered" xml:space="preserve">
+    <value>Ho mandato l’offerta all’ospite.</value>
+  </data>
+  <data name="StayTold" xml:space="preserve">
+    <value>Ho scritto all’ospite che il cambio non è possibile.</value>
+  </data>
+  <data name="StayNothingElse" xml:space="preserve">
+    <value>Non c’è altro da fare per questa richiesta.</value>
+  </data>
+  <data name="StayAges" xml:space="preserve">
+    <value>Per calcolare il prezzo serve l’età dei bambini. Quanti anni hanno?</value>
+  </data>
+  <data name="StayAskHost" xml:space="preserve">
+    <value>Non posso cambiare queste date senza di te. Come vuoi procedere?</value>
+  </data>
+  <data name="GuideAskArrival" xml:space="preserve">
+    <value>Come arrivano alla casa gli ospiti? Per esempio la via, il piano, la porta, il citofono e la fermata più vicina.</value>
+  </data>
+  <data name="GuideAskCheckInHours" xml:space="preserve">
+    <value>Da che ora a che ora possono entrare? E se arrivano in ritardo?</value>
+  </data>
+  <data name="GuideAskParking" xml:space="preserve">
+    <value>Dove parcheggiano gli ospiti? È gratis?</value>
+  </data>
+  <data name="GuideAskHouse" xml:space="preserve">
+    <value>Che cosa devono sapere della casa? Per esempio riscaldamento, acqua calda, elettrodomestici, rifiuti e rumore.</value>
+  </data>
+  <data name="GuideAskDeparture" xml:space="preserve">
+    <value>Che cosa devono fare prima di partire? Per esempio chiavi, rifiuti, finestre e luci.</value>
+  </data>
+  <data name="GuideAskCheckOutHours" xml:space="preserve">
+    <value>Entro che ora devono uscire? Possono lasciare i bagagli?</value>
+  </data>
+  <data name="GuideAskLocalTips" xml:space="preserve">
+    <value>Quali posti consigli qui vicino? Per esempio dove mangiare, negozi, farmacia, spiaggia e trasporti.</value>
+  </data>
+  <data name="GuideEnterBetween" xml:space="preserve">
+    <value>Gli ospiti entrano dalle {0} alle {1}.</value>
+  </data>
+  <data name="GuideEnterFrom" xml:space="preserve">
+    <value>Gli ospiti entrano dalle {0}.</value>
+  </data>
+  <data name="GuideLeaveBy" xml:space="preserve">
+    <value>Gli ospiti escono entro le {0}.</value>
+  </data>
+  <data name="GuideFreeParking" xml:space="preserve">
+    <value>C’è un parcheggio gratuito.</value>
+  </data>
+  <data name="GuidePaidParking" xml:space="preserve">
+    <value>C’è un parcheggio a pagamento.</value>
+  </data>
+  <data name="GuideGarage" xml:space="preserve">
+    <value>C’è un garage.</value>
+  </data>
+  <data name="GuideDone" xml:space="preserve">
+    <value>La guida è pronta. Come si entra, la rete e i contatti li aggiungi tu nella pagina della guida.</value>
+  </data>
+  <data name="ComplianceMore" xml:space="preserve">
+    <value>Gli altri problemi sono nelle attività aperte.</value>
+  </data>
+</root>

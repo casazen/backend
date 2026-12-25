@@ -35,6 +35,7 @@ internal enum CleaningVariant
 {
     RulesOnly,
     OneAgent,
+    OneAgentInOwnWords,
     ManyAgents,
 }
 
@@ -123,7 +124,17 @@ internal sealed class CleaningSimulation(CleaningSimulationFactory factory, Clea
             await InScopeAsync(services => services.GetRequiredService<AgentSweepJob>().ExecuteAsync(CancellationToken.None));
         }
 
-        return await ReportAsync();
+        var result = await ReportAsync();
+        await CloseMarketplaceAsync();
+        return result;
+    }
+
+    // The marketplace is the same for every organization: a supplier left open would answer the searches of the next cases.
+    private Task CloseMarketplaceAsync()
+    {
+        var suppliers = _plans.Keys.ToList();
+        return InScopeAsync(services => services.GetRequiredService<AppDbContext>().SupplierProfiles
+            .Where(profile => suppliers.Contains(profile.OrgId)).ExecuteUpdateAsync(set => set.SetProperty(profile => profile.GuestPortalMarketplaceEnabled, false)));
     }
 
     public DateTime At(Moment moment) => Factory.At(moment.Day, moment.Hour, moment.Minute);
@@ -254,6 +265,8 @@ internal sealed class CleaningSimulation(CleaningSimulationFactory factory, Clea
         {
             var flows = services.GetRequiredService<IAgentFlowService>();
             var definition = services.GetRequiredService<IAgentFlowTemplates>().DefinitionOf(CleaningsBetweenStays.Key, "it", scenario.Limit)!;
+            if (scenario.InOwnWords ?? variant is CleaningVariant.OneAgentInOwnWords or CleaningVariant.ManyAgents)
+                definition = OwnWords.In(definition);
             var flow = await flows.CreateAsync(
                 OrgId, OwnerId, new AgentFlowDraft(FlowName, variant == CleaningVariant.ManyAgents ? WithMoreAgents(definition, services.GetRequiredService<AgentVocabulary>().Current()) : definition, AgentAutonomy.WithinLimits), CancellationToken.None);
             if (scenario.Limit is null)

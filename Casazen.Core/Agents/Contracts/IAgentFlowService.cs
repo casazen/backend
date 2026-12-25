@@ -64,13 +64,14 @@ public sealed record AgentFlowChange(
     bool AllProperties = false,
     string? OwnerId = null);
 
+/// <param name="People">The names of the people of the flow, by their identifier: <c>null</c> for who has none to show, nothing for who is not in CasaZen any more.</param>
 public sealed record AgentFlowView(
     AgentFlow Flow,
     AgentFlowVersion Version,
     AgentFlowDefinition Definition,
     bool CanEdit,
     AgentFlowStats Stats,
-    IReadOnlyDictionary<string, string> People,
+    IReadOnlyDictionary<string, string?> People,
     AgentFlowDetailView? Detail = null);
 
 public sealed record AgentFlowStats(int Done30Days, int Total30Days, int AskedYou30Days, int Running);

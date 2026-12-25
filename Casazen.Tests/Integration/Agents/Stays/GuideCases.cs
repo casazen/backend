@@ -10,6 +10,9 @@ internal sealed record GuideCase(string Name)
 {
     public ProviderFault Fault { get; init; }
 
+    /// <summary>Whether a person added a sentence to the flow, so that the AI decides instead of the rules. Unset, the case ends the same way with both.</summary>
+    public bool? InOwnWords { get; init; }
+
     public Action<Property>? House { get; init; }
 
     public GuestHouseGuide? Before { get; init; }
@@ -92,8 +95,8 @@ internal static class GuideCases
                 ["arrival"] = "a", ["checkInHours"] = "b", ["parking"] = "c", ["house"] = "d", ["departure"] = "e", ["checkOutHours"] = "f", ["localTips"] = "g",
             },
         },
-        new("inventa una distanza") { Fault = ProviderFault.Invents, Asked = ["arrival", "house", "departure", "localTips"], Written = Empty("parking") },
-        new("inventa un codice") { Fault = ProviderFault.InsistsOnInventing, Asked = ["arrival", "house", "departure", "localTips"], Written = Empty("parking") },
+        new("inventa una distanza") { Fault = ProviderFault.Invents, InOwnWords = true, Asked = ["arrival", "house", "departure", "localTips"], Written = Empty("parking") },
+        new("inventa un codice") { Fault = ProviderFault.InsistsOnInventing, InOwnWords = true, Asked = ["arrival", "house", "departure", "localTips"], Written = Empty("parking") },
         new("la persona smette di rispondere")
         {
             Replies = new Dictionary<string, PersonReply?> { ["parking"] = null },
@@ -112,14 +115,31 @@ internal static class GuideCases
         },
         new("il fornitore sbaglia una volta") { Fault = ProviderFault.FailsOnce },
         new("argomenti sbagliati una volta") { Fault = ProviderFault.WritesBadArgumentsOnce },
-        new("dice di avere finito senza chiedere nulla") { Fault = ProviderFault.SaysDoneTooSoon },
+        new("dice di avere finito senza chiedere nulla") { Fault = ProviderFault.SaysDoneTooSoon, InOwnWords = true },
         new("il fornitore non risponde")
         {
             Fault = ProviderFault.NeverAnswers,
+            InOwnWords = true,
             Asked = [],
             Written = Empty([.. Usual.Keys]),
             End = AgentRunStatus.HandedOver,
             EndCode = AgentReasons.AiUnavailable,
+        },
+        new("il fornitore non risponde quando serve scrivere")
+        {
+            Fault = ProviderFault.NeverAnswers,
+            InOwnWords = false,
+            Asked = ["arrival"],
+            Written = Empty([.. Usual.Keys]),
+            End = AgentRunStatus.HandedOver,
+            EndCode = AgentReasons.AiUnavailable,
+        },
+        new("la persona non sa niente e l’AI non serve")
+        {
+            Fault = ProviderFault.NeverAnswers,
+            InOwnWords = false,
+            Replies = Unknown.ToDictionary(section => section, _ => (PersonReply?)PersonReply.Says("Non lo so.")),
+            Written = Empty([.. Unknown]),
         },
     ];
 

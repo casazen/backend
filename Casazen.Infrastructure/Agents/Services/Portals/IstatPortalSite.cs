@@ -27,6 +27,8 @@ public sealed class IstatPortalSite(IPortalCatalog catalog, IPortalWork work, Po
     public async Task<IstatSiteCheck> CheckAsync(IstatSiteWork about, string? regionIstatCode, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(about);
+        if (!featureFlags.IsOn(FeatureFlags.AgentBrowser))
+            return new IstatSiteCheck(IstatBlockCodes.SiteOff, null, null, null, false);
 
         var card = regionIstatCode is null
             ? null
@@ -38,8 +40,6 @@ public sealed class IstatPortalSite(IPortalCatalog catalog, IPortalWork work, Po
         var submit = SubmitOf(card);
         if (card.Status != PortalCardStatus.Verified)
             return Of(submit is null ? IstatBlockCodes.SiteToVerifyReadOnly : IstatBlockCodes.SiteToVerify, false);
-        if (!featureFlags.IsOn(FeatureFlags.AgentBrowser))
-            return Of(submit is null ? IstatBlockCodes.SiteReadOnly : IstatBlockCodes.SiteOff, false);
 
         var receipt = ReceiptOf(card) is { } read && (await work.PreviewAsync(JobOf(about, card, read), ct)).Ok;
         return Of(submit is null ? IstatBlockCodes.SiteReadOnly : BlockOf(await work.PreviewAsync(JobOf(about, card, submit), ct)), receipt);

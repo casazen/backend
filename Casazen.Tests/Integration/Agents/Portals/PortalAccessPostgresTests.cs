@@ -4,7 +4,9 @@ using System.Text.Json;
 using Casazen.Core.Agents.Enums;
 using Casazen.Core.Agents.Portals;
 using Casazen.Core.Agents.Options;
+using Casazen.Core.Entities.Enums;
 using Casazen.Tests.Integration.Postgres;
+using Microsoft.EntityFrameworkCore;
 using Xunit;
 
 namespace Casazen.Tests.Integration.Agents.Portals;
@@ -39,6 +41,25 @@ public class PortalAccessPostgresTests(PortalWorld world) : PortalTestBase(world
         // Trying a connection sends nothing: the operation that files something was only looked at.
         Assert.Equal((1, 0), (Portal.PasswordsReceived, Portal.FilingsReceived));
         await AssertNothingLeakedAsync(workspace, id, FakePortal.User, FakePortal.Password);
+    }
+
+    // Without the holder the page would say that the access is of nobody, and that CasaZen gave the consent.
+    [PostgresFact]
+    public async Task Holder_WhoseNameIsAnAddress_StaysTheHolderWithoutTheAddress()
+    {
+        var workspace = await SeedHouseAsync();
+        var id = await CreateAsync(workspace, WithCode("otpApp", TotpKey));
+        await Factory.WithDbAsync(db => db.Users.Where(user => user.Id == workspace.OwnerId)
+            .ExecuteUpdateAsync(set => set.SetProperty(user => user.FirstName, "rita.bianchi@example.com").SetProperty(user => user.LastName, string.Empty)));
+        var client = Client(await OrgTeamHttp.AddMemberAsync(Factory, workspace.OrgId, OrgRole.Admin, ["short-rent"]));
+
+        var opened = await ReadAsync(await client.GetAsync($"{Route}/{id}"));
+        var accesses = await ReadAsync(await client.GetAsync($"{Route}/{id}/accesses"));
+
+        Assert.DoesNotContain("@example.com", opened.GetRawText() + accesses.GetRawText(), StringComparison.Ordinal);
+        var consent = accesses.EnumerateArray().Single(entry => Text(entry, "kind") == "consent");
+        Assert.All(new[] { opened.GetProperty("holder"), consent.GetProperty("by") }, person =>
+            Assert.Equal((workspace.OwnerId, "Persona senza nome"), (Text(person, "id"), Text(person, "name"))));
     }
 
     [PostgresFact]

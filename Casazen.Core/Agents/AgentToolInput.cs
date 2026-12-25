@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Casazen.Core.Agents.Contracts;
 using Casazen.Core.Agents.Models;
 
@@ -11,6 +12,23 @@ public static class AgentToolInput
     {
         ArgumentNullException.ThrowIfNull(tool);
         return AgentJson.Fingerprint($"{tool.Name}@{tool.Version}", input);
+    }
+
+    /// <summary>The same input with these values in it, in the place of the ones with the same name.</summary>
+    public static JsonElement With(JsonElement input, object values)
+    {
+        var members = JsonObject.Create(input) ?? [];
+        foreach (var value in AgentJson.ToElement(values).EnumerateObject())
+            members[value.Name] = JsonNode.Parse(value.Value.GetRawText());
+        return AgentJson.ToElement(members);
+    }
+
+    public static JsonElement Without(JsonElement input, params ReadOnlySpan<string> names)
+    {
+        var members = JsonObject.Create(input) ?? [];
+        foreach (var name in names)
+            members.Remove(name);
+        return AgentJson.ToElement(members);
     }
 
     /// <summary>The wait for the yes to a write the runner did not let through.</summary>

@@ -13,6 +13,11 @@ public sealed class AgentImprovementOptions
     /// <summary>The trials use the AI credit of the organization: no more than this many new versions are tried in a night.</summary>
     public int MaxCandidatesPerNight { get; set; } = 2;
 
+    /// <summary>
+    /// What an organization may spend in a day on the better versions of its flows and on their updates: the credit is for the work of the flows. 0 turns the limit off.
+    /// </summary>
+    public int MaxTokensPerDay { get; set; } = 20_000;
+
     /// <summary>The cases of each kind the two versions are tried on.</summary>
     public int TrialCases { get; set; } = 10;
 }

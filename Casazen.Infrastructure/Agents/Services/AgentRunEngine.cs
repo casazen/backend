@@ -55,7 +55,8 @@ public sealed class AgentRunEngine(
     // The AI or the person did not answer, and nothing is wrong with the case: a flow that goes on after a failure does its other steps without them.
     private static readonly HashSet<string> NobodyThere = new(StringComparer.Ordinal)
     {
-        AgentReasons.AiUnavailable, AgentReasons.AiOutOfCredit, AgentReasons.AiAnswerInvalid, AgentReasons.TokenLimit, AgentReasons.DecisionLimit, AgentReasons.ConfirmExpired,
+        AgentReasons.AiUnavailable, AgentReasons.AiOutOfCredit, AgentReasons.AiAnswerInvalid, AgentReasons.TokenLimit, AgentReasons.FlowDayLimit, AgentReasons.DecisionLimit,
+        AgentReasons.ConfirmExpired,
     };
 
     private static readonly TimeSpan EarlyTolerance = TimeSpan.FromSeconds(1);

@@ -37,6 +37,10 @@ public sealed record GuideSection(string Key, int MaxLength, string Ask, Func<Gu
 /// </summary>
 public static class GuideSections
 {
+    internal const string FreeParking = "There is free parking.";
+    internal const string PaidParking = "There is parking, to be paid.";
+    internal const string Garage = "There is a garage.";
+
     public static IReadOnlyList<GuideSection> All { get; } =
     [
         new("arrival", 2_000, "How do the guests reach the house: address in words, floor, door, bell, the nearest stop?", guide => guide.Arrival, (guide, text) => guide with { Arrival = text }),
@@ -76,7 +80,7 @@ public static class GuideSections
         {
             "checkInHours" => house.CheckInFrom is not { } first ? null : house.CheckInTo is { } last ? $"The guests enter from {Hour(first)} to {Hour(last)}." : $"The guests enter from {Hour(first)}.",
             "checkOutHours" => house.CheckOutBy is { } latest ? $"The guests leave by {Hour(latest)}." : null,
-            "parking" => Has(house, PropertyAmenity.FreeParking, "There is free parking.") ?? Has(house, PropertyAmenity.PaidParking, "There is parking, to be paid.") ?? Has(house, PropertyAmenity.Garage, "There is a garage."),
+            "parking" => Has(house, PropertyAmenity.FreeParking, FreeParking) ?? Has(house, PropertyAmenity.PaidParking, PaidParking) ?? Has(house, PropertyAmenity.Garage, Garage),
             "house" => RulesOf(house),
             _ => null,
         };

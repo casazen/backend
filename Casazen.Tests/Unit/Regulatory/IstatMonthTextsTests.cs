@@ -1,10 +1,14 @@
 using System.Collections;
 using System.Globalization;
+using Casazen.Core.Agents.Contracts;
 using Casazen.Core.Regulatory;
 using Casazen.Core.Regulatory.Contracts;
 using Casazen.Core.Services;
 using Casazen.Infrastructure.Agents.Services;
+using Casazen.Infrastructure.Agents.Services.Portals;
 using Casazen.Infrastructure.Regulatory;
+using Casazen.Tests.Unit.Services;
+using Moq;
 using Xunit;
 
 namespace Casazen.Tests.Unit.Regulatory;
@@ -75,6 +79,24 @@ public class IstatMonthTextsTests
             Assert.All(IstatMonthTexts.Why(plan, pair.culture), why => Assert.Contains(why, text, StringComparison.Ordinal));
             Assert.Contains("41", text, StringComparison.Ordinal);
         });
+    }
+
+    [Fact]
+    public void Why_WhereCasaZenWorksOnNoSite_SaysOnlyWhyTheDirectLinkCannot()
+    {
+        var plan = Plan with { DirectBlock = IstatBlockCodes.DirectToVerify, SiteBlock = IstatBlockCodes.SiteOff };
+
+        Assert.Equal(["Il collegamento diretto con la tua Regione è ancora da verificare."], IstatMonthTexts.Why(plan, Italian));
+    }
+
+    [Fact]
+    public async Task Site_WithTheSitesOff_IsNotLookedFor()
+    {
+        var site = new IstatPortalSite(Mock.Of<IPortalCatalog>(MockBehavior.Strict), Mock.Of<IPortalWork>(MockBehavior.Strict), null!, new TestFeatureFlags());
+
+        var check = await site.CheckAsync(new IstatSiteWork(Guid.NewGuid(), null, Guid.NewGuid(), Plan.Month, Plan.Totals), "03", CancellationToken.None);
+
+        Assert.Equal(new IstatSiteCheck(IstatBlockCodes.SiteOff, null, null, null, false), check);
     }
 
     [Fact]

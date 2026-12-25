@@ -69,4 +69,22 @@ public class AgentStepDispatcherTests
         Assert.Equal(AgentReasons.Done, result.ReasonCode);
         _tenant.Verify(tenant => tenant.EnterOrg(context.OrgId), Times.Once);
     }
+
+    [Fact]
+    public async Task Step_WhoseActionAsksTheAi_CostsThatToo()
+    {
+        var reads = Executor(AgentStepKind.Agent);
+        reads.Setup(e => e.ExecuteAsync(It.IsAny<AgentStepContext>(), It.IsAny<CancellationToken>())).Returns(async () =>
+        {
+            var model = new ScriptedAgentModel().Answers(new { topic = "other" });
+            await new UntrustedReader(model, NullLogger<UntrustedReader>.Instance).ReadAsync(
+                Guid.NewGuid(), "Buongiorno", """{"type":"object","properties":{"topic":{"enum":["other"]}},"required":["topic"]}""", AgentTokenPurposes.Agents, CancellationToken.None);
+            return AgentStepResult.Done(AgentReasons.Done) with { Tokens = 7 };
+        });
+
+        var result = await DispatchAsync(Context(AgentStepKind.Agent), reads.Object);
+
+        Assert.True(result.Tokens > 7, $"{result.Tokens} tokens");
+        Assert.Null(AgentSpending.Unanswered);
+    }
 }

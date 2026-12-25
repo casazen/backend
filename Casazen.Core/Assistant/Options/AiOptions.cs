@@ -20,6 +20,9 @@ public class AiOptions
 
     public string Model { get; set; } = "deepseek-v4-flash";
 
+    /// <summary>A cheaper model of the same provider for the agents to read and sort texts with. Without it <see cref="Model"/> does that too.</summary>
+    public string? LightModel { get; set; }
+
     public string AnthropicBaseUrl { get; set; } = "https://api.deepseek.com/anthropic";
 
     public string OpenAiBaseUrl { get; set; } = "https://api.deepseek.com";

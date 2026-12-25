@@ -43,8 +43,8 @@ public sealed class AgentPortalDtoMapper(AgentTexts texts, IPortalCatalog catalo
         {
             HasCredentials = view.HasCredentials,
             HasOtpSecret = view.HasTotp,
-            Holder = Person(row.HolderUserId, view.HolderName),
-            Delegate = Person(view.DelegateUserId, view.DelegateName),
+            Holder = texts.Person(row.HolderUserId, view.People),
+            Delegate = texts.Person(view.DelegateUserId, view.People),
             SpidProvider = view.SpidProvider,
             CodeEmail = view.CodeEmail,
             CodePhone = view.CodePhone,
@@ -62,7 +62,7 @@ public sealed class AgentPortalDtoMapper(AgentTexts texts, IPortalCatalog catalo
         var log = entry.Log;
         return new AgentPortalAccessDto(
             log.Id, AgentDtoMapper.NameOf(log.Kind), AgentDtoMapper.NameOf(log.Outcome), log.ReasonCode,
-            texts.Reason(log.ReasonCode, log.Outcome == PortalAccessOutcome.Ok ? AgentStepOutcome.Ok : AgentStepOutcome.Failed, null), log.At, log.RunId, Person(log.UserId, entry.UserName));
+            texts.Reason(log.ReasonCode, log.Outcome == PortalAccessOutcome.Ok ? AgentStepOutcome.Ok : AgentStepOutcome.Failed, null), log.At, log.RunId, texts.Person(log.UserId, entry.People));
     }
 
     public static AgentPortalRequestDto Request(PortalCredentialRequest request)
@@ -102,6 +102,4 @@ public sealed class AgentPortalDtoMapper(AgentTexts texts, IPortalCatalog catalo
         texts.Reason(code, AgentStepOutcome.Failed, new Dictionary<string, string>(StringComparer.Ordinal) { ["portal"] = texts.Pick(view.Card?.Name) ?? view.Connection.Label });
 
     private string Text(string key) => PortalTexts.Get(key);
-
-    private static AgentPersonDto? Person(string? id, string? name) => id is null || name is null ? null : new AgentPersonDto(id, name);
 }

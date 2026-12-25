@@ -1,4 +1,6 @@
 using System.Text.Json;
+using Casazen.Infrastructure.Agents;
+using Casazen.Infrastructure.Agents.Services;
 using Casazen.Infrastructure.Agents.Tools;
 
 namespace Casazen.Tests.Integration.Agents.Stays;
@@ -17,6 +19,10 @@ internal static class GuidePolicy
         ["checkOutHours"] = "Entro che ora devono uscire?",
         ["localTips"] = "Quali posti consigli qui vicino?",
     };
+
+    /// <summary>The section a question is about, whether the AI asks it or CasaZen by itself.</summary>
+    public static string SectionOf(PersonQuestion question) => Questions.Single(asked =>
+        question.Text.Contains(asked.Value, StringComparison.Ordinal) || question.Text.Contains(AgentPilotTexts.Get($"GuideAsk{AgentTextKeys.Pascal(asked.Key)}", "it"), StringComparison.Ordinal)).Key;
 
     public static ProviderAnswer Decide(ProviderAsk ask, ProviderFault fault)
     {

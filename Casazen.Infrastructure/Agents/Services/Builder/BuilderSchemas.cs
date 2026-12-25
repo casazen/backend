@@ -49,6 +49,7 @@ internal static class BuilderSchemas
             "flows": {{Names}},
             "starts": {{Names}},
             "functions": {{Names}},
+            "once": { "type": "boolean" },
             "routine": { "type": "boolean" },
             "ready": { "type": "string" },
             "exact": { "type": "boolean" },
@@ -125,7 +126,7 @@ internal static class BuilderSchemas
         "act",
         $$"""
         { "type": "object", "properties": {
-            "status": { "type": "string", "enum": ["done", "ask", "page", "cannot", "need"] },
+            "status": { "type": "string", "enum": ["done", "ask", "page", "cannot", "need", "other"] },
             "text": { "type": "string" },
             "question": {{Question}},
             "page": {{Page}},

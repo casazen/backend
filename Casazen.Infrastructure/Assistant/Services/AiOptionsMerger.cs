@@ -14,6 +14,7 @@ public static class AiOptionsMerger
         Provider = source.Provider,
         ApiKey = source.ApiKey,
         Model = source.Model,
+        LightModel = source.LightModel,
         AnthropicBaseUrl = source.AnthropicBaseUrl,
         OpenAiBaseUrl = source.OpenAiBaseUrl,
         MaxCompletionTokens = source.MaxCompletionTokens,
@@ -51,6 +52,9 @@ public static class AiOptionsMerger
         if (!string.IsNullOrWhiteSpace(row.ApiKey))
             effective.ApiKey = row.ApiKey;
         ApplyChoice(effective, row, environment);
+        // The light model of the server is a name of its own provider: another one would not know it.
+        if (effective.Provider != environment.Provider || effective.ChatBaseUrl() != environment.ChatBaseUrl())
+            effective.LightModel = null;
         if (!string.Equals(effective.Provider, AiOptions.DeepSeekProvider, StringComparison.OrdinalIgnoreCase))
             effective.Subprocessor = ForeignProviderDetails(effective.Provider);
         return effective;

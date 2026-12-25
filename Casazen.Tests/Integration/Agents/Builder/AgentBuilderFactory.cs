@@ -57,6 +57,7 @@ public class AgentBuilderFactory : AgentLearningFactory
             services.AddAgentTool<PaySupplierTool>();
             services.AddAgentTool<ManageTeamTool>();
             services.AddAgentTool<OpenDoorTool>();
+            services.AddAgentTool<BookTransferTool>();
             services.AddAgentGoalCheck<ReceiptsFoundCheck>();
         });
     }
@@ -204,6 +205,36 @@ public sealed class ManageTeamTool(SampleWork work) : SampleTool(
     work, Name, AgentToolEffect.ReversibleWrite, AccountContext.Permissions.MembersManage, """ "colleagueId": { "type": "string" }""", "Changes what a colleague may do.")
 {
     public const string Name = "sample.manage_team";
+}
+
+/// <summary>It says what is missing as every function does, and nothing about how to ask for it.</summary>
+public sealed class BookTransferTool(SampleWork work) : IAgentTool
+{
+    public const string Name = "sample.book_transfer";
+
+    private static readonly string[] Needed = ["propertyId", "arrival", "adults", "channel", "total", "guestEmail", "note"];
+
+    public AgentToolDescriptor Descriptor { get; } = new(
+        Name, 1, AgentToolEffect.ReversibleWrite, "booking.write", null,
+        """
+        {
+          "type": "object",
+          "properties": {
+            "propertyId": { "type": "string", "format": "uuid" }, "arrival": { "type": "string", "format": "date" }, "adults": { "type": "integer", "maximum": 8 },
+            "channel": { "enum": ["direct", "airbnb"] }, "total": { "type": "number", "minimum": 0 }, "guestEmail": { "type": "string" }, "note": { "type": "string" }
+          },
+          "additionalProperties": false
+        }
+        """,
+        AgentConfirmation.Never, "Books a car for guests who arrive.");
+
+    public Task<AgentToolResult> ExecuteAsync(AgentToolCall call, CancellationToken ct)
+    {
+        var missing = Needed.Where(name => !call.Input.TryGetProperty(name, out _)).ToList();
+        if (missing.Count > 0)
+            return Task.FromResult(new AgentToolResult(AgentStepOutcome.Rejected, "transfer.data_missing", AgentJson.ToElement(new { missing })));
+        return Task.FromResult(call.DryRun ? new AgentToolResult(AgentStepOutcome.Ok, "step.done", AgentJson.ToElement(new { preview = true })) : work.Do(Name, call));
+    }
 }
 
 /// <summary>It belongs to a module nobody has.</summary>

@@ -72,7 +72,7 @@ public sealed class AgentTrialService(
                 MaxAmount = draft.Definition.Limits?.MaxAmount,
                 PropertyIds = draft.PropertyIds?.ToArray(),
             };
-            view = new AgentFlowView(flow, new AgentFlowVersion { OrgId = orgId, FlowId = flow.Id }, draft.Definition, CanEdit: true, new AgentFlowStats(0, 0, 0, 0), new Dictionary<string, string>());
+            view = new AgentFlowView(flow, new AgentFlowVersion { OrgId = orgId, FlowId = flow.Id }, draft.Definition, CanEdit: true, new AgentFlowStats(0, 0, 0, 0), new Dictionary<string, string?>());
         }
 
         // The start of its routine says which cases the flow is tried on.

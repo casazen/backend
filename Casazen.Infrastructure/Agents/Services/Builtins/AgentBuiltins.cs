@@ -284,6 +284,6 @@ public sealed class AgentBuiltins(
             definition,
             canEdit,
             stats,
-            new Dictionary<string, string>());
+            new Dictionary<string, string?>());
     }
 }

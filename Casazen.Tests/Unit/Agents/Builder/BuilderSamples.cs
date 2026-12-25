@@ -23,5 +23,5 @@ internal static class BuilderSamples
     public static AgentRequestName Name(AgentRequestNameKind kind, string label, string? words = null) => new(kind, words ?? label, Guid.NewGuid().ToString("D"), label);
 
     public static AgentFlowView Flow(string name, AgentFlowDefinition definition) => new(
-        new AgentFlow { Id = Guid.NewGuid(), Name = name }, new AgentFlowVersion(), definition, CanEdit: true, new AgentFlowStats(0, 0, 0, 0), new Dictionary<string, string>());
+        new AgentFlow { Id = Guid.NewGuid(), Name = name }, new AgentFlowVersion(), definition, CanEdit: true, new AgentFlowStats(0, 0, 0, 0), new Dictionary<string, string?>());
 }

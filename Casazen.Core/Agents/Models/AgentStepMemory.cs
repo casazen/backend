@@ -23,6 +23,9 @@ public sealed class AgentStepMemory
     /// <summary>Why the work came back, or what the person answered: the next decision reads it once.</summary>
     public string? Note { get; set; }
 
+    /// <summary>Where the note stands when the code read the case again after it: the AI has to know that what it sees is newer than what it was told.</summary>
+    public AgentNotePlace? NotePlace { get; set; }
+
     /// <summary>What the person answered to the questions of this step. Every decision reads them: a question already answered is not asked again.</summary>
     public List<string> Answers { get; set; } = [];
 
@@ -34,7 +37,13 @@ public sealed class AgentStepMemory
     public AgentShieldState? Shield { get; set; }
 
     public AgentScriptMemory? Script { get; set; }
+
+    /// <summary>The same words said twice are two notes: the second is not in the place of the first.</summary>
+    public void Tell(string? note) => (Note, NotePlace) = (note, null);
 }
+
+/// <param name="Turns">How many turns there were when the note was written.</param>
+public sealed record AgentNotePlace(string Note, int Turns);
 
 /// <summary>
 /// What a script started from and what it was told. After a yes or a restart it runs again from the top: it has to take the same way as before, or it would do again, with other values,
@@ -59,10 +68,13 @@ public sealed class AgentScriptMemory
 
 public sealed record AgentScriptRead(AgentStepOutcome Outcome, string ReasonCode, JsonElement? Output, IReadOnlyList<AgentEvidence>? Evidence);
 
-public sealed record AgentTurn(string CallId, string Tool, JsonElement Arguments, JsonElement Result);
+/// <param name="ByCode">Read by the code before the AI was asked: the AI may not notice and read it once more.</param>
+public sealed record AgentTurn(string CallId, string Tool, JsonElement Arguments, JsonElement Result, bool ByCode = false);
 
-/// <summary><paramref name="AskedAmount"/> is the amount the person was asked about, when the action waits for a yes.</summary>
-public sealed record AgentPendingAction(string CallId, string Tool, JsonElement Arguments, decimal? AskedAmount = null);
+/// <param name="AskedAmount">The amount the person was asked about, when the action waits for a yes.</param>
+/// <param name="ByCode">Chosen by the rules of the step, not by the AI.</param>
+/// <param name="Closing">The words that end the step when this action succeeds: nobody asks the AI once more only to hear that it is over.</param>
+public sealed record AgentPendingAction(string CallId, string Tool, JsonElement Arguments, decimal? AskedAmount = null, bool ByCode = false, string? Closing = null);
 
 public enum AgentStepState
 {
