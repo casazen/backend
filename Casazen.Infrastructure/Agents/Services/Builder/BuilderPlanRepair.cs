@@ -1,3 +1,4 @@
+using System.Globalization;
 using Casazen.Core.Agents;
 using Casazen.Core.Agents.Contracts;
 using Casazen.Core.Agents.Enums;
@@ -49,7 +50,7 @@ internal static class BuilderPlanRepair
             Checks = corrected.Checks ?? first.Checks,
             Ask = corrected.Ask ?? first.Ask,
             Deadline = corrected.Deadline ?? first.Deadline,
-            Steps = corrected.Steps is { Count: > 0 } steps ? [.. steps.Select(step => Written(step, first.Steps))] : first.Steps,
+            Steps = corrected.Steps is { Count: > 0 } steps ? WithTheOnesBefore([.. steps.Select(step => Written(step, first.Steps))], first.Steps, problems) : first.Steps,
         };
     }
 
@@ -60,6 +61,26 @@ internal static class BuilderPlanRepair
             ? step with { Why = AgentBuilderTexts.Of("AgentWhyNotSaid") }
             : step).ToList(),
     };
+
+    // A correction that writes only the step that changes leaves out the ones it comes after: they were right, and they are still there.
+    private static List<PlanStep> WithTheOnesBefore(List<PlanStep> steps, IReadOnlyList<PlanStep>? first, IReadOnlyList<BuilderProblem> problems)
+    {
+        for (var i = 0; i < steps.Count; i++)
+        {
+            foreach (var key in steps[i].After ?? [])
+            {
+                var at = first?.ToList().FindIndex(step => step.Key == key) ?? -1;
+                if (at < 0 || steps.Exists(step => step.Key == key) || problems.Any(problem => problem.Path.StartsWith($"steps[{at.ToString(CultureInfo.InvariantCulture)}]", StringComparison.Ordinal)))
+                    continue;
+
+                steps.Insert(i, first![at]);
+                i = -1;
+                break;
+            }
+        }
+
+        return steps;
+    }
 
     private static PlanStep Written(PlanStep step, IReadOnlyList<PlanStep>? first) =>
         (step.Keep == true || IsOnlyNamed(step)) && first?.FirstOrDefault(other => other.Key == step.Key) is { } written
@@ -106,15 +127,25 @@ internal static class BuilderPlanRepair
         static string Of(AgentStepKind kind) => kind.ToString().ToLowerInvariant();
     }
 
+    // A step that is not there cannot be waited for: the one before takes its place, so that nothing starts sooner than it was written. Work sent back to nobody simply stops.
+    private static PlanStep Connected(PlanStep step, int at, List<PlanStep> steps)
+    {
+        bool IsThere(string key) => steps.Exists(other => other.Key.Trim() == key.Trim()) && key.Trim() != step.Key.Trim();
+
+        if (step.After is { } after && !after.All(IsThere))
+            step = step with { After = [.. after.Where(IsThere).Concat(at > 0 ? [steps[at - 1].Key] : []).Distinct(StringComparer.Ordinal)] };
+        return step.OnReject is { } back && !IsThere(back.To) ? step with { OnReject = null } : step;
+    }
+
     // A step that reads or waits for another one comes after it, even when the model says it only in one of the two places.
     private static List<PlanStep> InOrder(List<PlanStep> steps)
     {
         for (var i = 0; i < steps.Count; i++)
         {
-            var step = steps[i];
-            if (step.Keep == true)
+            if (steps[i].Keep == true)
                 continue;
 
+            var step = steps[i] = Connected(steps[i], i, steps);
             var named = (step.Input ?? []).Select(key => key.Trim());
             if (step.When is { } when && AgentFlowCondition.Parse(when.Trim()).StepKey is { } awaited)
                 named = named.Append(awaited);

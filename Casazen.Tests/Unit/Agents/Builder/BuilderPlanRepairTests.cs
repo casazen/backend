@@ -43,6 +43,34 @@ public class BuilderPlanRepairTests
     public void Kind_LeftOut_IsTheOnlyOneItCanBe(string target, string? kind) => Assert.Equal(kind, Repaired(new PlanStep { Key = "manda", Target = target }).Kind);
 
     [Fact]
+    public void Step_ThatWaitsForOneThatIsNotThere_WaitsForTheOneBefore()
+    {
+        PlanStep[] steps =
+        [
+            new() { Key = "guarda", Kind = "check", OnReject = new AgentFlowReject("scrivi", 1) },
+            new() { Key = "offri", Kind = "script", Code = "return {};", After = ["avvio"] },
+        ];
+
+        var connected = BuilderPlanRepair.Of(new PlanAnswer { Steps = steps }, Abilities, null).Steps!;
+
+        Assert.Null(connected[0].OnReject);
+        Assert.Equal(["guarda"], connected[1].After);
+    }
+
+    [Theory]
+    [InlineData("steps[1].why", "guarda,offri")]
+    [InlineData("steps[0].why", "offri")]
+    public void Join_CorrectionWithOnlyTheStepThatChanges_KeepsTheRightOneItWaitsFor(string wrong, string keys)
+    {
+        var first = new PlanAnswer { Steps = [new PlanStep { Key = "guarda", Kind = "check" }, new PlanStep { Key = "offri", Kind = "agent" }] };
+        var corrected = new PlanAnswer { Steps = [new PlanStep { Key = "offri", Kind = "script", Code = "return {};", After = ["guarda"] }] };
+
+        var joined = BuilderPlanRepair.Join(first, corrected, [new BuilderProblem(BuilderProblem.WhyMissing, wrong, "no")]);
+
+        Assert.Equal(keys, string.Join(',', joined.Steps!.Select(step => step.Key)));
+    }
+
+    [Fact]
     public void Step_ThatReadsAnother_ComesAfterIt()
     {
         PlanStep[] steps =

@@ -196,6 +196,42 @@ public class AgentRequestFlowsPostgresTests(AgentBuilderFactory factory) : Agent
     }
 
     [PostgresTheory]
+    [InlineData("supplier_1")]
+    [InlineData("house_1")]
+    public async Task NewFlow_WithAHouseNobodyNamed_WorksOnAllOfThem(string house)
+    {
+        var world = await WorldAsync();
+        var request = BuilderRequests.All.Single(item => item.Id == "raccontata-09");
+        var answers = request.Model(world, Now);
+        var plan = System.Text.Json.Nodes.JsonNode.Parse(((JsonElement)answers[1]).GetRawText())!.AsObject();
+        plan["houses"] = new System.Text.Json.Nodes.JsonArray(house);
+        var script = Thinks([answers[0], Json(plan), .. answers[2..]]);
+
+        var proposal = await StartAsync(Client(world.OwnerId), request.Example.Text);
+
+        Assert.Equal(("proposal", 0), (StatusOf(proposal), script.Remaining));
+        request.And!(proposal, world);
+    }
+
+    [PostgresFact]
+    public async Task Request_AnsweredWithYouDecide_IsNotAskedAnythingElse()
+    {
+        var world = await WorldAsync();
+        var client = Client(world.OwnerId);
+        var request = BuilderRequests.All.Single(item => item.Id == "raccontata-02");
+        var answers = request.Model(world, Now);
+        var script = Thinks(
+            Json(new { intent = "automation", wish = "Offrire una notte in più", question = new { text = "Quando la offro?", kind = "text" } }),
+            Json(new { intent = "automation", wish = "Offrire una notte in più", starts = new[] { "beforeCheckout" }, functions = new[] { "calendar.availability", "sample.offer_night" }, question = new { text = "A quali ospiti?", kind = "text" } }),
+            answers[1]);
+
+        var asked = await StartAsync(client, request.Example.Text);
+        var proposal = await AnswerAsync(client, asked, "Decidi tu la soluzione più semplice");
+
+        Assert.Equal(("asking", "proposal", 0), (StatusOf(asked), StatusOf(proposal), script.Remaining));
+    }
+
+    [PostgresTheory]
     [InlineData("supplier.payment.auto")]
     [InlineData("drone.fly")]
     [InlineData(null)]
