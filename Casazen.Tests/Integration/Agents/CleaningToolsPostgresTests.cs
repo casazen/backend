@@ -37,6 +37,7 @@ public sealed class CleaningToolsPostgresTests(CleaningSimulationFactory factory
         var result = await RunAsync(world, tool, InputOf(world, tool));
 
         Assert.Equal((AgentStepOutcome.Ok, AgentReasons.Done), (result.Outcome, result.ReasonCode));
+        ToolOutline.AssertHolds(factory.Services.GetRequiredService<IAgentToolCatalog>().Find(tool)!.Descriptor, result.Output!.Value);
         var text = result.Output!.Value.GetRawText();
         Assert.All([CleaningSimulation.GuestNames.First, CleaningSimulation.GuestNames.Last, "example.com", "Pulizie A", "Via di Prova"], secret => Assert.DoesNotContain(secret, text, StringComparison.OrdinalIgnoreCase));
     }

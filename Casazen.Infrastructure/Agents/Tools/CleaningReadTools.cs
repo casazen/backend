@@ -38,7 +38,10 @@ public sealed class CleaningFindWindowTool(CleaningDesk desk) : AgentTool<Bookin
     public override AgentToolDescriptor Descriptor { get; } = new(
         "cleaning.find_window", 1, AgentToolEffect.Read, HostPermissions.ServiceRequestWrite, null, CleaningToolSchemas.Booking, AgentConfirmation.Never,
         "When the house can be cleaned between this departure and the next arrival, and who can do it: price agreed for this house, whether the supplier is free, whether it already refused "
-        + "this cleaning. Suppliers come in the order to prefer. A missing price means the supplier will answer with its own.");
+        + "this cleaning. Suppliers come in the order to prefer. A missing price means the supplier will answer with its own.")
+    {
+        Gives = "{window: {now, departure, earliestStart, latestEnd, durationMinutes, suggestedStart?, nextArrival?}, currency, suppliers: [{supplierId, preferred, ownSupplier, price?, chargesCard, free, freeFrom?, refused, askedBefore}]}",
+    };
 
     protected override async Task<AgentToolResult> ExecuteAsync(BookingInput input, AgentToolCall call, CancellationToken ct)
     {
@@ -75,7 +78,10 @@ public sealed class CleaningStatusTool(CleaningDesk desk) : AgentTool<BookingInp
         "cleaning.status", 1, AgentToolEffect.Read, HostPermissions.ServiceRequestWrite, null, CleaningToolSchemas.Booking, AgentConfirmation.Never,
         "How the cleaning after this stay is going: the request that is open, its price, hours and offer, and what is still missing. Codes: cleaning.no_answer means remind or replace, "
         + "cleaning.time_changed means the job no longer fits between the two stays, cleaning.supplier_gone means the supplier no longer works with CasaZen. priceToAgree means the supplier "
-        + "took the job writing its own price.");
+        + "took the job writing its own price.")
+    {
+        Gives = "{window: {departure, latestEnd, nextArrival?}, teamDoesIt, request?: {serviceRequestId, supplierId, state, start?, end?, price?, askedAt?}, accepted: {ok?, code}, completed: {ok?, code}, photos: {ok?, code}}",
+    };
 
     protected override async Task<AgentToolResult> ExecuteAsync(BookingInput input, AgentToolCall call, CancellationToken ct)
     {
@@ -104,7 +110,10 @@ public sealed class CleaningProofTool(CleaningDesk desk) : AgentTool<BookingInpu
 {
     public override AgentToolDescriptor Descriptor { get; } = new(
         "cleaning.proof", 1, AgentToolEffect.Read, HostPermissions.ServiceRequestWrite, null, CleaningToolSchemas.Booking, AgentConfirmation.Never,
-        "The proof the supplier left of the cleaning: number of photos before and after against those required, points of the list done, hours of start and end. Never the photos themselves.");
+        "The proof the supplier left of the cleaning: number of photos before and after against those required, points of the list done, hours of start and end. Never the photos themselves.")
+    {
+        Gives = "{serviceRequestId, state, photosBefore, photosBeforeRequired, photosAfter, photosAfterRequired, photosMissing, listDone, listTotal, hasReport, startedAt?, completedAt?, completedInTime?}",
+    };
 
     protected override async Task<AgentToolResult> ExecuteAsync(BookingInput input, AgentToolCall call, CancellationToken ct)
     {

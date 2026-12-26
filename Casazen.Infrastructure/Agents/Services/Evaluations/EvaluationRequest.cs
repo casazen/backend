@@ -44,6 +44,10 @@ internal sealed partial class EvaluationRequest(EvaluationPlay play, AgentReques
         if (spoken is not { FlowId: { } flowId, Ending.IsRight: true, Ending.Fault: null } || example.Then is not { } then)
             return spoken.Ending;
 
+        // What comes after was written for the new flow of the case. Here the person kept the one that was there, with its own start.
+        if (spoken.Ending.Actual == AgentRequestOutcomes.Match && example.Outcome != AgentRequestOutcomes.Match)
+            return spoken.Ending;
+
         var after = await new EvaluationAfterwards(play, furniture, flowId, then).LiveAsync();
         play.RunTokens = after.Tokens;
         return after.Why.Count == 0 && after.Fault is null

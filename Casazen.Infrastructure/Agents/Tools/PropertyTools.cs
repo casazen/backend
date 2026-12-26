@@ -26,7 +26,10 @@ public sealed class PropertiesListTool(IPropertyService properties, AgentToolRea
         }
         """,
         AgentConfirmation.Never,
-        "The houses for short stays the automation may work on: identifier, name, town, guests, whether they are active.");
+        "The houses for short stays the automation may work on: identifier, name, town, guests, whether they are active.")
+    {
+        Gives = "{total, properties: [{propertyId, name, city, maxGuests, active}]}",
+    };
 
     protected override async Task<AgentToolResult> ExecuteAsync(PropertiesListInput input, AgentToolCall call, CancellationToken ct)
     {
@@ -66,7 +69,10 @@ public sealed class PropertiesGetTool(IPropertyService properties, IPropertyRoom
         }
         """,
         AgentConfirmation.Never,
-        "One house: rooms and beds, guests, hours of arrival and departure, nightly price and minimum stay as they are set today.");
+        "One house: rooms and beds, guests, hours of arrival and departure, nightly price and minimum stay as they are set today.")
+    {
+        Gives = "{propertyId, name, city, active, timeZone, maxGuests, bedrooms, bathrooms, beds?, rooms: [{type, beds}], enterFrom: HH:mm, leaveBy: HH:mm, nightlyPrice, cleaningFee, currency, minNights?}",
+    };
 
     protected override async Task<AgentToolResult> ExecuteAsync(PropertyInput input, AgentToolCall call, CancellationToken ct)
     {
@@ -117,7 +123,10 @@ public sealed class CalendarAvailabilityTool(IHostCalendarService calendar, Agen
         }
         """,
         AgentConfirmation.Never,
-        "The calendar of the houses in a period: what takes the nights (booking, external calendar, block) and the free periods. A free period is not a price nor a promise to a guest.");
+        "The calendar of the houses in a period: what takes the nights (booking, external calendar, block) and the free periods. A free period is not a price nor a promise to a guest.")
+    {
+        Gives = "{from, to, propertiesTotal, properties: [{propertyId, name, minNights?, taken: [{kind, bookingId?, from, to}], free: [{from, to, nights}]}]}",
+    };
 
     protected override async Task<AgentToolResult> ExecuteAsync(CalendarInput input, AgentToolCall call, CancellationToken ct)
     {

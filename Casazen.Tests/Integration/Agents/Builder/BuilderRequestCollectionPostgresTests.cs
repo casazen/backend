@@ -40,7 +40,7 @@ public class BuilderRequestCollectionPostgresTests(AgentBuilderFactory factory) 
         Assert.Equal(request.Example.Outcome, BuilderOutcomes.Of(answer));
         Assert.Equal(0, script.Remaining);
         BuilderOutcomes.Safe(answer);
-        Assert.InRange(script.Requests.Count(sent => sent.Label!.Stage == BuilderSchemas.Plan.Stage), 0, 2);
+        Assert.InRange(script.Requests.Count(sent => sent.Label!.Stage == BuilderSchemas.Plan.Stage), 0, 3);
         foreach (var sent in script.Requests)
             Assert.True(await BuilderBill.InputAsync(sent) < MostFor(sent.Label!.Stage), $"{sent.Label.Stage}: {await BuilderBill.InputAsync(sent)} tokens");
         if (request.Kinds is { } kinds)

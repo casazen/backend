@@ -577,7 +577,7 @@ public class AgentRequestFlowsPostgresTests(AgentBuilderFactory factory) : Agent
         var member = Client(await OrgTeamHttp.AddMemberAsync(Factory, world.OrgId, OrgRole.PropertyManager, ["short-rent"]));
         var change = MarcoOnSundays()[1];
         Thinks(
-            Understood("change", "La domenica le pulizie le fa Marco Riva", names: [("supplier", "Marco Riva")], flows: ["flow_1"]), change,
+            Understood("change", "La domenica le pulizie le fa Marco Riva", names: [("supplier", "Marco Riva")], flows: ["flow_1"]),
             Understood("change", "La domenica le pulizie le fa Marco Riva", names: [("supplier", "Marco Riva")], flows: ["flow_1"]), change);
 
         var refused = await StartAsync(member, "La domenica usa Marco Riva");

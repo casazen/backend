@@ -41,9 +41,10 @@ public sealed class BuilderConversation(
 
         logger.LogInformation("Request {RequestId} of org {OrgId} was understood as {Intent}", request.Id, request.OrgId, said.Intent);
 
-        // Only on the first words: after them the person may have said that once is enough.
-        if (said.Intent == Understanding.Action && state.Messages.Count(message => message.From == AgentRequestMessage.You) == 1 && BuilderRecurrence.IsAskedFor(context.Said))
-            said = said with { Intent = Understanding.Automation };
+        said = AsAutomation(context, said);
+        if (said is { Intent: Understanding.Change, Flows: [var only] } && !state.Place.Separate && context.Refs.Flow(only) is { CanEdit: false } theirs)
+            return BuilderTurn.Stop(state, SomebodyElses(theirs));
+
         var (named, question) = await NamesAsync(context, said, ct);
         if (named.Count > state.Names.Count)
         {
@@ -53,7 +54,7 @@ public sealed class BuilderConversation(
 
         if (question is not null)
             return BuilderTurn.Ask(state, question);
-        if (said.Question is { } asked && mayAsk && said.Intent is not (Understanding.OpenPage or Understanding.Unsupported) && !IsAskedByAFunction(context, said) && !IsForTheDraft(context, said))
+        if (said.Question is { } asked && mayAsk && said.Intent is not (Understanding.OpenPage or Understanding.Unsupported) && !IsAskedByAFunction(context, said) && !IsOnlyRead(context, said) && !IsForTheDraft(context, said))
             return Ask(context, asked, said.Functions);
 
         using var known = AgentPromptShield.Enter(BuilderShield.For(context.Places, state, context.Abilities));
@@ -246,6 +247,26 @@ public sealed class BuilderConversation(
         var found = await directory.FindAsync(context.OrgId, context.Places, context.Abilities.Reach, AgentRequestNameKind.Guest, name, ct);
         return found.Where(guest => SameWords(guest.Label, name)).ToList() is [var only] ? only with { Words = name } : new AgentRequestName(AgentRequestNameKind.Guest, name, null, name);
     }
+
+    // Only on the first words: after them the person may have said that once is enough.
+    private static Understanding AsAutomation(BuilderContext context, Understanding said)
+    {
+        var state = context.State;
+        if (said.Intent is not (Understanding.Action or Understanding.Unclear) || state.Messages.Count(message => message.From == AgentRequestMessage.You) != 1)
+            return said;
+
+        var isOfOneStay = state.Place.BookingId is not null || said.Names.Concat(state.Names.Select(name => new SaidName(name.Kind.ToString(), name.Label)))
+            .Any(name => name.Kind.Equals(nameof(AgentRequestNameKind.Booking), StringComparison.OrdinalIgnoreCase) || name.Kind.Equals(nameof(AgentRequestNameKind.Guest), StringComparison.OrdinalIgnoreCase));
+        var addsToAFlow = state.Place is { FlowId: not null, Separate: false, Intent: AgentRequestIntents.AddStep or AgentRequestIntents.AddAgent };
+        return addsToAFlow || BuilderRecurrence.IsAskedFor(context.Said) || (!isOfOneStay && BuilderRecurrence.IsAboutEveryStay(context.Said))
+            ? said with { Intent = Understanding.Automation, Wish = string.IsNullOrWhiteSpace(said.Wish) ? context.Said : said.Wish }
+            : said;
+    }
+
+    // A look at the data changes nothing: who reads it finds by itself what is there, and still asks when two answers would really be different.
+    private static bool IsOnlyRead(BuilderContext context, Understanding said) =>
+        said is { Intent: Understanding.Action, Functions.Count: > 0 }
+        && said.Functions.All(name => context.Abilities.Find(BuilderPlanRepair.Known(name, context.Abilities.Vocabulary.Tools)) is { Effect: AgentToolEffect.Read, AsksForData: false });
 
     // Who understands the request sees only what functions are for: which value to ask next is known by the function.
     private static bool IsAskedByAFunction(BuilderContext context, Understanding said) =>

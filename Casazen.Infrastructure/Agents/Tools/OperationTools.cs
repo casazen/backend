@@ -60,7 +60,10 @@ public sealed class SupplierRequestsTool(IHostServiceRequestReader requests, Age
         }
         """,
         AgentConfirmation.Never,
-        "The jobs asked of the suppliers, of any kind: state, hours, price, last reminder. The suppliers are identifiers, never names.");
+        "The jobs asked of the suppliers, of any kind: state, hours, price, last reminder. The suppliers are identifiers, never names.")
+    {
+        Gives = "{total, requests: [{serviceRequestId, supplierId, propertyId?, bookingId?, category, state: waiting|accepted|inProgress|completed|paid|refused|cancelled, start?, end?, price?, currency, askedAt, remindedAt?}]}",
+    };
 
     protected override async Task<AgentToolResult> ExecuteAsync(SupplierRequestsInput input, AgentToolCall call, CancellationToken ct)
     {
@@ -125,7 +128,10 @@ public sealed class ActivitiesListTool(IInternalActivityService activities, Agen
         }
         """,
         AgentConfirmation.Never,
-        "The things to do of the team: kind, house, when, how urgent, done or not. The notes and the people are left out.");
+        "The things to do of the team: kind, house, when, how urgent, done or not. The notes and the people are left out.")
+    {
+        Gives = "{total, activities: [{activityId, kind, propertyId?, bookingId?, assigned, scheduledAt?, deadline?, urgency, done}]}",
+    };
 
     protected override async Task<AgentToolResult> ExecuteAsync(ActivitiesListInput input, AgentToolCall call, CancellationToken ct)
     {

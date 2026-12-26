@@ -27,7 +27,10 @@ public sealed class ComplianceExpectedTool(ComplianceDesk desk) : AgentTool<Comp
         """,
         AgentConfirmation.Never,
         "The arrivals of the last 30 days and the ISTAT months that need a report, against what the police and the region answered. \"proven\" has its receipt, \"waiting\" is still in time, "
-        + "\"toCheck\" needs a person. Counts, identifiers and dates, never who the guests are.");
+        + "\"toCheck\" needs a person. Counts, identifiers and dates, never who the guests are.")
+    {
+        Gives = "{today, arrivals: {proven, waiting, toCheck}, istatMonths: {proven, waiting, toCheck}, receiptsToDownload, accountsRefused, problemsTotal, problems: [{code, text, propertyId?, day?, dueAt?}], waiting: [{bookingId, propertyId, arrival, guests, why, dueAt?}]}",
+    };
 
     protected override async Task<AgentToolResult> ExecuteAsync(ComplianceExpectedInput input, AgentToolCall call, CancellationToken ct)
     {
@@ -72,7 +75,10 @@ public sealed class IstatOutcomeFetchTool(ComplianceDesk desk) : AgentTool<Istat
         """,
         AgentConfirmation.Never,
         "What the region answered to the ISTAT reports, house by house and month by month. \"link\" says how they get there: \"direct\" CasaZen sends after a yes, \"toVerify\" CasaZen does not "
-        + "send to that region yet, \"none\" a person uses the site of the region. It never sends.");
+        + "send to that region yet, \"none\" a person uses the site of the region. It never sends.")
+    {
+        Gives = "{total, counts: {proven, waiting, toCheck}, months: [{propertyId, month: yyyy-MM, state, why, dueAt?}]}",
+    };
 
     protected override async Task<AgentToolResult> ExecuteAsync(IstatOutcomeInput input, AgentToolCall call, CancellationToken ct)
     {

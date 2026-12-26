@@ -93,7 +93,7 @@ internal static class BuilderPlanRepair
             return step with { Keep = true };
 
         var tools = step.Tools?.Select(name => ToolOf(name, abilities)).Distinct(StringComparer.Ordinal).ToList();
-        step = step with { Kind = step.Kind ?? KindOf(step, abilities), Checks = step.Checks?.Select(check => Known(check, abilities.Vocabulary.Checks)).ToList() };
+        step = step with { Kind = KindOfTarget(step, abilities) ?? step.Kind ?? KindOf(step, abilities), Checks = step.Checks?.Select(check => Known(check, abilities.Vocabulary.Checks)).ToList() };
         // What a script calls is read in its code: a list next to it that says something else would only be refused.
         if (step.Code is { } code && BuilderScriptCalls.Of(code, abilities) is { Count: > 0 } called)
             tools = called;
@@ -109,6 +109,13 @@ internal static class BuilderPlanRepair
 
     private static string ToolOf(string name, BuilderAbilities abilities) =>
         Known(name.StartsWith($"{AgentScriptFunctions.RootObject}.", StringComparison.Ordinal) ? name[(AgentScriptFunctions.RootObject.Length + 1)..] : name, abilities.Vocabulary.Tools);
+
+    // A target is in one list only: it says which kind of step was meant better than the kind does.
+    private static string? KindOfTarget(PlanStep step, BuilderAbilities abilities) =>
+        step.Target?.Trim() is { Length: > 0 } target && Enum.TryParse<AgentStepKind>(step.Kind, ignoreCase: true, out var kind) && abilities.Targets.ContainsKey(kind)
+        && abilities.Targets.Where(list => list.Value.Any(one => one.Target == target)).Select(list => list.Key).ToList() is [var only]
+            ? only.ToString().ToLowerInvariant()
+            : null;
 
     private static string? KindOf(PlanStep step, BuilderAbilities abilities)
     {

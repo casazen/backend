@@ -293,6 +293,8 @@ public abstract class ComplianceTestBase(ComplianceWorld world) : AgentEngineTes
     {
         var result = await CallAsync(host, tool, input, houses: houses);
         Assert.True(result.Outcome == AgentStepOutcome.Ok, $"{tool}: {result.Outcome} {result.ReasonCode} {result.Output}");
+        if (Factory.Services.GetRequiredService<IAgentToolCatalog>().Find(tool)!.Descriptor is { Gives: not null } descriptor)
+            ToolOutline.AssertHolds(descriptor, result.Output!.Value);
         return result.Output!.Value;
     }
 

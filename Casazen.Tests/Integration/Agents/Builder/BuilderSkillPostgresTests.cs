@@ -3,6 +3,7 @@ using Casazen.Core.Agents.Contracts;
 using Casazen.Core.Agents.Entities;
 using Casazen.Core.Agents.Enums;
 using Casazen.Core.Agents.Models;
+using Casazen.Core.Entities.Enums;
 using Casazen.Core.Features;
 using Casazen.Infrastructure.Agents.Jobs;
 using Casazen.Infrastructure.Agents.Services;
@@ -324,6 +325,41 @@ public class BuilderSkillPostgresTests(BuilderSkillFactory factory, ITestOutputH
     }
 
     [PostgresFact]
+    public async Task Script_ThatStopsOnTheDataOfToday_GoesBackBeforeItIsProposed()
+    {
+        var world = await WorldAsync();
+        const string Text = "Ogni mattina dimmi quante case attive ho";
+        object Plan(string code) => Flow(
+            "Case attive", "Ti dice quante case sono attive.",
+            [Script("conta", "Conta le case.", code, ["properties.list"]), new { key = "mostra", kind = "confirm", title = "Mostra", message = "Ecco le case attive: va bene?", after = new[] { "conta" }, when = "step.conta.ok" }],
+            [At("08:00")]);
+        var script = Thinks(
+            Understood("automation", Text, starts: ["schedule"], functions: ["properties.list"]),
+            Plan("const houses = casazen.properties.list({}); return { summary: 'Case attive: ' + houses.filter(h => h.active).length };"),
+            Plan("const { properties } = casazen.properties.list({}); return { summary: 'Case attive: ' + properties.filter(h => h.active).length };"));
+
+        var draft = await StartAsync(Client(world.OwnerId), Text);
+
+        Assert.Equal(("proposal", 0), (StatusOf(draft), script.Remaining));
+        Assert.Equal([BuilderProblem.ScriptStops], AgentRequestState.FromStored((await StoredAsync(IdOf(draft))).StateJson).Learning!.Refused);
+    }
+
+    [PostgresFact]
+    public async Task Owners_AreGivenAsTheirOutlineSays()
+    {
+        var world = await WorldAsync();
+        await Factory.WithDbAsync(db => db.Orgs.IgnoreQueryFilters().Where(org => org.Id == world.OrgId).ExecuteUpdateAsync(set => set.SetProperty(org => org.PlanTier, PlanTier.Agency)));
+
+        var result = await InOrgAsync(world.OrgId, services => services.GetRequiredService<IAgentToolRunner>().RunAsync(
+            "owners.list", new AgentToolCall(world.OrgId, world.OwnerId, null, "proprietari", AgentJson.ToElement(new { }), false),
+            new AgentExecutionLimits(12, 60_000, 60, "EUR", AgentAutonomy.WithinLimits, ["owners.list"], null), CancellationToken.None));
+
+        Assert.Equal(AgentStepOutcome.Ok, result.Outcome);
+        Assert.NotEqual(0, result.Output!.Value.GetProperty("total").GetInt32());
+        ToolOutline.AssertHolds(Factory.Services.GetRequiredService<IAgentToolCatalog>().Find("owners.list")!.Descriptor, result.Output!.Value);
+    }
+
+    [PostgresFact]
     public async Task Draft_ThatRepeatsAFlowThatIsThere_KeepsOnlyItsOwnWork()
     {
         var world = await WorldAsync();
@@ -331,7 +367,7 @@ public class BuilderSkillPostgresTests(BuilderSkillFactory factory, ITestOutputH
         var script = Thinks(
             Understood("automation", "Pagare chi pulisce dopo la partenza", starts: ["checkoutOccurred"], functions: ["supplier.payment.prepare"]),
             Flow("Pulizia e pagamento", "Chiede la pulizia e prepara il pagamento.",
-                [Script("chiedi", "Chiede la pulizia.", "return casazen.supplier.request({ supplierId: 'supplier_1', bookingId: input.case.bookingId, category: 'cleaning' });", ["supplier.request"]), payment],
+                [Script("chiedi", "Chiede la pulizia.", "return casazen.supplier.request({ supplierId: input.case.propertyId, bookingId: input.case.bookingId, category: 'cleaning' });", ["supplier.request"]), payment],
                 [On("checkoutOccurred")]),
             Flow("Pagamento", "Prepara il pagamento.", [payment], [On("checkoutOccurred")]));
 

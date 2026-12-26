@@ -62,8 +62,8 @@ public sealed class IstatMonthRoutesTool(IIstatMonths months, IAgentToolScope sc
         }
         """,
         AgentConfirmation.Never,
-        "How the ISTAT report of the last closed month can leave, house by house. \"direct\" CasaZen sends it to the region, \"site\" on the site of the region with the access the client "
-        + "connected, \"person\" somebody has to, and \"why\" says the reason in simple words. \"none\" needs nothing. It sends nothing and opens no site.");
+        "How the ISTAT report of the last closed month can leave, house by house. \"direct\" CasaZen sends it to the region, \"site\" on the site of the region, only if CasaZen "
+        + "already has an access there and so never to be promised, \"person\" somebody has to, and \"why\" says the reason in simple words. \"none\" needs nothing. It sends nothing and opens no site.");
 
     protected override async Task<AgentToolResult> ExecuteAsync(IstatRoutesInput input, AgentToolCall call, CancellationToken ct)
     {

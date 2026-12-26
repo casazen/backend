@@ -11,6 +11,23 @@ internal static partial class BuilderRecurrence
         return !words.Contains('?', StringComparison.Ordinal) && !OnlyToKnow().IsMatch(words) && EveryTime().IsMatch(words);
     }
 
+    /// <summary>«Appena gli ospiti escono» speaks of every stay, unless the words are about one of them.</summary>
+    public static bool IsAboutEveryStay(string words)
+    {
+        ArgumentNullException.ThrowIfNull(words);
+        return !words.Contains('?', StringComparison.Ordinal) && !OnlyToKnow().IsMatch(words) && !OneDay().IsMatch(words) && WhenGuests().IsMatch(words);
+    }
+
+    [GeneratedRegex(
+        @"\b(?:appena|quando|se|una volta che)\s+(?:(?:gli|i|un|una|qualche)\s+)?(?:ospit[ei]|client[ei]|qualcuno|persone)\s+(?:(?:se ne|mi|ci|ha|hanno|è|sono)\s+)*(?:esc\w+|uscit\w+|part\w+|va\w*|arriv\w+|lasci\w+|prenot\w+|cancell\w+|disdic\w+)"
+        + @"|\b(?:appena|quando)\s+(?:esc|part|arriv)\w+\s+(?:gli ospiti|i clienti|un ospite|un cliente|qualcuno)\b"
+        + @"|\b(?:when|as soon as|once|if)\s+(?:(?:the|a|an|my)\s+)?(?:guests?|somebody|someone|people)\s+(?:leaves?|checks? (?:in|out)|arrives?|departs?|books?|cancels?|goe?s?)\b",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex WhenGuests();
+
+    [GeneratedRegex(@"\b(?:oggi|stasera|stamattina|domani|dopodomani|today|tonight|tomorrow)\b|\d{1,2}[/.]\d{1,2}|\b\d{4}-\d{2}", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex OneDay();
+
     [GeneratedRegex(
         @"\b(?:dopo|prima di) ogni\b|\bad? ogni (?:arrivo|partenza|prenotazione|soggiorno)\b|\bogni (?:volta|giorno|sera|mattina|settimana|mese|luned|marted|mercoled|gioved|venerd|sabato|domenica)"
         + @"|\b(?:after|before) (?:every|each)\b|\bevery (?:time|day|evening|morning|week|month|monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b|\bwhenever\b",

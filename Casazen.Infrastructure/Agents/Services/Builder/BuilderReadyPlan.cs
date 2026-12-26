@@ -44,7 +44,7 @@ internal static class BuilderReadyPlan
             ];
             if (there.Count > 0)
             {
-                return there.FirstOrDefault(flow => HasTheSameSteps(flow.Definition, ready.Definition) && Covers(flow, names)) is { } same
+                return there.FirstOrDefault(flow => IsAlready(flow, ready, names)) is { } same
                     ? new PlanAnswer { Relation = PlanAnswer.Covers, Flow = context.Refs.OfFlow(same.Flow.Id) }
                     : null;
             }
@@ -61,6 +61,9 @@ internal static class BuilderReadyPlan
             Steps = [.. ready.Definition.Steps.Select(step => new PlanStep { Key = step.Key, Keep = true })],
         };
     }
+
+    /// <summary>The flow that is there is the ready one, on the houses the person speaks of.</summary>
+    public static bool IsAlready(AgentFlowView flow, BuilderReadyFlow ready, IReadOnlyList<AgentRequestName> names) => HasTheSameSteps(flow.Definition, ready.Definition) && Covers(flow, names);
 
     // A flow about one house or one supplier is right only for who speaks of them again.
     private static bool SpeaksOfTheSame(IReadOnlyList<AgentRequestName> names, BuilderReadyFlow ready)

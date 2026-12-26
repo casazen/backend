@@ -1,4 +1,5 @@
 using System.Text;
+using Casazen.Core.Agents.Enums;
 using Casazen.Infrastructure.Agents.Services.Evaluations;
 using Casazen.Infrastructure.Agents.Services.Knowledge;
 
@@ -33,6 +34,8 @@ internal static partial class BuilderPrompts
         Paying, refunding, cancelling, deleting, sending guests to the police and approving identities always need a yes: they can be prepared, never done by themselves.
         """;
 
+    private const string NoSites = "\nEntering a web site or a portal in their place is \"unsupported\".";
+
     private const string UnderstandQuestion =
         """
 
@@ -51,7 +54,7 @@ internal static partial class BuilderPrompts
         // A card already says what the job needs: it takes the place of the functions that would only be there to be compared. Their names stay.
         var described = cards.SelectMany(card => card.Uses).Concat(context.Near.Functions(words)).Distinct(StringComparer.Ordinal).Take(cards.Count == 0 ? BuilderShortlist.MostFunctions : MostWithCards - cards.Count);
         var near = described.Append(Guide).ToHashSet(StringComparer.Ordinal);
-        var text = new StringBuilder(Who).Append(UnderstandRules).Append(mayAsk ? UnderstandQuestion : UnderstandNoQuestion).Starts(abilities, withOffset: false);
+        var text = new StringBuilder(Who).Append(UnderstandRules).Append(abilities.Kinds.Contains(AgentStepKind.Browser) ? string.Empty : NoSites).Append(mayAsk ? UnderstandQuestion : UnderstandNoQuestion).Starts(abilities, withOffset: false);
 
         text.Section("Functions").AppendJoin('\n', abilities.Tools.Where(tool => near.Contains(tool.Name)).Select(tool => $"- {tool.Name}: {Briefly(tool.Description)}")
             .Concat(OtherFunctions(abilities.Tools.Select(tool => tool.Name).Where(name => !near.Contains(name)))));

