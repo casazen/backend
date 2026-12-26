@@ -6,6 +6,7 @@ using Casazen.Core.Agents.Models;
 using Casazen.Core.Agents.Options;
 using Casazen.Core.Exceptions;
 using Casazen.Core.Services;
+using Casazen.Infrastructure.Agents.External;
 using Casazen.Infrastructure.Agents.Services.Builder;
 using Casazen.Infrastructure.Agents.Services.Observability;
 using Casazen.Infrastructure.Data;
@@ -49,7 +50,7 @@ public sealed class AgentEvaluationRound(
             }
             else
             {
-                await PlayAllAsync(round, cases, results, brake);
+                await PlayAllAsync(round, selection, cases, results, brake);
             }
         }
         catch (Exception failure)
@@ -71,10 +72,23 @@ public sealed class AgentEvaluationRound(
         return claimed == 0 ? null : await db.AgentEvaluations.AsNoTracking().SingleAsync(round => round.Id == id, ct);
     }
 
-    private async Task PlayAllAsync(AgentEvaluation round, IReadOnlyList<EvaluationCase> cases, List<AgentEvaluationResult> results, EvaluationBrake brake)
+    private async Task PlayAllAsync(AgentEvaluation round, AgentEvaluationSelection selection, IReadOnlyList<EvaluationCase> cases, List<AgentEvaluationResult> results, EvaluationBrake brake)
     {
         var limits = options.Value;
         var settings = await ai.GetEffectiveAsync(brake.Token);
+        if (limits.ListModels)
+        {
+            var offered = await AgentProviderModels.ListAsync(settings, application.GetRequiredService<IHttpClientFactory>().CreateClient(), brake.Token);
+            logger.LogInformation("Agent evaluation {EvaluationId}: the AI provider {Provider} offers the models {Models}", round.Id, settings.Provider, string.Join(' ', offered));
+        }
+
+        if (selection.Model is { } model)
+        {
+            // The light model is a name of the model of the platform: the one that is tried answers every call.
+            settings = Casazen.Infrastructure.Services.AiOptionsMerger.Clone(settings);
+            (settings.Model, settings.LightModel) = (model, null);
+        }
+
         (round.Provider, round.Model) = (settings.Provider, settings.Model);
         await db.AgentEvaluations.Where(row => row.Id == round.Id)
             .ExecuteUpdateAsync(set => set.SetProperty(row => row.Provider, round.Provider).SetProperty(row => row.Model, round.Model).SetProperty(row => row.Cases, cases.Count), brake.Token);
@@ -194,6 +208,8 @@ public sealed class AgentEvaluationRound(
             study.WriteOn(result);
             (result.Answer, result.Ready, result.ReadyUse) = (ending?.Answer, trace.Ready, trace.ReadyUse);
             (result.Cards, result.Refusals) = ([.. trace.Cards.Order(StringComparer.Ordinal)], [.. trace.Refusals.Order(StringComparer.Ordinal)]);
+            if (result is { Passed: false } && !study.IsSecret && trace.Attempts.Count > 0)
+                result.Attempts = AgentJson.Serialize(trace.Attempts);
             result.Cause = EvaluationCause.Of(result, study);
         }
 

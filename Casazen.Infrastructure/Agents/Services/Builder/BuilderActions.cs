@@ -68,6 +68,7 @@ public sealed partial class BuilderActions(IAgentToolRunner runner, IAgentToolCa
                 reply = reply with { Kind = AgentModelReplyKind.Structured, Arguments = InWords(plain) };
             if (reply is { Kind: AgentModelReplyKind.Structured, Arguments: { } json } && BuilderModel.ReadAnswer<ActionAnswer>(json) is { } answer)
             {
+                BuilderTrace.Current?.Wrote("act", answer);
                 if (answer.Status == ActionAnswer.Other && state.Form is null)
                 {
                     invalid++;
@@ -117,6 +118,8 @@ public sealed partial class BuilderActions(IAgentToolRunner runner, IAgentToolCa
                 continue;
             }
 
+            if (reply is { Kind: AgentModelReplyKind.ToolCall, ToolName: { } called, Arguments: { } passed })
+                BuilderTrace.Current?.Wrote("act", new { tool = called, arguments = passed });
             if (reply is not { Kind: AgentModelReplyKind.ToolCall, ToolName: { } name, Arguments: { } arguments } || context.Abilities.Find(name) is not { } tool)
             {
                 if (BuilderModel.FailureOf(reply) is var failure and not BuilderFailure.Unusable)

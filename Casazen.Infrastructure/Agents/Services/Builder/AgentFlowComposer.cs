@@ -192,7 +192,7 @@ public sealed class AgentFlowComposer(
             return composition with { Result = composition.Result with { Tokens = tokens } };
 
         IReadOnlyList<BuilderProblem> problems = guessed.Count > 0 ? guessed : read.Problems;
-        Refused(context, problems, calls);
+        Refused(context, plan, problems, calls);
         refused.AddRange(problems.Select(problem => problem.Code));
         for (var most = guessed.Count > 0 ? MostCalls : MostCallsWhenWrong; calls < most;)
         {
@@ -221,7 +221,7 @@ public sealed class AgentFlowComposer(
             }
 
             (plan, problems) = (repaired, next.Problems);
-            Refused(context, problems, calls);
+            Refused(context, plan, problems, calls);
             refused.AddRange(problems.Select(problem => problem.Code));
         }
 
@@ -372,9 +372,13 @@ public sealed class AgentFlowComposer(
         && said.Functions.Select(name => BuilderPlanRepair.Known(name, context.Abilities.Vocabulary.Tools)).All(BuilderFlowText.FunctionsOf(ready.Definition).Contains);
 
     // The codes, and never the reasons: a reason can quote what the model or the person wrote.
-    private void Refused(BuilderContext context, IReadOnlyList<BuilderProblem> problems, int round) => logger.LogInformation(
-        "The Builder refused a flow of org {OrgId} for {Subject} at round {Round}: {Problems}",
-        context.OrgId, context.Subject, round, string.Join(", ", problems.Select(problem => problem.Code).Distinct(StringComparer.Ordinal)));
+    private void Refused(BuilderContext context, PlanAnswer plan, IReadOnlyList<BuilderProblem> problems, int round)
+    {
+        logger.LogInformation(
+            "The Builder refused a flow of org {OrgId} for {Subject} at round {Round}: {Problems}",
+            context.OrgId, context.Subject, round, string.Join(", ", problems.Select(problem => problem.Code).Distinct(StringComparer.Ordinal)));
+        BuilderTrace.Current?.Wrote("compose", plan, problems.Select(problem => $"{problem.Code} {problem.Path}: {problem.Text}"));
+    }
 
     private (BuilderComposition? Composition, IReadOnlyList<BuilderProblem> Problems) Accept(
         PlanAnswer plan, BuilderContext context, Dictionary<string, AgentFlowView> candidates, AgentRequestProposal? previous, bool mayAsk)

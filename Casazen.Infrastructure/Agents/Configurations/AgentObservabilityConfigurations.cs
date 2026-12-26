@@ -80,6 +80,7 @@ public sealed class AgentEvaluationResultConfiguration : IEntityTypeConfiguratio
         builder.Property(r => r.Cause).HasMaxLength(AgentEvaluationResult.CodeMaxLength);
         builder.Property(r => r.Why).HasMaxLength(AgentEvaluationResult.WhyMaxLength);
         builder.Property(r => r.Answer).HasColumnType("jsonb");
+        builder.Property(r => r.Attempts).HasColumnType("jsonb");
         builder.Property(r => r.Ready).HasMaxLength(AgentEvaluationResult.CodeMaxLength);
         builder.Property(r => r.ReadyUse).HasMaxLength(AgentEvaluationResult.CodeMaxLength);
         builder.Property(r => r.Repetition).HasDefaultValue(1);

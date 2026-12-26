@@ -258,6 +258,22 @@ public class AgentRequestsPostgresTests(AgentBuilderFactory factory) : AgentBuil
     }
 
     [PostgresFact]
+    public async Task Question_ThatOnlyAYesOrANoAnswers_IsNotAsked()
+    {
+        var world = await WorldAsync();
+        var script = Thinks(
+            Understood(
+                "action", "Alzare del 10% i prezzi di house_1", names: [("house", "Trastevere")], functions: ["pricing.propose", "pricing.apply"],
+                question: Ask("Vuoi alzare i prezzi di tutti e cinque i giorni?", "choice", "Sì, tutti", "No, solo alcuni")),
+            new Call("pricing.propose", new { propertyIds = new[] { world.Trastevere.Id }, from = Now.AddDays(40).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), to = Now.AddDays(44).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), how = "percent", value = 10 }));
+
+        var asked = await StartAsync(Client(world.OwnerId), "alza del 10% i prezzi della casa di Trastevere tra quaranta giorni");
+
+        var state = AgentRequestState.FromStored((await StoredAsync(IdOf(asked))).StateJson);
+        Assert.Equal((0, "pricing.apply", AgentRequestQuestionPurpose.Confirm), (script.Remaining, state.Action?.Tool, state.Question?.Purpose));
+    }
+
+    [PostgresFact]
     public async Task Action_OnAStayThatIsOver_IsRefusedBeforeAskingForTheYes()
     {
         var world = await WorldAsync();

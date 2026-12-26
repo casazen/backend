@@ -13,6 +13,7 @@ public sealed class ProductSearch<T>
     private const double LengthWeight = 0.5;
     private const int TitleWeight = 3;
     private const double LeastOfTheBest = 0.35;
+    private const double OtherWordWeight = 0.75;
 
     private readonly List<Entry> _entries;
     private readonly Dictionary<string, int> _spread;
@@ -26,10 +27,13 @@ public sealed class ProductSearch<T>
         _averageLength = _entries.Count == 0 ? 1 : Math.Max(1, _entries.Average(entry => entry.Length));
     }
 
-    public IReadOnlyList<T> Find(string question, int most)
+    /// <param name="alsoMeant">Other words for the same things: they count less than the ones that were written.</param>
+    public IReadOnlyList<T> Find(string question, int most, string? alsoMeant = null)
     {
         var words = ProductWords.Of(question).Distinct(StringComparer.Ordinal).ToList();
-        var scored = _entries.Select(entry => (entry.Item, Score: words.Sum(word => ScoreOf(entry, word)))).Where(found => found.Score > 0).OrderByDescending(found => found.Score).ToList();
+        var others = ProductWords.Of(alsoMeant).Distinct(StringComparer.Ordinal).Except(words, StringComparer.Ordinal).ToList();
+        var scored = _entries.Select(entry => (entry.Item, Score: words.Sum(word => ScoreOf(entry, word)) + (OtherWordWeight * others.Sum(word => ScoreOf(entry, word)))))
+            .Where(found => found.Score > 0).OrderByDescending(found => found.Score).ToList();
         return scored.Count == 0 ? [] : [.. scored.TakeWhile(found => found.Score >= scored[0].Score * LeastOfTheBest).Take(most).Select(found => found.Item)];
     }
 

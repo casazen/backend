@@ -46,6 +46,7 @@ public sealed partial class BuilderConversation(
             return BuilderTurn.TryLater(state, answer.Failure);
 
         logger.LogInformation("Request {RequestId} of org {OrgId} was understood as {Intent}", request.Id, request.OrgId, said.Intent);
+        BuilderTrace.Current?.Wrote("understand", said);
 
         said = AsHelp(context, AsAutomation(context, said));
         if (said is { Intent: Understanding.Change, Flows: [var only] } && !state.Place.Separate && context.Refs.Flow(only) is { CanEdit: false } theirs)
@@ -61,7 +62,7 @@ public sealed partial class BuilderConversation(
         if (question is not null)
             return BuilderTurn.Ask(state, question);
         // Whatever changes something is shown before the yes, and by the code: a yes asked here would be for nothing.
-        if (said.Question is { } sure && (OnlyToBeSure().IsMatch(sure.Text) || BuilderDays.IsWronglyPast(sure.Text, RomeCalendar.DateInRome(context.Now))))
+        if (said.Question is { } sure && (OnlyToBeSure().IsMatch(sure.Text) || IsYesOrNo(sure, said) || BuilderDays.IsWronglyPast(sure.Text, RomeCalendar.DateInRome(context.Now))))
             said = said with { Question = null, Intent = said is { Intent: Understanding.Unclear, Functions.Count: > 0 } ? Understanding.Action : said.Intent };
         if ((IsWhichHouse(said.Question) || said.Intent == Understanding.Action) && context.Places.Houses is [var home])
         {
@@ -145,7 +146,8 @@ public sealed partial class BuilderConversation(
     {
         var context = await ContextAsync(request, state, ct);
         var need = state.Form!.Need!;
-        var reading = BuilderAnswerReader.Read(need, answer, RomeCalendar.DateInRome(context.Now), context.Places.Houses);
+        var reading = BuilderAnswerReader.Read(
+            need, answer, RomeCalendar.DateInRome(context.Now), context.Places.Houses, [.. state.Messages.Where(message => message.From == AgentRequestMessage.You).Select(message => message.Text)]);
         var words = chosen ?? (need.Kind == AgentToolNeedKind.House && Guid.TryParse(answer, out var house) ? context.Places.HouseName(house) : null) ?? answer;
         if (reading is { Values: null, Problem: null })
             return await ResumeAsync(request, state.Said(AgentRequestMessage.You, words), ct);
@@ -300,6 +302,11 @@ public sealed partial class BuilderConversation(
 
     // «Fino a che importo?» to who has just written «fino a 80 euro». The currency of a flow is always the same.
     private static bool IsAnswered(BuilderContext context, SaidQuestion asked) => (asked.Kind == "amount" && AnAmount().IsMatch(context.Said)) || WhichCurrency().IsMatch(asked.Text);
+
+    // «Vuoi i prezzi per tutto marzo?», sì or no: the yes is how the request was read, and the person sees it before anything changes.
+    private static bool IsYesOrNo(SaidQuestion asked, Understanding said) =>
+        (said.Intent != Understanding.Unclear || said.Functions.Count > 0) && asked.Options is [var one, var other]
+        && (BuilderAnswerWords.Of(one.Label).FirstOrDefault(), BuilderAnswerWords.Of(other.Label).FirstOrDefault()) is ("si" or "yes", "no") or ("no", "si" or "yes");
 
     private static bool IsWhichHouse(SaidQuestion? asked) => string.Equals(asked?.Kind, nameof(AgentRequestNameKind.House), StringComparison.OrdinalIgnoreCase);
 

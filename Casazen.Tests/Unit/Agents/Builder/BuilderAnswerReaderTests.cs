@@ -232,6 +232,32 @@ public class BuilderAnswerReaderTests
     [InlineData(AgentToolNeedKind.Day, "")]
     public void Words_WithNoRule_AreForTheAi(AgentToolNeedKind kind, string answer) => IsForTheAi(Need(kind, "value"), answer);
 
+    [Fact]
+    public void Answer_ThatAlsoRepeatsWhatWasSaid_IsReadForWhatWasAsked()
+    {
+        string[] said = ["Add a booking for Ginevra Quaranta", "Casa Navigli", "From 12 to 15 April", "Ginevra Quaranta, 2 adults"];
+
+        Reads(Need(AgentToolNeedKind.People, "adults", "children", "childrenAges"), "Ginevra Quaranta, 2 adults", new { adults = 2 }, said[..3]);
+        Reads(Channel(), "Direct booking, 2 adults", new { channel = "direct" }, said);
+        Reads(Need(AgentToolNeedKind.House, "propertyId"), "Casa Trastevere; Ginevra Quaranta", new { propertyId = Trastevere.Id }, said);
+    }
+
+    [Theory]
+    [InlineData("Direct booking, 3 adults")]
+    [InlineData("Direct booking, but she pays less")]
+    [InlineData("Airbnb, Direct booking")]
+    [InlineData("Ginevra Quaranta, 2 adults")]
+    public void Answer_WithAPartThatSaysSomethingElse_IsForTheAi(string answer) =>
+        Assert.Equal(BuilderReading.ForTheAi, BuilderAnswerReader.Read(Channel(), answer, Today, [Navigli, Trastevere], ["Add a booking for Ginevra Quaranta", "Ginevra Quaranta, 2 adults"]));
+
+    [Fact]
+    public void Choice_SaidAsItsLabelInTheOtherLanguage_IsThatOne()
+    {
+        Reads(Channel(), "Direct booking", new { channel = "direct" });
+        Reads(Channel(), "prenotazione diretta", new { channel = "direct" });
+        Reads(Channel(), "booking", new { channel = "bookingCom" });
+    }
+
     private static AgentToolNeed Need(AgentToolNeedKind kind, string argument, params string[] others) => new(kind, argument, "E poi?") { OtherArguments = others };
 
     private static AgentToolNeed Price() => Need(AgentToolNeedKind.Amount, "total") with { Currency = "EUR", Choices = [new AgentToolNeedChoice("Va bene 250 €", AgentJson.ToElement(new { priceKind = "calculated", total = 250 }))] };
@@ -240,7 +266,11 @@ public class BuilderAnswerReaderTests
     {
         Choices =
         [
-            new AgentToolNeedChoice("Prenotazione diretta", AgentJson.ToElement(new { channel = "direct" })) { Words = AgentStayTexts.Get("StayChannelDirectWords", "it").Split(' ') },
+            new AgentToolNeedChoice("Prenotazione diretta", AgentJson.ToElement(new { channel = "direct" }))
+            {
+                Words = AgentStayTexts.Get("StayChannelDirectWords", "it").Split(' '),
+                Labels = [AgentStayTexts.Get("StayChannelDirect", "it"), AgentStayTexts.Get("StayChannelDirect", "en")],
+            },
             new AgentToolNeedChoice("Airbnb", AgentJson.ToElement(new { channel = "airbnb" })) { Words = ["airbnb"] },
             new AgentToolNeedChoice("Booking.com", AgentJson.ToElement(new { channel = "bookingCom" })) { Words = ["booking", "com"] },
         ],
@@ -250,9 +280,9 @@ public class BuilderAnswerReaderTests
 
     private static BuilderReading Read(AgentToolNeed need, string answer) => BuilderAnswerReader.Read(need, answer, Today, [Navigli, Trastevere]);
 
-    private static void Reads(AgentToolNeed need, string answer, object expected)
+    private static void Reads(AgentToolNeed need, string answer, object expected, IReadOnlyList<string>? said = null)
     {
-        var reading = Read(need, answer);
+        var reading = BuilderAnswerReader.Read(need, answer, Today, [Navigli, Trastevere], said);
         Assert.True(reading.Values is not null, $"«{answer}» was not read: {reading.Problem}");
         Assert.True(JsonElement.DeepEquals(AgentJson.ToElement(expected), reading.Values.Value), reading.Values.Value.GetRawText());
     }

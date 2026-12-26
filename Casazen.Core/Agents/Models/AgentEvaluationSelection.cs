@@ -5,8 +5,8 @@ using Casazen.Core.Agents.Enums;
 namespace Casazen.Core.Agents.Models;
 
 /// <summary>
-/// The cases of a round, as somebody writes them in one line: <c>train@2/4,family=cleaning.late+arrivals,case=cleaning-001,times=3,against=round-1</c>. Only the set is needed, and only
-/// the sets of the training can be divided.
+/// The cases of a round, as somebody writes them in one line: <c>train@2/4,family=cleaning.late+arrivals,case=cleaning-001,times=3,model=other-model,against=round-1</c>. Only the set is
+/// needed, and only the sets of the training can be divided.
 /// </summary>
 public sealed partial record AgentEvaluationSelection(AgentEvaluationSet Set)
 {
@@ -26,6 +26,9 @@ public sealed partial record AgentEvaluationSelection(AgentEvaluationSet Set)
 
     /// <summary>How many times each case is played: an error that comes once is not yet an error.</summary>
     public int Times { get; init; } = 1;
+
+    /// <summary>Another model of the same provider, with the same key: the same cases say what it would change.</summary>
+    public string? Model { get; init; }
 
     /// <summary>The start codes of the rounds this one is compared with when it ends.</summary>
     public IReadOnlyList<string> Against { get; init; } = [];
@@ -50,6 +53,7 @@ public sealed partial record AgentEvaluationSelection(AgentEvaluationSet Set)
                 ["case", var names] when Names(names) is { } cases => selection with { Cases = cases },
                 ["against", var names] when Names(names) is { } codes => selection with { Against = codes },
                 ["times", var times] => selection with { Times = Number(times) },
+                ["model", var model] when ModelName().IsMatch(model) => selection with { Model = model },
                 _ => null,
             };
             if (selection is null)
@@ -71,6 +75,8 @@ public sealed partial record AgentEvaluationSelection(AgentEvaluationSet Set)
             text += $",case={string.Join('+', Cases)}";
         if (Times > 1)
             text += string.Create(CultureInfo.InvariantCulture, $",times={Times}");
+        if (Model is not null)
+            text += $",model={Model}";
         return Against.Count == 0 ? text : $"{text},against={string.Join('+', Against)}";
     }
 
@@ -83,4 +89,8 @@ public sealed partial record AgentEvaluationSelection(AgentEvaluationSet Set)
 
     [GeneratedRegex(@"^[A-Za-z0-9._-]{1,80}$", RegexOptions.CultureInvariant)]
     private static partial Regex Name();
+
+    // Providers write a model as a family, a name and a version: «qwen/qwen3-32b:latest».
+    [GeneratedRegex(@"^[A-Za-z0-9][A-Za-z0-9._:/-]{0,79}$", RegexOptions.CultureInvariant)]
+    private static partial Regex ModelName();
 }

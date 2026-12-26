@@ -8,6 +8,7 @@ using Casazen.Core.Events;
 using Casazen.Core.Models;
 using Casazen.Core.Services;
 using Casazen.Core.Suppliers;
+using Casazen.Core.Utilities;
 using Casazen.Infrastructure.Agents.Jobs;
 using Casazen.Infrastructure.Agents.Services.Knowledge;
 using Casazen.Infrastructure.Agents.Services.Routines;
@@ -140,6 +141,21 @@ internal sealed class EvaluationAfterwards(EvaluationPlay play, EvaluationFurnit
         return await OnlyTheEventAsync(happens, stay);
     }
 
+    /// <summary>
+    /// A business has guests every week. An hour that is days away finds the stays of the beginning already over, and a flow that looks at who arrives would have work on some days of the week only:
+    /// somebody arrives right after that hour.
+    /// </summary>
+    internal static async Task SomebodyArrivesAfterAsync(AgentScene scene, Booking stay, DateTime moment)
+    {
+        int DayOf(DateTime when) => RomeCalendar.DateInRome(when).DayNumber - scene.Today.DayNumber;
+        var away = DayOf(moment);
+        if (away <= DayOf(stay.CheckInDate))
+            return;
+
+        var arrives = Math.Max(away + 1, DayOf(stay.CheckOutDate));
+        await scene.AddStayAsync(stay.PropertyId, arrives, arrives + DaysOfWork);
+    }
+
     /// <summary>A supplier who was asked has not answered yet: it is the ordinary thing a flow with a fixed hour looks for.</summary>
     private async Task<bool> TheHourComesAsync(Booking stay)
     {
@@ -150,6 +166,7 @@ internal sealed class EvaluationAfterwards(EvaluationPlay play, EvaluationFurnit
         if (next is not { } moment)
             return false;
 
+        await SomebodyArrivesAfterAsync(Scene, stay, moment);
         Scene.Wait(moment > Scene.Now ? moment - Scene.Now : TimeSpan.Zero);
         await Scene.Rehearsal.InScopeAsync(scope => scope.GetRequiredService<AgentSweepJob>().ExecuteAsync(play.Ct));
         return true;
@@ -232,6 +249,7 @@ internal sealed class EvaluationAfterwards(EvaluationPlay play, EvaluationFurnit
         record(scope.GetRequiredService<IDomainEventRecorder>(), db);
         return await db.SaveChangesAsync(play.Ct);
     });
+
 
     private void MoveTo(DateTime day, TimeOnly hour)
     {

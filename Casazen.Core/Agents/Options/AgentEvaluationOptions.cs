@@ -31,6 +31,9 @@ public sealed class AgentEvaluationOptions
     /// <summary>The connections of a round, beside those of the application: the pooler of the test database gives few of them in all.</summary>
     public int MaxConnections { get; set; } = 3;
 
+    /// <summary>A round begins by writing in the log which models the provider offers to the key of the platform: the names only, for who chooses which one to compare.</summary>
+    public bool ListModels { get; set; }
+
     /// <summary>The part of the cases that has to be right for the round to pass.</summary>
     public double MinimumRight { get; set; } = 0.9;
 

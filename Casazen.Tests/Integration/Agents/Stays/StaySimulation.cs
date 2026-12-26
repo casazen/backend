@@ -289,10 +289,10 @@ internal sealed class StaySimulation(StaySimulationFactory factory)
         {
             using var client = Factory.CreateClient();
             using var response = await client.PostAsync($"/api/public/guest-portal/{token}/stay-change/offer/{offer.Id}/{word}", null);
-            return response.StatusCode;
+            return (response.StatusCode, Refusal: response.IsSuccessStatusCode ? string.Empty : $" {await response.Content.ReadAsStringAsync()}");
         }));
-        GuestAnswers.AddRange(answers);
-        Tell($"guest: {word} -> {string.Join(", ", answers)}");
+        GuestAnswers.AddRange(answers.Select(answer => answer.StatusCode));
+        Tell($"guest: {word} -> {string.Join(", ", answers.Select(answer => $"{answer.StatusCode}{answer.Refusal}"))}");
         return true;
     }
 

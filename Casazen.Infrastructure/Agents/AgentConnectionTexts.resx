@@ -21,6 +21,9 @@
   <data name="AgentToolNewsHelpSearchV1" xml:space="preserve">
     <value>Adesso puoi chiedere che cosa sa fare CasaZen e come si svolge una parte del lavoro.</value>
   </data>
+  <data name="AgentGuideGuestRules" xml:space="preserve">
+    <value>Comunicare gli ospiti alle autorità: regole e scadenze</value>
+  </data>
   <data name="AgentToolApprovalStatus" xml:space="preserve">
     <value>Com’è finita una richiesta</value>
   </data>

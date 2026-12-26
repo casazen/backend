@@ -41,4 +41,7 @@ public class AgentEvaluationResult
     public string? Ready { get; set; }
     public string? ReadyUse { get; set; }
     public string[] Refusals { get; set; } = [];
+
+    /// <summary>What the model wrote, call after call, in a case of the training that went wrong. Never of the exam.</summary>
+    public string? Attempts { get; set; }
 }

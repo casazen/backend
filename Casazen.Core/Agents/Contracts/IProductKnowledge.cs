@@ -11,7 +11,8 @@ public interface IProductKnowledge
     IReadOnlyList<ProductArticle> All { get; }
 
     /// <summary>The articles that answer <paramref name="question"/>, the best one first. Empty when nothing does: who asks has to say so and not to invent an answer.</summary>
-    IReadOnlyList<ProductArticle> Search(string question, string language, int most);
+    /// <param name="also">Articles that are true only for who asks, like the rules of the places of their houses.</param>
+    IReadOnlyList<ProductArticle> Search(string question, string language, int most, IReadOnlyList<ProductArticle>? also = null);
 }
 
 /// <param name="Key">Stable: <c>function.bookings.search</c>, <c>guide.adempimenti-e-fiscalita-operativa.presenze</c>.</param>
