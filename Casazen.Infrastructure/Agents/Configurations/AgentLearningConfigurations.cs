@@ -121,6 +121,26 @@ public sealed class AutomationSuggestionConfiguration : IEntityTypeConfiguration
     }
 }
 
+public sealed class AgentBuilderSignalConfiguration : IEntityTypeConfiguration<AgentBuilderSignal>
+{
+    public void Configure(EntityTypeBuilder<AgentBuilderSignal> builder)
+    {
+        builder.ToTable("AgentBuilderSignals");
+        builder.HasKey(e => e.Id);
+        builder.Property(e => e.Id).ValueGeneratedNever();
+        builder.Property(e => e.Kind).HasConversion<string>().HasMaxLength(AgentBuilderSignal.TopicMaxLength).IsRequired();
+        builder.Property(e => e.UserId).HasMaxLength(AgentBuilderExperience.UserIdMaxLength);
+        builder.Property(e => e.Functions).HasMaxLength(AgentBuilderExperience.CodesMaxLength).IsRequired();
+        builder.Property(e => e.Solution).HasMaxLength(AgentBuilderSignal.SolutionMaxLength).IsRequired();
+        builder.Property(e => e.Topic).HasMaxLength(AgentBuilderSignal.TopicMaxLength).IsRequired();
+        builder.Property(e => e.Question).HasColumnName("QuestionEncrypted");
+        builder.Property(e => e.Answer).HasColumnName("AnswerEncrypted");
+        builder.HasIndex(e => new { e.OrgId, e.Kind, e.Solution }).HasDatabaseName(AgentBuilderSignal.SolutionIndexName);
+        builder.HasIndex(e => e.CreatedAt);
+        builder.OwnedByOrg();
+    }
+}
+
 public sealed class AgentBuilderExperienceConfiguration : IEntityTypeConfiguration<AgentBuilderExperience>
 {
     public void Configure(EntityTypeBuilder<AgentBuilderExperience> builder)

@@ -32,6 +32,18 @@ public static class AgentMemoryCodes
     public const string GuestRequest = "guests.request";
 
     public const string FlowSolved = "flow.solved";
+
+    public const string BuilderCorrected = "builder.corrected";
+
+    public const string BuilderAccepted = "builder.accepted";
+
+    public const string BuilderAnswer = "builder.answer";
+
+    public const string BuilderChoice = "builder.choice";
+
+    public const string BuilderRefused = "builder.refused";
+
+    public const string BuilderStopped = "builder.stopped";
 }
 
 public static class AgentMemorySubjectTypes

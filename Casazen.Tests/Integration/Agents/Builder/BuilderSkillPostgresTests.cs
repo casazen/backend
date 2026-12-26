@@ -298,6 +298,42 @@ public class BuilderSkillPostgresTests(BuilderSkillFactory factory, ITestOutputH
         Assert.NotEmpty(keys);
         Assert.Empty(keys.Intersect(BuilderRecipes.Keys));
     }
+
+    [PostgresFact]
+    public async Task Plan_HeavierThanItNeeds_IsCorrectedOnceAndCanBeSwitchedOn()
+    {
+        var world = await WorldAsync();
+        var client = Client(world.OwnerId);
+        var script = Thinks(
+            Understood("automation", "Contare i letti", starts: ["schedule"], functions: ["bookings.arrivals"]),
+            Flow("Letti", "Conta i letti.", [Agent("conta", "Conta", "Deve decidere quali letti servono.", ["bookings.arrivals"], message: "Conta i letti da preparare.")], [At("08:00")]),
+            Json(new { steps = new[] { Script("conta", "Conta i letti da preparare.", CountBeds, ["bookings.arrivals"]) } }));
+
+        var draft = await StartAsync(client, "Ogni giorno conta i letti da preparare");
+
+        Assert.Equal(("proposal", 3, 0), (StatusOf(draft), script.Requests.Count, script.Remaining));
+        Assert.Equal(["script"], KindsOf(draft));
+        Assert.Contains(BuilderArchitect.AgentNotNeeded, AgentRequestState.FromStored((await StoredAsync(IdOf(draft))).StateJson).Learning!.Refused);
+        await SwitchedOnAsync(client, draft);
+    }
+
+    [PostgresFact]
+    public async Task Plan_ThatPaysBeforeTheCheck_GetsTheCheck()
+    {
+        var world = await WorldAsync();
+        var client = Client(world.OwnerId);
+        var script = Thinks(
+            Understood("automation", "Preparare il pagamento", starts: ["checkoutOccurred"], functions: ["supplier.payment.prepare"]),
+            Flow("Pagamento", "Prepara il pagamento di chi ha lavorato.", [new { key = "paga", kind = "builtin", title = "Prepara il pagamento", target = "supplier.payment" }], [On("checkoutOccurred")]));
+
+        var draft = await StartAsync(client, "Alla partenza prepara il pagamento di chi ha pulito");
+
+        Assert.Equal(("proposal", 2), (StatusOf(draft), script.Requests.Count));
+        Assert.Equal(["check", "builtin"], KindsOf(draft));
+        await SwitchedOnAsync(client, draft);
+        var flow = Assert.Single(await FlowsAsync(world.OrgId), flow => flow.Name == "Pagamento");
+        Assert.Equal(AgentFlowStatus.Active, flow.Status);
+    }
 }
 
 /// <summary>With the flag off the Builder knows what it knew before, and keeps nothing.</summary>

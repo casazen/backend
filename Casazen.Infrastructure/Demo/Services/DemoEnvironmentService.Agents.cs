@@ -16,6 +16,7 @@ using Casazen.Core.Multitenancy;
 using Casazen.Core.Services;
 using Casazen.Core.Utilities;
 using Casazen.Infrastructure.Agents;
+using Casazen.Infrastructure.Agents.Services.Builder;
 using Casazen.Infrastructure.Agents.Services.Improvement;
 using Casazen.Infrastructure.Agents.Services.Steps;
 using Casazen.Infrastructure.Bookings.Services;
@@ -32,7 +33,7 @@ public partial class DemoEnvironmentService
     private static readonly string[] AgentMarkers =
     [
         TestDataEntities.AgentFlow, TestDataEntities.AgentWebhookTarget, TestDataEntities.AgentMemory, TestDataEntities.AutomationSuggestion, TestDataEntities.PortalConnection,
-        TestDataEntities.GuestStayOffer,
+        TestDataEntities.GuestStayOffer, TestDataEntities.AgentBuilderSignal,
     ];
 
     /// <summary>
@@ -60,6 +61,8 @@ public partial class DemoEnvironmentService
                 await SeedAgentPieceAsync(orgId, template.Key, services => CreateAgentMemoryAsync(services, orgId, ownerId, template, ct), ct);
         }
 
+        if (featureFlags.IsOn(FeatureFlags.AgentBuilderSkill))
+            await SeedAgentPieceAsync(orgId, DemoShowcaseCatalog.AgentBuilderAnswer.Scenario, services => CreateBuilderAnswerAsync(services, orgId, ownerId, ct), ct);
         if (featureFlags.IsOn(FeatureFlags.AutomationSuggestions))
             await SeedAgentPieceAsync(orgId, DemoShowcaseCatalog.AgentSuggestion.Scenario, services => CreateSuggestionAsync(services, orgId, ownerId, ct), ct);
         if (featureFlags.IsOn(FeatureFlags.AgentBrowser))
@@ -93,6 +96,7 @@ public partial class DemoEnvironmentService
         var flows = marked[TestDataEntities.AgentFlow].ToList();
         var targets = marked[TestDataEntities.AgentWebhookTarget].ToList();
         var memories = marked[TestDataEntities.AgentMemory].ToList();
+        var answers = marked[TestDataEntities.AgentBuilderSignal].ToList();
         var suggestions = marked[TestDataEntities.AutomationSuggestion].ToList();
         var sites = marked[TestDataEntities.PortalConnection].ToList();
         var offers = marked[TestDataEntities.GuestStayOffer].ToList();
@@ -111,6 +115,7 @@ public partial class DemoEnvironmentService
         await db.AgentFlows.IgnoreQueryFilters([Tenant]).Where(f => f.OrgId == orgId && flows.Contains(f.Id)).ExecuteDeleteAsync(ct);
         await db.AgentWebhookTargets.IgnoreQueryFilters([Tenant]).Where(t => t.OrgId == orgId && targets.Contains(t.Id)).ExecuteDeleteAsync(ct);
         await db.AgentMemories.IgnoreQueryFilters([Tenant]).Where(m => m.OrgId == orgId && memories.Contains(m.Id)).ExecuteDeleteAsync(ct);
+        await db.AgentBuilderSignals.IgnoreQueryFilters([Tenant]).Where(s => s.OrgId == orgId && answers.Contains(s.Id)).ExecuteDeleteAsync(ct);
         await db.AutomationSuggestions.IgnoreQueryFilters([Tenant]).Where(s => s.OrgId == orgId && suggestions.Contains(s.Id)).ExecuteDeleteAsync(ct);
         await db.PortalConnections.IgnoreQueryFilters([Tenant]).Where(c => c.OrgId == orgId && sites.Contains(c.Id)).ExecuteDeleteAsync(ct);
         // With the offer goes the answer it had meanwhile: the stay it speaks of is made again.
@@ -362,6 +367,26 @@ public partial class DemoEnvironmentService
                 ct);
         if (id is { } created)
             await MarkAsync(orgId, TestDataEntities.AgentMemory, created, TestDataOrigins.Showcase, template.Key, ct);
+    }
+
+    private async Task CreateBuilderAnswerAsync(IServiceProvider services, Guid orgId, string ownerId, CancellationToken ct)
+    {
+        var template = DemoShowcaseCatalog.AgentBuilderAnswer;
+        var context = services.GetRequiredService<AppDbContext>();
+        var answer = new AgentBuilderSignal
+        {
+            OrgId = orgId,
+            Kind = AgentBuilderSignalKind.Answer,
+            UserId = ownerId,
+            Functions = BuilderExperience.Join(template.Functions),
+            Topic = BuilderAnswered.Words,
+            Question = template.Question,
+            Answer = template.Answer,
+            CreatedAt = UtcNow(),
+        };
+        context.AgentBuilderSignals.Add(answer);
+        await context.SaveChangesAsync(ct);
+        await MarkAsync(orgId, TestDataEntities.AgentBuilderSignal, answer.Id, TestDataOrigins.Showcase, template.Key, ct);
     }
 
     private async Task CreateSuggestionAsync(IServiceProvider services, Guid orgId, string ownerId, CancellationToken ct)

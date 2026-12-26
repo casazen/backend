@@ -120,6 +120,62 @@ namespace Casazen.Infrastructure.Migrations
                     b.ToTable("AgentBuilderExperiences", (string)null);
                 });
 
+            modelBuilder.Entity("Casazen.Core.Agents.Entities.AgentBuilderSignal", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Answer")
+                        .HasColumnType("text")
+                        .HasColumnName("AnswerEncrypted");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Functions")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<Guid>("OrgId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Question")
+                        .HasColumnType("text")
+                        .HasColumnName("QuestionEncrypted");
+
+                    b.Property<string>("Solution")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<Guid?>("SubjectId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Topic")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<string>("UserId")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CreatedAt");
+
+                    b.HasIndex("OrgId", "Kind", "Solution")
+                        .HasDatabaseName("IX_AgentBuilderSignals_OrgId_Kind_Solution");
+
+                    b.ToTable("AgentBuilderSignals", (string)null);
+                });
+
             modelBuilder.Entity("Casazen.Core.Agents.Entities.AgentCall", b =>
                 {
                     b.Property<Guid>("Id")
@@ -267,6 +323,10 @@ namespace Casazen.Infrastructure.Migrations
                     b.Property<int>("Errors")
                         .HasColumnType("integer");
 
+                    b.PrimitiveCollection<string[]>("Flags")
+                        .IsRequired()
+                        .HasColumnType("text[]");
+
                     b.Property<int>("Invented")
                         .HasColumnType("integer");
 
@@ -302,6 +362,10 @@ namespace Casazen.Infrastructure.Migrations
 
                     b.Property<int>("Right")
                         .HasColumnType("integer");
+
+                    b.Property<string>("Selection")
+                        .HasMaxLength(400)
+                        .HasColumnType("character varying(400)");
 
                     b.Property<string>("Set")
                         .IsRequired()
@@ -360,6 +424,27 @@ namespace Casazen.Infrastructure.Migrations
                         .HasMaxLength(80)
                         .HasColumnType("character varying(80)");
 
+                    b.Property<string>("Answer")
+                        .HasColumnType("jsonb");
+
+                    b.Property<string>("Area")
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)");
+
+                    b.Property<long>("BuildTokens")
+                        .HasColumnType("bigint");
+
+                    b.Property<int>("Calls")
+                        .HasColumnType("integer");
+
+                    b.PrimitiveCollection<string[]>("Cards")
+                        .IsRequired()
+                        .HasColumnType("text[]");
+
+                    b.Property<string>("Cause")
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)");
+
                     b.Property<int>("DurationMs")
                         .HasColumnType("integer");
 
@@ -375,8 +460,19 @@ namespace Casazen.Infrastructure.Migrations
                         .HasMaxLength(80)
                         .HasColumnType("character varying(80)");
 
+                    b.Property<string>("Family")
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)");
+
+                    b.Property<bool>("IsUnseen")
+                        .HasColumnType("boolean");
+
                     b.Property<string>("Key")
                         .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)");
+
+                    b.Property<string>("Kind")
                         .HasMaxLength(80)
                         .HasColumnType("character varying(80)");
 
@@ -389,6 +485,30 @@ namespace Casazen.Infrastructure.Migrations
                     b.Property<int>("Questions")
                         .HasColumnType("integer");
 
+                    b.Property<string>("Ready")
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)");
+
+                    b.Property<string>("ReadyUse")
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)");
+
+                    b.PrimitiveCollection<string[]>("Refusals")
+                        .IsRequired()
+                        .HasColumnType("text[]");
+
+                    b.Property<int>("Repetition")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(1);
+
+                    b.Property<long>("RunTokens")
+                        .HasColumnType("bigint");
+
+                    b.PrimitiveCollection<string[]>("Skills")
+                        .IsRequired()
+                        .HasColumnType("text[]");
+
                     b.Property<string>("Specialist")
                         .IsRequired()
                         .HasMaxLength(40)
@@ -400,6 +520,10 @@ namespace Casazen.Infrastructure.Migrations
                     b.PrimitiveCollection<string[]>("Tools")
                         .IsRequired()
                         .HasColumnType("text[]");
+
+                    b.Property<string>("Why")
+                        .HasMaxLength(600)
+                        .HasColumnType("character varying(600)");
 
                     b.HasKey("Id");
 
@@ -25282,6 +25406,15 @@ namespace Casazen.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
+                    b.HasOne("Casazen.Core.Entities.Org", null)
+                        .WithMany()
+                        .HasForeignKey("OrgId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Casazen.Core.Agents.Entities.AgentBuilderSignal", b =>
+                {
                     b.HasOne("Casazen.Core.Entities.Org", null)
                         .WithMany()
                         .HasForeignKey("OrgId")

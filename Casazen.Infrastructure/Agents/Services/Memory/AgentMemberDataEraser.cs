@@ -30,6 +30,8 @@ public sealed class AgentMemberDataEraser(AppDbContext db) : IAgentMemberDataEra
 
         foreach (var experience in await db.AgentBuilderExperiences.IgnoreQueryFilters([AppDbContext.TenantQueryFilter]).Where(e => e.OrgId == orgId && e.UserId == userId).ToListAsync(ct))
             experience.UserId = null;
+        foreach (var signal in await db.AgentBuilderSignals.IgnoreQueryFilters([AppDbContext.TenantQueryFilter]).Where(s => s.OrgId == orgId && s.UserId == userId).ToListAsync(ct))
+            signal.UserId = null;
 
         return actions.Count + suggestions.Count + about.Count;
     }

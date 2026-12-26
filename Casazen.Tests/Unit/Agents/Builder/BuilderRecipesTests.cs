@@ -52,6 +52,51 @@ public class BuilderRecipesTests
         Assert.All(recipe.Scripts, script => Assert.Empty(Analyzer.Analyze(script.Code, script.AllowedFunctions).Problems));
     }
 
+    private static PlanAnswer? Planned(BuilderReadyFlow recipe, string words, Func<BuilderAbilities, BuilderAbilities> with)
+    {
+        var context = BuilderWholeCatalog.Context(AgentRequestState.StartingFrom(words), with(Skilled));
+        return BuilderReadyPlan.Of(context, new Understanding { Intent = Understanding.Automation, Wish = recipe.Name, Ready = recipe.Key, Exact = true }, null);
+    }
+
+    private static BuilderAbilities Corrected(BuilderAbilities abilities, BuilderReadyFlow recipe, params string[] codes) =>
+        abilities with { Learned = [new BuilderLearned(BuilderFlowText.FunctionsOf(recipe.Definition), codes, [])] };
+
+    [Fact]
+    public void Recipe_WhoseHourTheyMoved_StartsAtTheirHourUnlessTheySayOne()
+    {
+        var recipe = Skilled.Ready.Single(flow => flow.Key == "weekly-supplier-payments");
+
+        var plan = Planned(recipe, recipe.Name, abilities => Corrected(abilities, recipe, "time_moved:10:15"));
+        Assert.Equal("10:15", Assert.Single(plan!.Starts!).Time);
+        Assert.Equal(recipe.Definition.Triggers[0].Days, plan.Starts![0].Days);
+        Assert.Null(Planned(recipe, $"{recipe.Name} alle 9", abilities => Corrected(abilities, recipe, "time_moved:10:15"))?.Starts);
+    }
+
+    [Fact]
+    public void Recipe_TheyWantInAnotherWay_IsLeftToTheModel()
+    {
+        var recipe = Skilled.Ready.Single(flow => flow.Key == "weekly-supplier-payments");
+
+        Assert.NotNull(Planned(recipe, recipe.Name, abilities => abilities));
+        Assert.Null(Planned(recipe, recipe.Name, abilities => Corrected(abilities, recipe, "start_changed")));
+        Assert.Null(Planned(recipe, recipe.Name, abilities => abilities with { Ready = [.. abilities.Ready.Select(flow => flow with { IsLowered = flow.Key == recipe.Key })] }));
+    }
+
+    [Fact]
+    public void Ready_WhatWorkedManyTimes_ComesBeforeTheOthersAndWhatTheyRefusedAfter()
+    {
+        var recipe = Skilled.Ready.Single(flow => flow.Key == "weekly-supplier-payments");
+        BuilderReadyFlow Yours(string key, string asked, bool works) => recipe with { Key = key, Origin = BuilderReadyOrigin.Experience, Asked = asked, Works = works };
+        IReadOnlyList<BuilderReadyFlow> Found(bool works) =>
+            new BuilderShortlist(Skilled with { Ready = [Yours("yours_1", recipe.Name, false), Yours("yours_2", "fornitori", works), .. Skilled.Ready] }).Ready(recipe.Name);
+
+        Assert.Equal("yours_2", Found(works: true)[0].Key);
+
+        var first = Near.Ready(recipe.Name)[0];
+        var lowered = new BuilderShortlist(Skilled with { Ready = [.. Skilled.Ready.Select(flow => flow with { IsLowered = flow.Key == first.Key })] }).Ready(recipe.Name);
+        Assert.NotEqual(first.Key, lowered[0].Key);
+    }
+
     [Fact]
     public void Recipes_AreAllThereAndNeedNoAgent()
     {

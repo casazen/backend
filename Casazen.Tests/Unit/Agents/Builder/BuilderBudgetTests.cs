@@ -190,6 +190,102 @@ public class BuilderBudgetTests(ITestOutputHelper output)
         Assert.NotEmpty(played.Result.Problems);
     }
 
+    private const string DailyBedsText = "Ogni giorno conta i letti da preparare per i prossimi arrivi";
+    private const string Beds = "const next = casazen.bookings.arrivals({ days: 7 }); return { beds: next.arrivals.length };";
+
+    private static object BedsByAnAgent(params int[] days) => Flow(
+        "Letti", "Conta i letti.", [Agent("conta", "Conta", "Deve decidere quali letti servono.", ["bookings.arrivals"], message: "Conta i letti da preparare.")], [At("08:00", days)]);
+
+    [Fact]
+    public async Task Agent_WithNothingToUnderstand_BecomesAScriptInOneCorrection()
+    {
+        var played = await PlayAsync(
+            BuilderWholeCatalog.Skilled, DailyBedsText, Understood("automation", DailyBedsText, starts: ["schedule"], functions: ["bookings.arrivals"]),
+            BedsByAnAgent(), Json(new { steps = new[] { Script("conta", "Conta i letti.", Beds, ["bookings.arrivals"]) } }));
+
+        await CostsAsync(played, calls: 3, BuilderBill.MostForAProposal + BuilderBill.MostToCompose);
+        Assert.False(played.Result!.Proposal!.Definition.UsesAi());
+        Assert.Equal([BuilderArchitect.AgentNotNeeded], played.Result.Refused);
+        Assert.Contains("write it as a script", played.Model.Requests[2].Messages[^1].Content);
+        Assert.True(await BuilderBill.InputAsync(played.Model.Requests[2]) < BuilderBill.MostToCompose);
+        var agent = BuilderCosts.OfStep(new AgentFlowStep { Key = "conta", Kind = AgentStepKind.Agent, Tools = ["bookings.arrivals"], Message = "Conta i letti da preparare." }, BuilderWholeCatalog.Skilled);
+        output.WriteLine($"a case: {agent} -> 0, a month: {agent * 30} -> 0");
+    }
+
+    [Theory]
+    [InlineData(new[] { 1 }, 2)]
+    [InlineData(new int[0], 3)]
+    public async Task Doubt_ThatSavesLessThanItsQuestion_IsNotAsked(int[] days, int calls)
+    {
+        const int Expensive = 9_000;
+        object[] answers = calls == 2 ? [BedsByAnAgent(days)] : [BedsByAnAgent(days), Json(new { steps = new[] { Script("conta", "Conta i letti.", Beds, ["bookings.arrivals"]) } })];
+
+        var played = await PlayAsync(
+            new ScriptedAgentModel { TokensPerCall = Expensive }, BuilderWholeCatalog.Skilled, DailyBedsText,
+            [Understood("automation", DailyBedsText, starts: ["schedule"], functions: ["bookings.arrivals"]), .. answers]);
+
+        Assert.Equal((calls, 0), (played.Model.Requests.Count, played.Model.Remaining));
+        Assert.Equal(calls == 2, played.Result!.Proposal!.Definition.UsesAi());
+    }
+
+    [Theory]
+    [InlineData("cannot")]
+    [InlineData("again")]
+    [InlineData("nonsense")]
+    public async Task Doubt_TheModelDoesNotSolve_LeavesTheFirstPlan(string correction)
+    {
+        var second = correction switch
+        {
+            "cannot" => Cannot("Non si può."),
+            "again" => Json(new { steps = new[] { Agent("conta", "Conta", "Deve capire le note di chi arriva.", ["bookings.arrivals"], message: "Conta i letti da preparare.") } }),
+            _ => Json(new { steps = new[] { Script("conta", "Conta.", "return casazen.inventato.niente({});", ["inventato.niente"]) } }),
+        };
+
+        var played = await PlayAsync(BuilderWholeCatalog.Skilled, DailyBedsText, Understood("automation", DailyBedsText, starts: ["schedule"], functions: ["bookings.arrivals"]), BedsByAnAgent(), second);
+
+        Assert.Equal((AgentFlowCompositionOutcome.Written, 3, 0), (played.Result!.Outcome, played.Model.Requests.Count, played.Model.Remaining));
+        Assert.Equal(AgentStepKind.Agent, Assert.Single(played.Result.Proposal!.Definition.Steps).Kind);
+    }
+
+    [Fact]
+    public async Task WithoutTheSkill_PlansAreNotLookedAt()
+    {
+        var agent = await PlayAsync(DailyBedsText, Understood("automation", DailyBedsText, starts: ["schedule"], functions: ["bookings.arrivals"]), BedsByAnAgent());
+        var payment = await PlayAsync("Alla partenza prepara il pagamento", Understood("automation", "Pagare", functions: ["supplier.payment.prepare"]), PaymentAtTheDeparture);
+
+        Assert.Equal((2, 2), (agent.Model.Requests.Count, payment.Model.Requests.Count));
+        Assert.Equal([AgentStepKind.Agent], agent.Result!.Proposal!.Definition.Steps.Select(step => step.Kind));
+        Assert.Equal([AgentStepKind.Builtin], payment.Result!.Proposal!.Definition.Steps.Select(step => step.Kind));
+        Assert.All(agent.Model.Requests.Concat(payment.Model.Requests), request => Assert.DoesNotContain("A supplier is paid only", request.System));
+    }
+
+    private static object PaymentAtTheDeparture => Flow("Pagamento", "Prepara il pagamento.", [new { key = "paga", kind = "builtin", title = "Prepara", target = "supplier.payment" }], [On("checkoutOccurred")]);
+
+    [Fact]
+    public async Task Payment_BeforeTheCheck_IsPutRightByTheCode()
+    {
+        var played = await PlayAsync(BuilderWholeCatalog.Skilled, "Alla partenza prepara il pagamento", Understood("automation", "Pagare", functions: ["supplier.payment.prepare"]), PaymentAtTheDeparture);
+
+        await CostsAsync(played, calls: 2, BuilderBill.MostForAProposal);
+        Assert.Equal([AgentStepKind.Check, AgentStepKind.Builtin], played.Result!.Proposal!.Definition.Steps.Select(step => step.Kind));
+        Assert.Empty(played.Result.Refused);
+    }
+
+    [Fact]
+    public async Task Cleaning_OfTheWrongStay_IsAskedOnce()
+    {
+        const string Text = "Il giorno prima dell'arrivo chiedi la pulizia della casa";
+        object[] steps = [Script("chiedi", "Chiede la pulizia.", "return casazen.supplier.request({ bookingId: input.case.bookingId, supplierId: input.case.propertyId });", ["supplier.request"])];
+
+        var played = await PlayAsync(
+            BuilderWholeCatalog.Skilled, Text, Understood("automation", Text, starts: ["beforeCheckin"], functions: ["supplier.request"]),
+            Flow("Pulizia", "Chiede la pulizia.", steps, [On("beforeCheckin", 24)]), Json(new { starts = new[] { On("beforeCheckout", 24) } }));
+
+        await CostsAsync(played, calls: 3, BuilderBill.MostForAProposal + BuilderBill.MostToCompose);
+        Assert.Equal([BuilderTrade.WrongStay], played.Result!.Refused);
+        Assert.Equal("beforeCheckout", Assert.Single(played.Result.Proposal!.Definition.Triggers).Event);
+    }
+
     private async Task CostsAsync(Played played, int calls, int most)
     {
         var requests = played.Model.Requests;
@@ -204,9 +300,11 @@ public class BuilderBudgetTests(ITestOutputHelper output)
 
     private static Task<Played> PlayAsync(string text, params object[] answers) => PlayAsync(BuilderWholeCatalog.Abilities, text, answers);
 
-    private static async Task<Played> PlayAsync(BuilderAbilities abilities, string text, params object[] answers)
+    private static Task<Played> PlayAsync(BuilderAbilities abilities, string text, params object[] answers) => PlayAsync(new ScriptedAgentModel(), abilities, text, answers);
+
+    private static async Task<Played> PlayAsync(ScriptedAgentModel thinking, BuilderAbilities abilities, string text, params object[] answers)
     {
-        var script = answers.Aggregate(new ScriptedAgentModel(), (model, answer) => model.Answers(answer));
+        var script = answers.Aggregate(thinking, (model, answer) => model.Answers(answer));
         var builder = new BuilderModel([script], Settings);
         var context = BuilderWholeCatalog.Context(AgentRequestState.StartingFrom(text), abilities);
         var said = await builder.AskAsync<Understanding>(

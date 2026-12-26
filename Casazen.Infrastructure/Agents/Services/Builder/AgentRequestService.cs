@@ -26,6 +26,7 @@ public sealed class AgentRequestService(
     BuilderLaunch launch,
     BuilderOwners owners,
     BuilderRoutines routines,
+    BuilderSignals signals,
     IOptions<AgentBuilderOptions> options,
     TimeProvider clock) : IAgentRequestService
 {
@@ -112,6 +113,7 @@ public sealed class AgentRequestService(
                 : await InTurnAsync(opened, async (request, state) =>
                 {
                     await DiscardAsync(request, state, ct);
+                    await signals.RefusedAsync(request, state, ct);
                     return EndedBy(choice, BuilderTurn.Finish(state.Reopened(), null));
                 }, ct, repeated: choice);
         }
@@ -222,11 +224,14 @@ public sealed class AgentRequestService(
                 return BuilderTurn.Finish(said.Reopened(), new AgentRequestResult(AgentRequestResultKind.Action, AgentBuilderTexts.Of("ResultNothing")));
         }
 
-        if (question.About is not { } about)
-            return await GoOnAsync(request, said, ct);
+        if (question.About is { } about)
+        {
+            var (named, words) = await conversation.ChooseAsync(request, state, about, chosen?.Key ?? answer, ct);
+            said = named.Said(AgentRequestMessage.You, words);
+        }
 
-        var (named, words) = await conversation.ChooseAsync(request, state, about, chosen?.Key ?? answer, ct);
-        return await GoOnAsync(request, named.Said(AgentRequestMessage.You, words), ct);
+        await conversation.LearnAsync(request, said, question, chosen?.Label ?? answer, ct);
+        return await GoOnAsync(request, said, ct);
     }
 
     // While a function is being given its values the job is known: only the words that are not about it start from what the person wants.

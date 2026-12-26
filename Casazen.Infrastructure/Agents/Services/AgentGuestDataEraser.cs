@@ -127,7 +127,9 @@ internal static partial class AgentGuestDataEraser
     private static async Task<int> EraseExperiencesAsync(AppDbContext db, Guest guest, CancellationToken ct)
     {
         var words = WordsOf(guest);
-        return Remove(db, [.. (await db.AgentBuilderExperiences.Where(experience => experience.OrgId == guest.OrgId).ToListAsync(ct))
+        var signals = (await db.AgentBuilderSignals.Where(signal => signal.OrgId == guest.OrgId && signal.Kind == AgentBuilderSignalKind.Answer).ToListAsync(ct))
+            .Where(signal => Speaks($"{signal.Question} {signal.Answer}", words)).ToList();
+        return Remove(db, signals) + Remove(db, [.. (await db.AgentBuilderExperiences.Where(experience => experience.OrgId == guest.OrgId).ToListAsync(ct))
             .Where(experience => Speaks($"{experience.Asked} {JsonEscape().Replace(experience.PlanJson ?? string.Empty, " ")}", words))]);
     }
 

@@ -25,6 +25,9 @@ internal static partial class BuilderPrompts
 
     private const int MostBriefly = 140;
 
+    private const string CardsTitle = "What CasaZen learned from requests like this";
+    private const string CardsRule = "Only for who is really in that situation: the words of the person come first.\n";
+
     private static StringBuilder Section(this StringBuilder text, string title) => text.Append("\n\n## ").Append(title).Append('\n');
 
     private static StringBuilder Starts(this StringBuilder text, BuilderAbilities abilities, bool withOffset) => text.Section("Starts").AppendJoin(", ", abilities.Vocabulary.Events.Order(StringComparer.Ordinal)

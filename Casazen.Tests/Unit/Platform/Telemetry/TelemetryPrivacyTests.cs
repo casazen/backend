@@ -1,5 +1,9 @@
 using System.Diagnostics;
+using Casazen.Core.Agents;
+using Casazen.Core.Agents.Entities;
+using Casazen.Core.Agents.Enums;
 using Casazen.Core.Exceptions;
+using Casazen.Infrastructure.Agents.Services.Evaluations;
 using Casazen.Infrastructure.Agents.Services.Observability;
 using Casazen.Web.Platform.Telemetry;
 using Microsoft.Extensions.Logging;
@@ -76,6 +80,65 @@ public class TelemetryPrivacyTests
     [InlineData("Casazen.Web.Bookings.Controllers.BookingController", LogLevel.Error, true)]
     [InlineData("Casazen.Infrastructure.AgentsOfOthers", LogLevel.Information, false)]
     public void Wants_OnlyTheEngineAndTheErrors(string category, LogLevel level, bool wanted) => Assert.Equal(wanted, LogPrivacyProcessor.Wants(category, level));
+
+    [Fact]
+    public void OnEnd_CaseOfATraining_KeepsItsCodes_AndNothingOfTheRequestOrOfThePlan()
+    {
+        const string Request = "Scrivi a Ginevra Quaranta che la casa è pronta";
+        var round = new AgentEvaluation { Set = AgentEvaluationSet.Train, StartCode = "giro-1" };
+        var result = new AgentEvaluationResult
+        {
+            Key = "ospiti-001",
+            ErrorCode = AgentEvaluationReasons.WrongOutcome,
+            Expected = "proposal",
+            Actual = "asking",
+            Tokens = 900,
+            BuildTokens = 900,
+            Calls = 2,
+            Area = "ospiti",
+            Family = "ospiti.pronta",
+            Kind = "clear",
+            Skills = ["domain", "product"],
+            Cause = "question",
+            Cards = ["ospiti.pronta"],
+            Tools = ["guests.message", "supplier.request"],
+            Answer = Request,
+            Refusals = [Request],
+            Why = $"expected_proposal, said_missing:guests.sing, {Request}",
+        };
+
+        var fault = Written(logger => new EvaluationLog(logger, round).Case(result));
+        var played = Written(logger => new EvaluationLog(new FirstLine(logger), round).Case(result));
+        var group = Written(logger => new EvaluationLog(new FirstLine(logger), round).Groups([result]));
+
+        Assert.All([fault, played, group], line => Assert.All(new[] { "Ginevra", "pronta che", "Scrivi" }, word => Assert.DoesNotContain(word, line.Text, StringComparison.Ordinal)));
+        Holds(fault, ("Case", "ospiti-001"), ("Fault", "wrong_outcome"), ("Why", "expected_proposal,said_missing:guests.sing"), ("Functions", "guests.message,supplier.request"));
+        Holds(
+            played, ("Round", "giro-1"), ("Group", "train"), ("Area", "ospiti"), ("Family", "ospiti.pronta"), ("Kind", "clear"), ("Skills", "domain,product"), ("Cause", "question"), ("Knowledge", "ospiti.pronta"),
+            ("Unseen", "false"), ("Calls", 2), ("BuildTokens", 900L), ("RunTokens", 0L), ("Tokens", 900L), ("Outcome", "wrong_outcome"));
+        Holds(group, ("Round", "giro-1"), ("Group", "train"), ("Dimension", "area"), ("Value", "ospiti"), ("Right", 0), ("Cases", 1), ("Tokens", 900L));
+    }
+
+    private static void Holds((string? Body, IReadOnlyList<KeyValuePair<string, object?>> Attributes, string Text) line, params (string Key, object Value)[] expected) =>
+        Assert.All(expected, one => Assert.Contains(line.Attributes, attribute => attribute.Key == one.Key && Equals(attribute.Value, one.Value)));
+
+    /// <summary>The helper looks at the last line that was written: here the first is the one that matters.</summary>
+    private sealed class FirstLine(ILogger logger) : ILogger
+    {
+        private bool _written;
+
+        public IDisposable? BeginScope<TState>(TState state)
+            where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+        {
+            if (!_written)
+                logger.Log(logLevel, eventId, state, exception, formatter);
+            _written = true;
+        }
+    }
 
     private static (string? Body, IReadOnlyList<KeyValuePair<string, object?>> Attributes, string Text) Written(Action<ILogger> write)
     {

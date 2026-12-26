@@ -1,4 +1,3 @@
-using System.Text.Json;
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Services;
@@ -10,12 +9,17 @@ namespace Casazen.Infrastructure.Agents.Services.Evaluations;
 /// <summary>The business of a case, open and paid, with its owner. It exists only in the schema of the round.</summary>
 internal static class EvaluationWorkspace
 {
-    public static async Task<AgentScene> OpenAsync(EvaluationStage stage, bool isAgency, CancellationToken ct)
+    public static Task<AgentScene> OpenAsync(EvaluationStage stage, EvaluationBusiness business, CancellationToken ct)
     {
         var today = stage.Clock.BeginDay();
-        var now = stage.Clock.Now;
+        return OpenAsync(stage.Services, stage.Clock, stage.Clock.MoveTo, today, business, ct);
+    }
+
+    public static async Task<AgentScene> OpenAsync(IServiceProvider provider, TimeProvider clock, Action<DateTime> moveTo, DateOnly today, EvaluationBusiness business, CancellationToken ct)
+    {
+        var now = clock.GetUtcNow().UtcDateTime;
         var key = Guid.NewGuid().ToString("N");
-        await using var scope = stage.Services.CreateAsyncScope();
+        await using var scope = provider.CreateAsyncScope();
         var services = scope.ServiceProvider;
         var db = services.GetRequiredService<AppDbContext>();
         var org = new Org
@@ -24,12 +28,9 @@ internal static class EvaluationWorkspace
             DisplayName = "Prova TEST",
             Slug = $"evaluation-{key}"[..40],
             ContactEmail = $"host-{key}@example.com",
-            PlanTier = isAgency ? PlanTier.Agency : PlanTier.Pro,
-            SubscriptionStatus = SubscriptionStatus.Active,
-            CommercialPaymentConfirmed = true,
-            CommercialPaidAddonsJson = JsonSerializer.Serialize(CommercialAddon.All.Select(module => module.Code)),
             IsActive = true,
         };
+        business.Buy(org);
         var owner = new User
         {
             Id = $"evaluation|{key}",
@@ -46,7 +47,7 @@ internal static class EvaluationWorkspace
         await db.SaveChangesAsync(ct);
         await services.GetRequiredService<IUserContextMembershipService>().GrantAsync(owner.Id, [UserRole.PropertyOwner]);
         await services.GetRequiredService<IOrgMembershipService>().EnsureOwnerAsync(owner.Id, org.Id);
-        return new AgentScene(stage.Services, stage.Clock, stage.Clock.MoveTo, today, org.Id, owner.Id);
+        return new AgentScene(provider, clock, moveTo, today, org.Id, owner.Id);
     }
 
     public static IEnumerable<ConsentRecord> Onboard(User user, Guid orgId, DateTime now, ILegalDocumentService legal)

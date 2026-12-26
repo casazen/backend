@@ -80,7 +80,7 @@ internal static partial class BuilderPrompts
         if (abilities.TakesCalls)
             text.Append("\nwebhook: another service of the person calls CasaZen. Only if they want this, with the names of the plain values it sends in fields, like \"bookingId\". Steps read them with \"@webhook\" in input. Say in words that the address and the key are in the page of the flow.");
         text.Section("Checks").AppendJoin(", ", abilities.Vocabulary.Checks.Append(AgentFlowPlanner.StepsCompletedCheck).Order(StringComparer.Ordinal));
-        return text.Workers(abilities, focus).ReadyFlows(abilities, focus).Functions(abilities, focus).OtherKinds(context, focus).Habits(abilities, focus).ToString();
+        return text.Workers(abilities, focus).Cards(focus).ReadyFlows(abilities, focus).Functions(abilities, focus).OtherKinds(context, focus).Trade(abilities, focus).Habits(abilities, focus).ToString();
     }
 
     private static string PlaceText(AgentRequestPlace place) => place switch
@@ -105,6 +105,9 @@ internal static partial class BuilderPrompts
         var others = abilities.Specialists.Except(focus.Specialists).ToList();
         return others.Count == 0 ? text : text.Append("\nOthers: ").AppendJoin("; ", others.Select(specialist => $"{specialist.Name.It} ({string.Join(", ", specialist.Skills)})"));
     }
+
+    private static StringBuilder Cards(this StringBuilder text, BuilderFocus focus) =>
+        focus.Cards.Count == 0 ? text : text.Section(CardsTitle).Append(CardsRule).AppendJoin('\n', focus.Cards.Select(card => card.ForTheModel(withQuestion: false)));
 
     private static StringBuilder ReadyFlows(this StringBuilder text, BuilderAbilities abilities, BuilderFocus focus)
     {
@@ -156,9 +159,15 @@ internal static partial class BuilderPrompts
         return text;
     }
 
+    // A ready flow already has its steps in the right order.
+    private static StringBuilder Trade(this StringBuilder text, BuilderAbilities abilities, BuilderFocus focus) =>
+        abilities.HasSkill && focus.Ready.Count == 0 && BuilderTrade.LineFor(focus.Functions.Select(tool => tool.Name)) is { } line ? text.Append("\n\n").Append(line) : text;
+
     private static StringBuilder Habits(this StringBuilder text, BuilderAbilities abilities, BuilderFocus focus)
     {
-        var hints = abilities.Learned.Count == 0 ? [] : BuilderHints.For(abilities.Learned, focus.Functions.Select(tool => tool.Name));
+        var hints = abilities.Learned.Count == 0 && abilities.Lowered.Count == 0
+            ? []
+            : BuilderHints.For(abilities.Learned, focus.Functions.Select(tool => tool.Name), abilities.Lowered, name => abilities.Find(name) is not null, abilities.Rules.DefaultMaxAmount);
         return hints.Count == 0 ? text : text.Section("How the last flows of this organization were corrected").Append("Their words of now come first.\n- ").AppendJoin("\n- ", hints);
     }
 

@@ -18,7 +18,7 @@ namespace Casazen.Web.Agents.Controllers;
 [FeatureGate(FeatureFlags.AgentMemory)]
 [Authorize(Policy = CasazenPolicies.AgentsRead)]
 [PrivateAnswer]
-public sealed class AgentMemoryController(IAgentMemory memory, ITenantContext tenant) : AgentControllerBase(tenant)
+public sealed class AgentMemoryController(IAgentMemory memory, IAgentBuilderMemory learned, ITenantContext tenant) : AgentControllerBase(tenant)
 {
     private const int MaxSearchLength = 64;
 
@@ -28,7 +28,8 @@ public sealed class AgentMemoryController(IAgentMemory memory, ITenantContext te
         if (!TryRead<AgentMemoryStatus>(status, out var wantedStatus) || !TryRead<AgentMemoryScope>(scope, out var wantedScope) || q?.Length > MaxSearchLength)
             return this.ApiProblem(StatusCodes.Status400BadRequest, "agent_filter_invalid", "AgentFilterInvalid");
 
-        return Ok((await memory.ListAsync(OrgId, UserId, new AgentMemoryFilter(wantedStatus, wantedScope, q), ct)).Select(AgentLearningDtoMapper.Memory).ToList());
+        var filter = new AgentMemoryFilter(wantedStatus, wantedScope, q);
+        return Ok((await memory.ListAsync(OrgId, UserId, filter, ct)).Concat(await learned.ListAsync(OrgId, UserId, filter, ct)).Select(AgentLearningDtoMapper.Memory).ToList());
     }
 
     [HttpPost]
@@ -53,7 +54,8 @@ public sealed class AgentMemoryController(IAgentMemory memory, ITenantContext te
     [Authorize(Policy = CasazenPolicies.AgentsWrite)]
     public async Task<IActionResult> Delete(Guid id, CancellationToken ct)
     {
-        await memory.DeleteAsync(OrgId, UserId, id, ct);
+        if (!await learned.DeleteAsync(OrgId, UserId, id, ct))
+            await memory.DeleteAsync(OrgId, UserId, id, ct);
         return NoContent();
     }
 

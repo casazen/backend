@@ -33,10 +33,13 @@ public sealed class EvaluationRounds : ICollectionFixture<EvaluationFactory>
 }
 
 /// <summary>The application where rounds are allowed. In the place of the provider there are the models written by rule of the other tests.</summary>
-public sealed class EvaluationFactory : StaySimulationFactory
+public class EvaluationFactory : StaySimulationFactory
 {
     private readonly SemaphoreSlim _opening = new(1, 1);
+    private readonly Dictionary<bool, EvaluationStage> _stages = [];
     private EvaluationStage? _stage;
+
+    protected virtual bool EntersSites => true;
 
     internal EvaluationModels Models { get; } = new();
 
@@ -45,20 +48,21 @@ public sealed class EvaluationFactory : StaySimulationFactory
     public AgentEvaluationOptions Limits => Services.GetRequiredService<IOptions<AgentEvaluationOptions>>().Value;
 
     /// <summary>One schema for all the cases played alone: making the tables again for each of them would take most of the time.</summary>
-    internal async Task<EvaluationStage> StageAsync()
+    /// <param name="asInTheApp">With what this environment has on, as in the rounds of the training.</param>
+    internal async Task<EvaluationStage> StageAsync(bool asInTheApp = false)
     {
         await _opening.WaitAsync();
         try
         {
-            if (_stage is not null)
-                return _stage;
+            if (_stages.TryGetValue(asInTheApp, out var open))
+                return _stage = open;
 
             await using var scope = Services.CreateAsyncScope();
             var schema = scope.ServiceProvider.GetRequiredService<EvaluationSchema>();
             var name = $"{AgentEvaluation.SchemaPrefix}{Guid.NewGuid():N}";
             await schema.CreateAsync(name, CancellationToken.None);
             var ai = await scope.ServiceProvider.GetRequiredService<IAiRuntimeSettings>().GetEffectiveAsync();
-            return _stage = Services.GetRequiredService<AgentEvaluationBlueprint>().Open(Services, schema.ConnectionStringOf(name, 6), ai, 50_000_000, () => { });
+            return _stage = _stages[asInTheApp] = Services.GetRequiredService<AgentEvaluationBlueprint>().Open(Services, schema.ConnectionStringOf(name, 6), ai, 50_000_000, () => { }, asInTheApp);
         }
         finally
         {
@@ -68,7 +72,7 @@ public sealed class EvaluationFactory : StaySimulationFactory
 
     internal async Task<AgentEvaluationResult> PlayAsync(EvaluationCase played, TimeSpan? atMost = null, CancellationToken stop = default)
     {
-        var stage = await StageAsync();
+        var stage = await StageAsync(played.Study is not null);
         using var sentinel = new OutsideSentinel();
         using var ledger = stage.Ledger.Enter();
         await using var scope = Services.CreateAsyncScope();
@@ -101,7 +105,9 @@ public sealed class EvaluationFactory : StaySimulationFactory
         builder.ConfigureAppConfiguration((_, config) => config.AddInMemoryCollection(new Dictionary<string, string?>
         {
             [$"Features:{FeatureFlags.StaffConsole}"] = "true",
-            [$"Features:{FeatureFlags.AgentBrowser}"] = "true",
+            [$"Features:{FeatureFlags.AgentBrowser}"] = EntersSites ? "true" : "false",
+            [$"Features:{FeatureFlags.AgentBuilder}"] = "true",
+            [$"Features:{FeatureFlags.AgentScripts}"] = "true",
             [$"Features:{FeatureFlags.AgentBuilderSkill}"] = "true",
             ["AgentPortals:Browser:Url"] = "http://browser.railway.internal:8080",
             ["AgentPortals:Browser:Key"] = "una-chiave-di-prova-lunga-almeno-32-caratteri",
@@ -121,10 +127,16 @@ public sealed class EvaluationFactory : StaySimulationFactory
 
     protected override void Dispose(bool disposing)
     {
-        if (disposing)
-            _stage?.DisposeAsync().AsTask().GetAwaiter().GetResult();
+        foreach (var stage in disposing ? _stages.Values.ToList() : [])
+            stage.DisposeAsync().AsTask().GetAwaiter().GetResult();
         base.Dispose(disposing);
     }
+}
+
+/// <summary>No site is entered during a round, so a round and the app are compared where the app enters none either.</summary>
+public sealed class FidelityFactory : EvaluationFactory
+{
+    protected override bool EntersSites => false;
 }
 
 internal sealed class EvaluationModels

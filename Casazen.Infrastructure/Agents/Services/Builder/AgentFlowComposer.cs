@@ -16,6 +16,9 @@ namespace Casazen.Infrastructure.Agents.Services.Builder;
 /// <summary>What came out of one composition, with the question still in the shape the conversation needs.</summary>
 internal sealed record BuilderComposition(AgentFlowComposition Result, SaidQuestion? Question = null)
 {
+    /// <summary><c>null</c> when the flow was not looked at: the Builder has no skill, or the flow is one that CasaZen already knows.</summary>
+    public BuilderReview? Review { get; init; }
+
     public static BuilderComposition Of(AgentFlowCompositionOutcome outcome, int tokens, params string[] problems) => new(new AgentFlowComposition(outcome) { Tokens = tokens, Problems = problems });
 }
 
@@ -75,6 +78,9 @@ public sealed class AgentFlowComposer(
         var composition = await WriteAsync(context, said, previous, refused, ct);
         if (context.Abilities.HasSkill && previous is null)
             Used(context, said, composition.Result);
+        if (composition is { Review: { } review, Result.Proposal: not null })
+            Planned(context, review, refused);
+        BuilderTrace.Current?.Refusals.UnionWith(refused);
         return composition with { Result = composition.Result with { Refused = [.. refused.Distinct(StringComparer.Ordinal)] } };
     }
 
@@ -84,9 +90,34 @@ public sealed class AgentFlowComposer(
         var known = context.Abilities.Ready.FirstOrDefault(flow => flow.Key == said.Ready?.Trim());
         var knowledge = known is null ? "none" : known.Origin == BuilderReadyOrigin.Experience ? "experience" : known.Key;
         var use = known is null ? "none" : result.Tokens == 0 ? "exact" : "started";
-        logger.LogInformation("The Builder used {Knowledge} ({Use}) for {Subject} of org {OrgId}: {Outcome}, {Tokens} tokens", knowledge, use, context.Subject, context.OrgId, result.Outcome, result.Tokens);
+        logger.LogInformation(
+            "The Builder used {Knowledge} ({Use}) with cards [{Cards}] for {Subject} of org {OrgId}: {Outcome}, {Tokens} tokens", knowledge, use,
+            string.Join(", ", context.Near.Cards(context.Said).Select(card => card.Key)), context.Subject, context.OrgId, result.Outcome, result.Tokens);
         AgentMetrics.KnowledgeUsed(knowledge, use);
+        BuilderTrace.Current?.Used(known is null ? null : knowledge, known is null ? null : use);
     }
+
+    // Only codes and numbers: which rule was needed, and what the flow is expected to cost.
+    private void Planned(BuilderContext context, BuilderReview review, List<string> refused)
+    {
+        var left = review.Doubts.Select(doubt => doubt.Code).Distinct(StringComparer.Ordinal).ToList();
+        logger.LogInformation(
+            "The Builder planned a flow of org {OrgId} for {Subject}: changed {Changed}, left {Left}, {PerCase} AI tokens a case ({Basis}), {PerMonth} a month in {Cases} cases",
+            context.OrgId, context.Subject, string.Join(", ", review.Changed), string.Join(", ", left), review.Cost.PerCase, review.Cost.Basis, review.Cost.PerMonth, review.Cost.CasesPerMonth);
+        foreach (var code in review.Changed)
+            AgentMetrics.PlanLookedAt(code, "changed");
+        foreach (var code in left)
+            AgentMetrics.PlanLookedAt(code, "left");
+        foreach (var code in refused.Where(code => IsDoubt(code) && !left.Contains(code)).Distinct(StringComparer.Ordinal))
+            AgentMetrics.PlanLookedAt(code, "corrected");
+        AgentMetrics.PlanEstimated(review.Cost.PerCase, review.Cost.Basis);
+    }
+
+    private static bool IsDoubt(string code) => BuilderArchitect.IsAboutPattern(code) || BuilderTrade.IsAboutTrade(code);
+
+    // A lighter way is worth asking for only when a month of the flow saves more than the question costs. A mistake of the trade always is.
+    private static IEnumerable<BuilderProblem> WorthAsking(BuilderReview review, int tokens) =>
+        review.Doubts.Where(doubt => !BuilderArchitect.IsAboutPattern(doubt.Code) || review.Saving > tokens);
 
     private async Task<BuilderComposition> WriteAsync(BuilderContext context, Understanding said, AgentRequestProposal? previous, List<string> refused, CancellationToken ct)
     {
@@ -97,7 +128,7 @@ public sealed class AgentFlowComposer(
             if (known.Flow is { } there)
                 candidates[there] = context.Refs.Flow(there)!;
             if (Accept(known, context, candidates, previous, mayAsk).Composition is { } done)
-                return done;
+                return done with { Review = null };
         }
 
         foreach (var reference in BuilderFlowFinder.Among(context, said))
@@ -119,6 +150,9 @@ public sealed class AgentFlowComposer(
 
         // The model saw only the name of a function its script calls and guessed what to pass, or gave up on what can be prepared for a yes. The one time it can be corrected, it is told.
         var guessed = mayCorrect && read.Problems.Count == 0 ? Guessed(plan, focus, context.Abilities) : [];
+        var isOnlyDoubt = guessed.Count == 0;
+        if (mayCorrect && read.Composition?.Review is { } review)
+            guessed.AddRange(WorthAsking(review, tokens));
         if (read.Composition is { } composition && guessed.Count == 0)
             return composition with { Result = composition.Result with { Tokens = tokens } };
 
@@ -139,7 +173,7 @@ public sealed class AgentFlowComposer(
                 var second = Accept(repaired, context, candidates, previous, mayAsk);
                 if (second.Problems.Count > 0 && second.Problems.All(problem => problem.Code == BuilderProblem.WhyMissing))
                     second = Accept(BuilderPlanRepair.WithoutReasons(repaired), context, candidates, previous, mayAsk);
-                if (second.Composition is { } right)
+                if (second.Composition is { } right && !(isOnlyDoubt && read.Composition is { } first && IsNoBetter(right, first)))
                     return right with { Result = right.Result with { Tokens = tokens } };
 
                 problems = second.Problems;
@@ -153,6 +187,16 @@ public sealed class AgentFlowComposer(
         }
 
         return BuilderComposition.Of(AgentFlowCompositionOutcome.Invalid, tokens, [.. problems.Select(problem => problem.ToString())]);
+    }
+
+    // The first one was already good: a correction that gives up, asks, or costs more without putting a mistake right is not worth its place.
+    private static bool IsNoBetter(BuilderComposition corrected, BuilderComposition first)
+    {
+        if (corrected.Result.Outcome != AgentFlowCompositionOutcome.Written || corrected.Review is not { } now || first.Review is not { } before)
+            return true;
+
+        int Mistakes(BuilderReview review) => review.Doubts.Count(doubt => !BuilderArchitect.IsAboutPattern(doubt.Code));
+        return Mistakes(now) > Mistakes(before) || (Mistakes(now) == Mistakes(before) && now.Cost.PerCase > before.Cost.PerCase);
     }
 
     private static BuilderCall CorrectionOf(
@@ -240,23 +284,31 @@ public sealed class AgentFlowComposer(
         if (draft.Proposal is not { } proposal)
             return (null, draft.Problems);
 
+        BuilderReview? review = null;
+        if (context.Abilities.HasSkill)
+        {
+            var ready = context.Abilities.Ready.FirstOrDefault(flow => flow.Key == plan.Ready?.Trim());
+            review = BuilderArchitect.Review(proposal, BeforeOf(plan, context, candidates, previous), [.. previous?.Routines ?? [], .. ready?.Routines ?? []], context);
+            proposal = review.Proposal;
+        }
+
         if (changed is not null)
         {
             if (IsSame(changed, proposal))
                 return (new BuilderComposition(new AgentFlowComposition(AgentFlowCompositionOutcome.AlreadyDone) { Change = Already(context, plan, changed) }), []);
 
             var after = BuilderPlanReader.Cut(context.Refs.InText(plan.After), 300) ?? proposal.Words;
-            return (Written(proposal) with { Result = Written(proposal).Result with { Change = Already(context, plan, changed) with { After = after } } }, []);
+            return (Written(proposal, review) with { Result = Written(proposal, review).Result with { Change = Already(context, plan, changed) with { After = after } } }, []);
         }
 
         // What the model did not see is looked at by the code: two flows on the same moment that write the same things do them twice.
         var conflict = relation == PlanAnswer.Conflicts ? other : place.Separate ? null : BuilderFlowFinder.InTheWayOf(context, proposal);
         return conflict is null
-            ? (Written(proposal), [])
-            : (new BuilderComposition(Written(proposal).Result with { Conflict = Already(context, plan, conflict) with { After = proposal.Words } }, plan.Question), []);
+            ? (Written(proposal, review), [])
+            : (new BuilderComposition(Written(proposal, review).Result with { Conflict = Already(context, plan, conflict) with { After = proposal.Words } }, plan.Question) { Review = review }, []);
     }
 
-    private static BuilderComposition Written(AgentRequestProposal proposal) => new(new AgentFlowComposition(AgentFlowCompositionOutcome.Written) { Proposal = proposal });
+    private static BuilderComposition Written(AgentRequestProposal proposal, BuilderReview? review) => new(new AgentFlowComposition(AgentFlowCompositionOutcome.Written) { Proposal = proposal }) { Review = review };
 
     private static AgentRequestMatch Already(BuilderContext context, PlanAnswer plan, AgentFlowView flow) =>
         new(flow.Flow.Id, flow.Flow.Name, BuilderPlanReader.Cut(context.Refs.InText(plan.Before), 300) ?? flow.Definition.Goal?.Text ?? flow.Flow.Name, string.Empty);

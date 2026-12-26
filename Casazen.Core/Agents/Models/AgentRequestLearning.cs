@@ -12,11 +12,15 @@ public sealed record AgentRequestLearning
 
     public int Tokens { get; init; }
 
+    /// <summary>How many drafts the person saw: with one the first was right.</summary>
+    public int Drafts { get; init; }
+
     public AgentRequestLearning After(AgentRequestProposal? draft, bool isFirst, IReadOnlyList<string> refused, int tokens) => new()
     {
         First = draft is not null && (isFirst || First is null) ? AgentDraftShape.Of(draft) : First,
         Refused = [.. (isFirst ? [] : Refused).Union(refused, StringComparer.Ordinal)],
         Tokens = (isFirst ? 0 : Tokens) + tokens,
+        Drafts = (isFirst ? 0 : Drafts) + (draft is null ? 0 : 1),
     };
 }
 
@@ -25,6 +29,11 @@ public sealed record AgentRequestLearning
 /// <param name="Time">The hour of the first start that has one.</param>
 public sealed record AgentDraftShape(int Agents, int Confirms, int Steps, string Starts, string? Time, int MessageLength)
 {
+    public decimal? MaxAmount { get; init; }
+
+    /// <summary><c>null</c> in a request that was open before the functions were written here.</summary>
+    public IReadOnlyList<string>? Functions { get; init; }
+
     public static AgentDraftShape Of(AgentRequestProposal draft)
     {
         ArgumentNullException.ThrowIfNull(draft);
@@ -39,6 +48,10 @@ public sealed record AgentDraftShape(int Agents, int Confirms, int Steps, string
             definition.Steps.Count,
             string.Join('|', starts),
             definition.Triggers.Select(trigger => trigger.Time).FirstOrDefault(time => !string.IsNullOrEmpty(time)),
-            draft.Routines.SelectMany(item => item.Routine.Actions).Sum(action => action.Message?.Body.Length ?? 0));
+            draft.Routines.SelectMany(item => item.Routine.Actions).Sum(action => action.Message?.Body.Length ?? 0))
+        {
+            MaxAmount = definition.Limits?.MaxAmount,
+            Functions = [.. definition.Steps.SelectMany(step => step.Tools).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)],
+        };
     }
 }

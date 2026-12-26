@@ -1,5 +1,5 @@
 using Casazen.Core.Agents.Contracts;
-using Casazen.Core.Agents.Enums;
+using Casazen.Core.Agents.Models;
 using Casazen.Core.Agents.Options;
 using Casazen.Core.Exceptions;
 using Casazen.Infrastructure.Agents.Services.Evaluations;
@@ -7,7 +7,7 @@ using Microsoft.Extensions.Options;
 
 namespace Casazen.Web.Agents.HostedServices;
 
-/// <summary>Starts the round written in the configuration, <c>code:set</c>. Every code starts one round, however many times and in how many instances the application starts.</summary>
+/// <summary>Starts the round written in the configuration, <c>code:set</c>, where the set can say which of its cases. Every code starts one round, however many times and in how many instances the application starts.</summary>
 public sealed class AgentEvaluationStartHostedService(
     IServiceScopeFactory scopes, IOptions<AgentEvaluationOptions> options, TimeProvider clock, ILogger<AgentEvaluationStartHostedService> logger) : BackgroundService
 {
@@ -25,7 +25,7 @@ public sealed class AgentEvaluationStartHostedService(
         if (options.Value.RunOnStart is not { Length: > 0 } wanted)
             return;
 
-        if (AgentEvaluationOptions.ReadStart(wanted) is not var (code, set))
+        if (AgentEvaluationOptions.ReadStart(wanted) is not var (code, selection))
         {
             logger.LogError("The agent evaluation to run on start is not written as code:set");
             return;
@@ -34,7 +34,7 @@ public sealed class AgentEvaluationStartHostedService(
         try
         {
             await Task.Delay(Settling, clock, stoppingToken);
-            await StartAsync(code, set, stoppingToken);
+            await StartAsync(code, selection, stoppingToken);
         }
         catch (Exception failure) when (failure is not OperationCanceledException)
         {
@@ -56,7 +56,7 @@ public sealed class AgentEvaluationStartHostedService(
         }
     }
 
-    private async Task StartAsync(string code, AgentEvaluationSet set, CancellationToken ct)
+    private async Task StartAsync(string code, AgentEvaluationSelection selection, CancellationToken ct)
     {
         for (var turn = 0; turn < MostTries; turn++)
         {
@@ -65,14 +65,14 @@ public sealed class AgentEvaluationStartHostedService(
                 await scope.ServiceProvider.GetRequiredService<AgentEvaluationJanitor>().SweepAsync(ct);
                 try
                 {
-                    var round = await scope.ServiceProvider.GetRequiredService<IAgentEvaluationService>().StartOnceAsync(code, set, ct);
-                    logger.LogInformation("Agent evaluation of the configuration, set {Set}: {Outcome}", set, round is null ? "already_run" : "queued");
+                    var round = await scope.ServiceProvider.GetRequiredService<IAgentEvaluationService>().StartOnceAsync(code, selection, ct);
+                    logger.LogInformation("Agent evaluation of the configuration, set {Set}, cases {Selection}: {Outcome}", selection.Set, selection, round is null ? "already_run" : "queued");
                     return;
                 }
-                catch (DomainForbiddenException)
+                catch (DomainForbiddenException refused)
                 {
                     var reason = await scope.ServiceProvider.GetRequiredService<AgentEvaluationPermission>().DeniedAsync(ct);
-                    logger.LogWarning("The agent evaluation of the configuration is not allowed here: {Reason}", reason);
+                    logger.LogWarning("The agent evaluation of the configuration is not allowed here: {Reason}", reason ?? refused.Code);
                     return;
                 }
                 catch (DomainConflictException)

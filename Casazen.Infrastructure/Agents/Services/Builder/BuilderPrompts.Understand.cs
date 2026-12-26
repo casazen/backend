@@ -1,4 +1,6 @@
 using System.Text;
+using Casazen.Infrastructure.Agents.Services.Evaluations;
+using Casazen.Infrastructure.Agents.Services.Knowledge;
 
 namespace Casazen.Infrastructure.Agents.Services.Builder;
 
@@ -38,11 +40,16 @@ internal static partial class BuilderPrompts
 
     private const string UnderstandNoQuestion = "\nYou already asked enough: do not use question. Choose the most sensible answer by yourself and say it in wish.";
 
+    private const int MostWithCards = 7;
+
     public static string Understand(BuilderContext context, bool mayAsk)
     {
         var abilities = context.Abilities;
         var words = context.Said;
-        var near = context.Near.Functions(words).Append(Guide).ToHashSet(StringComparer.Ordinal);
+        var cards = context.Near.Cards(words);
+        // A card already says what the job needs: it takes the place of the functions that would only be there to be compared. Their names stay.
+        var described = cards.SelectMany(card => card.Uses).Concat(context.Near.Functions(words)).Distinct(StringComparer.Ordinal).Take(cards.Count == 0 ? BuilderShortlist.MostFunctions : MostWithCards - cards.Count);
+        var near = described.Append(Guide).ToHashSet(StringComparer.Ordinal);
         var text = new StringBuilder(Who).Append(UnderstandRules).Append(mayAsk ? UnderstandQuestion : UnderstandNoQuestion).Starts(abilities, withOffset: false);
 
         text.Section("Functions").AppendJoin('\n', abilities.Tools.Where(tool => near.Contains(tool.Name)).Select(tool => $"- {tool.Name}: {Briefly(tool.Description)}")
@@ -58,17 +65,31 @@ internal static partial class BuilderPrompts
 
         if (abilities.Ready.Count > 0)
         {
-            var described = context.Near.Ready(words);
-            text.Section("Ready flows").AppendJoin('\n', described.Select(flow => $"- {flow.Key}: {flow.Name}. {flow.Description}"));
+            var ready = context.Near.Ready(words);
+            text.Section("Ready flows").AppendJoin('\n', ready.Select(flow => $"- {flow.Key}: {flow.Name}. {flow.Description}"));
 
             // The key of a recipe says nothing of what it does, and there are too many of them to name what is not near.
-            var others = abilities.Ready.Where(flow => flow.IsForPeople).Except(described).ToList();
+            var others = abilities.Ready.Where(flow => flow.IsForPeople).Except(ready).ToList();
             if (others.Count > 0)
-                text.Append(described.Count > 0 ? "\nOthers: " : string.Empty).AppendJoin(", ", others.Select(flow => flow.Key));
+                text.Append(ready.Count > 0 ? "\nOthers: " : string.Empty).AppendJoin(", ", others.Select(flow => flow.Key));
         }
+
+        if (cards.Count > 0)
+            text.Section(CardsTitle).Append(CardsRule).AppendJoin('\n', cards.Select(card => $"{card.ForTheModel(mayAsk, context.Near.RecipeOf(card)?.Key)} intent: {IntentOf(card)}"));
 
         return text.Pages(context, words).ToString();
     }
+
+    // The outcomes are how a case is judged: the model knows them by what the person wants.
+    private static string IntentOf(KnowledgeCard card) => card.Outcome switch
+    {
+        AgentRequestOutcomes.Navigation => Understanding.OpenPage,
+        AgentRequestOutcomes.Action => Understanding.Action,
+        AgentRequestOutcomes.NotPossible => Understanding.Unsupported,
+        AgentRequestOutcomes.Asking => "ask first",
+        AgentRequestOutcomes.Match => Understanding.Change,
+        _ => Understanding.Automation,
+    };
 
     private static IEnumerable<string> OtherFunctions(IEnumerable<string> names) => names.ToList() is { Count: > 0 } others ? [$"Others, by area: {ByArea(others)}"] : [];
 

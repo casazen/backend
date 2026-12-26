@@ -1,6 +1,6 @@
 # CasaZen · Documentazione di business
 
-**Versione 1.17 · Modello operativo, ruoli e flussi**
+**Versione 1.18 · Modello operativo, ruoli e flussi**
 
 Verificato il 2026-12-15 su backend `develop@d1e29459c`, frontend `develop@81ace249` e sulle modifiche agli abbonamenti in corso di integrazione. Il paragrafo [Lavori affidati a CasaZen](#lavori-affidati-a-casazen) è stato confrontato il 2026-12-25 con il codice del motore degli agenti. La disponibilità dei servizi dipende dalla configurazione dell’ambiente.
 
@@ -154,7 +154,9 @@ I lavori già pronti coprono pulizie, soggiorni, adempimenti, prezzi, bonifici a
 
 **Prezzi.** I prezzi suggeriti e il configuratore sono nel Base e non consumano credito. I prezzi calcolati con l’AI e il flusso che li prepara richiedono il modulo AI e ne usano il credito.
 
-**Richieste già viste.** Con il flag `AgentBuilderSkill` attivo CasaZen riconosce le automazioni più comuni e quelle che l’organizzazione ha già accettato. Una richiesta simile parte da lì: la proposta arriva prima e consuma meno credito. Prova e conferma restano. Ciò che un’organizzazione accetta non serve mai a un’altra.
+**Richieste già viste.** Con il flag `AgentBuilderSkill` attivo CasaZen riconosce le automazioni più comuni e quelle che l’organizzazione ha già accettato. Una richiesta simile parte da lì: la proposta arriva prima e consuma meno credito. Conosce anche le situazioni tipiche di chi gestisce case e le richieste che CasaZen non può esaudire: in quel caso lo dice e propone un’alternativa. CasaZen impara anche dalle correzioni alla bozza, dalle risposte alle domande e dalle proposte rifiutate: la risposta dell’ultima volta torna come prima scelta, da confermare. Prova e conferma restano. La persona legge e cancella quanto imparato nella Memoria. Ciò che un’organizzazione accetta non serve mai a un’altra.
+
+**Proposte più semplici.** Con il flag `AgentBuilderSkill` attivo CasaZen controlla ogni proposta prima di mostrarla. Usa l’AI solo dove serve capire un testo o decidere caso per caso. Riconosce gli errori di mestiere più comuni: preparare un pagamento prima di verificare il lavoro, avvisare che la casa è pronta prima della fine della pulizia, chiedere la pulizia quando è tardi per l’arrivo successivo. Permessi, limiti di spesa e conferme non cambiano.
 
 **Memoria.** Con il flag `AgentMemory` attivo CasaZen ricorda ciò che la persona le dice, per esempio come lavora un fornitore o che cosa serve in una casa. Può anche notare un’abitudine e proporla: vale solo dopo un sì. Le voci si leggono, si correggono e si cancellano. Dati di salute, documenti, pagamenti e codici non si ricordano.
 

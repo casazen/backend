@@ -5,6 +5,8 @@ public class AgentEvaluationResult
     public const string NumberIndexName = "UIX_AgentEvaluationResults_EvaluationId_Number";
     public const int KeyMaxLength = 80;
     public const int CodeMaxLength = 80;
+    public const int FamilyMaxLength = 80;
+    public const int WhyMaxLength = 600;
 
     public Guid Id { get; set; } = Guid.NewGuid();
     public Guid EvaluationId { get; set; }
@@ -19,4 +21,24 @@ public class AgentEvaluationResult
     public long Tokens { get; set; }
     public int DurationMs { get; set; }
     public string? ErrorCode { get; set; }
+
+    // How many times the AI was called, and what the conversation and the work after the yes cost.
+    public int Calls { get; set; }
+    public long BuildTokens { get; set; }
+    public long RunTokens { get; set; }
+
+    // From here on only the cases of the training have something: they are invented, so what was proposed can be kept and read.
+    public string? Area { get; set; }
+    public string? Family { get; set; }
+    public string? Kind { get; set; }
+    public string[] Skills { get; set; } = [];
+    public bool IsUnseen { get; set; }
+    public int Repetition { get; set; } = 1;
+    public string? Cause { get; set; }
+    public string? Why { get; set; }
+    public string? Answer { get; set; }
+    public string[] Cards { get; set; } = [];
+    public string? Ready { get; set; }
+    public string? ReadyUse { get; set; }
+    public string[] Refusals { get; set; } = [];
 }

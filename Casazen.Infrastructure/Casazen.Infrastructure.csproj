@@ -102,6 +102,12 @@
     <EmbeddedResource Include="Agents\Portals\*.json" LogicalName="Casazen.Infrastructure.Agents.Portals.%(Filename)%(Extension)" />
   </ItemGroup>
 
+  <!-- What the Builder was taught and the invented requests it is tried on: one file an area, one object a line. -->
+  <ItemGroup>
+    <EmbeddedResource Include="Agents\Knowledge\Cards\*.jsonl" LogicalName="Casazen.Infrastructure.Agents.Knowledge.Cards.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Agents\Knowledge\Cases\*.jsonl" LogicalName="Casazen.Infrastructure.Agents.Knowledge.Cases.%(Filename)%(Extension)" />
+  </ItemGroup>
+
   <!-- Fonts of the generated PDFs (LT-09): compiled into the assembly, never read from the host. -->
   <ItemGroup>
     <EmbeddedResource Include="Documents\Fonts\DejaVuSans.ttf" LogicalName="Casazen.Infrastructure.Documents.Fonts.DejaVuSans.ttf" />

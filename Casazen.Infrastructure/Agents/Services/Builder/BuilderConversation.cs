@@ -7,6 +7,7 @@ using Casazen.Core.Agents.Models;
 using Casazen.Core.Agents.Options;
 using Casazen.Core.Search;
 using Casazen.Core.Utilities;
+using Casazen.Infrastructure.Agents.Services.Observability;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
@@ -17,7 +18,7 @@ namespace Casazen.Infrastructure.Agents.Services.Builder;
 /// what may be shown, asked, changed or done is of the code.
 /// </summary>
 public sealed class BuilderConversation(
-    AgentFlowComposer composer, BuilderDirectory directory, BuilderActions actions, BuilderModel model, IAgentMemoryRequests memory, IOptions<AgentBuilderOptions> options,
+    AgentFlowComposer composer, BuilderDirectory directory, BuilderActions actions, BuilderModel model, IAgentMemoryRequests memory, BuilderSignals signals, IOptions<AgentBuilderOptions> options,
     ILogger<BuilderConversation> logger)
 {
     private const string RememberThat = "Ricordati che ";
@@ -32,6 +33,7 @@ public sealed class BuilderConversation(
 
         using var shield = AgentPromptShield.Enter(BuilderShield.For(context.Places, state, context.Abilities));
         var mayAsk = context.MayAsk(options.Value);
+        BuilderTrace.Current?.Cards.UnionWith(context.Near.Cards(context.Said).Select(card => card.Key));
         var answer = await model.AskAsync<Understanding>(
             new BuilderCall(context, BuilderSchemas.Understanding, BuilderPrompts.Understand(context, mayAsk), [new AgentModelMessage(AgentModelRole.User, BuilderPrompts.RequestOf(context))]), ct);
         if (answer.Value is not { } said)
@@ -52,7 +54,7 @@ public sealed class BuilderConversation(
         if (question is not null)
             return BuilderTurn.Ask(state, question);
         if (said.Question is { } asked && mayAsk && said.Intent is not (Understanding.OpenPage or Understanding.Unsupported) && !IsAskedByAFunction(context, said))
-            return Ask(context, asked);
+            return Ask(context, asked, said.Functions);
 
         using var known = AgentPromptShield.Enter(BuilderShield.For(context.Places, state, context.Abilities));
         return said.Intent switch
@@ -100,6 +102,19 @@ public sealed class BuilderConversation(
 
         var name = found is null ? new AgentRequestName(about.Kind, words, null, answer) : found with { Words = words };
         return (state with { Names = [.. state.Names.Where(other => other.Kind != name.Kind || !SameWords(other.Words, words)), name] }, name.Label);
+    }
+
+    /// <summary>The answer becomes the first choice of the same question, the next time.</summary>
+    /// <param name="state">Already with the answer.</param>
+    internal async Task LearnAsync(AgentRequest request, AgentRequestState state, AgentRequestQuestion question, string answer, CancellationToken ct)
+    {
+        if (!BuilderSignals.CanTeach(state, question, answer))
+            return;
+
+        var subject = question.About is not { } about ? (Guid?)null
+            : state.Names.LastOrDefault(name => name.Kind == about.Kind) is { Id: { } id } && Guid.TryParse(id, out var chosen) ? chosen
+            : null;
+        await signals.AnsweredAsync(await ContextAsync(request, state, ct), question, answer, subject, ct);
     }
 
     internal async Task<BuilderTurn> RememberChosenAsync(AgentRequest request, AgentRequestState state, string sentence, AgentMemorySubjectView chosen, CancellationToken ct) =>
@@ -250,19 +265,24 @@ public sealed class BuilderConversation(
         };
     }
 
-    private static BuilderTurn Ask(BuilderContext context, SaidQuestion asked)
+    /// <param name="functions">What the job was understood to need, or <c>null</c> when the answer is not worth remembering.</param>
+    private static BuilderTurn Ask(BuilderContext context, SaidQuestion asked, IReadOnlyList<string>? functions)
     {
+        var topics = context.Abilities.HasSkill ? functions : null;
         var text = BuilderPlanReader.Cut(context.Refs.InText(asked.Text), 200) ?? AgentBuilderTexts.Of("AskWhat");
         var state = context.State.CountingAQuestion();
         if (Enum.TryParse<AgentRequestNameKind>(asked.Kind, ignoreCase: true, out var kind) && Enum.IsDefined(kind))
         {
             var among = context.Places.Of(kind);
-            return BuilderTurn.Ask(state, new AgentRequestQuestion(text, KindOf(kind, among.Count > 0), AgentRequestQuestionPurpose.Detail)
-            {
-                Options = OptionsOf(kind, among),
-                AllowText = true,
-                About = new AgentRequestName(kind, string.Empty, null, string.Empty),
-            });
+            return BuilderTurn.Ask(state, BuilderAnswered.Propose(
+                new AgentRequestQuestion(text, KindOf(kind, among.Count > 0), AgentRequestQuestionPurpose.Detail)
+                {
+                    Options = OptionsOf(kind, among),
+                    AllowText = true,
+                    About = new AgentRequestName(kind, string.Empty, null, string.Empty),
+                    Topics = topics,
+                },
+                context.Abilities.Answered, context.Places));
         }
 
         var options = (asked.Options ?? [])
@@ -277,11 +297,14 @@ public sealed class BuilderConversation(
             "file" => AgentRequestQuestionKind.File,
             _ => options.Count > 1 ? AgentRequestQuestionKind.Choice : AgentRequestQuestionKind.Text,
         };
-        return BuilderTurn.Ask(state, new AgentRequestQuestion(text, questionKind, AgentRequestQuestionPurpose.Detail)
-        {
-            Options = questionKind == AgentRequestQuestionKind.Text ? [] : options,
-            AllowText = true,
-        });
+        return BuilderTurn.Ask(state, BuilderAnswered.Propose(
+            new AgentRequestQuestion(text, questionKind, AgentRequestQuestionPurpose.Detail)
+            {
+                Options = questionKind == AgentRequestQuestionKind.Text ? [] : options,
+                AllowText = true,
+                Topics = topics,
+            },
+            context.Abilities.Answered, context.Places));
     }
 
     // The app lists the houses by itself, with their pictures: options are only for when there are few to choose from.
@@ -311,7 +334,7 @@ public sealed class BuilderConversation(
             case AgentFlowCompositionOutcome.NotPossible:
                 return Stopped(context, result.Gap!, "composition");
             case AgentFlowCompositionOutcome.NeedsAnswer:
-                return Ask(context, composition.Question!);
+                return Ask(context, composition.Question!, said.Functions);
             case AgentFlowCompositionOutcome.Invalid:
                 return context.MayAsk(options.Value)
                     ? BuilderTurn.AskAgain(state.CountingAQuestion(), AgentBuilderTexts.Of("AskOtherWords"))
@@ -398,7 +421,7 @@ public sealed class BuilderConversation(
         switch (answer.Status)
         {
             case ActionAnswer.Ask when answer.Question is { } question && context.MayAsk(options.Value):
-                return Ask(context, question);
+                return Ask(context, question, state.Functions);
             case ActionAnswer.OpenPage when answer.Page is { } page:
                 return Open(context, page, answer.Text);
             case ActionAnswer.Cannot or ActionAnswer.OpenPage or ActionAnswer.Ask:
@@ -424,7 +447,7 @@ public sealed class BuilderConversation(
         if (destination?.Unknown is { } unknown)
             return BuilderTurn.Ask(context.State, WhichOne(context, unknown.Kind, unknown.Words.Length > 0 ? unknown.Words : unknown.Label, []));
         if (destination?.Missing is { } missing)
-            return Ask(context, new SaidQuestion(AgentBuilderTexts.Of($"Missing{missing}"), missing.ToString(), null));
+            return Ask(context, new SaidQuestion(AgentBuilderTexts.Of($"Missing{missing}"), missing.ToString(), null), null);
 
         return Stopped(context, new AgentRequestGap(AgentBuilderTexts.Of("GapPermissionTitle"), AgentBuilderTexts.Of("GapPageDetail"), null), "page");
     }
@@ -466,6 +489,8 @@ public sealed class BuilderConversation(
     private BuilderTurn Stopped(BuilderContext context, AgentRequestGap gap, string stage)
     {
         logger.LogInformation("CasaZen could not do what a request of org {OrgId} asks: function {MissingFunction}, stage {Stage}", context.OrgId, gap.Missing ?? "unknown", stage);
+        if (context.Abilities.HasSkill)
+            AgentMetrics.RequestEnded(BuilderOutcomes.NotPossible);
         return BuilderTurn.Stop(context.State, gap);
     }
 

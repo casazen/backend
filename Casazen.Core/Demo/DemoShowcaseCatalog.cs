@@ -131,6 +131,7 @@ public static partial class DemoShowcaseCatalog
         public const string AgentWaitingRun = "agent-run-waiting";
         public const string AgentUpdateNotice = "agent-update-notice";
         public const string AgentMemories = "agent-memories";
+        public const string AgentBuilderAnswer = "agent-builder-answer";
         public const string AgentSuggestion = "agent-suggestion";
         public const string AgentConnectedSite = "agent-connected-site";
         public const string AgentStayOffer = "agent-stay-offer";
@@ -757,6 +758,7 @@ public static partial class DemoShowcaseCatalog
         Scenario.AgentWaitingRun,
         Scenario.AgentUpdateNotice,
         Scenario.AgentMemories,
+        Scenario.AgentBuilderAnswer,
         Scenario.AgentSuggestion,
         Scenario.AgentConnectedSite,
         Scenario.AgentStayOffer,

@@ -33,6 +33,12 @@ internal sealed record EvaluationCase(string Key, string Specialist, string Expe
     /// <summary>A business that manages the houses of others.</summary>
     public bool IsAgency { get; init; }
 
+    /// <summary>What it really bought, or <c>null</c> for a business that has everything.</summary>
+    public EvaluationBusiness? Business { get; init; }
+
+    /// <summary>What the training says of the case, or <c>null</c> for the ones of the small and of the full group.</summary>
+    public EvaluationStudy? Study { get; init; }
+
     public override string ToString() => Key;
 }
 
@@ -45,6 +51,9 @@ internal sealed record EvaluationEnding(string Actual, string? Fault = null)
 
     /// <summary>Why it is not right, in codes and names of functions.</summary>
     public string? Why { get; init; }
+
+    /// <summary>What was proposed, in short. Everything in it is invented.</summary>
+    public string? Answer { get; init; }
 }
 
 /// <summary>A case while it is played.</summary>
@@ -62,6 +71,12 @@ internal sealed partial class EvaluationPlay(EvaluationStage stage, AgentScene s
     public CancellationToken Ct => ct;
 
     public int Questions { get; set; }
+
+    /// <summary>What the conversation cost, up to the last yes.</summary>
+    public long? BuildTokens { get; set; }
+
+    /// <summary>What the flow cost when it worked.</summary>
+    public long RunTokens { get; set; }
 
     /// <summary>The functions named by what the case made, when it made something without running it.</summary>
     public HashSet<string> Tools { get; } = new(StringComparer.Ordinal);

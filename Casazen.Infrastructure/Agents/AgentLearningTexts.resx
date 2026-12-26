@@ -105,6 +105,29 @@
   <data name="Memory_guests.request" xml:space="preserve"><value>{outOfTen} ospiti su 10 chiedono {topic}</value></data>
   <data name="Memory_guests.request_Context" xml:space="preserve"><value>{outOfTen} ospiti su 10 {context} chiedono {topic}</value></data>
   <data name="Memory_flow.solved" xml:space="preserve"><value>«{subject}»: ho corretto un errore così: «{what}»</value></data>
+  <data name="Memory_builder.corrected" xml:space="preserve"><value>«{subject}»: la prima bozza è stata cambiata così: {changes}</value></data>
+  <data name="Memory_builder.accepted" xml:space="preserve"><value>Per una richiesta simile a «{subject}» CasaZen riparte da quel flusso</value></data>
+  <data name="Memory_builder.answer" xml:space="preserve"><value>Alla domanda «{question}» la risposta è stata «{answer}»</value></data>
+  <data name="Memory_builder.choice" xml:space="preserve"><value>Alla domanda «{question}» è stato scelto: {subject}</value></data>
+  <data name="Memory_builder.refused" xml:space="preserve"><value>Bozza non voluta: {what}</value></data>
+  <data name="Memory_builder.stopped" xml:space="preserve"><value>Flusso eliminato, da non riproporre uguale: {what}</value></data>
+  <data name="Source_builder.corrected" xml:space="preserve"><value>Da una bozza corretta e accesa</value></data>
+  <data name="Source_builder.accepted" xml:space="preserve"><value>Da un flusso acceso su richiesta</value></data>
+  <data name="Source_builder.answer" xml:space="preserve"><value>Proposta la volta dopo, da confermare</value></data>
+  <data name="Source_builder.choice" xml:space="preserve"><value>Proposta la volta dopo, da confermare</value></data>
+  <data name="Source_builder.refused" xml:space="preserve"><value>Rifiuti o abbandoni: {cases}</value></data>
+  <data name="Source_builder.stopped" xml:space="preserve"><value>Da un flusso eliminato</value></data>
+  <data name="BuilderWork_none" xml:space="preserve"><value>messaggi o attività automatiche</value></data>
+  <data name="Change_fewer_agents" xml:space="preserve"><value>meno passi con l’AI</value></data>
+  <data name="Change_confirm_added" xml:space="preserve"><value>una conferma in più</value></data>
+  <data name="Change_confirm_removed" xml:space="preserve"><value>una conferma in meno</value></data>
+  <data name="Change_fewer_steps" xml:space="preserve"><value>meno passi</value></data>
+  <data name="Change_start_changed" xml:space="preserve"><value>un altro momento di avvio</value></data>
+  <data name="Change_shorter_messages" xml:space="preserve"><value>messaggi più corti</value></data>
+  <data name="Change_time_moved" xml:space="preserve"><value>orario alle {value}</value></data>
+  <data name="Change_limit_set" xml:space="preserve"><value>limite di {value} €</value></data>
+  <data name="Change_function_added" xml:space="preserve"><value>una funzione in più</value></data>
+  <data name="Change_function_removed" xml:space="preserve"><value>una funzione in meno</value></data>
   <data name="Source_supplier.dayOff" xml:space="preserve"><value>Ha rifiutato {cases} {days} su {total}</value></data>
   <data name="Source_property.checkOutTime" xml:space="preserve"><value>Lo hai concordato {cases} volte</value></data>
   <data name="Source_guests.request" xml:space="preserve"><value>{requests} richieste in {months} mesi</value></data>
