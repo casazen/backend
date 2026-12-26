@@ -18,7 +18,15 @@ public sealed record AgentToolDescriptor(string Name, int Version, AgentToolEffe
 
     /// <summary>The members of what it returns, for who writes a script that reads them. A member that may be missing ends with a question mark.</summary>
     public string? Gives { get; init; }
+
+    /// <summary>The write this read is only the first half of, with the same values.</summary>
+    public AgentToolPreparation? Prepares { get; init; }
 }
+
+/// <param name="Tool">The function that writes.</param>
+/// <param name="When">The reason code of the read that found something to write.</param>
+/// <param name="Carries">The member of the answer of the read the write wants in its input.</param>
+public sealed record AgentToolPreparation(string Tool, string When, string? Carries = null);
 
 public sealed record AgentToolCall(Guid OrgId, string UserId, Guid? RunId, string IdempotencyKey, JsonElement Input, bool DryRun)
 {

@@ -57,7 +57,8 @@ internal static partial class BuilderAnswerReader
             return chosen;
 
         var said = BuilderAnswerWords.Without(words, BuilderAnswerWords.Fillers);
-        if (need.Choices is [var only] && words.Any(BuilderAnswerWords.Agrees.Contains) && BuilderAnswerWords.Without(said, BuilderAnswerWords.Agrees).Count == 0)
+        if (need.Choices is [var only] && words.Any(BuilderAnswerWords.Agrees.Contains)
+            && BuilderAnswerWords.Without(said, need.Kind == AgentToolNeedKind.Amount ? [BuilderAnswerWords.Agrees, BuilderAnswerWords.OfTheOffer] : [BuilderAnswerWords.Agrees]).Count == 0)
             return only;
         return said.Count > 0 && need.Choices.Where(choice => said.SequenceEqual(BuilderAnswerWords.Without(BuilderAnswerWords.Of(choice.Label), BuilderAnswerWords.Fillers)) || said.All(choice.Words.Contains)).ToList() is [var meant]
             ? meant

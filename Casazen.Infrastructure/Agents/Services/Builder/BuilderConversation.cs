@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.RegularExpressions;
 using Casazen.Core.Agents;
 using Casazen.Core.Agents.Contracts;
 using Casazen.Core.Agents.Entities;
@@ -7,6 +8,7 @@ using Casazen.Core.Agents.Models;
 using Casazen.Core.Agents.Options;
 using Casazen.Core.Search;
 using Casazen.Core.Utilities;
+using Casazen.Infrastructure.Agents.Services.Evaluations;
 using Casazen.Infrastructure.Agents.Services.Observability;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -17,7 +19,7 @@ namespace Casazen.Infrastructure.Agents.Services.Builder;
 /// One turn of the conversation: what the person means, one question at a time when something is missing, and then the outcome. The AI understands and writes; every choice about
 /// what may be shown, asked, changed or done is of the code.
 /// </summary>
-public sealed class BuilderConversation(
+public sealed partial class BuilderConversation(
     AgentFlowComposer composer, BuilderDirectory directory, BuilderActions actions, BuilderModel model, IAgentMemoryRequests memory, BuilderSignals signals, IOptions<AgentBuilderOptions> options,
     ILogger<BuilderConversation> logger)
 {
@@ -30,6 +32,10 @@ public sealed class BuilderConversation(
         var context = await ContextAsync(request, state, ct);
         if (!context.Abilities.HasAi)
             return BuilderTurn.Stop(state, new AgentRequestGap(AgentBuilderTexts.Of("GapPlanTitle"), AgentBuilderTexts.Of("GapAiDetail"), null));
+
+        // Who is written with their whole name needs nobody to recognise them, and a flow can name only who is known.
+        if (BuilderDirectory.WrittenIn(context.Said, context.Places).Where(name => !state.Names.Any(known => known.Kind == name.Kind && known.Id == name.Id)).ToList() is { Count: > 0 } written)
+            context = Again(context, state = state with { Names = [.. state.Names, .. written] });
 
         using var shield = AgentPromptShield.Enter(BuilderShield.For(context.Places, state, context.Abilities));
         var mayAsk = context.MayAsk(options.Value);
@@ -54,7 +60,19 @@ public sealed class BuilderConversation(
 
         if (question is not null)
             return BuilderTurn.Ask(state, question);
-        if (said.Question is { } asked && mayAsk && said.Intent is not (Understanding.OpenPage or Understanding.Unsupported) && !IsAskedByAFunction(context, said) && !IsOnlyRead(context, said) && !IsForTheDraft(context, said))
+        // Whatever changes something is shown before the yes, and by the code: a yes asked here would be for nothing.
+        if (said.Question is { } sure && OnlyToBeSure().IsMatch(sure.Text))
+            said = said with { Question = null };
+        if ((IsWhichHouse(said.Question) || said.Intent == Understanding.Action) && context.Places.Houses is [var home])
+        {
+            // Who has one house speaks of that one.
+            if (IsWhichHouse(said.Question))
+                said = said with { Question = null };
+            if (!state.Names.Any(name => name.Kind == AgentRequestNameKind.House))
+                context = Again(context, state = state with { Names = [.. state.Names, home with { Words = home.Label }] });
+        }
+
+        if (said.Question is { } asked && mayAsk && !IsAnswered(context, asked) && !IsForWhoReads(context, said) && said.Intent is not (Understanding.OpenPage or Understanding.Unsupported) && !IsAskedByAFunction(context, said) && !IsOnlyRead(context, said) && !IsForTheDraft(context, said))
             return Ask(context, asked, said.Functions);
 
         using var known = AgentPromptShield.Enter(BuilderShield.For(context.Places, state, context.Abilities));
@@ -230,7 +248,10 @@ public sealed class BuilderConversation(
 
             var found = await directory.FindAsync(context.OrgId, context.Places, context.Abilities.Reach, kind, words, ct);
             if (found is [var only])
-                names.Add(only with { Words = words });
+            {
+                if (only.Id is null || !names.Exists(name => name.Kind == kind && name.Id == only.Id))
+                    names.Add(only with { Words = words });
+            }
             // A guest nobody knows is a new guest.
             else if (found.Count == 0 && kind == AgentRequestNameKind.Guest)
                 names.Add(new AgentRequestName(kind, words, null, words));
@@ -268,6 +289,30 @@ public sealed class BuilderConversation(
         said is { Intent: Understanding.Action, Functions.Count: > 0 }
         && said.Functions.All(name => context.Abilities.Find(BuilderPlanRepair.Known(name, context.Abilities.Vocabulary.Tools)) is { Effect: AgentToolEffect.Read, AsksForData: false });
 
+    // «Fino a che importo?» to who has just written «fino a 80 euro». The currency of a flow is always the same.
+    private static bool IsAnswered(BuilderContext context, SaidQuestion asked) => (asked.Kind == "amount" && AnAmount().IsMatch(context.Said)) || WhichCurrency().IsMatch(asked.Text);
+
+    private static bool IsWhichHouse(SaidQuestion? asked) => string.Equals(asked?.Kind, nameof(AgentRequestNameKind.House), StringComparison.OrdinalIgnoreCase);
+
+    // After one answer the rest is for who can read the data: whether a stay has begun is written there.
+    private static bool IsForWhoReads(BuilderContext context, Understanding said) =>
+        said is { Intent: Understanding.Action, Functions.Count: > 0 } && context.Abilities.Tools.Count > 0
+        && (context.State.Messages.Count(message => message.From == AgentRequestMessage.You) > 1 || (said.Question is { } asked && BuilderRecurrence.OffersEveryTime(asked)));
+
+    // A question on the data the search found a card for: the function that also collects the values of a new booking would ask for all of them.
+    private static IReadOnlyList<string> FunctionsOf(BuilderContext context, Understanding said)
+    {
+        var tools = said.Functions.Select(name => context.Abilities.Find(BuilderPlanRepair.Known(name, context.Abilities.Vocabulary.Tools))).OfType<AgentToolDescriptor>().ToList();
+        var collects = tools.Exists(tool => tool.AsksForData) && tools.TrueForAll(tool => tool.Effect == AgentToolEffect.Read);
+        if (collects && context.Near.Cards(context.Said).FirstOrDefault() is { Outcome: AgentRequestOutcomes.Action, Uses: { Count: > 0 } uses }
+            && uses.All(name => context.Abilities.Find(name) is { Effect: AgentToolEffect.Read, AsksForData: false }))
+        {
+            return [.. uses];
+        }
+
+        return [.. tools.Select(tool => tool.Name)];
+    }
+
     // Who understands the request sees only what functions are for: which value to ask next is known by the function.
     private static bool IsAskedByAFunction(BuilderContext context, Understanding said) =>
         said.Intent == Understanding.Action && said.Functions.Any(name => context.Abilities.Find(name) is { AsksForData: true });
@@ -275,7 +320,8 @@ public sealed class BuilderConversation(
     // Nothing starts before the person sees the draft: a detail is quicker to read and correct there than to be asked first. Who writes the flow still asks when two really different
     // ones would come out of it.
     private static bool IsForTheDraft(BuilderContext context, Understanding said) =>
-        context.Abilities.HasSkill && said.Intent == Understanding.Automation && !string.IsNullOrWhiteSpace(said.Wish);
+        context.Abilities.HasSkill && !string.IsNullOrWhiteSpace(said.Wish)
+        && (said.Intent == Understanding.Automation || (said is { Intent: Understanding.Change, Flows: [var flow] } && context.Refs.Flow(flow) is not null));
 
     private static AgentRequestQuestion WhichOne(BuilderContext context, AgentRequestNameKind kind, string words, IReadOnlyList<AgentRequestName> found)
     {
@@ -427,7 +473,7 @@ public sealed class BuilderConversation(
         if (context.Abilities.Tools.Count == 0)
             return said.Page is { } page ? Open(context, page, said.Reply) : Lacks(context, said);
 
-        var needed = said.Functions.Select(name => BuilderPlanRepair.Known(name, context.Abilities.Vocabulary.Tools)).Where(name => context.Abilities.Find(name) is not null);
+        var needed = FunctionsOf(context, said);
         context = context with { State = context.State with { Functions = [.. context.State.Functions.Union(needed, StringComparer.Ordinal)], IsOneCall = said.Once } };
         return Read(context, await actions.GoOnAsync(context, requestId, context.WishOf(said), ct), didSomething: false, null);
     }
@@ -523,4 +569,13 @@ public sealed class BuilderConversation(
     private static AgentRequestGap NotUnderstood() => new(AgentBuilderTexts.Of("GapUnclearTitle"), AgentBuilderTexts.Of("GapUnclearDetail"), null);
 
     private static bool SameWords(string left, string right) => SearchText.Fold(left) == SearchText.Fold(right);
+
+    [GeneratedRegex(@"\d\s*(?:€|eur\b|euros?\b)|€\s*\d", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex AnAmount();
+
+    [GeneratedRegex(@"\b(?:valuta|currency)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex WhichCurrency();
+
+    [GeneratedRegex(@"\A\W*(?:sei (?:davvero |proprio )?sicur[oa]|vuoi davvero|confermi\b|are you (?:really )?sure|do you (?:really want|confirm))", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex OnlyToBeSure();
 }

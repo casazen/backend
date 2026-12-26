@@ -48,6 +48,11 @@ internal static class BuilderFlowFinder
         return hasMore ? [.. WritesOf(context.Abilities, draft).Intersect(there, StringComparer.Ordinal).Order(StringComparer.Ordinal)] : [];
     }
 
+    /// <summary>New work at a moment the flow does not start from: put inside it, that moment would do again all the work that is there.</summary>
+    public static bool IsAnotherJob(BuilderContext context, AgentFlowDefinition there, AgentFlowDefinition draft) =>
+        draft.Triggers.Any(ours => ours.Kind == AgentTriggerKind.Event && !there.Triggers.Any(theirs => SameMoment(ours, theirs)))
+        && WritesOf(context.Abilities, draft).Except(WritesOf(context.Abilities, there), StringComparer.Ordinal).Any();
+
     /// <summary>A flow that is on, starts at the same moment, on some of the same houses, and changes or sends the same things as the new one.</summary>
     public static AgentFlowView? InTheWayOf(BuilderContext context, AgentRequestProposal proposal) =>
         OfTheSameJob(context, proposal.Definition).FirstOrDefault(other => other.Flow.Status == AgentFlowStatus.Active

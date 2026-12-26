@@ -23,5 +23,19 @@ public class BuilderPaymentWishTests
     public void PaysAgainstTheWish_WithoutAPayment_IsFalse() =>
         Assert.False(BuilderTrade.PaysAgainstTheWish("L'elenco dei lavori, senza preparare pagamenti", Of(new AgentFlowStep { Key = "elenco", Kind = AgentStepKind.Script, Tools = ["supplier.requests"] })));
 
+    [Theory]
+    [InlineData("If the cleaner says the job is done but there are no photos, ask them to add the pictures", true)]
+    [InlineData("Quando il fornitore ha finito controlla le foto", true)]
+    [InlineData("Quando le foto della pulizia vanno bene paga Pulizie Splendor", false)]
+    [InlineData("prima guardi lista e immagini, poi mi prepari quanto devo all'impresa", false)]
+    [InlineData("i conti con le imprese li chiudo il venerdì: fammeli trovare pronti", false)]
+    [InlineData("Salda le pulizie finite entro 80 euro", false)]
+    public void PaysWithoutBeingAsked_IsAPaymentNobodySpokeOf(string said, bool isExtra) => Assert.Equal(
+        isExtra, BuilderTrade.PaysWithoutBeingAsked(said, ["cleaning.proof"], Of(new AgentFlowStep { Key = "paga", Kind = AgentStepKind.Builtin, Target = AgentBuiltinKeys.SupplierPayment })));
+
+    [Fact]
+    public void PaysWithoutBeingAsked_WhenTheJobWasUnderstoodAsAPayment_IsFalse() => Assert.False(BuilderTrade.PaysWithoutBeingAsked(
+        "Chiudi i lavori finiti", [BuilderTrade.PreparePayment], Of(new AgentFlowStep { Key = "paga", Kind = AgentStepKind.Builtin, Target = AgentBuiltinKeys.SupplierPayment })));
+
     private static AgentFlowDefinition Of(AgentFlowStep step) => new() { Steps = [step] };
 }

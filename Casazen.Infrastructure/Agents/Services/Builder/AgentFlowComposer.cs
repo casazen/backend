@@ -131,6 +131,7 @@ public sealed class AgentFlowComposer(
 
     private async Task<BuilderComposition> WriteAsync(BuilderContext context, Understanding said, AgentRequestProposal? previous, List<string> refused, CancellationToken ct)
     {
+        context = context with { Wanted = said.Functions, WantsMore = said.Intent == Understanding.Automation };
         var mayAsk = context.MayAsk(options.Value);
         var candidates = new Dictionary<string, AgentFlowView>(StringComparer.Ordinal);
         if (BuilderReadyPlan.Of(context, said, previous) is { } known)
@@ -154,7 +155,8 @@ public sealed class AgentFlowComposer(
         if (Failed(answer, tokens) is { } failed)
             return failed;
 
-        var plan = BuilderPlanRepair.Of(answer.Value!, context.Abilities, BeforeOf(answer.Value!, context, candidates, previous));
+        var written = AsChange(said, answer.Value!, candidates);
+        var plan = BuilderPlanRepair.Of(written, context.Abilities, BeforeOf(written, context, candidates, previous));
         var calls = answer.Calls;
         var mayCorrect = calls < MostCalls;
         var read = await TriedAsync(Accept(plan, context, candidates, previous, mayAsk), plan, context, mayCorrect, ct);
@@ -220,6 +222,12 @@ public sealed class AgentFlowComposer(
 
         return BuilderComposition.Of(AgentFlowCompositionOutcome.Invalid, tokens, [.. problems.Select(problem => problem.ToString())]);
     }
+
+    // They asked to change what is there and the model wrote only what changes, without saying of which flow.
+    private static PlanAnswer AsChange(Understanding said, PlanAnswer plan, Dictionary<string, AgentFlowView> candidates) =>
+        said.Intent == Understanding.Change && plan is { Steps: not { Count: > 0 }, Cannot: null, Question: null } && (plan.Relation ?? PlanAnswer.NoRelation) == PlanAnswer.NoRelation && candidates.Count > 0
+            ? plan with { Relation = PlanAnswer.Changes, Flow = candidates.Keys.First(), Ready = null }
+            : plan;
 
     // A model that twice writes no steps has nothing to add to the ready flow it was understood to need.
     private static PlanAnswer StartedFrom(Understanding said, PlanAnswer plan, BuilderAbilities abilities) =>
@@ -363,8 +371,21 @@ public sealed class AgentFlowComposer(
         if (draft.Proposal is not { } proposal)
             return (null, draft.Problems);
 
+        if (changed is not null && previous is null && context.WantsMore && place.FlowId != changed.Flow.Id && BuilderFlowFinder.IsAnotherJob(context, changed.Definition, proposal.Definition))
+        {
+            return (null,
+            [
+                new BuilderProblem(
+                    "flow.other_moment", "relation",
+                    $"\"{changed.Flow.Name}\" would do all of its work again at this other moment. Write a new flow with relation \"none\", its own starts, and only the steps they asked for now"),
+            ]);
+        }
+
         if (BuilderTrade.PaysAgainstTheWish(context.Said, proposal.Definition))
             return (null, [new BuilderProblem(BuilderTrade.PaymentNotWanted, "steps", "the person said without payments. Take the payment out: what is left has to do the rest of the request, like showing them the list")]);
+
+        if (changed is null && previous is null && BuilderTrade.PaysWithoutBeingAsked(context.Said, context.Wanted, proposal.Definition))
+            return (null, [new BuilderProblem(BuilderTrade.PaymentNotAsked, "steps", "the person never spoke of paying. Take out every step about the payment: what is left has to do what they asked, with the function that does it")]);
 
         BuilderReview? review = null;
         if (context.Abilities.HasSkill)

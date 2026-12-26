@@ -208,7 +208,10 @@ public sealed class PricingProposeTool(IPriceProposalService prices, AgentToolRe
     public override AgentToolDescriptor Descriptor { get; } = new(
         Name, 1, AgentToolEffect.Read, "property.read", null, PriceChangeSchemas.Propose, AgentConfirmation.Never,
         "The prices of some nights before and after a change. CasaZen has one price for a night, the same for every channel. It says which channels receive it by themselves and which have to be "
-        + "updated by hand, and it writes nothing. Its «proposal» goes to pricing.apply, which asks the person for the yes: do not ask for it yourself.");
+        + "updated by hand, and it writes nothing. Its «proposal» goes to pricing.apply, which asks the person for the yes: do not ask for it yourself.")
+    {
+        Prepares = new AgentToolPreparation(PricingApplyTool.Name, PricingToolCodes.Proposed, "proposal"),
+    };
 
     protected override async Task<AgentToolResult> ExecuteAsync(PriceChangeInput input, AgentToolCall call, CancellationToken ct)
     {

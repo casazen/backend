@@ -38,6 +38,7 @@ public sealed class BuilderDirectory(AppDbContext db, IAgentAccess access, TimeP
     public const int MaxFound = 8;
 
     private const int MaxListed = 500;
+    private static readonly HashSet<string> NoWords = [];
     private const int RecentDays = 30;
 
     public async Task<BuilderPlaces> LoadAsync(Guid orgId, string userId, AgentReach reach, CancellationToken ct)
@@ -107,6 +108,17 @@ public sealed class BuilderDirectory(AppDbContext db, IAgentAccess access, TimeP
     {
         ArgumentNullException.ThrowIfNull(reach);
         return (await LabelledAsync(InReach(orgId, reach).Where(booking => booking.Id == bookingId), string.Empty, ct)).FirstOrDefault();
+    }
+
+    /// <summary>The suppliers, colleagues and owners a text calls by name and surname, or by the name of their firm. A name that can be of two of them is left to be asked.</summary>
+    internal static IReadOnlyList<AgentRequestName> WrittenIn(string text, BuilderPlaces places)
+    {
+        var people = places.Suppliers.Concat(places.Colleagues).Concat(places.Owners).Where(name => name.Id is not null).Select(name => (Name: name, Words: SearchText.Fold(name.Label).Split(' ').ToHashSet(StringComparer.Ordinal))).ToList();
+        return [.. BuilderShield.FullNames(text, NoWords)
+            .Select(words => (Words: words, Found: people.Where(person => SearchText.Fold(words).Split(' ').All(person.Words.Contains)).ToList()))
+            .Where(item => item.Found.Count == 1)
+            .Select(item => item.Found[0].Name with { Words = item.Words })
+            .DistinctBy(name => (name.Kind, name.Id))];
     }
 
     /// <summary>The same words, then every word of the question as a whole word of the name, then as its beginning: the first rule that finds somebody decides.</summary>

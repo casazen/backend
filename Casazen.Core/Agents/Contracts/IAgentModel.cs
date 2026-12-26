@@ -22,6 +22,18 @@ public sealed record AgentModelRequest(Guid OrgId, string System, IReadOnlyList<
 
     /// <summary>What the call is for, in the log: codes only.</summary>
     public AgentModelCallLabel? Label { get; init; }
+
+    /// <summary>Small models often answer with the right words and without the form that was asked for: here is when those words are enough.</summary>
+    public AgentPlainWords PlainWords { get; init; }
+}
+
+public enum AgentPlainWords
+{
+    None,
+
+    /// <summary>Only a question to the person.</summary>
+    Questions,
+    Any,
 }
 
 /// <param name="Subject">The request or the run the call belongs to.</param>

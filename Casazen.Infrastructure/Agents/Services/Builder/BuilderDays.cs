@@ -1,0 +1,58 @@
+using System.Globalization;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using Casazen.Core.Agents;
+using Casazen.Core.Pricing;
+
+namespace Casazen.Infrastructure.Agents.Services.Builder;
+
+/// <summary>«Dal 10 al 13 marzo», written in December, is the March that comes: a model often writes the year that is ending.</summary>
+internal static partial class BuilderDays
+{
+    private const string Arrival = "checkIn";
+    private const string Departure = "checkOut";
+
+    /// <param name="said">The words of the person: with a year in them the days are exactly the ones they wrote.</param>
+    public static JsonElement Ahead(JsonElement input, string said, DateOnly today)
+    {
+        ArgumentNullException.ThrowIfNull(said);
+        if (DayOf(input, Arrival) is not { } arrival || arrival >= today || arrival.AddYears(1) < today || AYear().IsMatch(said) || !IsWritten(arrival, said))
+            return input;
+
+        var moved = new Dictionary<string, string>(StringComparer.Ordinal) { [Arrival] = Written(arrival.AddYears(1)) };
+        if (DayOf(input, Departure) is { } departure && departure < arrival.AddYears(1))
+            moved[Departure] = Written(departure.AddYears(1));
+        return AgentToolInput.With(input, moved);
+    }
+
+    /// <summary>The next Easter, only when they speak of it: its day changes every year, and a model makes it up.</summary>
+    public static string? EasterIn(string said, DateOnly today)
+    {
+        ArgumentNullException.ThrowIfNull(said);
+        if (!Easter().IsMatch(said))
+            return null;
+
+        var next = ItalianPublicHolidays.EasterSunday(today.Year);
+        return Written(next >= today ? next : ItalianPublicHolidays.EasterSunday(today.Year + 1));
+    }
+
+    // «Ieri» is a day too, and the same one of next year is not what they mean.
+    private static bool IsWritten(DateOnly day, string said) => Numbers().Matches(said).Any(number => int.Parse(number.Value, CultureInfo.InvariantCulture) == day.Day);
+
+    private static DateOnly? DayOf(JsonElement input, string member) =>
+        input.ValueKind == JsonValueKind.Object && input.TryGetProperty(member, out var value) && value.ValueKind == JsonValueKind.String
+        && DateOnly.TryParseExact(value.GetString(), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var day)
+            ? day
+            : null;
+
+    private static string Written(DateOnly day) => day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+
+    [GeneratedRegex(@"\b20\d\d\b|\b\d{1,2}[/.]\d{1,2}[/.]\d\d\b", RegexOptions.CultureInvariant)]
+    private static partial Regex AYear();
+
+    [GeneratedRegex(@"\b(?:pasqu\w+|easter)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex Easter();
+
+    [GeneratedRegex(@"(?<!\d)\d{1,2}(?!\d)", RegexOptions.CultureInvariant)]
+    private static partial Regex Numbers();
+}

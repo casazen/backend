@@ -150,6 +150,12 @@ public class BuilderAnswerReaderTests
     [InlineData("99999999999999999999999999999999999")]
     public void Amount_ThatIsNotTheTotal_IsForTheAi(string answer) => IsForTheAi(Price(), answer);
 
+    [Theory]
+    [InlineData("Va bene il prezzo calcolato")]
+    [InlineData("ok, il totale proposto va bene")]
+    [InlineData("the calculated price is fine")]
+    public void Amount_AcceptedInWords_IsTheOneThatWasOffered(string answer) => Reads(Price(), answer, new { priceKind = "calculated", total = 250 });
+
     [Fact]
     public void Amount_RefusedOrBelowZero_IsAskedAgain()
     {

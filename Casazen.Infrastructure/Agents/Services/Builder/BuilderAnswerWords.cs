@@ -40,6 +40,8 @@ internal static class BuilderAnswerWords
 
     public static readonly FrozenSet<string> OfAPrice = Set("prezzo totale price total costa costano paga pagano pays pay concordato concordati deciso agreed accordo accordati facciamo metti fai");
 
+    public static readonly FrozenSet<string> OfTheOffer = Set("prezzo totale importo cifra calcolato calcolata proposto proposta quello questo price total amount calculated proposed one");
+
     public static readonly FrozenSet<string> OfAContact = Set("email mail posta indirizzo address telefono tel cell cellulare numero phone number mobile sua suo his her their questa questo this");
 
     public static readonly FrozenDictionary<string, string> Currencies = new[] { ("EUR", "eur euro euros"), ("CHF", "chf franchi francs fr"), ("USD", "usd dollari dollars"), ("GBP", "gbp sterline pounds") }

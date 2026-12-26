@@ -5,6 +5,7 @@ using Casazen.Core.Agents.Contracts;
 using Casazen.Core.Agents.Enums;
 using Casazen.Core.Agents.Models;
 using Casazen.Core.Agents.Options;
+using Casazen.Core.Utilities;
 using Microsoft.Extensions.Options;
 
 namespace Casazen.Infrastructure.Agents.Services.Builder;
@@ -40,26 +41,39 @@ public sealed class BuilderActions(IAgentToolRunner runner, IAgentToolCatalog ca
         var words = $"{context.Said}\n{wish}";
         var near = context.Near.Functions(words);
         var invalid = 0;
+        var isAnswered = false;
         for (var call = 0; call <= options.Value.MaxToolCalls && invalid <= MaxInvalid; call++)
         {
             // The last time it is offered no function: it has to say something with what it knows.
             var needed = Needed(state);
-            var given = Given(context, needed, near);
+            var given = Given(context with { State = state }, needed, near);
 
             // Written at every call: a function that has just said what it needs may be the reason to ask one more question.
             var now = context with { State = state };
-            var system = BuilderPrompts.Act(now, given, needed, words, now.MayAsk(options.Value));
+            var mayAsk = !isAnswered && now.MayAsk(options.Value);
+            var system = BuilderPrompts.Act(now, given, needed, words, mayAsk);
             var reply = await model.DecideAsync(
                 new BuilderCall(context, BuilderSchemas.Action, system, Messages(context, state, wish))
                 {
                     Tools = call == options.Value.MaxToolCalls ? [] : given,
                     Round = call + 1,
+                    PlainWords = state.Form is null && state.Turns.Count > 0 && IsOnlyALook(context, state) ? AgentPlainWords.Any : mayAsk ? AgentPlainWords.Questions : AgentPlainWords.None,
                 },
                 ct);
+            if (reply is { Kind: AgentModelReplyKind.Text, Text: { } plain })
+                reply = reply with { Kind = AgentModelReplyKind.Structured, Arguments = InWords(plain) };
             if (reply is { Kind: AgentModelReplyKind.Structured, Arguments: { } json } && BuilderModel.ReadAnswer<ActionAnswer>(json) is { } answer)
             {
                 if (answer.Status == ActionAnswer.Other && state.Form is null)
                 {
+                    invalid++;
+                    continue;
+                }
+
+                // They asked what is there and it was read: the answer is what was found, and asking for what is missing would turn a question into another job.
+                if (answer.Status == ActionAnswer.Ask && mayAsk && state.Form is null && (state.Turns.Count > 0 || context.Places.Houses.Count == 1) && IsOnlyALook(context, state))
+                {
+                    isAnswered = true;
                     invalid++;
                     continue;
                 }
@@ -95,6 +109,9 @@ public sealed class BuilderActions(IAgentToolRunner runner, IAgentToolCatalog ca
                 invalid++;
                 continue;
             }
+
+            if (tool.AsksForData)
+                input = BuilderDays.Ahead(input, context.Said, RomeCalendar.DateInRome(context.Now));
 
             var (after, work) = await CallAsync(context, requestId, state, tool, input, arguments, ct);
             if (work is not null)
@@ -148,7 +165,7 @@ public sealed class BuilderActions(IAgentToolRunner runner, IAgentToolCatalog ca
             {
                 var given = need.Input ?? input;
                 var write = WriteThatAsks(context, state, tool, given);
-                var known = BuilderForm.KnownFor(need, given, state.Names);
+                var known = BuilderForm.KnownFor(need, given, state.Names, context.Places.Houses);
                 if ((write is not null || known is not null) && call < options.Value.MaxToolCalls)
                 {
                     tool = write ?? tool;
@@ -159,6 +176,14 @@ public sealed class BuilderActions(IAgentToolRunner runner, IAgentToolCatalog ca
 
                 state = With(state, tool.Name, written ?? WithoutContacts(input), ResultOf(result));
                 return (state, AskFor(context, state, tool.Name, given, need, problem: null));
+            }
+
+            if (isRead && PreparedBy(context, state, tool, result, input) is { } prepared && call < options.Value.MaxToolCalls)
+            {
+                state = With(state, tool.Name, written ?? WithoutContacts(input), ResultOf(result));
+                (tool, input) = prepared;
+                written = null;
+                continue;
             }
 
             if (isRead || result.Outcome is not (AgentStepOutcome.Ok or AgentStepOutcome.NeedsConfirmation))
@@ -193,6 +218,34 @@ public sealed class BuilderActions(IAgentToolRunner runner, IAgentToolCatalog ca
                 write is { AsksForData: true, Effect: not AgentToolEffect.Read } && BuilderNeeds.Properties(write) is { } properties && given.EnumerateObject().All(member => properties.TryGetProperty(member.Name, out _)))
             : null;
 
+    // The person wants it done and its first half is ready: the second one has the same values, and it is the one that shows them and asks for the yes.
+    private static (AgentToolDescriptor Tool, JsonElement Input)? PreparedBy(BuilderContext context, AgentRequestState state, AgentToolDescriptor tool, AgentToolResult result, JsonElement input)
+    {
+        if (tool.Prepares is not { } next || result.Outcome != AgentStepOutcome.Ok || result.ReasonCode != next.When || !state.Functions.Contains(next.Tool, StringComparer.Ordinal)
+            || context.Abilities.Find(next.Tool) is not { } write)
+        {
+            return null;
+        }
+
+        if (next.Carries is { } member)
+        {
+            if (result.Output is not { ValueKind: JsonValueKind.Object } output || !output.TryGetProperty(member, out var carried))
+                return null;
+            input = AgentToolInput.With(input, new Dictionary<string, JsonElement>(StringComparer.Ordinal) { [member] = carried });
+        }
+
+        return AgentJsonSchema.Parse(write.InputSchema).IsValid(input) ? (write, input) : null;
+    }
+
+    // «Ecco le tre prenotazioni. Vuoi vederle?» has answered, «Per quante persone?» has not.
+    private static JsonElement InWords(string plain) =>
+        plain.EndsWith('?') && plain.AsSpan(0, plain.Length - 1).IndexOfAny(".!?:\n") < 0
+            ? AgentJson.ToElement(new { status = ActionAnswer.Ask, question = new { text = plain } })
+            : AgentJson.ToElement(new { status = ActionAnswer.Done, text = plain });
+
+    private static bool IsOnlyALook(BuilderContext context, AgentRequestState state) =>
+        state.Functions.Count > 0 && state.Functions.All(name => context.Abilities.Find(name) is { Effect: AgentToolEffect.Read, AsksForData: false });
+
     // A contact the person gave to a question of the code is one the AI never read: when it leaves it out, or writes that it is hidden, it is still the one that was given.
     private static JsonElement? InputOf(BuilderContext context, JsonElement arguments, AgentRequestForm? form)
     {
@@ -216,7 +269,12 @@ public sealed class BuilderActions(IAgentToolRunner runner, IAgentToolCatalog ca
     internal static IReadOnlyList<AgentToolDescriptor> Given(BuilderContext context, IReadOnlyList<string> needed, IReadOnlyList<string> near)
     {
         var known = Known(context, needed);
-        var given = known.Concat(BuilderFocus.WithRoom(known, Known(context, near.Except(needed, StringComparer.Ordinal)))).ToHashSet();
+        var others = Known(context, near.Except(needed, StringComparer.Ordinal));
+
+        // To answer a question on the data nothing has to be written, and a function that collects the values of a booking would start asking for them.
+        if (context.State.Form is null && IsOnlyALook(context, context.State))
+            others.RemoveAll(tool => tool.Effect != AgentToolEffect.Read || tool.AsksForData);
+        var given = known.Concat(BuilderFocus.WithRoom(known, others)).ToHashSet();
 
         // Always in the order of the catalogue: a provider that remembers the beginning of the request before reads them again for less.
         return [.. context.Abilities.Tools.Where(given.Contains)];
@@ -322,6 +380,7 @@ public sealed class BuilderActions(IAgentToolRunner runner, IAgentToolCatalog ca
             new(AgentModelRole.User, BuilderFlowText.Compact(new
             {
                 today = context.Today(),
+                easter = BuilderDays.EasterIn(context.Said, RomeCalendar.DateInRome(context.Now)),
                 wish,
                 conversation = context.Conversation(),
                 known = context.KnownNames(withIds: true),

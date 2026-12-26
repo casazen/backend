@@ -23,12 +23,12 @@ internal static class BuilderSchemas
             "text": { "type": "string" },
             "kind": { "type": "string", "enum": ["choice", "text", "amount", "date", "house", "supplier", "colleague", "guest", "owner", "booking", "file"] },
             "options": { "type": "array", "items": { "type": "object", "properties": { "label": { "type": "string" }, "detail": { "type": "string" } }, "required": ["label"] } } },
-          "required": ["text", "kind"] }
+          "required": ["text"] }
         """;
 
     private const string Lack =
         """
-        { "type": "object", "properties": { "title": { "type": "string" }, "why": { "type": "string" }, "nearest": { "type": "string" }, "function": { "type": "string" } }, "required": ["why"] }
+        { "type": "object", "properties": { "title": { "type": "string" }, "why": { "type": "string" }, "nearest": { "type": "string" }, "function": { "type": "string" } } }
         """;
 
     private const string Page =
