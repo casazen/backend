@@ -15,6 +15,9 @@ public sealed record AgentToolDescriptor(string Name, int Version, AgentToolEffe
 {
     /// <summary>Called with only some of its values it says which ones are missing, in the order to ask them: nobody has to collect them before.</summary>
     public bool AsksForData { get; init; }
+
+    /// <summary>The members of what it returns, for who writes a script that reads them. A member that may be missing ends with a question mark.</summary>
+    public string? Gives { get; init; }
 }
 
 public sealed record AgentToolCall(Guid OrgId, string UserId, Guid? RunId, string IdempotencyKey, JsonElement Input, bool DryRun)

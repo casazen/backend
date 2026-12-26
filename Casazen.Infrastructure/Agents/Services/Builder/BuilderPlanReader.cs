@@ -6,6 +6,7 @@ using Casazen.Core.Agents.Contracts;
 using Casazen.Core.Agents.Entities;
 using Casazen.Core.Agents.Enums;
 using Casazen.Core.Agents.Models;
+using Casazen.Infrastructure.Agents.Services.Scripts;
 using Casazen.Infrastructure.Routines.Services;
 
 namespace Casazen.Infrastructure.Agents.Services.Builder;
@@ -19,6 +20,8 @@ internal sealed record BuilderProblem(string Code, string Path, string Text)
     public const string NotDescribed = "function.not_described";
     public const string ReadyDoesIt = "cannot.ready_does_it";
     public const string AlreadyThere = "flow.already_there";
+    public const string ScriptStops = "script.stops";
+    public const string TellsNobody = "script.tells_nobody";
 
     public override string ToString() => Path.Length == 0 ? Text : $"{Path}: {Text}";
 }
@@ -47,7 +50,7 @@ internal static partial class BuilderPlanReader
         if (ready is null && !string.IsNullOrWhiteSpace(plan.Ready))
             return BuilderDraft.Wrong("ready.unknown", "ready", $"\"{plan.Ready}\" is not one of the ready flows");
         if (plan.Steps is not { Count: > 0 } planned)
-            return BuilderDraft.Wrong("steps.missing", "steps", "the flow has no steps");
+            return BuilderDraft.Wrong("steps.missing", "steps", "the flow has no steps. Write all of them, each with key, kind and what its kind needs, or give in ready the key of the ready flow that does the job");
 
         // What the model leaves out stays as it is in the last thing the person saw: the draft, the flow that is on, the ready one.
         var before = (previous is not null && previous.FlowId == changed?.Flow.Id ? previous.Definition : null) ?? changed?.Definition ?? ready?.Definition;
@@ -235,6 +238,8 @@ internal static partial class BuilderPlanReader
     internal static string? Cut(string? text, int most) =>
         text?.Trim() is not { Length: > 0 } clean ? null : clean.Length <= most ? clean : clean[..(most - 1)].TrimEnd() + "…";
 
+    internal static string KeyOf(string key) => NotInKey().Replace(key.Trim().ToLowerInvariant(), "-").Trim('-', '_') is { Length: > 0 } clean ? clean[..Math.Min(clean.Length, 60)] : key;
+
     private static string At(string path, int index) => string.Create(CultureInfo.InvariantCulture, $"{path}[{index}]");
 
     [GeneratedRegex(@"\d+(?:[.,]\d+)*", RegexOptions.CultureInvariant)]
@@ -285,7 +290,7 @@ internal static partial class BuilderPlanReader
             {
                 AgentStepKind.Agent => AgentOf(step, planned, path),
                 AgentStepKind.Check => step with { Input = [.. (planned.Checks ?? planned.Input ?? []).Distinct(StringComparer.Ordinal)] },
-                AgentStepKind.Confirm => step with { Message = TaskOf(planned) },
+                AgentStepKind.Confirm => step with { Message = TaskOf(planned), Input = ShownOf(planned, step.After) },
                 AgentStepKind.Script => ScriptOf(step, planned, path),
                 AgentStepKind.Routine => RoutineOf(step, planned, path),
                 _ => TargetOf(step, planned, path),
@@ -369,6 +374,9 @@ internal static partial class BuilderPlanReader
             };
         }
 
+        // The question shows the summary of the steps it reads: the ones right before it, when the plan names none.
+        private static List<string> ShownOf(PlanStep planned, IReadOnlyList<string> after) => planned.Input is { Count: > 0 } ? InputOf(planned) : [.. after];
+
         private string? TaskOf(PlanStep planned) => Cut(context.Refs.InText(planned.Message), AgentFlowDefinitionValidator.MaxMessageLength);
 
         // An agent that names what it reads would not see the step just put before it.
@@ -415,7 +423,7 @@ internal static partial class BuilderPlanReader
             if (string.IsNullOrWhiteSpace(planned.Code) || string.IsNullOrWhiteSpace(planned.Explanation))
                 return Problem("script.incomplete", path, "a script needs code and explanation");
             if (context.Refs.InCode(planned.Code) is not { } code)
-                return Problem("script.names_unknown", $"{path}.code", "it names somebody CasaZen does not know. Use only the references with \"known\": true");
+                return Problem("script.names_unknown", $"{path}.code", KnownSomebody());
             if (ToolsOf(planned, path) is not { } tools)
                 return null;
             if (analyzer is null)
@@ -423,7 +431,7 @@ internal static partial class BuilderPlanReader
 
             if (analyzer.Analyze(code, tools) is { Ok: false } analysis)
             {
-                problems.AddRange(analysis.Problems.Select(problem => new BuilderProblem($"script.{problem.Split(':', '@')[0]}", $"{path}.code", problem)));
+                problems.AddRange(analysis.Problems.Select(problem => new BuilderProblem($"script.{problem.Split(':', '@')[0]}", $"{path}.code", problem + FunctionsLike(problem))));
                 return null;
             }
 
@@ -431,12 +439,40 @@ internal static partial class BuilderPlanReader
             return step with { Script = step.Key, Tools = tools, Input = InputOf(planned) };
         }
 
+        private string KnownSomebody()
+        {
+            var known = context.State.Names.Where(name => name.Id is not null).Select(context.Refs.Of).ToList();
+            return "it names somebody CasaZen does not know. "
+                + (known.Count > 0 ? $"The only references are {string.Join(", ", known)}. " : "The person named nobody. ")
+                + "Take any other identifier from what a function gives";
+        }
+
+        private string FunctionsLike(string problem)
+        {
+            if (!problem.StartsWith($"{AgentScriptAnalyzer.FunctionNotDeclared}:", StringComparison.Ordinal))
+                return string.Empty;
+
+            var name = problem.Split(':', '@')[1];
+            var area = name.StartsWith($"{AgentScriptFunctions.RootObject}.", StringComparison.Ordinal) ? name.Split('.')[1] : name.Split('.')[0];
+            var there = context.Abilities.Tools.Select(tool => tool.Name).Where(tool => AgentScriptFunctions.ToJavaScript(tool).Split('.')[0] == area)
+                .Select(tool => $"{AgentScriptFunctions.RootObject}.{AgentScriptFunctions.ToJavaScript(tool)}").ToList();
+            return there.Count > 0 ? $". It does not exist. In {area} there are only {string.Join(", ", there)}" : ". It does not exist: use only the functions listed above";
+        }
+
         private AgentFlowStep? TargetOf(AgentFlowStep step, PlanStep planned, string path)
         {
             var targets = context.Abilities.Targets[step.Kind];
             return targets.FirstOrDefault(target => string.Equals(target.Target, planned.Target?.Trim(), StringComparison.Ordinal)) is { } found
                 ? step with { Target = found.Target, Input = InputOf(planned) }
-                : Problem("target.unknown", $"{path}.target", $"\"{planned.Target}\" is not one of the targets");
+                : Problem("target.unknown", $"{path}.target", WhichTargets(planned.Target, targets));
+        }
+
+        private string WhichTargets(string? written, IReadOnlyList<AgentStepTarget> targets)
+        {
+            var there = $"The targets of this kind are only {string.Join(", ", targets.Select(target => target.Target))}";
+            return context.Abilities.Find(BuilderPlanRepair.Known(written ?? string.Empty, context.Abilities.Vocabulary.Tools)) is { } tool
+                ? $"\"{written}\" is a function and not a target. Call it in a step with kind script, with casazen.{AgentScriptFunctions.ToJavaScript(tool.Name)}(...). {there}"
+                : $"\"{written}\" is not one of the targets. {there}. If none of them is the job, use another kind of step";
         }
 
         private AgentFlowStep? RoutineOf(AgentFlowStep step, PlanStep planned, string path)
@@ -490,8 +526,6 @@ internal static partial class BuilderPlanReader
             // One title, in the language of the person: a second one in every step would cost more tokens than it is read.
             return Cut(context.Refs.InText(planned.Title), AgentFlowDefinitionValidator.MaxNameLength) is { } title ? new AgentFlowText(title, title) : null;
         }
-
-        private static string KeyOf(string key) => NotInKey().Replace(key.Trim().ToLowerInvariant(), "-").Trim('-', '_') is { Length: > 0 } clean ? clean[..Math.Min(clean.Length, 60)] : key;
 
         private AgentFlowStep? Problem(string code, string at, string text)
         {

@@ -47,6 +47,17 @@ public sealed class StayToolsReachPostgresTests(StaySimulationFactory factory)
     }
 
     [PostgresFact]
+    public async Task Check_GivesWhatItsOutlineSays()
+    {
+        var world = await WorldAsync();
+
+        var result = await RunAsync(world, StayCheckChangeTool.Name, InputOf(world, StayCheckChangeTool.Name));
+
+        Assert.Equal(AgentStepOutcome.Ok, result.Outcome);
+        ToolOutline.AssertHolds(factory.Services.GetRequiredService<IAgentToolCatalog>().Find(StayCheckChangeTool.Name)!.Descriptor, result.Output!.Value);
+    }
+
+    [PostgresFact]
     public async Task List_OfAFlowForAnotherHouse_CountsOnlyThatOne()
     {
         var world = await WorldAsync();

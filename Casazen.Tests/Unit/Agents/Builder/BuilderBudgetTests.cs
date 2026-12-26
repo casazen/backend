@@ -179,15 +179,61 @@ public class BuilderBudgetTests(ITestOutputHelper output)
     }
 
     [Fact]
-    public async Task Correction_ThatIsStillWrong_IsTheLastOne()
+    public async Task Correction_ThatIsStillWrong_IsAskedOnceMore()
     {
         const string Text = "Ogni venerdì prepara l'ordine della biancheria";
         var wrong = Flow("Biancheria", "Prepara l'ordine.", [Confirm("si", "Mando?"), Webhook("ordine", "sbagliato.example.com", ["si"], when: "step.si.ok")], [At("9:00", 5)]);
 
-        var played = await PlayAsync(Text, Understood("automation", Text), wrong, wrong);
+        var played = await PlayAsync(Text, Understood("automation", Text), wrong, wrong, wrong);
 
         Assert.Equal((AgentFlowCompositionOutcome.Invalid, 0), (played.Result!.Outcome, played.Model.Remaining));
-        Assert.NotEmpty(played.Result.Problems);
+        Assert.Contains(played.Result.Problems, problem => problem.Contains("ordini.example.com", StringComparison.Ordinal));
+        Assert.Equal([1, 2, 3], played.Model.Requests.Skip(1).Select(request => request.Label!.Round));
+    }
+
+    [Fact]
+    public async Task Flow_WithoutSteps_StartsFromTheReadyOneAfterACorrection()
+    {
+        const string Text = "quando partono chiedi una recensione, con parole gentili";
+        const string Recipe = "review-invitation";
+        var empty = Json(new { name = "Recensione", words = "Chiede una recensione." });
+
+        var played = await PlayAsync(BuilderWholeCatalog.Skilled, Text, Understood("automation", Text, ready: Recipe), empty, empty);
+
+        Assert.Equal((AgentFlowCompositionOutcome.Written, 0), (played.Result!.Outcome, played.Model.Remaining));
+        Assert.Equal(BuilderWholeCatalog.Skilled.Ready.Single(flow => flow.Key == Recipe).Definition.Steps.Count, played.Result.Proposal!.Definition.Steps.Count);
+    }
+
+    [Fact]
+    public async Task Findings_ThatNobodyWouldSee_AreShownToThePerson()
+    {
+        const string Count = "const next = casazen.bookings.arrivals({ days: 7 }); return { summary: 'Arrivi: ' + next.arrivals.length };";
+
+        var played = await PlayAsync(
+            BuilderWholeCatalog.Skilled, DailyBedsText, Understood("automation", DailyBedsText, starts: ["schedule"], functions: ["bookings.arrivals"]),
+            Flow("Letti", "Conta i letti.", [Script("conta", "Conta.", Beds, ["bookings.arrivals"])], [At("08:00")]),
+            Json(new { steps = new object[] { Script("conta", "Conta.", Count, ["bookings.arrivals"]), new { key = "mostra", kind = "confirm", title = "Mostra", message = "Ecco i letti: va bene?", after = new[] { "conta" }, when = "step.conta.ok" } } }));
+
+        Assert.Equal([BuilderProblem.TellsNobody], played.Result!.Refused);
+        Assert.Equal(["conta"], played.Result.Proposal!.Definition.Find("mostra")!.Input);
+        Assert.Contains("gives {from, to, arrivals: [", played.Model.Requests[1].System);
+    }
+
+    [Fact]
+    public async Task Refusal_SaysWhatIsThere()
+    {
+        const string Text = "Ogni sera ricorda ai fornitori di rispondere";
+        object Remind(string code) => Json(new { name = "Solleciti", goal = "Sollecitare.", words = "Sollecita.", starts = new[] { At("19:00") }, steps = new[] { Script("sollecita", "Sollecita.", code, ["supplier.requests"]) } });
+
+        var played = await PlayAsync(
+            Text, Understood("automation", Text, starts: ["schedule"], functions: ["supplier.requests"]),
+            Remind("return casazen.supplier.listAll({});"), Remind("return casazen.supplier.request({ supplierId: 'supplier_1_2' });"),
+            Flow("Solleciti", "Sollecita.", [new { key = "x", kind = "builtin", title = "Sollecita", target = "supplier.requests" }], [At("19:00")]));
+
+        Assert.Equal(AgentFlowCompositionOutcome.Invalid, played.Result!.Outcome);
+        Assert.Contains("casazen.supplier.requests", played.Model.Requests[2].Messages[^1].Content);
+        Assert.Contains("The person named nobody", played.Model.Requests[3].Messages[^1].Content);
+        Assert.Contains(played.Result.Problems, problem => problem.Contains("is a function and not a target", StringComparison.Ordinal));
     }
 
     private const string DailyBedsText = "Ogni giorno conta i letti da preparare per i prossimi arrivi";

@@ -116,7 +116,8 @@ internal sealed partial class BuilderRefs
         if (code is null)
             return null;
 
-        var unknown = Hidden().IsMatch(code);
+        // Between quotes it is meant as somebody, and nobody is called like that: the function would refuse it at every run.
+        var unknown = Hidden().IsMatch(code) || QuotedReference().Matches(code).Any(match => Name(match.Groups[1].Value) is null);
         var written = Reference().Replace(code, match =>
         {
             // A contact written in the code would be there for everybody who reads the flow.
@@ -163,6 +164,9 @@ internal sealed partial class BuilderRefs
 
     [GeneratedRegex(@"\b(?:house|supplier|colleague|guest|owner|booking|flow|routine|email|phone)_\d{1,3}\b", RegexOptions.CultureInvariant)]
     private static partial Regex Reference();
+
+    [GeneratedRegex(@"[""'`]((?:house|supplier|colleague|guest|owner|booking)_\d[\d_]*)[""'`]", RegexOptions.CultureInvariant)]
+    private static partial Regex QuotedReference();
 
     [GeneratedRegex(@"[A-Za-z0-9._%+\-]{1,64}@[A-Za-z0-9\-]{1,64}(?:\.[A-Za-z0-9\-]{2,64})+", RegexOptions.CultureInvariant)]
     internal static partial Regex Email();

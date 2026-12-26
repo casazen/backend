@@ -29,7 +29,10 @@ public sealed class GuestRequestsTool(AppDbContext db, AgentToolReach reach, Tim
         }
         """,
         AgentConfirmation.Never,
-        "What the guests are waiting for an answer on: other dates or number of guests, and extras such as an early arrival. Only reads: it answers nobody and changes nothing.");
+        "What the guests are waiting for an answer on: other dates or number of guests, and extras such as an early arrival. Only reads: it answers nobody and changes nothing.")
+    {
+        Gives = "{stayChanges: [{requestId, bookingId, propertyId, fromDates: {checkIn, checkOut}, toDates: {checkIn, checkOut}, adults, children, totalNow, totalAfter, currency, askedAt}], extras: [{requestId, bookingId, propertyId, kind, time?, quantity, amount, currency, askedAt}]}",
+    };
 
     protected override async Task<AgentToolResult> ExecuteAsync(GuestRequestsInput input, AgentToolCall call, CancellationToken ct)
     {

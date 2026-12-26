@@ -22,7 +22,10 @@ public sealed class StayCheckChangeTool(StayChangeDesk desk) : AgentTool<StayCha
         Name, 1, AgentToolEffect.Read, "booking.read", null, StayChangeDesk.Schema,
         AgentConfirmation.Never,
         "Other dates or guests for a stay that has not begun: whether they are free, the price before and after with the tourist tax, the rules of the house, the cleaning, the guests who arrive "
-        + "on the day of the departure, until when an offer would hold. With the booking alone it says whether the stay can be changed and which offer or request is open. Changes nothing.");
+        + "on the day of the departure, until when an offer would hold. With the booking alone it says whether the stay can be changed and which offer or request is open. Changes nothing.")
+    {
+        Gives = "{bookingId, propertyId, channel, stay: {arrival, departure, nights, adults, children}, canOffer, why?, asked?: {arrival, departure, nights}, price?: {before, after, difference, currency}, othersArriveOnDeparture?}",
+    };
 
     protected override async Task<AgentToolResult> ExecuteAsync(StayChangeInput input, AgentToolCall call, CancellationToken ct) =>
         await desk.LookAsync(call.OrgId, input, ct) is not { } look

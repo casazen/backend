@@ -56,6 +56,9 @@ public class BuilderRefsTests
     {
         Assert.Equal($"ask(\"{BuilderSamples.MarcoRiva.Id}\")", Refs.InCode("ask(\"supplier_1\")"));
         Assert.Null(Refs.InCode("ask(\"guest_1\")"));
+        Assert.Null(Refs.InCode("ask(\"supplier_9\")"));
+        Assert.Null(Refs.InCode("ask('supplier_1_2')"));
+        Assert.Equal("const booking_1 = 2;", Refs.InCode("const booking_1 = 2;"));
         Assert.Null(Refs.InCode("ask(\"email_1\")"));
         Assert.Null(Refs.InCode("ask(\"[tel]\")"));
     }

@@ -77,7 +77,10 @@ public sealed class OwnersListTool(IOwnerDirectoryService owners, AccountingDesk
         """,
         AgentConfirmation.Never,
         "The owners of the houses the agency manages: identifier, houses with the share, currency of the statements. Give the name the person wrote to find who it is: the answer never has "
-        + "names. If more than one is found, ask which houses the owner has.");
+        + "names. If more than one is found, ask which houses the owner has.")
+    {
+        Gives = "{total, owners: [{ownerId, currency?, hasMandate, houses: [{propertyId, name, sharePercent}]}]}",
+    };
 
     protected override async Task<AgentToolResult> ExecuteAsync(OwnersListInput input, AgentToolCall call, CancellationToken ct)
     {

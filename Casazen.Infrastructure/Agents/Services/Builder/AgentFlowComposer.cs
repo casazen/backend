@@ -23,7 +23,8 @@ internal sealed record BuilderComposition(AgentFlowComposition Result, SaidQuest
 }
 
 /// <summary>
-/// Asks the model for a flow and accepts it only when the code has nothing to say. A flow that is not right goes back once, with the reasons and only what is needed to put it right.
+/// Asks the model for a flow and accepts it only when the code has nothing to say and its scripts run on the data of today. A flow that could be better goes back once, one that is
+/// wrong twice, with the reasons and only what is needed to put it right.
 /// A flow CasaZen already has as it is wanted is not asked at all.
 /// </summary>
 public sealed class AgentFlowComposer(
@@ -36,10 +37,19 @@ public sealed class AgentFlowComposer(
     IOptions<AgentBuilderOptions> options,
     IOptions<GuestCheckInOptions> checkIn,
     TimeProvider clock,
-    ILogger<AgentFlowComposer> logger) : IAgentFlowComposer
+    ILogger<AgentFlowComposer> logger,
+    IAgentTrialService? trials = null) : IAgentFlowComposer
 {
     private const int MostCalls = 2;
+    private const int MostCallsWhenWrong = 3;
     private const int MaxListedFlows = 60;
+
+    // These are of the code itself. A function that is busy or refuses a case says nothing against the script.
+    private static readonly HashSet<string> FaultsOfTheScript = new(StringComparer.Ordinal)
+    {
+        AgentScriptReasons.Error, AgentScriptReasons.Syntax, AgentScriptReasons.Recursion, AgentScriptReasons.OutputInvalid, AgentScriptReasons.CallInputInvalid,
+        AgentScriptReasons.FunctionNotDeclared, AgentReasons.ToolInputInvalid,
+    };
 
     public async Task<AgentFlowComposition> ComposeAsync(AgentFlowWish wish, CancellationToken ct)
     {
@@ -145,13 +155,28 @@ public sealed class AgentFlowComposer(
             return failed;
 
         var plan = BuilderPlanRepair.Of(answer.Value!, context.Abilities, BeforeOf(answer.Value!, context, candidates, previous));
-        var mayCorrect = answer.Calls < MostCalls;
-        var read = Accept(plan, context, candidates, previous, mayAsk);
+        var calls = answer.Calls;
+        var mayCorrect = calls < MostCalls;
+        var read = await TriedAsync(Accept(plan, context, candidates, previous, mayAsk), plan, context, mayCorrect, ct);
 
         // The model saw only the name of a function its script calls and guessed what to pass, or gave up on what can be prepared for a yes. The one time it can be corrected, it is told.
         var guessed = mayCorrect && read.Problems.Count == 0 ? Guessed(plan, said, focus, context.Abilities) : [];
         if (mayCorrect && read.Composition is { Result: { Proposal: { } drafted, Conflict: { } conflict } } && BuilderFlowFinder.DoneTwice(context, drafted.Definition, conflict.FlowId) is { Count: > 0 } twice)
-            guessed.Add(new BuilderProblem(BuilderProblem.AlreadyThere, "relation", $"the flow \"{conflict.Name}\" already does {string.Join(", ", twice)}. Leave that out and write only the work that nobody does yet, with relation \"none\""));
+        {
+            var there = context.Refs.OfFlow(conflict.FlowId)!;
+            candidates.TryAdd(there, context.Refs.Flow(there)!);
+            guessed.Add(new BuilderProblem(
+                BuilderProblem.AlreadyThere, "relation",
+                $"the flow \"{conflict.Name}\" already does {string.Join(", ", twice)}. If this is all the person asked for, answer with relation \"covers\" and flow \"{there}\". Otherwise leave it out and write only the work they asked for that nobody does yet, with relation \"none\""));
+        }
+
+        if (mayCorrect && read.Composition?.Result is { Outcome: AgentFlowCompositionOutcome.Written, Proposal: { } silent } && TellsNobody(silent, context.Abilities))
+        {
+            guessed.Add(new BuilderProblem(
+                BuilderProblem.TellsNobody, "steps",
+                "nobody would see what the flow finds. Let the last script return it as summary, a text in the language of the person, and put after it a confirm step with its key in input and when \"step.KEY.ok\""));
+        }
+
         var isOnlyDoubt = guessed.Count == 0;
         if (mayCorrect && read.Composition?.Review is { } review)
             guessed.AddRange(WorthAsking(review, tokens));
@@ -159,37 +184,83 @@ public sealed class AgentFlowComposer(
             return composition with { Result = composition.Result with { Tokens = tokens } };
 
         IReadOnlyList<BuilderProblem> problems = guessed.Count > 0 ? guessed : read.Problems;
-        Refused(context, problems, answer.Calls);
+        Refused(context, problems, calls);
         refused.AddRange(problems.Select(problem => problem.Code));
-        if (mayCorrect)
+        for (var most = guessed.Count > 0 ? MostCalls : MostCallsWhenWrong; calls < most;)
         {
-            var corrected = await model.AskAsync<PlanAnswer>(CorrectionOf(context, focus.For(plan, problems, context), request, plan, problems, mayAsk, candidates.Count > 0), ct);
+            calls++;
+            var corrected = await model.AskAsync<PlanAnswer>(CorrectionOf(context, focus.For(plan, problems, context), request, plan, problems, mayAsk, candidates.Count > 0, calls), ct);
             tokens += corrected.Tokens;
             if (corrected.Failure is BuilderFailure.OutOfCredit or BuilderFailure.Unavailable && guessed.Count == 0)
                 return Failed(corrected, tokens)!;
+            if (corrected.Value is not { } again)
+                continue;
 
-            if (corrected.Value is { } again)
+            var joined = StartedFrom(said, BuilderPlanRepair.Join(plan, again, problems), context.Abilities);
+            var repaired = BuilderPlanRepair.Of(joined, context.Abilities, BeforeOf(joined, context, candidates, previous));
+            var next = Accept(repaired, context, candidates, previous, mayAsk);
+            if (next.Problems.Count > 0 && next.Problems.All(problem => problem.Code == BuilderProblem.WhyMissing))
+                next = Accept(BuilderPlanRepair.WithoutReasons(repaired), context, candidates, previous, mayAsk);
+            next = await TriedAsync(next, repaired, context, calls < most, ct);
+            if (next.Composition is { } right)
             {
-                var joined = BuilderPlanRepair.Join(plan, again, problems);
-                var repaired = BuilderPlanRepair.Of(joined, context.Abilities, BeforeOf(joined, context, candidates, previous));
-                var second = Accept(repaired, context, candidates, previous, mayAsk);
-                if (second.Problems.Count > 0 && second.Problems.All(problem => problem.Code == BuilderProblem.WhyMissing))
-                    second = Accept(BuilderPlanRepair.WithoutReasons(repaired), context, candidates, previous, mayAsk);
-                if (second.Composition is { } right && !(isOnlyDoubt && read.Composition is { } first && IsNoBetter(right, first)))
-                    return right with { Result = right.Result with { Tokens = tokens } };
-
-                problems = second.Problems;
-                Refused(context, problems, MostCalls);
-                refused.AddRange(problems.Select(problem => problem.Code));
+                if (isOnlyDoubt && read.Composition is { } first && IsNoBetter(right, first))
+                    break;
+                return right with { Result = right.Result with { Tokens = tokens } };
             }
 
-            // Everything else in the first one was right, or it said why it cannot be done, and the trial still runs it before it is switched on.
-            if (guessed.Count > 0)
-                return read.Composition! with { Result = read.Composition!.Result with { Tokens = tokens } };
+            (plan, problems) = (repaired, next.Problems);
+            Refused(context, problems, calls);
+            refused.AddRange(problems.Select(problem => problem.Code));
         }
+
+        // Everything else in the first one was right, or it said why it cannot be done, and the trial still runs it before it is switched on.
+        if (guessed.Count > 0)
+            return read.Composition! with { Result = read.Composition!.Result with { Tokens = tokens } };
 
         return BuilderComposition.Of(AgentFlowCompositionOutcome.Invalid, tokens, [.. problems.Select(problem => problem.ToString())]);
     }
+
+    // A model that twice writes no steps has nothing to add to the ready flow it was understood to need.
+    private static PlanAnswer StartedFrom(Understanding said, PlanAnswer plan, BuilderAbilities abilities) =>
+        plan is { Steps: not { Count: > 0 }, Cannot: null, Question: null } && string.IsNullOrWhiteSpace(plan.Ready) && abilities.Ready.Any(flow => flow.Key == said.Ready?.Trim())
+            ? plan with { Ready = said.Ready!.Trim() }
+            : plan;
+
+    /// <summary>
+    /// Runs what the model wrote on the last cases of the organization, with no effect and without the AI: a script that stops there would stop every time, and the person would find out
+    /// only after the yes. What a write gives back is not known in a trial, so a script that writes is sent back when there is a way to correct it, and never refused for it.
+    /// </summary>
+    private async Task<(BuilderComposition? Composition, IReadOnlyList<BuilderProblem> Problems)> TriedAsync(
+        (BuilderComposition? Composition, IReadOnlyList<BuilderProblem> Problems) read, PlanAnswer plan, BuilderContext context, bool mayCorrect, CancellationToken ct)
+    {
+        if (trials is null || read.Composition is not { Result: { Outcome: AgentFlowCompositionOutcome.Written, Proposal: { Routines.Count: 0 } proposal } }
+            || (proposal.FlowId is { } changed && context.Flows.All(flow => flow.Flow.Id != changed || !flow.CanEdit)))
+        {
+            return read;
+        }
+
+        var written = (plan.Steps ?? []).Where(step => step.Code is not null && step.Keep != true).Select(step => BuilderPlanReader.KeyOf(step.Key)).ToHashSet(StringComparer.Ordinal);
+        if (!proposal.Scripts.Any(script => written.Contains(script.StepKey)))
+            return read;
+
+        var trial = await trials.TryDraftAsync(
+            context.OrgId, context.UserId,
+            new AgentTrialDraft(proposal.Name, proposal.Definition, proposal.Scripts, proposal.FlowId, proposal.PropertyIds, proposal.ChangesHouses) { OnlyCode = true }, ct);
+        var problems = trial.Cases
+            .Where(item => item.Outcome == AgentTrialOutcome.Fail && FaultsOfTheScript.Contains(item.ReasonCode) && item.StepKey is { } key && written.Contains(key))
+            .DistinctBy(item => item.StepKey)
+            .Where(item => mayCorrect || OnlyReads(proposal.Scripts.First(script => script.StepKey == item.StepKey), context.Abilities))
+            .Select(item => new BuilderProblem(
+                BuilderProblem.ScriptStops, $"{BuilderSteps.PathOf(plan.Steps!.ToList().FindIndex(step => BuilderPlanReader.KeyOf(step.Key) == item.StepKey))}.code",
+                item.ReasonCode is AgentReasons.ToolInputInvalid or AgentScriptReasons.CallInputInvalid
+                    ? "tried on the data of today, what it passes to a function is refused. Check the names and the formats of every input, and pass only values that are there"
+                    : $"tried on the data of today it stops with {item.ReasonCode}. Read again what each function gives: use only those members, take the list out of the object, and mind an empty list, a missing member and a case without a booking"))
+            .ToList();
+        return problems.Count == 0 ? read : (null, problems);
+    }
+
+    private static bool OnlyReads(AgentScriptDraft script, BuilderAbilities abilities) => script.AllowedFunctions.All(name => abilities.Find(name) is { Effect: AgentToolEffect.Read });
 
     // The first one was already good: a correction that gives up, asks, or costs more without putting a mistake right is not worth its place.
     private static bool IsNoBetter(BuilderComposition corrected, BuilderComposition first)
@@ -202,7 +273,7 @@ public sealed class AgentFlowComposer(
     }
 
     private static BuilderCall CorrectionOf(
-        BuilderContext context, BuilderFocus focus, AgentModelMessage request, PlanAnswer plan, IReadOnlyList<BuilderProblem> problems, bool mayAsk, bool hasFlows) =>
+        BuilderContext context, BuilderFocus focus, AgentModelMessage request, PlanAnswer plan, IReadOnlyList<BuilderProblem> problems, bool mayAsk, bool hasFlows, int round) =>
         new(
             context, BuilderSchemas.Plan, BuilderPrompts.Compose(context, focus, mayAsk, hasFlows),
             [
@@ -212,7 +283,7 @@ public sealed class AgentFlowComposer(
                     AgentModelRole.User,
                     $"CasaZen cannot accept this:\n- {string.Join("\n- ", problems)}\nWrite only the members that change. When a step changes write steps with all of them, the ones that stay as you wrote them with only key and keep true. If it cannot be put right with what there is here, use \"cannot\"."),
             ])
-        { Round = MostCalls, MaxCalls = 1 };
+        { Round = round, MaxCalls = 1 };
 
     private static BuilderComposition? Failed(BuilderAnswer<PlanAnswer> answer, int tokens) => answer.Failure switch
     {
@@ -227,6 +298,9 @@ public sealed class AgentFlowComposer(
         var changed = plan.Relation == PlanAnswer.Changes && !context.State.Place.Separate && plan.Flow is { } flow ? candidates.GetValueOrDefault(flow.Trim()) : null;
         return (previous is not null && previous.FlowId == changed?.Flow.Id ? previous.Definition : null) ?? changed?.Definition ?? context.Abilities.Ready.FirstOrDefault(ready => ready.Key == plan.Ready?.Trim())?.Definition;
     }
+
+    private static bool TellsNobody(AgentRequestProposal proposal, BuilderAbilities abilities) =>
+        proposal.Definition.Steps.All(step => step.Kind is AgentStepKind.Script or AgentStepKind.Check) && proposal.Scripts.Count > 0 && proposal.Scripts.All(script => OnlyReads(script, abilities));
 
     private static List<BuilderProblem> Guessed(PlanAnswer plan, Understanding said, BuilderFocus focus, BuilderAbilities abilities) =>
     [
@@ -311,6 +385,12 @@ public sealed class AgentFlowComposer(
 
         // What the model did not see is looked at by the code: two flows on the same moment that write the same things do them twice.
         var conflict = relation == PlanAnswer.Conflicts ? other : place.Separate ? null : BuilderFlowFinder.InTheWayOf(context, proposal);
+        if (conflict is not null && relation != PlanAnswer.Conflicts && context.Abilities.Ready.FirstOrDefault(flow => flow.Key == plan.Ready?.Trim()) is { } sameJob
+            && BuilderReadyPlan.IsAlready(conflict, sameJob, context.State.Names))
+        {
+            return (new BuilderComposition(new AgentFlowComposition(AgentFlowCompositionOutcome.AlreadyDone) { Change = Already(context, plan, conflict) }), []);
+        }
+
         return conflict is null
             ? (Written(proposal, review), [])
             : (new BuilderComposition(Written(proposal, review).Result with { Conflict = Already(context, plan, conflict) with { After = proposal.Words } }, plan.Question) { Review = review }, []);

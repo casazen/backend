@@ -15,4 +15,17 @@ public class BuilderRecurrenceTests
     [InlineData("Mostrami gli incassi di ogni mese", false)]
     [InlineData("Scrivi a ogni ospite che oggi manca l'acqua", false)]
     public void IsAskedFor_LooksAtWhatHasToHappenEveryTime(string words, bool expected) => Assert.Equal(expected, BuilderRecurrence.IsAskedFor(words));
+
+    [Theory]
+    [InlineData("appena gli ospiti escono chiama qualcuno x pulire", true)]
+    [InlineData("quando un ospite arriva mandagli il codice", true)]
+    [InlineData("quando partono gli ospiti chiedi una recensione", true)]
+    [InlineData("As soon as the guests leave, call somebody to clean", true)]
+    [InlineData("when a guest cancels tell me", true)]
+    [InlineData("Quando gli ospiti escono domani chiama chi pulisce", false)]
+    [InlineData("Quando gli ospiti arrivano il 12/01 manda il codice", false)]
+    [InlineData("Quando arrivano gli ospiti?", false)]
+    [InlineData("Dimmi quando gli ospiti escono", false)]
+    [InlineData("Trova qualcuno che pulisca", false)]
+    public void IsAboutEveryStay_LeavesOutTheWordsAboutOneOfThem(string words, bool expected) => Assert.Equal(expected, BuilderRecurrence.IsAboutEveryStay(words));
 }

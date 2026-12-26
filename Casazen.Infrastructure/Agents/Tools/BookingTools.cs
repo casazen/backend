@@ -16,6 +16,8 @@ namespace Casazen.Infrastructure.Agents.Tools;
 
 internal static class BookingFacts
 {
+    public const string Gives = "{bookingId, propertyId, property, checkIn: yyyy-MM-dd, checkOut: yyyy-MM-dd, nights, status, channel, guests, adults, children, pets, arrived, noShow}";
+
     public static object Of(Booking booking)
     {
         var (adults, children) = BookingGuestCounts.Of(booking);
@@ -62,7 +64,10 @@ public sealed class BookingsSearchTool(IBookingSearchService bookings, AgentTool
         }
         """,
         AgentConfirmation.Never,
-        "Finds the bookings that touch a period, by status and house. Returns identifiers, dates, number of guests and status, never the names of the guests.");
+        "Finds the bookings that touch a period, by status and house. Returns identifiers, dates, number of guests and status, never the names of the guests.")
+    {
+        Gives = $"{{total, bookings: [{BookingFacts.Gives}]}}",
+    };
 
     protected override async Task<AgentToolResult> ExecuteAsync(BookingsSearchInput input, AgentToolCall call, CancellationToken ct)
     {
@@ -106,7 +111,10 @@ public sealed class BookingsArrivalsTool(AppDbContext db, IBookingSearchService 
         }
         """,
         AgentConfirmation.Never,
-        "The next arrivals, with the hour from which the guests may enter and the beds to prepare for them. bedsToPrepare is missing when the house does not say which beds it has.");
+        "The next arrivals, with the hour from which the guests may enter and the beds to prepare for them. bedsToPrepare is missing when the house does not say which beds it has.")
+    {
+        Gives = $"{{from, to, arrivals: [{{booking: {BookingFacts.Gives}, enterFrom: HH:mm, bedsToPrepare?}}]}}",
+    };
 
     protected override async Task<AgentToolResult> ExecuteAsync(BookingsArrivalsInput input, AgentToolCall call, CancellationToken ct)
     {
@@ -156,7 +164,10 @@ public sealed class BookingsGetTool(IBookingRepository bookings, AppDbContext db
         }
         """,
         AgentConfirmation.Never,
-        "One booking: house, dates, agreed hours of arrival and departure, number of guests, status. Never the name or the contacts of the guest.");
+        "One booking: house, dates, agreed hours of arrival and departure, number of guests, status. Never the name or the contacts of the guest.")
+    {
+        Gives = $"{{booking: {BookingFacts.Gives}, enterFrom: HH:mm, leaveBy: HH:mm, earlyCheckIn, lateCheckOut, timeZone}}",
+    };
 
     protected override async Task<AgentToolResult> ExecuteAsync(BookingInput input, AgentToolCall call, CancellationToken ct)
     {
