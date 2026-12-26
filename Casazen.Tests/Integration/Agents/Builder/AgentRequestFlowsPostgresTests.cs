@@ -173,11 +173,11 @@ public class AgentRequestFlowsPostgresTests(AgentBuilderFactory factory) : Agent
     {
         var world = await WorldAsync(withCleaning: false);
         var names = text.Contains("Marco", StringComparison.Ordinal) ? new[] { ("supplier", "Marco Riva") } : null;
-        var script = Thinks(Understood("automation", text, names: names, ready: "cleanings-between-stays", exact: true), Cannot("Serve una prova."));
+        var script = Thinks(Understood("automation", text, names: names, ready: "cleanings-between-stays", exact: true), Cannot("Serve una prova."), Cannot("Serve una prova."));
 
         var request = await StartAsync(Client(world.OwnerId), text);
 
-        Assert.Equal(("notPossible", 2), (StatusOf(request), script.Requests.Count));
+        Assert.Equal(("notPossible", 3), (StatusOf(request), script.Requests.Count));
     }
 
     [PostgresFact]

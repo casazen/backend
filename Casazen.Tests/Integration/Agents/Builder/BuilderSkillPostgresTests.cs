@@ -338,7 +338,7 @@ public class BuilderSkillPostgresTests(BuilderSkillFactory factory, ITestOutputH
         var draft = await StartAsync(Client(world.OwnerId), "Dopo la partenza prepara il pagamento di chi ha pulito");
 
         Assert.Equal(("proposal", 0), (StatusOf(draft), script.Remaining));
-        Assert.Equal(["builtin"], KindsOf(draft));
+        Assert.Equal(["check", "builtin"], KindsOf(draft));
         Assert.Contains(BuilderProblem.AlreadyThere, AgentRequestState.FromStored((await StoredAsync(IdOf(draft))).StateJson).Learning!.Refused);
     }
 
