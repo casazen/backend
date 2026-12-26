@@ -7,6 +7,7 @@ using Casazen.Core.Agents.Enums;
 using Casazen.Core.Agents.Models;
 using Casazen.Core.Agents.Options;
 using Casazen.Core.Options;
+using Casazen.Infrastructure.Agents.Services.Evaluations;
 using Casazen.Infrastructure.Agents.Services.Observability;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -163,6 +164,11 @@ public sealed class AgentFlowComposer(
 
         // The model saw only the name of a function its script calls and guessed what to pass, or gave up on what can be prepared for a yes. The one time it can be corrected, it is told.
         var guessed = mayCorrect && read.Problems.Count == 0 ? Guessed(plan, said, focus, context.Abilities) : [];
+        if (mayCorrect && read.Problems.Count == 0 && GaveUp(plan, said, context) is { } early)
+            guessed.Add(early);
+
+        if (mayCorrect && read.Composition?.Result is { Outcome: AgentFlowCompositionOutcome.Written, Proposal: { FlowId: null, Routines.Count: 0 } begun } && BuilderTrade.MissesTheEnd(context.Said, begun.Definition))
+            guessed.Add(new BuilderProblem(BuilderProblem.NotTheEnd, "starts", "they speak of the moment the work is finished, and this starts before it is done: start from activityCompleted"));
         if (mayCorrect && read.Composition is { Result: { Proposal: { } drafted, Conflict: { } conflict } } && BuilderFlowFinder.DoneTwice(context, drafted.Definition, conflict.FlowId) is { Count: > 0 } twice)
         {
             var there = context.Refs.OfFlow(conflict.FlowId)!;
@@ -204,6 +210,9 @@ public sealed class AgentFlowComposer(
             if (next.Problems.Count > 0 && next.Problems.All(problem => problem.Code == BuilderProblem.WhyMissing))
                 next = Accept(BuilderPlanRepair.WithoutReasons(repaired), context, candidates, previous, mayAsk);
             next = await TriedAsync(next, repaired, context, calls < most, ct);
+            // It had written a flow, and gave up on it only because a part was wrong.
+            if (calls < most && problems.All(problem => problem.Code != BuilderProblem.CardDoesIt) && GaveUp(repaired, said, context) is { } late)
+                next = (null, [late]);
             if (next.Composition is { } right)
             {
                 if (isOnlyDoubt && read.Composition is { } first && IsNoBetter(right, first))
@@ -320,6 +329,12 @@ public sealed class AgentFlowComposer(
     private static bool TellsNobody(AgentRequestProposal proposal, BuilderAbilities abilities) =>
         proposal.Definition.Steps.All(step => step.Kind is AgentStepKind.Script or AgentStepKind.Check) && proposal.Scripts.Count > 0 && proposal.Scripts.All(script => OnlyReads(script, abilities));
 
+    private static BuilderProblem? GaveUp(PlanAnswer plan, Understanding said, BuilderContext context) =>
+        plan.Cannot is not null && context.Near.Cards(context.Said) is [var nearest, ..] cards
+        && (cards.FirstOrDefault(card => card.Recipe is { } recipe && recipe == said.Ready?.Trim()) ?? nearest) is { Outcome: AgentRequestOutcomes.Proposal } card && card.Uses.All(name => context.Abilities.Find(name) is not null)
+            ? new BuilderProblem(BuilderProblem.CardDoesIt, "cannot", $"this can be done: {card.Do} Write that flow, without cannot. Keep cannot only when they want something else")
+            : null;
+
     private static List<BuilderProblem> Guessed(PlanAnswer plan, Understanding said, BuilderFocus focus, BuilderAbilities abilities) =>
     [
         .. plan.Cannot is not null && abilities.Ready.FirstOrDefault(flow => flow.Key == said.Ready?.Trim()) is { } ready
@@ -346,6 +361,11 @@ public sealed class AgentFlowComposer(
         return abilities.Tools.FirstOrDefault(tool => tool.Effect != AgentToolEffect.Read && tool.Name.StartsWith(area, StringComparison.Ordinal)
             && (isNarrow || tool.Effect == AgentToolEffect.SensitiveWrite || tool.Confirmation == AgentConfirmation.Always))?.Name;
     }
+
+    private static List<AgentRequestName> HousesOf(BuilderContext context) => [.. context.State.Names.Where(name => name is { Kind: AgentRequestNameKind.House, Id: not null })];
+
+    private static bool WorksOnlyOn(AgentFlowView flow, List<AgentRequestName> houses) =>
+        flow.Flow.PropertyIds is { } works && works.All(id => houses.Exists(house => id.ToString("D").Equals(house.Id, StringComparison.OrdinalIgnoreCase)));
 
     private static bool DoesAllOf(BuilderContext context, Understanding said) =>
         context.Abilities.Ready.FirstOrDefault(flow => flow.Key == said.Ready?.Trim()) is { } ready
@@ -375,6 +395,17 @@ public sealed class AgentFlowComposer(
         if (relation != PlanAnswer.NoRelation && (plan.Flow is null || !candidates.TryGetValue(plan.Flow.Trim(), out other)))
             return (null, [new BuilderProblem("flow.unknown", "flow", $"\"{plan.Flow}\" is not one of \"flows\". When none of them is the one to change, relation is \"none\"")]);
 
+        // «Fallo valere solo per Casa Navigli»: a flow that works on the others too is not already what they asked for.
+        if (relation == PlanAnswer.Covers && !context.WantsMore && HousesOf(context) is { Count: > 0 } houses && !WorksOnlyOn(other!, houses))
+        {
+            return (null,
+            [
+                new BuilderProblem(
+                    BuilderProblem.OtherHouses, "relation",
+                    $"\"{other!.Flow.Name}\" works on other houses too. If they want it only for these, answer with relation \"changes\", flow \"{plan.Flow}\", houses [{string.Join(", ", houses.Select(house => $"\"{context.Refs.Of(house)}\""))}] and every step with keep"),
+            ]);
+        }
+
         if (relation == PlanAnswer.Covers)
             return (new BuilderComposition(new AgentFlowComposition(AgentFlowCompositionOutcome.AlreadyDone) { Change = Already(context, plan, other!) }), []);
 
@@ -400,6 +431,9 @@ public sealed class AgentFlowComposer(
 
         if (changed is null && previous is null && BuilderTrade.PaysWithoutBeingAsked(context.Said, context.Wanted, proposal.Definition))
             return (null, [new BuilderProblem(BuilderTrade.PaymentNotAsked, "steps", "the person never spoke of paying. Take out every step about the payment: what is left has to do what they asked, with the function that does it")]);
+
+        if (changed is null && previous is null && BuilderTrade.MissesTheOffer(context.Said, proposal.Definition))
+            return (null, [new BuilderProblem(BuilderTrade.PriceNotThere, "starts", $"they speak of the moment a supplier sends a price: start from supplierQuoteReceived, read the price there, accept it with {BuilderTrade.AcceptOffer} within what they said, and ask them for the rest. Nothing is requested and nothing is paid in this flow")]);
 
         BuilderReview? review = null;
         if (context.Abilities.HasSkill)

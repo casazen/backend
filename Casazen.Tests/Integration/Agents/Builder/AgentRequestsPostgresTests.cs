@@ -217,6 +217,20 @@ public class AgentRequestsPostgresTests(AgentBuilderFactory factory) : AgentBuil
     }
 
     [PostgresFact]
+    public async Task Question_GivenUpOn_IsLookedUpInTheGuideFirst()
+    {
+        var world = await WorldAsync();
+        var script = Thinks(
+            Understood("action", "Sapere la scadenza", functions: ["compliance.expected"]),
+            Json(new { status = "cannot", lacking = Lack("Nessuna funzione dice le scadenze") }), Done("Entro 24 ore dall'arrivo."));
+
+        var answered = await StartAsync(Client(world.OwnerId), "Entro quando devo comunicare gli ospiti?");
+
+        Assert.Equal(("done", 0), (StatusOf(answered), script.Remaining));
+        Assert.Contains(script.Requests[^1].Messages, message => message.ToolName == "help.search");
+    }
+
+    [PostgresFact]
     public async Task Page_OfAnIdentifierNobodyKnows_NeverShowsItToThePerson()
     {
         var world = await WorldAsync();

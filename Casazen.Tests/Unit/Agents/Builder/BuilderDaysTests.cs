@@ -37,6 +37,8 @@ public class BuilderDaysTests
     [InlineData("Marzo 2026 è già passato: intendi marzo 2027?", false)]
     [InlineData("Per marzo 2027 quale casa?", false)]
     [InlineData("È già passato: quale periodo intendi?", false)]
+    [InlineData("Il 24–26 aprile è già passato: intendi 24–26 maggio?", true)]
+    [InlineData("Il 3 dicembre è già passato: intendi il prossimo?", false)]
     public void IsWronglyPast_IsAMonthThatStillHasToCome(string question, bool isWrong) => Assert.Equal(isWrong, BuilderDays.IsWronglyPast(question, Today));
 
     [Fact]

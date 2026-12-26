@@ -1,11 +1,13 @@
 using System.Globalization;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using Casazen.Core.Agents;
 using Casazen.Core.Agents.Contracts;
 using Casazen.Core.Agents.Enums;
 using Casazen.Core.Agents.Models;
 using Casazen.Core.Agents.Options;
 using Casazen.Core.Utilities;
+using Casazen.Infrastructure.Agents.Services.Evaluations;
 using Microsoft.Extensions.Options;
 
 namespace Casazen.Infrastructure.Agents.Services.Builder;
@@ -23,10 +25,11 @@ internal sealed record BuilderWork(AgentRequestState State, ActionAnswer? Answer
 /// Does something now, once, with the same functions the flows use and through the same doors. The reads run by themselves; every write is tried first with no effect, shown, and
 /// done only after the yes of the person. The AI chooses the function: what that function still needs is asked, read and put in its place by the code.
 /// </summary>
-public sealed class BuilderActions(IAgentToolRunner runner, IAgentToolCatalog catalog, IAgentTextRenderer texts, BuilderModel model, BuilderNeeds needs, IOptions<AgentBuilderOptions> options)
+public sealed partial class BuilderActions(IAgentToolRunner runner, IAgentToolCatalog catalog, IAgentTextRenderer texts, BuilderModel model, BuilderNeeds needs, IOptions<AgentBuilderOptions> options)
 {
     private const int MaxTurns = 12;
     private const int MaxInvalid = 2;
+    private const int MaxQuestionLength = 300;
     private const int MaxResultLength = 12_000;
     private const int MaxOldResultLength = 3_000;
     private const int WholeResults = 2;
@@ -42,6 +45,7 @@ public sealed class BuilderActions(IAgentToolRunner runner, IAgentToolCatalog ca
         var near = context.Near.Functions(words);
         var invalid = 0;
         var isAnswered = false;
+        var isTold = false;
         for (var call = 0; call <= options.Value.MaxToolCalls && invalid <= MaxInvalid; call++)
         {
             // The last time it is offered no function: it has to say something with what it knows.
@@ -75,6 +79,26 @@ public sealed class BuilderActions(IAgentToolRunner runner, IAgentToolCatalog ca
                 {
                     isAnswered = true;
                     invalid++;
+                    continue;
+                }
+
+                // «Entro quando devo comunicare gli ospiti?» was given up on without opening the guide, where the answer is.
+                if (answer.Status == ActionAnswer.Cannot && IsForTheGuide(state) && IsOnlyALook(context, state) && state.Turns.All(turn => turn.Tool != BuilderPrompts.Guide) && context.Abilities.Find(BuilderPrompts.Guide) is { } guide)
+                {
+                    var question = AgentJson.ToElement(new { question = context.Said.Length > MaxQuestionLength ? context.Said[..MaxQuestionLength] : context.Said, language = AQuestion().Match(FirstWordsOf(state)).Groups["english"].Success ? "en" : "it" });
+                    (state, _) = await CallAsync(context, requestId, state, guide, question, null, ct);
+                    continue;
+                }
+
+                // «I prezzi consigliati non sono disponibili», with the function that gives them right there.
+                if (answer.Status == ActionAnswer.Cannot && !isTold && Within(context, state, answer) is { Count: > 0 } there)
+                {
+                    isTold = true;
+                    invalid++;
+                    state = With(state, there[0], AgentJson.Empty, AgentJson.ToElement(new { error = $"not called yet, and it is there. Use {string.Join(" and ", there)} now, or ask the person for what is missing" })) with
+                    {
+                        Functions = [.. state.Functions.Union(there, StringComparer.Ordinal)],
+                    };
                     continue;
                 }
 
@@ -238,6 +262,24 @@ public sealed class BuilderActions(IAgentToolRunner runner, IAgentToolCatalog ca
     }
 
     // «Ecco le tre prenotazioni. Vuoi vederle?» has answered, «Per quante persone?» has not.
+    private static List<string> Within(BuilderContext context, AgentRequestState state, ActionAnswer answer)
+    {
+        var card = context.Near.Cards(context.Said) is [{ Outcome: AgentRequestOutcomes.Action } nearest, ..] ? nearest.Uses : [];
+        var named = answer.Lacking?.Function is { Length: > 0 } function ? [BuilderPlanRepair.Known(function, context.Abilities.Vocabulary.Tools)] : Array.Empty<string>();
+        return card.Concat(named).Distinct(StringComparer.Ordinal).ToList() is { Count: > 0 } functions
+            && functions.TrueForAll(name => context.Abilities.Find(name) is not null && state.Turns.All(turn => turn.Tool != name))
+                ? functions
+                : [];
+    }
+
+    /// <summary>They ask how something is done or by when: it is written in the guide, and it is not a function that is missing.</summary>
+    internal static bool IsForTheGuide(AgentRequestState state) => AQuestion().IsMatch(FirstWordsOf(state));
+
+    private static string FirstWordsOf(AgentRequestState state) => state.Messages.First(message => message.From == AgentRequestMessage.You).Text;
+
+    [GeneratedRegex(@"\A\W*(?:come (?:si (?:fa|crea|usa)|faccio|posso|creo|funziona)|dove (?:trovo|si trova)|entro quando|entro quanto|quanto tempo (?:ho|abbiamo)|(?<english>how (?:do|can|to|does)|by when|how long do (?:i|we) have|when do (?:i|we) have to))\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex AQuestion();
+
     private static JsonElement InWords(string plain) =>
         plain.EndsWith('?') && plain.AsSpan(0, plain.Length - 1).IndexOfAny(".!?:\n") < 0
             ? AgentJson.ToElement(new { status = ActionAnswer.Ask, question = new { text = plain } })

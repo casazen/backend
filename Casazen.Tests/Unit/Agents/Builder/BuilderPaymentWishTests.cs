@@ -30,12 +30,43 @@ public class BuilderPaymentWishTests
     [InlineData("prima guardi lista e immagini, poi mi prepari quanto devo all'impresa", false)]
     [InlineData("i conti con le imprese li chiudo il venerdì: fammeli trovare pronti", false)]
     [InlineData("Salda le pulizie finite entro 80 euro", false)]
+    [InlineData("Se arriva un preventivo fino a 70 euro accettalo, sopra chiedimi", true)]
+    [InlineData("Quando accetto il preventivo da 70 euro paga il fornitore", false)]
     public void PaysWithoutBeingAsked_IsAPaymentNobodySpokeOf(string said, bool isExtra) => Assert.Equal(
         isExtra, BuilderTrade.PaysWithoutBeingAsked(said, ["cleaning.proof"], Of(new AgentFlowStep { Key = "paga", Kind = AgentStepKind.Builtin, Target = AgentBuiltinKeys.SupplierPayment })));
 
     [Fact]
     public void PaysWithoutBeingAsked_WhenTheJobWasUnderstoodAsAPayment_IsFalse() => Assert.False(BuilderTrade.PaysWithoutBeingAsked(
         "Chiudi i lavori finiti", [BuilderTrade.PreparePayment], Of(new AgentFlowStep { Key = "paga", Kind = AgentStepKind.Builtin, Target = AgentBuiltinKeys.SupplierPayment })));
+
+    [Theory]
+    [InlineData("se arriva un preventivo x la pulizia fino a 70 euro accettalo", true)]
+    [InlineData("When a supplier sends a quote under 70 euros accept it", true)]
+    [InlineData("If the quote comes in under my limit accept it", true)]
+    [InlineData("Quando una casa si libera chiedi un preventivo per la pulizia", false)]
+    [InlineData("Quando arriva un ospite manda la guida", false)]
+    public void MissesTheOffer_IsAFlowThatDoesNotWaitForThePrice(string said, bool isMissing)
+    {
+        var fromTheDeparture = new AgentFlowDefinition { Triggers = [new AgentFlowTrigger { Kind = AgentTriggerKind.Event, Event = "checkoutOccurred" }] };
+        var fromTheOffer = new AgentFlowDefinition { Triggers = [new AgentFlowTrigger { Kind = AgentTriggerKind.Event, Event = "supplierQuoteReceived" }] };
+
+        Assert.Equal(isMissing, BuilderTrade.MissesTheOffer(said, fromTheDeparture));
+        Assert.False(BuilderTrade.MissesTheOffer(said, fromTheOffer));
+    }
+
+    [Theory]
+    [InlineData("quando finiscono la pulizia controlla che ci siano le foto", true)]
+    [InlineData("quando la pulizia è finita di' all'ospite che può entrare", true)]
+    [InlineData("As soon as the cleaning is done tell the guest", true)]
+    [InlineData("quando parte un ospite chiedi la pulizia", false)]
+    [InlineData("quando il fornitore accetta la pulizia avvisami", false)]
+    public void MissesTheEnd_IsAFlowThatStartsBeforeTheWorkIsDone(string said, bool isMissing)
+    {
+        static AgentFlowDefinition From(string start) => new() { Triggers = [new AgentFlowTrigger { Kind = AgentTriggerKind.Event, Event = start }] };
+
+        Assert.Equal(isMissing, BuilderTrade.MissesTheEnd(said, From("supplierJobAgreed")));
+        Assert.False(BuilderTrade.MissesTheEnd(said, From("activityCompleted")));
+    }
 
     private static AgentFlowDefinition Of(AgentFlowStep step) => new() { Steps = [step] };
 }
