@@ -258,6 +258,57 @@ public class AgentRequestsPostgresTests(AgentBuilderFactory factory) : AgentBuil
     }
 
     [PostgresFact]
+    public async Task Question_ThatOnlyAYesOrANoAnswers_IsNotAsked()
+    {
+        var world = await WorldAsync();
+        var script = Thinks(
+            Understood(
+                "action", "Alzare del 10% i prezzi di house_1", names: [("house", "Trastevere")], functions: ["pricing.propose", "pricing.apply"],
+                question: Ask("Vuoi alzare i prezzi di tutti e cinque i giorni?", "choice", "Sì, tutti", "No, solo alcuni")),
+            new Call("pricing.propose", new { propertyIds = new[] { world.Trastevere.Id }, from = Now.AddDays(40).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), to = Now.AddDays(44).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), how = "percent", value = 10 }));
+
+        var asked = await StartAsync(Client(world.OwnerId), "alza del 10% i prezzi della casa di Trastevere tra quaranta giorni");
+
+        var state = AgentRequestState.FromStored((await StoredAsync(IdOf(asked))).StateJson);
+        Assert.Equal((0, "pricing.apply", AgentRequestQuestionPurpose.Confirm), (script.Remaining, state.Action?.Tool, state.Question?.Purpose));
+    }
+
+    [PostgresFact]
+    public async Task Question_MadeOfTheirOwnWords_IsNotAsked()
+    {
+        var world = await WorldAsync();
+        var script = Thinks(
+            Understood(
+                "action", "Alzare del 10% i prezzi di house_1 dal 24 al 26", names: [("house", "Trastevere")], functions: ["pricing.propose", "pricing.apply"],
+                question: Ask("Solo le notti del 24 e 25, o anche quella del 26?", "choice", "Notti del 24 e 25", "Notti del 24, 25 e 26")),
+            new Call("pricing.propose", new { propertyIds = new[] { world.Trastevere.Id }, from = Now.AddDays(40).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), to = Now.AddDays(42).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), how = "percent", value = 10 }));
+
+        var asked = await StartAsync(Client(world.OwnerId), "alza del 10% i prezzi delle notti dal 24 al 26 nella casa di Trastevere");
+
+        var state = AgentRequestState.FromStored((await StoredAsync(IdOf(asked))).StateJson);
+        Assert.Equal((0, "pricing.apply", AgentRequestQuestionPurpose.Confirm), (script.Remaining, state.Action?.Tool, state.Question?.Purpose));
+    }
+
+    [PostgresFact]
+    public async Task Look_ThatKeepsAsking_EndsOnThePageOfWhatItRead()
+    {
+        var world = await WorldAsync();
+        var script = Thinks(
+            Understood("action", "Sapere cosa manca nella guida di house_1", names: [("house", "Trastevere")], functions: ["guide.status"]),
+            new Call("guide.status", new { propertyId = world.Trastevere.Id }),
+            Asks("Come arrivano gli ospiti in casa?"),
+            Asks("Come arrivano gli ospiti in casa?"));
+
+        var shown = await StartAsync(Client(world.OwnerId), "cosa manca nella guida della casa di Trastevere?");
+
+        Assert.Equal(("done", 0, "navigation"), (StatusOf(shown), script.Remaining, shown.GetProperty("result").GetProperty("kind").GetString()));
+        Assert.Equal($"/app/short-rent/settings/house-guide?propertyId={world.Trastevere.Id:D}", shown.GetProperty("result").GetProperty("url").GetString());
+        Assert.Contains(AgentBuilderTexts.Of("ActionSeeThere"), SaidBy(shown, "casazen"));
+        Assert.DoesNotContain("the person only asked what is there", script.Requests[2].Messages[^1].Content);
+        Assert.Contains("the person only asked what is there", script.Requests[3].Messages[^1].Content);
+    }
+
+    [PostgresFact]
     public async Task Action_OnAStayThatIsOver_IsRefusedBeforeAskingForTheYes()
     {
         var world = await WorldAsync();

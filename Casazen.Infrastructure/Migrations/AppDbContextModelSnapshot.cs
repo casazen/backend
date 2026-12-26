@@ -431,6 +431,9 @@ namespace Casazen.Infrastructure.Migrations
                         .HasMaxLength(80)
                         .HasColumnType("character varying(80)");
 
+                    b.Property<string>("Attempts")
+                        .HasColumnType("jsonb");
+
                     b.Property<long>("BuildTokens")
                         .HasColumnType("bigint");
 

@@ -35,6 +35,19 @@ public class RoutineProposalPromptTests
         Assert.Equal(new ProposedMessage("Ciao {{guest_name}}", "it"), routine.Actions[0].Message);
     }
 
+    [Fact]
+    public void Parse_NamesWrittenInAnotherCase_AreTheSameNames()
+    {
+        var read = RoutineProposalPrompt.Parse(Proposal(
+            """
+            "event":"bookingNew","channels":["airbnb"],"actions":[{"type":"notifyTeam"}]
+            """), Everything);
+
+        Assert.Equal(RoutineProposalOutcome.Proposal, read.Outcome);
+        Assert.Equal((RoutineEventType.BookingNew, RoutineActionType.NotifyTeam), (read.Routine!.Event, read.Routine.Actions[0].Type));
+        Assert.Equal([BookingSource.Airbnb], read.Routine.Conditions.Channels!);
+    }
+
     [Theory]
     [InlineData("""
         "event":"AlloggiatiReceiptArrived","actions":[{"type":"NotifyTeam"}]

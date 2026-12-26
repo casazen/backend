@@ -49,6 +49,9 @@ public sealed record AgentRequestState
     /// <summary>What the functions of CasaZen answered while the job was being done, to go on from there after a question.</summary>
     public IReadOnlyList<AgentTurn> Turns { get; init; } = [];
 
+    /// <summary>The page of what a function read last: when it cannot be told in words, the person finds it there.</summary>
+    public string? SeenAt { get; init; }
+
     /// <summary>The functions the job was found to need: after a question they are given again, without asking the AI for them a second time.</summary>
     public IReadOnlyList<string> Functions { get; init; } = [];
 

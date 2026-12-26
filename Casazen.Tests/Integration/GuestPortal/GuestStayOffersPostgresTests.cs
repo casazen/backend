@@ -149,6 +149,32 @@ public sealed class GuestStayOffersPostgresTests(StaySimulationFactory factory)
         Assert.Equal(GuestStayOfferState.Accepted, read!.State);
     }
 
+    // The two halves of a double click: the first writes the yes of the guest, the second applies it, and then the first comes to apply it with the yes as it had written it.
+    [PostgresFact]
+    public async Task Accept_AppliedByTheOtherHalfAfterTheYesWasWritten_IsAcceptedAndNotStale()
+    {
+        var world = await WorldAsync();
+        var offer = await OfferAsync(world, Last + 1);
+        var stay = await world.StayAsync();
+        var other = new List<HttpStatusCode>();
+        var access = new Mock<Casazen.Core.Agents.Contracts.IAgentAccess>();
+        access.Setup(a => a.CanAsync(world.OrgId, world.OwnerId, It.IsAny<string>(), world.HouseId, It.IsAny<CancellationToken>())).ReturnsAsync(() =>
+        {
+            if (other.Count == 0)
+                other.Add(Task.Run(() => AnswerAsync(world, offer.Id, "accept")).GetAwaiter().GetResult());
+            return true;
+        });
+
+        var answer = await world.InOrgAsync(services =>
+            ActivatorUtilities.CreateInstance<GuestStayOffers>(services, access.Object).AcceptAsync(stay, offer.Id, CancellationToken.None));
+
+        Assert.Equal([HttpStatusCode.OK], other);
+        Assert.Equal(GuestStayOfferState.Accepted, answer.State);
+        Assert.NotNull(answer.Change?.ApprovedAt);
+        Assert.Equal(GuestStayOfferState.Accepted, (await world.OfferAsync())!.State);
+        Assert.Equal(world.Day(Last + 1), DateOnly.FromDateTime((await world.StayAsync()).CheckOutDate));
+    }
+
     // The link of a guest opens one stay: an offer made to somebody else is not there.
     [PostgresFact]
     public async Task Accept_WithTheLinkOfAnotherStay_IsRefused()

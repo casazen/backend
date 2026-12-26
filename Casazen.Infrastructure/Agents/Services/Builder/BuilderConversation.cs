@@ -46,6 +46,7 @@ public sealed partial class BuilderConversation(
             return BuilderTurn.TryLater(state, answer.Failure);
 
         logger.LogInformation("Request {RequestId} of org {OrgId} was understood as {Intent}", request.Id, request.OrgId, said.Intent);
+        BuilderTrace.Current?.Wrote("understand", said);
 
         said = AsHelp(context, AsAutomation(context, said));
         if (said is { Intent: Understanding.Change, Flows: [var only] } && !state.Place.Separate && context.Refs.Flow(only) is { CanEdit: false } theirs)
@@ -61,7 +62,7 @@ public sealed partial class BuilderConversation(
         if (question is not null)
             return BuilderTurn.Ask(state, question);
         // Whatever changes something is shown before the yes, and by the code: a yes asked here would be for nothing.
-        if (said.Question is { } sure && (OnlyToBeSure().IsMatch(sure.Text) || BuilderDays.IsWronglyPast(sure.Text, RomeCalendar.DateInRome(context.Now))))
+        if (said.Question is { } sure && (OnlyToBeSure().IsMatch(sure.Text) || BuilderSpareQuestions.IsOne(sure, said, context.Said) || BuilderDays.IsWronglyPast(sure.Text, RomeCalendar.DateInRome(context.Now))))
             said = said with { Question = null, Intent = said is { Intent: Understanding.Unclear, Functions.Count: > 0 } ? Understanding.Action : said.Intent };
         if ((IsWhichHouse(said.Question) || said.Intent == Understanding.Action) && context.Places.Houses is [var home])
         {
@@ -145,7 +146,8 @@ public sealed partial class BuilderConversation(
     {
         var context = await ContextAsync(request, state, ct);
         var need = state.Form!.Need!;
-        var reading = BuilderAnswerReader.Read(need, answer, RomeCalendar.DateInRome(context.Now), context.Places.Houses);
+        var reading = BuilderAnswerReader.Read(
+            need, answer, RomeCalendar.DateInRome(context.Now), context.Places.Houses, [.. state.Messages.Where(message => message.From == AgentRequestMessage.You).Select(message => message.Text)]);
         var words = chosen ?? (need.Kind == AgentToolNeedKind.House && Guid.TryParse(answer, out var house) ? context.Places.HouseName(house) : null) ?? answer;
         if (reading is { Values: null, Problem: null })
             return await ResumeAsync(request, state.Said(AgentRequestMessage.You, words), ct);
@@ -497,6 +499,8 @@ public sealed partial class BuilderConversation(
             return Stopped(context with { State = state }, gap, "data");
         if (work.WaitsForThePerson)
             return new BuilderTurn(state with { Proposal = null }, AgentRequestStatus.Asking);
+        if (work.SeeAt is { } seen)
+            return BuilderTurn.Finish(state.Said(AgentRequestMessage.Casazen, AgentBuilderTexts.Of("ActionSeeThere")), new AgentRequestResult(AgentRequestResultKind.Navigation, AgentBuilderTexts.Of("ResultSeeThere"), Url: seen));
         if (work.Answer is not { } answer)
             return BuilderTurn.TryLater(state, work.Failure);
 

@@ -20,16 +20,22 @@ public sealed class ProductKnowledge(IAgentToolCatalog tools, IAgentSpecialists 
 
     public IReadOnlyList<ProductArticle> All => _all ??= [.. Functions(), .. Specialists(), .. Automations(), .. Guide()];
 
-    public IReadOnlyList<ProductArticle> Search(string question, string language, int most)
+    public IReadOnlyList<ProductArticle> Search(string question, string language, int most, IReadOnlyList<ProductArticle>? also = null)
     {
         ArgumentNullException.ThrowIfNull(question);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(most);
 
         var key = language == "en" ? "en" : "it";
+        var alsoMeant = ProductThesaurus.OtherWordsFor(question);
+        if (also is { Count: > 0 })
+            return IndexOf([.. All, .. also], key).Find(question, most, alsoMeant);
         if (!_searches.TryGetValue(key, out var search))
-            _searches[key] = search = new ProductSearch<ProductArticle>(All.Select(article => (article, In(article.Title, key), In(article.Text, key))));
-        return search.Find(question, most);
+            _searches[key] = search = IndexOf(All, key);
+        return search.Find(question, most, alsoMeant);
     }
+
+    private static ProductSearch<ProductArticle> IndexOf(IEnumerable<ProductArticle> articles, string language) =>
+        new(articles.Select(article => (article, In(article.Title, language), In(article.Text, language))));
 
     // A function nobody wrote about is left out: one missing text must not take the whole guide away. The tests ask for the words of every function.
     private IEnumerable<ProductArticle> Functions() =>

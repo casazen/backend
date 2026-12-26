@@ -65,7 +65,7 @@ public sealed partial class EvaluationFidelityPostgresTests(FidelityFactory fact
     private async Task<Lived> InTheRoundAsync(KnowledgeCase known, JsonElement[] answers)
     {
         var stage = await factory.StageAsync(asInTheApp: true);
-        stage.Clock.MoveTo(factory.Clock.GetUtcNow().UtcDateTime);
+        stage.Clock.NotBefore = factory.Clock.GetUtcNow().UtcDateTime;
         Script(answers);
         var played = TrainingCases.Of(known);
         AgentScene? scene = null;
@@ -126,7 +126,8 @@ public sealed partial class EvaluationFidelityPostgresTests(FidelityFactory fact
                 scene.OrgId, scene.OwnerId, furniture.Houses[0], furniture.Stays[0], furniture.Suppliers[0], ServiceCategories.Cleaning, ServiceRequestUrgency.Normal, Notes: null, ChargeToGuest: false),
             CancellationToken.None));
         var hour = await scene.ReadAsync(db => db.AgentTriggers.AsNoTracking().Where(trigger => trigger.FlowId == flowId && trigger.NextFireAt != null).Select(trigger => trigger.NextFireAt).SingleAsync());
-        MoveTo(hour!.Value);
+        await EvaluationAfterwards.SomebodyArrivesAfterAsync(scene, (await scene.StaysAsync()).Single(stay => stay.Id == furniture.Stays[0]), hour!.Value);
+        MoveTo(hour.Value);
         await scene.Rehearsal.InScopeAsync(services => services.GetRequiredService<AgentSweepJob>().ExecuteAsync(CancellationToken.None));
         scene.Rehearsal.Person = _ => Task.FromResult<RehearsalReply?>(RehearsalReply.Yes);
         await scene.Rehearsal.LiveAsync(scene.Now.AddDays(3));

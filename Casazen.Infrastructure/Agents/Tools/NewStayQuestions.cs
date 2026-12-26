@@ -111,7 +111,11 @@ internal static class NewStayQuestions
     private static AgentToolNeed GuestName(string question) => new(AgentToolNeedKind.PersonName, "guestFirstName", question) { OtherArguments = ["guestId"] };
 
     private static AgentToolNeedChoice Direct() =>
-        new(AgentStayTexts.Say("StayChannelDirect"), AgentJson.ToElement(new { channel = NewStayInput.Direct }), AgentStayTexts.Say("StayChannelDirectDetail")) { Words = AgentStayTexts.Say("StayChannelDirectWords").Split(' ') };
+        new(AgentStayTexts.Say("StayChannelDirect"), AgentJson.ToElement(new { channel = NewStayInput.Direct }), AgentStayTexts.Say("StayChannelDirectDetail"))
+        {
+            Words = AgentStayTexts.Say("StayChannelDirectWords").Split(' '),
+            Labels = [AgentStayTexts.Get("StayChannelDirect", "it"), AgentStayTexts.Get("StayChannelDirect", "en")],
+        };
 
     private static AgentToolNeedChoice InAnotherHouse(StayQuote quote) => new(
         quote.Property.Name,

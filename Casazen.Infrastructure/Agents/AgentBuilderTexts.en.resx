@@ -21,6 +21,9 @@
   <data name="ActionNotDone" xml:space="preserve">
     <value>All right, I did not do it.</value>
   </data>
+  <data name="ActionSeeThere" xml:space="preserve">
+    <value>You find it on this page.</value>
+  </data>
   <data name="AskDeadline" xml:space="preserve">
     <value>If it may not finish in time</value>
   </data>
@@ -356,6 +359,9 @@
   </data>
   <data name="ResultOwnerAsked" xml:space="preserve">
     <value>Request sent</value>
+  </data>
+  <data name="ResultSeeThere" xml:space="preserve">
+    <value>Open the page</value>
   </data>
   <data name="RetryAction" xml:space="preserve">
     <value>I do not know yet how it went. I can try again: if it was already done, I will not do it twice.</value>

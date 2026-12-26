@@ -18,6 +18,9 @@ internal sealed record BuilderWork(AgentRequestState State, ActionAnswer? Answer
     /// <summary>It cannot go on, and the code already knows why.</summary>
     public AgentRequestGap? Gap { get; init; }
 
+    /// <summary>The words did not come: what was read is on this page.</summary>
+    public string? SeeAt { get; init; }
+
     public bool WaitsForThePerson => State.Question is not null;
 }
 
@@ -68,6 +71,7 @@ public sealed partial class BuilderActions(IAgentToolRunner runner, IAgentToolCa
                 reply = reply with { Kind = AgentModelReplyKind.Structured, Arguments = InWords(plain) };
             if (reply is { Kind: AgentModelReplyKind.Structured, Arguments: { } json } && BuilderModel.ReadAnswer<ActionAnswer>(json) is { } answer)
             {
+                BuilderTrace.Current?.Wrote("act", answer);
                 if (answer.Status == ActionAnswer.Other && state.Form is null)
                 {
                     invalid++;
@@ -75,11 +79,18 @@ public sealed partial class BuilderActions(IAgentToolRunner runner, IAgentToolCa
                 }
 
                 // They asked what is there and it was read: the answer is what was found, and asking for what is missing would turn a question into another job.
-                if (answer.Status == ActionAnswer.Ask && mayAsk && state.Form is null && (state.Turns.Count > 0 || context.Places.Houses.Count == 1) && IsOnlyALook(context, state))
+                if (answer.Status == ActionAnswer.Ask && state.Form is null && (state.Turns.Count > 0 || context.Places.Houses.Count == 1) && IsOnlyALook(context, state))
                 {
-                    isAnswered = true;
-                    invalid++;
-                    continue;
+                    if (mayAsk)
+                    {
+                        isAnswered = true;
+                        invalid++;
+                        state = ToldToAnswer(state);
+                        continue;
+                    }
+
+                    if (state.SeenAt is { } page)
+                        return new BuilderWork(state) { SeeAt = page };
                 }
 
                 // «Entro quando devo comunicare gli ospiti?» was given up on without opening the guide, where the answer is.
@@ -117,6 +128,8 @@ public sealed partial class BuilderActions(IAgentToolRunner runner, IAgentToolCa
                 continue;
             }
 
+            if (reply is { Kind: AgentModelReplyKind.ToolCall, ToolName: { } called, Arguments: { } passed })
+                BuilderTrace.Current?.Wrote("act", new { tool = called, arguments = passed });
             if (reply is not { Kind: AgentModelReplyKind.ToolCall, ToolName: { } name, Arguments: { } arguments } || context.Abilities.Find(name) is not { } tool)
             {
                 if (BuilderModel.FailureOf(reply) is var failure and not BuilderFailure.Unusable)
@@ -146,7 +159,7 @@ public sealed partial class BuilderActions(IAgentToolRunner runner, IAgentToolCa
                 invalid++;
         }
 
-        return new BuilderWork(state, Failure: BuilderFailure.Unusable);
+        return state is { Form: null, SeenAt: { } seen } && IsOnlyALook(context, state) ? new BuilderWork(state) { SeeAt = seen } : new BuilderWork(state, Failure: BuilderFailure.Unusable);
     }
 
     /// <summary>Goes on with the function that was asking, with what the person just gave. The AI is called only when the function answers something else than what it needs.</summary>
@@ -214,7 +227,9 @@ public sealed partial class BuilderActions(IAgentToolRunner runner, IAgentToolCa
             {
                 // A read that has answered needs nothing more: what is left is to tell it.
                 var answered = With(state, tool.Name, written ?? WithoutContacts(input), ResultOf(result));
-                return (isRead && result.Outcome == AgentStepOutcome.Ok && state.Form?.Tool == tool.Name ? answered with { Form = null } : answered, null);
+                if (isRead && result.Outcome == AgentStepOutcome.Ok)
+                    answered = answered with { SeenAt = PageOf(result) ?? answered.SeenAt, Form = state.Form?.Tool == tool.Name ? null : answered.Form };
+                return (answered, null);
             }
 
             if (state.Form is { } form && form.Tool == tool.Name)
@@ -284,6 +299,12 @@ public sealed partial class BuilderActions(IAgentToolRunner runner, IAgentToolCa
         plain.EndsWith('?') && plain.AsSpan(0, plain.Length - 1).IndexOfAny(".!?:\n") < 0
             ? AgentJson.ToElement(new { status = ActionAnswer.Ask, question = new { text = plain } })
             : AgentJson.ToElement(new { status = ActionAnswer.Done, text = plain });
+
+    // Said where the answer of the function is read: a rule of the instructions is the first thing a small model forgets.
+    private static AgentRequestState ToldToAnswer(AgentRequestState state) =>
+        state.Turns is [.., { Result.ValueKind: JsonValueKind.Object } read]
+            ? state with { Turns = [.. state.Turns.SkipLast(1), read with { Result = AgentToolInput.With(read.Result, new { note = "the person only asked what is there: tell them what you read here, with status done. Ask them nothing" }) }] }
+            : state;
 
     private static bool IsOnlyALook(BuilderContext context, AgentRequestState state) =>
         state.Functions.Count > 0 && state.Functions.All(name => context.Abilities.Find(name) is { Effect: AgentToolEffect.Read, AsksForData: false });

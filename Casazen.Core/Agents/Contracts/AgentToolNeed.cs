@@ -36,6 +36,9 @@ public sealed record AgentToolNeedChoice(string Label, JsonElement Input, string
 {
     /// <summary>Other ways to say it, in the languages of the app.</summary>
     public IReadOnlyList<string> Words { get; init; } = [];
+
+    /// <summary>The label in every language of the app: who reads in one and writes in the other says it as it is in theirs.</summary>
+    public IReadOnlyList<string> Labels { get; init; } = [];
 }
 
 public enum AgentToolNeedKind

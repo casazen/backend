@@ -94,7 +94,8 @@ internal sealed partial class EvaluationRequest(EvaluationPlay play, AgentReques
             play.Questions++;
             var question = view.State.Question!;
             var isTheEnd = example.Outcome == AgentRequestOutcomes.Asking && example.Answers.Count == 0;
-            if (isTheEnd || said == MostAnswers || _talk.AnswerTo(question, shown.GetProperty("question")) is not { } answer)
+            var need = question.Purpose == AgentRequestQuestionPurpose.Data ? view.State.Form?.Need : null;
+            if (isTheEnd || said == MostAnswers || _talk.AnswerTo(question, shown.GetProperty("question"), need) is not { } answer)
                 return (view, outcome, !example.Expects(outcome) || (said > 0 && example.Answers.Count > 0), asked);
 
             view = await RequestAsync((requests, userId) => requests.AnswerAsync(Scene.OrgId, userId, view.Request.Id, answer, question.Id, play.Ct));

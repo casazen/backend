@@ -79,6 +79,9 @@ public sealed class HostBookingService(
                 : db.GuestStayChanges;
             guestChange = await requests.SingleOrDefaultAsync(change =>
                 change.Id == requestId && change.BookingId == booking.Id && change.OrgId == booking.OrgId, cancellationToken);
+            // As for the booking: the request that wrote the yes of the guest still holds it as it was, and would not see that the other half of a double click applied it meanwhile.
+            if (guestChange is not null)
+                await db.Entry(guestChange).ReloadAsync(cancellationToken);
             if (guestChange?.ApprovedAt is not null)
                 return new HostBookingUpdateResult(booking, BookingEditSettlement.NotNeeded(guestChange.Currency));
 

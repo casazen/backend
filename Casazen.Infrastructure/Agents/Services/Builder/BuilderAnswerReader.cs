@@ -26,8 +26,37 @@ internal static partial class BuilderAnswerReader
 {
     // A number after the arrival can be the day of the departure as well as the nights: up to a week nobody means the day.
     private const int NightsForSure = 7;
+    private const int MostParts = 4;
 
-    public static BuilderReading Read(AgentToolNeed need, string answer, DateOnly today, IReadOnlyList<AgentRequestName> houses)
+    /// <param name="said">What the person wrote before this answer.</param>
+    public static BuilderReading Read(AgentToolNeed need, string answer, DateOnly today, IReadOnlyList<AgentRequestName> houses, IReadOnlyList<string>? said = null)
+    {
+        var whole = Whole(need, answer, today, houses);
+        return whole is { Values: null, Problem: null } && said is { Count: > 0 } ? InParts(need, answer, today, houses, said) : whole;
+    }
+
+    /// <summary>
+    /// «Ginevra Quaranta, 2 adulti» to «quante persone?»: the part that answers is read when every other part only repeats what the person already wrote. A part that says something new
+    /// is still for the AI.
+    /// </summary>
+    private static BuilderReading InParts(AgentToolNeed need, string answer, DateOnly today, IReadOnlyList<AgentRequestName> houses, IReadOnlyList<string> said)
+    {
+        var parts = answer.Split([',', ';'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        if (parts.Length is < 2 or > MostParts)
+            return BuilderReading.ForTheAi;
+
+        var read = parts.Select(part => (Words: BuilderAnswerWords.Of(part), Reading: Whole(need, part, today, houses))).ToList();
+        if (read.Exists(part => part.Reading.Problem is not null) || read.Where(part => part.Reading.Values is not null).ToList() is not [var only])
+            return BuilderReading.ForTheAi;
+
+        var before = said.Select(BuilderAnswerWords.Of).ToList();
+        return read.Where(part => part != only).All(part => IsIn(part.Words, before)) ? only.Reading : BuilderReading.ForTheAi;
+    }
+
+    private static bool IsIn(IReadOnlyList<string> words, List<IReadOnlyList<string>> before) =>
+        words.Count > 0 && before.Exists(message => Enumerable.Range(0, Math.Max(0, message.Count - words.Count + 1)).Any(at => message.Skip(at).Take(words.Count).SequenceEqual(words)));
+
+    private static BuilderReading Whole(AgentToolNeed need, string answer, DateOnly today, IReadOnlyList<AgentRequestName> houses)
     {
         var words = BuilderAnswerWords.Of(answer);
         if (words.Count == 0)
@@ -60,9 +89,8 @@ internal static partial class BuilderAnswerReader
         if (need.Choices is [var only] && words.Any(BuilderAnswerWords.Agrees.Contains)
             && BuilderAnswerWords.Without(said, need.Kind == AgentToolNeedKind.Amount ? [BuilderAnswerWords.Agrees, BuilderAnswerWords.OfTheOffer] : [BuilderAnswerWords.Agrees]).Count == 0)
             return only;
-        return said.Count > 0 && need.Choices.Where(choice => said.SequenceEqual(BuilderAnswerWords.Without(BuilderAnswerWords.Of(choice.Label), BuilderAnswerWords.Fillers)) || said.All(choice.Words.Contains)).ToList() is [var meant]
-            ? meant
-            : null;
+        bool IsThe(string label) => said.SequenceEqual(BuilderAnswerWords.Without(BuilderAnswerWords.Of(label), BuilderAnswerWords.Fillers));
+        return said.Count > 0 && need.Choices.Where(choice => IsThe(choice.Label) || choice.Labels.Any(IsThe) || said.All(choice.Words.Contains)).ToList() is [var meant] ? meant : null;
     }
 
     private static BuilderReading House(AgentToolNeed need, string answer, IReadOnlyList<string> words, IReadOnlyList<AgentRequestName> houses)

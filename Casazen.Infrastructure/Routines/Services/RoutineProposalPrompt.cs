@@ -466,8 +466,9 @@ public static class RoutineProposalPrompt
     private static T? Named<T>(JsonElement json, string name) where T : struct, Enum =>
         json.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? Named<T>(value.GetString()) : null;
 
+    // The starts of a flow are written bookingConfirmed and the events of a routine BookingConfirmed: who mixes the two means the same thing.
     private static T? Named<T>(string? name) where T : struct, Enum =>
-        Enum.GetValues<T>().Where(candidate => candidate.ToString() == name).Select(candidate => (T?)candidate).FirstOrDefault();
+        Enum.GetValues<T>().Where(candidate => string.Equals(candidate.ToString(), name, StringComparison.OrdinalIgnoreCase)).Select(candidate => (T?)candidate).FirstOrDefault();
 
     private static string? Text(JsonElement json, string name, int maxLength) =>
         json.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String && value.GetString()?.Trim() is { Length: > 0 } text && text.Length <= maxLength
