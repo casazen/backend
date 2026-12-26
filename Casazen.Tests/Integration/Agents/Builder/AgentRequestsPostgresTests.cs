@@ -160,6 +160,66 @@ public class AgentRequestsPostgresTests(AgentBuilderFactory factory) : AgentBuil
     }
 
     [PostgresFact]
+    public async Task Question_OnTheData_IsAnsweredAndNotTurnedIntoAnother()
+    {
+        var world = await WorldAsync();
+        var script = Thinks(
+            Understood("action", "Sapere cosa manca a house_1", names: [("house", "Trastevere")], functions: ["calendar.availability"]),
+            new Call("calendar.availability", new { from = Now.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), to = Now.AddDays(5).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), propertyIds = new[] { world.Trastevere.Id } }),
+            Asks("Per quante persone?"),
+            Done("È libera."));
+
+        var done = await StartAsync(Client(world.OwnerId), "la casa di Trastevere è libera questa settimana?");
+
+        Assert.Equal(("done", 0), (StatusOf(done), script.Remaining));
+        Assert.DoesNotContain(script.Requests[1].Tools, tool => tool.Effect != AgentToolEffect.Read || tool.AsksForData);
+    }
+
+    [PostgresFact]
+    public async Task Question_AnsweredWithPlainWords_IsAnswered()
+    {
+        var world = await WorldAsync();
+        var script = Thinks(
+            Understood("action", "Sapere se house_1 è libera", names: [("house", "Trastevere")], functions: ["calendar.availability"]),
+            new Call("calendar.availability", new { from = Now.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), to = Now.AddDays(5).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), propertyIds = new[] { world.Trastevere.Id } }));
+        script.Says("La casa è libera tutta la settimana.");
+
+        var done = await StartAsync(Client(world.OwnerId), "la casa di Trastevere è libera questa settimana?");
+
+        Assert.Equal(("done", 0), (StatusOf(done), script.Remaining));
+        Assert.Equal([AgentPlainWords.None, AgentPlainWords.Questions, AgentPlainWords.Any], script.Requests.Select(request => request.PlainWords));
+        Assert.Contains("La casa è libera tutta la settimana.", (await StoredAsync(IdOf(done))).StateJson, StringComparison.Ordinal);
+    }
+
+    [PostgresFact]
+    public async Task Question_WhetherThePersonIsSure_IsNotAsked()
+    {
+        var world = await WorldAsync();
+        var script = Thinks(
+            Understood("unsupported", "Cancellare la prenotazione", lacking: Lack("Nessuna funzione cancella una prenotazione"), question: Ask("Sei sicuro di voler cancellare la prenotazione?", "choice", "Sì", "No")));
+
+        var stopped = await StartAsync(Client(world.OwnerId), "cancella la prenotazione");
+
+        Assert.Equal(0, script.Remaining);
+        Assert.NotEqual("asking", StatusOf(stopped));
+    }
+
+    [PostgresFact]
+    public async Task Prices_AreShownForTheYesRightAfterTheProposal()
+    {
+        var world = await WorldAsync();
+        var script = Thinks(
+            Understood("action", "Alzare del 10% i prezzi di house_1", names: [("house", "Trastevere")], functions: ["pricing.propose", "pricing.apply"]),
+            new Call("pricing.propose", new { propertyIds = new[] { world.Trastevere.Id }, from = Now.AddDays(40).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), to = Now.AddDays(44).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), how = "percent", value = 10 }));
+
+        var asked = await StartAsync(Client(world.OwnerId), "alza del 10% i prezzi della casa di Trastevere tra quaranta giorni");
+
+        var state = AgentRequestState.FromStored((await StoredAsync(IdOf(asked))).StateJson);
+        Assert.Equal(("asking", 0, "pricing.apply"), (StatusOf(asked), script.Remaining, state.Action?.Tool));
+        Assert.Equal(AgentRequestQuestionPurpose.Confirm, state.Question?.Purpose);
+    }
+
+    [PostgresFact]
     public async Task Action_OnAStayThatIsOver_IsRefusedBeforeAskingForTheYes()
     {
         var world = await WorldAsync();

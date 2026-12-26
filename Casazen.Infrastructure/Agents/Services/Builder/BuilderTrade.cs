@@ -51,6 +51,8 @@ internal static partial class BuilderTrade
 
     public const string PaymentNotWanted = "trade.payment_not_wanted";
 
+    public const string PaymentNotAsked = "trade.payment_not_asked";
+
     public const string WorkChecked = "supplier.work_checked";
     public const string CleaningCompleted = "cleaning.completed";
     public const string PreparePayment = "supplier.payment.prepare";
@@ -114,6 +116,13 @@ internal static partial class BuilderTrade
     public static bool PaysAgainstTheWish(string said, AgentFlowDefinition definition) =>
         definition.Steps.Any(step => step.Target == AgentBuiltinKeys.SupplierPayment || step.Tools.Contains(PreparePayment))
         && WithoutPaying().IsMatch(said) && !Paying().IsMatch(WithoutPaying().Replace(said, string.Empty));
+
+    /// <summary>The ready flow that pays was taken for its checks, and its payment stayed: nobody spoke of money.</summary>
+    public static bool PaysWithoutBeingAsked(string said, IReadOnlyList<string> functions, AgentFlowDefinition definition) =>
+        definition.Steps.Any(step => step.Target == AgentBuiltinKeys.SupplierPayment || step.Tools.Contains(PreparePayment)) && !functions.Contains(PreparePayment) && !OfMoney().IsMatch(said);
+
+    [GeneratedRegex(@"\b(?:pag\p{L}*|pay\p{L}*|sald\p{L}*|bonific\p{L}*|liquid\p{L}*|compens\p{L}*|fattur\p{L}*|invoic\p{L}*|settl\p{L}*|money|soldi|dev[oi]|dobbiamo|conto|conti|owe|euro|costo)\b|€", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex OfMoney();
 
     [GeneratedRegex($@"\b(?:senza|without)\s+(?:\p{{L}}+\s+){{0,3}}?{PayingWord}", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex WithoutPaying();

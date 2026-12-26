@@ -21,6 +21,12 @@ internal sealed record BuilderContext(Guid OrgId, string UserId, BuilderAbilitie
     /// <summary>The request the calls to the model are counted on.</summary>
     public Guid? Subject { get; init; }
 
+    /// <summary>What the job was understood to need.</summary>
+    public IReadOnlyList<string> Wanted { get; init; } = [];
+
+    /// <summary>They asked for something to be done from now on, and not to change what is there.</summary>
+    public bool WantsMore { get; init; }
+
     public BuilderRefs Refs { get; } = new(State, Flows, Abilities.Routines);
 
     public BuilderShortlist Near => _near.Value;

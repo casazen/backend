@@ -25,6 +25,7 @@ public sealed class StayCheckChangeTool(StayChangeDesk desk) : AgentTool<StayCha
         + "on the day of the departure, until when an offer would hold. With the booking alone it says whether the stay can be changed and which offer or request is open. Changes nothing.")
     {
         Gives = "{bookingId, propertyId, channel, stay: {arrival, departure, nights, adults, children}, canOffer, why?, asked?: {arrival, departure, nights}, price?: {before, after, difference, currency}, othersArriveOnDeparture?}",
+        Prepares = new AgentToolPreparation(StayOfferChangeTool.Name, StayToolCodes.Possible),
     };
 
     protected override async Task<AgentToolResult> ExecuteAsync(StayChangeInput input, AgentToolCall call, CancellationToken ct) =>

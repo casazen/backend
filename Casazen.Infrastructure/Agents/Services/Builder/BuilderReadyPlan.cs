@@ -18,7 +18,7 @@ internal static class BuilderReadyPlan
             return null;
         }
 
-        var names = context.State.Names;
+        var names = ready.Origin == BuilderReadyOrigin.Experience ? context.State.Names : SaidNames(context, said);
         if (!SpeaksOfTheSame(names, ready) || SaysANumberOfItsOwn(context, ready))
             return null;
 
@@ -64,6 +64,17 @@ internal static class BuilderReadyPlan
 
     /// <summary>The flow that is there is the ready one, on the houses the person speaks of.</summary>
     public static bool IsAlready(AgentFlowView flow, BuilderReadyFlow ready, IReadOnlyList<AgentRequestName> names) => HasTheSameSteps(flow.Definition, ready.Definition) && Covers(flow, names);
+
+    // A person only the code recognised was no difference for who understood the request and found it exact.
+    private static IReadOnlyList<AgentRequestName> SaidNames(BuilderContext context, Understanding said)
+    {
+        var written = BuilderDirectory.WrittenIn(context.Said, context.Places);
+        return
+        [
+            .. context.State.Names.Where(name => !written.Any(other => other.Kind == name.Kind && other.Id == name.Id)
+                || said.Names.Any(item => item.Kind.Equals(name.Kind.ToString(), StringComparison.OrdinalIgnoreCase))),
+        ];
+    }
 
     // A flow about one house or one supplier is right only for who speaks of them again.
     private static bool SpeaksOfTheSame(IReadOnlyList<AgentRequestName> names, BuilderReadyFlow ready)

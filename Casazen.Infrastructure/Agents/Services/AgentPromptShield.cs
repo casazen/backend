@@ -102,7 +102,7 @@ public sealed partial class AgentPromptShield
         {
             var hidden = new List<string>();
             FindHidden(value, "$", hidden);
-            using var restored = JsonDocument.Parse(Rewrite(value, hideNumbers: false, (text, _) => Reversible().Replace(text, match => _originals.GetValueOrDefault(match.Value, match.Value))));
+            using var restored = JsonDocument.Parse(Rewrite(value, hideNumbers: false, (text, _) => Reversible().Replace(Whole(text), match => _originals.GetValueOrDefault(match.Value, match.Value))));
             return (restored.RootElement.Clone(), hidden);
         }
     }
@@ -120,6 +120,9 @@ public sealed partial class AgentPromptShield
             return restored.RootElement.Clone();
         }
     }
+
+    // A small model gives back «[fornitore_1]» without its brackets when it is the whole value.
+    private string Whole(string text) => BarePlaceholder().IsMatch(text) && _originals.ContainsKey($"[{text}]") ? $"[{text}]" : text;
 
     private void Add(IEnumerable<AgentPromptPerson> people, bool ofTheCase)
     {
@@ -394,6 +397,9 @@ public sealed partial class AgentPromptShield
 
     [GeneratedRegex(@"\[(?:ospite|fornitore|proprietario|persona|prenotazione)_\d{1,5}(?:_\d{1,5})?\]", RegexOptions.CultureInvariant)]
     private static partial Regex Reversible();
+
+    [GeneratedRegex(@"^(?:ospite|fornitore|proprietario|persona|prenotazione)_\d{1,5}(?:_\d{1,5})?$", RegexOptions.CultureInvariant)]
+    private static partial Regex BarePlaceholder();
 
     [GeneratedRegex(@"\[(?:email|tel|cf|iban|carta|documento|codice|omesso)\]", RegexOptions.CultureInvariant)]
     private static partial Regex Irreversible();

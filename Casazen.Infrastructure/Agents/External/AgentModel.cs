@@ -171,7 +171,7 @@ public sealed class AgentModel(
             AllowMultipleToolCalls = offered ? false : null,
             ResponseFormat = schema is null ? null : ChatResponseFormat.ForJsonSchema(schema.Root, "answer"),
         };
-        return new Call(AgentConversation.From(messages, offered), options, tools, schema, IsFitted: request.ResponseOutline is not null);
+        return new Call(AgentConversation.From(messages, offered), options, tools, schema, IsFitted: request.ResponseOutline is not null, request.PlainWords);
     }
 
     private async Task<Sent> SendAsync(AiOptions config, Call call, AgentModelRequest request, CancellationToken ct)
@@ -274,11 +274,23 @@ public sealed class AgentModel(
                 problems = errors;
         }
 
+        if (IsEnough(call.PlainWords, answer))
+            return Reading.Of(new AgentModelReply(AgentModelReplyKind.Text, answer.Text.Trim(), null, null, null, 0, 0, ProviderConfigured: true));
+
         return Reading.Unusable(
             AgentModelReasons.InvalidAnswer,
             $"Your last answer is not one JSON object valid for the schema ({string.Join("; ", problems)}).{Shorter(answer)} Answer again with the JSON object only.",
             problems);
     }
+
+    // Brackets are a broken answer or a call written by hand: nobody has to read them.
+    private static bool IsEnough(AgentPlainWords words, AgentAnswer answer) =>
+        !answer.CutShort && answer.Text.AsSpan().IndexOfAny('{', '<') < 0 && words switch
+        {
+            AgentPlainWords.Any => true,
+            AgentPlainWords.Questions => answer.Text.TrimEnd().EndsWith('?'),
+            _ => false,
+        };
 
     private static Reading ReadToolCall(AgentAnswer answer, AgentAnswerCall called, Call call, AgentPromptShield shield)
     {
@@ -340,7 +352,7 @@ public sealed class AgentModel(
 
     private static int Tokens(long tokens) => (int)Math.Min(tokens, int.MaxValue);
 
-    private sealed record Call(IReadOnlyList<ChatMessage> Messages, ChatOptions Options, AgentToolSet Tools, AgentJsonSchema? Schema, bool IsFitted)
+    private sealed record Call(IReadOnlyList<ChatMessage> Messages, ChatOptions Options, AgentToolSet Tools, AgentJsonSchema? Schema, bool IsFitted, AgentPlainWords PlainWords)
     {
         // Everything the request carries, to reserve its cost: the body itself is written later, by the library of the provider.
         public string Measured() => JsonSerializer.Serialize(

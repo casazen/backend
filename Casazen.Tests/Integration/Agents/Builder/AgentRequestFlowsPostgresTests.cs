@@ -443,6 +443,37 @@ public class AgentRequestFlowsPostgresTests(AgentBuilderFactory factory) : Agent
     }
 
     [PostgresFact]
+    public async Task Change_WrittenWithoutSayingOfWhichFlow_IsOfTheOneThatWasFound()
+    {
+        var world = await WorldAsync();
+        var script = Thinks(
+            Understood("change", "Alzare a 90 euro il limite delle pulizie", functions: ["supplier.request"], question: Ask("90 in che valuta?", "choice", "EUR", "USD")),
+            Json(new { relation = "none", maxAmount = 90, words = "Il limite sale a 90 euro." }));
+
+        var found = await StartAsync(Client(world.OwnerId), "alza a 90 il limite di spesa per le pulizie");
+
+        Assert.Equal(("match", 0), (StatusOf(found), script.Remaining));
+        var draft = AgentRequestState.FromStored((await StoredAsync(IdOf(found))).StateJson).Proposal!;
+        Assert.Equal((world.Cleaning, 90m, 2), (draft.FlowId, draft.Definition.Limits?.MaxAmount, draft.Definition.Steps.Count));
+    }
+
+    [PostgresFact]
+    public async Task NewWorkAtAnotherMoment_IsAFlowOfItsOwn()
+    {
+        var world = await WorldAsync();
+        var move = Script("sposta", "Sposta la pulizia.", "return casazen.cleaning.move({ bookingId: input.case.bookingId, start: input.now });", ["cleaning.move"]);
+        var script = Thinks(
+            Understood("automation", "Se cambiano le date sposta la pulizia", starts: ["bookingModified"], functions: ["cleaning.move"]),
+            Flow("Pulizie", "Come adesso, e se cambiano le date sposta la pulizia.", [Keep("pulizie"), Keep("controllo"), move], [On("checkoutOccurred"), On("bookingModified")], relation: "change", flow: "flow_1"),
+            Flow("Sposta la pulizia", "Se cambiano le date sposta la pulizia.", [move], [On("bookingModified")]));
+
+        var proposal = await StartAsync(Client(world.OwnerId), "se cambiano le date della prenotazione sposta la pulizia");
+
+        Assert.Equal(("proposal", 0), (StatusOf(proposal), script.Remaining));
+        Assert.Equal("Sposta la pulizia", proposal.GetProperty("proposal").GetProperty("name").GetString());
+    }
+
+    [PostgresFact]
     public async Task OpenedFlow_IsChangedWithoutAskingWhichOne()
     {
         var world = await WorldAsync();

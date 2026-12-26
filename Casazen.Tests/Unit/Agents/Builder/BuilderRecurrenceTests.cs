@@ -6,6 +6,12 @@ namespace Casazen.Tests.Unit.Agents.Builder;
 public class BuilderRecurrenceTests
 {
     [Theory]
+    [InlineData("Vuoi che lo faccia subito, oppure ogni volta che la casa è pronta?", true)]
+    [InlineData("Do it now or every time?", true)]
+    [InlineData("Per quale mese?", false)]
+    public void OffersEveryTime_IsWhetherToDoItAlways(string question, bool offers) => Assert.Equal(offers, BuilderRecurrence.OffersEveryTime(new SaidQuestion(question, "choice", null)));
+
+    [Theory]
     [InlineData("Dopo ogni partenza trova qualcuno che pulisca", true)]
     [InlineData("ogni venerdì ordina la biancheria", true)]
     [InlineData("Every evening put the receipts in the right booking", true)]

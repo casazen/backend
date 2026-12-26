@@ -21,7 +21,7 @@ internal static class BuilderForm
         need.Kind == AgentToolNeedKind.House && choice.Input.TryGetProperty(need.Argument, out var house) ? house.GetString() : null;
 
     /// <summary>What the conversation already says: who was named is not asked for.</summary>
-    public static JsonElement? KnownFor(AgentToolNeed need, JsonElement given, IReadOnlyList<AgentRequestName> names)
+    public static JsonElement? KnownFor(AgentToolNeed need, JsonElement given, IReadOnlyList<AgentRequestName> names, IReadOnlyList<AgentRequestName>? houses = null)
     {
         if (need.Again || given.TryGetProperty(need.Argument, out _))
             return null;
@@ -29,6 +29,8 @@ internal static class BuilderForm
         return need.Kind switch
         {
             AgentToolNeedKind.House when Only(AgentRequestNameKind.House) is { Id: { } house } => ValueOf(need.Argument, house),
+            // Who has one house speaks of that one.
+            AgentToolNeedKind.House when houses is [{ Id: { } house }] && !names.Any(name => name.Kind == AgentRequestNameKind.House) => ValueOf(need.Argument, house),
             AgentToolNeedKind.PersonName when Only(AgentRequestNameKind.Guest) is { Id: { } guest } && need.OtherArguments is [var identifier, ..] => ValueOf(identifier, guest),
             AgentToolNeedKind.PersonName when Only(AgentRequestNameKind.Guest) is { } guest => ValueOf(need.Argument, guest.Label),
             _ => null,

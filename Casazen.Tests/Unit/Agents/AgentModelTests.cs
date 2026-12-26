@@ -263,6 +263,23 @@ public class AgentModelTests
     }
 
     [Theory]
+    [InlineData("Hai due prenotazioni a gennaio.", AgentPlainWords.Any, true)]
+    [InlineData("Per quante persone?", AgentPlainWords.Questions, true)]
+    [InlineData("Ho creato la prenotazione.", AgentPlainWords.Questions, false)]
+    [InlineData("Per quante persone?", AgentPlainWords.None, false)]
+    [InlineData("Ecco: {\"urgent\":", AgentPlainWords.Any, false)]
+    [InlineData("<function=cleaning__find_window>", AgentPlainWords.Any, false)]
+    public async Task DecideAsync_WordsInThePlaceOfTheForm_AreEnoughOnlyWhenTheCallerSaysSo(string text, AgentPlainWords words, bool areEnough)
+    {
+        var setup = new AgentModelSetup(Options(), ChatText(text), ChatText(text));
+
+        var reply = await setup.Model.DecideAsync(Ask("Quante?") with { ResponseSchema = OutputSchema, PlainWords = words }, CancellationToken.None);
+
+        Assert.Equal(areEnough ? (AgentModelReplyKind.Text, text) : (AgentModelReplyKind.Unavailable, AgentModelReasons.InvalidAnswer), (reply.Kind, reply.Text));
+        Assert.Equal(areEnough ? 1 : 2, setup.Handler.Bodies.Count);
+    }
+
+    [Theory]
     [InlineData("<tool_call>\n<function=cleaning__find_window>\n<parameter=bookingId>\n12\n</parameter>\n</function>\n</tool_call>")]
     [InlineData("<function=cleaning.find_window><parameter=bookingId>12</parameter></function>")]
     [InlineData("<tool_call>{\"name\":\"cleaning__find_window\",\"arguments\":{\"bookingId\":\"12\"}}</tool_call>")]

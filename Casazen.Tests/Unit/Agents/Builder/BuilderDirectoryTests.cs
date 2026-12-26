@@ -17,6 +17,15 @@ public class BuilderDirectoryTests
         Assert.Equal(found.Split('|', StringSplitOptions.RemoveEmptyEntries), BuilderDirectory.Match(BuilderSamples.Places.Suppliers, words).Select(name => name.Label));
 
     [Theory]
+    [InlineData("Se la sera Pulizie Splendor non risponde mandagli un promemoria", "Pulizie Splendor TEST")]
+    [InlineData("Chiedi a Marco Sala o a Marco Riva", "Marco Sala TEST|Marco Riva TEST")]
+    [InlineData("Chiedi a Marco", "")]
+    [InlineData("Togli Giuseppe dalle pulizie", "")]
+    [InlineData("Apri Casa Trastevere", "")]
+    public void WrittenIn_FindsWhoIsCalledByTheirWholeName(string text, string found) =>
+        Assert.Equal(found.Split('|', StringSplitOptions.RemoveEmptyEntries), BuilderDirectory.WrittenIn(text, BuilderSamples.Places).Select(name => name.Label));
+
+    [Theory]
     [InlineData("Trastevere")]
     [InlineData("casa trastevere")]
     [InlineData("la casa trastevere di Roma")]

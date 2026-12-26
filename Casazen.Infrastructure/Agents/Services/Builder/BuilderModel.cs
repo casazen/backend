@@ -25,6 +25,8 @@ internal sealed record BuilderCall(BuilderContext Context, BuilderShape Shape, s
 
     /// <summary>One correction of an answer that cannot be read is in this number.</summary>
     public int MaxCalls { get; init; } = 2;
+
+    public AgentPlainWords PlainWords { get; init; }
 }
 
 /// <param name="Calls">How many times the provider was asked.</param>
@@ -63,6 +65,7 @@ public sealed class BuilderModel(IEnumerable<IAgentModel> models, IOptions<Agent
             {
                 ResponseOutline = shape.Outline,
                 MaxCalls = call.MaxCalls,
+                PlainWords = call.PlainWords,
                 Label = new AgentModelCallLabel(context.Subject, shape.Stage, call.Round),
             },
             ct);

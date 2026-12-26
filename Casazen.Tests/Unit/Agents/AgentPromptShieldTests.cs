@@ -261,6 +261,17 @@ public class AgentPromptShieldTests
         Assert.Null(AgentPromptShield.Current);
     }
 
+    [Fact]
+    public void Restore_PlaceholderWithoutItsBrackets_IsTheSamePerson()
+    {
+        var shield = Knowing(new AgentPromptPerson(AgentPersonKind.Supplier, "Pulizie Splendor"));
+        var hidden = shield.Protect("Mostra i lavori di Pulizie Splendor");
+        var bare = hidden[(hidden.IndexOf('[', StringComparison.Ordinal) + 1)..hidden.IndexOf(']', StringComparison.Ordinal)];
+
+        Assert.Equal("Pulizie Splendor", shield.Restore(AgentJson.ToElement(new { text = bare })).Value.GetProperty("text").GetString());
+        Assert.Equal("fornitore_99", shield.Restore(AgentJson.ToElement(new { text = "fornitore_99" })).Value.GetProperty("text").GetString());
+    }
+
     private static AgentPromptShield Knowing(params AgentPromptPerson[] people)
     {
         var shield = new AgentPromptShield();
