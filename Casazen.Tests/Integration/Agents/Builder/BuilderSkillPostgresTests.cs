@@ -263,6 +263,7 @@ public class BuilderSkillPostgresTests(BuilderSkillFactory factory, ITestOutputH
     /// <summary>The code of a recipe is run on the real functions, on houses that have stays, free nights and nothing to remind or to pay.</summary>
     [PostgresTheory]
     [InlineData("Ogni lunedì fammi l'elenco di chi arriva in settimana", "week-arrivals")]
+    [InlineData("Ogni venerdì dimmi quali lavori hanno finito i fornitori, senza preparare pagamenti", "week-finished-jobs")]
     [InlineData("Se un fornitore non risponde sollecitalo ogni sera", "silent-suppliers")]
     [InlineData("Ogni venerdì prepara i pagamenti dei fornitori per i lavori conclusi", "weekly-supplier-payments")]
     [InlineData("Il lunedì abbassa il prezzo delle notti rimaste vuote", "empty-nights-discount")]
@@ -286,6 +287,59 @@ public class BuilderSkillPostgresTests(BuilderSkillFactory factory, ITestOutputH
         output.WriteLine(tried.GetProperty("test").GetRawText());
         Assert.Equal(0, tried.GetProperty("test").GetProperty("summary").GetProperty("fail").GetInt32());
         Assert.Equal("done", StatusOf(await ConfirmAsync(client, tried, "create", "withinLimits")));
+    }
+
+    [PostgresFact]
+    public async Task Request_WithoutPayments_IsNeverAnsweredWithOne()
+    {
+        var world = await WorldAsync();
+        const string Text = "Il venerdì guarda i lavori finiti dai fornitori, senza preparare pagamenti";
+        var pays = Flow("Lavori", "Prepara i pagamenti.", [new { key = "paga", kind = "builtin", title = "Prepara il pagamento", target = "supplier.payment" }], [At("09:00")]);
+        var script = Thinks(
+            Understood("automation", "Guardare i lavori finiti", starts: ["schedule"], functions: ["supplier.requests"]),
+            pays,
+            Json(new { steps = new[] { Script("conta", "Conta i lavori finiti.", "return { jobs: casazen.supplier.requests({ state: 'completed' }).total };", ["supplier.requests"]) } }));
+
+        var draft = await StartAsync(Client(world.OwnerId), Text);
+
+        Assert.Equal(("proposal", 0), (StatusOf(draft), script.Remaining));
+        Assert.Equal(["script"], KindsOf(draft));
+        Assert.Contains(BuilderTrade.PaymentNotWanted, AgentRequestState.FromStored((await StoredAsync(IdOf(draft))).StateJson).Learning!.Refused);
+    }
+
+    [PostgresFact]
+    public async Task ReadyFlow_GivenUpForADetail_IsAskedOnceMore()
+    {
+        var world = await WorldAsync();
+        const string Text = "Se dopo la partenza la casa resta libera, offri all'ospite una notte in più a 70 euro";
+        var script = Thinks(
+            Understood("automation", Text, ready: "free-night-offer"),
+            Cannot("Il prezzo lo calcola CasaZen."),
+            Json(new { ready = "free-night-offer", words = "Offre la notte in più al prezzo che calcola CasaZen, non a 70 euro." }));
+
+        var draft = await StartAsync(Client(world.OwnerId), Text);
+
+        Assert.Equal(("proposal", 0), (StatusOf(draft), script.Remaining));
+        Assert.Contains("free-night-offer", script.Requests[^1].Messages[^1].Content, StringComparison.Ordinal);
+    }
+
+    [PostgresFact]
+    public async Task Draft_ThatRepeatsAFlowThatIsThere_KeepsOnlyItsOwnWork()
+    {
+        var world = await WorldAsync();
+        var payment = new { key = "paga", kind = "builtin", title = "Prepara il pagamento", target = "supplier.payment" };
+        var script = Thinks(
+            Understood("automation", "Pagare chi pulisce dopo la partenza", starts: ["checkoutOccurred"], functions: ["supplier.payment.prepare"]),
+            Flow("Pulizia e pagamento", "Chiede la pulizia e prepara il pagamento.",
+                [Script("chiedi", "Chiede la pulizia.", "return casazen.supplier.request({ supplierId: 'supplier_1', bookingId: input.case.bookingId, category: 'cleaning' });", ["supplier.request"]), payment],
+                [On("checkoutOccurred")]),
+            Flow("Pagamento", "Prepara il pagamento.", [payment], [On("checkoutOccurred")]));
+
+        var draft = await StartAsync(Client(world.OwnerId), "Dopo la partenza prepara il pagamento di chi ha pulito");
+
+        Assert.Equal(("proposal", 0), (StatusOf(draft), script.Remaining));
+        Assert.Equal(["builtin"], KindsOf(draft));
+        Assert.Contains(BuilderProblem.AlreadyThere, AgentRequestState.FromStored((await StoredAsync(IdOf(draft))).StateJson).Learning!.Refused);
     }
 
     [PostgresFact]

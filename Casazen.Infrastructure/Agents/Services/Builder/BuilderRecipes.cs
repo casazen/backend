@@ -54,7 +54,8 @@ internal static partial class BuilderRecipes
         Script("empty-nights-discount", "EmptyNightsDiscount", At("08:00", Monday), EmptyNights, ["calendar.availability", PricingProposeTool.Name, PricingApplyTool.Name], [PricingApplyTool.Name]),
         Script("free-night-offer", "FreeNightOffer", Before("beforeCheckin", 48), FreeNight, [StayCheckChangeTool.Name, StayOfferChangeTool.Name]),
         Script("file-alloggiati-receipts", "FileAlloggiatiReceipts", On("alloggiatiReceiptArrived"), FileReceipts, ["compliance.proof.attach"]),
-        new("week-arrivals", "WeekArrivals", WeekArrivals),
+        new("week-arrivals", "WeekArrivals", (words, _) => Shown(words, At("08:00", Monday), Arrivals.Replace("GUESTS", words["Guests"], StringComparison.Ordinal), ["bookings.arrivals"])),
+        new("week-finished-jobs", "WeekFinishedJobs", (words, _) => Shown(words, At("18:00", Friday), FinishedJobs.Replace("KINDS", words["Kinds"], StringComparison.Ordinal), ["supplier.requests", "properties.list"])),
     ];
 
     /// <summary>The ones this person could switch on today: with one function, start or action they cannot have, a recipe would only end in a no.</summary>

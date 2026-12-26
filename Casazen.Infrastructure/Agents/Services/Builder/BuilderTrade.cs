@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.RegularExpressions;
 using Casazen.Core.Agents;
 using Casazen.Core.Agents.Enums;
 using Casazen.Core.Agents.Models;
@@ -38,7 +39,7 @@ internal readonly record struct BuilderMoment(string Anchor, int Hours)
 /// What the work around a stay needs and when it is too late for it. The terms are the ones the rest of CasaZen works with: here they are only put in order, to find in a plan the mistakes
 /// that somebody of the trade would not make.
 /// </summary>
-internal static class BuilderTrade
+internal static partial class BuilderTrade
 {
     public const string PaidBeforeCheck = "trade.paid_before_check";
     public const string ReadyBeforeClean = "trade.ready_before_clean";
@@ -48,10 +49,14 @@ internal static class BuilderTrade
     public const string ReviewBeforeDeparture = "trade.review_before_departure";
     public const string ReportBeforeArrival = "trade.report_before_arrival";
 
+    public const string PaymentNotWanted = "trade.payment_not_wanted";
+
     public const string WorkChecked = "supplier.work_checked";
     public const string CleaningCompleted = "cleaning.completed";
     public const string PreparePayment = "supplier.payment.prepare";
     public const string HouseNotice = "guests.send_house_notice";
+
+    private const string PayingWord = @"\b(?:pag(?:a|are|ar\p{L}+|ament[oi]|hi|hiamo)|pay|pays|paying|payments?)\b";
 
     private const string PhotosPresent = "cleaning.photosPresent";
     private const string AtRisk = "cleaning.at_risk";
@@ -104,6 +109,17 @@ internal static class BuilderTrade
             _ => null,
         };
     }
+
+    /// <summary>They asked for something about finished work and said that nobody has to be paid. Who asks for a payment too, only not in every case, is not one of them.</summary>
+    public static bool PaysAgainstTheWish(string said, AgentFlowDefinition definition) =>
+        definition.Steps.Any(step => step.Target == AgentBuiltinKeys.SupplierPayment || step.Tools.Contains(PreparePayment))
+        && WithoutPaying().IsMatch(said) && !Paying().IsMatch(WithoutPaying().Replace(said, string.Empty));
+
+    [GeneratedRegex($@"\b(?:senza|without)\s+(?:\p{{L}}+\s+){{0,3}}?{PayingWord}", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex WithoutPaying();
+
+    [GeneratedRegex(PayingWord, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex Paying();
 
     /// <summary>A check put before the step that needs it, where that is the only thing missing.</summary>
     public static (AgentFlowDefinition Definition, IReadOnlyList<string> Codes) WithMissingChecks(AgentFlowDefinition definition, AgentFlowDefinition? before, BuilderAbilities abilities)

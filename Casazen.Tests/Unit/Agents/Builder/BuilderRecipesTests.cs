@@ -103,7 +103,7 @@ public class BuilderRecipesTests
         var recipes = Skilled.Ready.Where(flow => flow.Origin == BuilderReadyOrigin.Recipe).ToList();
 
         Assert.Equal(BuilderRecipes.Keys.Order(), recipes.Select(recipe => recipe.Key).Order());
-        Assert.InRange(recipes.Count, 15, 20);
+        Assert.InRange(recipes.Count, 15, 25);
         Assert.DoesNotContain(recipes, recipe => recipe.Definition.UsesAi());
         Assert.Empty(BuilderRecipes.Keys.Intersect(BuilderWholeCatalog.Abilities.Ready.Select(flow => flow.Key)));
     }
@@ -172,6 +172,8 @@ public class BuilderRecipesTests
     [InlineData("Tell me when a booking gets cancelled", "cancellation-alert")]
     [InlineData("Ogni lunedì fammi l'elenco di chi arriva in settimana", "week-arrivals")]
     [InlineData("Every Monday show me the list of the arrivals of the week", "week-arrivals")]
+    [InlineData("Ogni venerdì dimmi quali lavori hanno finito i fornitori, senza preparare pagamenti", "week-finished-jobs")]
+    [InlineData("Every Friday tell me which jobs the suppliers finished", "week-finished-jobs")]
     [InlineData("Quando arriva la ricevuta di Alloggiati mettila nella prenotazione", "file-alloggiati-receipts")]
     [InlineData("File the Alloggiati receipt in the right booking", "file-alloggiati-receipts")]
     [InlineData("Quando un ospite finisce il check-in online crea un'attività per controllare i documenti", "documents-check-task")]

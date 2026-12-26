@@ -149,7 +149,9 @@ public sealed class AgentFlowComposer(
         var read = Accept(plan, context, candidates, previous, mayAsk);
 
         // The model saw only the name of a function its script calls and guessed what to pass, or gave up on what can be prepared for a yes. The one time it can be corrected, it is told.
-        var guessed = mayCorrect && read.Problems.Count == 0 ? Guessed(plan, focus, context.Abilities) : [];
+        var guessed = mayCorrect && read.Problems.Count == 0 ? Guessed(plan, said, focus, context.Abilities) : [];
+        if (mayCorrect && read.Composition is { Result: { Proposal: { } drafted, Conflict: { } conflict } } && BuilderFlowFinder.DoneTwice(context, drafted.Definition, conflict.FlowId) is { Count: > 0 } twice)
+            guessed.Add(new BuilderProblem(BuilderProblem.AlreadyThere, "relation", $"the flow \"{conflict.Name}\" already does {string.Join(", ", twice)}. Leave that out and write only the work that nobody does yet, with relation \"none\""));
         var isOnlyDoubt = guessed.Count == 0;
         if (mayCorrect && read.Composition?.Review is { } review)
             guessed.AddRange(WorthAsking(review, tokens));
@@ -226,8 +228,11 @@ public sealed class AgentFlowComposer(
         return (previous is not null && previous.FlowId == changed?.Flow.Id ? previous.Definition : null) ?? changed?.Definition ?? context.Abilities.Ready.FirstOrDefault(ready => ready.Key == plan.Ready?.Trim())?.Definition;
     }
 
-    private static List<BuilderProblem> Guessed(PlanAnswer plan, BuilderFocus focus, BuilderAbilities abilities) =>
+    private static List<BuilderProblem> Guessed(PlanAnswer plan, Understanding said, BuilderFocus focus, BuilderAbilities abilities) =>
     [
+        .. plan.Cannot is not null && abilities.Ready.FirstOrDefault(flow => flow.Key == said.Ready?.Trim()) is { } ready
+            ? [new BuilderProblem(BuilderProblem.ReadyDoesIt, "cannot", $"the ready flow {ready.Key} can be switched on today. When what is missing is only a detail, like a price that CasaZen decides, write the flow from it without cannot, and say in words what it does instead. Keep cannot when what is missing is what they really want")]
+            : Array.Empty<BuilderProblem>(),
         .. CanBePrepared(plan, abilities) is { } prepared
             ? [new BuilderProblem(BuilderProblem.CanBePrepared, "cannot", $"{prepared} is there: it prepares the work and the person says the yes, which is all they can have. Write the flow with it, without cannot, and say in words that the yes is theirs. Use cannot again only if something else is missing")]
             : Array.Empty<BuilderProblem>(),
@@ -283,6 +288,9 @@ public sealed class AgentFlowComposer(
             return (new BuilderComposition(new AgentFlowComposition(AgentFlowCompositionOutcome.NotPossible) { Gap = BuilderGaps.Of(blocked) }), []);
         if (draft.Proposal is not { } proposal)
             return (null, draft.Problems);
+
+        if (BuilderTrade.PaysAgainstTheWish(context.Said, proposal.Definition))
+            return (null, [new BuilderProblem(BuilderTrade.PaymentNotWanted, "steps", "the person said without payments. Take the payment out: what is left has to do the rest of the request, like showing them the list")]);
 
         BuilderReview? review = null;
         if (context.Abilities.HasSkill)

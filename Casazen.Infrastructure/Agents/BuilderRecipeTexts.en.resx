@@ -246,4 +246,22 @@
   <data name="WeeklySupplierPaymentsName" xml:space="preserve">
     <value>Payments of the suppliers on Friday</value>
   </data>
+  <data name="WeekFinishedJobsAsked" xml:space="preserve">
+    <value>tell me every Friday which jobs the suppliers finished, what the suppliers did this week, completed work, summary of the jobs, without payments</value>
+  </data>
+  <data name="WeekFinishedJobsDoes" xml:space="preserve">
+    <value>Every Friday at 18:00 shows you the list of the jobs the suppliers finished in the last seven days, with date, house and kind of work. It does not prepare payments.</value>
+  </data>
+  <data name="WeekFinishedJobsExplains" xml:space="preserve">
+    <value>Reads the jobs finished in the last seven days and writes the list. It changes nothing.</value>
+  </data>
+  <data name="WeekFinishedJobsKinds" xml:space="preserve">
+    <value>{ cleaning: 'cleaning', maintenance: 'maintenance', plumbing: 'plumbing', laundry: 'laundry', linen: 'linen', 'check-in': 'guest check-in', gardening: 'gardening', events: 'events', rental: 'rental', excursions: 'excursions', electrical: 'electrician', breakfast: 'breakfast' }</value>
+  </data>
+  <data name="WeekFinishedJobsName" xml:space="preserve">
+    <value>Finished jobs of the week</value>
+  </data>
+  <data name="WeekFinishedJobsQuestion" xml:space="preserve">
+    <value>Here are the jobs finished in the last seven days. Have you seen them?</value>
+  </data>
 </root>
