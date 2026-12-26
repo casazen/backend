@@ -41,7 +41,7 @@ public sealed class DemoAgentsFactory : AgentEngineFactory
             new[]
                 {
                     FeatureFlags.AgentScripts, FeatureFlags.AgentWebhooks, FeatureFlags.AgentMemory, FeatureFlags.AutomationSuggestions, FeatureFlags.AgentBrowser,
-                    FeatureFlags.AgentImprovement, FeatureFlags.AgentDistillation, FeatureFlags.AgentMcp, FeatureFlags.GuestPortal, FeatureFlags.Routines,
+                    FeatureFlags.AgentImprovement, FeatureFlags.AgentDistillation, FeatureFlags.AgentMcp, FeatureFlags.AgentBuilderSkill, FeatureFlags.GuestPortal, FeatureFlags.Routines,
                 }
                 .Select(flag => new KeyValuePair<string, string?>($"Features:{flag}", "true"))));
         builder.ConfigureTestServices(services =>
@@ -99,6 +99,9 @@ public sealed class DemoAgentsResetPostgresTests(DemoAgentsFactory factory) : Ag
         var told = AgentLearningTexts.Memory(solved.Value, solved.Subject?.Label, CultureInfo.GetCultureInfo("it"));
         Assert.Contains(DemoShowcaseCatalog.AgentImprovedFlow.Name, told, StringComparison.Ordinal);
         Assert.Contains(DemoShowcaseCatalog.AgentSolvedError.What.It, told, StringComparison.Ordinal);
+
+        var learned = Assert.Single(await InOrgAsync(workspace.OrgId, services => services.GetRequiredService<IAgentBuilderMemory>().ListAsync(workspace.OrgId, workspace.OwnerId, new AgentMemoryFilter(), default)));
+        Assert.Contains(DemoShowcaseCatalog.AgentBuilderAnswer.Answer, AgentLearningTexts.Memory(learned.Value, null, CultureInfo.GetCultureInfo("it")), StringComparison.Ordinal);
 
         var suggestion = Assert.Single(await InOrgAsync(workspace.OrgId, services => services.GetRequiredService<IAutomationSuggestions>().ListAsync(workspace.OrgId, workspace.OwnerId, default)));
         Assert.Equal(DemoShowcaseCatalog.AgentSuggestion.Pattern.ActionCode, suggestion.Pattern.ActionCode);
@@ -329,6 +332,7 @@ public sealed class DemoAgentsResetPostgresTests(DemoAgentsFactory factory) : Ag
             rows.UnionWith(await db.AgentFlows.IgnoreQueryFilters().Where(row => row.OrgId == orgId).Select(row => row.Id).ToListAsync());
             rows.UnionWith(await db.AgentRuns.IgnoreQueryFilters().Where(row => row.OrgId == orgId).Select(row => row.Id).ToListAsync());
             rows.UnionWith(await db.AgentMemories.IgnoreQueryFilters().Where(row => row.OrgId == orgId).Select(row => row.Id).ToListAsync());
+            rows.UnionWith(await db.AgentBuilderSignals.IgnoreQueryFilters().Where(row => row.OrgId == orgId).Select(row => row.Id).ToListAsync());
             rows.UnionWith(await db.AgentFlowNotices.IgnoreQueryFilters().Where(row => row.OrgId == orgId).Select(row => row.Id).ToListAsync());
             rows.UnionWith(await db.AutomationSuggestions.IgnoreQueryFilters().Where(row => row.OrgId == orgId).Select(row => row.Id).ToListAsync());
             rows.UnionWith(await db.AgentCandidates.IgnoreQueryFilters().Where(row => row.OrgId == orgId).Select(row => row.Id).ToListAsync());

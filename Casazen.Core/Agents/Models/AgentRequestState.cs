@@ -155,6 +155,9 @@ public sealed record AgentRequestQuestion(string Text, AgentRequestQuestionKind 
     /// <summary>What the answer is about, when it is somebody or something to find among the real ones.</summary>
     public AgentRequestName? About { get; init; }
 
+    /// <summary>The functions the job was understood to need when the question was asked. <c>null</c> when nothing is learned from the answer.</summary>
+    public IReadOnlyList<string>? Topics { get; init; }
+
     /// <summary>The sentence to remember, for <see cref="AgentRequestQuestionPurpose.Memory"/>.</summary>
     public string? Memory { get; init; }
 }

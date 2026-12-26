@@ -35,9 +35,9 @@ internal static class BuilderPlanRepair
 
         return corrected with
         {
-            Relation = corrected.Relation ?? first.Relation,
-            Flow = corrected.Flow ?? (IsWrong("flow") ? null : first.Flow),
-            Question = corrected.Question ?? (IsWrong("question") ? null : first.Question),
+            Relation = corrected.Relation ?? (IsWrong("relation") ? null : first.Relation),
+            Flow = corrected.Flow ?? (IsWrong("flow") || IsWrong("relation") ? null : first.Flow),
+            Question = corrected.Question ?? (IsWrong("question") || IsWrong("relation") ? null : first.Question),
             Before = corrected.Before ?? first.Before,
             After = corrected.After ?? first.After,
             Name = corrected.Name ?? first.Name,

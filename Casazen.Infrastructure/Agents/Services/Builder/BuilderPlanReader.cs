@@ -17,6 +17,8 @@ internal sealed record BuilderProblem(string Code, string Path, string Text)
     public const string WhyMissing = "agent.why_missing";
     public const string CanBePrepared = "cannot.can_be_prepared";
     public const string NotDescribed = "function.not_described";
+    public const string ReadyDoesIt = "cannot.ready_does_it";
+    public const string AlreadyThere = "flow.already_there";
 
     public override string ToString() => Path.Length == 0 ? Text : $"{Path}: {Text}";
 }

@@ -29,6 +29,9 @@ public static class AgentMetrics
     public const string OutOfLimits = "casazen.agents.out_of_limits";
     public const string Alerts = "casazen.agents.alerts";
     public const string BuilderKnowledge = "casazen.agents.builder.knowledge";
+    public const string BuilderPlans = "casazen.agents.builder.plans";
+    public const string BuilderEstimates = "casazen.agents.builder.estimate";
+    public const string BuilderRequests = "casazen.agents.builder.requests";
     public const string StuckRuns = "casazen.agents.runs.stuck";
 
     // The job that counts runs on one instance at a time: a count nobody renews stops being exported, or two instances would tell two stories.
@@ -53,6 +56,10 @@ public static class AgentMetrics
     private static readonly Counter<long> AlertCount = Meter.CreateCounter<long>(Alerts, "{alert}");
 
     private static readonly Counter<long> KnowledgeCount = Meter.CreateCounter<long>(BuilderKnowledge, "{draft}");
+    private static readonly Counter<long> PlanCount = Meter.CreateCounter<long>(BuilderPlans, "{plan}");
+    private static readonly Histogram<long> EstimateSize = Meter.CreateHistogram<long>(BuilderEstimates, "{token}");
+
+    private static readonly Counter<long> RequestCount = Meter.CreateCounter<long>(BuilderRequests, "{request}");
 
     private static readonly HashSet<string> BlockedCodes = new(AgentRunResults.BlockedCodes, StringComparer.Ordinal);
     private static readonly HashSet<string> ProviderErrorCodes = new(AgentRunResults.ProviderErrorCodes, StringComparer.Ordinal);
@@ -142,6 +149,26 @@ public static class AgentMetrics
     {
         if (!AgentTelemetry.IsRehearsal)
             KnowledgeCount.Add(1, new KeyValuePair<string, object?>(AgentTelemetryNames.Knowledge, knowledge), new KeyValuePair<string, object?>(AgentTelemetryNames.Outcome, use));
+    }
+
+    /// <param name="code">The rule on the way of working or on the trade that a plan met.</param>
+    public static void PlanLookedAt(string code, string what)
+    {
+        if (!AgentTelemetry.IsRehearsal)
+            PlanCount.Add(1, new KeyValuePair<string, object?>(AgentTelemetryNames.Reason, code), new KeyValuePair<string, object?>(AgentTelemetryNames.Outcome, what));
+    }
+
+    public static void PlanEstimated(long tokensPerCase, string basis)
+    {
+        if (!AgentTelemetry.IsRehearsal)
+            EstimateSize.Record(tokensPerCase, new KeyValuePair<string, object?>(AgentTelemetryNames.Outcome, basis));
+    }
+
+    /// <summary>How a request for a flow ended: <see cref="BuilderOutcomes.FirstTry"/> over all of them is how often the first draft was right.</summary>
+    public static void RequestEnded(string outcome)
+    {
+        if (!AgentTelemetry.IsRehearsal)
+            RequestCount.Add(1, new KeyValuePair<string, object?>(AgentTelemetryNames.Outcome, outcome));
     }
 
     public static void AlertOpened(AgentAlertKind kind) => AlertCount.Add(1, new KeyValuePair<string, object?>(AgentTelemetryNames.Alert, AgentTelemetry.CodeOf(kind)));

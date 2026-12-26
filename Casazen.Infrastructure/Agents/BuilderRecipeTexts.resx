@@ -246,4 +246,22 @@
   <data name="WeeklySupplierPaymentsName" xml:space="preserve">
     <value>Pagamenti dei fornitori il venerdì</value>
   </data>
+  <data name="WeekFinishedJobsAsked" xml:space="preserve">
+    <value>dimmi ogni venerdì quali lavori hanno finito i fornitori, lavori conclusi, cosa hanno fatto i fornitori questa settimana, riepilogo dei lavori, senza pagamenti</value>
+  </data>
+  <data name="WeekFinishedJobsDoes" xml:space="preserve">
+    <value>Ogni venerdì alle 18 ti presenta l’elenco dei lavori finiti dai fornitori negli ultimi sette giorni, con data, casa e tipo di lavoro. Non prepara pagamenti.</value>
+  </data>
+  <data name="WeekFinishedJobsExplains" xml:space="preserve">
+    <value>Legge i lavori finiti negli ultimi sette giorni e ne scrive l’elenco. Non cambia nulla.</value>
+  </data>
+  <data name="WeekFinishedJobsKinds" xml:space="preserve">
+    <value>{ cleaning: 'pulizie', maintenance: 'manutenzione', plumbing: 'idraulico', laundry: 'lavanderia', linen: 'biancheria', 'check-in': 'check-in ospiti', gardening: 'giardinaggio', events: 'eventi', rental: 'noleggio', excursions: 'escursioni', electrical: 'elettricista', breakfast: 'colazione' }</value>
+  </data>
+  <data name="WeekFinishedJobsName" xml:space="preserve">
+    <value>Lavori finiti della settimana</value>
+  </data>
+  <data name="WeekFinishedJobsQuestion" xml:space="preserve">
+    <value>Ecco i lavori finiti negli ultimi sette giorni. Li hai visti?</value>
+  </data>
 </root>

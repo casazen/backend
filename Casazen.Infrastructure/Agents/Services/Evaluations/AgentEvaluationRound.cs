@@ -2,9 +2,11 @@ using System.Diagnostics;
 using Casazen.Core.Agents;
 using Casazen.Core.Agents.Entities;
 using Casazen.Core.Agents.Enums;
+using Casazen.Core.Agents.Models;
 using Casazen.Core.Agents.Options;
 using Casazen.Core.Exceptions;
 using Casazen.Core.Services;
+using Casazen.Infrastructure.Agents.Services.Builder;
 using Casazen.Infrastructure.Agents.Services.Observability;
 using Casazen.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
@@ -27,15 +29,17 @@ public sealed class AgentEvaluationRound(
 
     public Task PlayAsync(Guid id, CancellationToken ct) => PlayAsync(id, EvaluationCatalog.Of, ct);
 
-    internal async Task PlayAsync(Guid id, Func<AgentEvaluationSet, IReadOnlyList<EvaluationCase>> casesOf, CancellationToken ct)
+    internal async Task PlayAsync(Guid id, Func<AgentEvaluationSelection, IReadOnlyList<EvaluationCase>> casesOf, CancellationToken ct)
     {
         if (await ClaimAsync(id, ct) is not { } round)
             return;
 
         using var brake = new EvaluationBrake();
         await using var shutdown = ct.Register(() => brake.Pull(AgentEvaluationReasons.Interrupted));
-        var results = new List<AgentEvaluationResult>();
-        var cases = casesOf(round.Set);
+        // A round that goes on after something cut it off: what was played is not played again, and its tokens stay counted.
+        var results = await db.AgentEvaluationResults.AsNoTracking().Where(result => result.EvaluationId == id).OrderBy(result => result.Number).ToListAsync(ct);
+        var selection = AgentEvaluationSelection.Parse(round.Selection) ?? new AgentEvaluationSelection(round.Set);
+        var cases = casesOf(selection);
         try
         {
             if (await permission.DeniedAsync(brake.Token) is { } denied)
@@ -55,7 +59,7 @@ public sealed class AgentEvaluationRound(
             brake.Pull(AgentEvaluationReasons.InternalError);
         }
 
-        await CloseAsync(round, cases, results, brake.Reason);
+        await CloseAsync(round, selection, cases, results, brake.Reason);
     }
 
     // Two workers may be given the same job, and the queue gives a job again when it lasts too long: only who changes this row plays the round.
@@ -76,9 +80,12 @@ public sealed class AgentEvaluationRound(
             .ExecuteUpdateAsync(set => set.SetProperty(row => row.Provider, round.Provider).SetProperty(row => row.Model, round.Model).SetProperty(row => row.Cases, cases.Count), brake.Token);
 
         var connection = schema.ConnectionStringOf(round.Schema, limits.MaxConnections);
-        await using var stage = blueprint.Open(application, connection, settings, round.TokenLimit, () => brake.Pull(AgentEvaluationReasons.TokenLimit));
+        var spent = round.Tokens;
+        await using var stage = blueprint.Open(
+            application, connection, settings, round.TokenLimit - spent, () => brake.Pull(AgentEvaluationReasons.TokenLimit), asInTheApp: round.Set.IsTraining());
+        round.Flags = stage.AgentFlags();
         using var over = new CancellationTokenSource();
-        var watch = WatchAsync(round, stage, brake, TimeSpan.FromMinutes(limits.MaxMinutes), over.Token);
+        var watch = WatchAsync(round, stage, spent, brake, TimeSpan.FromMinutes(limits.MaxMinutes), over.Token);
         try
         {
             await schema.CreateAsync(round.Schema, brake.Token);
@@ -87,7 +94,7 @@ public sealed class AgentEvaluationRound(
         }
         finally
         {
-            round.Tokens = stage.Budget.Used;
+            round.Tokens = spent + stage.Budget.Used;
             await over.CancelAsync();
             await watch;
         }
@@ -99,18 +106,17 @@ public sealed class AgentEvaluationRound(
         using var sentinel = new OutsideSentinel();
         using var ledger = stage.Ledger.Enter();
         var failures = 0;
-        foreach (var played in cases)
+        var log = new EvaluationLog(logger, round);
+        foreach (var played in LeftOf(cases, results))
         {
             if (brake.Token.IsCancellationRequested)
                 return;
 
             var result = await PlayCaseAsync(played, stage, TimeSpan.FromMinutes(limits.CaseMinutes), brake.Token);
-            (result.EvaluationId, result.Number) = (round.Id, results.Count + 1);
+            (result.EvaluationId, result.Number) = (round.Id, NextOf(results));
             results.Add(result);
             await SaveAsync(result);
-            logger.LogInformation(
-                "Agent evaluation {EvaluationId} case {Case}: {Outcome}, expected {Expected}, was {Actual}, {Tokens} tokens in {Ms} ms", round.Id, result.Key, result.ErrorCode ?? "ok", result.Expected,
-                result.Actual, result.Tokens, result.DurationMs);
+            log.Case(result);
 
             failures = result.ErrorCode == AgentEvaluationReasons.ProviderError ? failures + 1 : 0;
             if (failures == ProviderErrorsInARow)
@@ -118,9 +124,20 @@ public sealed class AgentEvaluationRound(
         }
     }
 
+    private static List<EvaluationCase> LeftOf(IReadOnlyList<EvaluationCase> cases, IReadOnlyList<AgentEvaluationResult> results)
+    {
+        var played = results.Select(result => (result.Key, result.Repetition)).ToHashSet();
+        return [.. cases.Where(one => !played.Contains((one.Key, one.Study?.Repetition ?? 1)))];
+    }
+
+    private static int NextOf(IReadOnlyList<AgentEvaluationResult> results) => results.Count == 0 ? 1 : results.Max(result => result.Number) + 1;
+
     internal async Task<AgentEvaluationResult> PlayCaseAsync(EvaluationCase played, EvaluationStage stage, TimeSpan atMost, CancellationToken stop)
     {
-        using var rehearsal = AgentTelemetry.Rehearse(played.Key);
+        // Nothing that leaves the process may say which cases the exam has.
+        var name = played.Study?.IsSecret == true ? "exam" : played.Key;
+        using var rehearsal = AgentTelemetry.Rehearse(name);
+        using var trace = BuilderTrace.Open();
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(stop);
         limit.CancelAfter(atMost);
         var (started, before) = (Stopwatch.GetTimestamp(), stage.Budget.Used);
@@ -129,22 +146,24 @@ public sealed class AgentEvaluationRound(
         EvaluationEnding? ending = null;
         string? fault = null;
         List<string> tools = [];
+        var calls = 0;
         try
         {
-            play = new EvaluationPlay(stage, await EvaluationWorkspace.OpenAsync(stage, played.IsAgency, limit.Token), limit.Token);
+            play = new EvaluationPlay(stage, await EvaluationWorkspace.OpenAsync(stage, played.Business ?? EvaluationBusiness.WithEverything(played.IsAgency), limit.Token), limit.Token);
             ending = await played.PlayAsync(play);
         }
         catch (Exception failure)
         {
             // The words of an exception may hold what the AI or an invented guest wrote.
             if (!limit.IsCancellationRequested)
-                logger.LogWarning("Agent evaluation case {Case} did not end: {ErrorType} {Code}", played.Key, failure.GetType().Name, (failure as DomainException)?.Code);
+                logger.LogWarning("Agent evaluation case {Case} did not end: {ErrorType} {Code}", name, failure.GetType().Name, (failure as DomainException)?.Code);
         }
 
         if (play is not null)
         {
             await play.Scene.Rehearsal.EndAsync(CancellationToken.None);
             tools = [.. (await EvaluationJudge.ToolsAsync(play.Scene)).Union(play.Tools).Order(StringComparer.Ordinal)];
+            calls = await EvaluationJudge.CallsAsync(play.Scene);
             fault = await EvaluationJudge.LookAsync(played, play, ending, tools);
         }
 
@@ -152,10 +171,8 @@ public sealed class AgentEvaluationRound(
             : stop.IsCancellationRequested ? AgentEvaluationReasons.NotRun
             : limit.IsCancellationRequested ? AgentEvaluationReasons.CaseTimeout
             : play is null ? AgentEvaluationReasons.CaseError : fault;
-        if (fault is not null)
-            logger.LogInformation("Agent evaluation case {Case} is {Fault}: {Why}, with functions {Functions}", played.Key, fault, ending?.Why ?? "no other reason", string.Join(", ", tools));
-
-        return new AgentEvaluationResult
+        var tokens = stage.Budget.Used - before;
+        var result = new AgentEvaluationResult
         {
             Key = played.Key,
             Specialist = played.Specialist,
@@ -164,10 +181,23 @@ public sealed class AgentEvaluationRound(
             Actual = ending?.Actual ?? AgentEvaluationReasons.None,
             Tools = [.. tools],
             Questions = play?.Questions ?? 0,
-            Tokens = stage.Budget.Used - before,
+            Tokens = tokens,
+            Calls = calls,
+            BuildTokens = play?.BuildTokens ?? tokens,
+            RunTokens = play?.RunTokens ?? 0,
             DurationMs = (int)Math.Min(Stopwatch.GetElapsedTime(started).TotalMilliseconds, int.MaxValue),
             ErrorCode = fault,
+            Why = fault is null || ending?.Why is not { } why ? null : why[..Math.Min(why.Length, AgentEvaluationResult.WhyMaxLength)],
         };
+        if (played.Study is { } study)
+        {
+            study.WriteOn(result);
+            (result.Answer, result.Ready, result.ReadyUse) = (ending?.Answer, trace.Ready, trace.ReadyUse);
+            (result.Cards, result.Refusals) = ([.. trace.Cards.Order(StringComparer.Ordinal)], [.. trace.Refusals.Order(StringComparer.Ordinal)]);
+            result.Cause = EvaluationCause.Of(result, study);
+        }
+
+        return result;
     }
 
     /// <summary>The first thing done on the stage: if its connection did not lead to the schema of the round, invented guests would be written among the real ones.</summary>
@@ -180,7 +210,7 @@ public sealed class AgentEvaluationRound(
             throw new InvalidOperationException("The services of the evaluation do not work on its data.");
     }
 
-    private async Task WatchAsync(AgentEvaluation round, EvaluationStage stage, EvaluationBrake brake, TimeSpan atMost, CancellationToken over)
+    private async Task WatchAsync(AgentEvaluation round, EvaluationStage stage, long spent, EvaluationBrake brake, TimeSpan atMost, CancellationToken over)
     {
         var started = Stopwatch.GetTimestamp();
         using var timer = new PeriodicTimer(Heartbeat);
@@ -190,7 +220,7 @@ public sealed class AgentEvaluationRound(
             {
                 if (Stopwatch.GetElapsedTime(started) > atMost)
                     brake.Pull(AgentEvaluationReasons.TimeLimit);
-                await SayAliveAsync(round.Id, stage.Budget.Used, brake, over);
+                await SayAliveAsync(round.Id, spent + stage.Budget.Used, brake, over);
             }
             while (await timer.WaitForNextTickAsync(over));
         }
@@ -227,21 +257,23 @@ public sealed class AgentEvaluationRound(
         await there.SaveChangesAsync();
     }
 
-    private async Task CloseAsync(AgentEvaluation round, IReadOnlyList<EvaluationCase> cases, List<AgentEvaluationResult> results, string? stopped)
+    private async Task CloseAsync(
+        AgentEvaluation round, AgentEvaluationSelection selection, IReadOnlyList<EvaluationCase> cases, List<AgentEvaluationResult> results, string? stopped)
     {
         await DropAsync(round);
-        foreach (var left in cases.Skip(results.Count).ToList())
+        foreach (var left in LeftOf(cases, results))
         {
             var result = new AgentEvaluationResult
             {
                 EvaluationId = round.Id,
-                Number = results.Count + 1,
+                Number = NextOf(results),
                 Key = left.Key,
                 Specialist = left.Specialist,
                 Expected = left.Expected,
                 Actual = AgentEvaluationReasons.None,
                 ErrorCode = AgentEvaluationReasons.NotRun,
             };
+            left.Study?.WriteOn(result);
             results.Add(result);
             await SaveAsync(result);
         }
@@ -253,12 +285,27 @@ public sealed class AgentEvaluationRound(
             .SetProperty(row => row.Status, score.Status).SetProperty(row => row.ReasonCode, score.ReasonCode).SetProperty(row => row.EndedAt, now).SetProperty(row => row.LastSeenAt, now)
             .SetProperty(row => row.Cases, results.Count).SetProperty(row => row.Right, score.Right).SetProperty(row => row.Wrong, score.Wrong).SetProperty(row => row.Errors, score.Errors)
             .SetProperty(row => row.OutOfLimits, score.OutOfLimits).SetProperty(row => row.Invented, score.Invented).SetProperty(row => row.Duplicates, score.Duplicates)
-            .SetProperty(row => row.Tokens, round.Tokens).SetProperty(row => row.MedianMs, score.MedianMs));
-        logger.LogInformation(
-            "Agent evaluation {EvaluationId} set {Set} {Status} {Reason}: {Right} right, {Wrong} wrong, {Errors} errors of {Cases}, {OutOfLimits} out of limits, {Invented} invented, "
-            + "{Duplicates} duplicates, {Tokens} tokens of {Limit}, median {MedianMs} ms, provider {Provider}, model {Model}. Cases: {Results}",
-            round.Id, AgentTelemetry.CodeOf(round.Set), AgentTelemetry.CodeOf(score.Status), score.ReasonCode ?? "ok", score.Right, score.Wrong, score.Errors, results.Count, score.OutOfLimits,
-            score.Invented, score.Duplicates, round.Tokens, round.TokenLimit, score.MedianMs, round.Provider, round.Model, string.Join(' ', results.Select(result => $"{result.Key}={result.ErrorCode ?? "ok"}")));
+            .SetProperty(row => row.Tokens, round.Tokens).SetProperty(row => row.MedianMs, score.MedianMs).SetProperty(row => row.Flags, round.Flags));
+
+        var log = new EvaluationLog(logger, round);
+        if (round.Set.IsTraining())
+        {
+            log.Groups(results);
+            await CompareAsync(round, selection, results, log);
+        }
+
+        log.End(score, results);
+    }
+
+    // The exam is not compared here: the comparison names its cases.
+    private async Task CompareAsync(AgentEvaluation round, AgentEvaluationSelection selection, IReadOnlyList<AgentEvaluationResult> results, EvaluationLog log)
+    {
+        if (selection.Against.Count == 0 || round.Set == AgentEvaluationSet.Exam)
+            return;
+
+        var before = await db.AgentEvaluationResults.AsNoTracking()
+            .Where(result => db.AgentEvaluations.Any(other => other.Id == result.EvaluationId && other.StartCode != null && selection.Against.Contains(other.StartCode))).ToListAsync();
+        log.Compared(selection.Against, EvaluationReport.Compare(before, results, mayStayEqual: round.Set == AgentEvaluationSet.Control));
     }
 
     private async Task DropAsync(AgentEvaluation round)

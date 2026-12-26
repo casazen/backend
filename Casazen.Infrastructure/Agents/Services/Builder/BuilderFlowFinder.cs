@@ -37,6 +37,17 @@ internal static class BuilderFlowFinder
             : [.. context.Flows.Where(other => other.Definition.Triggers.Any(theirs => definition.Triggers.Any(ours => SameMoment(ours, theirs))) && WritesOf(context.Abilities, other.Definition).Overlaps(writes))];
     }
 
+    /// <summary>What a draft with some work of its own repeats of a flow that is there. Empty when all of it is the same work: then only the person can say who does it.</summary>
+    public static IReadOnlyList<string> DoneTwice(BuilderContext context, AgentFlowDefinition draft, Guid flowId)
+    {
+        if (context.Flows.FirstOrDefault(flow => flow.Flow.Id == flowId) is not { } other)
+            return [];
+
+        var there = WritesOf(context.Abilities, other.Definition);
+        var hasMore = WritesOf(context.Abilities, draft).Except(there, StringComparer.Ordinal).Any() || draft.Steps.Any(step => step.Kind is AgentStepKind.Builtin or AgentStepKind.Routine or AgentStepKind.Webhook);
+        return hasMore ? [.. WritesOf(context.Abilities, draft).Intersect(there, StringComparer.Ordinal).Order(StringComparer.Ordinal)] : [];
+    }
+
     /// <summary>A flow that is on, starts at the same moment, on some of the same houses, and changes or sends the same things as the new one.</summary>
     public static AgentFlowView? InTheWayOf(BuilderContext context, AgentRequestProposal proposal) =>
         OfTheSameJob(context, proposal.Definition).FirstOrDefault(other => other.Flow.Status == AgentFlowStatus.Active

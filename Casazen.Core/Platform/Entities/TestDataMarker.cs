@@ -249,6 +249,8 @@ public static class TestDataEntities
 
     public const string AgentMemory = "AgentMemory";
 
+    public const string AgentBuilderSignal = "AgentBuilderSignal";
+
     public const string AutomationSuggestion = "AutomationSuggestion";
 
     public const string PortalConnection = "PortalConnection";

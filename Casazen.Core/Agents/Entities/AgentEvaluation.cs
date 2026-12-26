@@ -15,6 +15,13 @@ public class AgentEvaluation
 
     public Guid Id { get; set; } = Guid.NewGuid();
     public AgentEvaluationSet Set { get; set; }
+
+    // Which cases of the set, as they were asked for. Only a round of the training has it.
+    public string? Selection { get; set; }
+
+    // The functions of the agents that were on while it was played.
+    public string[] Flags { get; set; } = [];
+
     public AgentEvaluationStatus Status { get; set; }
     public string? ReasonCode { get; set; }
 

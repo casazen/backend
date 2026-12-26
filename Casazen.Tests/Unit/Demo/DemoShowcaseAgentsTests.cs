@@ -7,8 +7,10 @@ using Casazen.Core.Agents.Options;
 using Casazen.Core.Demo;
 using Casazen.Core.Entities;
 using Casazen.Infrastructure.Agents.Services;
+using Casazen.Infrastructure.Agents.Services.Builder;
 using Casazen.Infrastructure.Agents.Services.Scripts;
 using Casazen.Tests.Unit.Agents;
+using Casazen.Tests.Unit.Agents.Builder;
 using Microsoft.Extensions.Options;
 using Xunit;
 
@@ -19,7 +21,7 @@ public class DemoShowcaseAgentsTests
     [Fact]
     public void AgentScenarios_AreAllInTheCatalogOnce()
     {
-        Assert.Equal(14, DemoShowcaseCatalog.AgentScenarios.Count);
+        Assert.Equal(15, DemoShowcaseCatalog.AgentScenarios.Count);
         Assert.Equal(DemoShowcaseCatalog.AgentScenarios.Distinct(StringComparer.Ordinal), DemoShowcaseCatalog.AgentScenarios);
         Assert.All(DemoShowcaseCatalog.AgentScenarios, scenario => Assert.Single(DemoShowcaseCatalog.Scenarios, scenario));
     }
@@ -126,6 +128,17 @@ public class DemoShowcaseAgentsTests
         Assert.True(TimeOnly.TryParseExact(noticed.CheckOutTime, "HH:mm", out _));
         Assert.True(noticed.Cases >= AgentMemoryRules.CasesToPropose);
         Assert.All(DemoShowcaseCatalog.AgentMemories, memory => Assert.Contains(DemoShowcaseCatalog.Properties, property => property.Key == memory.PropertyKey));
+    }
+
+    [Fact]
+    public void BuilderAnswer_SaysThatItIsATestAndNothingOfAnybody()
+    {
+        var template = DemoShowcaseCatalog.AgentBuilderAnswer;
+
+        Assert.Contains("TEST", template.Question, StringComparison.Ordinal);
+        Assert.Null(AgentMemoryGuard.Refuse($"{template.Question}\n{template.Answer}"));
+        Assert.InRange(template.Answer.Length, 1, BuilderAnswered.MaxAnswerLength);
+        Assert.All(template.Functions, name => Assert.NotNull(BuilderWholeCatalog.Abilities.Find(name)));
     }
 
     [Fact]
@@ -247,7 +260,7 @@ public class DemoShowcaseAgentsTests
         string[] keys =
         [
             DemoShowcaseCatalog.AgentCleaningFlow.Key, DemoShowcaseCatalog.AgentPayFlow.Key, DemoShowcaseCatalog.AgentSolvedError.Key, DemoShowcaseCatalog.AgentArrivalsFlow.Key, DemoShowcaseCatalog.AgentWaitingRun.Key,
-            DemoShowcaseCatalog.AgentSuggestion.Key, DemoShowcaseCatalog.AgentConnectedSite.Key,
+            DemoShowcaseCatalog.AgentBuilderAnswer.Key, DemoShowcaseCatalog.AgentSuggestion.Key, DemoShowcaseCatalog.AgentConnectedSite.Key,
             DemoShowcaseCatalog.AgentStayOffer.Key, DemoShowcaseCatalog.AgentImprovedFlow.Key, DemoShowcaseCatalog.AgentLighterWork.Key, DemoShowcaseCatalog.AgentLighterWork.Flow.Key, .. DemoShowcaseCatalog.AgentMemories.Select(memory => memory.Key),
         ];
 

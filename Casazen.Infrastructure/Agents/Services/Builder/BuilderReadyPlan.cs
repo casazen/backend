@@ -13,13 +13,21 @@ internal static class BuilderReadyPlan
     public static PlanAnswer? Of(BuilderContext context, Understanding said, AgentRequestProposal? previous)
     {
         if (!said.Exact || said.Flows.Count > 0 || previous is not null || context.State.Files.Count > 0 || context.State.Place.FlowId is not null
-            || context.Abilities.Ready.FirstOrDefault(flow => flow.Key == said.Ready?.Trim()) is not { } ready)
+            || context.Abilities.Ready.FirstOrDefault(flow => flow.Key == said.Ready?.Trim()) is not { IsLowered: false } ready)
         {
             return null;
         }
 
         var names = context.State.Names;
         if (!SpeaksOfTheSame(names, ready) || SaysANumberOfItsOwn(context, ready))
+            return null;
+
+        // What they accepted is already as they want it. The rest starts from how they corrected the last ones.
+        if ((ready.Origin == BuilderReadyOrigin.Experience ? string.Empty : BuilderHints.HourFor(ready, context.Abilities.Learned)) is not { } hour)
+            return null;
+
+        // The words of a flow that name an hour would say the old one.
+        if (hour.Length > 0 && BuilderPlanReader.Numbers(ready.Description).Count > 0)
             return null;
 
         // A routine of no flow on the same moment may already do it: the model compares the two.
@@ -48,6 +56,7 @@ internal static class BuilderReadyPlan
             Ready = ready.Key,
             Name = ready.Name,
             Words = ready.Description,
+            Starts = hour.Length == 0 || !ready.Definition.Triggers.Any(HasAnHour) || SaysANumber(context) ? null : [.. ready.Definition.Triggers.Select(trigger => HasAnHour(trigger) ? trigger with { Time = hour } : trigger)],
             Houses = names.All(name => name.Kind != AgentRequestNameKind.House) ? null : [.. names.Where(name => name.Kind == AgentRequestNameKind.House).Select(context.Refs.Of)],
             Steps = [.. ready.Definition.Steps.Select(step => new PlanStep { Key = step.Key, Keep = true })],
         };
@@ -61,10 +70,20 @@ internal static class BuilderReadyPlan
             && written.All(id => names.Any(name => id.Equals(name.Id, StringComparison.OrdinalIgnoreCase)));
     }
 
+    private static bool HasAnHour(AgentFlowTrigger trigger) => !string.IsNullOrEmpty(trigger.Time);
+
+    private static bool SaysANumber(BuilderContext context)
+    {
+        var houses = NumbersOfTheNames(context);
+        return BuilderPlanReader.Numbers(context.Said).Any(number => !houses.Contains(number));
+    }
+
+    private static IReadOnlySet<decimal> NumbersOfTheNames(BuilderContext context) => BuilderPlanReader.Numbers(string.Join(' ', context.State.Names.Select(name => $"{name.Words} {name.Label}")));
+
     private static bool SaysANumberOfItsOwn(BuilderContext context, BuilderReadyFlow ready)
     {
         var known = BuilderPlanReader.Numbers($"{ready.Definition.ToJson()} {ready.Description} {string.Join(' ', ready.Scripts.Select(script => $"{script.Code} {script.Explanation}"))} {AgentJson.Serialize(ready.Routines)} {(ready.Origin == BuilderReadyOrigin.Experience ? ready.Asked : string.Empty)}");
-        var houses = BuilderPlanReader.Numbers(string.Join(' ', context.State.Names.Select(name => $"{name.Words} {name.Label}")));
+        var houses = NumbersOfTheNames(context);
         return BuilderPlanReader.Numbers(context.Said).Any(number => !known.Contains(number) && !houses.Contains(number));
     }
 

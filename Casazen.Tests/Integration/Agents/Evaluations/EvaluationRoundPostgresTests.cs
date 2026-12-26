@@ -5,6 +5,7 @@ using Casazen.Core.Agents;
 using Casazen.Core.Agents.Contracts;
 using Casazen.Core.Agents.Entities;
 using Casazen.Core.Agents.Enums;
+using Casazen.Core.Agents.Models;
 using Casazen.Core.Exceptions;
 using Casazen.Core.Services;
 using Casazen.Infrastructure.Agents.Jobs;
@@ -283,7 +284,7 @@ public sealed class EvaluationRoundPostgresTests(EvaluationFactory factory) : IA
             Assert.Equal((HttpStatusCode.Forbidden, "evaluation_not_allowed"), (refused.StatusCode, (await JsonAsync(refused)).GetProperty("code").GetString()));
             var list = await staff.GetFromJsonAsync<JsonElement>(Root);
             Assert.Equal((false, AgentEvaluationReasons.Production), (list.GetProperty("allowed").GetBoolean(), list.GetProperty("reasonCode").GetString()));
-            await InScopeAsync(services => Assert.ThrowsAsync<DomainForbiddenException>(() => services.GetRequiredService<IAgentEvaluationService>().StartOnceAsync("giro", AgentEvaluationSet.Small, CancellationToken.None)));
+            await InScopeAsync(services => Assert.ThrowsAsync<DomainForbiddenException>(() => services.GetRequiredService<IAgentEvaluationService>().StartOnceAsync("giro", new AgentEvaluationSelection(AgentEvaluationSet.Small), CancellationToken.None)));
 
             // Also one that was already in the queue.
             await PlayAsync(queued, [Case("uno", _ => throw new InvalidOperationException("This one must not begin."))]);
@@ -305,7 +306,7 @@ public sealed class EvaluationRoundPostgresTests(EvaluationFactory factory) : IA
             AgentEvaluation? started = null;
             try
             {
-                await InScopeAsync(async services => started = await services.GetRequiredService<IAgentEvaluationService>().StartOnceAsync(code, AgentEvaluationSet.Small, CancellationToken.None));
+                await InScopeAsync(async services => started = await services.GetRequiredService<IAgentEvaluationService>().StartOnceAsync(code, new AgentEvaluationSelection(AgentEvaluationSet.Small), CancellationToken.None));
             }
             catch (DomainConflictException)
             {
@@ -336,7 +337,7 @@ public sealed class EvaluationRoundPostgresTests(EvaluationFactory factory) : IA
     private async Task<Guid> StartAsync()
     {
         var id = Guid.Empty;
-        await InScopeAsync(async services => id = (await services.GetRequiredService<IAgentEvaluationService>().StartAsync(AgentEvaluationSet.Small, "auth0|platform-admin", CancellationToken.None)).Id);
+        await InScopeAsync(async services => id = (await services.GetRequiredService<IAgentEvaluationService>().StartAsync(new AgentEvaluationSelection(AgentEvaluationSet.Small), "auth0|platform-admin", CancellationToken.None)).Id);
         return id;
     }
 

@@ -36,7 +36,13 @@ public class AgentEvaluationPermissionTests
     [Theory]
     [InlineData("giro-1:small", "giro-1", AgentEvaluationSet.Small)]
     [InlineData(" giro-1 : FULL ", "giro-1", AgentEvaluationSet.Full)]
-    public void ReadStart_CodeAndSet_AreUnderstood(string wanted, string code, AgentEvaluationSet set) => Assert.Equal((code, set), AgentEvaluationOptions.ReadStart(wanted));
+    [InlineData("giro-1:train@2/4,family=pulizie.ritardo,times=3", "giro-1", AgentEvaluationSet.Train)]
+    public void ReadStart_CodeAndSelection_AreUnderstood(string wanted, string code, AgentEvaluationSet set)
+    {
+        var start = AgentEvaluationOptions.ReadStart(wanted);
+
+        Assert.Equal((code, set), (start?.Code, start?.Selection.Set));
+    }
 
     [Theory]
     [InlineData("giro-1")]

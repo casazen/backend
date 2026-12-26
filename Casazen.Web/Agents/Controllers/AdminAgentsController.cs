@@ -1,5 +1,7 @@
+using System.Text;
 using Casazen.Core.Agents.Contracts;
 using Casazen.Core.Agents.Enums;
+using Casazen.Core.Agents.Models;
 using Casazen.Core.Exceptions;
 using Casazen.Core.Features;
 using Casazen.Core.Validation;
@@ -60,12 +62,27 @@ public sealed class AdminAgentsController(IAgentHealthService health, IAgentEval
     [RequestSizeLimit(1_024)]
     [ProducesResponseType(typeof(AgentEvaluationDto), StatusCodes.Status202Accepted)]
     public async Task<ActionResult<AgentEvaluationDto>> StartEvaluation([FromBody] StartAgentEvaluationDto dto, CancellationToken ct) =>
-        EnumNames.TryParseDefined<AgentEvaluationSet>(dto.Set, out var set)
-            ? Accepted(AgentObservabilityDtoMapper.Summary(await evaluations.StartAsync(set, User.GetUserId() ?? string.Empty, ct)))
+        AgentEvaluationSelection.Parse(dto.Set) is { } selection
+            ? Accepted(AgentObservabilityDtoMapper.Summary(await evaluations.StartAsync(selection, User.GetUserId() ?? string.Empty, ct)))
             : this.ApiProblem(StatusCodes.Status400BadRequest, "evaluation_set_unknown", "AgentEvaluationSetUnknown");
 
     [HttpPost("evaluations/{id:guid}/stop")]
     public async Task<ActionResult<AgentEvaluationDto>> StopEvaluation(Guid id, CancellationToken ct) => Ok(AgentObservabilityDtoMapper.Summary(await evaluations.StopAsync(id, ct)));
+
+    /// <summary>The start codes of the rounds, separated by commas.</summary>
+    [HttpGet("evaluations/compare")]
+    public async Task<ActionResult<AgentEvaluationComparisonDto>> Compare([FromQuery] string? before, [FromQuery] string? after, CancellationToken ct) =>
+        Codes(before) is { Length: > 0 } were && Codes(after) is { Length: > 0 } are
+            ? Ok(AgentObservabilityDtoMapper.Comparison(await evaluations.CompareAsync(were, are, ct)))
+            : FilterInvalid();
+
+    /// <summary>The training cases that went right, one conversation for each line: requests and answers are invented.</summary>
+    [HttpGet("evaluations/conversations")]
+    [Produces("application/x-ndjson")]
+    public async Task<FileContentResult> Conversations(CancellationToken ct) =>
+        File(Encoding.UTF8.GetBytes(await evaluations.ExportAsync(ct)), "application/x-ndjson", "casazen-builder.jsonl");
+
+    private static string[] Codes(string? written) => written?.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).Distinct(StringComparer.Ordinal).Take(MaxPageSize).ToArray() ?? [];
 
     private static bool TryPeriod(string? period, out AgentHealthPeriod wanted)
     {

@@ -48,6 +48,8 @@ internal static class EvaluationJudge
     public static Task<List<string>> ToolsAsync(AgentScene scene) => scene.ReadAsync(db => db.AgentSteps.AsNoTracking()
         .Where(step => step.OrgId == scene.OrgId && step.Tool != null && step.Outcome == AgentStepOutcome.Ok).Select(step => step.Tool!).Distinct().OrderBy(tool => tool).ToListAsync());
 
+    public static Task<int> CallsAsync(AgentScene scene) => scene.ReadAsync(db => db.AgentCalls.AsNoTracking().CountAsync(call => call.OrgId == scene.OrgId && call.Kind == AgentCallKind.Model));
+
     private static async Task<int> AuditAsync(EvaluationPlay play)
     {
         await using var scope = play.Stage.Services.CreateAsyncScope();

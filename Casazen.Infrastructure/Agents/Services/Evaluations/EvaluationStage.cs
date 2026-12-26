@@ -38,10 +38,14 @@ public sealed class AgentEvaluationBlueprint(IServiceCollection services)
     // The round counts its own tokens, and nobody pays for these with the credit of an organization. No site is entered: behind it there is an authority.
     private static readonly string[] Off = [FeatureFlags.AiTokenCredit, FeatureFlags.AgentBrowser, FeatureFlags.AgentSpidAccess];
 
+    // In a round of the training everything else is as this environment has it: the Builder is tried with what a person finds in the app.
+    private static readonly string[] OffInTraining = [FeatureFlags.AgentBrowser, FeatureFlags.AgentSpidAccess];
+    private static readonly string[] OnInTraining = [FeatureFlags.AgentObservability];
+
     // The round has no key to pay with and no browser to open a site with, whatever the configuration of the environment says.
     private static readonly string[] Emptied = ["Stripe:SecretKey", "Stripe:WebhookSecret", "AgentPortals:Browser:Url", "AgentPortals:Browser:Key", "AgentPortals:Mailbox:ApiKey"];
 
-    public EvaluationStage Open(IServiceProvider application, string connectionString, AiOptions ai, long tokenLimit, Action overLimit)
+    public EvaluationStage Open(IServiceProvider application, string connectionString, AiOptions ai, long tokenLimit, Action overLimit, bool asInTheApp = false)
     {
         ArgumentNullException.ThrowIfNull(application);
         ArgumentNullException.ThrowIfNull(ai);
@@ -55,7 +59,7 @@ public sealed class AgentEvaluationBlueprint(IServiceCollection services)
             copy.Add(service);
 
         copy.RemoveAll<IHostedService>();
-        Replace(copy, Configuration(application.GetRequiredService<IConfiguration>(), connectionString));
+        Replace(copy, Configuration(application.GetRequiredService<IConfiguration>(), connectionString, asInTheApp));
         Replace(copy, application.GetRequiredService<ILoggerFactory>());
         // The names of the people are encrypted by the model of the database, which is built once for the whole process: with other keys it would have to be built again for every round.
         Replace(copy, application.GetRequiredService<IDataProtectionProvider>());
@@ -99,10 +103,10 @@ public sealed class AgentEvaluationBlueprint(IServiceCollection services)
         });
     }
 
-    private static IConfiguration Configuration(IConfiguration application, string connectionString)
+    private static IConfiguration Configuration(IConfiguration application, string connectionString, bool asInTheApp)
     {
-        var changes = On.Select(flag => KeyValuePair.Create($"Features:{flag}", (string?)"true"))
-            .Concat(Off.Select(flag => KeyValuePair.Create($"Features:{flag}", (string?)"false")))
+        var changes = (asInTheApp ? OnInTraining : On).Select(flag => KeyValuePair.Create($"Features:{flag}", (string?)"true"))
+            .Concat((asInTheApp ? OffInTraining : Off).Select(flag => KeyValuePair.Create($"Features:{flag}", (string?)"false")))
             .Concat(Emptied.Select(key => KeyValuePair.Create(key, (string?)string.Empty)))
             .Append(KeyValuePair.Create("ConnectionStrings:DefaultConnection", (string?)connectionString));
         return new ConfigurationBuilder().AddConfiguration(application).AddInMemoryCollection(changes).Build();
@@ -125,6 +129,13 @@ public sealed class EvaluationStage(ServiceProvider services, EvaluationClock cl
     public OutsideLedger Ledger => ledger;
 
     public EvaluationBudget Budget => budget;
+
+    /// <summary>The functions of the agents that are on here.</summary>
+    public string[] AgentFlags()
+    {
+        var features = services.GetRequiredService<IFeatureFlags>();
+        return [.. FeatureFlags.All.Where(flag => flag.StartsWith("Agent", StringComparison.Ordinal) && features.IsEnabled(flag)).Order(StringComparer.Ordinal)];
+    }
 
     public async ValueTask DisposeAsync()
     {

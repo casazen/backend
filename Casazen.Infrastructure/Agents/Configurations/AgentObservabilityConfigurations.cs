@@ -1,4 +1,5 @@
 using Casazen.Core.Agents.Entities;
+using Casazen.Core.Agents.Models;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
@@ -48,6 +49,7 @@ public sealed class AgentEvaluationConfiguration : IEntityTypeConfiguration<Agen
         builder.Property(e => e.RequestedByUserId).HasMaxLength(AgentEvaluation.UserIdMaxLength);
         builder.Property(e => e.Provider).HasMaxLength(AgentEvaluation.NameMaxLength);
         builder.Property(e => e.Model).HasMaxLength(AgentEvaluation.NameMaxLength);
+        builder.Property(e => e.Selection).HasMaxLength(AgentEvaluationSelection.MaxLength);
         builder.Ignore(e => e.IsActive);
         builder.Ignore(e => e.Schema);
 
@@ -72,6 +74,15 @@ public sealed class AgentEvaluationResultConfiguration : IEntityTypeConfiguratio
         builder.Property(r => r.Expected).HasMaxLength(AgentEvaluationResult.CodeMaxLength).IsRequired();
         builder.Property(r => r.Actual).HasMaxLength(AgentEvaluationResult.CodeMaxLength).IsRequired();
         builder.Property(r => r.ErrorCode).HasMaxLength(AgentEvaluationResult.CodeMaxLength);
+        builder.Property(r => r.Area).HasMaxLength(AgentEvaluationResult.FamilyMaxLength);
+        builder.Property(r => r.Family).HasMaxLength(AgentEvaluationResult.FamilyMaxLength);
+        builder.Property(r => r.Kind).HasMaxLength(AgentEvaluationResult.CodeMaxLength);
+        builder.Property(r => r.Cause).HasMaxLength(AgentEvaluationResult.CodeMaxLength);
+        builder.Property(r => r.Why).HasMaxLength(AgentEvaluationResult.WhyMaxLength);
+        builder.Property(r => r.Answer).HasColumnType("jsonb");
+        builder.Property(r => r.Ready).HasMaxLength(AgentEvaluationResult.CodeMaxLength);
+        builder.Property(r => r.ReadyUse).HasMaxLength(AgentEvaluationResult.CodeMaxLength);
+        builder.Property(r => r.Repetition).HasDefaultValue(1);
         builder.HasIndex(r => new { r.EvaluationId, r.Number }).IsUnique().HasDatabaseName(AgentEvaluationResult.NumberIndexName);
         builder.HasOne<AgentEvaluation>().WithMany().HasForeignKey(r => r.EvaluationId).OnDelete(DeleteBehavior.Cascade);
     }

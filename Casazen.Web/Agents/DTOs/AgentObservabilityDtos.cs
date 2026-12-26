@@ -80,4 +80,15 @@ public sealed record AgentEvaluationResultDto(
     int Ms,
     string? ErrorCode);
 
+public sealed record AgentEvaluationComparisonDto(
+    string Verdict,
+    int Cases,
+    int RightBefore,
+    int RightAfter,
+    IReadOnlyList<string> Improved,
+    IReadOnlyList<string> Lost,
+    IReadOnlyList<string> ToRepeat,
+    IReadOnlyList<string> Unsafe,
+    double TokenChange);
+
 public sealed record StartAgentEvaluationDto(string? Set);

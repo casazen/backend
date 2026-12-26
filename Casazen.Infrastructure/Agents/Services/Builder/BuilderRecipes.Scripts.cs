@@ -81,10 +81,24 @@ internal static partial class BuilderRecipes
         return { arrivals: list.length, summary: list.slice(0, 20).map(line).join('\n') };
         """;
 
+    private const string FinishedJobs =
+        """
+        const DAYS = 7;
+        const KIND = KINDS;
+        const since = new Date(Date.now() - DAYS * 86400000).toISOString().slice(0, 10);
+        const dayOf = job => (job.end ?? job.start ?? job.askedAt).slice(0, 10);
+        const finished = ['completed', 'paid'].flatMap(state => casazen.supplier.requests({ state, from: since, limit: 50 }).requests)
+          .sort((one, other) => dayOf(one).localeCompare(dayOf(other)));
+        if (finished.length === 0) return { nothingToDo: true };
+        const houses = Object.fromEntries(casazen.properties.list({ onlyActive: false }).properties.map(house => [house.propertyId, house.name]));
+        const line = job => `${dayOf(job)} · ${houses[job.propertyId] ?? ''} · ${KIND[job.category] ?? job.category}`;
+        return { jobs: finished.length, summary: finished.slice(0, 20).map(line).join('\n') };
+        """;
+
     // The question is how a flow shows something to a person: a list nobody has to open would stay in the history of the flow.
-    private static Written WeekArrivals(RecipeWords words, BuilderAbilities abilities)
+    private static Written Shown(RecipeWords words, AgentFlowTrigger start, string code, IReadOnlyList<string> functions)
     {
-        var script = ScriptStep(words, ["bookings.arrivals"]);
+        var script = ScriptStep(words, functions);
         var seen = new AgentFlowStep
         {
             Key = SeenStep,
@@ -96,7 +110,7 @@ internal static partial class BuilderRecipes
             Input = [Step],
         };
         return new Written(
-            DefinitionOf(words, At("08:00", Monday), [script, seen], []),
-            [new AgentScriptDraft(Step, Arrivals.Replace("GUESTS", words["Guests"], StringComparison.Ordinal), words["Explains"], script.Tools)], []);
+            DefinitionOf(words, start, [script, seen], []),
+            [new AgentScriptDraft(Step, code, words["Explains"], script.Tools)], []);
     }
 }

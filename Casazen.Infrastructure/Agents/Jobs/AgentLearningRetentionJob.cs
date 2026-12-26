@@ -13,7 +13,7 @@ namespace Casazen.Infrastructure.Agents.Jobs;
 
 /// <summary>Deletes what has been kept long enough. It runs with the engine off too: turning a function off never makes its data stay longer.</summary>
 [DisableConcurrentExecution(timeoutInSeconds: 60)]
-public sealed class AgentLearningRetentionJob(AppDbContext db, BuilderDraftCleaner drafts, IFeatureFlags featureFlags, TimeProvider clock, ILogger<AgentLearningRetentionJob> logger)
+public sealed class AgentLearningRetentionJob(AppDbContext db, BuilderDraftCleaner drafts, BuilderSignals signals, IFeatureFlags featureFlags, TimeProvider clock, ILogger<AgentLearningRetentionJob> logger)
 {
     public const string RecurringJobId = "agent-learning-retention";
     public const string Cron = "25 3 * * *";
@@ -26,15 +26,16 @@ public sealed class AgentLearningRetentionJob(AppDbContext db, BuilderDraftClean
         var suggestions = await db.AutomationSuggestions.IgnoreQueryFilters([AppDbContext.TenantQueryFilter])
             .Where(s => s.Status == AutomationSuggestionStatus.Proposed && s.UpdatedAt < oldestAction).ExecuteDeleteAsync(ct);
         await drafts.DiscardExpiredAsync(now, ct);
+        var kept = await signals.KeepFromWhatExpiresAsync(now, ct);
         var requests = await DeleteRequestsAsync(now, ct);
 
         var asked = await AskAgainAsync(now, ct);
         var memories = await DeleteMemoriesAsync(now, ct);
         var lessons = await DeleteLessonsAsync(now, ct);
-        var experiences = await DeleteExperiencesAsync(now, ct);
+        var experiences = await DeleteExperiencesAsync(now, ct) + await DeleteSignalsAsync(now, ct);
         logger.LogInformation(
-            "Agent learning retention: {Actions} actions, {Suggestions} suggestions, {Requests} requests, {Memories} memories, {Lessons} lessons and {Experiences} experiences deleted, {Asked} memories to confirm again",
-            actions, suggestions, requests, memories, lessons, experiences, asked);
+            "Agent learning retention: {Actions} actions, {Suggestions} suggestions, {Requests} requests, {Memories} memories, {Lessons} lessons and {Experiences} experiences deleted, {Kept} refused drafts learned, {Asked} memories to confirm again",
+            actions, suggestions, requests, memories, lessons, experiences, kept, asked);
     }
 
     // Nobody can open them any more. The flow, the booking or the message they left stays in its own place, and so does the line of each write, without what it answered.
@@ -77,6 +78,18 @@ public sealed class AgentLearningRetentionJob(AppDbContext db, BuilderDraftClean
         var flows = db.AgentFlows.IgnoreQueryFilters();
         return await db.AgentBuilderExperiences.IgnoreQueryFilters([AppDbContext.TenantQueryFilter])
             .Where(row => row.CreatedAt < oldest || !flows.Any(flow => flow.Id == row.FlowId && flow.OrgId == row.OrgId && flow.DeletedAt == null))
+            .ExecuteDeleteAsync(ct);
+    }
+
+    private async Task<int> DeleteSignalsAsync(DateTime now, CancellationToken ct)
+    {
+        var oldest = now.AddDays(-AgentBuilderSignal.RetentionDays);
+        var houses = db.Properties.IgnoreQueryFilters();
+        var suppliers = db.TrustedSuppliers.IgnoreQueryFilters();
+        return await db.AgentBuilderSignals.IgnoreQueryFilters([AppDbContext.TenantQueryFilter])
+            .Where(row => row.CreatedAt < oldest || (row.SubjectId != null
+                && !houses.Any(house => house.Id == row.SubjectId && house.OrgId == row.OrgId && !house.IsDeleted)
+                && !suppliers.Any(supplier => supplier.OrgId == row.OrgId && supplier.SupplierOrgId == row.SubjectId && supplier.RemovedAt == null)))
             .ExecuteDeleteAsync(ct);
     }
 

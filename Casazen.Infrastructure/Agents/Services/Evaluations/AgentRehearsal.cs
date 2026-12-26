@@ -93,6 +93,8 @@ public sealed class AgentRehearsal(IServiceProvider services, TimeProvider clock
         var db = scope.GetRequiredService<AppDbContext>();
         var now = Now;
         var open = db.AgentRuns.Where(run => run.OrgId == orgId).Where(AgentFlowRules.IsActive);
+        await db.AgentFlows.Where(flow => flow.OrgId == orgId && flow.Status == AgentFlowStatus.Active).ExecuteUpdateAsync(set => set.SetProperty(flow => flow.Status, AgentFlowStatus.Paused), ct);
+        await db.Routines.Where(routine => routine.OrgId == orgId && routine.Active).ExecuteUpdateAsync(set => set.SetProperty(routine => routine.Active, false), ct);
         await db.AgentWaits.Where(wait => wait.ResolvedAt == null && open.Select(run => run.Id).Contains(wait.RunId)).ExecuteUpdateAsync(set => set.SetProperty(wait => wait.ResolvedAt, now), ct);
         return await open.ExecuteUpdateAsync(set => set.SetProperty(run => run.Status, AgentRunStatus.Cancelled).SetProperty(run => run.EndedAt, now), ct);
     });

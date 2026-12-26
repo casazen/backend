@@ -2,6 +2,7 @@ using Casazen.Core.Agents;
 using Casazen.Core.Agents.Contracts;
 using Casazen.Core.Agents.Enums;
 using Casazen.Core.Agents.Models;
+using Casazen.Infrastructure.Agents.Services.Knowledge;
 
 namespace Casazen.Infrastructure.Agents.Services.Builder;
 
@@ -19,6 +20,9 @@ internal sealed record BuilderFocus(IReadOnlyList<AgentToolDescriptor> Functions
     private const int MostSpecialists = 3;
 
     public IReadOnlyList<BuilderReadyFlow> Ready { get; init; } = [];
+
+    /// <summary>None when the flow starts from one that is there: it already says more than a card.</summary>
+    public IReadOnlyList<KnowledgeCard> Cards { get; init; } = [];
 
     public IReadOnlyList<AgentSpecialistCard> Specialists { get; init; } = [];
 
@@ -52,6 +56,7 @@ internal sealed record BuilderFocus(IReadOnlyList<AgentToolDescriptor> Functions
         return new BuilderFocus(functions)
         {
             Ready = !onlyRoutines ? ready : learned is null ? [] : [learned],
+            Cards = learned is null && definitions.Count == 0 ? context.Near.Cards(context.Said) : [],
             Specialists = learned is null || learned.Definition.UsesAi() ? SpecialistsOf(abilities, functions) : [],
             Routines = routines,
             Scripts = !onlyRoutines && abilities.Kinds.Contains(AgentStepKind.Script),
@@ -73,7 +78,7 @@ internal sealed record BuilderFocus(IReadOnlyList<AgentToolDescriptor> Functions
             Ready = [.. abilities.Ready.Where(flow => flow.Key == plan.Ready)],
             Specialists = steps.Any(step => IsOf(step, AgentStepKind.Agent)) ? SpecialistsOf(abilities, functions) : [],
             Routines = abilities.Routine is not null && steps.Any(step => IsOf(step, AgentStepKind.Routine)),
-            Scripts = abilities.Kinds.Contains(AgentStepKind.Script) && (steps.Any(step => IsOf(step, AgentStepKind.Script)) || problems.Any(problem => problem.Code is BuilderProblem.NamesSomebody or BuilderProblem.WhyMissing)),
+            Scripts = abilities.Kinds.Contains(AgentStepKind.Script) && (steps.Any(step => IsOf(step, AgentStepKind.Script)) || problems.Any(problem => problem.Code is BuilderProblem.NamesSomebody or BuilderProblem.WhyMissing or BuilderArchitect.AgentNotNeeded)),
         };
     }
 

@@ -174,6 +174,10 @@ public static partial class DemoShowcaseCatalog
         new("checkout-villa-lago", "villa-lago", Text: null, CheckOutTime: "11:00", Cases: 4, Scenario.AgentMemories),
     ];
 
+    /// <summary>What the host answered to the Builder once: it is read among the memories, and is the first choice when the same is asked again.</summary>
+    public static DemoAgentBuilderAnswerTemplate AgentBuilderAnswer { get; } = new(
+        "orario-elenco-arrivi", ["bookings.arrivals"], "A che ora preparo l'elenco degli arrivi? (TEST)", "Alle 8:30", Scenario.AgentBuilderAnswer);
+
     /// <summary>What CasaZen would notice of a host who raises the prices of the weekend by hand, week after week.</summary>
     public static DemoAgentSuggestionTemplate AgentSuggestion { get; } = new(
         "prezzi-fine-settimana",
@@ -299,7 +303,7 @@ public static partial class DemoShowcaseCatalog
     public static IReadOnlyList<string> AgentScenarios { get; } =
     [
         AgentRoutineFlow.Scenario, AgentCleaningFlow.Scenario, AgentPayFlow.Scenario, AgentArrivalsFlow.Scenario, AgentWaitingRun.Scenario, Scenario.AgentUpdateNotice,
-        .. AgentMemories.Select(memory => memory.Scenario).Distinct(StringComparer.Ordinal), AgentSuggestion.Scenario, AgentConnectedSite.Scenario,
+        .. AgentMemories.Select(memory => memory.Scenario).Distinct(StringComparer.Ordinal), AgentBuilderAnswer.Scenario, AgentSuggestion.Scenario, AgentConnectedSite.Scenario,
         AgentStayOffer.Scenario, AgentImprovement.Scenario, AgentLighterWork.Scenario, AgentSolvedError.Scenario, AgentOutsideAccess.Scenario,
     ];
 }
@@ -323,6 +327,8 @@ public sealed record DemoAgentNoticeTemplate(
 
 /// <param name="Text">What the host said; null for a habit CasaZen noticed and proposes.</param>
 public sealed record DemoAgentMemoryTemplate(string Key, string PropertyKey, string? Text, string? CheckOutTime, int Cases, string Scenario);
+
+public sealed record DemoAgentBuilderAnswerTemplate(string Key, IReadOnlyList<string> Functions, string Question, string Answer, string Scenario);
 
 public sealed record DemoAgentSuggestionTemplate(string Key, AutomationPattern Pattern, string Scenario);
 

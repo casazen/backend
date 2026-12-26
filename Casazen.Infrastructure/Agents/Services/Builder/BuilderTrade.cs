@@ -1,0 +1,290 @@
+using System.Globalization;
+using System.Text.RegularExpressions;
+using Casazen.Core.Agents;
+using Casazen.Core.Agents.Enums;
+using Casazen.Core.Agents.Models;
+using Casazen.Core.Bookings.Contracts;
+using Casazen.Core.Cleaning;
+using Casazen.Core.Cleaning.Contracts;
+using Casazen.Core.Entities.Enums;
+using Casazen.Core.Regulatory;
+using Casazen.Core.Services;
+
+namespace Casazen.Infrastructure.Agents.Services.Builder;
+
+/// <summary>Where the work of a stay belongs, in the order in which it happens.</summary>
+internal enum BuilderPhase
+{
+    Booking,
+    Arrival,
+    Stay,
+    Departure,
+    Cleaning,
+    Compliance,
+    Accounting,
+}
+
+/// <summary>A moment of a stay: some hours after its arrival or its departure, before them when negative.</summary>
+internal readonly record struct BuilderMoment(string Anchor, int Hours)
+{
+    public bool IsBeforeArrival => Anchor == AgentDeadlineAnchors.CheckIn && Hours < 0;
+
+    public bool IsBeforeDeparture => Anchor == AgentDeadlineAnchors.CheckIn ? Hours <= 0 : Hours < 0;
+
+    /// <summary>A departure is always later than its arrival, but how much before it a moment may be nobody knows: only what is close to it is surely after the arrival.</summary>
+    public bool IsAfterArrival => Anchor == AgentDeadlineAnchors.CheckIn ? Hours >= 0 : Hours > -BuilderTrade.ShortestStayHours;
+}
+
+/// <summary>
+/// What the work around a stay needs and when it is too late for it. The terms are the ones the rest of CasaZen works with: here they are only put in order, to find in a plan the mistakes
+/// that somebody of the trade would not make.
+/// </summary>
+internal static partial class BuilderTrade
+{
+    public const string PaidBeforeCheck = "trade.paid_before_check";
+    public const string ReadyBeforeClean = "trade.ready_before_clean";
+    public const string WrongStay = "trade.wrong_stay";
+    public const string StartTooLate = "trade.start_too_late";
+    public const string MessageAfterArrival = "trade.message_after_arrival";
+    public const string ReviewBeforeDeparture = "trade.review_before_departure";
+    public const string ReportBeforeArrival = "trade.report_before_arrival";
+
+    public const string PaymentNotWanted = "trade.payment_not_wanted";
+
+    public const string WorkChecked = "supplier.work_checked";
+    public const string CleaningCompleted = "cleaning.completed";
+    public const string PreparePayment = "supplier.payment.prepare";
+    public const string HouseNotice = "guests.send_house_notice";
+
+    private const string PayingWord = @"\b(?:pag(?:a|are|ar\p{L}+|ament[oi]|hi|hiamo)|pay|pays|paying|payments?)\b";
+
+    private const string PhotosPresent = "cleaning.photosPresent";
+    private const string AtRisk = "cleaning.at_risk";
+    private const string Proven = "compliance.proven";
+
+    /// <summary>One night: from the check-in of a day to the check-out of the next.</summary>
+    public static readonly int ShortestStayHours = 24 - HoursBetweenStays;
+
+    /// <summary>How long after a departure a cleaning can still be asked for, when guests arrive on the same day.</summary>
+    public static readonly int LatestCleaningHours = (int)(TimeSpan.FromHours(HoursBetweenStays) - TimeSpan.FromMinutes(CleaningSchedule.DefaultDurationMinutes) - CleaningCaseRules.ArrivalMargin).TotalHours;
+
+    private static readonly string[] OtherStays = ["bookings.search", "bookings.list", "bookings.arrivals", "supplier.requests"];
+    private static readonly string[] AskForCleaning = ["supplier.request", "supplier.replace"];
+    private static readonly string[] AboutCleaning = ["supplier.request", "supplier.remind", "supplier.replace", "supplier.accept_offer", "supplier.decline_offer", HouseNotice];
+    private static readonly string[] OtherDates = ["stays.check_change", "stays.offer_change"];
+    private static readonly string[] ToGetIn = [MessageTemplateRenderer.AccessCodeVariable, MessageTemplateRenderer.CheckInMethodVariable, MessageTemplateRenderer.CheckInLinkVariable];
+
+    public static bool IsAboutTrade(string code) => code.StartsWith("trade.", StringComparison.Ordinal);
+
+    private static int HoursBetweenStays => (int)(BookingFlowRules.FallbackCheckInTime - BookingFlowRules.FallbackCheckOutTime).TotalHours;
+
+    public static BuilderPhase? PhaseOf(string function) => function switch
+    {
+        _ when IsAboutCleaning(function) => BuilderPhase.Cleaning,
+        _ when function is PreparePayment || function.StartsWith("owners.", StringComparison.Ordinal) => BuilderPhase.Accounting,
+        _ when function.StartsWith("compliance.", StringComparison.Ordinal) || function.StartsWith("alloggiati.", StringComparison.Ordinal) || function.StartsWith("istat.", StringComparison.Ordinal) => BuilderPhase.Compliance,
+        _ when function.StartsWith("stays.", StringComparison.Ordinal) || function is "bookings.create" or "bookings.quote" => BuilderPhase.Booking,
+        _ when function is "guests.read_message" or "guests.reply" or "guests.requests" => BuilderPhase.Stay,
+        _ => null,
+    };
+
+    /// <summary>The one thing of the trade that matters most for these functions, for the model to read before it writes. <c>null</c> when none does.</summary>
+    public static string? LineFor(IEnumerable<string> functions)
+    {
+        var names = functions.ToList();
+        if (names.Contains(PreparePayment))
+            return $"A supplier is paid only for verified work: the check {WorkChecked} comes before.";
+        if (names.Contains(HouseNotice))
+            return $"Guests hear that the house is ready only after the check {CleaningCompleted}.";
+
+        return names.Select(PhaseOf).FirstOrDefault(phase => phase is not null) switch
+        {
+            BuilderPhase.Cleaning => string.Create(
+                CultureInfo.InvariantCulture,
+                $"The cleaning belongs to the stay that leaves and ends {CleaningCaseRules.ArrivalMargin.TotalMinutes} minutes before the next arrival, often on the same day: start from beforeCheckout or checkoutOccurred."),
+            BuilderPhase.Booking when names.Exists(OtherDates.Contains) => "Other dates can be offered only before the arrival: start from beforeCheckin or from the message of the guest.",
+            BuilderPhase.Compliance when names.Exists(name => !name.StartsWith("istat.", StringComparison.Ordinal)) => string.Create(
+                CultureInfo.InvariantCulture,
+                $"Guests are reported to the police from the day of the arrival, within {AlloggiatiTerms.OrdinaryTerm.TotalHours} hours, {AlloggiatiTerms.ShortStayTerm.TotalHours} for the shortest stays."),
+            _ => null,
+        };
+    }
+
+    /// <summary>They asked for something about finished work and said that nobody has to be paid. Who asks for a payment too, only not in every case, is not one of them.</summary>
+    public static bool PaysAgainstTheWish(string said, AgentFlowDefinition definition) =>
+        definition.Steps.Any(step => step.Target == AgentBuiltinKeys.SupplierPayment || step.Tools.Contains(PreparePayment))
+        && WithoutPaying().IsMatch(said) && !Paying().IsMatch(WithoutPaying().Replace(said, string.Empty));
+
+    [GeneratedRegex($@"\b(?:senza|without)\s+(?:\p{{L}}+\s+){{0,3}}?{PayingWord}", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex WithoutPaying();
+
+    [GeneratedRegex(PayingWord, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex Paying();
+
+    /// <summary>A check put before the step that needs it, where that is the only thing missing.</summary>
+    public static (AgentFlowDefinition Definition, IReadOnlyList<string> Codes) WithMissingChecks(AgentFlowDefinition definition, AgentFlowDefinition? before, BuilderAbilities abilities)
+    {
+        var codes = new List<string>();
+        foreach (var step in definition.Steps.Where(step => !BuilderSteps.IsKept(step, before)).ToList())
+        {
+            var (code, check, name) = IsPaidUnchecked(definition, step) && OnlyPrepares(step) ? (PaidBeforeCheck, WorkChecked, AgentBuilderTexts.Of("StepWorkChecked"))
+                : IsReadyUnchecked(definition, step) && step.Tools is [HouseNotice] ? (ReadyBeforeClean, CleaningCompleted, AgentBuilderTexts.Of("StepHouseClean"))
+                : (string.Empty, string.Empty, string.Empty);
+            if (code.Length == 0 || !abilities.Kinds.Contains(AgentStepKind.Check) || !abilities.Vocabulary.Checks.Contains(check))
+                continue;
+
+            definition = BuilderSteps.WithCheckBefore(definition, step.Key, check, name);
+            codes.Add(code);
+        }
+
+        return (definition, codes);
+    }
+
+    public static IEnumerable<BuilderProblem> ProblemsOf(AgentFlowDefinition definition)
+    {
+        for (var i = 0; i < definition.Steps.Count; i++)
+        {
+            var step = definition.Steps[i];
+            var path = BuilderSteps.PathOf(i);
+            if (IsPaidUnchecked(definition, step))
+                yield return new BuilderProblem(PaidBeforeCheck, path, $"the work is not verified yet when this starts. Put a check step with {WorkChecked} before it, or start from activityCompleted");
+            if (IsReadyUnchecked(definition, step))
+                yield return new BuilderProblem(ReadyBeforeClean, path, $"nothing says that the house is clean yet. Put a check step with {CleaningCompleted} before it");
+            if (IsAboutTheNextCleaning(definition, step))
+                yield return new BuilderProblem(WrongStay, path, "here the cleaning is the one after the stay that arrives, not the one before it. To have the house clean for the arrival start from beforeCheckout or checkoutOccurred, with the deadline nextArrival");
+            if (LooksOnlyAtItsStay(step) && step.Tools.Any(AskForCleaning.Contains) && StartsAlways(definition, IsTooLateToClean))
+                yield return new BuilderProblem(StartTooLate, "starts", "guests may arrive on the same day and the cleaning would not be over. Start from beforeCheckout or checkoutOccurred");
+            if (LooksOnlyAtItsStay(step) && step.Tools.Any(OtherDates.Contains) && StartsAlways(definition, moment => moment.IsAfterArrival || moment.Anchor == AgentDeadlineAnchors.CheckOut))
+                yield return new BuilderProblem(StartTooLate, "starts", "once the guests have arrived CasaZen cannot offer other dates. Start from beforeCheckin");
+            if (step.Kind == AgentStepKind.Check && step.Input.Contains(Proven) && StartsAlways(definition, moment => moment.IsBeforeArrival))
+                yield return new BuilderProblem(ReportBeforeArrival, "starts", "guests are reported only from the day of the arrival, so there is no receipt yet. Start from afterCheckin or from a time of the day");
+        }
+
+        if (definition.Goal?.Deadline is { } deadline && StartsAlways(definition, moment => IsOver(deadline, moment)))
+            yield return new BuilderProblem(StartTooLate, "starts", $"when it starts the deadline before {deadline.Before} is already over. Start earlier");
+    }
+
+    public static IEnumerable<BuilderProblem> ProblemsOf(AgentRoutineDraft draft, string path)
+    {
+        if (MomentOf(AgentVocabulary.NameOf(draft.Routine.Event), ((draft.Routine.Days ?? 0) * 24) + (draft.Routine.Hours ?? 0)) is not { } moment)
+            yield break;
+
+        var said = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var action in draft.Routine.Actions)
+        {
+            if (action.Type == RoutineActionType.Wait)
+                moment = moment with { Hours = moment.Hours + ((action.Days ?? 0) * 24) + (action.Hours ?? 0) };
+            var problem = action.Type switch
+            {
+                RoutineActionType.SendAccessCode or RoutineActionType.MessageToGuest when moment.IsAfterArrival && (action.Type == RoutineActionType.SendAccessCode || LetsIn(action.Message?.Body)) =>
+                    new BuilderProblem(MessageAfterArrival, path, "the guests need this to get in and they are already there. Send it before the arrival"),
+                RoutineActionType.RequestReview when moment.IsBeforeDeparture => new BuilderProblem(ReviewBeforeDeparture, path, "a review is asked for when the stay is over. Start from checkoutOccurred or afterCheckout"),
+                RoutineActionType.CreateCleaningRequest when IsTooLateToClean(moment) =>
+                    new BuilderProblem(StartTooLate, path, "guests may arrive on the same day and the cleaning would not be over. Start from beforeCheckout or checkoutOccurred"),
+                _ => null,
+            };
+            if (problem is not null && said.Add(problem.Code))
+                yield return problem;
+        }
+    }
+
+    public static BuilderMoment? MomentOf(string? name, int? hours) => name switch
+    {
+        "beforeCheckin" when hours is { } before => new BuilderMoment(AgentDeadlineAnchors.CheckIn, -before),
+        "afterCheckin" when hours is { } after => new BuilderMoment(AgentDeadlineAnchors.CheckIn, after),
+        "beforeCheckout" when hours is { } before => new BuilderMoment(AgentDeadlineAnchors.CheckOut, -before),
+        "afterCheckout" when hours is { } after => new BuilderMoment(AgentDeadlineAnchors.CheckOut, after),
+        "checkinOccurred" => new BuilderMoment(AgentDeadlineAnchors.CheckIn, 0),
+        "checkoutOccurred" => new BuilderMoment(AgentDeadlineAnchors.CheckOut, 0),
+        _ => null,
+    };
+
+    // A flow is wrong about the time only when it is wrong every time it starts.
+    private static bool StartsAlways(AgentFlowDefinition definition, Func<BuilderMoment, bool> isSo) =>
+        definition.Triggers.Count > 0 && definition.Triggers.All(start => start.Kind == AgentTriggerKind.Event && MomentOf(start.Event, start.OffsetHours) is { } moment && isSo(moment));
+
+    private static bool IsAboutCleaning(string function) => function.StartsWith("cleaning.", StringComparison.Ordinal) || AboutCleaning.Contains(function);
+
+    private static bool LooksOnlyAtItsStay(AgentFlowStep step) => !step.Tools.Any(OtherStays.Contains);
+
+    private static bool IsTooLateToClean(BuilderMoment moment) => moment.Anchor == AgentDeadlineAnchors.CheckOut && moment.Hours > LatestCleaningHours;
+
+    private static bool IsAboutTheNextCleaning(AgentFlowDefinition definition, AgentFlowStep step) =>
+        (step.Kind is AgentStepKind.Agent or AgentStepKind.Script ? LooksOnlyAtItsStay(step) && step.Tools.Any(IsAboutCleaning) : step.Kind == AgentStepKind.Check && step.Input.Any(IsAboutCleaning))
+        && StartsAlways(definition, moment => moment.IsBeforeArrival);
+
+    // The next arrival is never known here: only the two hours of the stay itself can be compared with its start.
+    private static bool IsOver(AgentFlowDeadline deadline, BuilderMoment moment) => deadline.Before switch
+    {
+        AgentDeadlineAnchors.CheckIn => moment.Anchor == AgentDeadlineAnchors.CheckIn ? moment.Hours * 60 >= -deadline.Minutes : moment.Hours >= 0,
+        AgentDeadlineAnchors.CheckOut => moment.Anchor == AgentDeadlineAnchors.CheckOut && moment.Hours * 60 >= -deadline.Minutes,
+        _ => false,
+    };
+
+    private static bool OnlyPrepares(AgentFlowStep step) => step.Target == AgentBuiltinKeys.SupplierPayment || step.Tools is [PreparePayment];
+
+    private static bool IsPaidUnchecked(AgentFlowDefinition definition, AgentFlowStep step) =>
+        (step.Target == AgentBuiltinKeys.SupplierPayment || step.Tools.Contains(PreparePayment)) && LooksOnlyAtItsStay(step)
+        && definition.Triggers.Count > 0 && definition.Triggers.All(start => start.Kind == AgentTriggerKind.Event && start.Event != "activityCompleted")
+        && !BuilderSteps.IsCheckedBefore(definition, step, WorkChecked, CleaningCompleted, PhotosPresent);
+
+    // A notice that the house will be late goes out exactly because the cleaning is not over.
+    private static bool IsReadyUnchecked(AgentFlowDefinition definition, AgentFlowStep step) =>
+        step.Tools.Contains(HouseNotice) && LooksOnlyAtItsStay(step) && !step.Tools.Any(name => name.StartsWith("cleaning.", StringComparison.Ordinal))
+        && step.When?.Contains("at_risk", StringComparison.Ordinal) != true
+        && definition.Triggers.Any(start => start.Kind == AgentTriggerKind.Event) && definition.Triggers.All(start => start.Event != "cleaningOverdue")
+        && !BuilderSteps.IsCheckedBefore(definition, step, CleaningCompleted, PhotosPresent, AtRisk);
+
+    private static bool LetsIn(string? body) => body is not null && ToGetIn.Any(variable => body.Contains(variable, StringComparison.Ordinal));
+}
+
+/// <summary>How the steps of a definition hold on to each other.</summary>
+internal static class BuilderSteps
+{
+    public static string PathOf(int index) => string.Create(CultureInfo.InvariantCulture, $"steps[{index}]");
+
+    /// <summary>It is as it was in what the plan is written over: the person has it already, or it was tried on many cases.</summary>
+    public static bool IsKept(AgentFlowStep step, AgentFlowDefinition? before) => before?.Find(step.Key) is { } old && AgentJson.Serialize(old with { Way = null }) == AgentJson.Serialize(step with { Way = null });
+
+    public static bool IsCheckedBefore(AgentFlowDefinition definition, AgentFlowStep step, params ReadOnlySpan<string> checks)
+    {
+        var known = checks.ToArray();
+        return (step.When is { } when && known.Contains(AgentFlowCondition.Parse(when).Code)) || Before(definition, step).Any(other => other.Kind == AgentStepKind.Check && other.Input.Any(known.Contains));
+    }
+
+    public static IReadOnlyList<AgentFlowStep> Before(AgentFlowDefinition definition, AgentFlowStep step)
+    {
+        var found = new Dictionary<string, AgentFlowStep>(StringComparer.Ordinal);
+        var queue = new Queue<string>(step.After);
+        while (queue.TryDequeue(out var key))
+        {
+            if (definition.Find(key) is not { } parent || !found.TryAdd(key, parent))
+                continue;
+            foreach (var next in parent.After)
+                queue.Enqueue(next);
+        }
+
+        return [.. found.Values];
+    }
+
+    public static AgentFlowDefinition WithCheckBefore(AgentFlowDefinition definition, string key, string check, string name)
+    {
+        var step = definition.Find(key)!;
+        var wanted = check.Replace('.', '-').Replace('_', '-').ToLowerInvariant();
+        var free = wanted;
+        for (var number = 2; definition.Find(free) is not null; number++)
+            free = string.Create(CultureInfo.InvariantCulture, $"{wanted}-{number}");
+
+        var control = new AgentFlowStep { Key = free, Kind = AgentStepKind.Check, After = step.After, When = step.When, Input = [check], Name = new AgentFlowText(name, name) };
+        return definition with { Steps = [.. definition.Steps.SelectMany(other => other.Key == key ? [control, step with { After = [free], When = $"step.{free}.ok" }] : new[] { other })] };
+    }
+
+    /// <summary>Somebody waits for how this step ends, reads what it says or sends work back to it.</summary>
+    public static bool IsLookedAt(AgentFlowDefinition definition, string key) => definition.Steps.Any(step =>
+        step.Input.Contains(key) || step.OnReject?.To == key || (step.When is { } when && AgentFlowCondition.Parse(when).StepKey == key));
+
+    public static AgentFlowDefinition Without(AgentFlowDefinition definition, AgentFlowStep gone) => definition with
+    {
+        Steps = [.. definition.Steps.Where(step => step.Key != gone.Key).Select(step => step.After.Contains(gone.Key) ? step with { After = [.. step.After.Where(key => key != gone.Key).Union(gone.After)] } : step)],
+    };
+}

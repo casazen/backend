@@ -17,6 +17,8 @@ public static class AgentBuilderRegistration
         services.AddScoped<BuilderCatalog>();
         services.AddScoped<BuilderDirectory>();
         services.AddScoped<BuilderExperience>();
+        services.AddScoped<BuilderSignals>();
+        services.AddScoped<IAgentBuilderMemory, BuilderMemory>();
         services.AddScoped<BuilderModel>();
         services.AddScoped<BuilderNeeds>();
         services.AddScoped<BuilderActions>();
@@ -32,6 +34,7 @@ public static class AgentBuilderRegistration
         services.AddScoped<IAgentReadyFlows, AgentReadyFlows>();
         services.AddScoped<IAgentStepTargets, WebhookStepTargets>();
         services.AddScoped<AgentRequestMapper>();
+        services.AddScoped<IAgentRequestScreen, AgentRequestScreen>();
         return services;
     }
 }

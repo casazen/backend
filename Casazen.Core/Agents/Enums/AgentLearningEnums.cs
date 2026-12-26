@@ -33,6 +33,17 @@ public enum AgentMemoryStatus
     Expired,
 }
 
+public enum AgentBuilderSignalKind
+{
+    Answer,
+
+    /// <summary>The person cancelled the draft, or never came back to it.</summary>
+    Refused,
+
+    /// <summary>The flow was deleted after it had been switched on.</summary>
+    Stopped,
+}
+
 public enum AgentErrorKind
 {
     MissingData,

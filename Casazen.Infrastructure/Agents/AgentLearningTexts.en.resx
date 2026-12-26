@@ -105,6 +105,29 @@
   <data name="Memory_guests.request" xml:space="preserve"><value>{outOfTen} guests out of 10 ask about {topic}</value></data>
   <data name="Memory_guests.request_Context" xml:space="preserve"><value>{outOfTen} guests out of 10 {context} ask about {topic}</value></data>
   <data name="Memory_flow.solved" xml:space="preserve"><value>“{subject}”: I fixed a mistake like this: “{what}”</value></data>
+  <data name="Memory_builder.corrected" xml:space="preserve"><value>«{subject}»: the first draft was changed like this: {changes}</value></data>
+  <data name="Memory_builder.accepted" xml:space="preserve"><value>For a request like «{subject}» CasaZen starts again from that flow</value></data>
+  <data name="Memory_builder.answer" xml:space="preserve"><value>To the question «{question}» the answer was «{answer}»</value></data>
+  <data name="Memory_builder.choice" xml:space="preserve"><value>To the question «{question}» the choice was: {subject}</value></data>
+  <data name="Memory_builder.refused" xml:space="preserve"><value>Unwanted draft: {what}</value></data>
+  <data name="Memory_builder.stopped" xml:space="preserve"><value>Deleted flow, not to be proposed the same again: {what}</value></data>
+  <data name="Source_builder.corrected" xml:space="preserve"><value>From a draft that was changed and turned on</value></data>
+  <data name="Source_builder.accepted" xml:space="preserve"><value>From a flow that was asked for and turned on</value></data>
+  <data name="Source_builder.answer" xml:space="preserve"><value>Proposed the next time, to be confirmed</value></data>
+  <data name="Source_builder.choice" xml:space="preserve"><value>Proposed the next time, to be confirmed</value></data>
+  <data name="Source_builder.refused" xml:space="preserve"><value>Times refused or left: {cases}</value></data>
+  <data name="Source_builder.stopped" xml:space="preserve"><value>From a deleted flow</value></data>
+  <data name="BuilderWork_none" xml:space="preserve"><value>automatic messages or tasks</value></data>
+  <data name="Change_fewer_agents" xml:space="preserve"><value>fewer steps with AI</value></data>
+  <data name="Change_confirm_added" xml:space="preserve"><value>one more confirmation</value></data>
+  <data name="Change_confirm_removed" xml:space="preserve"><value>one confirmation less</value></data>
+  <data name="Change_fewer_steps" xml:space="preserve"><value>fewer steps</value></data>
+  <data name="Change_start_changed" xml:space="preserve"><value>another starting moment</value></data>
+  <data name="Change_shorter_messages" xml:space="preserve"><value>shorter messages</value></data>
+  <data name="Change_time_moved" xml:space="preserve"><value>time at {value}</value></data>
+  <data name="Change_limit_set" xml:space="preserve"><value>limit of {value} €</value></data>
+  <data name="Change_function_added" xml:space="preserve"><value>one more function</value></data>
+  <data name="Change_function_removed" xml:space="preserve"><value>one function less</value></data>
   <data name="Source_supplier.dayOff" xml:space="preserve"><value>Declined {cases} {days} out of {total}</value></data>
   <data name="Source_property.checkOutTime" xml:space="preserve"><value>You agreed to it {cases} times</value></data>
   <data name="Source_guests.request" xml:space="preserve"><value>{requests} requests in {months} months</value></data>

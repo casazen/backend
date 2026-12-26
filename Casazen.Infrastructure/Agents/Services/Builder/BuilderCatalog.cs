@@ -6,6 +6,7 @@ using Casazen.Core.Agents.Enums;
 using Casazen.Core.Agents.Models;
 using Casazen.Core.Features;
 using Casazen.Core.Services;
+using Casazen.Infrastructure.Agents.Services.Knowledge;
 using Casazen.Infrastructure.Data;
 using Casazen.Infrastructure.Routines.Services;
 using Casazen.Infrastructure.Services;
@@ -49,6 +50,12 @@ public sealed record BuilderReadyFlow(string Key, string Name, string Descriptio
     /// <summary>How else people ask for it: only the search reads it.</summary>
     public string Asked { get; init; } = string.Empty;
 
+    /// <summary>What the organization accepted and that did its work many times: it comes before the others.</summary>
+    public bool Works { get; init; }
+
+    /// <summary>The organization said no to it more than once, or stopped it: it comes after the others, and is never written as it is.</summary>
+    public bool IsLowered { get; init; }
+
     /// <summary>The flow an experience is about.</summary>
     public Guid? FlowId { get; init; }
 
@@ -75,11 +82,19 @@ public sealed record BuilderAbilities(AgentReach Reach, AgentOrgSettings Rules, 
 
     public IReadOnlyList<BuilderReadyFlow> Ready { get; init; } = [];
 
-    /// <summary>The Builder uses its recipes and what it learned from the organization.</summary>
+    /// <summary>What the Builder was taught, without the cards that lead to something this person cannot have.</summary>
+    public IReadOnlyList<KnowledgeCard> Cards { get; init; } = [];
+
+    /// <summary>The Builder uses its recipes, its cards and what it learned from the organization.</summary>
     public bool HasSkill { get; init; }
 
     /// <summary>How the flows this organization accepted were corrected and refused before.</summary>
     public IReadOnlyList<BuilderLearned> Learned { get; init; } = [];
+
+    internal IReadOnlyList<BuilderAnswered> Answered { get; init; } = [];
+
+    /// <summary>The solutions this organization does not want.</summary>
+    internal IReadOnlyList<BuilderSolution> Lowered { get; init; } = [];
 
     /// <summary>Another service can start a flow by calling CasaZen.</summary>
     public bool TakesCalls { get; init; }
@@ -200,8 +215,16 @@ public sealed class BuilderCatalog(
         return featureFlags.IsOn(FeatureFlags.AgentBuilderSkill) ? WithRecipes(abilities, AgentBuilderTexts.IsItalian ? "it" : "en") : abilities;
     }
 
-    internal static BuilderAbilities WithRecipes(BuilderAbilities abilities, string language) =>
-        abilities with { HasSkill = true, Ready = [.. abilities.Ready, .. BuilderRecipes.Of(abilities, language)] };
+    internal static BuilderAbilities WithRecipes(BuilderAbilities abilities, string language, IReadOnlyList<KnowledgeCard>? cards = null)
+    {
+        var there = abilities.Tools.Select(tool => tool.Name).Concat(abilities.Targets.Values.SelectMany(targets => targets.Select(target => target.Target))).ToHashSet(StringComparer.Ordinal);
+        return abilities with
+        {
+            HasSkill = true,
+            Ready = [.. abilities.Ready, .. BuilderRecipes.Of(abilities, language)],
+            Cards = [.. (cards ?? KnowledgeLibrary.Cards).Where(card => card.Uses.All(there.Contains))],
+        };
+    }
 
     internal static IReadOnlyDictionary<string, BuilderToolWords> WordsOf(IEnumerable<AgentToolDescriptor> tools, IEnumerable<AgentTextSource> texts)
     {

@@ -172,7 +172,7 @@ public sealed class AgentScene(IServiceProvider services, TimeProvider clock, Ac
         ReadAsync(db => db.AgentSteps.AsNoTracking().Where(step => step.OrgId == orgId).OrderBy(step => step.StartedAt).ThenBy(step => step.Number).ToListAsync());
 
     /// <summary>Somebody of the team who follows the houses and does not manage the business.</summary>
-    public Task<string> AddMemberAsync() => Rehearsal.InOrgAsync(async scope =>
+    public Task<string> AddMemberAsync(OrgRole role = OrgRole.PropertyManager, params string[]? rentals) => Rehearsal.InOrgAsync(async scope =>
     {
         var key = Guid.NewGuid().ToString("N");
         var user = new User { Id = $"evaluation|{key}", Email = $"team-{key}@example.com", FirstName = "Collega", LastName = "TEST", Role = UserRole.None, IsActive = true };
@@ -180,7 +180,7 @@ public sealed class AgentScene(IServiceProvider services, TimeProvider clock, Ac
         db.Users.Add(user);
         db.ConsentRecords.AddRange(EvaluationWorkspace.Onboard(user, orgId, Now, scope.GetRequiredService<ILegalDocumentService>()));
         await db.SaveChangesAsync();
-        await scope.GetRequiredService<IOrgMembershipService>().AddMemberAsync(user.Id, orgId, OrgRole.PropertyManager, ["short-rent"], createdByUserId: null);
+        await scope.GetRequiredService<IOrgMembershipService>().AddMemberAsync(user.Id, orgId, role, rentals is { Length: > 0 } ? rentals : ["short-rent"], createdByUserId: null);
         return user.Id;
     });
 

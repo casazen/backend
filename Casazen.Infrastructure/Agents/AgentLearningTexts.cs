@@ -22,6 +22,9 @@ public static partial class AgentLearningTexts
 
     public const string EnglishWhatFact = "whatEn";
 
+    /// <summary>How the Builder's drafts were corrected, in codes separated by a comma.</summary>
+    public const string CorrectionsFact = "corrections";
+
     private const string UnknownCategory = "Category_other";
 
     public static ResourceManager Resources { get; } = new(ResourceName, typeof(AgentLearningTexts).Assembly);
@@ -97,12 +100,19 @@ public static partial class AgentLearningTexts
         var facts = (value.Facts ?? new Dictionary<string, string>()).ToDictionary(fact => fact.Key, fact => (string?)fact.Value, StringComparer.Ordinal);
         var day = facts.GetValueOrDefault(AgentHabitObserver.DayFact);
         facts["what"] = facts.GetValueOrDefault(culture.TwoLetterISOLanguageName == "en" ? EnglishWhatFact : ItalianWhatFact);
+        facts["changes"] = facts.GetValueOrDefault(CorrectionsFact) is { } corrections ? ChangesOf(corrections, culture) : null;
         facts["days"] = Word("Days_", day, culture);
         facts["theDay"] = Word("TheDay_", day, culture);
         facts[GuestRequestCounter.TopicFact] = Word("Topic_", facts.GetValueOrDefault(GuestRequestCounter.TopicFact), culture);
         facts[GuestRequestCounter.ContextFact] = Word("Context_", facts.GetValueOrDefault(GuestRequestCounter.ContextFact), culture);
         return facts;
     }
+
+    private static string ChangesOf(string corrections, CultureInfo culture) => string.Join(", ", corrections.Split(',')
+        .Select(code => code.Split(':', 2))
+        .Select(code => Word("Change_", code[0], culture)?.Replace("{value}", code.ElementAtOrDefault(1), StringComparison.Ordinal))
+        .OfType<string>()
+        .Distinct(StringComparer.Ordinal));
 
     private static string? Code(AutomationPattern pattern, string prefix) =>
         pattern.Situation.FirstOrDefault(code => code.StartsWith(prefix, StringComparison.Ordinal))?[prefix.Length..];

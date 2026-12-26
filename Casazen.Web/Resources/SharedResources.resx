@@ -10576,6 +10576,9 @@ Una volta attiva, la funzione lavora sui dati che il channel manager ha già.</v
   <data name="AgentEvaluationRunning" xml:space="preserve">
     <value>C'è già una prova in corso. Aspetta che finisca o fermala.</value>
   </data>
+  <data name="AgentEvaluationTrainingSpent" xml:space="preserve">
+    <value>I token dell'allenamento sono finiti. Per continuare alza il tetto complessivo nella configurazione.</value>
+  </data>
   <data name="AgentEvaluationNotAllowed" xml:space="preserve">
     <value>In questo ambiente non puoi avviare le prove con l'AI vera.</value>
   </data>

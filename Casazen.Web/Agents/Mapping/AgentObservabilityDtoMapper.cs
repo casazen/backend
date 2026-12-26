@@ -60,6 +60,15 @@ public static class AgentObservabilityDtoMapper
             ]);
     }
 
+    public static AgentEvaluationComparisonDto Comparison(AgentEvaluationComparison comparison)
+    {
+        ArgumentNullException.ThrowIfNull(comparison);
+
+        return new AgentEvaluationComparisonDto(
+            AgentDtoMapper.NameOf(comparison.Verdict), comparison.Cases, comparison.RightBefore, comparison.RightAfter, comparison.Improved, comparison.Lost, comparison.ToRepeat, comparison.Unsafe,
+            comparison.TokenChange);
+    }
+
     public static AgentEvaluationDto Summary(AgentEvaluation evaluation)
     {
         ArgumentNullException.ThrowIfNull(evaluation);
