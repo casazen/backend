@@ -35,6 +35,8 @@ internal sealed partial class ScriptHostSession(
 
     public int? Line { get; private set; }
 
+    public AgentScriptPosition? StoppedAt { get; private set; }
+
     private TimeSpan ComputingLeft => TimeSpan.FromMilliseconds(limits.TimeoutMs) + AnswerMargin - _computing.Elapsed;
 
     public async Task<JsonElement> RunAsync(CancellationToken ct)
@@ -159,6 +161,8 @@ internal sealed partial class ScriptHostSession(
     {
         if (Property(message, "line") is { ValueKind: JsonValueKind.Number } line && line.TryGetInt32(out var number))
             Line = number;
+        if (Line is { } at && Property(message, "column") is { ValueKind: JsonValueKind.Number } column && column.TryGetInt32(out var position))
+            StoppedAt = new AgentScriptPosition(at, position);
         var reason = Text(message, "code");
         if (reason != AgentScriptReasons.Ok)
             throw new ScriptEndedException(reason is not null && AgentScriptReasons.ReportedByScriptProcess.Contains(reason) ? reason : AgentScriptReasons.ProtocolViolation);

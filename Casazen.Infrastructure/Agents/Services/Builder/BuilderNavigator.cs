@@ -25,7 +25,11 @@ internal static class BuilderNavigator
                 continue;
             }
 
-            var name = Named(context, kind, value) ?? (value is null or "" ? Here(context, kind) : null);
+            var name = Named(context, kind, value);
+            // An identifier nobody knows says nothing to a person: it is as if the model had written none.
+            if (name is null && Guid.TryParse(value, out _))
+                value = null;
+            name ??= (value is null or "" ? Here(context, kind) : null);
             if (name is { Id: { } id })
                 values[filter.Name] = id;
             else if (name is not null || value is { Length: > 0 })
@@ -45,6 +49,8 @@ internal static class BuilderNavigator
             return null;
         if (context.Refs.Name(value) is { } known)
             return known.Kind == kind ? known : null;
+        if (Guid.TryParse(value, out var id))
+            return context.Places.Of(kind).Concat(context.State.Names).FirstOrDefault(name => name.Kind == kind && Guid.TryParse(name.Id, out var other) && other == id);
 
         return context.State.Names.FirstOrDefault(name => name.Kind == kind && (Same(name.Words, value) || Same(name.Label, value)))
             ?? (BuilderDirectory.Match(context.Places.Of(kind), value) is [var only] ? only : null);

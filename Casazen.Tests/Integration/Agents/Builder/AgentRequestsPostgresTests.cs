@@ -205,6 +205,30 @@ public class AgentRequestsPostgresTests(AgentBuilderFactory factory) : AgentBuil
     }
 
     [PostgresFact]
+    public async Task HowItIsDone_IsLookedUpInTheGuide()
+    {
+        var world = await WorldAsync();
+        var script = Thinks(Understood("unsupported", "Sapere come si fa", lacking: Lack("Nessuna funzione crea automatismi", function: "automations.create")), Done("Apri Agenti AI e scrivi cosa vuoi."));
+
+        var answered = await StartAsync(Client(world.OwnerId), "Come creo un automatismo?");
+
+        Assert.Equal(("done", 0), (StatusOf(answered), script.Remaining));
+        Assert.Contains("Apri Agenti AI", (await StoredAsync(IdOf(answered))).StateJson, StringComparison.Ordinal);
+    }
+
+    [PostgresFact]
+    public async Task Page_OfAnIdentifierNobodyKnows_NeverShowsItToThePerson()
+    {
+        var world = await WorldAsync();
+        var unknown = Guid.NewGuid().ToString("D");
+        Thinks(Understood("page", "Vedere i prezzi", page: Page("house_prices", ("house", unknown))));
+
+        var asked = await StartAsync(Client(world.OwnerId), "apri i prezzi");
+
+        Assert.DoesNotContain(unknown, asked.GetRawText(), StringComparison.Ordinal);
+    }
+
+    [PostgresFact]
     public async Task Prices_AreShownForTheYesRightAfterTheProposal()
     {
         var world = await WorldAsync();

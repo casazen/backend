@@ -217,6 +217,6 @@ public sealed class ScriptStepExecutor(
             return about with { Tool = last.Call.Tool, ToolVersion = catalog.Find(last.Call.Tool, context.Limits.VersionOf(last.Call.Tool))?.Descriptor.Version, Input = last.Call.Input };
         }
 
-        return AgentStepResult.Fail(code, transient: code is AgentScriptReasons.Busy or AgentScriptReasons.ToolTimeout or AgentScriptReasons.Terminated);
+        return AgentStepResult.Fail(code, transient: code is AgentScriptReasons.Busy or AgentScriptReasons.ToolTimeout or AgentScriptReasons.Terminated) with { StoppedAt = execution.Result.StoppedAt };
     }
 }

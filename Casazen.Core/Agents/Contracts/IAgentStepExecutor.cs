@@ -122,6 +122,9 @@ public sealed record AgentStepResult(AgentStepProgress Progress, AgentStepOutcom
     /// <summary>False when the action left everything as it was: three in a row stop the run.</summary>
     public bool Changed { get; init; } = true;
 
+    /// <summary>Where the script of the step stopped.</summary>
+    public AgentScriptPosition? StoppedAt { get; init; }
+
     public static AgentStepResult Done(string reasonCode, JsonElement? output = null) =>
         new(AgentStepProgress.Completed, AgentStepOutcome.Ok, reasonCode) { Output = output };
 

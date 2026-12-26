@@ -129,7 +129,7 @@ internal static class BuilderPlanRepair
             return Of(AgentStepKind.Check);
         if (step.Tools is { Count: > 0 })
             return Of(AgentStepKind.Agent);
-        return null;
+        return string.IsNullOrWhiteSpace(step.Message) ? null : Of(AgentStepKind.Confirm);
 
         static string Of(AgentStepKind kind) => kind.ToString().ToLowerInvariant();
     }

@@ -29,6 +29,16 @@ public class BuilderDaysTests
     [InlineData("4 notti a marzo", null)]
     public void EasterIn_IsTheNextOneWhenTheySpeakOfIt(string said, string? day) => Assert.Equal(day, BuilderDays.EasterIn(said, Today));
 
+    [Theory]
+    [InlineData("Marzo 2027 è già passato: intendi marzo 2028?", true)]
+    [InlineData("February 2027 è già passato, intendi febbraio 2028?", true)]
+    [InlineData("March 2027 is already past: do you mean 2028?", true)]
+    [InlineData("Dicembre 2026 è già passato, intendi il prossimo?", true)]
+    [InlineData("Marzo 2026 è già passato: intendi marzo 2027?", false)]
+    [InlineData("Per marzo 2027 quale casa?", false)]
+    [InlineData("È già passato: quale periodo intendi?", false)]
+    public void IsWronglyPast_IsAMonthThatStillHasToCome(string question, bool isWrong) => Assert.Equal(isWrong, BuilderDays.IsWronglyPast(question, Today));
+
     [Fact]
     public void Ahead_WithoutAnArrival_ChangesNothing()
     {

@@ -34,6 +34,7 @@ internal static partial class BuilderShield
         foreach (var message in state.Messages.Where(message => message.From == AgentRequestMessage.You))
         {
             shield.Know(FullNames(message.Text, usual)
+                .Concat(GivenNames(message.Text, usual))
                 .Where(name => !known.Exists(WordsOf(name).IsSubsetOf))
                 .Select(name => new AgentPromptPerson(AgentPersonKind.Other, name)));
         }
@@ -60,6 +61,22 @@ internal static partial class BuilderShield
                 .Distinct(StringComparer.Ordinal),
         ];
     }
+
+    /// <summary>«scrivi a ginevra»: a first name alone, which nothing in how it is written tells from another word. The ones that are also a word, a day or a town are left out.</summary>
+    internal static IReadOnlyList<string> GivenNames(string text, IReadOnlySet<string> usual) =>
+        [.. Word().Matches(text).Select(match => match.Value).Where(word => SearchText.Fold(word) is var folded && CommonNames.Contains(folded) && !usual.Contains(folded)).Distinct(StringComparer.Ordinal)];
+
+    private static readonly HashSet<string> CommonNames = new(
+        ("""
+        adriana adriano alberto aldo alessandra alessandro alessia alessio alfredo alice amelia andrea angela anna antonella antonio arianna arturo barbara beatrice bruno camilla carla carlo
+        caterina cecilia chris claudia claudio cristina daniela daniele dario davide debora diego edoardo elena eleonora elisa elisabetta emanuele emma enrico enzo erica erika ettore
+        eugenio fabio fabrizio federica federico filippo francesca francesco gabriele giacomo gianluca gianni ginevra giorgia giorgio giovanna giovanni giulia giulio giuseppe giuseppina
+        greta guido ilaria irene isabella jacopo lara laura leonardo lorenza lorenzo luca lucia luciano ludovica luigi maddalena manuela marcello marco maria mario marta martina massimo
+        matilde matteo mattia maurizio michela michele mirko monica nicola nicole noemi paola paolo pasquale patrizia piero pietro raffaele renato riccardo rita roberta roberto rosanna
+        salvatore samuele sandro sara silvia silvio simona simone sofia stefania stefano teresa tommaso umberto valentina valeria valerio vincenzo
+        amy anthony daniel david elizabeth emily hannah james jennifer jessica john julia kate katherine kevin laurent lisa lucas maximilian michael michelle natalie nicholas olivia oliver
+        patrick peter philip rachel rebecca richard robert sarah sophie steven susan thomas william hans klaus jurgen pierre jean marie juan carlos miguel pablo
+        """).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries), StringComparer.Ordinal);
 
     private static HashSet<string> WordsOf(string name) => [.. Word().Matches(name).Select(word => SearchText.Fold(word.Value))];
 

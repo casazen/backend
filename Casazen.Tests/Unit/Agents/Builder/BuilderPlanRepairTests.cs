@@ -28,6 +28,9 @@ public class BuilderPlanRepairTests
         Assert.Equal(["calendar.delete_all"], Repaired(new PlanStep { Key = "guarda", Kind = "agent", Tools = ["calendar.delete_all"] }).Tools);
 
     [Fact]
+    public void Step_WithOnlyAMessage_AsksThePerson() => Assert.Equal("confirm", Repaired(new PlanStep { Key = "chiedi", Message = "Mando il messaggio?" }).Kind);
+
+    [Fact]
     public void Script_CallsWhatItsCodeCalls()
     {
         var step = Repaired(new PlanStep { Key = "conta", Title = "Conta gli arrivi", Code = "return casazen.bookings.arrivals({ days: 7 });", Tools = [Availability] });

@@ -49,6 +49,8 @@ internal static partial class BuilderTrade
     public const string ReviewBeforeDeparture = "trade.review_before_departure";
     public const string ReportBeforeArrival = "trade.report_before_arrival";
 
+    public const string PriceNotThere = "trade.price_not_there";
+
     public const string PaymentNotWanted = "trade.payment_not_wanted";
 
     public const string PaymentNotAsked = "trade.payment_not_asked";
@@ -59,6 +61,8 @@ internal static partial class BuilderTrade
     public const string HouseNotice = "guests.send_house_notice";
 
     private const string PayingWord = @"\b(?:pag(?:a|are|ar\p{L}+|ament[oi]|hi|hiamo)|pay|pays|paying|payments?)\b";
+
+    private const string AcceptOffer = "supplier.accept_offer";
 
     private const string PhotosPresent = "cleaning.photosPresent";
     private const string AtRisk = "cleaning.at_risk";
@@ -165,6 +169,8 @@ internal static partial class BuilderTrade
                 yield return new BuilderProblem(StartTooLate, "starts", "guests may arrive on the same day and the cleaning would not be over. Start from beforeCheckout or checkoutOccurred");
             if (LooksOnlyAtItsStay(step) && step.Tools.Any(OtherDates.Contains) && StartsAlways(definition, moment => moment.IsAfterArrival || moment.Anchor == AgentDeadlineAnchors.CheckOut))
                 yield return new BuilderProblem(StartTooLate, "starts", "once the guests have arrived CasaZen cannot offer other dates. Start from beforeCheckin");
+            if (step.Tools.Contains(AcceptOffer) && step.Kind == AgentStepKind.Script && Asks(definition, step) && !StartsFromTheOffer(definition))
+                yield return new BuilderProblem(PriceNotThere, path, "the supplier sends the price hours after the request, and this runs right after it. Write a flow of its own, with relation \"none\", that starts from supplierQuoteReceived");
             if (step.Kind == AgentStepKind.Check && step.Input.Contains(Proven) && StartsAlways(definition, moment => moment.IsBeforeArrival))
                 yield return new BuilderProblem(ReportBeforeArrival, "starts", "guests are reported only from the day of the arrival, so there is no receipt yet. Start from afterCheckin or from a time of the day");
         }
@@ -196,6 +202,10 @@ internal static partial class BuilderTrade
                 yield return problem;
         }
     }
+
+    private static bool Asks(AgentFlowDefinition definition, AgentFlowStep step) => definition.Steps.Any(other => other.Key != step.Key && other.Tools.Any(AskForCleaning.Contains));
+
+    private static bool StartsFromTheOffer(AgentFlowDefinition definition) => definition.Triggers.Any(trigger => string.Equals(trigger.Event, nameof(RoutineEventType.SupplierQuoteReceived), StringComparison.OrdinalIgnoreCase));
 
     public static BuilderMoment? MomentOf(string? name, int? hours) => name switch
     {

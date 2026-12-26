@@ -111,13 +111,13 @@ internal sealed class ScriptEngine
         catch (ScriptPreparationException ex)
         {
             return ex.InnerException is Acornima.ParseErrorException error
-                ? new ScriptOutcome(AgentScriptReasons.Syntax, Line: error.LineNumber)
+                ? new ScriptOutcome(AgentScriptReasons.Syntax, Line: error.LineNumber, Column: error.Column)
                 : new ScriptOutcome(AgentScriptReasons.Recursion);
         }
         catch (JavaScriptException ex)
         {
             var code = _toolError is not null && ReferenceEquals(ex.Error, _toolError) ? _toolErrorCode : AgentScriptReasons.Error;
-            return new ScriptOutcome(code, Line: ex.Location.Start.Line);
+            return new ScriptOutcome(code, Line: ex.Location.Start.Line, Column: ex.Location.Start.Column);
         }
         catch (Exception) { return new ScriptOutcome(AgentScriptReasons.Error); }
     }

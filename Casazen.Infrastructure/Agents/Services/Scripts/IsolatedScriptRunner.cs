@@ -81,7 +81,7 @@ public sealed class IsolatedScriptRunner(IScriptHostLauncher launcher, IOptions<
             }
             catch (ScriptEndedException ex)
             {
-                return Report(new AgentScriptResult(false, ex.ReasonCode, null, session.Calls, (int)elapsed.ElapsedMilliseconds), session);
+                return Report(new AgentScriptResult(false, ex.ReasonCode, null, session.Calls, (int)elapsed.ElapsedMilliseconds) { StoppedAt = session.StoppedAt }, session);
             }
         }
         finally

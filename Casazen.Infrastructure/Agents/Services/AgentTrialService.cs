@@ -195,7 +195,7 @@ public sealed class AgentTrialService(
                     Close(progress, AgentStepState.Failed, AgentStepOutcome.Failed);
                     break;
                 case AgentStepProgress.Failed:
-                    return Ends(AgentTrialOutcome.Fail, result.ReasonCode, result.Facts, step.Key);
+                    return Ends(AgentTrialOutcome.Fail, result.ReasonCode, result.Facts, step.Key) with { StoppedAt = result.StoppedAt };
 
                 // A wait for something that happens in the world: from here on the case cannot be tried.
                 case AgentStepProgress.Suspended when result.Wait is { Question: null }:

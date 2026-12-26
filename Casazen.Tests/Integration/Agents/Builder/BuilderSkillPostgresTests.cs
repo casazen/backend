@@ -290,6 +290,19 @@ public class BuilderSkillPostgresTests(BuilderSkillFactory factory, ITestOutputH
         Assert.Equal("done", StatusOf(await ConfirmAsync(client, tried, "create", "withinLimits")));
     }
 
+    [PostgresTheory]
+    [InlineData(null, "proposal")]
+    [InlineData("guests.reply", "asking")]
+    public async Task Recipe_TheAiCannotChange_IsProposedAsItIs_OnlyWhenItDoesTheWholeJob(string? function, string status)
+    {
+        var world = await WorldAsync();
+        const string Text = "Se un fornitore non risponde sollecitalo la sera";
+        var broken = Flow("Solleciti", "Sollecita i fornitori.", [new { key = "x", kind = "agent", title = "Sollecita", tools = new[] { "supplier.shout" } }], [At("19:00")]);
+        Thinks(Understood("automation", Text, ready: "silent-suppliers", functions: function is null ? null : [function]), broken, broken, broken, broken);
+
+        Assert.Equal(status, StatusOf(await StartAsync(Client(world.OwnerId), Text)));
+    }
+
     [PostgresFact]
     public async Task Request_WithoutPayments_IsNeverAnsweredWithOne()
     {

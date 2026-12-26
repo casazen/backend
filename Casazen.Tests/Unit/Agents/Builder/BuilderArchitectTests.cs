@@ -221,6 +221,15 @@ public class BuilderArchitectTests
     }
 
     [Fact]
+    public void Price_AcceptedRightAfterTheRequest_IsNotThereYet()
+    {
+        var tooSoon = Flow(On("checkoutOccurred"), Script("chiedi", ["supplier.request"]), Script("accetta", ["supplier.accept_offer"]));
+        Assert.Contains(BuilderTrade.PriceNotThere, Review(tooSoon).Doubts.Select(doubt => doubt.Code));
+        var whenItArrives = Flow(On("supplierQuoteReceived"), Script("accetta", ["supplier.accept_offer"]));
+        Assert.DoesNotContain(BuilderTrade.PriceNotThere, Review(whenItArrives).Doubts.Select(doubt => doubt.Code));
+    }
+
+    [Fact]
     public void Cleaning_FromTheArrival_IsTheOneOfTheWrongStay()
     {
         Assert.Equal(BuilderTrade.WrongStay, Doubt(Review(Flow(On("beforeCheckin", 24), Script("chiedi", ["supplier.request"])))));
