@@ -53,7 +53,7 @@ public sealed class BuilderConversation(
 
         if (question is not null)
             return BuilderTurn.Ask(state, question);
-        if (said.Question is { } asked && mayAsk && said.Intent is not (Understanding.OpenPage or Understanding.Unsupported) && !IsAskedByAFunction(context, said))
+        if (said.Question is { } asked && mayAsk && said.Intent is not (Understanding.OpenPage or Understanding.Unsupported) && !IsAskedByAFunction(context, said) && !IsForTheDraft(context, said))
             return Ask(context, asked, said.Functions);
 
         using var known = AgentPromptShield.Enter(BuilderShield.For(context.Places, state, context.Abilities));
@@ -250,6 +250,11 @@ public sealed class BuilderConversation(
     // Who understands the request sees only what functions are for: which value to ask next is known by the function.
     private static bool IsAskedByAFunction(BuilderContext context, Understanding said) =>
         said.Intent == Understanding.Action && said.Functions.Any(name => context.Abilities.Find(name) is { AsksForData: true });
+
+    // Nothing starts before the person sees the draft: a detail is quicker to read and correct there than to be asked first. Who writes the flow still asks when two really different
+    // ones would come out of it.
+    private static bool IsForTheDraft(BuilderContext context, Understanding said) =>
+        context.Abilities.HasSkill && said.Intent == Understanding.Automation && !string.IsNullOrWhiteSpace(said.Wish);
 
     private static AgentRequestQuestion WhichOne(BuilderContext context, AgentRequestNameKind kind, string words, IReadOnlyList<AgentRequestName> found)
     {

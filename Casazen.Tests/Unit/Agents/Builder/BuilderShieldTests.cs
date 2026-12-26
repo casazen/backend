@@ -43,4 +43,15 @@ public class BuilderShieldTests
         Assert.Equal("Casa Trastevere", after.Protect("Casa Trastevere"));
         Assert.DoesNotContain("Neri", after.Protect("Avvisa Ada Neri"));
     }
+
+    [Theory]
+    [InlineData("Se la sera Marco Riva non risponde, mandagli un promemoria", "[fornitore_1", "Marco Riva")]
+    [InlineData("Avvisa Marco Bianchi quando la casa è pronta", "[persona_1", "Marco Bianchi")]
+    public void For_PartOfTheNameOfASupplier_IsStillThatSupplier(string text, string placeholder, string name)
+    {
+        var hidden = BuilderShield.For(BuilderSamples.Places, AgentRequestState.StartingFrom(text), BuilderSamples.Abilities).Protect(text);
+
+        Assert.Contains(placeholder, hidden);
+        Assert.DoesNotContain(name, hidden);
+    }
 }

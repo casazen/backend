@@ -49,7 +49,8 @@ internal static class TrainingCases
 
     public static JsonElement[] BedsAnswers =>
     [
-        Understood("automation", "Ogni venerdì contare i letti", question: Ask("A che ora vuoi che lo faccia?", "choice", "Alle 9", "Alle 18")),
+        Understood("automation", "Ogni venerdì contare i letti", starts: ["schedule"], functions: ["bookings.arrivals"]),
+        Json(new { question = Ask("A che ora vuoi che lo faccia?", "choice", "Alle 9", "Alle 18") }),
         Understood("automation", "Ogni venerdì alle 9 contare i letti", starts: ["schedule"], functions: ["bookings.arrivals"]),
         Flow("Letti del venerdì", "Ogni venerdì alle 9 conta i letti da preparare e ti chiede se va bene.",
             [Script("conta", "Conta i letti da preparare.", CountBeds, ["bookings.arrivals"]), Confirm("si", "Va bene così?", ["conta"], "step.conta.ok")], [At("9:00", 5)]),

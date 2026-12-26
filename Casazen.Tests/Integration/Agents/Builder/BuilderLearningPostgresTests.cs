@@ -23,8 +23,8 @@ public class BuilderLearningPostgresTests(BuilderSkillFactory factory) : AgentBu
     private const string Solutions = "/api/agents/memory?scope=solutions";
     private const string Unwanted = "did not want a flow";
 
-    private static object Wants(string? house = null, object? question = null) => Understood(
-        "automation", Linen, names: house is null ? null : [("house", house)], starts: ["schedule"], functions: ["bookings.arrivals"], question: question);
+    private static object Wants(string? house = null) => Understood(
+        "automation", Linen, names: house is null ? null : [("house", house)], starts: ["schedule"], functions: ["bookings.arrivals"]);
 
     private static object Plan(string time = "8:00", string[]? houses = null) => Flow(
         "Biancheria del venerdì", "Ogni venerdì prepara l'ordine e, dopo il tuo sì, lo manda.",
@@ -71,7 +71,7 @@ public class BuilderLearningPostgresTests(BuilderSkillFactory factory) : AgentBu
 
     private async Task<JsonElement> AskedAsync(HttpClient client, object question)
     {
-        Thinks(Wants(question: question), Wants(), Plan());
+        Thinks(Wants(), Json(new { question }), Wants(), Plan());
         var asked = await StartAsync(client, Linen);
         Assert.Equal("asking", StatusOf(asked));
         return asked;

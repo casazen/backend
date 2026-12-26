@@ -16,7 +16,7 @@ internal static partial class BuilderPrompts
         - "change": one of "flows" should work in another way. Put it in flows.
         - "action": something to do now, once, or a question a function can answer, about their data or about how CasaZen works.
         - "page": they want to see, find or fill in something that has its page, a list with a period or a state too, or to do by hand what no function does.
-        - "remember": a fact or a preference to keep in mind, with nothing to do now. memory: the fact alone, in the third person.
+        - "remember": a fact or a preference to keep in mind. What one of "flows" may spend is a "change". memory: the fact alone, in the third person.
         - "unsupported": nothing here can do it, not even in part. lacking: why in one sentence, nearest the closest complete request that can be done here, in the words of the person.
         - "unclear": you do not know what they want.
         wish: for "automation", "change" and "action", the complete request in one or two sentences, with every person, house, day, time, amount and exception they gave. References and numbers as they are.
@@ -29,13 +29,14 @@ internal static partial class BuilderPrompts
         page: its key and the values of its filters. House, booking, supplier, owner: the reference or the name. A day is yyyy-MM-dd, two days yyyy-MM-dd..yyyy-MM-dd, a month yyyy-MM.
         reply: only with a page, one short sentence on what they are about to see.
         lacking.function: the function that is not for this person or, when it is not there at all, a name for it like "area.verb", in English and with nothing of this person.
+        The data of another agency or host is "unsupported".
         Paying, refunding, cancelling, deleting, sending guests to the police and approving identities always need a yes: they can be prepared, never done by themselves.
         """;
 
     private const string UnderstandQuestion =
         """
 
-        question: only if you cannot go on without it, one single thing in one short sentence, with two to four likely answers when you can. For a house, supplier, colleague, guest, owner or booking use that kind and no options: CasaZen shows the real ones. Never ask what is written, what has an obvious default, or what a function can read.
+        question: only if you cannot go on without it, one single thing in one short sentence, with two to four likely answers when you can. For a house, supplier, colleague, guest, owner or booking use that kind and no options: CasaZen shows the real ones. Never ask what is written, what has an obvious default, or what a function can read. With no house named, an automation is for all.
         """;
 
     private const string UnderstandNoQuestion = "\nYou already asked enough: do not use question. Choose the most sensible answer by yourself and say it in wish.";

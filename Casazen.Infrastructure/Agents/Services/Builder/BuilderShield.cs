@@ -28,8 +28,15 @@ internal static partial class BuilderShield
             shield.Know([new AgentPromptPerson(AgentPersonKind.Guest, name.Label.Split('·')[0].Trim())]);
 
         var usual = UsualWords(places, abilities);
+        // «Pulizie Splendor» for «Pulizie Splendor Roma»: learned again as somebody unknown, the AI would no longer read that it is a supplier.
+        var known = places.Suppliers.Concat(places.Owners).Concat(places.Colleagues).Concat(state.Names.Where(name => name.Kind == AgentRequestNameKind.Guest))
+            .Select(name => WordsOf(name.Label)).ToList();
         foreach (var message in state.Messages.Where(message => message.From == AgentRequestMessage.You))
-            shield.Know(FullNames(message.Text, usual).Select(name => new AgentPromptPerson(AgentPersonKind.Other, name)));
+        {
+            shield.Know(FullNames(message.Text, usual)
+                .Where(name => !known.Exists(WordsOf(name).IsSubsetOf))
+                .Select(name => new AgentPromptPerson(AgentPersonKind.Other, name)));
+        }
 
         // Numbered in the order of the conversation, which only grows: a person keeps the same placeholder from one question to the next, even days later.
         foreach (var message in state.Messages)
@@ -53,6 +60,8 @@ internal static partial class BuilderShield
                 .Distinct(StringComparer.Ordinal),
         ];
     }
+
+    private static HashSet<string> WordsOf(string name) => [.. Word().Matches(name).Select(word => SearchText.Fold(word.Value))];
 
     private static HashSet<string> UsualWords(BuilderPlaces places, BuilderAbilities abilities) =>
         places.PlaceWords
