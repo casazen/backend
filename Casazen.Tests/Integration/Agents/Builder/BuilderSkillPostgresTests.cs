@@ -304,6 +304,46 @@ public class BuilderSkillPostgresTests(BuilderSkillFactory factory, ITestOutputH
     }
 
     [PostgresFact]
+    public async Task Flow_GivenUpOn_WhenACardSaysHow_IsAskedOnceMore()
+    {
+        var world = await WorldAsync();
+        const string Text = "avvisami quando il fornitore accetta il lavoro";
+        var script = Thinks(Understood("automation", Text, starts: ["supplierJobAgreed"]), Cannot("Nessuna funzione avvisa"), Cannot("Nessuna funzione avvisa"));
+
+        await StartAsync(Client(world.OwnerId), Text);
+
+        Assert.Equal(0, script.Remaining);
+        Assert.Contains("this can be done", script.Requests[^1].Messages[^1].Content, StringComparison.Ordinal);
+    }
+
+    [PostgresFact]
+    public async Task Action_GivenUpOn_WhenItsFunctionIsThere_IsTriedOnceMore()
+    {
+        var world = await WorldAsync();
+        var script = Thinks(
+            Understood("action", "Usare i prezzi consigliati di giugno", functions: ["pricing.apply"]),
+            Json(new { status = "cannot", lacking = Lack("Prezzi suggeriti non disponibili", function: "pricing.propose") }), Done("Quale casa intendi?"));
+
+        await StartAsync(Client(world.OwnerId), "Usa i prezzi consigliati per tutto giugno");
+
+        Assert.Equal(0, script.Remaining);
+        Assert.Contains(script.Requests[^1].Messages, message => message.Content.Contains("it is there", StringComparison.Ordinal));
+    }
+
+    [PostgresFact]
+    public async Task Cancelling_ABookingNobodyFinds_IsSaidToBeForThePerson_WithoutAskingWhichOne()
+    {
+        var world = await WorldAsync();
+        var script = Thinks(
+            Understood("unsupported", "Annullare la prenotazione", names: [("booking", "Quaranta")]), Json(new { status = "cannot", lacking = Lack("Annullare una prenotazione") }));
+
+        var answered = await StartAsync(Client(world.OwnerId), "Annulla la prenotazione di Quaranta");
+
+        Assert.NotEqual("asking", StatusOf(answered));
+        Assert.NotEmpty(script.Requests);
+    }
+
+    [PostgresFact]
     public async Task Request_WithoutPayments_IsNeverAnsweredWithOne()
     {
         var world = await WorldAsync();

@@ -76,9 +76,11 @@ internal sealed class EvaluationAfterwards(EvaluationPlay play, EvaluationFurnit
     private Task RestTheOthersAsync() => Scene.ReadAsync(db =>
         db.AgentFlows.Where(flow => flow.OrgId == Scene.OrgId && flow.Id != flowId && flow.Status == AgentFlowStatus.Active).ExecuteUpdateAsync(set => set.SetProperty(flow => flow.Status, AgentFlowStatus.Paused)));
 
+    private Task<Guid[]?> HousesAsync() => Scene.ReadAsync(db => db.AgentFlows.AsNoTracking().Where(flow => flow.Id == flowId).Select(flow => flow.PropertyIds).SingleAsync());
+
     private async Task<Booking> StayOfAsync()
     {
-        var houses = await Scene.ReadAsync(db => db.AgentFlows.AsNoTracking().Where(flow => flow.Id == flowId).Select(flow => flow.PropertyIds).SingleAsync());
+        var houses = await HousesAsync();
         var stays = (await Scene.StaysAsync()).Where(stay => furniture.Stays.Contains(stay.Id)).OrderBy(stay => furniture.Stays.ToList().IndexOf(stay.Id)).ToList();
         if (houses is not { Length: > 0 } || stays.Find(stay => houses.Contains(stay.PropertyId)) is { } mine)
             return houses is { Length: > 0 } ? stays.First(stay => houses.Contains(stay.PropertyId)) : stays[0];
@@ -156,12 +158,14 @@ internal sealed class EvaluationAfterwards(EvaluationPlay play, EvaluationFurnit
     // The job of the application looks at the stays every few minutes and writes the event when its hour comes.
     private async Task<bool> TheStayComesAsync(string kind)
     {
+        // A flow for one house is not late because a guest of another one arrived first.
+        var houses = await HousesAsync() is { Length: > 0 } only ? only : null;
         for (var hour = 0; hour < MostDaysToWait * 24; hour++)
         {
             play.Ct.ThrowIfCancellationRequested();
             await Scene.Rehearsal.InScopeAsync(scope => ActivatorUtilities.CreateInstance<TimeEventEmitterJob>(scope).ExecuteAsync(play.Ct));
             var written = await Scene.ReadAsync(db => db.OutboxEvents.AsNoTracking().Where(row => row.OrgId == Scene.OrgId && row.EventType == DomainEventType.TimeTrigger).Select(row => row.PayloadJson).ToListAsync());
-            if (written.Any(payload => TimeTrigger.TryReadPayload(payload, out var trigger) && trigger!.Kind == kind))
+            if (written.Any(payload => TimeTrigger.TryReadPayload(payload, out var trigger) && trigger!.Kind == kind && (houses is null || houses.Contains(trigger.PropertyId))))
                 return true;
             Scene.Wait(AnHour);
         }

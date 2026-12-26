@@ -281,6 +281,21 @@ public class AgentRequestFlowsPostgresTests(AgentBuilderFactory factory) : Agent
         [On("beforeCheckout", 48)], maxAmount: 70);
 
     [PostgresFact]
+    public async Task Change_ToOneHouseOnly_IsNotAlreadyThere()
+    {
+        var world = await WorldAsync();
+        var script = Thinks(
+            Understood("change", "Solo per Casa Navigli", names: [("house", "Casa Navigli")], flows: ["flow_1"]),
+            Covered("flow_1", "Ogni casa è pulita."), Covered("flow_1", "Ogni casa è pulita."), Covered("flow_1", "Ogni casa è pulita."));
+
+        var answered = await StartAsync(Client(world.OwnerId), "fallo valere solo per Casa Navigli");
+
+        Assert.True(script.Requests.Count > 2);
+        Assert.Contains("houses [\"house_1\"]", script.Requests[2].Messages[^1].Content, StringComparison.Ordinal);
+        Assert.NotEqual("match", StatusOf(answered));
+    }
+
+    [PostgresFact]
     public async Task Request_ForEveryTimeTakenForAJobOfNow_IsAFlow()
     {
         var world = await WorldAsync();

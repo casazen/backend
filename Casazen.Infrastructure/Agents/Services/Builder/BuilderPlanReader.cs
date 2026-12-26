@@ -19,6 +19,9 @@ internal sealed record BuilderProblem(string Code, string Path, string Text)
     public const string CanBePrepared = "cannot.can_be_prepared";
     public const string NotDescribed = "function.not_described";
     public const string ReadyDoesIt = "cannot.ready_does_it";
+    public const string CardDoesIt = "cannot.card_does_it";
+    public const string NotTheEnd = "starts.not_the_end";
+    public const string OtherHouses = "flow.other_houses";
     public const string AlreadyThere = "flow.already_there";
     public const string ScriptStops = "script.stops";
     public const string TellsNobody = "script.tells_nobody";
@@ -464,16 +467,21 @@ internal static partial class BuilderPlanReader
             var targets = context.Abilities.Targets[step.Kind];
             return targets.FirstOrDefault(target => string.Equals(target.Target, planned.Target?.Trim(), StringComparison.Ordinal)) is { } found
                 ? step with { Target = found.Target, Input = InputOf(planned) }
-                : Problem("target.unknown", $"{path}.target", WhichTargets(planned.Target, targets));
+                : Problem(IsAFunction(planned.Target) ? "target.is_a_function" : "target.unknown", $"{path}.target", WhichTargets(planned.Target, targets));
         }
+
+        private bool IsAFunction(string? written) => context.Abilities.Find(BuilderPlanRepair.Known(written ?? string.Empty, context.Abilities.Vocabulary.Tools)) is not null;
 
         private string WhichTargets(string? written, IReadOnlyList<AgentStepTarget> targets)
         {
             var there = $"The targets of this kind are only {string.Join(", ", targets.Select(target => target.Target))}";
             return context.Abilities.Find(BuilderPlanRepair.Known(written ?? string.Empty, context.Abilities.Vocabulary.Tools)) is { } tool
-                ? $"\"{written}\" is a function and not a target. Call it in a step with kind script, with casazen.{AgentScriptFunctions.ToJavaScript(tool.Name)}(...). {there}"
+                ? $"\"{written}\" is a function and not a target. Call it in a step with kind script, with casazen.{AgentScriptFunctions.ToJavaScript(tool.Name)}({{{NamesOf(tool)}}}). {there}"
                 : $"\"{written}\" is not one of the targets. {there}. If none of them is the job, use another kind of step";
         }
+
+        private static string NamesOf(AgentToolDescriptor tool) =>
+            BuilderNeeds.Properties(tool) is { ValueKind: JsonValueKind.Object } properties ? string.Join(", ", properties.EnumerateObject().Select(property => property.Name)) : string.Empty;
 
         private AgentFlowStep? RoutineOf(AgentFlowStep step, PlanStep planned, string path)
         {

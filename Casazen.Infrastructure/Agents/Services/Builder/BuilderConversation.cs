@@ -252,6 +252,9 @@ public sealed partial class BuilderConversation(
                 if (only.Id is null || !names.Exists(name => name.Kind == kind && name.Id == only.Id))
                     names.Add(only with { Words = words });
             }
+            // «Disdici il soggiorno di Rossi»: whichever it is the answer is the same, and asking for it would promise something that cannot be done.
+            else if (kind == AgentRequestNameKind.Booking && IsForThePerson(context))
+                names.Add(new AgentRequestName(kind, words, null, words));
             // A guest nobody knows is a new guest.
             else if (found.Count == 0 && kind == AgentRequestNameKind.Guest)
                 names.Add(new AgentRequestName(kind, words, null, words));
@@ -286,7 +289,7 @@ public sealed partial class BuilderConversation(
 
     // «Come creo un automatismo?» asks how it is done, and the guide says it: it is not a function that is missing.
     private static Understanding AsHelp(BuilderContext context, Understanding said) =>
-        said.Intent == Understanding.Unsupported && AsksHow().IsMatch(context.State.Messages.First(message => message.From == AgentRequestMessage.You).Text) && context.Abilities.Find(BuilderPrompts.Guide) is not null
+        said.Intent == Understanding.Unsupported && BuilderActions.IsForTheGuide(context.State) && context.Abilities.Find(BuilderPrompts.Guide) is not null
             ? said with { Intent = Understanding.Action, Functions = [BuilderPrompts.Guide], Lacking = null }
             : said;
 
@@ -328,6 +331,9 @@ public sealed partial class BuilderConversation(
     private static bool IsForTheDraft(BuilderContext context, Understanding said) =>
         context.Abilities.HasSkill && !string.IsNullOrWhiteSpace(said.Wish)
         && (said.Intent == Understanding.Automation || (said is { Intent: Understanding.Change, Flows: [var flow] } && context.Refs.Flow(flow) is not null));
+
+    private static bool IsForThePerson(BuilderContext context) =>
+        context.Near.Cards(context.Said) is { Count: > 0 } cards && cards.All(card => card.Outcome is AgentRequestOutcomes.NotPossible or AgentRequestOutcomes.Navigation);
 
     private static AgentRequestQuestion WhichOne(BuilderContext context, AgentRequestNameKind kind, string words, IReadOnlyList<AgentRequestName> found)
     {
@@ -578,9 +584,6 @@ public sealed partial class BuilderConversation(
 
     [GeneratedRegex(@"\d\s*(?:€|eur\b|euros?\b)|€\s*\d", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex AnAmount();
-
-    [GeneratedRegex(@"\A\W*(?:come (?:si (?:fa|crea|usa)|faccio|posso|creo|funziona)|how (?:do|can|to|does)|dove (?:trovo|si trova))\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
-    private static partial Regex AsksHow();
 
     [GeneratedRegex(@"\b(?:valuta|currency)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex WhichCurrency();

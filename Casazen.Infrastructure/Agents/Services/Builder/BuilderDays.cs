@@ -46,6 +46,10 @@ internal static partial class BuilderDays
         if (!AlreadyPast().IsMatch(question) || AMonth().Match(question) is not { Success: true } month)
             return false;
 
+        // A month without a year is the next one that comes, unless it is the one of now.
+        if (!month.Groups["year"].Success)
+            return !MonthsByStart[today.Month - 1].Any(start => month.Groups["month"].Value.StartsWith(start, StringComparison.OrdinalIgnoreCase));
+
         var number = Array.FindIndex(MonthsByStart, starts => starts.Any(start => month.Groups["month"].Value.StartsWith(start, StringComparison.OrdinalIgnoreCase))) + 1;
         return new DateOnly(int.Parse(month.Groups["year"].Value, CultureInfo.InvariantCulture), number, 1).AddMonths(1) > today;
     }
@@ -67,7 +71,7 @@ internal static partial class BuilderDays
     [GeneratedRegex(@"\b(?:già|gia) passat\w+|\b(?:already|in the) past\b|\balready (?:over|gone|passed)\b|\bhas passed\b|\bnel passato\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex AlreadyPast();
 
-    [GeneratedRegex(@"\b(?<month>gennaio|febbraio|marzo|aprile|maggio|giugno|luglio|agosto|settembre|ottobre|novembre|dicembre|january|february|march|april|may|june|july|august|september|october|november|december) (?<year>20\d\d)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"\b(?<month>gennaio|febbraio|marzo|aprile|maggio|giugno|luglio|agosto|settembre|ottobre|novembre|dicembre|january|february|march|april|may|june|july|august|september|october|november|december)(?: (?<year>20\d\d))?\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex AMonth();
 
     [GeneratedRegex(@"\b(?:pasqu\w+|easter)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]

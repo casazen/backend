@@ -264,7 +264,7 @@ public sealed class AgentModel(
             return Reading.Of(new AgentModelReply(AgentModelReplyKind.Text, answer.Text, null, null, null, 0, 0, ProviderConfigured: true));
 
         IReadOnlyList<string> problems = ["$: not_json"];
-        foreach (var json in JsonCandidates(answer.CutShort ? answer.Text : AgentJsonEnding.Closed(answer.Text)))
+        foreach (var json in JsonCandidates(answer.CutShort ? answer.Text : AgentLooseJson.Strict(answer.Text)))
         {
             var candidate = call.IsFitted ? schema.Fit(json) : json;
             var errors = schema.Validate(candidate);

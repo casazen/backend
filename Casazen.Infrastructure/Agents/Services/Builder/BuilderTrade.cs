@@ -62,7 +62,7 @@ internal static partial class BuilderTrade
 
     private const string PayingWord = @"\b(?:pag(?:a|are|ar\p{L}+|ament[oi]|hi|hiamo)|pay|pays|paying|payments?)\b";
 
-    private const string AcceptOffer = "supplier.accept_offer";
+    public const string AcceptOffer = "supplier.accept_offer";
 
     private const string PhotosPresent = "cleaning.photosPresent";
     private const string AtRisk = "cleaning.at_risk";
@@ -123,7 +123,27 @@ internal static partial class BuilderTrade
 
     /// <summary>The ready flow that pays was taken for its checks, and its payment stayed: nobody spoke of money.</summary>
     public static bool PaysWithoutBeingAsked(string said, IReadOnlyList<string> functions, AgentFlowDefinition definition) =>
-        definition.Steps.Any(step => step.Target == AgentBuiltinKeys.SupplierPayment || step.Tools.Contains(PreparePayment)) && !functions.Contains(PreparePayment) && !OfMoney().IsMatch(said);
+        definition.Steps.Any(step => step.Target == AgentBuiltinKeys.SupplierPayment || step.Tools.Contains(PreparePayment)) && !functions.Contains(PreparePayment) && !OfMoney().IsMatch(OfAnOffer().IsMatch(said) ? Currency().Replace(said, string.Empty) : said);
+
+    /// <summary>«Se arriva un preventivo fino a 70 euro accettalo»: the price is there only from the moment the supplier sends it.</summary>
+    public static bool MissesTheOffer(string said, AgentFlowDefinition definition) => AnOfferArrives().IsMatch(said) && !StartsFromTheOffer(definition);
+
+    [GeneratedRegex(@"\b(?:preventiv\p{L}*|quot(?:e|es|ation|ations)|offert[ae])\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex OfAnOffer();
+
+    /// <summary>«Quando finiscono la pulizia controlla le foto»: what starts when the supplier accepts, or when the guest leaves, looks too soon.</summary>
+    public static bool MissesTheEnd(string said, AgentFlowDefinition definition) =>
+        WorkIsDone().IsMatch(said) && definition.Triggers.Any(trigger => trigger.Kind == AgentTriggerKind.Event)
+        && !definition.Triggers.Any(trigger => string.Equals(trigger.Event, nameof(RoutineEventType.ActivityCompleted), StringComparison.OrdinalIgnoreCase));
+
+    [GeneratedRegex(@"\b(?:quando|appena|dopo che|una volta che|when|once|as soon as|after)\s+(?:[\p{L}']+\s+){0,4}?(?:(?:finisc|finit|complet|termin|conclu)\p{L}*\s+(?:[\p{L}']+\s+){0,2}?(?:pulizi|lavor|intervent)\p{L}*|(?:pulizi|lavor|intervent)\p{L}*\s+(?:è|e'|sono|viene)?\s*(?:finit|complet|termin|conclu)\p{L}*|(?:finish|complet)\p{L}*\s+(?:[\p{L}']+\s+){0,2}?(?:clean|job|work)\p{L}*|(?:clean|job|work)\p{L}*\s+(?:is|are|has been)\s+(?:done|finished|over|completed?))", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex WorkIsDone();
+
+    [GeneratedRegex(@"\beuros?\b|€", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex Currency();
+
+    [GeneratedRegex(@"\b(?:se|quando|appena|if|when|whenever)\s+(?:\p{L}+\s+){0,4}?(?:arriva|arrivano|ricevo|riceviamo|manda|mandano|invia|inviano|arrives?|comes?|sends?|receive|get)\s+(?:\p{L}+\s+){0,3}?(?:preventiv\p{L}*|quotes?|quotation)\b|\b(?:if|when|whenever)\s+(?:\p{L}+\s+){0,3}?(?:quotes?|quotation)\s+(?:\p{L}+\s+){0,2}?(?:arrives?|comes?)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex AnOfferArrives();
 
     [GeneratedRegex(@"\b(?:pag\p{L}*|pay\p{L}*|sald\p{L}*|bonific\p{L}*|liquid\p{L}*|compens\p{L}*|fattur\p{L}*|invoic\p{L}*|settl\p{L}*|money|soldi|dev[oi]|dobbiamo|conto|conti|owe|euro|costo)\b|€", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex OfMoney();
