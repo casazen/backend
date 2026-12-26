@@ -114,8 +114,8 @@ public sealed class AgentModel(
                 return reply with { PromptTokens = Tokens(promptTokens), CompletionTokens = Tokens(completionTokens), CachedTokens = Tokens(cachedTokens), Calls = attempt };
 
             logger.LogInformation(
-                "The AI provider {Provider} gave an unusable decision for org {OrgId} at attempt {Attempt}: {Reason} ({Problems})",
-                config.Provider, request.OrgId, attempt, reading.Reason, string.Join("; ", reading.Problems));
+                "The AI provider {Provider} gave an unusable decision for org {OrgId} at attempt {Attempt}: {Reason} ({Problems}) {Shape}",
+                config.Provider, request.OrgId, attempt, reading.Reason, string.Join("; ", reading.Problems), AgentAnswerShape.Of(sent.Answer!.Text));
             if (reading.Correction is null || attempt >= request.MaxCalls)
                 return Ended(AgentModelReplyKind.Unavailable, reading.Reason!, promptTokens, completionTokens) with { CachedTokens = Tokens(cachedTokens), Calls = attempt };
 
@@ -256,7 +256,7 @@ public sealed class AgentModel(
             return Reading.Unusable(AgentModelReasons.Refused, null);
         if (answer.ToolCalls.Count > 0)
             return ReadToolCall(answer, answer.ToolCalls[0], call, shield);
-        if (call.Tools.Tools.Count > 0 && AgentWrittenCall.In(answer.Text, call.Tools) is { } written)
+        if (call.Tools.Tools.Count > 0 && !answer.CutShort && AgentWrittenCall.In(answer.Text, call.Tools) is { } written)
             return ReadToolCall(answer with { Text = string.Empty }, written, call, shield);
         if (answer.Text.Length == 0)
             return Reading.Unusable(AgentModelReasons.EmptyAnswer, $"Your last answer was empty.{Shorter(answer)} Answer again.");
@@ -264,7 +264,7 @@ public sealed class AgentModel(
             return Reading.Of(new AgentModelReply(AgentModelReplyKind.Text, answer.Text, null, null, null, 0, 0, ProviderConfigured: true));
 
         IReadOnlyList<string> problems = ["$: not_json"];
-        foreach (var json in JsonCandidates(answer.Text))
+        foreach (var json in JsonCandidates(answer.CutShort ? answer.Text : AgentJsonEnding.Closed(answer.Text)))
         {
             var candidate = call.IsFitted ? schema.Fit(json) : json;
             var errors = schema.Validate(candidate);

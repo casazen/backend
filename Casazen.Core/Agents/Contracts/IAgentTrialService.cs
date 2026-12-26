@@ -36,7 +36,11 @@ public sealed record AgentTrialDraft(string Name, AgentFlowDefinition Definition
 public sealed record AgentTrial(IReadOnlyList<AgentTrialCase> Cases);
 
 /// <summary><paramref name="StepKey"/> is where the case stopped, when it did not reach the end.</summary>
-public sealed record AgentTrialCase(AgentSubject Subject, AgentSubjectLabel? Label, AgentTrialOutcome Outcome, string ReasonCode, IReadOnlyDictionary<string, string> Facts, string? StepKey);
+public sealed record AgentTrialCase(AgentSubject Subject, AgentSubjectLabel? Label, AgentTrialOutcome Outcome, string ReasonCode, IReadOnlyDictionary<string, string> Facts, string? StepKey)
+{
+    /// <summary>Where the script of the step stopped.</summary>
+    public AgentScriptPosition? StoppedAt { get; init; }
+}
 
 public enum AgentTrialOutcome
 {

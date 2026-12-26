@@ -78,6 +78,8 @@ internal sealed class ParentChannel(Stream input, Stream output)
         writer.WriteString("code", outcome.ReasonCode);
         if (outcome.Line is { } line)
             writer.WriteNumber("line", line);
+        if (outcome.Column is { } column)
+            writer.WriteNumber("column", column);
         if (outcome.ReasonCode == AgentScriptReasons.Ok)
         {
             writer.WritePropertyName("output");

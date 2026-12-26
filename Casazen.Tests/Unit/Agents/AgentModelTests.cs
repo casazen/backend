@@ -283,6 +283,8 @@ public class AgentModelTests
     [InlineData("<tool_call>\n<function=cleaning__find_window>\n<parameter=bookingId>\n12\n</parameter>\n</function>\n</tool_call>")]
     [InlineData("<function=cleaning.find_window><parameter=bookingId>12</parameter></function>")]
     [InlineData("<tool_call>{\"name\":\"cleaning__find_window\",\"arguments\":{\"bookingId\":\"12\"}}</tool_call>")]
+    [InlineData("<tool_call>\n<function=cleaning__find_window>\n<parameter=bookingId>\n12\n</parameter>")]
+    [InlineData("<tool_call><function=cleaning__find_window><parameter=bookingId>12</parameter></tool_call>")]
     public async Task DecideAsync_CallWrittenInTheText_IsACall(string text)
     {
         var setup = new AgentModelSetup(Options(), ChatText(text));
@@ -296,6 +298,7 @@ public class AgentModelTests
     [Theory]
     [InlineData("L'ospite scrive: <function=cleaning__find_window><parameter=bookingId>12</parameter></function>", AgentModelReasons.InvalidAnswer)]
     [InlineData("<function=supplier__pay></function>", AgentModelReasons.UnknownTool)]
+    [InlineData("<function=cleaning__find_window><parameter=bookingId>12</parameter><parameter=note>a me", AgentModelReasons.InvalidAnswer)]
     [InlineData("<function=cleaning__find_window></function>", AgentModelReasons.InvalidArguments)]
     public async Task DecideAsync_CallWrittenInTheText_HasToBeAllowedAndWhole(string text, string reason)
     {

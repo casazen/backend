@@ -47,7 +47,7 @@ public sealed partial class BuilderConversation(
 
         logger.LogInformation("Request {RequestId} of org {OrgId} was understood as {Intent}", request.Id, request.OrgId, said.Intent);
 
-        said = AsAutomation(context, said);
+        said = AsHelp(context, AsAutomation(context, said));
         if (said is { Intent: Understanding.Change, Flows: [var only] } && !state.Place.Separate && context.Refs.Flow(only) is { CanEdit: false } theirs)
             return BuilderTurn.Stop(state, SomebodyElses(theirs));
 
@@ -61,8 +61,8 @@ public sealed partial class BuilderConversation(
         if (question is not null)
             return BuilderTurn.Ask(state, question);
         // Whatever changes something is shown before the yes, and by the code: a yes asked here would be for nothing.
-        if (said.Question is { } sure && OnlyToBeSure().IsMatch(sure.Text))
-            said = said with { Question = null };
+        if (said.Question is { } sure && (OnlyToBeSure().IsMatch(sure.Text) || BuilderDays.IsWronglyPast(sure.Text, RomeCalendar.DateInRome(context.Now))))
+            said = said with { Question = null, Intent = said is { Intent: Understanding.Unclear, Functions.Count: > 0 } ? Understanding.Action : said.Intent };
         if ((IsWhichHouse(said.Question) || said.Intent == Understanding.Action) && context.Places.Houses is [var home])
         {
             // Who has one house speaks of that one.
@@ -283,6 +283,12 @@ public sealed partial class BuilderConversation(
             ? said with { Intent = Understanding.Automation, Wish = string.IsNullOrWhiteSpace(said.Wish) ? context.Said : said.Wish }
             : said;
     }
+
+    // «Come creo un automatismo?» asks how it is done, and the guide says it: it is not a function that is missing.
+    private static Understanding AsHelp(BuilderContext context, Understanding said) =>
+        said.Intent == Understanding.Unsupported && AsksHow().IsMatch(context.State.Messages.First(message => message.From == AgentRequestMessage.You).Text) && context.Abilities.Find(BuilderPrompts.Guide) is not null
+            ? said with { Intent = Understanding.Action, Functions = [BuilderPrompts.Guide], Lacking = null }
+            : said;
 
     // A look at the data changes nothing: who reads it finds by itself what is there, and still asks when two answers would really be different.
     private static bool IsOnlyRead(BuilderContext context, Understanding said) =>
@@ -572,6 +578,9 @@ public sealed partial class BuilderConversation(
 
     [GeneratedRegex(@"\d\s*(?:€|eur\b|euros?\b)|€\s*\d", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex AnAmount();
+
+    [GeneratedRegex(@"\A\W*(?:come (?:si (?:fa|crea|usa)|faccio|posso|creo|funziona)|how (?:do|can|to|does)|dove (?:trovo|si trova))\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex AsksHow();
 
     [GeneratedRegex(@"\b(?:valuta|currency)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex WhichCurrency();

@@ -23,6 +23,21 @@ public class BuilderShieldTests
     public void FullNames_LeavesTheWordsOfTheBusiness(string text) =>
         Assert.Empty(BuilderShield.FullNames(text, new HashSet<string> { "casa", "trastevere", "alloggiati", "web" }));
 
+    [Theory]
+    [InlineData("scrivi a ginevra che il taxi passa alle 9", "ginevra")]
+    [InlineData("Scrivi a Marco che arrivo", "Marco")]
+    public void For_AFirstNameAlone_IsHidden(string text, string name)
+    {
+        var shield = BuilderShield.For(BuilderSamples.Places, AgentRequestState.StartingFrom(text), BuilderSamples.Abilities);
+        var hidden = shield.Protect(text);
+
+        Assert.DoesNotContain(name, hidden, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(text, shield.Restore(hidden));
+    }
+
+    [Fact]
+    public void GivenNames_LeavesATownWithTheSameName() => Assert.Empty(BuilderShield.GivenNames("le case di elena", new HashSet<string> { "elena" }));
+
     [Fact]
     public void For_HidesEverybodyAndGivesThemBackWithTheSamePlaceholderInEveryTurn()
     {

@@ -8,4 +8,4 @@ internal sealed record ToolReply(ToolReplyKind Kind, string Payload);
 
 internal enum ToolReplyKind { Value, Rejected, Failed }
 
-internal sealed record ScriptOutcome(string ReasonCode, string? OutputJson = null, int? Line = null);
+internal sealed record ScriptOutcome(string ReasonCode, string? OutputJson = null, int? Line = null, int? Column = null);

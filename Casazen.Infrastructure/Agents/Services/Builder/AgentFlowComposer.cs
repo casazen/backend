@@ -220,6 +220,10 @@ public sealed class AgentFlowComposer(
         if (guessed.Count > 0)
             return read.Composition! with { Result = read.Composition!.Result with { Tokens = tokens } };
 
+        // The model could not write the difference it had in mind: the ready flow it had found is shown as it is, and the person says whether it is the one.
+        if (DoesAllOf(context, said) && BuilderReadyPlan.Of(context, said with { Exact = true }, previous) is { Flow: null } nearest && Accept(nearest, context, candidates, previous, mayAsk).Composition is { Result.Proposal: not null } whole)
+            return whole with { Review = null, Result = whole.Result with { Tokens = tokens } };
+
         return BuilderComposition.Of(AgentFlowCompositionOutcome.Invalid, tokens, [.. problems.Select(problem => problem.ToString())]);
     }
 
@@ -263,10 +267,16 @@ public sealed class AgentFlowComposer(
                 BuilderProblem.ScriptStops, $"{BuilderSteps.PathOf(plan.Steps!.ToList().FindIndex(step => BuilderPlanReader.KeyOf(step.Key) == item.StepKey))}.code",
                 item.ReasonCode is AgentReasons.ToolInputInvalid or AgentScriptReasons.CallInputInvalid
                     ? "tried on the data of today, what it passes to a function is refused. Check the names and the formats of every input, and pass only values that are there"
-                    : $"tried on the data of today it stops with {item.ReasonCode}. Read again what each function gives: use only those members, take the list out of the object, and mind an empty list, a missing member and a case without a booking"))
+                    : $"tried on the data of today it stops with {item.ReasonCode}{PlaceOf(plan, item)}. Read again what each function gives: use only those members, take the list out of the object, and mind an empty list, a missing member and a case without a booking"))
             .ToList();
         return problems.Count == 0 ? read : (null, problems);
     }
+
+    // Only what the model wrote itself: the saved code has the identifiers in the place of the references.
+    private static string PlaceOf(PlanAnswer plan, AgentTrialCase stopped) =>
+        plan.Steps!.First(step => BuilderPlanReader.KeyOf(step.Key) == stopped.StepKey).Code is { } code && BuilderScriptPlace.Of(code, stopped.StoppedAt) is { } place
+            ? $" at `{place}`"
+            : string.Empty;
 
     private static bool OnlyReads(AgentScriptDraft script, BuilderAbilities abilities) => script.AllowedFunctions.All(name => abilities.Find(name) is { Effect: AgentToolEffect.Read });
 
@@ -336,6 +346,10 @@ public sealed class AgentFlowComposer(
         return abilities.Tools.FirstOrDefault(tool => tool.Effect != AgentToolEffect.Read && tool.Name.StartsWith(area, StringComparison.Ordinal)
             && (isNarrow || tool.Effect == AgentToolEffect.SensitiveWrite || tool.Confirmation == AgentConfirmation.Always))?.Name;
     }
+
+    private static bool DoesAllOf(BuilderContext context, Understanding said) =>
+        context.Abilities.Ready.FirstOrDefault(flow => flow.Key == said.Ready?.Trim()) is { } ready
+        && said.Functions.Select(name => BuilderPlanRepair.Known(name, context.Abilities.Vocabulary.Tools)).All(BuilderFlowText.FunctionsOf(ready.Definition).Contains);
 
     // The codes, and never the reasons: a reason can quote what the model or the person wrote.
     private void Refused(BuilderContext context, IReadOnlyList<BuilderProblem> problems, int round) => logger.LogInformation(

@@ -56,6 +56,17 @@ public class IsolatedScriptRunnerTests
     }
 
     [Fact]
+    public async Task RunAsync_ScriptThatStops_SaysWhere()
+    {
+        using var scripts = new IsolatedScripts();
+
+        var result = await scripts.RunAsync("const casa = null;\nreturn casa.nome;");
+
+        Assert.False(result.Ok);
+        Assert.Equal(2, result.StoppedAt?.Line);
+    }
+
+    [Fact]
     public async Task RunAsync_ScriptThatStartsAgain_FindsTheSameTimeAndTheSameChance()
     {
         const string code = "const da = Date.now(); while (Math.random() < 0.99) { } return [new Date().toISOString(), Date.now() - da, new Date(2026, 11, 25).getDate(), Math.random(), Math.random()]";

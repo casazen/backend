@@ -16,6 +16,10 @@ internal static partial class AgentWrittenCall
     {
         if (Tagged().Match(text) is { Success: true } tagged)
         {
+            // Without its last tag a call is whole only when each of its values is: half a value would be left out in silence.
+            if (!tagged.Groups["end"].Success && !string.IsNullOrWhiteSpace(Parameter().Replace(tagged.Groups["body"].Value, string.Empty)))
+                return null;
+
             var name = tagged.Groups["name"].Value;
             var arguments = new JsonObject();
             foreach (Match parameter in Parameter().Matches(tagged.Groups["body"].Value))
@@ -41,7 +45,7 @@ internal static partial class AgentWrittenCall
         return !isText && StrictJson.TryRead(value, out var json) ? JsonNode.Parse(json.Value.GetRawText()) : JsonValue.Create(value);
     }
 
-    [GeneratedRegex(@"\A\s*(?:<tool_call>\s*)?<function=(?<name>[A-Za-z0-9_.-]{1,100})>(?<body>(?:(?!</?function).)*)</function>\s*(?:</tool_call>)?\s*\z", RegexOptions.Singleline | RegexOptions.CultureInvariant, 1_000)]
+    [GeneratedRegex(@"\A\s*(?:<tool_call>\s*)?<function=(?<name>[A-Za-z0-9_.-]{1,100})>(?<body>(?:(?!</?function|</?tool_call).)*)(?<end></function>)?\s*(?:</tool_call>)?\s*\z", RegexOptions.Singleline | RegexOptions.CultureInvariant, 1_000)]
     private static partial Regex Tagged();
 
     [GeneratedRegex(@"<parameter=(?<name>[A-Za-z0-9_-]{1,100})>(?<value>.*?)</parameter>", RegexOptions.Singleline | RegexOptions.CultureInvariant, 1_000)]

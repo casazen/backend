@@ -12,6 +12,9 @@ internal static partial class BuilderDays
     private const string Arrival = "checkIn";
     private const string Departure = "checkOut";
 
+    private static readonly string[][] MonthsByStart =
+        [["gen", "jan"], ["feb"], ["mar"], ["apr"], ["mag", "may"], ["giu", "jun"], ["lug", "jul"], ["ago", "aug"], ["set", "sep"], ["ott", "oct"], ["nov"], ["dic", "dec"]];
+
     /// <param name="said">The words of the person: with a year in them the days are exactly the ones they wrote.</param>
     public static JsonElement Ahead(JsonElement input, string said, DateOnly today)
     {
@@ -36,6 +39,17 @@ internal static partial class BuilderDays
         return Written(next >= today ? next : ItalianPublicHolidays.EasterSunday(today.Year + 1));
     }
 
+    /// <summary>«Marzo 2027 è già passato: intendi marzo 2028?», asked in December 2026: a model that counts wrong, and never something to ask.</summary>
+    public static bool IsWronglyPast(string question, DateOnly today)
+    {
+        ArgumentNullException.ThrowIfNull(question);
+        if (!AlreadyPast().IsMatch(question) || AMonth().Match(question) is not { Success: true } month)
+            return false;
+
+        var number = Array.FindIndex(MonthsByStart, starts => starts.Any(start => month.Groups["month"].Value.StartsWith(start, StringComparison.OrdinalIgnoreCase))) + 1;
+        return new DateOnly(int.Parse(month.Groups["year"].Value, CultureInfo.InvariantCulture), number, 1).AddMonths(1) > today;
+    }
+
     // «Ieri» is a day too, and the same one of next year is not what they mean.
     private static bool IsWritten(DateOnly day, string said) => Numbers().Matches(said).Any(number => int.Parse(number.Value, CultureInfo.InvariantCulture) == day.Day);
 
@@ -49,6 +63,12 @@ internal static partial class BuilderDays
 
     [GeneratedRegex(@"\b20\d\d\b|\b\d{1,2}[/.]\d{1,2}[/.]\d\d\b", RegexOptions.CultureInvariant)]
     private static partial Regex AYear();
+
+    [GeneratedRegex(@"\b(?:già|gia) passat\w+|\b(?:already|in the) past\b|\balready (?:over|gone|passed)\b|\bhas passed\b|\bnel passato\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex AlreadyPast();
+
+    [GeneratedRegex(@"\b(?<month>gennaio|febbraio|marzo|aprile|maggio|giugno|luglio|agosto|settembre|ottobre|novembre|dicembre|january|february|march|april|may|june|july|august|september|october|november|december) (?<year>20\d\d)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex AMonth();
 
     [GeneratedRegex(@"\b(?:pasqu\w+|easter)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex Easter();
