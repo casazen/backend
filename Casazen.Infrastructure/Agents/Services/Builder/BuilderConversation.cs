@@ -62,7 +62,7 @@ public sealed partial class BuilderConversation(
         if (question is not null)
             return BuilderTurn.Ask(state, question);
         // Whatever changes something is shown before the yes, and by the code: a yes asked here would be for nothing.
-        if (said.Question is { } sure && (OnlyToBeSure().IsMatch(sure.Text) || IsYesOrNo(sure, said) || BuilderDays.IsWronglyPast(sure.Text, RomeCalendar.DateInRome(context.Now))))
+        if (said.Question is { } sure && (OnlyToBeSure().IsMatch(sure.Text) || BuilderSpareQuestions.IsOne(sure, said, context.Said) || BuilderDays.IsWronglyPast(sure.Text, RomeCalendar.DateInRome(context.Now))))
             said = said with { Question = null, Intent = said is { Intent: Understanding.Unclear, Functions.Count: > 0 } ? Understanding.Action : said.Intent };
         if ((IsWhichHouse(said.Question) || said.Intent == Understanding.Action) && context.Places.Houses is [var home])
         {
@@ -303,11 +303,6 @@ public sealed partial class BuilderConversation(
     // «Fino a che importo?» to who has just written «fino a 80 euro». The currency of a flow is always the same.
     private static bool IsAnswered(BuilderContext context, SaidQuestion asked) => (asked.Kind == "amount" && AnAmount().IsMatch(context.Said)) || WhichCurrency().IsMatch(asked.Text);
 
-    // «Vuoi i prezzi per tutto marzo?», sì or no: the yes is how the request was read, and the person sees it before anything changes.
-    private static bool IsYesOrNo(SaidQuestion asked, Understanding said) =>
-        (said.Intent != Understanding.Unclear || said.Functions.Count > 0) && asked.Options is [var one, var other]
-        && (BuilderAnswerWords.Of(one.Label).FirstOrDefault(), BuilderAnswerWords.Of(other.Label).FirstOrDefault()) is ("si" or "yes", "no") or ("no", "si" or "yes");
-
     private static bool IsWhichHouse(SaidQuestion? asked) => string.Equals(asked?.Kind, nameof(AgentRequestNameKind.House), StringComparison.OrdinalIgnoreCase);
 
     // After one answer the rest is for who can read the data: whether a stay has begun is written there.
@@ -504,6 +499,8 @@ public sealed partial class BuilderConversation(
             return Stopped(context with { State = state }, gap, "data");
         if (work.WaitsForThePerson)
             return new BuilderTurn(state with { Proposal = null }, AgentRequestStatus.Asking);
+        if (work.SeeAt is { } seen)
+            return BuilderTurn.Finish(state.Said(AgentRequestMessage.Casazen, AgentBuilderTexts.Of("ActionSeeThere")), new AgentRequestResult(AgentRequestResultKind.Navigation, AgentBuilderTexts.Of("ResultSeeThere"), Url: seen));
         if (work.Answer is not { } answer)
             return BuilderTurn.TryLater(state, work.Failure);
 

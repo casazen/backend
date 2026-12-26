@@ -127,8 +127,8 @@ public sealed class GuideStatusTool(IGuestHouseGuideWriter guides, NewStayDesk h
         }
         """,
         AgentConfirmation.Never,
-        "The guide of a house, section by section: what is written, what CasaZen already knows, what to ask. next is the only section to ask about now. How to enter, the network and the contacts "
-        + "are written by the person in the page: here you only see whether they are there.");
+        "The guide of a house, section by section: what is written, what CasaZen already knows, what to ask. To who asks what is missing, say which sections are not filled and ask nothing. "
+        + "To who is writing the guide, ask only about next. How to enter, the network and the contacts are written by the person in the page: here you only see whether they are there.");
 
     protected override async Task<AgentToolResult> ExecuteAsync(GuideStatusInput input, AgentToolCall call, CancellationToken ct)
     {
