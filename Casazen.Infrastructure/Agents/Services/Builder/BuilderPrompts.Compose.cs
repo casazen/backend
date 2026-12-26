@@ -126,7 +126,7 @@ internal static partial class BuilderPrompts
 
                 // A ready flow of the list is written over as it is. The others are there to be adapted, which nobody can do without reading them.
                 scripts = flow.Scripts.Select(script => new { key = script.StepKey, script.Explanation, code = flow.IsForPeople || BuilderExperience.IdsIn(flow).Count > 0 ? null : script.Code }),
-                routines = flow.Routines.Count == 0 ? null : flow.Routines.Select(draft => new { key = draft.StepKey, draft.Routine.Event, draft.Routine.Days, draft.Routine.Hours, draft.Routine.Actions }),
+                routines = flow.Routines.Count == 0 ? null : flow.Routines.Select(draft => new { key = draft.StepKey, routine = RoutineProposalPrompt.AsWritten(draft.Routine) }),
                 flow.Definition.Ask,
             })));
     }

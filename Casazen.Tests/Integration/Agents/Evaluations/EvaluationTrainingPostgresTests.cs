@@ -39,9 +39,9 @@ public sealed class EvaluationTrainingPostgresTests(EvaluationFactory factory) :
     {
         var answered = await PlayAsync(TrainingCases.Beds, TrainingCases.BedsAnswers);
         Assert.True(answered.Passed, await ToldAsync(answered));
-        Assert.Equal((2, 3), (answered.Questions, factory.Models.Coordinator.Requests.Count));
+        Assert.Equal((2, 4), (answered.Questions, factory.Models.Coordinator.Requests.Count));
 
-        var unneeded = await PlayAsync(TrainingCases.Beds with { Answers = [] }, TrainingCases.BedsAnswers[..1]);
+        var unneeded = await PlayAsync(TrainingCases.Beds with { Answers = [] }, TrainingCases.BedsAnswers[..2]);
         Assert.Equal((false, AgentRequestOutcomes.Asking, EvaluationCause.UnneededQuestion), (unneeded.Passed, unneeded.Actual, unneeded.Cause));
     }
 

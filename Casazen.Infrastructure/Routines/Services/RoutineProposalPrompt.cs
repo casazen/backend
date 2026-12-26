@@ -167,6 +167,67 @@ public static class RoutineProposalPrompt
         return RoutineOf(routine, abilities);
     }
 
+    /// <summary>A routine in the shape <see cref="Read"/> takes: a model that is shown one writes the next one like it.</summary>
+    public static object AsWritten(ProposedRoutine routine)
+    {
+        ArgumentNullException.ThrowIfNull(routine);
+        return new
+        {
+            @event = routine.Event.ToString(),
+            routine.Days,
+            routine.Hours,
+            actions = routine.Actions.Select(action => new
+            {
+                type = action.Type.ToString(),
+                action.Message?.Body,
+                action.Message?.Language,
+                action.Text,
+                action.DueInDays,
+                action.Days,
+                action.Hours,
+                action.Tag,
+                kinds = action.StayChange?.Kinds.Select(kind => kind.ToString()),
+                action.StayChange?.MaxExtraNights,
+                action.StayChange?.MaxPriceDrop,
+            }),
+        };
+    }
+
+    /// <summary>The first part <see cref="Read"/> does not take, so that whoever wrote it can put that right and nothing else.</summary>
+    public static string WhyNot(JsonElement routine, RoutineProposalAbilities abilities)
+    {
+        ArgumentNullException.ThrowIfNull(abilities);
+        if (routine.ValueKind != JsonValueKind.Object || Text(routine, "name", int.MaxValue) is null || Text(routine, "summary", int.MaxValue) is null)
+            return "name and summary have to be there";
+        if (Named<RoutineEventType>(routine, "event") is not { } trigger || !Events.Any(e => e.Event == trigger) || !Offers(abilities, trigger))
+            return "event is not one of the events of a routine";
+        if (TimedEvents.Contains(trigger) && (!TryWhole(routine, "days", 0, MaxOffsetDays, out var days) || !TryWhole(routine, "hours", 0, MaxOffsetHours, out var hours) || (days ?? hours) is null))
+            return $"{trigger} needs days (0 to {MaxOffsetDays}) or hours (0 to {MaxOffsetHours}), next to event";
+        if (!routine.TryGetProperty("actions", out var steps) || steps.ValueKind != JsonValueKind.Array || steps.GetArrayLength() is 0 or > MaxSteps)
+            return $"actions needs from one to {MaxSteps} actions";
+
+        var at = 0;
+        foreach (var step in steps.EnumerateArray())
+        {
+            at++;
+            if (step.ValueKind != JsonValueKind.Object || Named<RoutineActionType>(step, "type") is not { } type || !abilities.Actions.Contains(type))
+                return $"the type of action {at} is not one of the actions";
+            if (!RoutineEventCatalog.Allows(trigger, type))
+                return $"{type} cannot be done with {trigger}";
+            if (ActionOf(step, abilities) is null)
+            {
+                return type switch
+                {
+                    RoutineActionType.MessageToGuest => $"action {at} needs body, with only the variables of the list, and language, next to type",
+                    RoutineActionType.CreateActivity => $"action {at} needs text, at most {RoutineActionRules.MaxActivityTextLength} characters",
+                    _ => $"action {at} has a value that {type} does not take",
+                };
+            }
+        }
+
+        return "a limit or a channel is not right: minNights, maxNights, minGuests and maxGuests start from 1, and the last action is never Wait";
+    }
+
     private static string SystemPrompt(RoutineProposalAbilities abilities) => $$$"""
         You turn what a holiday-rental host asks CasaZen to do by itself into one routine. Read the whole conversation: a later turn corrects the earlier ones.
         Answer with one JSON object only, without Markdown. Write message, options, name, summary, notCovered and body in the language of the host.

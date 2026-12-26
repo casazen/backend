@@ -449,8 +449,10 @@ internal static partial class BuilderPlanReader
                 return step with { Routine = known.Id.ToString("D"), Name = step.Name ?? new AgentFlowText(known.Name, known.Name) };
             }
 
-            if (planned.Routine is not { ValueKind: JsonValueKind.Object } written || RoutineProposalPrompt.Read(written, context.Abilities.Routine!) is not { } routine)
-                return Problem("routine.invalid", $"{path}.routine", "this event and these actions cannot be put together like this. Read the list of the routines again");
+            if (planned.Routine is not { ValueKind: JsonValueKind.Object } written)
+                return Problem("routine.invalid", $"{path}.routine", "a routine needs name, summary, event and actions");
+            if (RoutineProposalPrompt.Read(written, context.Abilities.Routine!) is not { } routine)
+                return Problem("routine.invalid", $"{path}.routine", RoutineProposalPrompt.WhyNot(written, context.Abilities.Routine!));
             if (RoutineProposalService.CheckInLinkDaysOf(routine, checkInLinkDays) is { } days)
                 return Problem("routine.link_too_early", $"{path}.routine", $"the link of the online check-in lasts {days} days and would be over at the arrival. Send it fewer than {days} days before");
 

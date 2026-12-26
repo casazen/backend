@@ -1,7 +1,9 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Casazen.Core.Agents.Models;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Routines.Models;
+using Casazen.Infrastructure.Agents.Services.Builder;
 using Casazen.Infrastructure.Routines.Services;
 using Xunit;
 
@@ -51,5 +53,39 @@ public class AgentRequestStateTests
         Assert.Equal("Compra il latte", Assert.Single(RoutineProposalPrompt.Read(Written("""{ "type": "CreateActivity", "text": "Compra il latte" }"""), few)!.Actions).Text);
         Assert.Null(RoutineProposalPrompt.Read(Written("""{ "type": "SendAccessCode" }"""), few));
         Assert.Null(RoutineProposalPrompt.Read(Written("""{ "type": "MessageToGuest", "body": "Il codice è {{access_code}}", "language": "it" }"""), few));
+    }
+
+    [Fact]
+    public void Routine_ShownToTheModel_IsInTheShapeItsAnswerIsReadIn()
+    {
+        var abilities = BuilderWholeCatalog.Abilities;
+        var routines = BuilderRecipes.Of(abilities, "it").SelectMany(recipe => recipe.Routines).Select(draft => draft.Routine).ToList();
+
+        Assert.Contains(routines, routine => routine.Actions.Any(action => action.Message is not null));
+        Assert.All(routines, routine =>
+        {
+            var shown = JsonNode.Parse(BuilderFlowText.Compact(RoutineProposalPrompt.AsWritten(routine)))!.AsObject();
+            shown["name"] = routine.Name;
+            shown["summary"] = routine.Summary;
+
+            var read = RoutineProposalPrompt.Read(AgentJson.ToElement(shown), abilities.Routine!);
+
+            Assert.Equal((routine.Event, routine.Days, routine.Hours), (read!.Event, read.Days, read.Hours));
+            Assert.Equal(routine.Actions, read.Actions);
+        });
+    }
+
+    [Theory]
+    [InlineData("""{ "name": "a", "summary": "b", "event": "Tomorrow", "actions": [{ "type": "NotifyTeam" }] }""", "event")]
+    [InlineData("""{ "name": "a", "summary": "b", "event": "BeforeCheckin", "actions": [{ "type": "NotifyTeam" }] }""", "days")]
+    [InlineData("""{ "name": "a", "summary": "b", "event": "BookingNew", "actions": [{ "type": "MessageToGuest", "message": { "body": "Ciao" } }] }""", "body")]
+    [InlineData("""{ "name": "a", "summary": "b", "event": "BookingNew", "minNights": 0, "actions": [{ "type": "NotifyTeam" }] }""", "minNights")]
+    public void Routine_ThatCannotBeRead_SaysWhichPart(string written, string part)
+    {
+        var abilities = new RoutineProposalAbilities(new HashSet<RoutineActionType> { RoutineActionType.NotifyTeam, RoutineActionType.MessageToGuest }, new HashSet<string>());
+        var routine = JsonDocument.Parse(written).RootElement;
+
+        Assert.Null(RoutineProposalPrompt.Read(routine, abilities));
+        Assert.Contains(part, RoutineProposalPrompt.WhyNot(routine, abilities));
     }
 }

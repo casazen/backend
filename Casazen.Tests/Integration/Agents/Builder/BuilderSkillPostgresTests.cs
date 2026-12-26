@@ -343,6 +343,17 @@ public class BuilderSkillPostgresTests(BuilderSkillFactory factory, ITestOutputH
     }
 
     [PostgresFact]
+    public async Task Detail_OfAnAutomation_IsReadInTheDraftAndNotAskedFirst()
+    {
+        var world = await WorldAsync();
+        var script = Thinks(Understood("automation", Linen, starts: ["schedule"], functions: ["bookings.arrivals"], question: Ask("Per quale casa?", "house")), LinenPlan());
+
+        var draft = await StartAsync(Client(world.OwnerId), Linen);
+
+        Assert.Equal(("proposal", 0), (StatusOf(draft), script.Remaining));
+    }
+
+    [PostgresFact]
     public async Task Templates_PeopleSee_AreNotTheRecipes()
     {
         var world = await WorldAsync();
