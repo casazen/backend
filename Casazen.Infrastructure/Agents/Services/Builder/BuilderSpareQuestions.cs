@@ -56,10 +56,24 @@ internal static partial class BuilderSpareQuestions
             + "prima primo first quindi only")
         .ToFrozenSet(StringComparer.Ordinal);
 
+    // The words a question about days is asked with: «quali notti?», «fino a che giorno?», «which dates?».
+    private static readonly FrozenSet<string> AsksOfDays = new[]
+        {
+            "notte", "notti", "giorno", "giorni", "data", "date", "periodo", "checkout", "check", "partenza", "arrivo", "quando",
+            "night", "nights", "day", "days", "dates", "period", "departure", "arrival", "when",
+            "gennaio", "febbraio", "marzo", "aprile", "maggio", "giugno", "luglio", "agosto", "settembre", "ottobre", "novembre", "dicembre",
+            "january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december",
+        }.ToFrozenSet(StringComparer.Ordinal);
+
+    private static readonly FrozenSet<string> UnitsOfTheCalendar = new[] { "nights", "days", "weeks", "months" }.ToFrozenSet(StringComparer.Ordinal);
+
     // What is remembered is written at once: nothing shows it before a yes.
     public static bool IsOne(SaidQuestion asked, Understanding said, string wrote) =>
         (said.Intent != Understanding.Unclear || said.Functions.Count > 0) && said.Intent != Understanding.Remember
-        && (IsYesOrNo(asked) || IsAmongTheirWords(asked, wrote) || IsAboutTheirDays(asked, wrote));
+        && (IsYesOrNo(asked) || (SaysWhatItCounts(asked) && (IsAmongTheirWords(asked, wrote) || IsAboutTheirDays(asked, wrote))));
+
+    /// <summary>«Il 20», and not «il 20%» or «20 euro»: the number is in their words, and counts nothing they say.</summary>
+    public static bool WritesAlone(int number, string wrote) => NumbersOf(wrote) is { } numbers && numbers.Exists(one => one.Value == number && one.Role is null);
 
     /// <summary>«Alza a 90 il limite»: the only number they wrote, after a word that brings an amount and before nothing it could count, is the amount.</summary>
     public static bool SaysTheAmount(string wrote)
@@ -74,6 +88,13 @@ internal static partial class BuilderSpareQuestions
             || (char.IsLetter(after[0]) && BuilderAnswerWords.Of(after[..Math.Min(after.Length, LongestUnit)].ToString()) is [var next, ..] && AfterAnAmount.Contains(next));
         return goesOn && BuilderAnswerWords.Of(wrote[..only.Start]) is [.., var before] && BeforeAnAmount.Contains(before);
     }
+
+    // «3», «4», «5» say nothing of what they count: they are the days of who wrote «dal 3 al 6» after «quali notti?», and the guests nobody told after «quanti ospiti?».
+    private static bool SaysWhatItCounts(SaidQuestion asked) =>
+        asked.Options is not { } options
+        || !options.Any(option => WordsOf(option.Label).Count == 0 && NumbersOf(option.Label) is { Count: > 0 } numbers && numbers.TrueForAll(number => number.Role is null))
+        || (BuilderAnswerWords.Of(asked.Text) is var words && words.Any(AsksOfDays.Contains)
+            && !words.Any(word => Units.TryGetValue(word, out var role) && !UnitsOfTheCalendar.Contains(role)));
 
     // «Vuoi i prezzi per tutto marzo?», sì or no: the yes is how the request was read.
     private static bool IsYesOrNo(SaidQuestion asked) =>

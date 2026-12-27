@@ -16,7 +16,7 @@ public abstract class CleaningCheck(CleaningDesk desk) : IAgentGoalCheck
     {
         ArgumentNullException.ThrowIfNull(context);
 
-        if (context.Subject.BookingId is not { } bookingId || await desk.OpenAsync(context.OrgId, bookingId, null, context.DryRun, ct) is not { } dossier)
+        if (context.Subject.BookingId is not { } bookingId || await desk.OpenAsync(context.OrgId, bookingId, null, context.DryRun && context.Subject.Job() is null, ct) is not { } dossier)
             return AgentCheckResult.No(BookingCleaningAssignRules.BookingNotFound);
 
         var verdict = await JudgeAsync(dossier, context, ct);

@@ -43,6 +43,28 @@ public class BuilderSpareQuestionsTests
     [InlineData("alza i prezzi", "", "")]
     public void Question_WithAnAnswerNobodyGave_IsAsked(string wrote, params string[] options) => Assert.False(BuilderSpareQuestions.IsOne(Ask(options), ToDoNow, wrote));
 
+    [Theory]
+    [InlineData("Quali notti intendi?", true)]
+    [InlineData("Fino a che giorno?", true)]
+    [InlineData("Which nights?", true)]
+    [InlineData("Il 4 o il 5 giugno?", true)]
+    [InlineData("Quanti ospiti?", false)]
+    [InlineData("Quanti siete?", false)]
+    [InlineData("How many guests per night?", false)]
+    [InlineData("Quante camere per notte?", false)]
+    public void Question_AnsweredWithBareNumbers_IsSparedOnlyWhenItSpeaksOfTheirDays(string question, bool spared) =>
+        Assert.Equal(spared, BuilderSpareQuestions.IsOne(new SaidQuestion(question, "choice", [new SaidOption("3", null), new SaidOption("4", null), new SaidOption("5", null)]), ToDoNow, "prenota a Casa Navigli dal 3 al 6 giugno"));
+
+    [Theory]
+    [InlineData("alza del 20% i prezzi", 20, false)]
+    [InlineData("metti 20 euro in più", 20, false)]
+    [InlineData("prenota per 20 ospiti", 20, false)]
+    [InlineData("dal 20 al 22", 20, true)]
+    [InlineData("il 20 dicembre", 20, true)]
+    [InlineData("from the 20th to the 22nd", 22, true)]
+    [InlineData("dal 20 al 22", 21, false)]
+    public void Number_ThatCountsNothingTheySay_IsWrittenAlone(string wrote, int number, bool alone) => Assert.Equal(alone, BuilderSpareQuestions.WritesAlone(number, wrote));
+
     [Fact]
     public void Question_OfWhoDidNotUnderstand_IsAsked() =>
         Assert.False(BuilderSpareQuestions.IsOne(Ask("Sì", "No"), new Understanding { Intent = Understanding.Unclear }, "fallo"));

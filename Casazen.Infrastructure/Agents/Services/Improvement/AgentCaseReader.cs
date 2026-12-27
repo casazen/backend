@@ -40,6 +40,8 @@ public sealed class AgentCaseReader(AppDbContext db, IAgentToolCatalog catalog, 
                 StatusCode = run.StatusCode,
                 StartedAt = run.StartedAt,
                 EndedAt = run.EndedAt,
+                // Which job of a supplier opened the case is written only there.
+                StateJson = run.StateJson,
             })
             .ToListAsync(ct);
         var ids = runs.Select(run => run.Id).ToList();

@@ -26,7 +26,8 @@ internal sealed class AgentProviderClient(AgentProviderConnection connection, st
         var levels = connection.Levels > 0 && variants.Count % connection.Levels == 0 ? connection.Levels : variants.Count;
         var plain = variants.Count - levels;
         var endpoint = $"{connection.Endpoint}|{levels}";
-        var shape = plain == 0 ? endpoint : $"{endpoint}|{ShapeOf(options)}";
+        // How many forms there are says which list it is: what «schema» gave up for a shape says nothing of «object», asked of the same model.
+        var shape = plain == 0 ? endpoint : $"{endpoint}|{plain / levels}|{ShapeOf(options)}";
         var level = Math.Min(AcceptedLevels.GetValueOrDefault(endpoint), levels - 1);
         var form = Math.Min(AcceptedForms.GetValueOrDefault(shape) * levels, plain);
 

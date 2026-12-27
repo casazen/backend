@@ -45,7 +45,7 @@ public sealed class CleaningFindWindowTool(CleaningDesk desk) : AgentTool<Bookin
 
     protected override async Task<AgentToolResult> ExecuteAsync(BookingInput input, AgentToolCall call, CancellationToken ct)
     {
-        if (await desk.OpenAsync(call.OrgId, input.BookingId, call.RunId, IsTrial(call), ct) is not { } dossier)
+        if (await desk.OpenAsync(call.OrgId, input.BookingId, call.RunId, LooksBack(call), ct) is not { } dossier)
             return Refused(BookingCleaningAssignRules.BookingNotFound);
         if (!dossier.Case.IsDue)
             return Refused(BookingCleaningAssignRules.StayNotDue);
@@ -80,12 +80,12 @@ public sealed class CleaningStatusTool(CleaningDesk desk) : AgentTool<BookingInp
         + "cleaning.time_changed means the job no longer fits between the two stays, cleaning.supplier_gone means the supplier no longer works with CasaZen. priceToAgree means the supplier "
         + "took the job writing its own price.")
     {
-        Gives = "{window: {departure, latestEnd, nextArrival?}, teamDoesIt, request?: {serviceRequestId, supplierId, state, start?, end?, price?, askedAt?}, accepted: {ok?, code}, completed: {ok?, code}, photos: {ok?, code}}",
+        Gives = "{window: {departure, latestEnd, nextArrival?}, teamDoesIt, request?: {serviceRequestId, supplierId, state, start?, end?, price?, askedAt?, offer?: {amount?, start?, end?}}, accepted: {ok?, code}, completed: {ok?, code}, photos: {ok?, code}}",
     };
 
     protected override async Task<AgentToolResult> ExecuteAsync(BookingInput input, AgentToolCall call, CancellationToken ct)
     {
-        if (await desk.OpenAsync(call.OrgId, input.BookingId, call.RunId, IsTrial(call), ct) is not { } dossier)
+        if (await desk.OpenAsync(call.OrgId, input.BookingId, call.RunId, LooksBack(call), ct) is not { } dossier)
             return Refused(BookingCleaningAssignRules.BookingNotFound);
 
         var cleaning = dossier.Case;
@@ -117,8 +117,7 @@ public sealed class CleaningProofTool(CleaningDesk desk) : AgentTool<BookingInpu
 
     protected override async Task<AgentToolResult> ExecuteAsync(BookingInput input, AgentToolCall call, CancellationToken ct)
     {
-        // What the supplier left does not change once the job is closed: a trial reads it as it is, and not the case of the day before the departure, where nobody had been asked yet.
-        if (await desk.OpenAsync(call.OrgId, input.BookingId, call.RunId, trial: false, ct) is not { } dossier)
+        if (await desk.OpenAsync(call.OrgId, input.BookingId, call.RunId, LooksBack(call), ct) is not { } dossier)
             return Refused(BookingCleaningAssignRules.BookingNotFound);
         if (dossier.Case.Current is not { } request)
             return Refused(CleaningCaseCodes.NotRequested);

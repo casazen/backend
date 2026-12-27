@@ -63,16 +63,17 @@ public sealed partial class BuilderActions(IAgentToolRunner runner, IAgentToolCa
             var now = context with { State = state };
             var mayAsk = !isAnswered && now.MayAsk(options.Value);
             var system = BuilderPrompts.Act(now, given, needed, words, mayAsk);
+            var looked = state.Form is null && state.Turns.Count > 0 && IsOnlyALook(context, state);
             var reply = await model.DecideAsync(
                 new BuilderCall(context, BuilderSchemas.Action, system, Messages(context, state, wish))
                 {
                     Tools = call == options.Value.MaxToolCalls ? [] : given,
                     Round = call + 1,
-                    PlainWords = state.Form is null && state.Turns.Count > 0 && IsOnlyALook(context, state) ? AgentPlainWords.Any : mayAsk ? AgentPlainWords.Questions : AgentPlainWords.None,
+                    PlainWords = looked ? AgentPlainWords.Any : mayAsk ? AgentPlainWords.Questions : AgentPlainWords.None,
                 },
                 ct);
             if (reply is { Kind: AgentModelReplyKind.Text, Text: { } plain })
-                reply = reply with { Kind = AgentModelReplyKind.Structured, Arguments = InWords(plain, context.Said) };
+                reply = reply with { Kind = AgentModelReplyKind.Structured, Arguments = InWords(plain, context.Said, looked) };
             if (reply is { Kind: AgentModelReplyKind.Structured, Arguments: { } json } && BuilderModel.ReadAnswer<ActionAnswer>(json) is { } answer)
             {
                 BuilderTrace.Current?.Wrote("act", answer);
@@ -324,13 +325,25 @@ public sealed partial class BuilderActions(IAgentToolRunner runner, IAgentToolCa
     [GeneratedRegex(@"\A\W*(?:come (?:si (?:fa|crea|usa)|faccio|posso|creo|funziona)|dove (?:trovo|si trova)|entro quando|entro quanto|quanto tempo (?:ho|abbiamo)|(?<english>how (?:do|can|to|does)|by when|how long do (?:i|we) have|when do (?:i|we) have to))\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex AQuestion();
 
-    internal static JsonElement InWords(string plain, string wrote) =>
-        AgentAnswer.QuestionAtTheStart(plain) is { } question && !IsTheirOwn(question, plain, wrote)
+    internal static JsonElement InWords(string plain, string wrote, bool looked) =>
+        AgentAnswer.QuestionAtTheStart(plain) is { } question && !IsTheirOwn(question, plain, wrote) && !(looked && TellsWhatItFound(question, plain))
             ? AgentJson.ToElement(new { status = ActionAnswer.Ask, question = new { text = plain } })
             : AgentJson.ToElement(new { status = ActionAnswer.Done, text = plain });
 
     [GeneratedRegex(@"\b(?:sections?|sezion[ei])\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex WhichSection();
+
+    // «Cerchi le pulizie di domani? Eccole: …», after it read them: it says how it took the request and goes on with what it found. After «quale prenotazione?» the same
+    // list is what to choose from.
+    private static bool TellsWhatItFound(string question, string plain) => !AsksForSomething().IsMatch(question) && WhatWasFound().IsMatch(plain, question.Length);
+
+    [GeneratedRegex(
+        @"\A\W*(?:\w+\W+){0,2}(?:qual[ei]?|quant[oaie]|chi|cosa|che|dove|quando|come|perch[eé]|which|what|who(?:m|se)?|how|when|where|why)\b",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex AsksForSomething();
+
+    [GeneratedRegex(@"[:\n\d]", RegexOptions.CultureInvariant)]
+    private static partial Regex WhatWasFound();
 
     // «Chi arriva domani? Rossi e Bianchi.»: the question of the person said again, and then its answer.
     private static bool IsTheirOwn(string question, string plain, string wrote) =>

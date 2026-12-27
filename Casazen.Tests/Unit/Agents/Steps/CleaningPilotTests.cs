@@ -39,6 +39,25 @@ public class CleaningPilotTests
         Assert.Empty(desk.Asked);
     }
 
+    /// <summary>The functions are told when the case was opened by a job of a supplier: in a trial they look at that job as it is, and not at the stay before anybody was asked.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task FunctionsOfTheStep_AreToldWhetherTheCaseIsAboutAJobOfASupplier(bool job)
+    {
+        var ready = StepDesk.Of(Flow, Organize);
+        var subject = new AgentSubject(AgentSubjectTypes.Booking, StepDesk.BookingId, StepDesk.PropertyId, StepDesk.BookingId) { ServiceRequestId = job ? Guid.NewGuid() : null };
+        var desk = new StepDesk { Flow = ready.Flow, Step = ready.Step, Subject = subject }
+            .Answers(Status, Missing())
+            .Answers(Window, Suppliers(Row(Preferred, preferred: true, free: true)))
+            .Answers(SupplierRequestTool.Name, new { });
+
+        await desk.RunAsync();
+
+        Assert.NotEmpty(desk.Calls);
+        Assert.All(desk.Calls, call => Assert.Equal(job, call.OfAJob));
+    }
+
     [Fact]
     public async Task TheUsualDayOff_LeavesTheJobToSomebodyElse()
     {

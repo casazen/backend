@@ -13,6 +13,7 @@ internal static partial class BuilderDays
     private const string Departure = "checkOut";
     private const string First = "from";
     private const string Last = "to";
+    private const int AYearAhead = 12;
 
     private static readonly string[][] MonthsByStart =
         [["gen", "jan"], ["feb"], ["mar"], ["apr"], ["mag", "may"], ["giu", "jun"], ["lug", "jul"], ["ago", "aug"], ["set", "sep"], ["ott", "oct"], ["nov"], ["dic", "dec"]];
@@ -24,9 +25,18 @@ internal static partial class BuilderDays
         if (DayOf(input, Arrival) is not { } arrival || arrival >= today || arrival.AddYears(1) < today || AYear().IsMatch(said) || !IsWritten(arrival, said))
             return input;
 
-        var moved = new Dictionary<string, string>(StringComparer.Ordinal) { [Arrival] = Written(arrival.AddYears(1)) };
-        if (DayOf(input, Departure) is { } departure && departure < arrival.AddYears(1))
-            moved[Departure] = Written(departure.AddYears(1));
+        var months = MonthsAhead(arrival, said, today);
+        if (Later(arrival, months) is not { } next)
+            return input;
+
+        var moved = new Dictionary<string, string>(StringComparer.Ordinal) { [Arrival] = Written(next) };
+        if (DayOf(input, Departure) is { } departure && departure < next)
+        {
+            if (Later(departure, months) is not { } leaves)
+                return input;
+            moved[Departure] = Written(leaves);
+        }
+
         return AgentToolInput.With(input, moved);
     }
 
@@ -43,7 +53,10 @@ internal static partial class BuilderDays
             return input;
         }
 
-        return AgentToolInput.With(input, new Dictionary<string, string>(StringComparer.Ordinal) { [First] = Written(first.AddYears(1)), [Last] = Written(last.AddYears(1)) });
+        var months = MonthsAhead(first, said, today);
+        return Later(first, months) is { } from && Later(last, months) is { } to
+            ? AgentToolInput.With(input, new Dictionary<string, string>(StringComparer.Ordinal) { [First] = Written(from), [Last] = Written(to) })
+            : input;
     }
 
     /// <summary>The next Easter, only when they speak of it: its day changes every year, and a model makes it up.</summary>
@@ -72,8 +85,15 @@ internal static partial class BuilderDays
         return new DateOnly(int.Parse(month.Groups["year"].Value, CultureInfo.InvariantCulture), number, 1).AddMonths(1) > today;
     }
 
-    // «Ieri» is a day too, and the same one of next year is not what they mean.
-    private static bool IsWritten(DateOnly day, string said) => Numbers().Matches(said).Any(number => int.Parse(number.Value, CultureInfo.InvariantCulture) == day.Day);
+    // «Ieri» is a day too, and the same one of next year is not what they mean. Neither is the 20 of «alza del 20%».
+    private static bool IsWritten(DateOnly day, string said) => BuilderSpareQuestions.WritesAlone(day.Day, said);
+
+    // «Dal 20 al 22», written on the 27th with no month, are the days of the month that comes. With their month, or in a month the model chose, they are the ones of next year.
+    private static int MonthsAhead(DateOnly first, string said, DateOnly today) =>
+        (first.Year, first.Month) == (today.Year, today.Month) && !AMonth().IsMatch(said) && !AShortMonth().IsMatch(said) ? 1 : AYearAhead;
+
+    /// <returns>Nothing when the month that comes has no such day: the 31st is not the 30th.</returns>
+    private static DateOnly? Later(DateOnly day, int months) => day.AddMonths(months) is var later && (months == AYearAhead || later.Day == day.Day) ? later : null;
 
     private static bool IsNamed(int month, string said) =>
         AMonth().Matches(said).Any(found => MonthsByStart[month - 1].Any(start => found.Groups["month"].Value.StartsWith(start, StringComparison.OrdinalIgnoreCase)));
@@ -98,6 +118,9 @@ internal static partial class BuilderDays
     [GeneratedRegex(@"\b(?:pasqu\w+|easter)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex Easter();
 
-    [GeneratedRegex(@"(?<!\d)\d{1,2}(?!\d)", RegexOptions.CultureInvariant)]
-    private static partial Regex Numbers();
+    // «10 mar», «dic. 20», «10/3»: a month they did not write in full.
+    [GeneratedRegex(
+        @"\b\d{1,2}°?\s+(?:gen|feb|mar|apr|mag|giu|lug|ago|sett?|ott|nov|dic|jan|jun|jul|aug|sept?|oct|dec)\b|\b(?:gen|feb|mar|apr|mag|giu|lug|ago|sett?|ott|nov|dic|jan|jun|jul|aug|sept?|oct|dec)\.?\s+\d{1,2}\b|\b\d{1,2}[/.]\d{1,2}\b",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex AShortMonth();
 }

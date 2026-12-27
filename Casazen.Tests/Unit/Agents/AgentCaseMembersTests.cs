@@ -1,9 +1,11 @@
+using System.Text.Json;
 using Casazen.Core.Agents.Contracts;
 using Casazen.Core.Agents.Entities;
+using Casazen.Core.Agents.Improvement;
 using Casazen.Core.Agents.Models;
 using Casazen.Core.Entities.Enums;
 using Casazen.Infrastructure.Agents.Events;
-using Casazen.Infrastructure.Agents.Services;
+using Casazen.Infrastructure.Agents.Services.Routines;
 using Xunit;
 
 namespace Casazen.Tests.Unit.Agents;
@@ -28,6 +30,35 @@ public class AgentCaseMembersTests
         var facts = AgentEventFacts.Of(DomainEventType.ServiceRequestCompleted, Job, AgentJson.Serialize(new { serviceRequestId = Job, propertyId = House }));
 
         Assert.Equal(new AgentSubject(AgentSubjectTypes.ServiceRequest, Job), facts.Subject());
+    }
+
+    [Theory]
+    [InlineData(true, true)]
+    [InlineData(false, true)]
+    [InlineData(false, false)]
+    public void AFlowThatStartsWithItsRoutine_IsToldTheSameCaseAsOneThatStartsByItself(bool stay, bool job)
+    {
+        var payload = new Dictionary<string, object?> { ["propertyId"] = House };
+        if (stay)
+            payload["bookingId"] = Stay;
+        if (job)
+            payload["serviceRequestId"] = Job;
+
+        var alone = AgentEventFacts.Of(DomainEventType.ServiceRequestCompleted, Job, AgentJson.Serialize(payload)).Subject();
+
+        Assert.NotNull(alone);
+        Assert.Equal(alone, AgentRoutineGate.SubjectOf(payload));
+        Assert.Equal(job ? Job : (Guid?)null, alone.Job());
+    }
+
+    [Fact]
+    public void WhoLearnsAWayFromACase_ReadsTheJobWhereItsStepsDid()
+    {
+        var work = new AgentWorkCase(
+            new AgentSubject(AgentSubjectTypes.Booking, Stay, House, Stay) { ServiceRequestId = Job }, DateTime.UnixEpoch, DateTime.UnixEpoch, string.Empty, string.Empty, new Dictionary<string, JsonElement>(), []);
+
+        Assert.Equal(AgentJson.ToElement(AgentCaseMembers.Of(work.Subject)).GetRawText(), work.Given.GetProperty("case").GetRawText());
+        Assert.Equal(Job, work.Given.GetProperty("case").GetProperty("serviceRequestId").GetGuid());
     }
 
     [Fact]

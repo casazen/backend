@@ -13,6 +13,10 @@ public interface IAgentSubjects
     /// <summary>The last cases of a kind, for a trial.</summary>
     Task<IReadOnlyList<AgentSubject>> RecentAsync(Guid orgId, string type, IReadOnlyCollection<Guid>? propertyIds, int count, CancellationToken ct);
 
+    /// <summary>The last jobs of suppliers that are still as one of these events leaves them, for a trial: a job that went on since is no longer the case the flow would meet.</summary>
+    /// <param name="events">Names of events, as the starts of a flow write them.</param>
+    Task<IReadOnlyList<AgentSubject>> RecentJobsAsync(Guid orgId, IReadOnlyCollection<string> events, IReadOnlyCollection<Guid>? propertyIds, int count, CancellationToken ct);
+
     Task<IReadOnlyDictionary<Guid, AgentSubjectLabel>> LabelsAsync(Guid orgId, IReadOnlyCollection<AgentSubject> subjects, CancellationToken ct);
 
     /// <summary>Who the case is about, so that their names never leave the server in a prompt, however they are written.</summary>

@@ -102,7 +102,7 @@ public sealed class ScriptStepExecutor(
         return IsWrite(call.Tool, limits) ? made.WriteAsync(RunAsync, ct) : made.ReadAsync(call.Key, RunAsync);
 
         Task<AgentToolResult> RunAsync() =>
-            runner.RunAsync(call.Tool, new AgentToolCall(context.OrgId, context.UserId, context.RunId, KeyOf(context, call), call.Input, context.DryRun), limits, ct);
+            runner.RunAsync(call.Tool, new AgentToolCall(context.OrgId, context.UserId, context.RunId, KeyOf(context, call), call.Input, context.DryRun) { OfAJob = context.Subject.Job() is not null }, limits, ct);
     }
 
     private async Task RecordAsync(AgentStepContext context, AgentScriptExecution execution, TimeSpan elapsed, Activity? span)

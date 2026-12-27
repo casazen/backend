@@ -20,7 +20,7 @@ public sealed record AgentWorkCase(
 
     public JsonElement Given => AgentJson.ToElement(new
     {
-        @case = new { type = Subject.Type, id = Subject.Id, propertyId = Subject.PropertyId, bookingId = Subject.BookingId },
+        @case = AgentCaseMembers.Of(Subject),
         steps = Before,
     });
 

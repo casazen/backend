@@ -54,6 +54,23 @@ public sealed class AgentImprovementPostgresTests(ImprovementWorld world) : Impr
         return at;
     }
 
+    /// <summary>Which job of a supplier opened a case is among what the night reads of it: without it the same steps would be judged, and tried again, on the stay as a whole.</summary>
+    [PostgresFact]
+    public async Task Cases_OpenedByTheJobOfASupplier_AreReadWithTheirJob()
+    {
+        var at = await OpenAsync();
+        var stay = Assert.Single(await StaysAsync(at, 1, sunday: false));
+        var job = Guid.NewGuid();
+        var start = await InOrgAsync(at.Workspace.OrgId, services => services.GetRequiredService<IAgentRunStarter>().StartAsync(
+            new AgentRunRequest(at.Workspace.OrgId, at.FlowId, new AgentSubject(AgentSubjectTypes.Booking, stay.Id) { ServiceRequestId = job }, AgentTriggerKind.Request, $"request:{Guid.NewGuid():N}"),
+            CancellationToken.None));
+        Assert.Equal(AgentRunStatus.Done, (await RunAsync(at.Workspace, start.Run!.Id)).Status);
+
+        var closed = await InOrgAsync(at.Workspace.OrgId, services => services.GetRequiredService<AgentCaseReader>().ReadAsync(at.Workspace.OrgId, at.FlowId, Now.AddDays(-1), CancellationToken.None));
+
+        Assert.Equal(job, AgentRunState.CaseOf(Assert.Single(closed).Run).ServiceRequestId);
+    }
+
     [PostgresFact]
     public async Task Night_MistakeThatRepeats_BecomesAProposalWithBeforeAfterAndNumbers()
     {

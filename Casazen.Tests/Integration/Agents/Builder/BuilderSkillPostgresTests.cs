@@ -12,6 +12,7 @@ using Casazen.Core.Suppliers;
 using Casazen.Infrastructure.Agents.Jobs;
 using Casazen.Infrastructure.Agents.Services;
 using Casazen.Infrastructure.Agents.Services.Builder;
+using Casazen.Infrastructure.Agents.Services.Evaluations;
 using Casazen.Infrastructure.Data;
 using Casazen.Infrastructure.Jobs;
 using Casazen.Tests.Fixtures;
@@ -35,7 +36,11 @@ public sealed class BuilderSkillFactory : AgentBuilderFactory
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         base.ConfigureWebHost(builder);
-        builder.ConfigureAppConfiguration((_, config) => config.AddInMemoryCollection(new Dictionary<string, string?> { [$"Features:{FeatureFlags.AgentBuilderSkill}"] = "true" }));
+        builder.ConfigureAppConfiguration((_, config) => config.AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            [$"Features:{FeatureFlags.AgentBuilderSkill}"] = "true",
+            [$"Features:{FeatureFlags.RoutineCases}"] = "true",
+        }));
     }
 }
 
@@ -343,6 +348,106 @@ public class BuilderSkillPostgresTests(BuilderSkillFactory factory, ITestOutputH
         Assert.Equal(("ready", ok, ask, 0), (StatusOf(tried), summary.GetProperty("ok").GetInt32(), summary.GetProperty("ask").GetInt32(), summary.GetProperty("fail").GetInt32()));
     }
 
+    /// <summary>The try of a flow that starts when a job ends looks at the jobs that ended: one a supplier was only asked for is not a case the flow would meet.</summary>
+    [PostgresFact]
+    public async Task Recipe_OfTheMissingPhotos_IsNotTriedOnAJobNobodyClosed()
+    {
+        var world = await WorldAsync();
+        await JobAsync(world, await Factory.SeedBookingAsync(world.Trastevere, Now.Date.AddDays(-8)), ServiceCategories.Cleaning, photos: 0);
+        var open = await Factory.SeedBookingAsync(world.Trastevere, Now.Date.AddDays(-4));
+        await JobAsync(world, open, ServiceCategories.Cleaning, photos: 0, job => (job.Status, job.CompletedAt) = (ServiceRequestStatus.Richiesto, null));
+        var client = Client(world.OwnerId);
+        Thinks(Understood("automation", MissingPhotos, ready: "missing-photos", exact: true));
+
+        var tried = await ConfirmAsync(client, await StartAsync(client, MissingPhotos), "create");
+
+        output.WriteLine(tried.GetProperty("test").GetRawText());
+        var summary = tried.GetProperty("test").GetProperty("summary");
+        Assert.Equal(("ready", 0, 1, 0), (StatusOf(tried), summary.GetProperty("ok").GetInt32(), summary.GetProperty("ask").GetInt32(), summary.GetProperty("fail").GetInt32()));
+    }
+
+    /// <summary>A stay is tried once, on the last of its jobs: the many jobs of one stay do not take the place of the other stays in the try.</summary>
+    [PostgresFact]
+    public async Task Recipe_OfTheMissingPhotos_IsTriedOnEveryStayAlsoWhenOneHasManyJobs()
+    {
+        var world = await WorldAsync();
+        var busy = await Factory.SeedBookingAsync(world.Trastevere, Now.Date.AddDays(-8));
+        for (var index = 0; index < 12; index++)
+        {
+            var minutes = index;
+            await JobAsync(world, busy, ServiceCategories.Cleaning, photos: 0, job => job.UpdatedAt = Now.AddMinutes(-minutes));
+        }
+
+        await JobAsync(world, await Factory.SeedBookingAsync(world.Trastevere, Now.Date.AddDays(-20)), ServiceCategories.Cleaning, photos: 1, job => job.UpdatedAt = Now.AddDays(-2));
+        var client = Client(world.OwnerId);
+        Thinks(Understood("automation", MissingPhotos, ready: "missing-photos", exact: true));
+
+        var tried = await ConfirmAsync(client, await StartAsync(client, MissingPhotos), "create");
+
+        output.WriteLine(tried.GetProperty("test").GetRawText());
+        var summary = tried.GetProperty("test").GetProperty("summary");
+        Assert.Equal(("ready", 2, 0), (StatusOf(tried), summary.GetProperty("ok").GetInt32() + summary.GetProperty("ask").GetInt32(), summary.GetProperty("fail").GetInt32()));
+    }
+
+    /// <summary>The supplier of the job that opened a case is among its people also when the case is kept as the stay: its name stays out of what the AI and a webhook are sent.</summary>
+    [PostgresTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task People_OfACaseOpenedByAJob_HoldItsSupplier(bool keptAsTheStay)
+    {
+        var world = await WorldAsync();
+        var stay = await Factory.SeedBookingAsync(world.Trastevere, Now.Date.AddDays(-8));
+        var job = await JobAsync(world, stay, ServiceCategories.Cleaning, photos: 1);
+        var subject = new AgentSubject(AgentSubjectTypes.ServiceRequest, job.Id, stay.PropertyId, stay.Id);
+
+        var people = await InOrgAsync(world.OrgId, services => services.GetRequiredService<IAgentSubjects>().PeopleAsync(world.OrgId, keptAsTheStay ? subject.AsItsEventOpens() : subject, CancellationToken.None));
+
+        Assert.Contains(people, person => person is { Kind: AgentPersonKind.Supplier, Name: AgentRequestBusiness.Splendor });
+    }
+
+    private const string AcceptsThePrice = """
+        const stay = input.case.bookingId;
+        const offer = casazen.cleaning.status({ bookingId: stay }).request?.offer;
+        if (!offer) return { nothingToDo: true };
+        return casazen.supplier.acceptOffer({ bookingId: stay, amount: offer.amount });
+        """;
+
+    /// <summary>
+    /// A flow that starts when a supplier sends a price is tried on the prices that wait for an answer, as the supplier left them: on a stay that is over too, where the try of
+    /// any other flow goes back to before anybody was asked. Nobody said yet how far it goes by itself, so it would ask in both cases: for the yes within the limit, and
+    /// because of the limit over it.
+    /// </summary>
+    [PostgresTheory]
+    [InlineData(9000, "Accetto la proposta di Pulizie Splendor")]
+    [InlineData(12000, "chiede 120 €. Il tuo limite è 100 €")]
+    public async Task Flow_ThatStartsFromThePriceOfASupplier_IsTriedOnThePriceThatWaits(int cents, string asked)
+    {
+        var world = await WorldAsync();
+        var stay = await Factory.SeedBookingAsync(world.Trastevere, Now.Date.AddDays(-8));
+        var day = stay.CheckOutDate.Date;
+        await JobAsync(world, stay, ServiceCategories.Cleaning, photos: 0, job =>
+        {
+            (job.Status, job.CompletedAt) = (ServiceRequestStatus.Richiesto, null);
+            (job.ScheduledStartUtc, job.ScheduledEndUtc) = (day.AddHours(11), day.AddHours(13));
+            (job.QuoteSentAt, job.QuoteTotalCents) = (day.AddHours(-20), cents);
+            job.QuoteLinesJson = ServiceRequestJson.Serialize(new[] { new ServiceRequestQuoteLine("Pulizia", cents) });
+        });
+        const string Text = "Quando chi pulisce manda un preventivo accettalo se sta sotto i 100 euro";
+        var client = Client(world.OwnerId);
+        Thinks(
+            Understood("automation", Text, starts: ["supplierQuoteReceived"], functions: ["cleaning.status", "supplier.accept_offer"]),
+            Flow(
+                "Preventivi delle pulizie", "Accetta il preventivo di chi pulisce.",
+                [Script("accetta", "Accetta il preventivo di chi pulisce.", AcceptsThePrice, ["cleaning.status", "supplier.accept_offer"])], [On("supplierQuoteReceived")], maxAmount: 100));
+
+        var tried = await ConfirmAsync(client, await StartAsync(client, Text), "create");
+
+        output.WriteLine(tried.GetProperty("test").GetRawText());
+        var only = Assert.Single(tried.GetProperty("test").GetProperty("cases").EnumerateArray());
+        Assert.Equal(("ready", "ask"), (StatusOf(tried), only.GetProperty("outcome").GetString()));
+        Assert.Contains(asked, only.GetProperty("detail").GetString(), StringComparison.Ordinal);
+    }
+
     private const string MissingPhotos = "Dimmi se chi pulisce chiude il lavoro senza foto";
 
     private async Task<(BuilderWorld World, Booking Stay)> WithTheFlowOfTheMissingPhotosAsync()
@@ -356,7 +461,7 @@ public class BuilderSkillPostgresTests(BuilderSkillFactory factory, ITestOutputH
         return (world, stay);
     }
 
-    private async Task<ServiceRequest> JobAsync(BuilderWorld world, Booking stay, string category, int photos)
+    private async Task<ServiceRequest> JobAsync(BuilderWorld world, Booking stay, string category, int photos, Action<ServiceRequest>? change = null)
     {
         var end = Now.AddDays(-5);
         var job = new ServiceRequest
@@ -373,6 +478,7 @@ public class BuilderSkillPostgresTests(BuilderSkillFactory factory, ITestOutputH
             CompletedAt = end,
             WorkPhotosJson = ServiceRequestJson.Serialize(Enumerable.Range(0, photos).Select(index => new ServiceRequestPhoto(Guid.NewGuid(), $"test/{index}.jpg", end))),
         };
+        change?.Invoke(job);
         await Factory.WithDbAsync(async db =>
         {
             db.ServiceRequests.Add(job);

@@ -189,6 +189,22 @@ public class AgentModelTests
     }
 
     [Fact]
+    public async Task DecideAsync_CompatibleServiceThatRefusedTheSchema_IsStillAskedForAnObjectWhenThatIsTheSetting()
+    {
+        var request = Ask("È urgente?") with { ResponseSchema = OutputSchema };
+        var schema = new AgentModelSetup(Held("held-two-lists"), Status(HttpStatusCode.BadRequest), Urgent);
+        var objects = Options(model: "held-two-lists");
+        objects.AnswerFormat = AiOptions.ObjectAnswers;
+        var later = new AgentModelSetup(objects, Urgent);
+
+        Assert.Equal(AgentModelReplyKind.Structured, (await schema.Model.DecideAsync(request, CancellationToken.None)).Kind);
+        Assert.Equal(AgentModelReplyKind.Structured, (await later.Model.DecideAsync(request, CancellationToken.None)).Kind);
+
+        Assert.Equal(["json_schema", null], schema.Handler.Bodies.Select(FormOf));
+        Assert.Equal("json_object", FormOf(Assert.Single(later.Handler.Bodies)));
+    }
+
+    [Fact]
     public async Task DecideAsync_StructuredOutputRefused_IsAskedInTheInstructionsFromThenOn()
     {
         var setup = new AgentModelSetup(Options(AiOptions.OpenAiProvider, "openai-old"), Status(HttpStatusCode.BadRequest), ChatText("""{"urgent":true}"""), ChatText("""{"urgent":true}"""));
