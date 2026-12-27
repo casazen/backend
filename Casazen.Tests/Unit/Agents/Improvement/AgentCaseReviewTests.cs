@@ -2,6 +2,7 @@ using Casazen.Core.Agents.Contracts;
 using Casazen.Core.Agents.Entities;
 using Casazen.Core.Agents.Enums;
 using Casazen.Core.Agents.Improvement;
+using Casazen.Core.Agents.Models;
 using Xunit;
 
 namespace Casazen.Tests.Unit.Agents.Improvement;
@@ -34,6 +35,16 @@ public class AgentCaseReviewTests
         Assert.Equal((AgentErrorKind.ExternalEvent, AgentLessonCodes.SupplierDeclined, Request), (signal.Kind, signal.Code, signal.Tool));
         Assert.Equal((7, _anna, "a1"), (signal.Facts.Weekday, signal.Facts.SupplierId, signal.Facts.ActionHash));
         Assert.Equal(AgentLessonFix.AnotherSupplier, signal.Fix.Code);
+    }
+
+    [Fact]
+    public void SignalsOf_CaseOpenedByTheJobOfASupplier_KeepsWhichJobItWas()
+    {
+        var job = Guid.NewGuid();
+        var closed = Closed(AgentRunStatus.Done, AgentReasons.GoalReached) with { Requests = [new(_anna, Sunday, AgentRequestEnd.Declined, Request, "a1")] };
+        closed.Run.StateJson = AgentJson.Serialize(new AgentRunState { ServiceRequestId = job });
+
+        Assert.Equal(job, Assert.Single(AgentCaseReview.SignalsOf(closed)).Facts.ServiceRequestId);
     }
 
     [Fact]

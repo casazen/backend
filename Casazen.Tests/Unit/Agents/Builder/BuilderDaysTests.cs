@@ -24,6 +24,30 @@ public class BuilderDaysTests
     }
 
     [Theory]
+    [InlineData("alza del 20% le notti dal 30 dicembre al 2 gennaio", "2025-12-30", "2026-01-02", "2026-12-30", "2027-01-02")]
+    [InlineData("abbassa i prezzi di marzo", "2026-03-01", "2026-03-31", "2027-03-01", "2027-03-31")]
+    [InlineData("raise the prices in March", "2026-03-01", "2026-03-31", "2027-03-01", "2027-03-31")]
+    [InlineData("abbassa i prezzi di marzo 2026", "2026-03-01", "2026-03-31", "2026-03-01", "2026-03-31")]
+    [InlineData("alza i prezzi della settimana scorsa", "2026-12-14", "2026-12-20", "2026-12-14", "2026-12-20")]
+    [InlineData("alza i prezzi dal 20 dicembre al 5 gennaio", "2026-12-20", "2027-01-05", "2026-12-20", "2027-01-05")]
+    [InlineData("abbassa i prezzi di marzo", "2024-03-01", "2024-03-31", "2024-03-01", "2024-03-31")]
+    [InlineData("alza i prezzi dal 28 al 30", "2026-12-28", "2026-12-30", "2026-12-28", "2026-12-30")]
+    public void PeriodAhead_NightsAllBehindWithoutAYear_AreTheOnesThatCome(string said, string first, string last, string expectedFirst, string expectedLast)
+    {
+        var moved = BuilderDays.PeriodAhead(AgentJson.ToElement(new { from = first, to = last, how = "percent", value = 20 }), said, Today);
+
+        Assert.Equal((expectedFirst, expectedLast, 20), (moved.GetProperty("from").GetString(), moved.GetProperty("to").GetString(), moved.GetProperty("value").GetInt32()));
+    }
+
+    [Fact]
+    public void PeriodAhead_WithoutBothDays_ChangesNothing()
+    {
+        var input = AgentJson.ToElement(new { from = "2026-03-01", days = 7 });
+
+        Assert.Equal(input.GetRawText(), BuilderDays.PeriodAhead(input, "abbassa i prezzi di marzo", Today).GetRawText());
+    }
+
+    [Theory]
     [InlineData("fammi un preventivo per 4 notti a pasqua", "2027-03-28")]
     [InlineData("4 nights over Easter", "2027-03-28")]
     [InlineData("4 notti a marzo", null)]

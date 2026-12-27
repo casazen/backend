@@ -288,7 +288,7 @@ public sealed class AgentModel(
         !answer.CutShort && answer.Text.AsSpan().IndexOfAny('{', '<') < 0 && words switch
         {
             AgentPlainWords.Any => true,
-            AgentPlainWords.Questions => answer.Text.TrimEnd().EndsWith('?'),
+            AgentPlainWords.Questions => answer.Text.TrimEnd().EndsWith('?') || AgentAnswer.AsksFirst(answer.Text),
             _ => false,
         };
 

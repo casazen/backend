@@ -3,11 +3,17 @@ using Casazen.Core.Agents.Contracts;
 using Casazen.Core.Agents.Entities;
 using Casazen.Core.Agents.Enums;
 using Casazen.Core.Agents.Models;
+using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
+using Casazen.Core.Events;
 using Casazen.Core.Features;
+using Casazen.Core.Services;
+using Casazen.Core.Suppliers;
 using Casazen.Infrastructure.Agents.Jobs;
 using Casazen.Infrastructure.Agents.Services;
 using Casazen.Infrastructure.Agents.Services.Builder;
+using Casazen.Infrastructure.Data;
+using Casazen.Infrastructure.Jobs;
 using Casazen.Tests.Fixtures;
 using Casazen.Tests.Integration.Postgres;
 using Casazen.Tests.Unit.Agents.Builder;
@@ -270,6 +276,7 @@ public class BuilderSkillPostgresTests(BuilderSkillFactory factory, ITestOutputH
     [InlineData("Il lunedì abbassa il prezzo delle notti rimaste vuote", "empty-nights-discount")]
     [InlineData("Se dopo la partenza la casa resta libera, offri una notte in più", "free-night-offer")]
     [InlineData("La sera prima della partenza ricorda agli ospiti a che ora devono uscire", "departure-reminder")]
+    [InlineData("Dimmi se chi pulisce chiude il lavoro senza foto", "missing-photos")]
     public async Task Recipe_AsItIs_IsTriedAndSwitchedOnWithoutWritingAnything(string text, string recipe)
     {
         var world = await WorldAsync();
@@ -290,6 +297,114 @@ public class BuilderSkillPostgresTests(BuilderSkillFactory factory, ITestOutputH
         Assert.Equal("done", StatusOf(await ConfirmAsync(client, tried, "create", "withinLimits")));
     }
 
+    /// <summary>The flow of the recipe, switched on as the Builder writes it, when a supplier really closes a cleaning: with a report and no picture the person is asked, with its picture nobody is.</summary>
+    [PostgresTheory]
+    [InlineData(0, AgentRunStatus.WaitingPerson)]
+    [InlineData(1, AgentRunStatus.Done)]
+    public async Task Recipe_OfTheMissingPhotos_AsksThePersonOnlyAboutACleaningClosedWithoutThem(int photos, AgentRunStatus expected)
+    {
+        var (world, stay) = await WithTheFlowOfTheMissingPhotosAsync();
+
+        var (run, asked) = await EndsAsync(world, await JobAsync(world, stay, ServiceCategories.Cleaning, photos));
+
+        Assert.Equal((expected, expected == AgentRunStatus.WaitingPerson ? 1 : 0), (run.Status, asked.Count));
+        if (asked is [var question])
+            Assert.Contains("mancano delle foto", question.QuestionJson, StringComparison.Ordinal);
+    }
+
+    /// <summary>More suppliers work for a stay and the end of each job opens the case of the stay: the cleaning closed without photos is not the job that has just ended.</summary>
+    [PostgresFact]
+    public async Task Recipe_OfTheMissingPhotos_SaysNothing_WhenAnotherJobOfTheSameStayEnds()
+    {
+        var (world, stay) = await WithTheFlowOfTheMissingPhotosAsync();
+        await JobAsync(world, stay, ServiceCategories.Cleaning, photos: 0);
+
+        var (run, asked) = await EndsAsync(world, await JobAsync(world, stay, ServiceCategories.Maintenance, photos: 0));
+
+        Assert.Equal((AgentRunStatus.Done, 0), (run.Status, asked.Count));
+    }
+
+    /// <summary>The try looks at the same case and at the same proof as the real run: a past cleaning closed without photos shows the question before the flow is switched on.</summary>
+    [PostgresTheory]
+    [InlineData(0, 0, 1)]
+    [InlineData(1, 1, 0)]
+    public async Task Recipe_OfTheMissingPhotos_IsTriedOnTheProofThatWasLeft(int photos, int ok, int ask)
+    {
+        var world = await WorldAsync();
+        var stay = await Factory.SeedBookingAsync(world.Trastevere, Now.Date.AddDays(-8));
+        await JobAsync(world, stay, ServiceCategories.Cleaning, photos);
+        var client = Client(world.OwnerId);
+        Thinks(Understood("automation", MissingPhotos, ready: "missing-photos", exact: true));
+
+        var tried = await ConfirmAsync(client, await StartAsync(client, MissingPhotos), "create");
+
+        output.WriteLine(tried.GetProperty("test").GetRawText());
+        var summary = tried.GetProperty("test").GetProperty("summary");
+        Assert.Equal(("ready", ok, ask, 0), (StatusOf(tried), summary.GetProperty("ok").GetInt32(), summary.GetProperty("ask").GetInt32(), summary.GetProperty("fail").GetInt32()));
+    }
+
+    private const string MissingPhotos = "Dimmi se chi pulisce chiude il lavoro senza foto";
+
+    private async Task<(BuilderWorld World, Booking Stay)> WithTheFlowOfTheMissingPhotosAsync()
+    {
+        var world = await WorldAsync();
+        var stay = await Factory.SeedBookingAsync(world.Trastevere, Now.Date.AddDays(-8));
+        var client = Client(world.OwnerId);
+        Thinks(Understood("automation", MissingPhotos, ready: "missing-photos", exact: true));
+        var tried = await ConfirmAsync(client, await StartAsync(client, MissingPhotos), "create");
+        Assert.Equal("done", StatusOf(await ConfirmAsync(client, tried, "create", "withinLimits")));
+        return (world, stay);
+    }
+
+    private async Task<ServiceRequest> JobAsync(BuilderWorld world, Booking stay, string category, int photos)
+    {
+        var end = Now.AddDays(-5);
+        var job = new ServiceRequest
+        {
+            OrgId = world.OrgId,
+            BookingId = stay.Id,
+            PropertyId = stay.PropertyId,
+            SupplierOrgId = world.Splendor,
+            Category = category,
+            Status = ServiceRequestStatus.Completato,
+            QuotedAmountCents = 7000,
+            ScheduledStartUtc = end.AddHours(-2),
+            ScheduledEndUtc = end,
+            CompletedAt = end,
+            WorkPhotosJson = ServiceRequestJson.Serialize(Enumerable.Range(0, photos).Select(index => new ServiceRequestPhoto(Guid.NewGuid(), $"test/{index}.jpg", end))),
+        };
+        await Factory.WithDbAsync(async db =>
+        {
+            db.ServiceRequests.Add(job);
+            await db.SaveChangesAsync();
+        });
+        return job;
+    }
+
+    // As when a supplier closes a job: the event CasaZen records, then the flows that start from it.
+    private async Task<(AgentRun Run, List<AgentWait> Asked)> EndsAsync(BuilderWorld world, ServiceRequest job)
+    {
+        await InOrgAsync(world.OrgId, async services =>
+        {
+            services.GetRequiredService<IDomainEventRecorder>().Record(
+                DomainEventType.ServiceRequestCompleted, job.Id, ServiceRequestEventPayload.Of(job, job.Status), ServiceRequestEventPayload.KeyOf(ServiceRequestEventPayload.CompletedKeyPrefix, job.Id), world.OrgId);
+            await services.GetRequiredService<AppDbContext>().SaveChangesAsync();
+        });
+        await using (var scope = Factory.Services.CreateAsyncScope())
+            await ActivatorUtilities.CreateInstance<OutboxDispatcherJob>(scope.ServiceProvider).ExecuteAsync(CancellationToken.None);
+
+        var runId = Assert.Single(await RunsAsync(world.OrgId)).Id;
+        for (var tick = 0; tick < 20 && await InOrgAsync(world.OrgId, services => services.GetRequiredService<IAgentRunEngine>().TickAsync(runId, CancellationToken.None)) == AgentTickResult.Stepped; tick++)
+        {
+        }
+
+        var asked = await InOrgAsync(world.OrgId, services => services.GetRequiredService<AppDbContext>().AgentWaits.AsNoTracking().Where(wait => wait.RunId == runId && wait.ResolvedAt == null).ToListAsync());
+        return (Assert.Single(await RunsAsync(world.OrgId)), asked);
+    }
+
+    private Task<List<AgentRun>> RunsAsync(Guid orgId) =>
+        InOrgAsync(orgId, services => services.GetRequiredService<AppDbContext>().AgentRuns.AsNoTracking().Where(run => run.OrgId == orgId).ToListAsync());
+
     [PostgresTheory]
     [InlineData(null, "proposal")]
     [InlineData("guests.reply", "asking")]
@@ -301,6 +416,32 @@ public class BuilderSkillPostgresTests(BuilderSkillFactory factory, ITestOutputH
         Thinks(Understood("automation", Text, ready: "silent-suppliers", functions: function is null ? null : [function]), broken, broken, broken, broken);
 
         Assert.Equal(status, StatusOf(await StartAsync(Client(world.OwnerId), Text)));
+    }
+
+    [PostgresTheory]
+    [InlineData("Se un fornitore non risponde sollecitalo la sera", true)]
+    [InlineData("Cambia il flusso delle pulizie: se un fornitore non risponde sollecitalo la sera", false)]
+    public async Task Recipe_ThatDoesTheWholeJob_IsHiddenOnlyByAFlowThePersonSpeaksOf(string text, bool isReady)
+    {
+        var world = await WorldAsync();
+        var script = Thinks(Understood("automation", text, flows: ["flow_1"], ready: "silent-suppliers", exact: true), Cannot("Serve una prova."), Cannot("Serve una prova."), Cannot("Serve una prova."));
+
+        var request = await StartAsync(Client(world.OwnerId), text);
+
+        Assert.Equal((isReady, isReady), (StatusOf(request) == "proposal", script.Requests.Count == 1));
+    }
+
+    [PostgresFact]
+    public async Task Question_AboutWhichStay_IsNotAsked_WhenOnlyThePersonCanDoIt()
+    {
+        var world = await WorldAsync();
+        Thinks(
+            Understood("action", "Cancellare una prenotazione", question: Ask("Quale prenotazione vuoi cancellare?", "booking")),
+            Done("Non posso cancellare una prenotazione: lo fai tu dalla sua pagina."));
+
+        var answered = await StartAsync(Client(world.OwnerId), "disdici la prenotazione");
+
+        Assert.NotEqual("asking", StatusOf(answered));
     }
 
     [PostgresFact]

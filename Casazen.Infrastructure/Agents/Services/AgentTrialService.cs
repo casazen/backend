@@ -220,7 +220,7 @@ public sealed class AgentTrialService(
         foreach (var type in AgentSubjectTypes.All)
         {
             if (await subjects.ReadAsync(orgId, type, id, ct) is { } found)
-                return reach.Reaches(found.Subject.PropertyId) ? found.Subject : null;
+                return reach.Reaches(found.Subject.PropertyId) ? found.Subject.AsItsEventOpens() : null;
         }
 
         return null;
@@ -235,6 +235,7 @@ public sealed class AgentTrialService(
         IEnumerable<Guid>? houses = view.Flow.PropertyIds;
         if (reach.PropertyIds is { } reached)
             houses = houses?.Intersect(reached) ?? reached;
-        return await subjects.RecentAsync(orgId, type, houses?.ToList(), options.Value.TrialCases, ct);
+        var recent = await subjects.RecentAsync(orgId, type, houses?.ToList(), options.Value.TrialCases, ct);
+        return [.. recent.Select(subject => subject.AsItsEventOpens()).DistinctBy(subject => subject.Id)];
     }
 }

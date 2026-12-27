@@ -33,7 +33,7 @@ internal sealed record AgentEventFacts(DomainEventType Type, Guid EntityId, stri
 
     // The stay before the job of a supplier before the house: the narrowest case the event speaks of.
     public AgentSubject? Subject() =>
-        BookingId is { } booking ? new AgentSubject(AgentSubjectTypes.Booking, booking)
+        BookingId is { } booking ? new AgentSubject(AgentSubjectTypes.Booking, booking) { ServiceRequestId = ServiceRequestId }
         : ServiceRequestId is { } request ? new AgentSubject(AgentSubjectTypes.ServiceRequest, request)
         : PropertyId is { } property ? new AgentSubject(AgentSubjectTypes.Property, property)
         : null;

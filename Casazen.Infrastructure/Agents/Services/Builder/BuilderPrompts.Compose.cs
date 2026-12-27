@@ -47,11 +47,11 @@ internal static partial class BuilderPrompts
 
     private const string ScriptRules =
         """
-        A script is one JavaScript function body: no network, files, timers or imports, only the functions of CasaZen, called like casazen.group.functionName(input). They give back their output at once, an object with only the members after «gives»; one with ? may be missing. async, await and promises do not exist here.
-        It receives input: { case: { type, id, propertyId, bookingId }, now, deadline, steps: { KEY: output } } and ends with return and an object with what the next steps need.
+        A script is one JavaScript function body: no network, files, timers or imports, only the functions of CasaZen, called like casazen.group.functionName(input). They give their output at once, an object with only the members after «gives»; one with ? may be missing. async, await and promises do not exist here.
+        It receives input: { case: { type, id, propertyId, bookingId, serviceRequestId }, now, deadline, steps: { KEY: output } } and returns an object with what the next steps need.
         The hour is input.now: new Date() and Date.now() always give that one, and Math.random() always the same numbers, because after a yes the script starts again.
         When this time there is nothing to do, for example because the case is not one the person spoke of, return { nothingToDo: true } and give when "step.KEY.ok" to the next step, and to every step after it that must not run either. A condition on data never needs an agent.
-        Write short and clear code. explanation: what it does in one simple sentence for the person.
+        Write short, clear code. explanation: what it does in one simple sentence for the person.
         For a real house, supplier or colleague write its reference in quotes ("supplier_1"). Never write names, contacts, web addresses or passwords.
         """;
 

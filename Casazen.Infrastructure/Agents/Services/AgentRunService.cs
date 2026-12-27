@@ -273,7 +273,7 @@ public sealed class AgentRunService(
     private async Task<IReadOnlyDictionary<string, bool?>> ChecksAsync(AgentRun run, AgentFlowDefinition definition, CancellationToken ct)
     {
         var values = new Dictionary<string, bool?>(StringComparer.Ordinal);
-        var subject = new AgentSubject(run.SubjectType, run.SubjectId, run.PropertyId, run.BookingId);
+        var subject = AgentRunState.CaseOf(run);
         var houses = await db.AgentFlows.AsNoTracking().Where(f => f.Id == run.FlowId).Select(f => f.PropertyIds).FirstOrDefaultAsync(ct);
         foreach (var code in definition.Goal?.Checks ?? [])
         {

@@ -1,6 +1,7 @@
 using Casazen.Core.Agents.Contracts;
 using Casazen.Core.Agents.Entities;
 using Casazen.Core.Agents.Enums;
+using Casazen.Core.Agents.Models;
 
 namespace Casazen.Core.Agents.Improvement;
 
@@ -41,6 +42,7 @@ public static class AgentCaseReview
         ArgumentNullException.ThrowIfNull(closed);
 
         var run = closed.Run;
+        var job = AgentRunState.CaseOf(run).ServiceRequestId;
         var found = new Dictionary<string, AgentErrorSignal>(StringComparer.Ordinal);
         foreach (var wait in closed.Waits.Where(wait => wait is { Kind: AgentWaitKind.Confirmation, Option: AgentAnswerOptions.Reject, ResolvedByUserId: not null }))
         {
@@ -102,6 +104,7 @@ public static class AgentCaseReview
                 SupplierId = supplierId ?? closed.Requests.LastOrDefault(request => request.ActionHash == actionHash)?.SupplierId,
                 PropertyId = run.PropertyId,
                 BookingId = run.BookingId,
+                ServiceRequestId = job,
                 ActionHash = actionHash,
             };
             found[signature] = new AgentErrorSignal(kind, code, tool, facts, fix ?? AgentLessonFix.Of(kind, code));

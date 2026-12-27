@@ -14,6 +14,10 @@ public class AiOptions
 
     public const string CompatibleProvider = "OpenAiCompatible";
 
+    public const string SchemaAnswers = "schema";
+
+    public const string ObjectAnswers = "object";
+
     public string Provider { get; set; } = StubProvider;
 
     public string? ApiKey { get; set; }
@@ -22,6 +26,12 @@ public class AiOptions
 
     /// <summary>A cheaper model of the same provider for the agents to read and sort texts with. Without it <see cref="Model"/> does that too.</summary>
     public string? LightModel { get; set; }
+
+    /// <summary>
+    /// How a compatible service is asked to hold the answers the agents give without calling a function: <see cref="SchemaAnswers"/>, <see cref="ObjectAnswers"/> or nothing.
+    /// A service that refuses it is asked again without.
+    /// </summary>
+    public string? AnswerFormat { get; set; }
 
     public string AnthropicBaseUrl { get; set; } = "https://api.deepseek.com/anthropic";
 

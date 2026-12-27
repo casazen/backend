@@ -166,6 +166,21 @@ public class AgentRequestFlowsPostgresTests(AgentBuilderFactory factory) : Agent
         Assert.Equal(("done", AgentFlowStatus.Active), (StatusOf(done), Assert.Single(await FlowsAsync(world.OrgId)).Status));
     }
 
+    [PostgresFact]
+    public async Task NewFlow_ForWhenTheWorkIsFinished_StartsWhenItIsDone()
+    {
+        var world = await WorldAsync(withCleaning: false);
+        var script = Thinks(
+            Understood("automation", "Guardare le foto delle pulizie e dire se manca un cuscino", starts: ["activityCompleted"], functions: ["sample.look_at_photos"]),
+            Flow("Cuscini", "Guarda le foto e ti avvisa se manca un cuscino.",
+                [Agent("foto", "Guarda le foto", "Un cuscino che manca si vede solo guardando la foto.", ["sample.look_at_photos"]), Confirm("manca", "Manca un cuscino. Che cosa faccio?", ["foto"])], [On("supplierJobAgreed")]));
+
+        var proposal = await StartAsync(Client(world.OwnerId), "quando finiscono la pulizia guarda le foto e dimmi se manca un cuscino");
+
+        Assert.Equal(("proposal", 0), (StatusOf(proposal), script.Remaining));
+        Assert.Equal("activityCompleted", DefinitionOf(proposal).GetProperty("triggers")[0].GetProperty("event").GetString());
+    }
+
     [PostgresTheory]
     [InlineData("dopo ogni partenza trova qualcuno che pulisca e spendi 45 euro")]
     [InlineData("dopo ogni partenza trova qualcuno che pulisca, chiama prima Marco Riva")]
@@ -455,6 +470,21 @@ public class AgentRequestFlowsPostgresTests(AgentBuilderFactory factory) : Agent
         Assert.Equal("done", StatusOf(done));
         var statuses = (await FlowsAsync(world.OrgId)).ToDictionary(flow => flow.Id == world.Cleaning, flow => flow.Status);
         Assert.Equal((AgentFlowStatus.Paused, AgentFlowStatus.Active), (statuses[true], statuses[false]));
+    }
+
+    [PostgresTheory]
+    [InlineData("alza a 90 il limite di spesa per le pulizie", "match")]
+    [InlineData("alza il limite di spesa per le pulizie", "asking")]
+    public async Task Change_WithTheAmountInTheirWords_IsNotAskedHowMuch(string text, string status)
+    {
+        var world = await WorldAsync();
+        var script = Thinks(
+            Understood("change", string.Empty, flows: ["flow_1"], question: Ask("Fino a che importo?", "amount")),
+            Json(new { relation = "none", maxAmount = 90, words = "Il limite sale a 90 euro." }));
+
+        var request = await StartAsync(Client(world.OwnerId), text);
+
+        Assert.Equal((status, status == "match" ? 0 : 1), (StatusOf(request), script.Remaining));
     }
 
     [PostgresFact]

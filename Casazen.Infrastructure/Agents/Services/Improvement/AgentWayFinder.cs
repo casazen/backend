@@ -70,7 +70,7 @@ public sealed class AgentWayFinder(AppDbContext db, IAgentToolCatalog catalog, I
                 next,
                 new AgentTokenSaving(
                     [.. found.Select(one => one.StepKey)], found.Exists(one => one.Way.Ends), (int)Math.Round(before), (int)Math.Round(Math.Max(before - saved, 0)), found.Min(one => one.Recognized), cases.Count),
-                [.. cases.Select(run => new AgentWaySource(new AgentSubject(run.SubjectType, run.SubjectId, run.PropertyId, run.BookingId), run.StatusCode ?? AgentReasons.Done, WritesOf(run)))]);
+                [.. cases.Select(run => new AgentWaySource(AgentRunState.CaseOf(run), run.StatusCode ?? AgentReasons.Done, WritesOf(run)))]);
     }
 
     private async Task<StepWay?> FindInAsync(AgentFlowInUse used, AgentFlowStep step, string fit, List<AgentRun> runs, Dictionary<Guid, AgentClosedCase> closed, CancellationToken ct)
@@ -84,7 +84,7 @@ public sealed class AgentWayFinder(AppDbContext db, IAgentToolCatalog catalog, I
                 continue;
 
             var work = AgentStepWays.WorkOf(
-                used.Definition, step, new AgentSubject(run.SubjectType, run.SubjectId, run.PropertyId, run.BookingId), progress.Memory, run.StartedAt, run.Deadline, memories,
+                used.Definition, step, AgentRunState.CaseOf(run, state), progress.Memory, run.StartedAt, run.Deadline, memories,
                 await AgentWebhookInbox.OutputsAsync(db, run, state, ct));
             if (WentWell(run, closed[run.Id], progress))
                 good.Add((run, work with { IsWhole = true }, progress.State == AgentStepState.Done && run.AiDecisions > state.Steps.Values.Sum(one => one.Memory.Turns.Count(turn => !turn.ByCode))));

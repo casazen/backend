@@ -15,8 +15,9 @@ internal sealed record BuilderTurn(AgentRequestState State, AgentRequestStatus S
 
     public static BuilderTurn Stop(AgentRequestState state, AgentRequestGap gap) => new(state with { Gap = gap, Proposal = null }, AgentRequestStatus.NotPossible);
 
+    /// <summary>The job is over: the page it looked at and the functions it used are not those of the next one.</summary>
     public static BuilderTurn Finish(AgentRequestState state, AgentRequestResult? result) =>
-        new(state with { Result = result, Proposal = null, Turns = [], Action = null, Form = null }, AgentRequestStatus.Done);
+        new(state with { Result = result, Proposal = null, Turns = [], Action = null, Form = null, SeenAt = null, Functions = [], IsOneCall = false }, AgentRequestStatus.Done);
 
     /// <summary>The AI did not answer. What was said is kept, and the two reasons are told apart: one is solved by waiting, the other by adding credits.</summary>
     public static BuilderTurn TryLater(AgentRequestState state, BuilderFailure failure) => Ask(

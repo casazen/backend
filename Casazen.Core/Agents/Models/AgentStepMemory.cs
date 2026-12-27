@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Casazen.Core.Agents.Contracts;
+using Casazen.Core.Agents.Entities;
 using Casazen.Core.Agents.Enums;
 
 namespace Casazen.Core.Agents.Models;
@@ -120,6 +121,24 @@ public sealed class AgentRunState
 
     /// <summary>The moment of the case the deadline was last taken from. A stay that changes moves both.</summary>
     public DateTime? DueBy { get; set; }
+
+    // The run is stored as the case of its stay: which job of a supplier started it is known only here.
+    public Guid? ServiceRequestId { get; set; }
+
+    /// <summary>The case of a run as its steps were told it. Whoever looks at the run again, to judge it or to try another version on it, has to see the same one.</summary>
+    /// <param name="known">The state of the run when it is already read: the whole of it is not read twice.</param>
+    public static AgentSubject CaseOf(AgentRun run, AgentRunState? known = null)
+    {
+        ArgumentNullException.ThrowIfNull(run);
+
+        var job = known is null ? AgentJson.Read<Opening>(run.StateJson)?.ServiceRequestId : known.ServiceRequestId;
+        return new AgentSubject(run.SubjectType, run.SubjectId, run.PropertyId, run.BookingId) { ServiceRequestId = job };
+    }
+
+    private sealed class Opening
+    {
+        public Guid? ServiceRequestId { get; set; }
+    }
 
     public int NextNumber { get; set; } = 1;
 

@@ -11,6 +11,8 @@ internal static partial class BuilderDays
 {
     private const string Arrival = "checkIn";
     private const string Departure = "checkOut";
+    private const string First = "from";
+    private const string Last = "to";
 
     private static readonly string[][] MonthsByStart =
         [["gen", "jan"], ["feb"], ["mar"], ["apr"], ["mag", "may"], ["giu", "jun"], ["lug", "jul"], ["ago", "aug"], ["set", "sep"], ["ott", "oct"], ["nov"], ["dic", "dec"]];
@@ -26,6 +28,22 @@ internal static partial class BuilderDays
         if (DayOf(input, Departure) is { } departure && departure < arrival.AddYears(1))
             moved[Departure] = Written(departure.AddYears(1));
         return AgentToolInput.With(input, moved);
+    }
+
+    /// <summary>
+    /// «Alza del 20% le notti dal 30 dicembre al 2 gennaio», written on the 10th of January, are the ones of the end of this year. Only a period that is all behind is moved, and only
+    /// when its first day or its month is in their words: «la settimana scorsa» stays where it is, and is refused as it has to be.
+    /// </summary>
+    public static JsonElement PeriodAhead(JsonElement input, string said, DateOnly today)
+    {
+        ArgumentNullException.ThrowIfNull(said);
+        if (DayOf(input, First) is not { } first || DayOf(input, Last) is not { } last || last < first || last >= today || last.AddYears(1) < today || AYear().IsMatch(said)
+            || !(IsWritten(first, said) || IsNamed(first.Month, said)))
+        {
+            return input;
+        }
+
+        return AgentToolInput.With(input, new Dictionary<string, string>(StringComparer.Ordinal) { [First] = Written(first.AddYears(1)), [Last] = Written(last.AddYears(1)) });
     }
 
     /// <summary>The next Easter, only when they speak of it: its day changes every year, and a model makes it up.</summary>
@@ -56,6 +74,9 @@ internal static partial class BuilderDays
 
     // «Ieri» is a day too, and the same one of next year is not what they mean.
     private static bool IsWritten(DateOnly day, string said) => Numbers().Matches(said).Any(number => int.Parse(number.Value, CultureInfo.InvariantCulture) == day.Day);
+
+    private static bool IsNamed(int month, string said) =>
+        AMonth().Matches(said).Any(found => MonthsByStart[month - 1].Any(start => found.Groups["month"].Value.StartsWith(start, StringComparison.OrdinalIgnoreCase)));
 
     private static DateOnly? DayOf(JsonElement input, string member) =>
         input.ValueKind == JsonValueKind.Object && input.TryGetProperty(member, out var value) && value.ValueKind == JsonValueKind.String

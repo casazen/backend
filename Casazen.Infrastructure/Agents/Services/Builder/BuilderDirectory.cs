@@ -103,6 +103,17 @@ public sealed class BuilderDirectory(AppDbContext db, IAgentAccess access, TimeP
         };
     }
 
+    /// <summary>
+    /// The stay of a guest, when among those that are not long over they have only one: «proponi a Ginevra una notte in più» is about that one, and so is «manda la ricevuta a
+    /// Ginevra» the week after. The same days a name finds a booking by.
+    /// </summary>
+    public async Task<AgentRequestName?> OnlyStayOfAsync(Guid orgId, AgentReach reach, Guid guestId, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(reach);
+        var since = clock.GetUtcNow().UtcDateTime.AddDays(-RecentDays);
+        return await LabelledAsync(InReach(orgId, reach).Where(booking => booking.GuestId == guestId && booking.CheckOutDate >= since), string.Empty, ct) is [var only] ? only : null;
+    }
+
     /// <summary>The name of a booking for a person: who, where and when.</summary>
     public async Task<AgentRequestName?> BookingAsync(Guid orgId, AgentReach reach, Guid bookingId, CancellationToken ct)
     {

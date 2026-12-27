@@ -170,7 +170,7 @@ public sealed class ScriptStepExecutor(
         var wanted = context.Step.Input;
         return AgentJson.ToElement(new
         {
-            @case = new { type = kept.Case.Type, id = kept.Case.Id, propertyId = kept.Case.PropertyId, bookingId = kept.Case.BookingId },
+            @case = AgentCaseMembers.Of(kept.Case),
             now = kept.Now,
             deadline = kept.Deadline,
             steps = context.Outputs.Where(output => wanted.Count == 0 || wanted.Contains(output.Key)).ToDictionary(output => output.Key, output => output.Value),

@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 using Casazen.Core.Agents;
 using Casazen.Core.Agents.Contracts;
@@ -61,6 +62,8 @@ public sealed partial class BuilderConversation(
 
         if (question is not null)
             return BuilderTurn.Ask(state, question);
+        if (await StayOfTheGuestAsync(context, said, ct) is { } stay)
+            context = Again(context, state = state with { Names = [.. state.Names, stay] });
         // Whatever changes something is shown before the yes, and by the code: a yes asked here would be for nothing.
         if (said.Question is { } sure && (OnlyToBeSure().IsMatch(sure.Text) || BuilderSpareQuestions.IsOne(sure, said, context.Said) || BuilderDays.IsWronglyPast(sure.Text, RomeCalendar.DateInRome(context.Now))))
             said = said with { Question = null, Intent = said is { Intent: Understanding.Unclear, Functions.Count: > 0 } ? Understanding.Action : said.Intent };
@@ -73,7 +76,7 @@ public sealed partial class BuilderConversation(
                 context = Again(context, state = state with { Names = [.. state.Names, home with { Words = home.Label }] });
         }
 
-        if (said.Question is { } asked && mayAsk && !IsAnswered(context, asked) && !IsForWhoReads(context, said) && said.Intent is not (Understanding.OpenPage or Understanding.Unsupported) && !IsAskedByAFunction(context, said) && !IsOnlyRead(context, said) && !IsForTheDraft(context, said))
+        if (said.Question is { } asked && mayAsk && !IsAnswered(context, said, asked) && !IsForWhoReads(context, said) && said.Intent is not (Understanding.OpenPage or Understanding.Unsupported) && !IsAskedByAFunction(context, said) && !IsOnlyRead(context, said) && !IsForTheDraft(context, said))
             return Ask(context, asked, said.Functions);
 
         using var known = AgentPromptShield.Enter(BuilderShield.For(context.Places, state, context.Abilities));
@@ -235,6 +238,17 @@ public sealed partial class BuilderConversation(
     private static BuilderContext Again(BuilderContext context, AgentRequestState state) =>
         new(context.OrgId, context.UserId, context.Abilities, context.Places, context.Flows, state, context.Now, context.Purpose) { Subject = context.Subject };
 
+    // The person names the guest and the functions of a stay want the booking: a small model that has to look for it writes an identifier of its own.
+    private async Task<AgentRequestName?> StayOfTheGuestAsync(BuilderContext context, Understanding said, CancellationToken ct)
+    {
+        var names = context.State.Names;
+        if (names.Any(name => name.Kind == AgentRequestNameKind.Booking) || names.Where(name => name.Kind == AgentRequestNameKind.Guest).ToList() is not [{ Id: { } id } guest])
+            return null;
+
+        var takesABooking = (said.Functions ?? []).Select(context.Abilities.Find).Any(tool => tool is not null && BuilderNeeds.Properties(tool) is { ValueKind: JsonValueKind.Object } taken && taken.TryGetProperty("bookingId", out _));
+        return takesABooking && await directory.OnlyStayOfAsync(context.OrgId, context.Abilities.Reach, Guid.Parse(id), ct) is { } stay ? stay with { Words = guest.Words } : null;
+    }
+
     private async Task<(IReadOnlyList<AgentRequestName> Names, AgentRequestQuestion? Question)> NamesAsync(BuilderContext context, Understanding said, CancellationToken ct)
     {
         var names = context.State.Names.ToList();
@@ -300,8 +314,27 @@ public sealed partial class BuilderConversation(
         said is { Intent: Understanding.Action, Functions.Count: > 0 }
         && said.Functions.All(name => context.Abilities.Find(BuilderPlanRepair.Known(name, context.Abilities.Vocabulary.Tools)) is { Effect: AgentToolEffect.Read, AsksForData: false });
 
-    // «Fino a che importo?» to who has just written «fino a 80 euro». The currency of a flow is always the same.
-    private static bool IsAnswered(BuilderContext context, SaidQuestion asked) => (asked.Kind == "amount" && AnAmount().IsMatch(context.Said)) || WhichCurrency().IsMatch(asked.Text);
+    // «Fino a che importo?» to who has just written «fino a 80 euro», or «alza a 90 il limite» of a flow. The currency of a flow is always the same.
+    private static bool IsAnswered(BuilderContext context, Understanding said, SaidQuestion asked) =>
+        (asked.Kind == "amount" && (AnAmount().IsMatch(context.Said) || (asked.Options is not { Count: > 0 } && said.Intent is Understanding.Automation or Understanding.Change && BuilderSpareQuestions.SaysTheAmount(context.Said))))
+        || WhichCurrency().IsMatch(asked.Text) || IsAboutWhoIsKnown(context, asked);
+
+    // «Quale prenotazione di Ginevra?» when the only one she has was found, «per quale casa?» when the stay says it. Who speaks of another one, or of a new one, is still asked.
+    private static bool IsAboutWhoIsKnown(BuilderContext context, SaidQuestion asked)
+    {
+        if (asked.Kind is not { Length: > 0 } written || !char.IsLetter(written[0]) || !Enum.TryParse<AgentRequestNameKind>(written, ignoreCase: true, out var kind) || !Enum.IsDefined(kind))
+            return false;
+
+        // «Quale prenotazione vuoi cancellare?»: whichever it is, only the person can do it.
+        if (kind == AgentRequestNameKind.Booking && IsForThePerson(context))
+            return true;
+        if (AnotherOne().IsMatch(asked.Text) || AnotherOne().IsMatch(context.Said))
+            return false;
+
+        var known = context.State.Names.Where(name => name.Id is not null).ToList();
+        return known.Count(name => name.Kind == kind) == 1
+            || (kind == AgentRequestNameKind.House && known.TrueForAll(name => name.Kind != AgentRequestNameKind.House) && known.Count(name => name.Kind == AgentRequestNameKind.Booking) == 1);
+    }
 
     private static bool IsWhichHouse(SaidQuestion? asked) => string.Equals(asked?.Kind, nameof(AgentRequestNameKind.House), StringComparison.OrdinalIgnoreCase);
 
@@ -488,7 +521,11 @@ public sealed partial class BuilderConversation(
             return said.Page is { } page ? Open(context, page, said.Reply) : Lacks(context, said);
 
         var needed = FunctionsOf(context, said);
-        context = context with { State = context.State with { Functions = [.. context.State.Functions.Union(needed, StringComparer.Ordinal)], IsOneCall = said.Once } };
+        var begins = context.State.Turns.Count == 0;
+        context = context with
+        {
+            State = context.State with { Functions = [.. context.State.Functions.Union(needed, StringComparer.Ordinal)], IsOneCall = said.Once, SeenAt = begins ? null : context.State.SeenAt },
+        };
         return Read(context, await actions.GoOnAsync(context, requestId, context.WishOf(said), ct), didSomething: false, null);
     }
 
@@ -500,7 +537,11 @@ public sealed partial class BuilderConversation(
         if (work.WaitsForThePerson)
             return new BuilderTurn(state with { Proposal = null }, AgentRequestStatus.Asking);
         if (work.SeeAt is { } seen)
-            return BuilderTurn.Finish(state.Said(AgentRequestMessage.Casazen, AgentBuilderTexts.Of("ActionSeeThere")), new AgentRequestResult(AgentRequestResultKind.Navigation, AgentBuilderTexts.Of("ResultSeeThere"), Url: seen));
+        {
+            return BuilderTurn.Finish(
+                state.Said(AgentRequestMessage.Casazen, work.Why is { Length: > 0 } why ? AgentBuilderTexts.Of("ActionSetRightThere", why) : AgentBuilderTexts.Of("ActionSeeThere")),
+                new AgentRequestResult(AgentRequestResultKind.Navigation, AgentBuilderTexts.Of("ResultSeeThere"), Url: seen));
+        }
         if (work.Answer is not { } answer)
             return BuilderTurn.TryLater(state, work.Failure);
 
@@ -591,6 +632,9 @@ public sealed partial class BuilderConversation(
 
     [GeneratedRegex(@"\b(?:valuta|currency)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex WhichCurrency();
+
+    [GeneratedRegex(@"\b(?:altr[oaie]|nuov[oaie]|divers[oaie]|another|other|new|different)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex AnotherOne();
 
     [GeneratedRegex(@"\A\W*(?:sei (?:davvero |proprio )?sicur[oa]|vuoi davvero|confermi\b|are you (?:really )?sure|do you (?:really want|confirm))", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex OnlyToBeSure();

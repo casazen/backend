@@ -95,6 +95,22 @@ internal static partial class BuilderRecipes
         return { jobs: finished.length, summary: finished.slice(0, 20).map(line).join('\n') };
         """;
 
+    // The platform takes no more photos of a job that is closed: what is missing is shown to a person, and the supplier is not asked for it.
+    private const string MissingPhotos =
+        """
+        const stay = input.case.bookingId;
+        if (!stay) return { nothingToDo: true };
+        let proof;
+        try {
+          proof = casazen.cleaning.proof({ bookingId: stay });
+        } catch (error) {
+          if (error.code === 'tool.disabled') throw error;
+          return { nothingToDo: true };
+        }
+        if (proof.serviceRequestId !== input.case.serviceRequestId || !proof.completedAt || proof.photosMissing === 0) return { nothingToDo: true };
+        return { photosMissing: proof.photosMissing, summary: `MISSING: ${proof.photosMissing}` };
+        """;
+
     // The question is how a flow shows something to a person: a list nobody has to open would stay in the history of the flow.
     private static Written Shown(RecipeWords words, AgentFlowTrigger start, string code, IReadOnlyList<string> functions)
     {

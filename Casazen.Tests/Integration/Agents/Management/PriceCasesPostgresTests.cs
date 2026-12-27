@@ -178,6 +178,7 @@ public class PriceCasesPostgresTests(ManagementWorld world) : ManagementTestBase
         var work = await AskPricesAsync(host, $"Metti i prezzi consigliati {Week} a Casa Mare TEST", person: null);
 
         Assert.True(work.Refused(PricingProposeTool.Name, PriceProposalErrors.ConfiguratorOff), work.Story);
+        Assert.Contains($"/app/short-rent/properties/{house:D}/pricing", work.Pages);
         await AssertUntouchedAsync(house);
     }
 

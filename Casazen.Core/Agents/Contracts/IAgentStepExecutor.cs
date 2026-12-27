@@ -53,7 +53,15 @@ public sealed record AgentStepContext(
     public string TokenPurpose { get; init; } = AgentTokenPurposes.Agents;
 }
 
-public sealed record AgentSubject(string Type, Guid Id, Guid? PropertyId = null, Guid? BookingId = null);
+public sealed record AgentSubject(string Type, Guid Id, Guid? PropertyId = null, Guid? BookingId = null)
+{
+    // More than one supplier can work for a stay: the case that the event of a job opens keeps which job it was.
+    public Guid? ServiceRequestId { get; init; }
+
+    /// <summary>The case the event of a supplier's job opens: the stay it is for, and the job itself only when it is for no stay. A trial looks at the same case.</summary>
+    public AgentSubject AsItsEventOpens() =>
+        Type == AgentSubjectTypes.ServiceRequest && BookingId is { } stay ? new AgentSubject(AgentSubjectTypes.Booking, stay, PropertyId, stay) { ServiceRequestId = Id } : this;
+}
 
 /// <summary>What a wait ended with. <paramref name="Option"/> is <see cref="AgentAnswerOptions.Expired"/> when nobody answered in time.</summary>
 public sealed record AgentStepAnswer(AgentWaitKind Kind, string Code, string Option, JsonElement? Value, string? UserId);

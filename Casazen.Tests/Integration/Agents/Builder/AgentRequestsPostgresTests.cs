@@ -175,6 +175,19 @@ public class AgentRequestsPostgresTests(AgentBuilderFactory factory) : AgentBuil
         Assert.DoesNotContain(script.Requests[1].Tools, tool => tool.Effect != AgentToolEffect.Read || tool.AsksForData);
     }
 
+    [PostgresTheory]
+    [InlineData("stays.check_change", true)]
+    [InlineData("calendar.availability", false)]
+    public async Task Stay_OfTheGuestThePersonNamed_IsKnownOnlyToTheFunctionsThatWantABooking(string function, bool isKnown)
+    {
+        var world = await WorldAsync();
+        var script = Thinks(Understood("action", "Sapere se guest_1 può fermarsi una notte in più", names: [("guest", $"{BuilderWorld.GuestFirstName} {BuilderWorld.GuestLastName}")], functions: [function]), Done("Sì."));
+
+        await StartAsync(Client(world.OwnerId), $"{BuilderWorld.GuestFirstName} {BuilderWorld.GuestLastName} può fermarsi una notte in più?");
+
+        Assert.Equal(isKnown, script.Requests[1].Messages[0].Content.Contains(world.Booking.Id.ToString("D"), StringComparison.Ordinal));
+    }
+
     [PostgresFact]
     public async Task Question_AnsweredWithPlainWords_IsAnswered()
     {
@@ -306,6 +319,101 @@ public class AgentRequestsPostgresTests(AgentBuilderFactory factory) : AgentBuil
         Assert.Contains(AgentBuilderTexts.Of("ActionSeeThere"), SaidBy(shown, "casazen"));
         Assert.DoesNotContain("the person only asked what is there", script.Requests[2].Messages[^1].Content);
         Assert.Contains("the person only asked what is there", script.Requests[3].Messages[^1].Content);
+    }
+
+    [PostgresTheory]
+    [InlineData("house", "Per quale casa?", false)]
+    [InlineData("booking", "Quale prenotazione?", false)]
+    [InlineData("booking", "Quale delle altre prenotazioni?", true)]
+    public async Task Question_AboutTheOnlyStayOfTheGuestTheyNamed_IsNotAsked(string kind, string question, bool isAsked)
+    {
+        var world = await WorldAsync();
+        var guest = $"{BuilderWorld.GuestFirstName} {BuilderWorld.GuestLastName}";
+        var script = Thinks(
+            Understood("action", "Dire a guest_1 se può fermarsi una notte in più", names: [("guest", guest)], functions: ["stays.check_change", "stays.offer_change"], question: Ask(question, kind)),
+            Done("Sì."));
+
+        var answered = await StartAsync(Client(world.OwnerId), $"{guest} può fermarsi una notte in più? Diglielo");
+
+        Assert.Equal((isAsked, isAsked ? 1 : 0), (StatusOf(answered) == "asking", script.Remaining));
+    }
+
+    [PostgresFact]
+    public async Task Look_AtAllTheHouses_IsNotAskedForWhichOne()
+    {
+        var world = await WorldAsync();
+        var script = Thinks(
+            Understood("action", "Sapere chi arriva nei prossimi giorni", functions: ["bookings.arrivals"]),
+            Asks("Per quale casa vuoi vedere gli arrivi?", "house"),
+            new Call("bookings.arrivals", new { days = 7 }),
+            Done("Nei prossimi giorni arriva un solo ospite."));
+
+        var done = await StartAsync(Client(world.OwnerId), "chi arriva nei prossimi giorni?");
+
+        Assert.Equal(("done", 0), (StatusOf(done), script.Remaining));
+        Assert.Contains("The person named no house", script.Requests[2].Messages[^1].Content);
+        Assert.Contains(world.Booking.Id.ToString("D"), script.Requests[3].Messages[^1].Content);
+    }
+
+    [PostgresFact]
+    public async Task Look_AtOneHouseOutOfMany_IsStillAskedForWhichOne()
+    {
+        var world = await WorldAsync();
+        var script = Thinks(Understood("action", "Sapere cosa manca nella guida", functions: ["guide.status"]), Asks("Di quale casa?", "house"));
+
+        var asked = await StartAsync(Client(world.OwnerId), "cosa manca nella guida?");
+
+        Assert.Equal(("asking", 0), (StatusOf(asked), script.Remaining));
+    }
+
+    [PostgresFact]
+    public async Task Prices_OfNightsWrittenWithTheYearThatIsEnding_AreTheOnesThatCome()
+    {
+        var world = await WorldAsync();
+        var behind = DateOnly.FromDateTime(Now).AddDays(40).AddYears(-1);
+        string Day(DateOnly day) => day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        var script = Thinks(
+            Understood("action", "Alzare del 10% i prezzi di house_1", names: [("house", "Trastevere")], functions: ["pricing.propose", "pricing.apply"]),
+            new Call("pricing.propose", new { propertyIds = new[] { world.Trastevere.Id }, from = Day(behind), to = Day(behind.AddDays(2)), how = "percent", value = 10 }));
+
+        var asked = await StartAsync(Client(world.OwnerId), $"alza del 10% i prezzi della casa di Trastevere dal {behind.Day} per tre notti");
+
+        var state = AgentRequestState.FromStored((await StoredAsync(IdOf(asked))).StateJson);
+        Assert.Equal((0, "pricing.apply", AgentRequestQuestionPurpose.Confirm), (script.Remaining, state.Action?.Tool, state.Question?.Purpose));
+        Assert.Equal((Day(behind.AddYears(1)), Day(behind.AddDays(2).AddYears(1))), (state.Action!.Input.GetProperty("from").GetString(), state.Action.Input.GetProperty("to").GetString()));
+    }
+
+    [PostgresFact]
+    public async Task Prices_SuggestedWhereTheSuggesterIsOff_SendToThePageWhereItIsTurnedOn()
+    {
+        var world = await WorldAsync();
+        string Day(int days) => Now.AddDays(days).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        var script = Thinks(
+            Understood("action", "Mettere i prezzi consigliati a house_1", names: [("house", "Trastevere")], functions: ["pricing.propose", "pricing.apply"]),
+            new Call("pricing.propose", new { propertyIds = new[] { world.Trastevere.Id }, from = Day(40), to = Day(44), how = "suggested" }));
+
+        var shown = await StartAsync(Client(world.OwnerId), "metti i prezzi consigliati alla casa di Trastevere tra quaranta giorni");
+
+        Assert.Equal(("done", 0, "navigation"), (StatusOf(shown), script.Remaining, shown.GetProperty("result").GetProperty("kind").GetString()));
+        Assert.Equal($"/app/short-rent/properties/{world.Trastevere.Id:D}/pricing", shown.GetProperty("result").GetProperty("url").GetString());
+        Assert.Contains("Il suggeritore dei prezzi di questa casa è spento. Puoi sistemarlo da questa pagina.", SaidBy(shown, "casazen"));
+    }
+
+    [PostgresFact]
+    public async Task Guide_SectionToWriteIn_IsChosenWithoutAskingThePerson()
+    {
+        var world = await WorldAsync();
+        var script = Thinks(
+            Understood("action", "Scrivere nella guida di house_1 fino a che ora si lasciano i bagagli", names: [("house", "Trastevere")], functions: ["guide.save_section"]),
+            new Call("guide.status", new { propertyId = world.Trastevere.Id }),
+            Json(new { status = "ask", text = "In quale sezione?", question = Ask("In quale sezione della guida lo scrivo?", "choice", "Partenza", "Orari di check-out") }),
+            new Call("guide.save_section", new { propertyId = world.Trastevere.Id, section = "checkOutHours", text = "I bagagli si possono lasciare fino alle 15." }));
+
+        var asked = await StartAsync(Client(world.OwnerId), "scrivi nella guida della casa di Trastevere che i bagagli si possono lasciare fino alle 15");
+
+        var state = AgentRequestState.FromStored((await StoredAsync(IdOf(asked))).StateJson);
+        Assert.Equal((0, "guide.save_section", AgentRequestQuestionPurpose.Confirm), (script.Remaining, state.Action?.Tool, state.Question?.Purpose));
+        Assert.Contains("Choose the section yourself", script.Requests[3].Messages[^1].Content);
     }
 
     [PostgresFact]

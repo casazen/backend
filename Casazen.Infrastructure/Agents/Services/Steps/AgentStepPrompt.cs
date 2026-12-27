@@ -89,7 +89,7 @@ internal static class AgentStepPrompt
         {
             goal = context.Definition.Goal?.Text,
             task = context.Step.Message,
-            @case = new { type = context.Subject.Type, id = context.Subject.Id, propertyId = context.Subject.PropertyId, bookingId = context.Subject.BookingId },
+            @case = AgentCaseMembers.Of(context.Subject),
             limits = context.Limits.MaxAmount is null && context.AiDecisionsLeft > FewDecisions
                 ? null
                 : new { maxAmount = context.Limits.MaxAmount, currency = context.Limits.Currency, decisionsLeft = context.AiDecisionsLeft > FewDecisions ? (int?)null : context.AiDecisionsLeft },

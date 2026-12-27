@@ -4,6 +4,7 @@ using Casazen.Core.Agents;
 using Casazen.Core.Agents.Contracts;
 using Casazen.Core.Agents.Enums;
 using Casazen.Core.Agents.Models;
+using Casazen.Core.Exceptions;
 using Casazen.Core.Pricing.Contracts;
 using Casazen.Core.Services;
 
@@ -161,6 +162,16 @@ public abstract class PriceTool : AgentTool<PriceChangeInput>
         return facts;
     }
 
+    /// <summary>The suggestions of a house are off, or its base price is missing: only the person can change it, on the page of its prices.</summary>
+    protected static AgentToolResult? SetRightByThePerson(DomainException refusal, PriceChangeInput input)
+    {
+        ArgumentNullException.ThrowIfNull(refusal);
+        ArgumentNullException.ThrowIfNull(input);
+        return refusal.Code is PriceProposalErrors.ConfiguratorOff or PriceProposalErrors.BasePriceMissing && input.PropertyIds is [var house]
+            ? Refused(refusal.Code) with { Evidence = [new AgentEvidence(AgentEvidence.SetRightAt, $"/app/short-rent/properties/{house:D}/pricing")] }
+            : null;
+    }
+
     /// <summary>The page of the prices of the house, or the planner when there are more.</summary>
     protected static IReadOnlyList<AgentEvidence> Evidence(PriceProposal proposal)
     {
@@ -218,7 +229,16 @@ public sealed class PricingProposeTool(IPriceProposalService prices, AgentToolRe
         if (RequestOf(input) is not { } request)
             return Refused(AgentReasons.ToolInputInvalid);
 
-        var proposal = await prices.ProposeAsync((await reach.OfAsync(call, ct)).Host, request, ct);
+        PriceProposal proposal;
+        try
+        {
+            proposal = await prices.ProposeAsync((await reach.OfAsync(call, ct)).Host, request, ct);
+        }
+        catch (DomainRuleException refusal) when (SetRightByThePerson(refusal, input) is { } there)
+        {
+            return there;
+        }
+
         // Said before any number: a proposal for one portal would change the price everywhere.
         if (!string.IsNullOrWhiteSpace(input.OnlyForChannel))
             return Refused(PricingToolCodes.OnePriceForAll, new { houses = proposal.Houses.Select(house => new { propertyId = house.PropertyId, name = house.Name, channels = ChannelsOf(house) }).ToList() });
@@ -254,7 +274,16 @@ public sealed class PricingApplyTool(IPriceProposalService prices, AgentToolReac
         var scope = (await reach.OfAsync(call, ct)).Host;
         if (call.DryRun)
         {
-            var now = await prices.ProposeAsync(scope, request, ct);
+            PriceProposal now;
+            try
+            {
+                now = await prices.ProposeAsync(scope, request, ct);
+            }
+            catch (DomainRuleException refusal) when (SetRightByThePerson(refusal, input) is { } there)
+            {
+                return there;
+            }
+
             if (!string.Equals(now.Mark.ToString(), mark, StringComparison.Ordinal))
                 return Refused(PricingToolCodes.Changed, OutputOf(now));
             if (now.ChangedNights == 0)

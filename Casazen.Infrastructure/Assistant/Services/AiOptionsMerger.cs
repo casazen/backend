@@ -15,6 +15,7 @@ public static class AiOptionsMerger
         ApiKey = source.ApiKey,
         Model = source.Model,
         LightModel = source.LightModel,
+        AnswerFormat = source.AnswerFormat,
         AnthropicBaseUrl = source.AnthropicBaseUrl,
         OpenAiBaseUrl = source.OpenAiBaseUrl,
         MaxCompletionTokens = source.MaxCompletionTokens,

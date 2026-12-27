@@ -67,7 +67,7 @@ public sealed class AgentCaseBook(AppDbContext db, IOptions<AgentImprovementOpti
             if (row.HeldOut || corrected)
             {
                 judging.Add(new AgentPlannedCase(
-                    new AgentSubject(facts.SubjectType, facts.SubjectId, facts.PropertyId, facts.BookingId),
+                    new AgentSubject(facts.SubjectType, facts.SubjectId, facts.PropertyId, facts.BookingId) { ServiceRequestId = facts.ServiceRequestId },
                     new AgentCaseExpectation(corrected ? AgentCaseGroup.Corrected : AgentCaseGroup.Interested, facts.Code, facts.ActionHash)));
             }
         }
@@ -85,7 +85,7 @@ public sealed class AgentCaseBook(AppDbContext db, IOptions<AgentImprovementOpti
         {
             if (!known.Any(row => row.Origin == AgentTestCaseOrigin.History && row.SourceSubjectId == run.SubjectId))
                 Add(flow, AgentTestCaseOrigin.History, run.SubjectType, run.SubjectId, run.BookingId, new Facts(null, null, null), Keep, heldOut: true);
-            judging.Add(new AgentPlannedCase(SubjectOf(run), new AgentCaseExpectation(AgentCaseGroup.Other)));
+            judging.Add(new AgentPlannedCase(AgentRunState.CaseOf(run), new AgentCaseExpectation(AgentCaseGroup.Other)));
         }
 
         judging.AddRange(judging.Take(HostileCases).ToList()
@@ -118,8 +118,6 @@ public sealed class AgentCaseBook(AppDbContext db, IOptions<AgentImprovementOpti
         db.AgentTestCases.Add(row);
         return row;
     }
-
-    private static AgentSubject SubjectOf(AgentRun run) => new(run.SubjectType, run.SubjectId, run.PropertyId, run.BookingId);
 
     private sealed record Facts(string? Signature, string? Code, string? Action);
 }

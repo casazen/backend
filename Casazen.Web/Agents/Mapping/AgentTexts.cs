@@ -63,6 +63,8 @@ public sealed partial class AgentTexts(IStringLocalizer<SharedResources> localiz
     /// <summary>The name of a tool for a person. A tool with no text of its own keeps its code: better than a wrong word.</summary>
     public string Tool(string name) => Find($"AgentTool{Pascal(name)}", null) ?? name;
 
+    public string? Refusal(string code) => Find($"AgentReason{Pascal(code)}", null);
+
     public string? Pick(AgentFlowText? text) =>
         text is null ? null : CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == FallbackLanguage ? NotEmpty(text.It) ?? NotEmpty(text.En) : NotEmpty(text.En) ?? NotEmpty(text.It);
 

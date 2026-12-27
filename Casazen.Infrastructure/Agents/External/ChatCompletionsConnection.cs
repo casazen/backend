@@ -31,13 +31,13 @@ internal static class ChatCompletionsConnection
             new ChatClient(config.Model, new ApiKeyCredential(config.ApiKey!), options).AsIChatClient(),
             ReasoningOff.EndpointKey(config),
             client.Timeout,
-            request => Variants(config, request));
+            request => Variants(config, request))
+        { Levels = ReasoningOff.LevelsFor(config).Length };
     }
 
     private static List<ChatOptions> Variants(AiOptions config, ChatOptions request)
     {
-        var format = Format(config, request);
-        ChatResponseFormat?[] formats = format is null ? [null] : [format, null];
+        ChatResponseFormat?[] formats = [.. Formats(config, request), null];
         return [.. from item in formats from switches in ReasoningOff.LevelsFor(config) select Variant(config, request, switches, item)];
     }
 
@@ -79,17 +79,24 @@ internal static class ChatCompletionsConnection
         return body;
     }
 
-    private static ChatResponseFormat? Format(AiOptions config, ChatOptions request)
+    // From the one that holds the answer most to the one that holds it least: a service that refuses one is sent the next.
+    private static IEnumerable<ChatResponseFormat> Formats(AiOptions config, ChatOptions request)
     {
         if ((request.ResponseFormat as ChatResponseFormatJson)?.Schema is not { } schema)
-            return null;
+            yield break;
+
+        // An answer held to a shape cannot be the call of a function: many compatible services write the two in the same text.
+        var held = Is(config, AiOptions.CompatibleProvider) && request.Tools is not { Count: > 0 } ? config.AnswerFormat : null;
 
         // Written here because the library would make every optional member required.
-        if (Is(config, AiOptions.OpenAiProvider))
-            return ChatResponseFormat.CreateJsonSchemaFormat("answer", BinaryData.FromString(schema.GetRawText()), jsonSchemaIsStrict: false);
-
-        return Is(config, AiOptions.DeepSeekProvider) && request.Tools is not { Count: > 0 } ? ChatResponseFormat.CreateJsonObjectFormat() : null;
+        if (Is(config, AiOptions.OpenAiProvider) || Holds(held, AiOptions.SchemaAnswers))
+            yield return ChatResponseFormat.CreateJsonSchemaFormat("answer", BinaryData.FromString(schema.GetRawText()), jsonSchemaIsStrict: false);
+        if (Holds(held, AiOptions.SchemaAnswers) || Holds(held, AiOptions.ObjectAnswers) || (Is(config, AiOptions.DeepSeekProvider) && request.Tools is not { Count: > 0 }))
+            yield return ChatResponseFormat.CreateJsonObjectFormat();
     }
+
+    // A setting of the server, written by hand: «Schema» is «schema».
+    private static bool Holds(string? held, string way) => string.Equals(held?.Trim(), way, StringComparison.OrdinalIgnoreCase);
 
     private static bool Is(AiOptions config, string provider) => string.Equals(config.Provider, provider, StringComparison.OrdinalIgnoreCase);
 

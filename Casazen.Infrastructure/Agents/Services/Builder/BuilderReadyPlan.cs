@@ -1,6 +1,8 @@
+using System.Text.RegularExpressions;
 using Casazen.Core.Agents;
 using Casazen.Core.Agents.Contracts;
 using Casazen.Core.Agents.Models;
+using Casazen.Core.Search;
 
 namespace Casazen.Infrastructure.Agents.Services.Builder;
 
@@ -8,11 +10,11 @@ namespace Casazen.Infrastructure.Agents.Services.Builder;
 /// The plan of a request that a ready flow satisfies as it is: there is nothing to write, so the model is not asked again. Whatever could be a difference, a number, a person, a file,
 /// a draft, a flow that is already about the same job, leaves it to the model.
 /// </summary>
-internal static class BuilderReadyPlan
+internal static partial class BuilderReadyPlan
 {
     public static PlanAnswer? Of(BuilderContext context, Understanding said, AgentRequestProposal? previous)
     {
-        if (!said.Exact || said.Flows.Count > 0 || previous is not null || context.State.Files.Count > 0 || context.State.Place.FlowId is not null
+        if (!said.Exact || SpeaksOfOne(context, said) || previous is not null || context.State.Files.Count > 0 || context.State.Place.FlowId is not null
             || context.Abilities.Ready.FirstOrDefault(flow => flow.Key == said.Ready?.Trim()) is not { IsLowered: false } ready)
         {
             return null;
@@ -62,6 +64,11 @@ internal static class BuilderReadyPlan
         };
     }
 
+    // A flow the person speaks of is theirs to change, and no ready one takes its place. One the model only thought of is compared further down, by what it does.
+    private static bool SpeaksOfOne(BuilderContext context, Understanding said) =>
+        said.Flows.Count > 0 && (said.Intent != Understanding.Automation || AFlow().IsMatch(context.Said)
+            || said.Flows.Any(reference => context.Refs.Flow(reference) is { } flow && SearchText.Fold(context.Said).Contains(SearchText.Fold(flow.Flow.Name), StringComparison.Ordinal)));
+
     /// <summary>The flow that is there is the ready one, on the houses the person speaks of.</summary>
     public static bool IsAlready(AgentFlowView flow, BuilderReadyFlow ready, IReadOnlyList<AgentRequestName> names) => HasTheSameSteps(flow.Definition, ready.Definition) && Covers(flow, names);
 
@@ -106,6 +113,9 @@ internal static class BuilderReadyPlan
     private static bool WorksElsewhere(AgentFlowView flow, IReadOnlyList<AgentRequestName> names) =>
         flow.Flow.PropertyIds is { } works && names.Any(name => name.Kind == AgentRequestNameKind.House)
         && !names.Any(name => works.Any(id => id.ToString("D").Equals(name.Id, StringComparison.OrdinalIgnoreCase)));
+
+    [GeneratedRegex(@"\b(?:fluss[oi]|automatism[oi]|automazion[ei]|routine|workflows?|flows?|automations?)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex AFlow();
 
     private static bool Covers(AgentFlowView flow, IReadOnlyList<AgentRequestName> houses) =>
         flow.Flow.PropertyIds is not { } works || (houses.Any(name => name.Kind == AgentRequestNameKind.House) && houses.Where(name => name.Kind == AgentRequestNameKind.House).All(house => works.Any(id => id.ToString("D").Equals(house.Id, StringComparison.OrdinalIgnoreCase))));

@@ -117,7 +117,8 @@ public sealed class CleaningProofTool(CleaningDesk desk) : AgentTool<BookingInpu
 
     protected override async Task<AgentToolResult> ExecuteAsync(BookingInput input, AgentToolCall call, CancellationToken ct)
     {
-        if (await desk.OpenAsync(call.OrgId, input.BookingId, call.RunId, IsTrial(call), ct) is not { } dossier)
+        // What the supplier left does not change once the job is closed: a trial reads it as it is, and not the case of the day before the departure, where nobody had been asked yet.
+        if (await desk.OpenAsync(call.OrgId, input.BookingId, call.RunId, trial: false, ct) is not { } dossier)
             return Refused(BookingCleaningAssignRules.BookingNotFound);
         if (dossier.Case.Current is not { } request)
             return Refused(CleaningCaseCodes.NotRequested);

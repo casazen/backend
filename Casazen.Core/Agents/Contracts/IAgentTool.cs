@@ -45,4 +45,8 @@ public sealed record AgentConfirmationRequest(string Code, decimal? Amount, stri
     public AgentQuestionInput? Input { get; init; }
 }
 
-public sealed record AgentEvidence(string Kind, string Reference);
+public sealed record AgentEvidence(string Kind, string Reference)
+{
+    /// <summary>On a refusal: the page where the person sets right what stopped it. Nobody else can.</summary>
+    public const string SetRightAt = "setRightAt";
+}

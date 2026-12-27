@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
 using Casazen.Core.Agents.Enums;
+using Casazen.Core.Options;
 
 namespace Casazen.Core.Agents.Models;
 
@@ -30,6 +31,9 @@ public sealed partial record AgentEvaluationSelection(AgentEvaluationSet Set)
     /// <summary>Another model of the same provider, with the same key: the same cases say what it would change.</summary>
     public string? Model { get; init; }
 
+    /// <summary>How the provider is asked to hold the answers, <see cref="AiOptions.SchemaAnswers"/> or <see cref="AiOptions.ObjectAnswers"/>: the same cases say what it would change.</summary>
+    public string? Format { get; init; }
+
     /// <summary>The start codes of the rounds this one is compared with when it ends.</summary>
     public IReadOnlyList<string> Against { get; init; } = [];
 
@@ -54,6 +58,7 @@ public sealed partial record AgentEvaluationSelection(AgentEvaluationSet Set)
                 ["against", var names] when Names(names) is { } codes => selection with { Against = codes },
                 ["times", var times] => selection with { Times = Number(times) },
                 ["model", var model] when ModelName().IsMatch(model) => selection with { Model = model },
+                ["format", (AiOptions.SchemaAnswers or AiOptions.ObjectAnswers) and var format] => selection with { Format = format },
                 _ => null,
             };
             if (selection is null)
@@ -77,6 +82,8 @@ public sealed partial record AgentEvaluationSelection(AgentEvaluationSet Set)
             text += string.Create(CultureInfo.InvariantCulture, $",times={Times}");
         if (Model is not null)
             text += $",model={Model}";
+        if (Format is not null)
+            text += $",format={Format}";
         return Against.Count == 0 ? text : $"{text},against={string.Join('+', Against)}";
     }
 
@@ -84,13 +91,13 @@ public sealed partial record AgentEvaluationSelection(AgentEvaluationSet Set)
 
     private static string[]? Names(string written) => written.Split('+', StringSplitOptions.TrimEntries) is var names && names.All(name => Name().IsMatch(name)) ? names : null;
 
-    [GeneratedRegex(@"^(?<set>[A-Za-z]+)(?:@(?<block>\d{1,2})/(?<blocks>\d{1,2}))?$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^(?<set>[A-Za-z]+)(?:@(?<block>\d{1,2})/(?<blocks>\d{1,2}))?\z", RegexOptions.CultureInvariant)]
     private static partial Regex First();
 
-    [GeneratedRegex(@"^[A-Za-z0-9._-]{1,80}$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^[A-Za-z0-9._-]{1,80}\z", RegexOptions.CultureInvariant)]
     private static partial Regex Name();
 
     // Providers write a model as a family, a name and a version: «qwen/qwen3-32b:latest».
-    [GeneratedRegex(@"^[A-Za-z0-9][A-Za-z0-9._:/-]{0,79}$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^[A-Za-z0-9][A-Za-z0-9._:/-]{0,79}\z", RegexOptions.CultureInvariant)]
     private static partial Regex ModelName();
 }

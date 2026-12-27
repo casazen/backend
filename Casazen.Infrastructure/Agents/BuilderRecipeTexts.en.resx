@@ -48,6 +48,24 @@
   <data name="CheckInReminderName" xml:space="preserve">
     <value>Reminder of the online check-in</value>
   </data>
+  <data name="ClosedWithoutPhotosAsked" xml:space="preserve">
+    <value>missing photos, job closed without pictures, no images, the photos of the cleaning are missing, check that the photos are there, proof of the work</value>
+  </data>
+  <data name="ClosedWithoutPhotosDoes" xml:space="preserve">
+    <value>Shows you the cleanings closed without the photos they need. CasaZen takes no more photos of a closed job.</value>
+  </data>
+  <data name="ClosedWithoutPhotosExplains" xml:space="preserve">
+    <value>Counts the photos the cleaner left and, if some are missing, says so. It does not look at what they show.</value>
+  </data>
+  <data name="ClosedWithoutPhotosMissing" xml:space="preserve">
+    <value>Missing photos</value>
+  </data>
+  <data name="ClosedWithoutPhotosName" xml:space="preserve">
+    <value>Cleanings closed without photos</value>
+  </data>
+  <data name="ClosedWithoutPhotosQuestion" xml:space="preserve">
+    <value>Some photos are missing in this cleaning. Have you seen it?</value>
+  </data>
   <data name="DepartureReminderAsked" xml:space="preserve">
     <value>time to leave, check-out time, goodbye before they go, leave the keys</value>
   </data>

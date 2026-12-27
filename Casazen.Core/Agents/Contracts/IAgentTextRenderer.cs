@@ -13,6 +13,9 @@ public interface IAgentTextRenderer
 
     /// <summary>When a flow starts, for a person.</summary>
     string Trigger(AgentFlowTrigger? trigger);
+
+    /// <summary>Why a function refused, for a person. Nothing when its code has no words of its own.</summary>
+    string? Refusal(string code);
 }
 
 public sealed record AgentQuestionText(string Title, string? Detail, IReadOnlyDictionary<string, string> Options);

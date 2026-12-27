@@ -80,7 +80,7 @@ public sealed class AgentRunStarter(
             NextStepAt = now,
             Deadline = await AgentRunDeadline.OfAsync(db, request.OrgId, definition, dueBy, now, options.Value, ct),
             DryRun = flow.Autonomy == AgentAutonomy.TestOnly,
-            StateJson = AgentJson.Serialize(new AgentRunState { DueBy = dueBy }),
+            StateJson = AgentJson.Serialize(new AgentRunState { DueBy = dueBy, ServiceRequestId = request.Subject.ServiceRequestId }),
         };
         db.AgentRuns.Add(run);
         try
