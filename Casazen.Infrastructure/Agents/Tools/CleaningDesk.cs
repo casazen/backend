@@ -75,21 +75,34 @@ public sealed record CleaningDossier(CleaningCase Case, AgentCaseHistory History
     private DateOnly DayOf(DateTime utc) => DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(utc, DateTimeKind.Utc), RomeCalendar.ZoneOf(Case.TimeZone)));
 }
 
+/// <summary>How a cleaning is looked at. A run, and what a person asks now, see it as it is.</summary>
+public enum CleaningLook
+{
+    AsItIs,
+
+    /// <summary>A try of a whole flow on a stay that is over: the day before the departure, with nobody asked yet.</summary>
+    BeforeTheDeparture,
+
+    /// <summary>A try that starts from what a supplier did: the job is there, as the supplier left it. One that was paid since is still to pay.</summary>
+    AsTheJobWasLeft,
+}
+
 /// <summary>What the tools and the controls of a cleaning read together, so that they never judge the same case on different facts.</summary>
 public sealed class CleaningDesk(ICleaningCaseReader cases, AgentCaseLog log, TimeProvider clock)
 {
-    /// <summary>
-    /// <paramref name="trial"/> is a try of the whole flow: on a stay that is over, the case is looked at as it was the day before the departure, with nobody asked yet.
-    /// </summary>
-    public async Task<CleaningDossier?> OpenAsync(Guid orgId, Guid bookingId, Guid? runId, bool trial, CancellationToken ct)
+    public async Task<CleaningDossier?> OpenAsync(Guid orgId, Guid bookingId, Guid? runId, CleaningLook look, CancellationToken ct)
     {
         var now = clock.GetUtcNow().UtcDateTime;
         if (await cases.ReadAsync(orgId, bookingId, null, ct) is not { } cleaning)
             return null;
-        if (trial && cleaning.Window.DepartureUtc <= now)
+        if (look == CleaningLook.BeforeTheDeparture && cleaning.Window.DepartureUtc <= now)
         {
             now = cleaning.Window.DepartureUtc.AddDays(-1);
             cleaning = (await cases.ReadAsync(orgId, bookingId, now, ct))!;
+        }
+        else if (look == CleaningLook.AsTheJobWasLeft && cleaning.Current is { Status: ServiceRequestStatus.Pagato } paid)
+        {
+            cleaning = cleaning with { Current = paid with { Status = ServiceRequestStatus.Completato } };
         }
 
         return new CleaningDossier(cleaning, await log.ReadAsync(orgId, bookingId, runId, ct), now);

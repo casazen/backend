@@ -3,6 +3,7 @@ using Casazen.Core.Agents.Contracts;
 using Casazen.Core.Agents.Entities;
 using Casazen.Core.Agents.Enums;
 using Casazen.Core.Agents.Models;
+using Casazen.Core.Cleaning;
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Events;
@@ -12,6 +13,7 @@ using Casazen.Core.Suppliers;
 using Casazen.Infrastructure.Agents.Jobs;
 using Casazen.Infrastructure.Agents.Services;
 using Casazen.Infrastructure.Agents.Services.Builder;
+using Casazen.Infrastructure.Agents.Services.Checks;
 using Casazen.Infrastructure.Agents.Services.Evaluations;
 using Casazen.Infrastructure.Data;
 using Casazen.Infrastructure.Jobs;
@@ -372,7 +374,7 @@ public class BuilderSkillPostgresTests(BuilderSkillFactory factory, ITestOutputH
     {
         var world = await WorldAsync();
         var busy = await Factory.SeedBookingAsync(world.Trastevere, Now.Date.AddDays(-8));
-        for (var index = 0; index < 12; index++)
+        for (var index = 0; index < 32; index++)
         {
             var minutes = index;
             await JobAsync(world, busy, ServiceCategories.Cleaning, photos: 0, job => job.UpdatedAt = Now.AddMinutes(-minutes));
@@ -387,6 +389,76 @@ public class BuilderSkillPostgresTests(BuilderSkillFactory factory, ITestOutputH
         output.WriteLine(tried.GetProperty("test").GetRawText());
         var summary = tried.GetProperty("test").GetProperty("summary");
         Assert.Equal(("ready", 2, 0), (StatusOf(tried), summary.GetProperty("ok").GetInt32() + summary.GetProperty("ask").GetInt32(), summary.GetProperty("fail").GetInt32()));
+    }
+
+    /// <summary>The no of a supplier kept in reserve records no event: its job is not a case that a flow started by a refusal would meet.</summary>
+    [PostgresFact]
+    public async Task Trial_OfAFlowThatStartsFromARefusal_LeavesOutTheSupplierKeptInReserve()
+    {
+        var world = await WorldAsync();
+        var refused = await JobAsync(
+            world, await Factory.SeedBookingAsync(world.Trastevere, Now.Date.AddDays(-8)), ServiceCategories.Cleaning, photos: 0, job => (job.Status, job.CompletedAt) = (ServiceRequestStatus.Rifiutato, null));
+        await JobAsync(world, await Factory.SeedBookingAsync(world.Trastevere, Now.Date.AddDays(-20)), ServiceCategories.Cleaning, photos: 0, job =>
+        {
+            (job.Status, job.CompletedAt) = (ServiceRequestStatus.Rifiutato, null);
+            (job.Group, job.GroupRole) = (new ServiceRequestGroup { OrgId = world.OrgId, PrimaryDueAt = Now }, ServiceRequestGroupRole.Backup);
+        });
+
+        var cases = await InOrgAsync(world.OrgId, services => services.GetRequiredService<IAgentSubjects>().RecentJobsAsync(world.OrgId, ["supplierJobDeclined"], null, 10, CancellationToken.None));
+
+        Assert.Equal([refused.Id], cases.Select(found => found.Id));
+    }
+
+    /// <summary>
+    /// The try of a flow that starts when a job ends looks at the job as the supplier left it: one that was paid since reads as finished, and the photos that are missing from
+    /// it are a no the flow has to deal with. What a person asks now reads the same job as it is.
+    /// </summary>
+    [PostgresFact]
+    public async Task Trial_OpenedByAJobThatWasPaidSince_ReadsItAsTheSupplierLeftIt()
+    {
+        var world = await WorldAsync();
+        var stay = await Factory.SeedBookingAsync(world.Trastevere, Now.Date.AddDays(-8));
+        var job = await JobAsync(world, stay, ServiceCategories.Cleaning, photos: 0, paid => paid.Status = ServiceRequestStatus.Pagato);
+        var opened = new AgentSubject(AgentSubjectTypes.ServiceRequest, job.Id, stay.PropertyId, stay.Id).AsItsEventOpens();
+
+        var (inATry, asItIs, photos) = await InOrgAsync(world.OrgId, async services =>
+        {
+            var status = services.GetRequiredService<IAgentToolCatalog>().Find("cleaning.status")!;
+            var call = new AgentToolCall(world.OrgId, world.OwnerId, null, "test:try", AgentJson.ToElement(new { bookingId = stay.Id }), DryRun: true) { OfAJob = true };
+            var check = services.GetRequiredService<IAgentGoalCheckCatalog>().Find(CleaningPhotosPresentCheck.Name)!;
+            return (
+                await status.ExecuteAsync(call, CancellationToken.None),
+                await status.ExecuteAsync(call with { DryRun = false }, CancellationToken.None),
+                await check.EvaluateAsync(new AgentCheckContext(world.OrgId, opened, world.OwnerId, Now, Now.AddHours(4), DryRun: true) { IsTrial = true }, CancellationToken.None));
+        });
+
+        output.WriteLine(inATry.Output!.Value.GetRawText());
+        Assert.Equal(("completed", "paid"), (StateOf(inATry), StateOf(asItIs)));
+        Assert.Equal((false, CleaningCaseCodes.PhotosMissing), (photos.Passed, photos.ReasonCode));
+
+        static string? StateOf(AgentToolResult result) => result.Output!.Value.GetProperty("request").GetProperty("state").GetString();
+    }
+
+    /// <summary>
+    /// The page of a run, and a run that only simulates what it writes, look at the cleaning of a stay that is over as it is: only the try of a flow goes back to before
+    /// anybody was asked.
+    /// </summary>
+    [PostgresFact]
+    public async Task Control_OfACleaningThatIsOver_GoesBackOnlyInTheTryOfAFlow()
+    {
+        var world = await WorldAsync();
+        var stay = await Factory.SeedBookingAsync(world.Trastevere, Now.Date.AddDays(-8));
+        await JobAsync(world, stay, ServiceCategories.Cleaning, photos: 1);
+        var subject = new AgentSubject(AgentSubjectTypes.Booking, stay.Id, stay.PropertyId, stay.Id);
+
+        var (onThePage, inATry) = await InOrgAsync(world.OrgId, async services =>
+        {
+            var check = services.GetRequiredService<IAgentGoalCheckCatalog>().Find(CleaningCompletedCheck.Name)!;
+            var context = new AgentCheckContext(world.OrgId, subject, world.OwnerId, Now, Now.AddHours(4), DryRun: true);
+            return (await check.EvaluateAsync(context, CancellationToken.None), await check.EvaluateAsync(context with { IsTrial = true }, CancellationToken.None));
+        });
+
+        Assert.Equal((true, (bool?)null), (onThePage.Passed, inATry.Passed));
     }
 
     /// <summary>The supplier of the job that opened a case is among its people also when the case is kept as the stay: its name stays out of what the AI and a webhook are sent.</summary>

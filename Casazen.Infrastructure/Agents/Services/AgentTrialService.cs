@@ -28,8 +28,6 @@ public sealed class AgentTrialService(
     IOptions<AgentEngineOptions> options,
     TimeProvider clock) : IAgentTrialService
 {
-    private const int JobsReadForACase = 3;
-
     private static readonly TimeSpan Budget = TimeSpan.FromSeconds(60);
 
     private static readonly HashSet<string> SupplierStarts = new(
@@ -137,7 +135,7 @@ public sealed class AgentTrialService(
             foreach (var code in AgentFlowPlanner.Conditions(definition, state))
             {
                 conditions[code] = code != AgentReasons.DeadlineAtRisk && checks.Find(code) is { } check
-                    && (await check.EvaluateAsync(new AgentCheckContext(orgId, subject, owner, now, deadline, DryRun: true, MaxAmount: flow.MaxAmount, Currency: limits.Currency, PropertyIds: flow.PropertyIds), ct)).Passed == true;
+                    && (await check.EvaluateAsync(new AgentCheckContext(orgId, subject, owner, now, deadline, DryRun: true, MaxAmount: flow.MaxAmount, Currency: limits.Currency, PropertyIds: flow.PropertyIds) { IsTrial = true }, ct)).Passed == true;
             }
 
             var plan = AgentFlowPlanner.Next(definition, state, conditions);
@@ -237,9 +235,8 @@ public sealed class AgentTrialService(
             houses = houses?.Intersect(reached) ?? reached;
 
         var type = starts.Count > 0 && starts.All(trigger => trigger.Kind == AgentTriggerKind.Schedule) ? AgentSubjectTypes.Organization : AgentSubjectTypes.Booking;
-        // A stay is tried once, on the last of its jobs: more jobs than cases are read, so that a stay with two of them does not leave the try short.
         var recent = ofSuppliers.Count > 0
-            ? await subjects.RecentJobsAsync(orgId, ofSuppliers, houses?.ToList(), options.Value.TrialCases * JobsReadForACase, ct)
+            ? await subjects.RecentJobsAsync(orgId, ofSuppliers, houses?.ToList(), options.Value.TrialCases, ct)
             : await subjects.RecentAsync(orgId, type, houses?.ToList(), options.Value.TrialCases, ct);
         return [.. recent.Select(subject => subject.AsItsEventOpens()).DistinctBy(subject => subject.Id).Take(options.Value.TrialCases)];
     }

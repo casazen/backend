@@ -19,6 +19,9 @@ public class BuilderActionsTests
     [InlineData("Cerchi le pulizie di domani? Dimmelo e te le mostro.", "pulizie domani", true, ActionAnswer.Ask)]
     [InlineData("Quale prenotazione? Ne ho trovate 2: Quaranta dal 3 al 5 maggio e La Rocca dal 7 al 9.", "sposta la prenotazione", true, ActionAnswer.Ask)]
     [InlineData("Per quale casa? Scegli tra: Casa Navigli, Casa Brera.", "chi pulisce domani", true, ActionAnswer.Ask)]
+    [InlineData("Intendi Casa Navigli o Casa Brera? Ne ho trovate 2.", "chi pulisce domani", true, ActionAnswer.Ask)]
+    [InlineData("Could you tell me which booking you mean? I found 3: one in May and two in June.", "move the booking", true, ActionAnswer.Ask)]
+    [InlineData("Do you mean today or tomorrow? I found 2 cleanings.", "cleanings", true, ActionAnswer.Ask)]
     public void InWords_AQuestionAtTheStart_IsAskedUnlessItsAnswerComesWithIt(string plain, string wrote, bool looked, string status)
     {
         var answer = BuilderActions.InWords(plain, wrote, looked);

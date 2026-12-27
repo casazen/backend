@@ -63,6 +63,11 @@ public class BuilderSpareQuestionsTests
     [InlineData("il 20 dicembre", 20, true)]
     [InlineData("from the 20th to the 22nd", 22, true)]
     [InlineData("dal 20 al 22", 21, false)]
+    [InlineData("dal 20 al 22, tel 3000000000", 20, true)]
+    [InlineData("codice 99999999999999999999, il 20", 20, true)]
+    [InlineData("arrivo il 20 e 2 notti", 20, true)]
+    [InlineData("the 20th and 2 nights", 20, true)]
+    [InlineData("arrivo il 20 e 2 notti", 2, false)]
     public void Number_ThatCountsNothingTheySay_IsWrittenAlone(string wrote, int number, bool alone) => Assert.Equal(alone, BuilderSpareQuestions.WritesAlone(number, wrote));
 
     [Fact]

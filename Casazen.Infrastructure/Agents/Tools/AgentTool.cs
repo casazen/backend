@@ -33,8 +33,12 @@ public abstract class AgentTool<TInput> : IAgentTool
     /// <summary>A trial of a whole flow, where nothing was done before and nothing will come after: it is not the look a real write takes at itself before it starts.</summary>
     protected static bool IsTrial(AgentToolCall call) => call is { DryRun: true, RunId: null, AskedNow: false };
 
-    /// <summary>A trial on a stay that is over goes back to before anybody was asked, so that it shows the whole work. Not when the work it starts from is already there.</summary>
-    protected static bool LooksBack(AgentToolCall call) => IsTrial(call) && !call.OfAJob;
+    /// <summary>
+    /// A trial on a stay that is over goes back to before anybody was asked, so that it shows the whole work. When the work it starts from is already there, it looks at the job
+    /// as the supplier left it.
+    /// </summary>
+    protected static CleaningLook LookOf(AgentToolCall call) =>
+        !IsTrial(call) ? CleaningLook.AsItIs : call.OfAJob ? CleaningLook.AsTheJobWasLeft : CleaningLook.BeforeTheDeparture;
 }
 
 /// <summary>The hours of a house as its people say them. The AI reads and writes only these: it does not have to know an offset.</summary>

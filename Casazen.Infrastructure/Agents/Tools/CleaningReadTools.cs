@@ -45,7 +45,7 @@ public sealed class CleaningFindWindowTool(CleaningDesk desk) : AgentTool<Bookin
 
     protected override async Task<AgentToolResult> ExecuteAsync(BookingInput input, AgentToolCall call, CancellationToken ct)
     {
-        if (await desk.OpenAsync(call.OrgId, input.BookingId, call.RunId, LooksBack(call), ct) is not { } dossier)
+        if (await desk.OpenAsync(call.OrgId, input.BookingId, call.RunId, LookOf(call), ct) is not { } dossier)
             return Refused(BookingCleaningAssignRules.BookingNotFound);
         if (!dossier.Case.IsDue)
             return Refused(BookingCleaningAssignRules.StayNotDue);
@@ -85,7 +85,7 @@ public sealed class CleaningStatusTool(CleaningDesk desk) : AgentTool<BookingInp
 
     protected override async Task<AgentToolResult> ExecuteAsync(BookingInput input, AgentToolCall call, CancellationToken ct)
     {
-        if (await desk.OpenAsync(call.OrgId, input.BookingId, call.RunId, LooksBack(call), ct) is not { } dossier)
+        if (await desk.OpenAsync(call.OrgId, input.BookingId, call.RunId, LookOf(call), ct) is not { } dossier)
             return Refused(BookingCleaningAssignRules.BookingNotFound);
 
         var cleaning = dossier.Case;
@@ -117,7 +117,7 @@ public sealed class CleaningProofTool(CleaningDesk desk) : AgentTool<BookingInpu
 
     protected override async Task<AgentToolResult> ExecuteAsync(BookingInput input, AgentToolCall call, CancellationToken ct)
     {
-        if (await desk.OpenAsync(call.OrgId, input.BookingId, call.RunId, LooksBack(call), ct) is not { } dossier)
+        if (await desk.OpenAsync(call.OrgId, input.BookingId, call.RunId, LookOf(call), ct) is not { } dossier)
             return Refused(BookingCleaningAssignRules.BookingNotFound);
         if (dossier.Case.Current is not { } request)
             return Refused(CleaningCaseCodes.NotRequested);

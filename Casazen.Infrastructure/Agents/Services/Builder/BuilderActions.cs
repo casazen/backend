@@ -333,12 +333,12 @@ public sealed partial class BuilderActions(IAgentToolRunner runner, IAgentToolCa
     [GeneratedRegex(@"\b(?:sections?|sezion[ei])\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex WhichSection();
 
-    // «Cerchi le pulizie di domani? Eccole: …», after it read them: it says how it took the request and goes on with what it found. After «quale prenotazione?» the same
-    // list is what to choose from.
+    // «Cerchi le pulizie di domani? Eccole: …», after it read them: it says how it took the request and goes on with what it found. After «quale prenotazione?», or
+    // «intendi Casa Navigli o Casa Brera?», the same list is what to choose from.
     private static bool TellsWhatItFound(string question, string plain) => !AsksForSomething().IsMatch(question) && WhatWasFound().IsMatch(plain, question.Length);
 
     [GeneratedRegex(
-        @"\A\W*(?:\w+\W+){0,2}(?:qual[ei]?|quant[oaie]|chi|cosa|che|dove|quando|come|perch[eé]|which|what|who(?:m|se)?|how|when|where|why)\b",
+        @"\A\W*(?:\w+\W+){0,2}(?:qual[ei]?|quant[oaie]|chi|cosa|che|dove|quando|come|perch[eé]|which|what|who(?:m|se)?|how|when|where|why)\b|\b(?:qual[ei]|which)\b|\s(?:o|od|oppure|or)\s",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex AsksForSomething();
 

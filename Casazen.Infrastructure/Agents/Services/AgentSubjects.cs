@@ -118,13 +118,17 @@ public sealed class AgentSubjects(AppDbContext db, TimeProvider clock) : IAgentS
         ArgumentNullException.ThrowIfNull(events);
         var (done, agreed, declined, quoted) = (Has(RoutineEventType.ActivityCompleted), Has(RoutineEventType.SupplierJobAgreed), Has(RoutineEventType.SupplierJobDeclined), Has(RoutineEventType.SupplierQuoteReceived));
 
-        // A paid job is among the finished ones: who prepares its payment in a trial looks at it as it was the day it was finished.
-        return await db.ServiceRequests.AsNoTracking()
+        // A paid job is among the finished ones: a trial looks at it as it was the day it was finished. The no of a supplier kept in reserve starts nothing: it is not a case.
+        var jobs = db.ServiceRequests.AsNoTracking()
             .Where(r => r.OrgId == orgId && (propertyIds == null || (r.PropertyId != null && propertyIds.Contains(r.PropertyId.Value))))
             .Where(r => (done && (r.Status == ServiceRequestStatus.Completato || r.Status == ServiceRequestStatus.Pagato))
                 || (agreed && r.Status == ServiceRequestStatus.PresoInCarico)
-                || (declined && r.Status == ServiceRequestStatus.Rifiutato)
-                || (quoted && r.Status == ServiceRequestStatus.Richiesto && r.QuoteSentAt != null))
+                || (declined && r.Status == ServiceRequestStatus.Rifiutato && r.GroupRole != ServiceRequestGroupRole.Backup)
+                || (quoted && r.Status == ServiceRequestStatus.Richiesto && r.QuoteSentAt != null));
+
+        // A stay is one case, opened by the last of its jobs: the ones before it would only leave the trial short.
+        return await jobs
+            .Where(r => r.BookingId == null || !jobs.Any(later => later.BookingId == r.BookingId && (later.UpdatedAt > r.UpdatedAt || (later.UpdatedAt == r.UpdatedAt && later.Id.CompareTo(r.Id) < 0))))
             .OrderByDescending(r => r.UpdatedAt).ThenBy(r => r.Id)
             .Take(count)
             .Select(r => new AgentSubject(AgentSubjectTypes.ServiceRequest, r.Id, r.PropertyId, r.BookingId))

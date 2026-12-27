@@ -72,8 +72,20 @@ internal static partial class BuilderSpareQuestions
         (said.Intent != Understanding.Unclear || said.Functions.Count > 0) && said.Intent != Understanding.Remember
         && (IsYesOrNo(asked) || (SaysWhatItCounts(asked) && (IsAmongTheirWords(asked, wrote) || IsAboutTheirDays(asked, wrote))));
 
-    /// <summary>«Il 20», and not «il 20%» or «20 euro»: the number is in their words, and counts nothing they say.</summary>
-    public static bool WritesAlone(int number, string wrote) => NumbersOf(wrote) is { } numbers && numbers.Exists(one => one.Value == number && one.Role is null);
+    /// <summary>
+    /// «Il 20», and not «il 20%» or «20 euro»: the number is in their words, and the word after it does not say it counts something else. A number too long to be read, a
+    /// telephone, is not it and hides no other.
+    /// </summary>
+    public static bool WritesAlone(int number, string wrote)
+    {
+        foreach (Match digits in Digits().Matches(wrote))
+        {
+            if (int.TryParse(digits.ValueSpan, NumberStyles.None, CultureInfo.InvariantCulture, out var value) && value == number && RoleOf(wrote, digits) is null)
+                return true;
+        }
+
+        return false;
+    }
 
     /// <summary>«Alza a 90 il limite»: the only number they wrote, after a word that brings an amount and before nothing it could count, is the amount.</summary>
     public static bool SaysTheAmount(string wrote)
