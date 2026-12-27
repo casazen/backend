@@ -72,7 +72,8 @@ public sealed partial class BuilderConversation(
             // Who has one house speaks of that one.
             if (IsWhichHouse(said.Question))
                 said = said with { Question = null };
-            if (!state.Names.Any(name => name.Kind == AgentRequestNameKind.House))
+            // A stay they opened may be of a house that was archived since.
+            if (!state.Names.Any(name => name.Kind == AgentRequestNameKind.House || (name.Kind == AgentRequestNameKind.Booking && context.Places.Archived.Count > 0)))
                 context = Again(context, state = state with { Names = [.. state.Names, home with { Words = home.Label }] });
         }
 

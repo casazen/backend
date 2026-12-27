@@ -144,7 +144,7 @@ public sealed partial class BuilderSignals(AppDbContext db, IFeatureFlags featur
     private static bool SaysWho(BuilderContext context, string text)
     {
         var said = WordsOf(text).ToHashSet(StringComparer.Ordinal);
-        var names = context.Places.Houses.Concat(context.Places.Suppliers).Concat(context.Places.Colleagues).Concat(context.Places.Owners).Select(name => name.Label)
+        var names = context.Places.Houses.Concat(context.Places.Archived).Concat(context.Places.Suppliers).Concat(context.Places.Colleagues).Concat(context.Places.Owners).Select(name => name.Label)
             .Concat(context.State.Names.SelectMany(name => new[] { name.Words, name.Label }));
         return AgentMemoryGuard.Refuse(text) is not null
             || BuilderShield.For(context.Places, context.State, context.Abilities).Protect(text) != text

@@ -146,8 +146,8 @@ internal static partial class BuilderRecipes
           const { reachable, language } = casazen.marketing.audiences({ segmentId: group.segmentId, propertyId });
           if (reachable === 0) continue;
           const date = value => `${Number(value.slice(8))} ${MONTHS[language][Number(value.slice(5, 7)) - 1]}`;
-          casazen.marketing.prepareCampaign({ segmentId: group.segmentId, propertyId, template: 'local-event', offer: { eventName: event.name, eventDate: `${date(event.from)} – ${date(event.to)}` } });
-          prepared += 1;
+          const campaign = casazen.marketing.prepareCampaign({ segmentId: group.segmentId, propertyId, template: 'local-event', offer: { eventName: event.name, eventDate: `${date(event.from)} – ${date(event.to)}` } });
+          if (!campaign.already) prepared += 1;
         }
         return prepared === 0 ? { nothingToDo: true } : { prepared };
         """;

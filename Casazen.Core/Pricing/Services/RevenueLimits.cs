@@ -64,6 +64,9 @@ public sealed class RevenueLimits
 
     public HeldMinNights HoldMinNights(int currentNights, int askedNights)
     {
+        if (askedNights == currentNights)
+            return new HeldMinNights(currentNights, false);
+
         var held = HoldMinNights(askedNights);
         var turnedRound = askedNights > currentNights ? held.Nights < currentNights : askedNights < currentNights && held.Nights > currentNights;
         return turnedRound ? held with { Nights = currentNights } : held;

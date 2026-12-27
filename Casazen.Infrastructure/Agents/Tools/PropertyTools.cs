@@ -35,7 +35,7 @@ public sealed class PropertiesListTool(IPropertyService properties, AgentToolRea
     {
         var houses = await reach.OfAsync(call, ct);
         var found = (await properties.GetPropertiesAsync(houses.Host, RentalMode.Short))
-            .Where(property => houses.Contains(property.Id) && (input.OnlyActive == false || (property.IsActive && !property.IsPaused)))
+            .Where(property => property.ArchivedAt is null && houses.Contains(property.Id) && (input.OnlyActive == false || (property.IsActive && !property.IsPaused)))
             .OrderBy(property => property.Name, StringComparer.CurrentCultureIgnoreCase)
             .ThenBy(property => property.Id)
             .ToList();
@@ -134,8 +134,9 @@ public sealed class CalendarAvailabilityTool(IHostCalendarService calendar, Agen
             return Refused(AgentReasons.ToolInputInvalid);
 
         var houses = await reach.OfAsync(call, ct);
-        var asked = input.PropertyIds is { Count: > 0 } ids ? ids.Where(id => houses.Contains(id)).ToList() : houses.PropertyIds;
-        var view = await calendar.GetCalendarAsync(houses.Host, new HostCalendarQuery(input.From, input.To, asked), ct);
+        var named = input.PropertyIds is { Count: > 0 } ids ? ids.Where(id => houses.Contains(id)).ToList() : null;
+        // The nights of an archived house are there for who asks about it by name, and are free nights to sell for nobody.
+        var view = await calendar.GetCalendarAsync(houses.Host, new HostCalendarQuery(input.From, input.To, named ?? houses.PropertyIds, WithoutArchived: named is null), ct);
         return Done(new
         {
             from = input.From,

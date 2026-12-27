@@ -140,7 +140,7 @@ public sealed partial class BuilderActions(IAgentToolRunner runner, IAgentToolCa
                 }
 
                 // «Per quale casa?» to who has only one.
-                if (answer.Status == ActionAnswer.Ask && !isTold && state.Form is null && context.Places.Houses is [var only] && IsAboutAHouse(context, answer.Question)
+                if (answer.Status == ActionAnswer.Ask && !isTold && state.Form is null && context.Places.Houses is [var only] && SpeaksOf(context, state, only) && IsAboutAHouse(context, answer.Question)
                     && (NextOf(state, given, near) ?? state.Functions.Concat(state.Turns.Select(turn => turn.Tool)).LastOrDefault()) is { } theirs)
                 {
                     isTold = true;
@@ -408,6 +408,14 @@ public sealed partial class BuilderActions(IAgentToolRunner runner, IAgentToolCa
             ? state.Functions.FirstOrDefault(name => context.Abilities.Find(name) is { } tool && !BuilderNeeds.Requires(tool, "propertyId", "propertyIds", "bookingId"))
             : null;
 
+    // A name nobody knows, an archived house and a stay that may be of one are not the only house still let.
+    private static bool SpeaksOf(BuilderContext context, AgentRequestState state, AgentRequestName only) => state.Names.All(name => name.Kind switch
+    {
+        AgentRequestNameKind.House => name.Id == only.Id,
+        AgentRequestNameKind.Booking => context.Places.Archived.Count == 0,
+        _ => true,
+    });
+
     private static bool IsAboutAHouse(BuilderContext context, SaidQuestion? asked) =>
         asked is not null
         && (string.Equals(asked.Kind, nameof(AgentRequestNameKind.House), StringComparison.OrdinalIgnoreCase)
@@ -553,7 +561,7 @@ public sealed partial class BuilderActions(IAgentToolRunner runner, IAgentToolCa
 
     private static IEnumerable<string> NamesIn(BuilderContext context, JsonElement input)
     {
-        var known = context.State.Names.Concat(context.Places.Houses).Concat(context.Places.Suppliers).Concat(context.Places.Colleagues).Concat(context.Places.Owners)
+        var known = context.State.Names.Concat(context.Places.Houses).Concat(context.Places.Archived).Concat(context.Places.Suppliers).Concat(context.Places.Colleagues).Concat(context.Places.Owners)
             .Where(name => name.Id is not null)
             .GroupBy(name => name.Id!, StringComparer.OrdinalIgnoreCase)
             .ToDictionary(group => group.Key, group => group.First().Label, StringComparer.OrdinalIgnoreCase);

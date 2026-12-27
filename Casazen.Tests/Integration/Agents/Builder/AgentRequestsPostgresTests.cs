@@ -381,6 +381,24 @@ public class AgentRequestsPostgresTests(AgentBuilderFactory factory) : AgentBuil
         Assert.Equal((0, "pricing.apply", AgentRequestQuestionPurpose.Confirm), (script.Remaining, state.Action?.Tool, state.Question?.Purpose));
     }
 
+    /// <summary>The past stays of an archived house are still asked about: it is that one, and never the only one still let.</summary>
+    [PostgresTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task House_ThatWasArchived_IsRecognisedAndNotTakenForTheOnlyOneLeft(bool fromItsPage)
+    {
+        var world = await WorldAsync();
+        await Factory.WithDbAsync(db => db.Properties.IgnoreQueryFilters().Where(house => house.Id == world.Navigli.Id).ExecuteUpdateAsync(set => set.SetProperty(house => house.ArchivedAt, Now)));
+        Thinks(
+            fromItsPage ? Understood("action", "Sapere le notti vendute", functions: ["bookings.search"]) : Understood("action", "Sapere le notti vendute", functions: ["bookings.search"], names: [("house", "Navigli")]),
+            Json(new { status = "done", text = "Ecco le notti vendute." }));
+
+        var asked = await StartAsync(Client(world.OwnerId), fromItsPage ? "quante notti ha venduto questa casa l'anno scorso?" : "quante notti ha venduto Navigli l'anno scorso?", context: fromItsPage ? new { propertyId = world.Navigli.Id } : null);
+
+        var state = AgentRequestState.FromStored((await StoredAsync(IdOf(asked))).StateJson);
+        Assert.Equal(world.Navigli.Id.ToString("D"), Assert.Single(state.Names, name => name.Kind == AgentRequestNameKind.House).Id);
+    }
+
     [PostgresFact]
     public async Task Function_AskedForWhileItIsThere_IsToldWhereItsStayIsRead()
     {

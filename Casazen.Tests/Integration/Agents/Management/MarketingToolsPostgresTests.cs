@@ -527,6 +527,25 @@ public class MarketingToolsPostgresTests(ManagementWorld world) : MarketingTestB
     }
 
     [PostgresFact]
+    public async Task Prepare_ForAnotherEvent_IsNotStoppedByTheOneAlreadyApproved()
+    {
+        var host = await HostAsync();
+        var group = await GroupAsync(host, "Ospiti affezionati");
+        await GuestsAsync(host, 1);
+        object Invite(string name) => new { segmentId = group, template = "local-event", offer = new { eventName = name, eventDate = "20 giugno" } };
+        var festival = (await DoneAsync(host, Prepare, Invite("Festival TEST"))).GetProperty("campaignId").GetGuid();
+        Assert.Equal(MarketingToolCodes.AlreadyPrepared, (await CallAsync(host, Prepare, Invite("Fiera TEST"))).ReasonCode);
+        await InDbAsync(db => db.Campaigns.IgnoreQueryFilters().Where(row => row.Id == festival).ExecuteUpdateAsync(set => set.SetProperty(row => row.Status, CampaignStatus.Approved)));
+
+        var again = await CallAsync(host, Prepare, Invite("Festival TEST"));
+        var fair = await CallAsync(host, Prepare, Invite("Fiera TEST"));
+
+        Assert.Equal((MarketingToolCodes.AlreadyPrepared, festival), (again.ReasonCode, again.Output!.Value.GetProperty("campaignId").GetGuid()));
+        Assert.Equal(MarketingToolCodes.Prepared, fair.ReasonCode);
+        Assert.Equal(2, (await CampaignsOfAsync(host)).Count);
+    }
+
+    [PostgresFact]
     public async Task Prepare_TwoCallsAtOnce_LeaveOneCampaign()
     {
         var host = await HostAsync();

@@ -14,7 +14,9 @@ public class PricingAdapterConfigRepository(AppDbContext context) : IPricingAdap
 
     public async Task<PricingAdapterConfig?> GetByPropertyIdAsync(Guid propertyId)
     {
+        // A proposal reads it again before it writes, and must see what changed since.
         return await context.PricingAdapterConfigs
+            .AsNoTracking()
             .FirstOrDefaultAsync(c => c.PropertyId == propertyId);
     }
 
