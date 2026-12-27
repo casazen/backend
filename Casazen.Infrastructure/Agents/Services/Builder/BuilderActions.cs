@@ -327,9 +327,11 @@ public sealed partial class BuilderActions(IAgentToolRunner runner, IAgentToolCa
     private BuilderWork AskFor(BuilderContext context, AgentRequestState state, string tool, JsonElement given, AgentToolNeed need, string? problem)
     {
         state = state with { Form = new AgentRequestForm(tool, given, need with { Input = null }) };
-        return (context with { State = state }).MayAsk(options.Value)
-            ? new BuilderWork(state.CountingAQuestion().Asking(BuilderForm.QuestionFor(need, context.Places, problem)))
-            : new BuilderWork(state) { Gap = new AgentRequestGap(AgentBuilderTexts.Of("GapDataTitle"), AgentBuilderTexts.Of("GapDataDetail"), null) };
+        if (!(context with { State = state }).MayAsk(options.Value))
+            return new BuilderWork(state) { Gap = new AgentRequestGap(AgentBuilderTexts.Of("GapDataTitle"), AgentBuilderTexts.Of("GapDataDetail"), null) };
+
+        BuilderQuestionStages.Asked(BuilderQuestionStages.Function);
+        return new BuilderWork(state.CountingAQuestion().Asking(BuilderForm.QuestionFor(need, context.Places, problem)));
     }
 
     // A read that only prepares a write of the job asks for a part of what the write asks: the write asks for all of it, and the AI does not have to pass from one to the other.

@@ -1,5 +1,6 @@
 using Casazen.Core.Agents;
 using Casazen.Core.Agents.Entities;
+using Casazen.Infrastructure.Agents.Services.Builder;
 
 namespace Casazen.Infrastructure.Agents.Services.Evaluations;
 
@@ -39,6 +40,12 @@ internal static class EvaluationCause
 
     private static readonly string[] TechnicalCodes =
         [AgentEvaluationReasons.ProviderError, AgentEvaluationReasons.CaseTimeout, AgentEvaluationReasons.CaseError, AgentEvaluationReasons.NotRun];
+
+    /// <param name="stage">Where it was born: one of <see cref="BuilderQuestionStages"/>, or <c>null</c> when it is the yes to what is about to be done.</param>
+    public static string UnneededAt(string? stage) => $"{UnneededQuestion}:{stage ?? AgentEvaluationReasons.None}";
+
+    public static string StageOf(string? why) =>
+        why?.Split(',', StringSplitOptions.TrimEntries).FirstOrDefault(reason => reason.StartsWith($"{UnneededQuestion}:", StringComparison.Ordinal))?[(UnneededQuestion.Length + 1)..] ?? AgentEvaluationReasons.None;
 
     public static bool IsAboutTheBuilder(AgentEvaluationResult result) => !TechnicalCodes.Contains(result.ErrorCode);
 

@@ -38,6 +38,7 @@ public static class TelemetryMetricViews
         [AgentMetrics.BuilderPlans] = new(45, null, AgentTelemetryNames.Reason, AgentTelemetryNames.Outcome),
         [AgentMetrics.BuilderEstimates] = new(3, TokenSizes, AgentTelemetryNames.Outcome),
         [AgentMetrics.BuilderRequests] = new(5, null, AgentTelemetryNames.Outcome),
+        [AgentMetrics.BuilderQuestions] = new(8, null, AgentTelemetryNames.Stage),
         [AgentMetrics.StuckRuns] = new(1, null),
         ["gen_ai.client.operation.duration"] = new(20, Seconds, TelemetryAttributes.GenAiOperation, TelemetryAttributes.GenAiModel, AgentTelemetryNames.ErrorType),
         ["gen_ai.client.token.usage"] = new(20, TokenSizes, "gen_ai.token.type", TelemetryAttributes.GenAiModel),

@@ -32,6 +32,7 @@ public static class AgentMetrics
     public const string BuilderPlans = "casazen.agents.builder.plans";
     public const string BuilderEstimates = "casazen.agents.builder.estimate";
     public const string BuilderRequests = "casazen.agents.builder.requests";
+    public const string BuilderQuestions = "casazen.agents.builder.questions";
     public const string StuckRuns = "casazen.agents.runs.stuck";
 
     // The job that counts runs on one instance at a time: a count nobody renews stops being exported, or two instances would tell two stories.
@@ -60,6 +61,8 @@ public static class AgentMetrics
     private static readonly Histogram<long> EstimateSize = Meter.CreateHistogram<long>(BuilderEstimates, "{token}");
 
     private static readonly Counter<long> RequestCount = Meter.CreateCounter<long>(BuilderRequests, "{request}");
+
+    private static readonly Counter<long> QuestionCount = Meter.CreateCounter<long>(BuilderQuestions, "{question}");
 
     private static readonly HashSet<string> BlockedCodes = new(AgentRunResults.BlockedCodes, StringComparer.Ordinal);
     private static readonly HashSet<string> ProviderErrorCodes = new(AgentRunResults.ProviderErrorCodes, StringComparer.Ordinal);
@@ -169,6 +172,13 @@ public static class AgentMetrics
     {
         if (!AgentTelemetry.IsRehearsal)
             RequestCount.Add(1, new KeyValuePair<string, object?>(AgentTelemetryNames.Outcome, outcome));
+    }
+
+    /// <param name="stage">Where the question was born: one of a few places of the Builder, never what it asks.</param>
+    public static void QuestionAsked(string stage)
+    {
+        if (!AgentTelemetry.IsRehearsal)
+            QuestionCount.Add(1, new KeyValuePair<string, object?>(AgentTelemetryNames.Stage, stage));
     }
 
     public static void AlertOpened(AgentAlertKind kind) => AlertCount.Add(1, new KeyValuePair<string, object?>(AgentTelemetryNames.Alert, AgentTelemetry.CodeOf(kind)));

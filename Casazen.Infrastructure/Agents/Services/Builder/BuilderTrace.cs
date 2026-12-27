@@ -36,9 +36,14 @@ internal sealed class BuilderTrace : IDisposable
     /// <summary>What the model wrote, call after call. Never in a log: it is kept with the case that went wrong, for who studies it.</summary>
     public List<BuilderAttempt> Attempts { get; } = [];
 
+    /// <summary>Where the last question for the person was born.</summary>
+    public string? AskedAt { get; private set; }
+
     public static BuilderTrace Open() => Ambient.Value = new BuilderTrace();
 
     public void Used(string? ready, string? use) => (Ready, ReadyUse) = (ready, use);
+
+    public void Asked(string stage) => AskedAt = stage;
 
     public void Wrote(string stage, object written, IEnumerable<string>? problems = null)
     {
