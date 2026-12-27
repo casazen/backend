@@ -166,11 +166,12 @@ public sealed class CleaningToolsPostgresTests(CleaningSimulationFactory factory
     public async Task Request_ToASupplierPaidWithTheCard_SaysSoAlsoOverTheLimit(int price)
     {
         var world = await WorldAsync(new CleaningScenario("carta", CleaningEnd.Ready) { AgreedPrice = price, A = new(SupplierAnswer.Accepts) { FromMarketplace = true } });
+        var total = world.WithGuarantee(price);
 
         var result = await RunAsync(world, SupplierRequestTool.Name, new { bookingId = world.BookingId, supplierId = world.SupplierOf('A') });
 
         Assert.Equal((AgentStepOutcome.NeedsConfirmation, CleaningToolCodes.ChargesCard), (result.Outcome, result.Confirmation?.Code));
-        Assert.Equal((price, price > 60), (result.Confirmation!.Amount, result.Confirmation.Facts.ContainsKey("limit")));
+        Assert.Equal((total, total > 60), (result.Confirmation!.Amount, result.Confirmation.Facts.ContainsKey("limit")));
         Assert.Empty(await RequestsAsync(world));
     }
 
@@ -217,6 +218,30 @@ public sealed class CleaningToolsPostgresTests(CleaningSimulationFactory factory
             [ServiceRequestErrorCodes.RemindTooSoon, CleaningToolCodes.TooEarlyForProof, CleaningToolCodes.NotReady, CleaningToolCodes.NotLate, CleaningToolCodes.NoOffer, CleaningToolCodes.AnotherHasIt],
             new[] { remind, proof, ready, late, offer, second }.Select(result => result.ReasonCode));
         Assert.Single(await RequestsAsync(world));
+    }
+
+    // Photos that are missing and a list that is not complete are one thing to the tools: a job that is closed takes no more of either, and the house is not ready until a person
+    // has said yes to it as it is.
+    [PostgresTheory]
+    [InlineData(false, CleaningCaseCodes.PhotosMissing)]
+    [InlineData(true, CleaningCaseCodes.ListOpen)]
+    public async Task AJobClosedWithoutAllItsProof_IsNotReady_AndNothingMoreIsAskedOfTheSupplier(bool withAList, string left)
+    {
+        var world = await WorldAsync(new CleaningScenario("prova non completa", CleaningEnd.LeftToPerson) { Before = world => world.HostAsksAsync('A') });
+        await world.SupplierDoesTheJobAsync(withAList ? SupplierWork.ListNotComplete : SupplierWork.WithoutPhotos);
+        var stay = new { bookingId = world.BookingId };
+
+        // Asked by a person now: outside of a run the preview of a write is otherwise the trial of a flow, which looks at the stay before its departure.
+        var status = (await RunAsync(world, "cleaning.status", stay)).Output!.Value;
+        var proof = await RunAsync(world, CleaningAskProofTool.Name, stay, askedNow: true);
+        var ready = await RunAsync(world, GuestHouseNoticeTool.Name, new { bookingId = world.BookingId, notice = "ready" }, askedNow: true);
+
+        Assert.Equal(ServiceRequestStatus.Completato, Assert.Single(await RequestsAsync(world)).Status);
+        Assert.Equal(
+            (CleaningCaseCodes.Completed, left),
+            (status.GetProperty("completed").GetProperty("code").GetString(), status.GetProperty("photos").GetProperty("code").GetString()));
+        Assert.False(status.GetProperty("photos").GetProperty("ok").GetBoolean());
+        Assert.Equal([left, CleaningToolCodes.NotReady], new[] { proof, ready }.Select(result => result.ReasonCode));
     }
 
     // The flow was published with this list: what changes later in a tool knows whom it touches.
@@ -295,13 +320,12 @@ public sealed class CleaningToolsPostgresTests(CleaningSimulationFactory factory
     }
 
     private Task<AgentToolResult> RunAsync(
-        CleaningSimulation world, string tool, object input, Func<AgentExecutionLimits, AgentExecutionLimits>? change = null, string? key = null, bool dates = false)
+        CleaningSimulation world, string tool, object input, Func<AgentExecutionLimits, AgentExecutionLimits>? change = null, string? key = null, bool dates = false, bool askedNow = false)
     {
         var limits = new AgentExecutionLimits(40, 150_000, 60, "EUR", AgentAutonomy.WithinLimits, [tool], null);
         var body = dates ? new { from = factory.CheckOutDay.AddDays(-7), to = factory.CheckOutDay.AddDays(7) } : input;
-        return world.InOrgAsync(services => services.GetRequiredService<IAgentToolRunner>().RunAsync(
-            tool, new AgentToolCall(world.OrgId, world.OwnerId, null, $"test:{key ?? Guid.NewGuid().ToString("N")}", AgentJson.ToElement(body), DryRun: false), change?.Invoke(limits) ?? limits,
-            CancellationToken.None));
+        var call = new AgentToolCall(world.OrgId, world.OwnerId, null, $"test:{key ?? Guid.NewGuid().ToString("N")}", AgentJson.ToElement(body), DryRun: false) { AskedNow = askedNow };
+        return world.InOrgAsync(services => services.GetRequiredService<IAgentToolRunner>().RunAsync(tool, call, change?.Invoke(limits) ?? limits, CancellationToken.None));
     }
 
     private static Task<List<ServiceRequest>> RequestsAsync(CleaningSimulation world) =>

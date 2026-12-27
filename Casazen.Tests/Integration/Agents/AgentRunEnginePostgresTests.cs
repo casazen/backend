@@ -429,6 +429,27 @@ public class AgentRunEnginePostgresTests(AgentEngineFactory factory) : AgentEngi
     }
 
     [PostgresFact]
+    public async Task Sweep_RunParkedAfterItsFlowStartedAgain_GoesOn_AndTheOneOfAPausedFlowStaysParked()
+    {
+        var workspace = await SeedAsync();
+        var runId = await StartAsync(workspace, await ActiveFlowAsync(workspace, OneConfirm));
+        var other = await SeedAsync();
+        var pausedFlowId = await ActiveFlowAsync(other, OneConfirm);
+        var parkedId = await StartAsync(other, pausedFlowId);
+        await InOrgAsync(other.OrgId, services => services.GetRequiredService<IAgentFlowService>().PauseAsync(other.OrgId, other.OwnerId, pausedFlowId, CancellationToken.None));
+        await TickAsync(other, parkedId);
+        // What a step that had read the paused flow leaves, when the restart has already looked for the parked runs.
+        await Factory.WithDbAsync(db => db.AgentRuns.IgnoreQueryFilters().Where(run => run.Id == runId)
+            .ExecuteUpdateAsync(set => set.SetProperty(run => run.NextStepAt, (DateTime?)null).SetProperty(run => run.StatusCode, AgentReasons.FlowPaused)));
+
+        await SweepAsync();
+
+        Assert.Equal((AgentRunStatus.Running, null), ((await FindRunAsync(parkedId)).Status, (await FindRunAsync(parkedId)).NextStepAt));
+        Assert.NotNull((await FindRunAsync(runId)).NextStepAt);
+        Assert.Equal(AgentRunStatus.WaitingPerson, (await RunAsync(workspace, runId)).Status);
+    }
+
+    [PostgresFact]
     public async Task Run_BookingCancelled_Stops()
     {
         var workspace = await SeedAsync();
@@ -456,6 +477,51 @@ public class AgentRunEnginePostgresTests(AgentEngineFactory factory) : AgentEngi
         var second = await StartAsync(workspace, flowId);
         Factory.Model.WillAnswer(workspace.OrgId, AgentModelReplyKind.Unavailable, configured: false);
         Assert.Equal(AgentReasons.AiUnavailable, (await RunAsync(workspace, second)).StatusCode);
+    }
+
+    // A flow on trial writes nothing, and asks the AI as much as one that works.
+    [PostgresFact]
+    public async Task Run_OfAFlowOnTrial_CountsInTheTokensOfTheDay()
+    {
+        var workspace = await SeedAsync();
+        var flowId = await ActiveFlowAsync(workspace, OneAgent, AgentAutonomy.TestOnly);
+        Factory.Model.WillFinish(workspace.OrgId);
+        var before = await RunAsync(workspace, await StartAsync(workspace, flowId));
+        await Factory.WithDbAsync(db => db.AgentRuns.IgnoreQueryFilters().Where(run => run.Id == before.Id)
+            .ExecuteUpdateAsync(set => set.SetProperty(run => run.TokensUsed, new AgentEngineOptions().MaxFlowTokensPerDay)));
+
+        var stopped = await RunAsync(workspace, await StartAsync(workspace, flowId));
+
+        Assert.True(before.DryRun);
+        Assert.Equal((AgentRunStatus.HandedOver, AgentReasons.FlowDayLimit, 0), (stopped.Status, stopped.StatusCode, stopped.AiDecisions));
+    }
+
+    [PostgresFact]
+    public async Task Tokens_AreKeptByTheDay_AndTheMonthIsTheSumOfItsDays()
+    {
+        var workspace = await SeedAsync();
+        var today = Casazen.Core.Utilities.RomeCalendar.TodayInRomeAsDateOnly(Factory.Clock);
+        var month = new DateOnly(today.Year, today.Month, 1);
+        await Factory.WithDbAsync(async db =>
+        {
+            // A row of when the ledger was kept by the month, on the first day of this one, and a row of last month.
+            db.AgentTokenUsages.Add(new AgentTokenUsage { OrgId = workspace.OrgId, Period = month, Purpose = AgentTokenPurposes.Updates, Tokens = 1_000 });
+            db.AgentTokenUsages.Add(new AgentTokenUsage { OrgId = workspace.OrgId, Period = month.AddDays(-1), Purpose = AgentTokenPurposes.Updates, Tokens = 7 });
+            await db.SaveChangesAsync();
+        });
+
+        await InOrgAsync(workspace.OrgId, async services =>
+        {
+            await services.GetRequiredService<IAgentTokenLedger>().RecordAsync(workspace.OrgId, AgentTokenPurposes.Updates, 30, CancellationToken.None);
+            await services.GetRequiredService<IAgentTokenLedger>().RecordAsync(workspace.OrgId, AgentTokenPurposes.Agents, 5, CancellationToken.None);
+            return true;
+        });
+
+        var view = await InOrgAsync(workspace.OrgId, services => services.GetRequiredService<IAgentSettingsService>().ViewAsync(workspace.OrgId, CancellationToken.None));
+        await Factory.WithDbAsync(async db => Assert.Equal(
+            today == month ? 1_030 : 30,
+            (await db.AgentTokenUsages.IgnoreQueryFilters().SingleAsync(usage => usage.OrgId == workspace.OrgId && usage.Period == today && usage.Purpose == AgentTokenPurposes.Updates)).Tokens));
+        Assert.Equal((5, 1_030), (view.Credit.Agents, view.Credit.Updates));
     }
 
     [PostgresFact]

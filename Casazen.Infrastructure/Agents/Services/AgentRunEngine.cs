@@ -135,14 +135,14 @@ public sealed class AgentRunEngine(
             return null;
         }
 
-        if (await reaches.ReachAsync(run.OrgId, flow.OwnerUserId, ct) is null && await ownership.HandOverFlowAsync(flow, ct) is null)
+        if (await reaches.ReachAsync(run.OrgId, flow.OwnerUserId, ct) is null && await ownership.HandOverFlowAsync(flow, AgentOwnerLoss.Left, ct) is null)
         {
             await CloseAsync(run, AgentRunStatus.HandedOver, AgentReasons.OwnerMissing, now, ct);
             return null;
         }
 
         run.OwnerUserId = flow.OwnerUserId;
-        if (!await access.CanAsync(run.OrgId, flow.OwnerUserId, HostPermissions.AgentsWrite, run.PropertyId, ct))
+        if (!await access.CanAsync(run.OrgId, flow.OwnerUserId, HostPermissions.AgentsWrite, run.PropertyId, ct) && !await PassAsync(flow, run, ct))
         {
             await CloseAsync(run, AgentRunStatus.HandedOver, AgentReasons.OwnerNoAccess, now, ct);
             return null;
@@ -156,6 +156,26 @@ public sealed class AgentRunEngine(
 
         await FollowCaseAsync(tick, ct);
         return tick;
+    }
+
+    // The owner is still in the team and may no longer work on this case. A flow that names the house, or whose owner may no longer run flows at all, passes to an administrator
+    // and goes on, as the flow of who left does. A flow without a list follows the houses of its owner and stays theirs: the case stops, and who is told is an administrator,
+    // because the owner cannot open it.
+    private async Task<bool> PassAsync(AgentFlow flow, AgentRun run, CancellationToken ct)
+    {
+        var followsTheOwner = run.PropertyId is { } house && flow.PropertyIds?.Contains(house) != true
+            && await access.CanAsync(run.OrgId, flow.OwnerUserId, HostPermissions.AgentsWrite, null, ct);
+        if (followsTheOwner)
+        {
+            run.OwnerUserId = await ownership.AdministratorAsync(run.OrgId, flow.OwnerUserId, ct) ?? run.OwnerUserId;
+            return false;
+        }
+
+        if (await ownership.HandOverFlowAsync(flow, AgentOwnerLoss.NoAccess, ct) is not { } next)
+            return false;
+
+        run.OwnerUserId = next;
+        return await access.CanAsync(run.OrgId, next, HostPermissions.AgentsWrite, run.PropertyId, ct);
     }
 
     // Only when the case moved: a deadline given again by the person who resumed the run stays.

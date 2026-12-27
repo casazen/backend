@@ -36,7 +36,7 @@ public sealed class InProcessEventBus(IServiceScopeFactory scopeFactory, ILogger
         ArgumentNullException.ThrowIfNull(domainEvent);
 
         // What a handler records because of an event is caused by the same run that caused the event.
-        using var agentRun = AgentRunScope.Enter(domainEvent.AgentRunId);
+        using var agentRun = AgentRunScope.EnterAsCause(domainEvent.AgentRunId);
 
         var failed = new List<(string Handler, Exception Error)>();
         var ran = 0;

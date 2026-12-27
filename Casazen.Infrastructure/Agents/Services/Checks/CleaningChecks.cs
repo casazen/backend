@@ -24,8 +24,9 @@ public abstract class CleaningCheck(CleaningDesk desk) : IAgentGoalCheck
         return verdict.Passed switch
         {
             true => AgentCheckResult.Yes(verdict.Code) with { Evidence = CleaningDesk.Evidence(dossier.Case) },
-            // In a trial the request was never sent: that nobody accepted it says nothing against the flow. Photos missing from a job that is closed stay missing whatever it does.
-            false when !context.DryRun || verdict.Code == CleaningCaseCodes.PhotosMissing => AgentCheckResult.No(verdict.Code) with { Evidence = CleaningDesk.Evidence(dossier.Case) },
+            // In a trial the request was never sent: that nobody accepted it says nothing against the flow. What a job that is closed left undone stays so whatever the flow does.
+            false when !context.DryRun || verdict.Code is CleaningCaseCodes.PhotosMissing or CleaningCaseCodes.ListOpen =>
+                AgentCheckResult.No(verdict.Code) with { Evidence = CleaningDesk.Evidence(dossier.Case) },
             _ => AgentCheckResult.NotYet(verdict.Code) with { LookAgainAt = CleaningCaseRules.ChangesAt(dossier.Case, dossier.Now, dossier.ProofAskedAt) },
         };
     }
@@ -59,11 +60,15 @@ public sealed class CleaningPhotosPresentCheck(CleaningDesk desk) : CleaningChec
 
     public override string Code => Name;
 
+    // The name the flows already list says photos and stands for all the supplier left: a job closed with points of its list not done does not pass either.
     protected override Task<CleaningVerdict> JudgeAsync(CleaningDossier dossier, AgentCheckContext context, CancellationToken ct) =>
-        Task.FromResult(dossier.Photos);
+        Task.FromResult(dossier.Proof);
 }
 
-/// <summary>Not a goal: the question a flow asks when the job was closed without its photos, which the platform no longer takes.</summary>
+/// <summary>
+/// Not a goal: the question a flow asks when the job was closed without its photos or with points of its list not done, which the platform no longer takes. One name for both,
+/// so that the flows written before the list was looked at ask about it too.
+/// </summary>
 public sealed class CleaningPhotosMissingCheck(CleaningDesk desk) : CleaningCheck(desk)
 {
     public const string Name = CleaningCaseCodes.PhotosMissing;
@@ -71,7 +76,7 @@ public sealed class CleaningPhotosMissingCheck(CleaningDesk desk) : CleaningChec
     public override string Code => Name;
 
     protected override Task<CleaningVerdict> JudgeAsync(CleaningDossier dossier, AgentCheckContext context, CancellationToken ct) =>
-        Task.FromResult(dossier.Photos.Code == Name ? new CleaningVerdict(true, Name) : new CleaningVerdict(null, AgentReasons.CheckPending));
+        Task.FromResult(dossier.Proof.Code is CleaningCaseCodes.PhotosMissing or CleaningCaseCodes.ListOpen ? new CleaningVerdict(true, Name) : new CleaningVerdict(null, AgentReasons.CheckPending));
 }
 
 /// <summary>Not a goal: the question a flow asks when the arrival gets near and nobody has the job.</summary>

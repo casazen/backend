@@ -105,7 +105,16 @@ public sealed class EvaluationTrainingRoundPostgresTests(EvaluationFactory facto
         Assert.Contains(LinesOf(id), line => line.Contains("group exam area prova: 0 right of 1", StringComparison.Ordinal));
         Assert.Contains(LinesOf(id), line => line.Contains("group exam skill domain: 0 right of 1", StringComparison.Ordinal));
         Assert.DoesNotContain(LinesOf(id), line => line.Contains("group exam kind", StringComparison.Ordinal));
-        Assert.Contains((await ReadAsync(id)).Results, result => result is { Key: "segreto-uno", Why: "expected_proposal", Answer: not null });
+        await InScopeAsync(async services => Assert.Contains(
+            await services.GetRequiredService<AppDbContext>().AgentEvaluationResults.AsNoTracking().Where(result => result.EvaluationId == id).ToListAsync(),
+            result => result is { Key: "segreto-uno", Why: "expected_proposal", Answer: not null }));
+
+        var (round, shown) = await ReadAsync(id);
+        using var staff = factory.CreateAuthenticatedClient("auth0|platform-admin", "Admin");
+        var page = await staff.GetStringAsync($"/api/admin/agents/evaluations/{id}");
+
+        Assert.Equal((2, 0), (round.Cases, shown.Count));
+        Assert.DoesNotContain("segreto-", page, StringComparison.Ordinal);
     }
 
     [PostgresFact]

@@ -68,7 +68,8 @@ public class ActivitiesController(
             await supplierPayments.CloseSettledAsync(scope, cancellationToken);
 
         var items = await activities.GetPendingAsync(scope, cancellationToken, excludeRoutineTasks, await HiddenTypesAsync(scope, cancellationToken));
-        return Ok(items.Select(TodoActivityDto.From).ToList());
+        var flows = await activities.FlowNamesAsync(scope.OrgId, items, cancellationToken);
+        return Ok(items.Select(item => TodoActivityDto.From(item, flows.GetValueOrDefault(item.Id))).ToList());
     }
 
     [HttpGet("count")]
@@ -166,6 +167,7 @@ public class ActivitiesController(
 /// <param name="Reason">Why it was raised, one line (a code), never personal data.</param>
 /// <param name="CreatedAt">When it was raised (UTC).</param>
 /// <param name="ScheduledAt">When the work is planned (UTC), independently of its deadline.</param>
+/// <param name="FlowName">The flow whose run raised the item, when one did and the flows are on.</param>
 public sealed record TodoActivityDto(
     Guid Id,
     string ActivityType,
@@ -177,9 +179,10 @@ public sealed record TodoActivityDto(
     ActivityUrgency Urgency,
     string? Reason,
     DateTime CreatedAt,
-    DateTime? ScheduledAt = null)
+    DateTime? ScheduledAt = null,
+    string? FlowName = null)
 {
-    public static TodoActivityDto From(InternalActivity activity)
+    public static TodoActivityDto From(InternalActivity activity, string? flowName = null)
     {
         ArgumentNullException.ThrowIfNull(activity);
         if (activity.Action is not { } action)
@@ -196,7 +199,8 @@ public sealed record TodoActivityDto(
             activity.Urgency ?? ActivityUrgency.Low,
             activity.Reason,
             activity.CreatedAt,
-            activity.ScheduledAt);
+            activity.ScheduledAt,
+            flowName);
     }
 }
 

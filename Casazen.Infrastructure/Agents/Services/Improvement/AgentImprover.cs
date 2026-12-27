@@ -92,21 +92,48 @@ public sealed class AgentImprover(
             if (!plan.ForJudging.Any(planned => planned.Expected.Group is AgentCaseGroup.Corrected or AgentCaseGroup.Interested))
                 continue;
 
+            var request = await RequestAsync(used, group, closed, plan, ct);
+            var (cost, writing) = (CostOf(closed), writer.CostOf(request));
+            if (AgentComparisonSize.Fit(plan.ForJudging, cost, await budget.LeftForAComparisonAsync(orgId, ct) - writing) is not { } judging)
+            {
+                // With the days all unused the answer would be the same every night: the question closes until new cases ask it again.
+                if (AgentComparisonSize.Fit(plan.ForJudging, cost, budget.MostForAComparison - writing) is null)
+                {
+                    logger.LogInformation(
+                        "Comparing a new version of agent flow {FlowId} in org {OrgId} for {Mistake} costs more than the improvement may spend: nothing is tried", used.Flow.Id, orgId, group.Code);
+                    await lessons.CloseAsync(orgId, used.Flow.Id, group.Signature, AgentLessonStatus.Dismissed, ct);
+                }
+
+                continue;
+            }
+
             left--;
-            if (!await TryAsync(used, group, closed, plan, ct))
+            if (!await TryAsync(used, group, request, judging, ct))
                 return left;
         }
 
         return left;
     }
 
+    private async Task<AgentWritingRequest> RequestAsync(AgentFlowInUse used, AgentLessonGroup group, IReadOnlyList<AgentClosedCase> closed, AgentPlannedTrial plan, CancellationToken ct)
+    {
+        var suppliers = await flows.SuppliersAsync(used.Flow.OrgId, ct);
+        return new AgentWritingRequest(used, group, plan.ForWriting, suppliers, Alternatives(closed, group, suppliers), await SolvedBeforeAsync(used.Flow.OrgId, group, ct));
+    }
+
+    // Both versions are tried, and a case that stopped early then may go all the way now.
+    private static Func<AgentPlannedCase, long> CostOf(IReadOnlyList<AgentClosedCase> closed)
+    {
+        var typical = closed.Count == 0 ? 0 : (long)closed.Average(one => one.Run.TokensUsed);
+        var own = closed.GroupBy(one => one.Run.SubjectId).ToDictionary(same => same.Key, same => (long)same.Max(one => one.Run.TokensUsed));
+        return planned => 2 * Math.Max(typical, own.GetValueOrDefault(planned.Subject.Id));
+    }
+
     /// <returns><c>false</c> when the AI cannot go on tonight: the other flows would find the same.</returns>
-    private async Task<bool> TryAsync(AgentFlowInUse used, AgentLessonGroup group, IReadOnlyList<AgentClosedCase> closed, AgentPlannedTrial plan, CancellationToken ct)
+    private async Task<bool> TryAsync(AgentFlowInUse used, AgentLessonGroup group, AgentWritingRequest request, IReadOnlyList<AgentPlannedCase> judging, CancellationToken ct)
     {
         var (orgId, flowId) = (used.Flow.OrgId, used.Flow.Id);
-        var suppliers = await flows.SuppliersAsync(orgId, ct);
-        var writing = await writer.WriteAsync(
-            new AgentWritingRequest(used, group, plan.ForWriting, suppliers, Alternatives(closed, group, suppliers), await SolvedBeforeAsync(orgId, group, ct)), ct);
+        var writing = await writer.WriteAsync(request, ct);
         if (writing.Outcome == AgentWritingOutcome.Interrupted)
             return false;
 
@@ -131,7 +158,7 @@ public sealed class AgentImprover(
         IReadOnlyList<(AgentPlannedCase Planned, AgentComparedCase Compared)>? tried;
         try
         {
-            tried = await trials.CompareAsync(used, next, plan.ForJudging, ct);
+            tried = await trials.CompareAsync(used, next, judging, ct);
         }
         catch (DomainException ex)
         {

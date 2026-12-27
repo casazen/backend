@@ -15,6 +15,7 @@ using Casazen.Core.Events;
 using Casazen.Core.Exceptions;
 using Casazen.Core.GuestPortal;
 using Casazen.Core.Multitenancy;
+using Casazen.Core.Options;
 using Casazen.Core.ServiceRequests;
 using Casazen.Core.Services;
 using Casazen.Core.Suppliers;
@@ -28,6 +29,7 @@ using Casazen.Infrastructure.Jobs;
 using Casazen.Infrastructure.Services;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 
 namespace Casazen.Tests.Integration.Agents;
 
@@ -87,6 +89,13 @@ internal sealed class CleaningSimulation(CleaningSimulationFactory factory, Clea
     public DateTime Now => Factory.Clock.GetUtcNow().UtcDateTime;
 
     public Guid SupplierOf(char letter) => _suppliers[letter].OrgId;
+
+    /// <summary>What the host pays for a price of a supplier found in the marketplace: the guarantee of CasaZen on top, at the rate of the configuration.</summary>
+    public decimal WithGuarantee(decimal price) =>
+        price + SupplierCommission.SurchargeCents((int)(price * 100), Factory.Services.GetRequiredService<IOptions<SupplierPaymentsOptions>>().Value.RequireCommissionPercent()) / 100m;
+
+    // The tools speak of what the host pays: of a supplier of the marketplace no amount is known without the guarantee.
+    private void Knows(Guid supplierId, decimal price) => _prices.Add(_plans.GetValueOrDefault(supplierId) is { FromMarketplace: true } ? WithGuarantee(price) : price);
 
     /// <summary>The house, the stays, the suppliers and the published flow, before anything happens.</summary>
     public async Task PrepareAsync()
@@ -248,7 +257,7 @@ internal sealed class CleaningSimulation(CleaningSimulationFactory factory, Clea
             await db.SaveChangesAsync();
         });
         if (scenario.AgreedPrice is { } agreed)
-            _prices.Add(agreed);
+            Knows(SupplierOf('A'), agreed);
     }
 
     // The platform cannot write to the guest of a channel that is not connected.
@@ -401,6 +410,20 @@ internal sealed class CleaningSimulation(CleaningSimulationFactory factory, Clea
     public Task HostAsksAsync(char letter) =>
         InOrgAsync(services => services.GetRequiredService<IBookingCleaningAssignmentService>().AssignAsync(OrgId, BookingId, SupplierOf(letter), OwnerId));
 
+    /// <summary>The supplier the host asked takes the job, does it at its hours and closes it, as the platform lets it.</summary>
+    public async Task SupplierDoesTheJobAsync(SupplierWork work)
+    {
+        var request = (await RequestsAsync()).Single(row => row.Status == ServiceRequestStatus.Richiesto);
+        var (supplier, user) = _suppliers[LetterOf(request.SupplierOrgId)];
+        Task AsSupplierAsync(Func<IServiceRequestService, Task> act) => InScopeAsync(services => act(services.GetRequiredService<IServiceRequestService>()));
+
+        await AsSupplierAsync(requests => requests.TakeAsync(request.Id, supplier, user));
+        Factory.Clock.SetUtcNow(request.ScheduledStartUtc!.Value);
+        await AsSupplierAsync(requests => requests.StartAsync(request.Id, supplier));
+        Factory.Clock.SetUtcNow(request.ScheduledEndUtc!.Value);
+        await AsSupplierAsync(requests => FinishAsync(requests, request, work));
+    }
+
     /// <summary>The supplier takes another job, of another house, over the hours it could be moved to.</summary>
     public Task FillAgendaAsync(char letter, Moment start) => InOrgAsync(async services =>
     {
@@ -551,10 +574,10 @@ internal sealed class CleaningSimulation(CleaningSimulationFactory factory, Clea
                 return Step(request.TakenAt!.Value.AddMinutes(minutes), "leaves", requests => requests.CancelAsSupplierAsync(request.Id, supplier, "Imprevisto TEST"));
             case ServiceRequestStatus.PresoInCarico:
                 return Step(request.ScheduledStartUtc!.Value, $"starts at {request.ScheduledStartUtc:HH:mm}Z", requests => requests.StartAsync(request.Id, supplier));
-            case ServiceRequestStatus.InCorso when plan.Work is SupplierWork.WithPhotos or SupplierWork.WithoutPhotos:
-                return Step(request.ScheduledEndUtc!.Value.AddMinutes(plan.Overrun), "finishes", requests => FinishAsync(requests, request, plan.Work == SupplierWork.WithPhotos));
+            case ServiceRequestStatus.InCorso when plan.Work is SupplierWork.WithPhotos or SupplierWork.WithoutPhotos or SupplierWork.ListNotComplete:
+                return Step(request.ScheduledEndUtc!.Value.AddMinutes(plan.Overrun), "finishes", requests => FinishAsync(requests, request, plan.Work));
             case ServiceRequestStatus.InCorso when plan.Work == SupplierWork.ClosesWhenAsked && _askedForProof is { } asked:
-                return Step(asked.AddMinutes(plan.AnswersAfter), "finishes", requests => FinishAsync(requests, request, withPhotos: true));
+                return Step(asked.AddMinutes(plan.AnswersAfter), "finishes", requests => FinishAsync(requests, request, SupplierWork.WithPhotos));
             default:
                 return null;
         }
@@ -572,7 +595,7 @@ internal sealed class CleaningSimulation(CleaningSimulationFactory factory, Clea
                 await requests.TakeAsync(request.Id, supplier, user);
                 break;
             case SupplierAnswer.TakesItAtItsPrice:
-                _prices.Add(plan.Price);
+                Knows(supplier, plan.Price);
                 await requests.TakeAsync(request.Id, supplier, user, new TakeServiceRequestCommand(QuotedAmountCents: cents));
                 break;
             case SupplierAnswer.SendsPrice:
@@ -597,20 +620,32 @@ internal sealed class CleaningSimulation(CleaningSimulationFactory factory, Clea
 
     private async Task SendPriceAsync(IServiceRequestService requests, ServiceRequest request, decimal price)
     {
-        _prices.Add(price);
+        Knows(request.SupplierOrgId, price);
         var (supplier, user) = _suppliers[LetterOf(request.SupplierOrgId)];
         await requests.SendQuoteAsync(request.Id, supplier, user, new SendServiceRequestQuoteCommand([new ServiceRequestQuoteLine("Pulizia TEST", (int)(price * 100))]));
     }
 
-    private async Task FinishAsync(IServiceRequestService requests, ServiceRequest request, bool withPhotos)
+    private async Task FinishAsync(IServiceRequestService requests, ServiceRequest request, SupplierWork work)
     {
-        if (withPhotos)
+        ServiceRequestPhoto Photo(WorkPhotoPhase phase) => new(Guid.NewGuid(), $"test/{Guid.NewGuid():N}.jpg", Now, phase);
+
+        if (work == SupplierWork.WithPhotos)
+            await Factory.ChangeRequestAsync(request.Id, row => row.WorkPhotosJson = ServiceRequestJson.Serialize(new[] { Photo(WorkPhotoPhase.After) }));
+
+        // The list the platform gives a cleaning, with the photos it asks for: the platform closes it with a point not done because the report says why.
+        if (work == SupplierWork.ListNotComplete)
         {
-            await Factory.ChangeRequestAsync(request.Id, row => row.WorkPhotosJson = ServiceRequestJson.Serialize(
-                new[] { new ServiceRequestPhoto(Guid.NewGuid(), $"test/{Guid.NewGuid():N}.jpg", Now, WorkPhotoPhase.After) }));
+            var asked = WorkProofProfile.For(request.Category)!;
+            await Factory.ChangeRequestAsync(request.Id, row =>
+            {
+                row.WorkPhotosJson = ServiceRequestJson.Serialize(
+                    Enumerable.Repeat(WorkPhotoPhase.Before, asked.BeforePhotos).Concat(Enumerable.Repeat(WorkPhotoPhase.After, asked.AfterPhotos)).Select(Photo));
+                row.ChecklistJson = asked.Items.SkipLast(1).Aggregate(WorkChecklist.FixedFor(request.Category), (list, point) => WorkChecklist.Mark(list, point, done: true, Now));
+            });
         }
 
-        await requests.CompleteAsync(request.Id, request.SupplierOrgId, new CompleteServiceRequestCommand("Pulizia finita, tutto in ordine TEST"));
+        await requests.CompleteAsync(request.Id, request.SupplierOrgId, new CompleteServiceRequestCommand(
+            work == SupplierWork.ListNotComplete ? "Pulizia finita, biancheria non arrivata TEST" : "Pulizia finita, tutto in ordine TEST"));
     }
 
     private async Task<List<Coming>> RepliesAsync()
@@ -698,14 +733,14 @@ internal sealed class CleaningSimulation(CleaningSimulationFactory factory, Clea
             $"{_story}{await HistoryAsync()}");
     }
 
-    private bool IsReady(CleaningCase? cleaning, bool photosAccepted)
+    private bool IsReady(CleaningCase? cleaning, bool acceptedAsItIs)
     {
         if (cleaning is null)
             return false;
         if (cleaning.TeamTask is { } task)
             return task.CompletedAtUtc <= (cleaning.Window.NextArrivalUtc ?? DateTime.MaxValue);
         return cleaning.Current?.CompletedAtUtc <= (cleaning.Window.NextArrivalUtc ?? DateTime.MaxValue)
-            && CleaningCaseRules.CompletedOf(cleaning, Now, null).Passed == true && (photosAccepted || CleaningCaseRules.PhotosOf(cleaning).Passed == true);
+            && CleaningCaseRules.CompletedOf(cleaning, Now, null).Passed == true && (acceptedAsItIs || CleaningCaseRules.ProofOf(cleaning).Passed == true);
     }
 
     private static JsonElement? Output(AgentToolExecution row, string name) =>

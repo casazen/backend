@@ -1,6 +1,7 @@
 using Casazen.Core.Cleaning.Contracts;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Services;
+using Casazen.Core.Suppliers;
 using Casazen.Core.Utilities;
 
 namespace Casazen.Core.Cleaning;
@@ -24,6 +25,8 @@ public static class CleaningCaseCodes
     public const string PhotosPresent = "cleaning.photos_present";
     public const string PhotosPending = "cleaning.photos_pending";
     public const string PhotosAccepted = "cleaning.photos_accepted";
+    public const string ListOpen = "cleaning.list_open";
+    public const string ListAccepted = "cleaning.list_accepted";
 }
 
 /// <summary>A verdict of one rule on a cleaning: <c>null</c> while it cannot be told yet.</summary>
@@ -143,6 +146,18 @@ public static class CleaningCaseRules
     }
 
     /// <summary>
+    /// What the supplier left of the job: its photos, then its to-do list. The platform closes a job with points of the list not done when a report says why, and nobody ticks
+    /// them afterwards: like the photos that are missing, they are for a person to read before the house counts as ready.
+    /// </summary>
+    public static CleaningVerdict ProofOf(CleaningCase cleaning)
+    {
+        var photos = PhotosOf(cleaning);
+        return photos.Passed == true && cleaning.Current is { } request && IsDone(request.Status) && request.Proof.ChecklistDone < request.Proof.ChecklistTotal
+            ? No(CleaningCaseCodes.ListOpen)
+            : photos;
+    }
+
+    /// <summary>
     /// Somebody was asked, nobody has the job, and the time left is short. Before the first request, and before a supplier that is late was asked for its proof, there is still
     /// something to do without a person.
     /// </summary>
@@ -184,6 +199,13 @@ public static class CleaningCaseRules
         ArgumentNullException.ThrowIfNull(request);
         return request is { Status: not ServiceRequestStatus.Richiesto, PriceAgreed: false, Price: { } price } && price > approvedAmount;
     }
+
+    /// <summary>
+    /// What the host pays for a price of the supplier. One found in the marketplace costs the guarantee of CasaZen on top: every price of a cleaning is this total, so that what a
+    /// person reads, what they said yes to and the limit of a flow are the same money.
+    /// </summary>
+    public static decimal? HostTotal(int? supplierPriceCents, decimal surchargePercent) =>
+        supplierPriceCents is { } cents ? (cents + SupplierCommission.SurchargeCents(cents, surchargePercent)) / 100m : null;
 
     private static bool IsOnTime(CleaningCase cleaning, CleaningRequestFacts request) =>
         request.StartedAtUtc is not null || request is not { StartUtc: { } start, EndUtc: { } end } || cleaning.Window.Contains(start, end);

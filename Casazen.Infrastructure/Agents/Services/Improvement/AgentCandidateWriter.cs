@@ -7,6 +7,7 @@ using Casazen.Core.Agents.Enums;
 using Casazen.Core.Agents.Improvement;
 using Casazen.Core.Agents.Models;
 using Casazen.Core.Entities.Enums;
+using Casazen.Core.Services;
 using Microsoft.Extensions.Logging;
 
 namespace Casazen.Infrastructure.Agents.Services.Improvement;
@@ -110,6 +111,13 @@ public sealed partial class AgentCandidateWriter(IEnumerable<IAgentModel> models
         AgentModelReasons.MalformedResponse, AgentModelReasons.UnknownTool, AgentModelReasons.InvalidArguments, AgentModelReasons.InvalidAnswer, AgentModelReasons.EmptyAnswer,
         AgentModelReasons.Refused,
     };
+
+    /// <summary>What asking for the change is expected to cost, before asking.</summary>
+    public long CostOf(AgentWritingRequest request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        return AiTokenEstimator.Estimate(Role) + AiTokenEstimator.Estimate(QuestionOf(request)) + AiTokenEstimator.Estimate(AnswerSchema) + MaxOutputTokens;
+    }
 
     public async Task<AgentWriting> WriteAsync(AgentWritingRequest request, CancellationToken ct)
     {

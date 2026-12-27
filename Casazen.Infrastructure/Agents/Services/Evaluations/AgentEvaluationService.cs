@@ -33,6 +33,10 @@ public sealed class AgentEvaluationService(
     public async Task<AgentEvaluationDetail> GetAsync(Guid id, CancellationToken ct)
     {
         var round = await FindAsync(id, ct);
+        // The cases of the exam are shown to nobody one by one: who saw them could correct the Builder on them, and the exam would measure nothing any more.
+        if (round.Set == AgentEvaluationSet.Exam)
+            return new AgentEvaluationDetail(round, []);
+
         return new AgentEvaluationDetail(round, await db.AgentEvaluationResults.AsNoTracking().Where(result => result.EvaluationId == id).OrderBy(result => result.Number).ToListAsync(ct));
     }
 

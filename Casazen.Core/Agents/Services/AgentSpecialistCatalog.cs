@@ -127,7 +127,7 @@ public static class AgentSkills
             - cleaning.time_changed: the stay changed. cleaning.move to suggestedStart; if it is refused, supplier.replace.
             - cleaning.supplier_gone: supplier.replace.
             - cleaning.late: cleaning.ask_proof. If it was already asked, answer "needsPerson".
-            - cleaning.photos_missing: the job is closed and takes no more photos. Answer "needsPerson".
+            - cleaning.photos_missing, cleaning.list_open: the job is closed. Answer "needsPerson".
 
             If the person said no to a price or to a supplier, go to another supplier: never propose the same again.
             If an action is refused with cleaning.taken_over, the person looks after this case: answer "rejected".

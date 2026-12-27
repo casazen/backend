@@ -117,7 +117,7 @@ public sealed class AgentDtoMapper(AgentTexts texts)
             run.EndedAt,
             run.Deadline,
             run.TokensUsed,
-            view.OpenWait is { } wait ? Question(wait) : null,
+            view.OpenWait is { } wait ? Question(wait, view.CanAnswer) : null,
             view.Assignee is { } person ? new AgentRunAssigneeDto(person.Name, person.IsMe) : null);
     }
 
@@ -159,7 +159,7 @@ public sealed class AgentDtoMapper(AgentTexts texts)
         return new AgentWebhookTargetDto(target.Id, target.Host, target.ConfirmedAt, target.IncludesGuests, target.GuestsConfirmedAt);
     }
 
-    public AgentQuestionDto? Question(AgentWait wait)
+    public AgentQuestionDto? Question(AgentWait wait, bool canAnswer)
     {
         ArgumentNullException.ThrowIfNull(wait);
 
@@ -174,7 +174,8 @@ public sealed class AgentDtoMapper(AgentTexts texts)
             text.Detail,
             wait.Deadline,
             question.Options.Select(option => new AgentQuestionOptionDto(option.Key, text.Options[option.Key], option.Primary)).ToList(),
-            question.Input is null ? null : new AgentQuestionInputDto(question.Input.Kind, question.Input.Value, question.Input.Kind == AgentQuestionInput.AmountKind ? question.Currency : null));
+            question.Input is null ? null : new AgentQuestionInputDto(question.Input.Kind, question.Input.Value, question.Input.Kind == AgentQuestionInput.AmountKind ? question.Currency : null),
+            canAnswer);
     }
 
     private AgentLabelDto Trigger(AgentFlowView view)

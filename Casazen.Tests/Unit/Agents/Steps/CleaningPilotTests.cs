@@ -90,6 +90,51 @@ public class CleaningPilotTests
         Assert.Empty(desk.Asked);
     }
 
+    // cleaning.find_window shows the first suppliers of the screen and says how many follow them: the usual one is always among the first, and nobody left out comes before it.
+    [Fact]
+    public async Task AListThatWasCut_StillAsksTheUsualSupplier_WithoutTheAi()
+    {
+        var desk = StepDesk.Of(Flow, Organize)
+            .Answers(Status, Missing())
+            .Answers(Window, Cut(4, Row(Preferred, preferred: true), Row(Other, free: true)))
+            .Answers(SupplierRequestTool.Name, new { });
+
+        await desk.RunAsync();
+
+        Assert.Equal(Preferred, SupplierOf(desk));
+        Assert.Empty(desk.Asked);
+    }
+
+    [Fact]
+    public async Task AListThatWasCut_WithAFirstNobodyCouldBeat_IsChosenFromWithoutTheAi()
+    {
+        var desk = StepDesk.Of(Flow, Organize)
+            .Answers(Status, Missing())
+            .Answers(Window, Cut(4, Row(Preferred, preferred: true, askedBefore: true), Row(Other, free: true)))
+            .Answers(SupplierRequestTool.Name, new { });
+
+        await desk.RunAsync();
+
+        Assert.Equal(Other, SupplierOf(desk));
+        Assert.Empty(desk.Asked);
+    }
+
+    // One of those left out may be free where the first of the list is not: the rules cannot say who comes first.
+    [Fact]
+    public async Task AListThatWasCut_WhoseFirstCouldBeBeaten_IsForTheAi()
+    {
+        var desk = StepDesk.Of(Flow, Organize)
+            .Answers(Status, Missing())
+            .Answers(Window, Cut(4, Row(Preferred, preferred: true, askedBefore: true), Row(Other, free: false)))
+            .AiEnds("needsPerson", "Chi chiamo?");
+
+        var result = await desk.RunAsync();
+
+        Assert.Equal(AgentStepProgress.Suspended, result.Progress);
+        Assert.Single(desk.Asked);
+        Assert.DoesNotContain(SupplierRequestTool.Name, desk.Actions);
+    }
+
     [Fact]
     public async Task NoAnswer_IsRemindedOnce_ThenSomebodyElseIsAsked()
     {
@@ -106,6 +151,29 @@ public class CleaningPilotTests
         Assert.Equal(AgentStepProgress.Completed, (await again.RunAsync()).Progress);
         Assert.Equal([Status, Window, SupplierReplaceTool.Name], again.Actions);
         Assert.Empty(again.Asked);
+    }
+
+    // A flow that has no question of its own for what a closed job left undone still never counts it as done: its agent asks in its own words.
+    [Theory]
+    [InlineData(CleaningCaseCodes.PhotosMissing, "CleaningPhotosMissing")]
+    [InlineData(CleaningCaseCodes.ListOpen, "CleaningListOpen")]
+    public async Task AJobClosedWithoutItsPhotos_OrWithItsListNotComplete_IsForThePerson(string left, string words)
+    {
+        var desk = Called(StepDesk.Of(Flow, Organize), left).Answers(Status, new
+        {
+            teamDoesIt = false,
+            request = new { canRemind = false },
+            accepted = new { ok = true, code = CleaningCaseCodes.Accepted },
+            completed = new { ok = true, code = CleaningCaseCodes.Completed },
+            photos = new { ok = false, code = left },
+        });
+
+        var result = await desk.RunAsync();
+
+        Assert.Equal((AgentStepProgress.Suspended, AgentReasons.AiAsksPerson), (result.Progress, result.ReasonCode));
+        Assert.Equal(AgentPilotTexts(words), result.Wait!.Question!.Detail);
+        Assert.Equal([Status], desk.Actions);
+        Assert.Empty(desk.Asked);
     }
 
     [Fact]
@@ -195,6 +263,8 @@ public class CleaningPilotTests
     private static object Open(string code, bool canRemind, string? remindedAt = null) => new { teamDoesIt = false, request = new { canRemind, remindedAt }, accepted = new { ok = false, code } };
 
     private static object Suppliers(params object[] rows) => new { window = new { suggestedStart = Saturday }, suppliers = rows };
+
+    private static object Cut(int leftOut, params object[] rows) => new { window = new { suggestedStart = Saturday }, suppliers = rows, suppliersLeftOut = leftOut };
 
     private static object Row(Guid id, bool preferred = false, bool free = false, decimal? price = null, bool refused = false, bool askedBefore = false) =>
         new { supplierId = id, preferred, free, price, chargesCard = false, refused, askedBefore };

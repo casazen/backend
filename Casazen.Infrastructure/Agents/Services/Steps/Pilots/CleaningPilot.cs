@@ -103,7 +103,12 @@ internal static class CleaningPilot
                 return LookFor();
             if (output.TextAt("completed", "code") == CleaningCaseCodes.Late)
                 return output.TextAt("proofAskedAt") is null && given.Has(CleaningAskProofTool.Name) ? Do(CleaningAskProofTool.Name, new { bookingId }) : Ask(Say("CleaningProofAsked"));
-            return output.TextAt("photos", "code") == CleaningCaseCodes.PhotosMissing ? Ask(Say("CleaningPhotosMissing")) : Done(Say("CleaningDone"));
+            return output.TextAt("photos", "code") switch
+            {
+                CleaningCaseCodes.PhotosMissing => Ask(Say("CleaningPhotosMissing")),
+                CleaningCaseCodes.ListOpen => Ask(Say("CleaningListOpen")),
+                _ => Done(Say("CleaningDone")),
+            };
         }
 
         private AgentPilotMove? LookFor()
@@ -114,8 +119,7 @@ internal static class CleaningPilot
 
         private AgentPilotMove? Choose(AgentPilotTurn window)
         {
-            // A list that was cut is not a list to choose from.
-            if (window.Output.At("suppliers") is null || window.Output.At("suppliersLeftOut") is not null)
+            if (window.Output.At("suppliers") is null)
                 return null;
             if (window.Output.TextAt("window", "suggestedStart") is not { } start)
                 return Ask(Say("CleaningNoTime"));
@@ -130,6 +134,10 @@ internal static class CleaningPilot
                 .ThenByDescending(supplier => supplier.WithinLimit)
                 .ThenBy(supplier => supplier.ChargesCard)
                 .FirstOrDefault();
+            // A list that was cut is not a list to choose from, unless nobody it leaves out could come before its first. What is kept is the head of the list of the screen, which
+            // opens with the usual supplier: who is left out is never the usual one and comes after an equal one that is there.
+            if (window.Output.At("suppliersLeftOut") is not null && !(best is { Rests: false } first && (first.Preferred || first is { Free: true, WithinLimit: true, ChargesCard: false })))
+                return null;
             if (best is null)
                 return Ask(Say("CleaningNobodyLeft"));
 

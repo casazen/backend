@@ -12,6 +12,7 @@ public enum CleaningOfferKind
 }
 
 // What the supplier answered instead of a yes: its price, or another time. Whoever accepts it names the moment it was sent, so a newer one is never accepted by mistake.
+// Amount: what the host would pay, as the price of a request is.
 public sealed record CleaningOffer(CleaningOfferKind Kind, decimal? Amount, DateTime? StartUtc, DateTime? EndUtc, DateTime SentAtUtc);
 
 public sealed record CleaningProof(int PhotosBefore, int PhotosAfter, int RequiredBefore, int RequiredAfter, int ChecklistDone, int ChecklistTotal, bool HasReport)
@@ -38,6 +39,7 @@ public sealed record CleaningProof(int PhotosBefore, int PhotosAfter, int Requir
     }
 }
 
+// Price: what the host pays, the one number a person reads, agrees to and limits. With a supplier that charges the card it carries the guarantee of CasaZen (CleaningCaseRules.HostTotal).
 // AnswerDueAtUtc: the reminder goes out while the request can still be answered, at half of the time the platform gives, and the rest of it is for the answer to the reminder.
 // PriceAgreed: the price is the one the host asked for or accepted. False when the supplier took the job writing its own.
 // ChargesCard: a supplier found in the marketplace is paid by CasaZen with the card of the host as soon as it takes the job.
@@ -92,7 +94,11 @@ public sealed record CleaningCase(
     IReadOnlySet<Guid> AskedBefore,
     CleaningTeamTask? TeamTask);
 
+// Price and ChargesCard: the terms the request of this supplier would be created with, so the price is what the host would pay.
 public sealed record CleaningCandidate(Guid SupplierId, string Name, bool Own, bool Preferred, decimal? Price, bool ChargesCard, bool Free, DateTime? FreeFromUtc, bool Refused, bool AskedBefore);
+
+/// <summary>The first suppliers the screen offers for a cleaning, in its order. <paramref name="LeftOut"/> more follow them: a list that was cut is never read as the whole of them.</summary>
+public sealed record CleaningCandidates(IReadOnlyList<CleaningCandidate> Shown, int LeftOut);
 
 public interface ICleaningCaseReader
 {
@@ -102,5 +108,12 @@ public interface ICleaningCaseReader
     /// </summary>
     Task<CleaningCase?> ReadAsync(Guid orgId, Guid bookingId, DateTime? asOf = null, CancellationToken cancellationToken = default);
 
-    Task<IReadOnlyList<CleaningCandidate>> CandidatesAsync(Guid orgId, CleaningCase cleaning, DateTime? startUtc = null, CancellationToken cancellationToken = default);
+    Task<CleaningCandidates> CandidatesAsync(Guid orgId, CleaningCase cleaning, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// One supplier among all those the screen offers, wherever the list is cut: whoever can be asked there can be asked here. With <paramref name="asSentNow"/> its calendar is
+    /// read again first, as when a request is created: it is free only if a request sent now would find it free, and a calendar that cannot be read refuses as it would there.
+    /// </summary>
+    Task<CleaningCandidate?> CandidateAsync(
+        Guid orgId, CleaningCase cleaning, Guid supplierId, DateTime? startUtc = null, bool asSentNow = false, CancellationToken cancellationToken = default);
 }

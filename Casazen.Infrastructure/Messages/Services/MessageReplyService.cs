@@ -1,4 +1,5 @@
 using System.Net.Mail;
+using Casazen.Core.Agents.Contracts;
 using Casazen.Core.Authorization;
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
@@ -66,7 +67,8 @@ public sealed class MessageReplyService(
     WhatsAppChatService? whatsAppChat = null,
     MarketingUnsubscribeLinks? unsubscribeLinks = null,
     ISuppressionService? suppression = null,
-    IOptions<CrmOptions>? crmOptions = null) : IMessageReplyService
+    IOptions<CrmOptions>? crmOptions = null,
+    IAgentToolScope? agentTool = null) : IMessageReplyService
 {
     public const string MappingNotConfirmedCode = "mapping_not_confirmed";
 
@@ -435,6 +437,7 @@ public sealed class MessageReplyService(
             Origin = origin,
             RuleCode = ruleCode,
             SentByUserId = userId is { Length: > 0 and <= OtaMessage.SentByUserIdMaxLength } ? userId : null,
+            AgentRunId = agentTool?.RunId,
             CreatedAt = now,
         };
         db.OtaMessages.Add(row);

@@ -66,7 +66,10 @@ public sealed partial record AgentEvaluationSelection(AgentEvaluationSet Set)
         }
 
         var isPossible = selection.Times is > 0 and <= MostTimes && selection.Blocks is > 0 and <= MostBlocks && selection.Block > 0 && selection.Block <= selection.Blocks;
-        return isPossible && (set.IsTraining() || selection.ToString() == new AgentEvaluationSelection(set).ToString()) ? selection : null;
+        // The exam is played whole: the totals of a part of it, or of one of its cases alone, would say how single cases went.
+        var isWhole = selection.Blocks == 1 && selection.Families.Count == 0 && selection.Cases.Count == 0;
+        var isAllowed = set == AgentEvaluationSet.Exam ? isWhole : set.IsTraining() || selection.ToString() == new AgentEvaluationSelection(set).ToString();
+        return isPossible && isAllowed ? selection : null;
     }
 
     public override string ToString()

@@ -53,7 +53,8 @@ internal static partial class BuilderRecipes
         Script("weekly-supplier-payments", "WeeklySupplierPayments", At("09:00", Friday), SupplierPayments, ["supplier.requests", "supplier.payment.prepare"]),
         Script("empty-nights-discount", "EmptyNightsDiscount", At("08:00", Monday), EmptyNights, ["calendar.availability", PricingProposeTool.Name, PricingApplyTool.Name], [PricingApplyTool.Name]),
         Script("free-night-offer", "FreeNightOffer", Before("beforeCheckin", 48), FreeNight, [StayCheckChangeTool.Name, StayOfferChangeTool.Name]),
-        Script("file-alloggiati-receipts", "FileAlloggiatiReceipts", On("alloggiatiReceiptArrived"), FileReceipts, ["compliance.proof.attach"]),
+        // CasaZen reads the receipts from the portal once a day, in the morning, and has no event for one that arrives: the flow looks after that hour.
+        Script("file-alloggiati-receipts", "FileAlloggiatiReceipts", At("09:00"), FileReceipts, ["compliance.proof.attach"]),
         new("week-arrivals", "WeekArrivals", (words, _) => Shown(words, At("08:00", Monday), Arrivals.Replace("GUESTS", words["Guests"], StringComparison.Ordinal), ["bookings.arrivals"])),
         new("week-finished-jobs", "WeekFinishedJobs", (words, _) => Shown(words, At("18:00", Friday), FinishedJobs.Replace("KINDS", words["Kinds"], StringComparison.Ordinal), ["supplier.requests", "properties.list"])),
         new("missing-photos", "ClosedWithoutPhotos", (words, _) => Shown(words, On("activityCompleted"), MissingPhotos.Replace("MISSING", words["Missing"], StringComparison.Ordinal), ["cleaning.proof"])),

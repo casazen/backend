@@ -103,6 +103,40 @@ public class UntrustedReaderTests
     }
 
     [Fact]
+    public async Task ReadAsync_InsideAStepWithNoTokensLeft_AsksNothing_AndSaysWhichLimit()
+    {
+        var model = new ScriptedAgentModel().Answers(new { topic = "other" });
+
+        using (AgentSpending.Enter(most: 20, AgentTokenPurposes.Agents, dayHasRoom: null))
+        {
+            Assert.Null(await Reader(model).ReadAsync(OrgId, "Arrivo alle 15.", Schema, AgentTokenPurposes.Agents, CancellationToken.None));
+            Assert.Equal(AgentReasons.TokenLimit, AgentSpending.Stopped);
+        }
+
+        using (AgentSpending.Enter(most: 50_000, AgentTokenPurposes.Agents, dayHasRoom: _ => Task.FromResult(false)))
+        {
+            Assert.Null(await Reader(model).ReadAsync(OrgId, "Arrivo alle 15.", Schema, AgentTokenPurposes.Agents, CancellationToken.None));
+            Assert.Equal(AgentReasons.FlowDayLimit, AgentSpending.Stopped);
+        }
+
+        Assert.Empty(model.Requests);
+        Assert.Null(AgentSpending.Stopped);
+    }
+
+    [Fact]
+    public async Task ReadAsync_InsideAStep_IsPaidByWhoPaysTheStep_AndCountsInItsTokens()
+    {
+        var model = new ScriptedAgentModel().Answers(new { topic = "other" });
+
+        using var spending = AgentSpending.Enter(most: 50_000, AgentTokenPurposes.Updates, dayHasRoom: _ => Task.FromResult(true));
+        var read = await Reader(model).ReadAsync(OrgId, "Arrivo alle 15.", Schema, AgentTokenPurposes.Agents, CancellationToken.None);
+
+        Assert.NotNull(read);
+        Assert.Equal(AgentTokenPurposes.Updates, Assert.Single(model.Requests).Purpose);
+        Assert.Null(spending.StoppedBy);
+    }
+
+    [Fact]
     public async Task ReadAsync_VeryLongText_IsCut()
     {
         var model = new ScriptedAgentModel().Answers(new { topic = "other" });

@@ -127,7 +127,7 @@
     <value>file the receipt of the police, match the reports, attach to the booking</value>
   </data>
   <data name="FileAlloggiatiReceiptsDoes" xml:space="preserve">
-    <value>When a receipt of Alloggiati arrives files it in the bookings of that day, if the number of guests is the same.</value>
+    <value>Every morning files the receipts of Alloggiati that arrived in the bookings of that day, if the number of guests is the same.</value>
   </data>
   <data name="FileAlloggiatiReceiptsExplains" xml:space="preserve">
     <value>Matches the receipts that arrived with the bookings of the same day and leaves the ones that do not add up to be checked.</value>

@@ -194,6 +194,15 @@ public class BuilderRecipesTests
     [InlineData("Remind me to answer every new review", "review-answer-task")]
     public void Recipe_IsFoundByTheWordsOfAPerson(string words, string recipe) => Assert.Contains(recipe, Near.Ready(words).Select(flow => flow.Key));
 
+    [Fact]
+    public void Recipe_OfTheAlloggiatiReceipts_LooksEveryMorning_BecauseNothingTellsThatAReceiptArrived()
+    {
+        var recipe = Near.Ready("Quando arriva la ricevuta di Alloggiati mettila nella prenotazione").First(flow => flow.Key == "file-alloggiati-receipts");
+
+        var start = Assert.Single(recipe.Definition.Triggers);
+        Assert.Equal((AgentTriggerKind.Schedule, "09:00"), (start.Kind, start.Time));
+    }
+
     /// <summary>What is about the same words and is another job: the recipe that would be wrong is not the first one the model reads.</summary>
     [Theory]
     [InlineData("Se un ospite chiede di restare una notte in più controlla e fagli la proposta", "free-night-offer")]

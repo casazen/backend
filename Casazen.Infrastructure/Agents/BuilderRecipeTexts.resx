@@ -127,7 +127,7 @@
     <value>archiviare la ricevuta della polizia, abbinare le schedine, allegare alla prenotazione</value>
   </data>
   <data name="FileAlloggiatiReceiptsDoes" xml:space="preserve">
-    <value>Quando arriva una ricevuta di Alloggiati la mette nelle prenotazioni di quel giorno, se il numero di ospiti corrisponde.</value>
+    <value>Ogni mattina mette le ricevute di Alloggiati arrivate nelle prenotazioni di quel giorno, se il numero di ospiti corrisponde.</value>
   </data>
   <data name="FileAlloggiatiReceiptsExplains" xml:space="preserve">
     <value>Abbina le ricevute arrivate alle prenotazioni dello stesso giorno e lascia da controllare quelle che non tornano.</value>

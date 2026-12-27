@@ -208,6 +208,44 @@ public class CleaningCaseRulesTests
         Assert.Equal(new CleaningVerdict(true, CleaningCaseCodes.PhotosPresent), CleaningCaseRules.PhotosOf(Case(Request(ServiceRequestStatus.Completato))));
     }
 
+    [Theory]
+    [InlineData(ServiceRequestStatus.Completato)]
+    [InlineData(ServiceRequestStatus.Pagato)]
+    public void Proof_OfAClosedJob_WithPointsOfItsListNotDone_IsForAPerson(ServiceRequestStatus closed)
+    {
+        var onePointOpen = new CleaningProof(1, 2, 1, 2, ChecklistDone: 6, ChecklistTotal: 7, HasReport: true);
+        var allDone = onePointOpen with { ChecklistDone = 7 };
+
+        Assert.Equal(new CleaningVerdict(false, CleaningCaseCodes.ListOpen), CleaningCaseRules.ProofOf(Case(Request(closed) with { Proof = onePointOpen })));
+        Assert.Equal(new CleaningVerdict(true, CleaningCaseCodes.PhotosPresent), CleaningCaseRules.ProofOf(Case(Request(closed) with { Proof = allDone })));
+        Assert.Equal(new CleaningVerdict(true, CleaningCaseCodes.PhotosPresent), CleaningCaseRules.ProofOf(Case(Request(closed))));
+    }
+
+    [Fact]
+    public void Proof_OfAJobStillOpen_DoesNotJudgeItsList_ThatCanStillBeTicked()
+    {
+        var onePointOpen = new CleaningProof(1, 2, 1, 2, ChecklistDone: 6, ChecklistTotal: 7, HasReport: false);
+
+        Assert.Equal(new CleaningVerdict(true, CleaningCaseCodes.PhotosPresent), CleaningCaseRules.ProofOf(Case(Request(ServiceRequestStatus.InCorso) with { Proof = onePointOpen })));
+    }
+
+    [Fact]
+    public void Proof_WithPhotosMissing_SaysThePhotosFirst()
+    {
+        var nothingLeft = new CleaningProof(0, 0, 1, 2, ChecklistDone: 0, ChecklistTotal: 7, HasReport: true);
+
+        Assert.Equal(new CleaningVerdict(false, CleaningCaseCodes.PhotosMissing), CleaningCaseRules.ProofOf(Case(Request(ServiceRequestStatus.Completato) with { Proof = nothingLeft })));
+        Assert.Equal(new CleaningVerdict(null, CleaningCaseCodes.PhotosPending), CleaningCaseRules.ProofOf(Case(Request(ServiceRequestStatus.InCorso) with { Proof = nothingLeft })));
+    }
+
+    [Fact]
+    public void Proof_OfTheTeam_IsNotAsked()
+    {
+        var cleaning = Case(null) with { TeamTask = new CleaningTeamTask(Guid.NewGuid(), At(10, 0), At(12, 0)) };
+
+        Assert.Equal(new CleaningVerdict(true, CleaningCaseCodes.PhotosPresent), CleaningCaseRules.ProofOf(cleaning));
+    }
+
     [Fact]
     public void AtRisk_OnlyNearTheDeadline_AndOnlyWhenNobodyHasTheJob()
     {
@@ -269,16 +307,27 @@ public class CleaningCaseRulesTests
     public void OwnPrice_NeedsAYesForAsMuch(ServiceRequestStatus status, bool agreed, int approved, bool expected) =>
         Assert.Equal(expected, CleaningCaseRules.HasOwnPrice(Request(status) with { Price = 70m, PriceAgreed = agreed }, approved));
 
+    // 58 with a guarantee of ten per cent is 63.80: over a limit of 60 that the price of the supplier alone stays under.
+    [Theory]
+    [InlineData(5800, 10, 63.80)]
+    [InlineData(3333, 10, 36.66)]
+    [InlineData(5800, 0, 58)]
+    public void HostTotal_IsThePriceOfTheSupplierWithTheGuaranteeOnTop(int cents, int percent, double total) =>
+        Assert.Equal((decimal)total, CleaningCaseRules.HostTotal(cents, percent));
+
+    [Fact]
+    public void HostTotal_OfNoPrice_IsNoPrice() => Assert.Null(CleaningCaseRules.HostTotal(null, 10));
+
     private static bool AtRisk(CleaningCase cleaning, DateTime now, DateTime? proofAsked = null) =>
         CleaningCaseRules.IsAtRisk(cleaning, now, At(14, 0), TimeSpan.FromHours(3), proofAsked);
 
     private static CleaningWindow Window(DateTime planned, DateTime? arrival, DateTime? now = null) =>
         CleaningCaseRules.Window(At(10, 0), planned, 120, arrival, Day, Rome, now ?? DayBefore);
 
-    private static CleaningCase Case(CleaningRequestFacts? request) => new(
+    internal static CleaningCase Case(CleaningRequestFacts? request) => new(
         Guid.NewGuid(), Guid.NewGuid(), IsDue: true, Rome, "EUR", Window(At(10, 0), At(15, 0)), Guid.NewGuid(), request, null, new HashSet<Guid>(), new HashSet<Guid>(), null);
 
-    private static CleaningRequestFacts Request(ServiceRequestStatus status, DateTime? start = null)
+    internal static CleaningRequestFacts Request(ServiceRequestStatus status, DateTime? start = null)
     {
         var from = start ?? At(10, 0);
         return new CleaningRequestFacts(
@@ -287,5 +336,5 @@ public class CleaningCaseRulesTests
     }
 
     // On the clock of the house: two hours ahead of UTC in July.
-    private static DateTime At(int hour, int minute) => new DateTime(2026, 7, 6, hour, minute, 0, DateTimeKind.Utc).AddHours(-2);
+    internal static DateTime At(int hour, int minute) => new DateTime(2026, 7, 6, hour, minute, 0, DateTimeKind.Utc).AddHours(-2);
 }

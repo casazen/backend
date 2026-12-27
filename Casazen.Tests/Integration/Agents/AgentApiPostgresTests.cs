@@ -553,6 +553,105 @@ public class AgentApiPostgresTests(AgentEngineFactory factory) : AgentEngineTest
     }
 
     [PostgresFact]
+    public async Task MemberWithSomeHousesRemoved_TheirFlowGoesOnWhereItWorked_NotEverywhere()
+    {
+        var workspace = await SeedAsync();
+        var helper = await HelperOfTheHouseAsync(workspace);
+        var administrator = await OrgTeamHttp.AddMemberAsync(Factory, workspace.OrgId, OrgRole.Admin, ["short-rent"]);
+        var flowId = await ActiveFlowAsync(workspace with { OwnerId = helper }, OneConfirm);
+
+        await InOrgAsync(workspace.OrgId, async services =>
+        {
+            await services.GetRequiredService<IOrgMembershipService>().DeactivateAsync(helper);
+            return true;
+        });
+
+        await Factory.WithDbAsync(async db =>
+        {
+            var flow = await db.AgentFlows.IgnoreQueryFilters().SingleAsync(f => f.Id == flowId);
+            Assert.Equal(administrator, flow.OwnerUserId);
+            Assert.Equal([workspace.Property.Id], flow.PropertyIds);
+        });
+    }
+
+    [PostgresTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task OwnerLosesAHouseTheFlowNames_TheFlowPassesToAnAdministratorAndGoesOn(bool caseAlreadyOpen)
+    {
+        var workspace = await SeedAsync();
+        var helper = await HelperOfTheHouseAsync(workspace);
+        var administrator = await OrgTeamHttp.AddMemberAsync(Factory, workspace.OrgId, OrgRole.Admin, ["short-rent"]);
+        var flowId = await ActiveFlowAsync(workspace with { OwnerId = helper }, OneConfirm);
+        await Factory.WithDbAsync(db => db.AgentFlows.IgnoreQueryFilters().Where(f => f.Id == flowId)
+            .ExecuteUpdateAsync(set => set.SetProperty(f => f.PropertyIds, new[] { workspace.Property.Id })));
+        var opened = caseAlreadyOpen ? await StartAsync(workspace, flowId) : Guid.Empty;
+
+        await LoseTheHouseAsync(helper);
+        var run = await RunAsync(workspace, caseAlreadyOpen ? opened : await StartAsync(workspace, flowId));
+
+        Assert.Equal((AgentRunStatus.WaitingPerson, administrator), (run.Status, run.OwnerUserId));
+        await Factory.WithDbAsync(async db =>
+        {
+            var flow = await db.AgentFlows.IgnoreQueryFilters().SingleAsync(f => f.Id == flowId);
+            Assert.Equal((administrator, AgentFlowStatus.Active), (flow.OwnerUserId, flow.Status));
+            Assert.Contains("non ha più i permessi", (await db.AgentFlowNotices.IgnoreQueryFilters().SingleAsync(n => n.FlowId == flowId)).ItemsJson, StringComparison.Ordinal);
+            Assert.True(await db.InAppNotifications.IgnoreQueryFilters().AnyAsync(n => n.UserId == administrator && n.Type == AgentNotificationTypes.OwnerChanged));
+        });
+    }
+
+    [PostgresFact]
+    public async Task OwnerLosesAHouse_OfAFlowThatFollowsTheirHouses_TheCaseGoesToAnAdministrator_AndTheFlowStaysTheirs()
+    {
+        var workspace = await SeedAsync();
+        var helper = await HelperOfTheHouseAsync(workspace);
+        var administrator = await OrgTeamHttp.AddMemberAsync(Factory, workspace.OrgId, OrgRole.Admin, ["short-rent"]);
+        var flowId = await ActiveFlowAsync(workspace with { OwnerId = helper }, OneConfirm);
+        var runId = await StartAsync(workspace, flowId);
+
+        await LoseTheHouseAsync(helper);
+        var run = await RunAsync(workspace, runId);
+        var later = await InOrgAsync(workspace.OrgId, services => services.GetRequiredService<IAgentRunStarter>().StartAsync(
+            new AgentRunRequest(workspace.OrgId, flowId, new AgentSubject(AgentSubjectTypes.Booking, workspace.Booking.Id), AgentTriggerKind.Request, $"request:{Guid.NewGuid():N}"),
+            CancellationToken.None));
+
+        Assert.Equal((AgentRunStatus.HandedOver, AgentReasons.OwnerNoAccess, administrator), (run.Status, run.StatusCode, run.OwnerUserId));
+        Assert.Equal(AgentRunStartOutcome.NotAvailable, later.Outcome);
+        await Factory.WithDbAsync(async db =>
+        {
+            var flow = await db.AgentFlows.IgnoreQueryFilters().SingleAsync(f => f.Id == flowId);
+            Assert.Equal((helper, AgentFlowStatus.Active), (flow.OwnerUserId, flow.Status));
+            Assert.Null(flow.PropertyIds);
+            Assert.True(await db.InAppNotifications.IgnoreQueryFilters().AnyAsync(n => n.UserId == administrator && n.Type == AgentNotificationTypes.HandedOver && n.EntityId == runId));
+        });
+    }
+
+    private async Task<string> HelperOfTheHouseAsync(Workspace workspace)
+    {
+        var userId = await OrgTeamHttp.AddMemberAsync(Factory, workspace.OrgId, OrgRole.Collaborator, ["short-rent"]);
+        await Factory.WithDbAsync(async db =>
+        {
+            (await db.OrgMembers.IgnoreQueryFilters().SingleAsync(member => member.UserId == userId)).PropertyScope = PropertyScope.Selected;
+            db.PropertyMemberAccesses.Add(new PropertyMemberAccess { OrgId = workspace.OrgId, UserId = userId, PropertyId = workspace.Property.Id });
+            await db.SaveChangesAsync();
+        });
+        await ForgetAsync(userId);
+        return userId;
+    }
+
+    private async Task LoseTheHouseAsync(string userId)
+    {
+        await Factory.WithDbAsync(db => db.PropertyMemberAccesses.IgnoreQueryFilters().Where(access => access.UserId == userId).ExecuteDeleteAsync());
+        await ForgetAsync(userId);
+    }
+
+    private async Task ForgetAsync(string userId)
+    {
+        await using var scope = Factory.Services.CreateAsyncScope();
+        scope.ServiceProvider.GetRequiredService<IUserAuthorizationCache>().Invalidate(userId);
+    }
+
+    [PostgresFact]
     public async Task OwnerLosesThePermission_TheChosenActionIsNotDone()
     {
         var workspace = await SeedAsync();

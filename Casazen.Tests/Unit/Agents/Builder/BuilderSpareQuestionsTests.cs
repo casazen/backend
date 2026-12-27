@@ -70,6 +70,63 @@ public class BuilderSpareQuestionsTests
     [InlineData("arrivo il 20 e 2 notti", 2, false)]
     public void Number_ThatCountsNothingTheySay_IsWrittenAlone(string wrote, int number, bool alone) => Assert.Equal(alone, BuilderSpareQuestions.WritesAlone(number, wrote));
 
+    [Theory]
+    [InlineData("metti i prezzi consigliati x marzo a casa navigli", "Per quali giorni di marzo vuoi i prezzi consigliati? Tutto il mese o un periodo preciso?")]
+    [InlineData("use the suggested prices for June", "The whole month or only some days?")]
+    [InlineData("alza del 10% i prezzi di agosto", "Vuoi cambiare tutto agosto oppure solo alcuni giorni?")]
+    [InlineData("sconta dicembre del 5%", "L'intero mese?")]
+    public void Question_ThatOffersTheWholeOfTheMonthTheyNamed_IsSpared(string wrote, string question) =>
+        Assert.True(BuilderSpareQuestions.IsOne(new SaidQuestion(question, "text", null), ToDoNow, wrote));
+
+    [Fact]
+    public void Question_ThatOffersTheWholeOfTheirMonthAmongItsAnswers_IsSpared() =>
+        Assert.True(BuilderSpareQuestions.IsOne(new SaidQuestion("Quali giorni?", "choice", [new SaidOption("Tutto marzo", null), new SaidOption("Solo i fine settimana", null)]), ToDoNow, "alza i prezzi di marzo"));
+
+    [Theory]
+    [InlineData("metti i prezzi consigliati a casa navigli", "Per quali giorni? Tutto il mese o un periodo preciso?")]
+    [InlineData("sposta la prenotazione di Quaranta a marzo", "In quali giorni di marzo?")]
+    [InlineData("alza i prezzi di marzo", "Tutto aprile o solo alcuni giorni?")]
+    [InlineData("alza i prezzi di marzo", "Per tutte le case?")]
+    public void Question_AboutDaysNobodyNamed_IsAsked(string wrote, string question) =>
+        Assert.False(BuilderSpareQuestions.IsOne(new SaidQuestion(question, "text", null), ToDoNow, wrote));
+
+    [Theory]
+    [InlineData("Vuoi che applichi il nuovo prezzo del 20% per le 4 notti dal 30 dicembre al 2 gennaio?", true)]
+    [InlineData("Procedo?", true)]
+    [InlineData("Do you want me to apply the new prices?", true)]
+    [InlineData("Should I cancel the booking?", true)]
+    [InlineData("Confermi la cancellazione?", true)]
+    [InlineData("Sei sicuro di voler cancellare?", true)]
+    [InlineData("Vuoi che lo applichi a tutte le case o solo a Trastevere?", false)]
+    [InlineData("Should I raise the prices or lower them?", false)]
+    [InlineData("Per quale casa?", false)]
+    [InlineData("Di quanto vuoi alzare i prezzi?", false)]
+    public void Question_WrittenWithoutAnswers_IsOnlyForAYes_WhenItOffersNothingElse(string question, bool onlyAYes) =>
+        Assert.Equal(onlyAYes, BuilderSpareQuestions.AsksOnlyForAYes(new SaidQuestion(question, "text", null)));
+
+    [Theory]
+    [InlineData(true, "Sì, applica", "No, lascia com'è")]
+    [InlineData(true, "No", "Yes, go ahead")]
+    [InlineData(false, "Del 10%", "Del 20%")]
+    [InlineData(false, "Sì", "No", "Solo il weekend")]
+    public void Question_WithAnswers_IsOnlyForAYes_WhenTheyAreAYesAndANo(bool onlyAYes, params string[] options) =>
+        Assert.Equal(onlyAYes, BuilderSpareQuestions.AsksOnlyForAYes(Ask(options)));
+
+    [Theory]
+    [InlineData("alza a 90 il limite di spesa per le pulizie", "90 € è per ogni pulizia o è il totale mensile?", true)]
+    [InlineData("raise the cleaning cap to 90", "Is 90 for each cleaning or for the whole month?", true)]
+    [InlineData("alza a 90 il limite di spesa per le pulizie", "Per quali case?", false)]
+    [InlineData("alza a 90 il limite di spesa per le pulizie", "Vuoi 80 o 100?", false)]
+    [InlineData("alza il limite di spesa per le pulizie", "90 € per ogni pulizia?", false)]
+    [InlineData("quando una prenotazione supera i 500 euro ordina un cesto", "500 euro per prenotazione o al mese?", false)]
+    public void Question_OnTheAmountTheyWrote_HasNothingToChoose(string wrote, string question, bool theirs) =>
+        Assert.Equal(theirs, BuilderSpareQuestions.AsksOfTheirAmount(new SaidQuestion(question, "choice", null), wrote));
+
+    [Fact]
+    public void Question_ThatNamesTheirAmountOnlyAmongItsAnswers_HasNothingToChoose() =>
+        Assert.True(BuilderSpareQuestions.AsksOfTheirAmount(
+            new SaidQuestion("Come vale il limite?", "choice", [new SaidOption("90 € per ogni pulizia", null), new SaidOption("90 € al mese", null)]), "alza a 90 il limite di spesa per le pulizie"));
+
     [Fact]
     public void Question_OfWhoDidNotUnderstand_IsAsked() =>
         Assert.False(BuilderSpareQuestions.IsOne(Ask("Sì", "No"), new Understanding { Intent = Understanding.Unclear }, "fallo"));
@@ -96,7 +153,45 @@ public class BuilderSpareQuestionsTests
     [InlineData("manda un promemoria a 3 fornitori", false)]
     [InlineData("il limite vale per soggiorni di 2 notti", false)]
     [InlineData("90 è il limite", false)]
+    [InlineData("quando una prenotazione supera i 500 euro ordina un cesto", false)]
+    [InlineData("when a booking is over 500 order a basket", false)]
+    [InlineData("sopra 100 euro chiedimi", true)]
     public void Amount_IsTheOnlyNumberTheyWrote_AfterAWordThatBringsOne(string wrote, bool says) => Assert.Equal(says, BuilderSpareQuestions.SaysTheAmount(wrote));
+
+    [Theory]
+    [InlineData("Ordina un cesto di benvenuto fino a 30 euro", true, 30)]
+    [InlineData("Offri una notte in più a 70 euro se la casa resta libera", true, 70)]
+    [InlineData("Accetta i preventivi delle pulizie, sopra i 100 euro chiedimi", true, 100)]
+    [InlineData("Chiedimi se il preventivo supera i 100 €", true, 100)]
+    [InlineData("Paga chi pulisce senza superare gli 80 euro", true, 80)]
+    [InlineData("Non più di 80 euro a pulizia", true, 80)]
+    [InlineData("Accept the quotes up to 100 euros", true, 100)]
+    [InlineData("Ask me when the quote is above 100 euros", true, 100)]
+    [InlineData("Never pay more than 1.200 euro", true, 1200)]
+    [InlineData("Quando una prenotazione supera i 500 euro ordina un cesto di benvenuto", false, 500)]
+    [InlineData("Se il soggiorno vale più di 1.500 euro manda un regalo", false, 1500)]
+    [InlineData("Per le prenotazioni oltre i 300 € prepara una bottiglia", false, 300)]
+    [InlineData("When a booking is over 500 euros order a welcome basket", false, 500)]
+    [InlineData("For stays of at least 800 euros send a gift", false, 800)]
+    public void Amount_SomethingIsOnlyComparedWith_IsNotTheMostAFlowSpends(string wrote, bool spends, int amount)
+    {
+        Assert.Equal(spends, BuilderSpareQuestions.SaysMoneyToSpend(wrote));
+        Assert.Equal(spends, BuilderPlanReader.Amounts(wrote).Contains(amount));
+        Assert.True(BuilderPlanReader.Numbers(wrote).Contains(amount));
+    }
+
+    [Theory]
+    [InlineData("Quando una prenotazione supera i 500 euro ordina un cesto di benvenuto fino a 30 euro", 30, 500)]
+    [InlineData("3 giorni prima dell'arrivo ordina la spesa, massimo 40", 40, 3)]
+    [InlineData("Alza del 20% i prezzi e spendi al massimo 50 euro in pubblicità", 50, 20)]
+    [InlineData("Per 2 ospiti ordina un cesto da 25 euro", 25, 2)]
+    public void Amount_IsTheOneThatMayBeSpent_AmongTheNumbersTheyWrote(string wrote, int spent, int other)
+    {
+        var amounts = BuilderPlanReader.Amounts(wrote);
+
+        Assert.True(amounts.Contains(spent));
+        Assert.False(amounts.Contains(other));
+    }
 
     private static SaidQuestion Ask(params string[] options) => new("Quali?", "choice", [.. options.Select(label => new SaidOption(label, null))]);
 }

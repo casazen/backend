@@ -31,6 +31,52 @@ public class AgentScriptStepPostgresTests(AutomationWorld world) : AutomationTes
         return { free: look.free, orders: [small.order, large.order], booking: input.case.bookingId };
         """;
 
+    private const string Reading = """
+        const read = casazen.test.read({});
+        return { read: read !== null };
+        """;
+
+    private static string ScriptWithTokens(int most) => OneScript.Replace("\"maxTokens\": 0", $"\"maxTokens\": {most}", StringComparison.Ordinal);
+
+    [PostgresFact]
+    public async Task Script_WhoseActionAsksTheAi_PaysItInTheRun_AndStopsAtTheLimitOfTheRun()
+    {
+        var workspace = await SeedAsync();
+        Factory.Model.WillFinish(workspace.OrgId, tokens: 300);
+        var done = await RunAsync(workspace, await StartAsync(workspace, await ScriptedFlowAsync(workspace, ScriptWithTokens(5_000), AgentAutonomy.WithinLimits, Script(Reading, ReadingTool.Name))));
+        var asked = Factory.Model.Requests.Count(request => request.OrgId == workspace.OrgId);
+
+        var stopped = await RunAsync(workspace, await StartAsync(workspace, await ScriptedFlowAsync(workspace, ScriptWithTokens(50), AgentAutonomy.WithinLimits, Script(Reading, ReadingTool.Name))));
+
+        Assert.Equal((AgentRunStatus.Done, 300), (done.Status, done.TokensUsed));
+        Assert.Equal((AgentRunStatus.HandedOver, AgentReasons.TokenLimit, 0), (stopped.Status, stopped.StatusCode, stopped.TokensUsed));
+        Assert.Equal(asked, Factory.Model.Requests.Count(request => request.OrgId == workspace.OrgId));
+    }
+
+    [PostgresTheory]
+    [InlineData(AgentAutonomy.WithinLimits)]
+    [InlineData(AgentAutonomy.TestOnly)]
+    public async Task Script_WhoseActionAsksTheAi_StopsWhenTheFlowUsedTheTokensOfTheDay(AgentAutonomy autonomy)
+    {
+        var workspace = await SeedAsync();
+        var flowId = await ScriptedFlowAsync(workspace, ScriptWithTokens(5_000), autonomy, Script(Reading, ReadingTool.Name));
+        Factory.Model.WillFinish(workspace.OrgId, tokens: 300);
+        var before = await RunAsync(workspace, await StartAsync(workspace, flowId));
+        await Factory.WithDbAsync(db => db.AgentRuns.IgnoreQueryFilters().Where(run => run.Id == before.Id)
+            .ExecuteUpdateAsync(set => set.SetProperty(run => run.TokensUsed, new Casazen.Core.Agents.Options.AgentEngineOptions().MaxFlowTokensPerDay)));
+        var asked = Factory.Model.Requests.Count(request => request.OrgId == workspace.OrgId);
+
+        var stopped = await RunAsync(workspace, await StartAsync(workspace, flowId));
+
+        Assert.Equal(AgentRunStatus.Done, before.Status);
+        Assert.Equal((AgentRunStatus.HandedOver, AgentReasons.FlowDayLimit), (stopped.Status, stopped.StatusCode));
+        Assert.Equal(asked, Factory.Model.Requests.Count(request => request.OrgId == workspace.OrgId));
+
+        Factory.Clock.Advance(TimeSpan.FromDays(1));
+        Factory.Model.WillFinish(workspace.OrgId, tokens: 300);
+        Assert.Equal(AgentRunStatus.Done, (await RunAsync(workspace, await StartAsync(workspace, flowId))).Status);
+    }
+
     private static AgentScriptDraft Script(string code, params string[] functions) => new("conti", code, "Ordina a due fornitori.", functions.Length > 0 ? functions : ["test.look", "test.order"]);
 
     [PostgresFact]

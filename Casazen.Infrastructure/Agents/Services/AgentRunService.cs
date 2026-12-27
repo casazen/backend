@@ -264,9 +264,11 @@ public sealed class AgentRunService(
         var waits = await db.AgentWaits.AsNoTracking().Where(wait => wait.OrgId == orgId && ids.Contains(wait.RunId) && wait.ResolvedAt == null).ToDictionaryAsync(wait => wait.RunId, ct);
         var labels = await subjects.LabelsAsync(orgId, runs.Select(run => new AgentSubject(run.SubjectType, run.SubjectId, run.PropertyId, run.BookingId)).DistinctBy(subject => subject.Id).ToList(), ct);
         var names = await AgentPeople.NamesAsync(db, runs.Select(run => run.TakenOverByUserId).OfType<string>(), ct);
+        var answerable = await questions.AnswerableAsync(orgId, userId, runs.Where(run => waits.ContainsKey(run.Id)).Select(run => (waits[run.Id], run)).ToList(), ct);
         return runs.Select(run => new AgentRunView(run, flows[run.FlowId].Name, labels.GetValueOrDefault(run.SubjectId), waits.GetValueOrDefault(run.Id))
         {
             Assignee = run.TakenOverByUserId is { } person ? new AgentRunAssignee(names.GetValueOrDefault(person), person == userId) : null,
+            CanAnswer = waits.TryGetValue(run.Id, out var wait) && answerable.Contains(wait.Id),
         }).ToList();
     }
 

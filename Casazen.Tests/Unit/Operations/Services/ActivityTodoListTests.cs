@@ -1,10 +1,13 @@
 using System.Security.Claims;
 using System.Text.Json;
+using Casazen.Core.Agents;
+using Casazen.Core.Agents.Entities;
 using Casazen.Core.Authorization;
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Events;
 using Casazen.Core.Exceptions;
+using Casazen.Core.Features;
 using Casazen.Core.Services;
 using Casazen.Infrastructure.Data;
 using Casazen.Infrastructure.Events;
@@ -111,6 +114,55 @@ public class ActivityTodoListTests : IAsyncLifetime
 
         Assert.Equal(scheduled, dto.ScheduledAt);
         Assert.Equal(deadline, dto.DueAt);
+    }
+
+    [Fact]
+    public void TodoDto_SaysTheFlowOnlyWhenItIsGivenOne()
+    {
+        var reminder = new InternalActivity { ActivityType = nameof(ActivityType.RoutineTask), Action = ActivityAction.ReviewBooking };
+
+        Assert.Equal("Promemoria TEST", TodoActivityDto.From(reminder, "Promemoria TEST").FlowName);
+        Assert.Null(TodoActivityDto.From(reminder).FlowName);
+    }
+
+    // What the handlers of an event raise is theirs: the run the event comes from did not raise it.
+    [Fact]
+    public async Task Create_InsideTheStepOfARun_KeepsTheRun_AndOnlyThatItemSaysTheFlow()
+    {
+        var run = await RunAsync(_world.OrgId, "Promemoria dopo una modifica TEST");
+        var service = Service(new TestFeatureFlags(FeatureFlags.AgentEngine));
+        Guid inside;
+        using (AgentRunScope.Enter(run))
+            inside = await service.CreateAsync(Reminder(), Ct);
+        using (AgentRunScope.EnterAsCause(run))
+            await service.CreateAsync(Reminder(), Ct);
+        await service.CreateAsync(Reminder(), Ct);
+
+        var items = await service.GetPendingAsync(_world.OrgWide, Ct);
+        var flows = await service.FlowNamesAsync(_world.OrgId, items, Ct);
+
+        Assert.Equal(3, items.Count);
+        Assert.Equal((inside, "Promemoria dopo una modifica TEST"), (Assert.Single(flows).Key, flows[inside]));
+        Assert.Equal([run], items.Select(item => item.AgentRunId).OfType<Guid>());
+    }
+
+    [Fact]
+    public async Task FlowNames_RunOfAnotherOrganizationOrGone_OrFlowsOff_SayNothing()
+    {
+        var theirs = await RunAsync(_world.OtherOrgId, "Flusso di altri TEST");
+        var mine = await RunAsync(_world.OrgId, "Flusso mio TEST");
+        var service = Service(new TestFeatureFlags(FeatureFlags.AgentEngine));
+        foreach (var run in new[] { theirs, Guid.NewGuid(), mine })
+        {
+            using (AgentRunScope.Enter(run))
+                await service.CreateAsync(Reminder(), Ct);
+        }
+
+        var items = await service.GetPendingAsync(_world.OrgWide, Ct);
+
+        Assert.Equal(["Flusso mio TEST"], (await service.FlowNamesAsync(_world.OrgId, items, Ct)).Values);
+        Assert.Empty(await Service().FlowNamesAsync(_world.OrgId, items, Ct));
+        Assert.Empty(await Service(new TestFeatureFlags()).FlowNamesAsync(_world.OrgId, items, Ct));
     }
 
     [Fact]
@@ -310,7 +362,19 @@ public class ActivityTodoListTests : IAsyncLifetime
         Assert.Null((await _db.InternalActivities.SingleAsync(a => a.Id == foreign)).CompletedAt);
     }
 
-    private InternalActivityService Service() => new(_db, NullLogger<InternalActivityService>.Instance, _clock);
+    private InternalActivityService Service(IFeatureFlags? flags = null) => new(_db, NullLogger<InternalActivityService>.Instance, _clock, flags: flags);
+
+    private CreateTodoRequest Reminder() => CheckIn(_world.Granted.Id, Guid.NewGuid()) with { Type = ActivityType.RoutineTask, Action = ActivityAction.ReviewBooking };
+
+    private async Task<Guid> RunAsync(Guid orgId, string flowName)
+    {
+        var flow = new AgentFlow { OrgId = orgId, Name = flowName, NormalizedName = AgentFlow.NormalizeName(flowName) };
+        var run = new AgentRun { OrgId = orgId, FlowId = flow.Id, TriggerKey = $"test:{Guid.NewGuid():N}" };
+        _db.AgentFlows.Add(flow);
+        _db.AgentRuns.Add(run);
+        await _db.SaveChangesAsync(Ct);
+        return run.Id;
+    }
 
     private static CreateTodoRequest CheckIn(Guid propertyId, Guid bookingId) => new()
     {

@@ -45,7 +45,13 @@ public interface IAgentFlowOwnership
     /// <summary>Stages the change on the context of the caller, which saves it with its own.</summary>
     Task<int> HandOverFlowsAsync(Guid orgId, string userId, CancellationToken ct);
 
-    Task<string?> HandOverFlowAsync(AgentFlow flow, CancellationToken ct);
+    /// <summary>
+    /// Null when there is nobody to give it to. The flow of who left then stops; the flow of who is still in the team stays theirs and works where they still can.
+    /// </summary>
+    Task<string?> HandOverFlowAsync(AgentFlow flow, AgentOwnerLoss why, CancellationToken ct);
+
+    /// <summary>The administrator a flow of this person would pass to.</summary>
+    Task<string?> AdministratorAsync(Guid orgId, string exceptUserId, CancellationToken ct);
 }
 
 /// <summary>Tells the open sessions that something moved. It never throws and never carries personal data.</summary>

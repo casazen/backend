@@ -3,6 +3,7 @@ using System.Text.Json;
 using Casazen.Core.Agents.Contracts;
 using Casazen.Core.Agents.Models;
 using Casazen.Core.Entities.Enums;
+using Casazen.Core.Services;
 using Microsoft.Extensions.Logging;
 
 namespace Casazen.Infrastructure.Agents.Services;
@@ -33,6 +34,12 @@ public sealed class UntrustedReader(IAgentModel model, ILogger<UntrustedReader> 
         if (content.Length > MaxContentLength)
             logger.LogWarning("A text of org {OrgId} is read only in part: {Length} characters, {Limit} read", orgId, content.Length, MaxContentLength);
         var text = content.Length <= MaxContentLength ? content : content[..MaxContentLength];
+        if (await AgentSpending.LimitAsync(AiTokenEstimator.Estimate(Instructions) + AiTokenEstimator.Estimate(text) + AiTokenEstimator.Estimate(outputSchema), ct) is { } limit)
+        {
+            logger.LogInformation("A text of org {OrgId} is not read: {Limit}", orgId, limit);
+            return null;
+        }
+
         var mark = RandomNumberGenerator.GetHexString(16, lowercase: true);
         var shield = AgentPromptShield.Current ?? new AgentPromptShield();
         using var names = AgentPromptShield.Enter(shield);
@@ -45,7 +52,8 @@ public sealed class UntrustedReader(IAgentModel model, ILogger<UntrustedReader> 
                 outputSchema,
                 AiModelTier.Economy,
                 MaxOutputTokens,
-                purpose),
+                // Inside a step the reading is paid by whoever pays the step: a comparison of two versions is not the work of the flow.
+                AgentSpending.Purpose ?? purpose),
             ct);
         AgentSpending.Add(reply);
 

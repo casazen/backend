@@ -47,7 +47,8 @@ public static class CleaningToolCodes
     public const string PersonWillTell = "guests.person_will_tell";
 }
 
-public sealed record CleaningDossier(CleaningCase Case, AgentCaseHistory History, DateTime Now)
+/// <param name="LooksBack">The case is read as it was before the departure, on a stay that is over. The agendas of the suppliers are still the ones of today.</param>
+public sealed record CleaningDossier(CleaningCase Case, AgentCaseHistory History, DateTime Now, bool LooksBack = false)
 {
     public decimal ApprovedAmount => Case.Current is { } request ? History.ApprovedAmount(request.Id) : 0m;
 
@@ -59,18 +60,25 @@ public sealed record CleaningDossier(CleaningCase Case, AgentCaseHistory History
     public Guid? ArrivesSameDay =>
         Case is { NextBookingId: { } next, Window.NextArrivalUtc: { } arrival } && DayOf(arrival) == DayOf(Case.Window.DepartureUtc) ? next : null;
 
-    /// <summary>Photos that will never come are for a person to accept: after that yes the job is good as it is.</summary>
-    public CleaningVerdict Photos =>
-        CleaningCaseRules.PhotosOf(Case) is { Code: CleaningCaseCodes.PhotosMissing } && History.AcceptedByPerson.Contains(CleaningPhotosMissingCheck.Name)
-            ? new CleaningVerdict(true, CleaningCaseCodes.PhotosAccepted)
-            : CleaningCaseRules.PhotosOf(Case);
+    /// <summary>
+    /// Photos that will never come and points of the list that will never be done are for a person to accept: after that yes the job is good as it is. One question asks for both,
+    /// the one the flows already know.
+    /// </summary>
+    public CleaningVerdict Proof => CleaningCaseRules.ProofOf(Case) switch
+    {
+        { Code: CleaningCaseCodes.PhotosMissing } when IsAcceptedAsItIs => new CleaningVerdict(true, CleaningCaseCodes.PhotosAccepted),
+        { Code: CleaningCaseCodes.ListOpen } when IsAcceptedAsItIs => new CleaningVerdict(true, CleaningCaseCodes.ListAccepted),
+        var left => left,
+    };
 
-    public bool IsReady => CleaningCaseRules.CompletedOf(Case, Now, null).Passed == true && Photos.Passed == true;
+    public bool IsReady => CleaningCaseRules.CompletedOf(Case, Now, null).Passed == true && Proof.Passed == true;
 
     /// <summary>The limit of the flow answers for the prices within it. Above it, or with no limit, only a person does.</summary>
     public bool AllowsPrice(decimal? maxAmount, string? currency) =>
         !HasPriceToAgree
         || (Case.Current is { Price: { } price } request && price <= maxAmount && string.Equals(request.Currency, currency ?? request.Currency, StringComparison.OrdinalIgnoreCase));
+
+    private bool IsAcceptedAsItIs => History.AcceptedByPerson.Contains(CleaningPhotosMissingCheck.Name);
 
     private DateOnly DayOf(DateTime utc) => DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(utc, DateTimeKind.Utc), RomeCalendar.ZoneOf(Case.TimeZone)));
 }
@@ -95,7 +103,8 @@ public sealed class CleaningDesk(ICleaningCaseReader cases, AgentCaseLog log, Ti
         var now = clock.GetUtcNow().UtcDateTime;
         if (await cases.ReadAsync(orgId, bookingId, null, ct) is not { } cleaning)
             return null;
-        if (look == CleaningLook.BeforeTheDeparture && cleaning.Window.DepartureUtc <= now)
+        var looksBack = look == CleaningLook.BeforeTheDeparture && cleaning.Window.DepartureUtc <= now;
+        if (looksBack)
         {
             now = cleaning.Window.DepartureUtc.AddDays(-1);
             cleaning = (await cases.ReadAsync(orgId, bookingId, now, ct))!;
@@ -105,11 +114,13 @@ public sealed class CleaningDesk(ICleaningCaseReader cases, AgentCaseLog log, Ti
             cleaning = cleaning with { Current = paid with { Status = ServiceRequestStatus.Completato } };
         }
 
-        return new CleaningDossier(cleaning, await log.ReadAsync(orgId, bookingId, runId, ct), now);
+        return new CleaningDossier(cleaning, await log.ReadAsync(orgId, bookingId, runId, ct), now, looksBack);
     }
 
-    public Task<IReadOnlyList<CleaningCandidate>> CandidatesAsync(Guid orgId, CleaningCase cleaning, DateTime? startUtc, CancellationToken ct) =>
-        cases.CandidatesAsync(orgId, cleaning, startUtc, ct);
+    public Task<CleaningCandidates> CandidatesAsync(Guid orgId, CleaningCase cleaning, CancellationToken ct) => cases.CandidatesAsync(orgId, cleaning, ct);
+
+    public Task<CleaningCandidate?> CandidateAsync(Guid orgId, CleaningCase cleaning, Guid supplierId, DateTime startUtc, bool asSentNow, CancellationToken ct) =>
+        cases.CandidateAsync(orgId, cleaning, supplierId, startUtc, asSentNow, ct);
 
     public static object WindowOf(CleaningDossier dossier)
     {

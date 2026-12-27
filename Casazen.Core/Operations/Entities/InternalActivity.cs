@@ -96,4 +96,7 @@ public class InternalActivity : ITenantOwned
 
     [MaxLength(255)]
     public string? ClosedBy { get; set; }
+
+    // The run of the flow whose step raised the "To do". No foreign key: the item stays whatever happens to the run.
+    public Guid? AgentRunId { get; set; }
 }

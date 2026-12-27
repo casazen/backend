@@ -190,11 +190,12 @@ public sealed class AgentFlowComposer(
         if (mayCorrect && read.Composition?.Review is { } review)
             guessed.AddRange(WorthAsking(review, tokens));
         if (read.Composition is { } composition && guessed.Count == 0)
-            return composition with { Result = composition.Result with { Tokens = tokens } };
+            return Shown(composition);
 
         IReadOnlyList<BuilderProblem> problems = guessed.Count > 0 ? guessed : read.Problems;
         Refused(context, plan, problems, calls);
         refused.AddRange(problems.Select(problem => problem.Code));
+        BuilderComposition? kept = null;
         for (var most = guessed.Count > 0 ? MostCalls : MostCallsWhenWrong; calls < most;)
         {
             calls++;
@@ -218,7 +219,25 @@ public sealed class AgentFlowComposer(
             {
                 if (isOnlyDoubt && read.Composition is { } first && IsNoBetter(right, first))
                     break;
-                return right with { Result = right.Result with { Tokens = tokens } };
+                if (kept is not null)
+                {
+                    if (!IsNoBetter(right, kept))
+                        kept = right;
+                    break;
+                }
+
+                // «Chiede le foto» when the job is closed and no photo can be added: the correction of something else was accepted with a mistake of the trade in it, and nobody
+                // had been told. A call is left and it is worth it: what was written stays when the next one is no better.
+                if (calls < most && MistakesOf(right) is { Count: > 0 } mistakes)
+                {
+                    kept = right;
+                    (plan, problems) = (repaired, mistakes);
+                    Refused(context, plan, problems, calls);
+                    refused.AddRange(problems.Select(problem => problem.Code));
+                    continue;
+                }
+
+                return Shown(right);
             }
 
             (plan, problems) = (repaired, next.Problems);
@@ -226,15 +245,31 @@ public sealed class AgentFlowComposer(
             refused.AddRange(problems.Select(problem => problem.Code));
         }
 
+        if (kept is not null)
+            return Shown(kept);
+
         // Everything else in the first one was right, or it said why it cannot be done, and the trial still runs it before it is switched on.
         if (guessed.Count > 0)
-            return read.Composition! with { Result = read.Composition!.Result with { Tokens = tokens } };
+            return Shown(read.Composition!);
 
         // The model could not write the difference it had in mind: the ready flow it had found is shown as it is, and the person says whether it is the one.
-        if (DoesAllOf(context, said) && BuilderReadyPlan.Of(context, said with { Exact = true }, previous) is { Flow: null } nearest && Accept(nearest, context, candidates, previous, mayAsk).Composition is { Result.Proposal: not null } whole)
-            return whole with { Review = null, Result = whole.Result with { Tokens = tokens } };
+        if (DoesAllOf(context, said) && NearestReady() is { } whole)
+            return whole with { Result = whole.Result with { Tokens = tokens } };
 
         return BuilderComposition.Of(AgentFlowCompositionOutcome.Invalid, tokens, [.. problems.Select(problem => problem.ToString())]);
+
+        BuilderComposition? NearestReady() =>
+            BuilderReadyPlan.Of(context, said with { Exact = true }, previous) is { Flow: null } nearest && Accept(nearest, context, candidates, previous, mayAsk).Composition is { Result.Proposal: not null } ready
+                ? ready with { Review = null }
+                : null;
+
+        // What was written still has a mistake of the trade, so it would not do what its words say. The ready flow that who understood the request found near it works: it is
+        // shown as it is, and the person says whether it is the one.
+        BuilderComposition Shown(BuilderComposition written)
+        {
+            var shown = MistakesOf(written).Count > 0 ? NearestReady() ?? written : written;
+            return shown with { Result = shown.Result with { Tokens = tokens } };
+        }
     }
 
     // They asked to change what is there and the model wrote only what changes, without saying of which flow.
@@ -299,14 +334,26 @@ public sealed class AgentFlowComposer(
 
     private static bool OnlyReads(AgentScriptDraft script, BuilderAbilities abilities) => script.AllowedFunctions.All(name => abilities.Find(name) is { Effect: AgentToolEffect.Read });
 
+    // What they asked for is done by what writes: a read that was named with it only looks before.
+    private static List<string> DoingWhatWasAsked(BuilderContext context)
+    {
+        var known = context.Wanted.Select(context.Abilities.Find).OfType<AgentToolDescriptor>().ToList();
+        var writing = known.Where(tool => tool.Effect != AgentToolEffect.Read).ToList();
+        return [.. (writing.Count > 0 ? writing : known).Select(tool => tool.Name)];
+    }
+
+    // A doubt about the pattern is only about what a flow costs. The others say that it would not do what its words say.
+    private static List<BuilderProblem> MistakesOf(BuilderComposition written) =>
+        written.Review is { } review ? [.. review.Doubts.Where(doubt => !BuilderArchitect.IsAboutPattern(doubt.Code))] : [];
+
     // The first one was already good: a correction that gives up, asks, or costs more without putting a mistake right is not worth its place.
     private static bool IsNoBetter(BuilderComposition corrected, BuilderComposition first)
     {
         if (corrected.Result.Outcome != AgentFlowCompositionOutcome.Written || corrected.Review is not { } now || first.Review is not { } before)
             return true;
 
-        int Mistakes(BuilderReview review) => review.Doubts.Count(doubt => !BuilderArchitect.IsAboutPattern(doubt.Code));
-        return Mistakes(now) > Mistakes(before) || (Mistakes(now) == Mistakes(before) && now.Cost.PerCase > before.Cost.PerCase);
+        var (mistakes, mistakesBefore) = (MistakesOf(corrected).Count, MistakesOf(first).Count);
+        return mistakes > mistakesBefore || (mistakes == mistakesBefore && now.Cost.PerCase > before.Cost.PerCase);
     }
 
     private static BuilderCall CorrectionOf(
@@ -444,7 +491,7 @@ public sealed class AgentFlowComposer(
             return (null, [new BuilderProblem(BuilderTrade.PaymentNotWanted, "steps", "the person said without payments. Take the payment out: what is left has to do the rest of the request, like showing them the list")]);
 
         if (changed is null && previous is null && BuilderTrade.PaysWithoutBeingAsked(context.Said, context.Wanted, proposal.Definition))
-            return (null, [new BuilderProblem(BuilderTrade.PaymentNotAsked, "steps", "the person never spoke of paying. Take out every step about the payment: what is left has to do what they asked, with the function that does it")]);
+            return (null, [new BuilderProblem(BuilderTrade.PaymentNotAsked, "steps", BuilderTrade.WhyNotToPay(DoingWhatWasAsked(context), proposal.Definition))]);
 
         if (changed is null && previous is null && BuilderTrade.MissesTheOffer(context.Said, proposal.Definition))
             return (null, [new BuilderProblem(BuilderTrade.PriceNotThere, "starts", $"they speak of the moment a supplier sends a price: start from supplierQuoteReceived, read the price there, accept it with {BuilderTrade.AcceptOffer} within what they said, and ask them for the rest. Nothing is requested and nothing is paid in this flow")]);

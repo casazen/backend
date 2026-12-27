@@ -52,9 +52,12 @@ public sealed class AgentRunStarter(
         definition = await AgentRoutineStart.FillAsync(db, request.OrgId, definition, ct);
         if (await subjects.ReadAsync(request.OrgId, request.Subject.Type, request.Subject.Id, ct) is not { } state || (state.IsOver && !WorksOnCancelled(definition)))
             return NotAvailable;
-        // A flow without a list works on the houses its owner reaches. A missing owner does not stop it here: the engine gives it to an administrator first.
+        // A flow without a list works on the houses its owner reaches. One that names the house works there whoever runs it: when its owner is missing, or may no longer
+        // open the house, the run opens all the same and the engine gives the flow to an administrator first.
         if (state.Subject.PropertyId is { } house
-            && ((flow.PropertyIds is { } houses && !houses.Contains(house)) || (await reaches.ReachAsync(request.OrgId, flow.OwnerUserId, ct) is { } reach && !reach.Reaches(house))))
+            && (flow.PropertyIds is { } houses
+                ? !houses.Contains(house)
+                : await reaches.ReachAsync(request.OrgId, flow.OwnerUserId, ct) is { } reach && !reach.Reaches(house)))
             return NotAvailable;
 
         if (await ExistingAsync(request, ct) is { } known)
