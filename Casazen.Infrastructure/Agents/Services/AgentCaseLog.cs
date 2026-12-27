@@ -12,7 +12,8 @@ namespace Casazen.Infrastructure.Agents.Services;
 /// </summary>
 public sealed class AgentCaseLog(AppDbContext db)
 {
-    public async Task<AgentCaseHistory> ReadAsync(Guid orgId, Guid bookingId, Guid? runId, CancellationToken ct)
+    /// <param name="until">Leaves out what was done and answered after this moment.</param>
+    public async Task<AgentCaseHistory> ReadAsync(Guid orgId, Guid bookingId, Guid? runId, DateTime? until, CancellationToken ct)
     {
         var runs = await db.AgentRuns.AsNoTracking()
             .Where(run => run.OrgId == orgId && run.BookingId == bookingId)
@@ -26,14 +27,15 @@ public sealed class AgentCaseLog(AppDbContext db)
                 .OrderBy(row => row.StartedAt)
                 .Select(row => new { row.RunId, row.Tool, row.ResultJson, At = row.CompletedAt ?? row.StartedAt })
                 .ToListAsync(ct);
-        var done = rows.Select(row => new AgentCaseAction(row.RunId!.Value, row.Tool, row.At, AgentCaseFacts.Of(row.ResultJson))).ToList();
+        var done = rows.Where(row => until is null || row.At <= until).Select(row => new AgentCaseAction(row.RunId!.Value, row.Tool, row.At, AgentCaseFacts.Of(row.ResultJson))).ToList();
 
         var flow = runs.FirstOrDefault(run => run.Id == runId)?.FlowId;
         var leftToPerson = runs.Any(run => run.Id != runId && run.FlowId == flow && (run.Status == AgentRunStatus.HandedOver || run.StatusCode == AgentReasons.CancelledByPerson));
         var answers = ids.Count == 0
             ? []
             : await db.AgentWaits.AsNoTracking()
-                .Where(wait => wait.OrgId == orgId && ids.Contains(wait.RunId) && (wait.Option == AgentAnswerOptions.Approve || wait.Option == AgentAnswerOptions.Reject))
+                .Where(wait => wait.OrgId == orgId && ids.Contains(wait.RunId) && (wait.Option == AgentAnswerOptions.Approve || wait.Option == AgentAnswerOptions.Reject)
+                    && (until == null || wait.ResolvedAt <= until))
                 .Select(wait => new { wait.Tool, wait.Code, wait.Option })
                 .ToListAsync(ct);
         return new AgentCaseHistory(

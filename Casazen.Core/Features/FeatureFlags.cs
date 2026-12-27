@@ -920,6 +920,10 @@ public static class FeatureFlags
     // engine is switched off.
     public const string AgentObservability = nameof(AgentObservability);
 
+    // On, an organization writes the limits its agents keep when they change prices and minimum stays (`api/orgs/me/revenue-strategy`). Off, the endpoints answer
+    // 404 and nothing limits the agents: a change made by hand is never limited either way.
+    public const string RevenueStrategy = nameof(RevenueStrategy);
+
     public static IReadOnlyList<string> All { get; } =
     [
         OtaPartnerApi,
@@ -1083,5 +1087,6 @@ public static class FeatureFlags
         AgentBrowser,
         AgentSpidAccess,
         AgentObservability,
+        RevenueStrategy,
     ];
 }

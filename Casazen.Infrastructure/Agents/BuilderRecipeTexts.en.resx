@@ -97,7 +97,7 @@
     <value>Every Monday, for the houses with free nights in the next seven days, prepares a discount of 10%. It applies it only with your yes.</value>
   </data>
   <data name="EmptyNightsDiscountExplains" xml:space="preserve">
-    <value>Looks at which houses have free nights in the next seven days, works out the price lower by 10% and asks for your yes before writing it.</value>
+    <value>It looks at which houses have free nights in the next seven days, works out the price 10% lower and asks for your yes before writing it, one yes for every ten houses.</value>
   </data>
   <data name="EmptyNightsDiscountName" xml:space="preserve">
     <value>Discount on the empty nights</value>
@@ -281,5 +281,75 @@
   </data>
   <data name="WeekFinishedJobsQuestion" xml:space="preserve">
     <value>Here are the jobs finished in the last seven days. Have you seen them?</value>
+  </data>
+  <data name="EmptyNightsDiscountDoesStrategy" xml:space="preserve">
+    <value>Every Monday, for the houses with free nights in the last-minute days of your revenue strategy (seven when you have not written them), it prepares a 10% discount: 15% when you want to fill the calendar, 5% when you protect the price. It applies it only with your yes.</value>
+  </data>
+  <data name="EmptyNightsDiscountExplainsStrategy" xml:space="preserve">
+    <value>It reads the revenue strategy, finds the houses with free nights in the coming days, works out the discount within your limits and asks for your yes before writing it, one yes for every ten houses.</value>
+  </data>
+  <data name="FillGapsName" xml:space="preserve">
+    <value>Single nights between two stays</value>
+  </data>
+  <data name="FillGapsAsked" xml:space="preserve">
+    <value>fill the gaps in the calendar, orphan nights between bookings, one night nobody can book, shorter minimum stay where few nights are left, minimum stay that fits the gap</value>
+  </data>
+  <data name="FillGapsDoes" xml:space="preserve">
+    <value>Every Monday it looks in the following sixty days for the free nights between two stays that nobody can book, because they are fewer than the minimum stay, and prepares a minimum as long as the space left. It writes it only with your yes.</value>
+  </data>
+  <data name="FillGapsExplains" xml:space="preserve">
+    <value>It looks at the free nights of each house, finds the spaces shorter than the minimum stay, prepares a minimum as long as each of them and asks for your yes before writing it, one yes for every ten houses.</value>
+  </data>
+  <data name="FullHouseRaiseName" xml:space="preserve">
+    <value>Higher price when little is left to sell</value>
+  </data>
+  <data name="FullHouseRaiseAsked" xml:space="preserve">
+    <value>raise the prices when the house is nearly full, high occupancy, few nights left, dearer last nights, the fuller the dearer</value>
+  </data>
+  <data name="FullHouseRaiseDoes" xml:space="preserve">
+    <value>Every Monday it looks at the week that begins eight days later: in the houses with at least 70% of the nights sold it prepares a 10% raise on the ones left. It applies it only with your yes.</value>
+  </data>
+  <data name="FullHouseRaiseDoesStrategy" xml:space="preserve">
+    <value>Every Monday it looks at the week that begins eight days later: in the houses that reach the target occupancy of the revenue strategy (otherwise 70%) it prepares a raise on the nights left: 10%, 15% when you protect the price, 5% when you want to fill the calendar. It applies it only with your yes.</value>
+  </data>
+  <data name="FullHouseRaiseExplains" xml:space="preserve">
+    <value>It counts the nights sold of each house in that week, works out the raise on the nights left and asks for your yes before writing it, one yes for every ten houses.</value>
+  </data>
+  <data name="FullHouseRaiseExplainsStrategy" xml:space="preserve">
+    <value>It reads the revenue strategy, counts the nights sold of each house in that week, works out the raise within your limits and asks for your yes before writing it, one yes for every ten houses.</value>
+  </data>
+  <data name="QuietWeeksCampaignName" xml:space="preserve">
+    <value>Invitation to past guests for quiet weeks</value>
+  </data>
+  <data name="QuietWeeksCampaignAsked" xml:space="preserve">
+    <value>campaign when a month is empty, email past guests when many nights are free, newsletter in low season, more direct bookings, fill the dead periods</value>
+  </data>
+  <data name="QuietWeeksCampaignDoes" xml:space="preserve">
+    <value>Every Monday it looks at the nights from three to eight weeks later: for the emptiest house, when less than 40% is sold, it prepares an e-mail with those dates for the guests who have already stayed there. The e-mail waits for your approval and does not leave by itself.</value>
+  </data>
+  <data name="QuietWeeksCampaignExplains" xml:space="preserve">
+    <value>It finds the house with the fewest nights sold, counts the guests who can be written to and leaves the e-mail waiting for approval. It promises no discount and does not write again to the guests of the same house within a month.</value>
+  </data>
+  <data name="QuietWeeksCampaignSubject" xml:space="preserve">
+    <value>Some dates are still free</value>
+  </data>
+  <data name="QuietWeeksCampaignText" xml:space="preserve">
+    <value>We still have a few free dates between FROM and TO, and we wanted to tell the people who already know us first.
+
+If you feel like coming back, have a look at the free dates and pick the days you prefer: by booking here you deal directly with us.
+
+Thank you for having been our guest: we hope to see you again soon.</value>
+  </data>
+  <data name="EventInvitationName" xml:space="preserve">
+    <value>Invitation to past guests before an event</value>
+  </data>
+  <data name="EventInvitationAsked" xml:space="preserve">
+    <value>email before a fair or a local festival, event nearby, concert, invite guests for an event, campaign for the events of the strategy</value>
+  </data>
+  <data name="EventInvitationDoes" xml:space="preserve">
+    <value>Every Monday it looks at the events of your revenue strategy that begin six weeks later: when a house has free nights on those days, it prepares an e-mail about the event for the guests who have already stayed there. The e-mail waits for your approval and does not leave by itself.</value>
+  </data>
+  <data name="EventInvitationExplains" xml:space="preserve">
+    <value>It reads the high-demand periods that last at most ten days, picks the house with the most free nights, counts the guests who can be written to and leaves the e-mail waiting for approval.</value>
   </data>
 </root>

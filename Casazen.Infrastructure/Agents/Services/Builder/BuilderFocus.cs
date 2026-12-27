@@ -30,6 +30,9 @@ internal sealed record BuilderFocus(IReadOnlyList<AgentToolDescriptor> Functions
 
     public bool Scripts { get; init; }
 
+    /// <summary>A payment nobody asked for is refused when the plan comes back: shown among the targets, it was taken as the job nearest to «avvisami quando confermano».</summary>
+    public bool Pays { get; init; } = true;
+
     public bool Describes(string function) => Functions.Any(tool => tool.Name == function);
 
     /// <param name="flows">The flows of the person the new one may be a change of.</param>
@@ -60,6 +63,7 @@ internal sealed record BuilderFocus(IReadOnlyList<AgentToolDescriptor> Functions
             Specialists = learned is null || learned.Definition.UsesAi() ? SpecialistsOf(abilities, functions) : [],
             Routines = routines,
             Scripts = !onlyRoutines && abilities.Kinds.Contains(AgentStepKind.Script),
+            Pays = definitions.Count > 0 || learned?.Definition.Steps.Any(step => step.Target == AgentBuiltinKeys.SupplierPayment) == true || !BuilderTrade.NeverSpokeOfPaying(context.Said, wanted),
         };
     }
 
@@ -75,6 +79,7 @@ internal sealed record BuilderFocus(IReadOnlyList<AgentToolDescriptor> Functions
         var functions = used.Concat(alike).Distinct(StringComparer.Ordinal).Select(abilities.Find).OfType<AgentToolDescriptor>().ToList();
         return new BuilderFocus(functions.Count > 0 ? functions : Functions)
         {
+            Pays = Pays,
             Ready = [.. abilities.Ready.Where(flow => flow.Key == plan.Ready)],
             Specialists = steps.Any(step => IsOf(step, AgentStepKind.Agent)) ? SpecialistsOf(abilities, functions) : [],
             Routines = abilities.Routine is not null && steps.Any(step => IsOf(step, AgentStepKind.Routine)),

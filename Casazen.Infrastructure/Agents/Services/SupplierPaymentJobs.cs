@@ -20,8 +20,8 @@ public sealed class SupplierPaymentJobs(ISupplierPaymentTodos payments)
             : subject.BookingId is { } stay ? await payments.ReadStayAsync(scope, stay, ct) : [];
         return
         [
-            .. jobs.Where(job => job.Standing != SupplierPaymentStanding.NotFinished && (houses is null || (job.PropertyId is { } house && houses.Contains(house))))
-                .Select(job => trial ? job.WhenFinished() : job),
+            .. jobs.Select(job => trial ? job.WhenFinished(subject.LateAt) : job)
+                .Where(job => job.Standing != SupplierPaymentStanding.NotFinished && (houses is null || (job.PropertyId is { } house && houses.Contains(house)))),
         ];
     }
 }

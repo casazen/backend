@@ -6,6 +6,7 @@ using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Features;
 using Casazen.Core.Options;
+using Casazen.Core.ServiceRequests;
 using Casazen.Core.Services;
 using Casazen.Core.Suppliers;
 using Casazen.Core.Utilities;
@@ -56,6 +57,26 @@ public sealed class HostServiceRequestReader(
         var total = isLastPage ? skipped + items.Count : await rows.CountAsync(cancellationToken);
 
         return new HostServiceRequestPage(items, await DescribeCoreAsync(scope.OrgId, items, cancellationToken), total, page, pageSize);
+    }
+
+    public async Task<IReadOnlyList<ServiceRequest>> ListAtAsync(
+        HostScope scope,
+        HostServiceRequestQuery query,
+        DateTime moment,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(scope);
+        ArgumentNullException.ThrowIfNull(query);
+
+        // Which state a request had, and whether the host saw it, is known only after going back to that moment.
+        var rows = await Filter(AllRows(scope), query with { Status = null })
+            .Where(r => r.CreatedAt <= moment)
+            .Include(r => r.Property)
+            .Include(r => r.Group)
+            .OrderByDescending(r => r.CreatedAt).ThenBy(r => r.Id)
+            .Take(HostServiceRequestLimits.MaxPageSize)
+            .ToListAsync(cancellationToken);
+        return [.. ServiceRequestPast.VisibleToHostAt(rows, moment).Where(r => query.Status is null || r.Status == query.Status)];
     }
 
     public async Task<HostServiceRequestCounts> CountAsync(
@@ -147,12 +168,13 @@ public sealed class HostServiceRequestReader(
         return DescribeCoreAsync(hostOrgId, own, cancellationToken);
     }
 
-    private IQueryable<ServiceRequest> Rows(HostScope scope) =>
+    private IQueryable<ServiceRequest> Rows(HostScope scope) => AllRows(scope).OnlyVisibleToHost();
+
+    private IQueryable<ServiceRequest> AllRows(HostScope scope) =>
         db.ServiceRequests
             .AsNoTracking()
             .IgnoreQueryFilters()
             .Where(r => r.OrgId == scope.OrgId && r.RentalContext == ServiceRequestRentalContext.ShortRent)
-            .OnlyVisibleToHost()
             .InScope(scope);
 
     private static IQueryable<ServiceRequest> Filter(IQueryable<ServiceRequest> rows, HostServiceRequestQuery query)

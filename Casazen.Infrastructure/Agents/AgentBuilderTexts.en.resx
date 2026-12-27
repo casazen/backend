@@ -282,6 +282,9 @@
   <data name="Page_house" xml:space="preserve">
     <value>The house</value>
   </data>
+  <data name="Page_house_discounts" xml:space="preserve">
+    <value>Discounts for longer stays of the house</value>
+  </data>
   <data name="Page_house_guide" xml:space="preserve">
     <value>House guide</value>
   </data>
@@ -455,5 +458,32 @@
   </data>
   <data name="GapDataDetail" xml:space="preserve">
     <value>I cannot finish with these answers and I did nothing. Try again by writing everything together, or do it from its page.</value>
+  </data>
+  <data name="Page_campaigns" xml:space="preserve">
+    <value>Campaigns</value>
+  </data>
+  <data name="Page_guest_groups" xml:space="preserve">
+    <value>Groups of guests</value>
+  </data>
+  <data name="Page_email_templates" xml:space="preserve">
+    <value>E-mail templates</value>
+  </data>
+  <data name="Page_social_posts" xml:space="preserve">
+    <value>Social posts</value>
+  </data>
+  <data name="Page_approvals" xml:space="preserve">
+    <value>To approve</value>
+  </data>
+  <data name="Page_campaign_approvals" xml:space="preserve">
+    <value>Campaigns to approve</value>
+  </data>
+  <data name="Page_consents" xml:space="preserve">
+    <value>Consents</value>
+  </data>
+  <data name="Page_marketing_settings" xml:space="preserve">
+    <value>Marketing settings</value>
+  </data>
+  <data name="Page_revenue_strategy" xml:space="preserve">
+    <value>Revenue strategy</value>
   </data>
 </root>

@@ -41,20 +41,115 @@ internal static partial class BuilderRecipes
         return prepared === 0 ? { nothingToDo: true } : { prepared };
         """;
 
-    // The nights looked at are as many as the days between one Monday and the next: with more of them a night would get the discount twice.
+    // The nights looked at are as many as the days between one Monday and the next: with more of them a night would get the discount twice. Only a largest drop allows more.
     private const string EmptyNights =
         """
-        const PERCENT = -10;
-        const NIGHTS = 7;
+        const plan = STRATEGY;
+        const PERCENT = { fill: -15, balanced: -10, price: -5 }[plan.priority] ?? -10;
+        const NIGHTS = plan.maxDropPercent ? plan.lastMinuteDays ?? 7 : Math.min(7, plan.lastMinuteDays ?? 7);
         const day = after => new Date(Date.now() + after * 86400000).toISOString().slice(0, 10);
-        const calendar = casazen.calendar.availability({ from: day(1), to: day(NIGHTS + 1) });
-        const houses = calendar.properties.filter(house => house.free.length > 0).map(house => house.propertyId).slice(0, 10);
-        if (houses.length === 0) return { nothingToDo: true };
-        const change = { propertyIds: houses, from: day(1), to: day(NIGHTS), how: 'percent', value: PERCENT };
-        const seen = casazen.pricing.propose(change);
-        if (seen.changedNights === 0) return { nothingToDo: true };
-        casazen.pricing.apply({ ...change, proposal: seen.proposal });
-        return { houses: houses.length, changedNights: seen.changedNights };
+        const houses = casazen.calendar.availability({ from: day(1), to: day(NIGHTS + 1) }).properties.filter(house => house.free.length > 0).map(house => house.propertyId);
+        let changedNights = 0;
+        for (let at = 0; at < houses.length; at += 10) {
+          const change = { propertyIds: houses.slice(at, at + 10), from: day(1), to: day(NIGHTS), how: 'percent', value: PERCENT };
+          const seen = casazen.pricing.propose(change);
+          if (seen.changedNights === 0) continue;
+          casazen.pricing.apply({ ...change, proposal: seen.proposal });
+          changedNights += seen.changedNights;
+        }
+        return changedNights === 0 ? { nothingToDo: true } : { changedNights };
+        """;
+
+    // A gap longer than the minimum stay sells by itself, and a shorter one nobody can book.
+    private const string FillGaps =
+        """
+        const NIGHTS = 60;
+        const day = after => new Date(Date.now() + after * 86400000).toISOString().slice(0, 10);
+        const houses = casazen.properties.list({}).properties.map(house => house.propertyId);
+        let changedNights = 0;
+        for (let at = 0; at < houses.length; at += 10) {
+          const change = { propertyIds: houses.slice(at, at + 10), from: day(1), to: day(NIGHTS), how: 'fillGaps' };
+          const seen = casazen.calendar.proposeRules(change);
+          if (seen.changedNights === 0) continue;
+          casazen.calendar.applyRules({ ...change, proposal: seen.proposal });
+          changedNights += seen.changedNights;
+        }
+        return changedNights === 0 ? { nothingToDo: true } : { changedNights };
+        """;
+
+    // One week at a time, a different one every Monday: a night is raised once.
+    private const string FullHouses =
+        """
+        const plan = STRATEGY;
+        const OCCUPANCY = plan.targetOccupancyPercent ?? 70;
+        const PERCENT = { fill: 5, balanced: 10, price: 15 }[plan.priority] ?? 10;
+        const day = after => new Date(Date.now() + after * 86400000).toISOString().slice(0, 10);
+        const week = { from: day(8), to: day(14) };
+        const houses = casazen.properties.list({}).properties.map(house => house.propertyId);
+        let changedNights = 0;
+        for (let at = 0; at < houses.length; at += 10) {
+          const full = casazen.calendar.outlook({ ...week, propertyIds: houses.slice(at, at + 10) }).houses
+            .filter(house => house.free > 0 && house.occupancy >= OCCUPANCY).map(house => house.propertyId);
+          if (full.length === 0) continue;
+          const change = { propertyIds: full, ...week, how: 'percent', value: PERCENT };
+          const seen = casazen.pricing.propose(change);
+          if (seen.changedNights === 0) continue;
+          casazen.pricing.apply({ ...change, proposal: seen.proposal });
+          changedNights += seen.changedNights;
+        }
+        return changedNights === 0 ? { nothingToDo: true } : { changedNights };
+        """;
+
+    // One campaign a run: the approval queue holds one waiting for each group, and nobody reads three e-mails of the same week.
+    private const string QuietWeeks =
+        """
+        const OCCUPANCY = 40;
+        const MONTHS = { it: ['gennaio', 'febbraio', 'marzo', 'aprile', 'maggio', 'giugno', 'luglio', 'agosto', 'settembre', 'ottobre', 'novembre', 'dicembre'], en: ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'] };
+        const WORDS = SAY;
+        const day = after => new Date(Date.now() + after * 86400000).toISOString().slice(0, 10);
+        const weeks = { from: day(21), to: day(60) };
+        const houses = casazen.properties.list({}).properties.map(house => house.propertyId);
+        const quiet = [];
+        for (let at = 0; at < houses.length; at += 10) {
+          quiet.push(...casazen.calendar.outlook({ ...weeks, propertyIds: houses.slice(at, at + 10) }).houses.filter(house => house.free > 0 && house.occupancy < OCCUPANCY));
+        }
+        const written = quiet.length === 0 ? [] : casazen.marketing.campaigns({}).campaigns
+          .filter(one => one.status !== 'failed' && (one.sentAt ?? one.scheduledAt ?? day(0)) >= day(-30)).map(one => one.segmentId);
+        for (const { propertyId } of quiet.sort((one, other) => one.occupancy - other.occupancy).slice(0, 5)) {
+          const group = casazen.marketing.audiences({ propertyId }).groups.find(one => one.key === `property-${propertyId.replaceAll('-', '')}`);
+          if (!group || written.includes(group.segmentId)) continue;
+          const { reachable, language } = casazen.marketing.audiences({ segmentId: group.segmentId, propertyId });
+          if (reachable === 0) continue;
+          const date = value => `${Number(value.slice(8))} ${MONTHS[language][Number(value.slice(5, 7)) - 1]}`;
+          const { subject, text } = WORDS[language];
+          casazen.marketing.prepareCampaign({ segmentId: group.segmentId, propertyId, template: 'house-newsletter', subject, text: text.replace('FROM', date(weeks.from)).replace('TO', date(weeks.to)) });
+          return { prepared: 1, guests: reachable };
+        }
+        return { nothingToDo: true };
+        """;
+
+    // An event begins in the week looked at once only, so its guests are written to once.
+    private const string EventInvitation =
+        """
+        const MONTHS = { it: ['gennaio', 'febbraio', 'marzo', 'aprile', 'maggio', 'giugno', 'luglio', 'agosto', 'settembre', 'ottobre', 'novembre', 'dicembre'], en: ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'] };
+        const day = after => new Date(Date.now() + after * 86400000).toISOString().slice(0, 10);
+        const lasts = one => (Date.parse(one.to) - Date.parse(one.from)) / 86400000 + 1;
+        const events = casazen.revenue.strategy({ from: day(42), to: day(48) }).periods.filter(one => one.demand === 'high' && one.from >= day(42) && one.from <= day(48) && lasts(one) <= 10);
+        let prepared = 0;
+        for (const event of events) {
+          const asked = event.propertyIds ? { propertyIds: event.propertyIds.slice(0, 10) } : {};
+          const [house] = casazen.calendar.outlook({ from: event.from, to: event.to, ...asked }).houses.filter(one => one.free > 0).sort((one, other) => other.free - one.free);
+          if (!house) continue;
+          const { propertyId } = house;
+          const group = casazen.marketing.audiences({ propertyId }).groups.find(one => one.key === `property-${propertyId.replaceAll('-', '')}`);
+          if (!group) continue;
+          const { reachable, language } = casazen.marketing.audiences({ segmentId: group.segmentId, propertyId });
+          if (reachable === 0) continue;
+          const date = value => `${Number(value.slice(8))} ${MONTHS[language][Number(value.slice(5, 7)) - 1]}`;
+          casazen.marketing.prepareCampaign({ segmentId: group.segmentId, propertyId, template: 'local-event', offer: { eventName: event.name, eventDate: `${date(event.from)} – ${date(event.to)}` } });
+          prepared += 1;
+        }
+        return prepared === 0 ? { nothingToDo: true } : { prepared };
         """;
 
     // Once the stay has begun its dates cannot be offered any more, so the night after it is looked at before the arrival.

@@ -26,7 +26,7 @@ public sealed class CleaningCaseReader(
 {
     private const int MaxCandidates = 10;
 
-    public async Task<CleaningCase?> ReadAsync(Guid orgId, Guid bookingId, DateTime? asOf = null, CancellationToken cancellationToken = default)
+    public async Task<CleaningCase?> ReadAsync(Guid orgId, Guid bookingId, CleaningPast? past = null, CancellationToken cancellationToken = default)
     {
         if (await CleaningAutomationService.ReadStayAsync(db, orgId, bookingId, cancellationToken) is not { } stay)
             return null;
@@ -36,14 +36,19 @@ public sealed class CleaningCaseReader(
         var times = await AgreedStayTimes.ForBookingAsync(db, orgId, bookingId, null, stay.CheckOutBy, cancellationToken);
         var next = await NextStayAsync(orgId, stay, cancellationToken);
 
-        var requests = asOf is null ? await BookingCleaningReader.Requests(db, orgId, bookingId).ToListAsync(cancellationToken) : [];
+        var requests = past switch
+        {
+            null => await BookingCleaningReader.Requests(db, orgId, bookingId).ToListAsync(cancellationToken),
+            { WithRequests: true } => await BookingCleaningReader.RequestsAtAsync(db, orgId, bookingId, past.Moment, cancellationToken),
+            _ => [],
+        };
         var covering = BookingCleaningAssignRules.CurrentOf(requests.Select(r => new BookingCleaningCurrent(r.Id, r.SupplierOrgId, r.Status, r.CreatedAt)));
         var current = covering is null ? null : requests.Single(r => r.Id == covering.ServiceRequestId);
         var duration = current is { ScheduledStartUtc: { } from, ScheduledEndUtc: { } to } && to > from
             ? (int)(to - from).TotalMinutes
             : CleaningSchedule.DurationOf(setup?.DurationMinutes);
         var window = CleaningCaseRules.Window(
-            times.DepartureUtc(stay.CheckOutDate, stay.Timezone), planned, duration, next?.ArrivalUtc, stay.CheckOutDate, stay.Timezone, asOf ?? clock.GetUtcNow().UtcDateTime);
+            times.DepartureUtc(stay.CheckOutDate, stay.Timezone), planned, duration, next?.ArrivalUtc, stay.CheckOutDate, stay.Timezone, past?.Moment ?? clock.GetUtcNow().UtcDateTime);
 
         return new CleaningCase(
             bookingId,
@@ -57,7 +62,7 @@ public sealed class CleaningCaseReader(
             current is null ? requests.OrderByDescending(r => r.CreatedAt).ThenByDescending(r => r.Id).Select(ClosingOf).FirstOrDefault() : null,
             requests.Where(r => ClosingOf(r) is CleaningClosing.Refused or CleaningClosing.LeftBySupplier).Select(r => r.SupplierOrgId).ToHashSet(),
             requests.SelectMany(r => new[] { r.SupplierOrgId, r.PreviousSupplierOrgId ?? r.SupplierOrgId }).ToHashSet(),
-            asOf is null && current is null ? await TeamTaskAsync(orgId, bookingId, cancellationToken) : null);
+            past is not { WithRequests: false } && current is null ? await TeamTaskAsync(orgId, bookingId, past?.Moment, cancellationToken) : null);
     }
 
     public async Task<CleaningCandidates> CandidatesAsync(Guid orgId, CleaningCase cleaning, CancellationToken cancellationToken = default)
@@ -196,15 +201,16 @@ public sealed class CleaningCaseReader(
         _ => null,
     };
 
-    private Task<CleaningTeamTask?> TeamTaskAsync(Guid orgId, Guid bookingId, CancellationToken ct) =>
+    private Task<CleaningTeamTask?> TeamTaskAsync(Guid orgId, Guid bookingId, DateTime? moment, CancellationToken ct) =>
         db.InternalActivities.AsNoTracking()
             .Where(a => a.OrgId == orgId
                         && a.BookingId == bookingId
                         && a.Action == null
                         && a.ActivityType == InternalActivity.CleaningActivityType
                         && a.Status != InternalActivity.StatusCancelled
-                        && a.StaffUserId != null && a.StaffUserId != "")
+                        && a.StaffUserId != null && a.StaffUserId != ""
+                        && (moment == null || a.CreatedAt <= moment))
             .OrderBy(a => a.CreatedAt)
-            .Select(a => new CleaningTeamTask(a.Id, a.ScheduledAt, a.CompletedAt))
+            .Select(a => new CleaningTeamTask(a.Id, a.ScheduledAt, moment == null || a.CompletedAt <= moment ? a.CompletedAt : null))
             .FirstOrDefaultAsync(ct);
 }

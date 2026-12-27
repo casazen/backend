@@ -1,6 +1,6 @@
 # CasaZen · Documentazione di business
 
-**Versione 1.18 · Modello operativo, ruoli e flussi**
+**Versione 1.19 · Modello operativo, ruoli e flussi**
 
 Verificato il 2026-12-15 su backend `develop@d1e29459c`, frontend `develop@81ace249` e sulle modifiche agli abbonamenti in corso di integrazione. Il paragrafo [Lavori affidati a CasaZen](#lavori-affidati-a-casazen) è stato confrontato il 2026-12-25 con il codice del motore degli agenti. La disponibilità dei servizi dipende dalla configurazione dell’ambiente.
 
@@ -147,10 +147,14 @@ I lavori già pronti coprono pulizie, soggiorni, adempimenti, prezzi, bonifici a
 | Ricevute e ISTAT | Ogni sera confronta gli invii con le risposte di Questura e regione | Correzioni e nuovi invii |
 | ISTAT del mese | Per ogni casa sceglie la strada possibile: invio diretto alla regione o attività per una persona. Poi controlla che cosa ha accettato la regione | La conferma prima dell’invio e i mesi che restano a mano. L’invio diretto è verificato solo per la provincia di Como |
 | Prezzi con l’AI | Prepara la proposta notte per notte, con il prezzo di prima e di dopo | Sempre la conferma |
+| Occupazione e soggiorno minimo | Dice come si vendono le prossime notti, trova i buchi che nessuno può prenotare e prepara notti minime, arrivi, partenze e sconti per soggiorni lunghi | Sempre la conferma |
+| Campagne agli ospiti | Conta a chi si può scrivere e prepara una campagna, senza vedere nomi e indirizzi. Richiede il CRM | L’approvazione e l’invio |
 | Bonifici ai proprietari | Prepara l’elenco dei bonifici e il file per la banca | Il pagamento |
 | Nuova casa e guida | Chiede un dato alla volta e lo salva | Foto, documenti, credenziali e pubblicazione |
 
 **Chi risponde.** Ogni flusso ha un responsabile e può fare solo ciò che quella persona può fare a mano. Se il responsabile lascia l’organizzazione il flusso passa a un amministratore, che riceve un avviso. L’host resta responsabile di prezzi, accordi con i fornitori e adempimenti.
+
+**Strategia dei ricavi.** Il titolare e gli amministratori scrivono in Impostazioni come vogliono vendere: priorità tra riempire e difendere il prezzo, occupazione obiettivo, prezzo minimo e massimo di ogni casa, variazioni massime, limiti delle notti minime e periodi di domanda alta o bassa. Agenti e flussi restano dentro questi limiti e la conferma dice quante notti si sono fermate. Le modifiche fatte a mano non hanno limiti. La strategia non usa dati di mercato né dei concorrenti: decide sui dati dell’organizzazione.
 
 **Prezzi.** I prezzi suggeriti e il configuratore sono nel Base e non consumano credito. I prezzi calcolati con l’AI e il flusso che li prepara richiedono il modulo AI e ne usano il credito.
 

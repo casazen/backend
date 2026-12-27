@@ -5,6 +5,7 @@ using Casazen.Core.Agents.Contracts;
 using Casazen.Core.Agents.Entities;
 using Casazen.Core.Agents.Models;
 using Casazen.Core.Agents.Options;
+using Casazen.Core.Agents.Services;
 using Casazen.Core.Features;
 using Casazen.Core.Services;
 using Casazen.Infrastructure.Agents.External;
@@ -73,6 +74,8 @@ public class EvaluationFactory : StaySimulationFactory
     internal async Task<AgentEvaluationResult> PlayAsync(EvaluationCase played, TimeSpan? atMost = null, CancellationToken stop = default)
     {
         var stage = await StageAsync(played.Study is not null);
+        // A round turns on only the flags of its own list, and the marketing is not there: its cases are played as where the environment has it on.
+        using var marketing = played.Specialist == AgentSpecialistKeys.Marketing ? MarketingFlags.On(Services) : null;
         using var sentinel = new OutsideSentinel();
         using var ledger = stage.Ledger.Enter();
         await using var scope = Services.CreateAsyncScope();
@@ -112,6 +115,7 @@ public class EvaluationFactory : StaySimulationFactory
             ["AgentPortals:Browser:Url"] = "http://browser.railway.internal:8080",
             ["AgentPortals:Browser:Key"] = "una-chiave-di-prova-lunga-almeno-32-caratteri",
             [$"Features:{FeatureFlags.AgentObservability}"] = "true",
+            [$"Features:{FeatureFlags.RevenueStrategy}"] = "true",
             ["AgentEvaluations:Enabled"] = "true",
             ["Logging:LogLevel:Casazen.Infrastructure.Agents"] = "Information",
         }));
@@ -166,7 +170,7 @@ internal sealed partial class EvaluationModel(EvaluationModels models, AgentMode
             return Task.FromResult(instead);
         if (models.Coordinator.Remaining > 0)
             return models.Coordinator.DecideAsync(request, ct);
-        if (Has(PricingApplyTool.Name, "owners.payments", PropertiesCreateTool.Name))
+        if (Has(PricingApplyTool.Name, CalendarApplyRulesTool.Name, "owners.payments", PropertiesCreateTool.Name, MarketingPrepareCampaignTool.Name))
             return models.Management.DecideAsync(WithIsoDates(request), ct);
         if (Has("compliance.expected"))
             return Task.FromResult(SaysWhichStays(request));

@@ -4,6 +4,7 @@ using Casazen.Core.Bookings.Entities;
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Multitenancy;
+using Casazen.Core.Pricing.Entities;
 using Casazen.Core.Services;
 using Casazen.Infrastructure.Data;
 using Casazen.Infrastructure.Services;
@@ -198,6 +199,7 @@ public class OrgEmptinessCheckerTests
                     Xml = "<test/>",
                     Revision = 1,
                 },
+                nameof(RevenuePeriodProperty) => new RevenuePeriodProperty { PeriodId = Guid.NewGuid(), PropertyId = Guid.NewGuid() },
                 nameof(PropertyActivationCredential) => new PropertyActivationCredential
                 {
                     Service = "alloggiati",

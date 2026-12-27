@@ -138,6 +138,10 @@ public class AppDbContext(
     public DbSet<PropertyRoom> PropertyRooms { get; set; } = null!;
     public DbSet<Casazen.Core.Properties.Entities.PropertyGroup> PropertyGroups { get; set; } = null!;
     public DbSet<Casazen.Core.Properties.Entities.OrgPropertyDefaults> OrgPropertyDefaults { get; set; } = null!;
+    public DbSet<Casazen.Core.Pricing.Entities.OrgRevenueStrategy> OrgRevenueStrategies { get; set; } = null!;
+    public DbSet<Casazen.Core.Pricing.Entities.PropertyRevenueLimit> PropertyRevenueLimits { get; set; } = null!;
+    public DbSet<Casazen.Core.Pricing.Entities.RevenuePeriod> RevenuePeriods { get; set; } = null!;
+    public DbSet<Casazen.Core.Pricing.Entities.RevenuePeriodProperty> RevenuePeriodProperties { get; set; } = null!;
     public DbSet<Casazen.Core.Bookings.Entities.BookingLabel> BookingLabels { get; set; } = null!;
     public DbSet<Casazen.Core.Bookings.Entities.BookingLabelLink> BookingLabelLinks { get; set; } = null!;
     public DbSet<Casazen.Core.Owners.Entities.OrgOwnerPortalSettings> OrgOwnerPortalSettings { get; set; } = null!;
@@ -1160,6 +1164,10 @@ public class AppDbContext(
         modelBuilder.ApplyConfiguration(new GuestHostExtraOrderConfiguration());
         modelBuilder.ApplyConfiguration(new GuestHostExtraConfiguration());
         modelBuilder.ApplyConfiguration(new Casazen.Infrastructure.Properties.Configurations.OrgPropertyDefaultsConfiguration());
+        modelBuilder.ApplyConfiguration(new Casazen.Infrastructure.Pricing.Configurations.OrgRevenueStrategyConfiguration());
+        modelBuilder.ApplyConfiguration(new Casazen.Infrastructure.Pricing.Configurations.PropertyRevenueLimitConfiguration());
+        modelBuilder.ApplyConfiguration(new Casazen.Infrastructure.Pricing.Configurations.RevenuePeriodConfiguration());
+        modelBuilder.ApplyConfiguration(new Casazen.Infrastructure.Pricing.Configurations.RevenuePeriodPropertyConfiguration());
         modelBuilder.ApplyConfiguration(new Casazen.Infrastructure.Bookings.Configurations.BookingLabelConfiguration());
         modelBuilder.ApplyConfiguration(new Casazen.Infrastructure.Bookings.Configurations.BookingLabelLinkConfiguration());
         modelBuilder.ApplyConfiguration(new Casazen.Infrastructure.Owners.Configurations.OrgOwnerPortalSettingsConfiguration());

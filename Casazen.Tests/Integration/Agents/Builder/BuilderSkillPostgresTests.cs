@@ -766,6 +766,44 @@ public class BuilderSkillPostgresTests(BuilderSkillFactory factory, ITestOutputH
         Assert.Contains(proposal.Definition.Steps, step => step.Tools.Contains("cleaning.proof"));
     }
 
+    /// <summary>Who understood the request named the ready flow and not the moment: the new flow, started when the supplier accepts, would still ask for photos of work not done yet.</summary>
+    [PostgresFact]
+    public async Task Flow_StartedBeforeTheEnd_WhenTheReadyOneFoundStartsThere_StartsThereToo()
+    {
+        var world = await WorldAsync();
+        var script = Thinks(
+            Understood("automation", AsksThePhotos, ready: "missing-photos"),
+            Flow("Foto delle pulizie", "Chiede le foto che mancano.", AskingForProof(), [On("supplierJobAgreed")]),
+            Json(new { steps = AskingForProof() }));
+
+        var draft = await StartAsync(Client(world.OwnerId), AsksThePhotos);
+
+        Assert.Equal(("proposal", 0), (StatusOf(draft), script.Remaining));
+        var proposal = AgentRequestState.FromStored((await StoredAsync(IdOf(draft))).StateJson).Proposal!;
+        Assert.Equal("activityCompleted", Assert.Single(proposal.Definition.Triggers).Event);
+        Assert.DoesNotContain(proposal.Definition.Steps, step => step.Tools.Contains("cleaning.ask_proof"));
+    }
+
+    /// <summary>«Vorrei sapere appena confermano»: the only payment in the list was taken for it, and then the routine came without its body until no call was left.</summary>
+    [PostgresFact]
+    public async Task Alert_WrittenWithoutItsBodyToTheEnd_IsProposedAnyway_AndNoPaymentWasShown()
+    {
+        var world = await WorldAsync();
+        const string Text = "Vorrei sapere appena qualcuno mi conferma la pulizia";
+        var empty = new { steps = new[] { new { key = "notifica", kind = "routine", title = "Avviso" } } };
+        var script = Thinks(
+            Understood("automation", Text, starts: ["supplierJobAgreed"], routine: true),
+            Flow("Conferme delle pulizie", "Ti avvisa quando una pulizia è confermata.", [new { key = "notifica", kind = "routine", title = "Avviso" }], [On("supplierJobAgreed")]),
+            Json(empty), Json(empty));
+
+        var draft = await StartAsync(Client(world.OwnerId), Text);
+
+        Assert.Equal(("proposal", 0), (StatusOf(draft), script.Remaining));
+        Assert.DoesNotContain("- supplier.payment:", string.Join('\n', script.Requests.Select(request => request.System)), StringComparison.Ordinal);
+        var routine = Assert.Single(AgentRequestState.FromStored((await StoredAsync(IdOf(draft))).StateJson).Proposal!.Routines).Routine;
+        Assert.Equal((RoutineEventType.SupplierJobAgreed, RoutineActionType.NotifyTeam), (routine.Event, Assert.Single(routine.Actions).Type));
+    }
+
     /// <summary>«Se il controllo dice no, fai questo» written as work sent back to the step that comes after: there is one way to read it, and no call is spent on it.</summary>
     [PostgresFact]
     public async Task Work_SentOnToTheStepThatComesAfter_NeedsNoCorrection()

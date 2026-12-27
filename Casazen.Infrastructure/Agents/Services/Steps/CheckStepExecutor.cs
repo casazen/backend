@@ -34,6 +34,7 @@ public sealed class CheckStepExecutor(IAgentGoalCheckCatalog checks, IOptions<Ag
                 new AgentCheckContext(context.OrgId, context.Subject, context.UserId, context.Now, context.Deadline, context.DryRun, context.Step.Key, context.IdempotencyKey, context.Limits.MaxAmount, context.Limits.Currency, context.Limits.PropertyIds)
                 {
                     IsTrial = context.DryRun && context.RunId is null,
+                    WorkedOnAJob = context.WorkedOnAJob,
                 },
                 ct);
             span?.SetTag(AgentTelemetryNames.Check, code).SetTag(AgentTelemetryNames.Reason, result.ReasonCode);

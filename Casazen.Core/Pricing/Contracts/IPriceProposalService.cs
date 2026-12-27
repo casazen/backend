@@ -1,4 +1,6 @@
 using Casazen.Core.Authorization;
+using Casazen.Core.Calendar.Contracts;
+using Casazen.Core.Pricing.Enums;
 
 namespace Casazen.Core.Pricing.Contracts;
 
@@ -47,51 +49,26 @@ public sealed record PriceProposalRequest(IReadOnlyList<Guid> PropertyIds, DateO
     public bool ReplaceWrittenByHand { get; init; }
 }
 
-public enum PriceChannelWay
-{
-    /// <summary>The site and the direct booking of CasaZen read the price where it is.</summary>
-    Direct,
-
-    ChannelManager,
-
-    /// <summary>An iCal calendar carries the taken nights and nothing else.</summary>
-    CalendarOnly,
-}
-
-public sealed record PriceChannel(string Name, PriceChannelWay Way, bool Receives);
-
 public sealed record PriceNight(DateOnly Date, decimal Before, decimal After, PriceReason Why, bool Taken)
 {
     public bool Changes => Before != After;
+
+    public RevenueHold Hold { get; init; }
 }
 
-public sealed record PriceProposalHouse(Guid PropertyId, string Name, string Currency, IReadOnlyList<PriceNight> Nights, IReadOnlyList<PriceChannel> Channels, bool RoomNotChosen);
+public sealed record PriceProposalHouse(Guid PropertyId, string Name, string Currency, IReadOnlyList<PriceNight> Nights, IReadOnlyList<CalendarChannel> Channels, bool RoomNotChosen);
 
-public sealed record PriceProposal(IReadOnlyList<PriceProposalHouse> Houses, PriceProposalMark Mark)
+public sealed record PriceProposal(IReadOnlyList<PriceProposalHouse> Houses, CalendarProposalMark Mark)
 {
     public int ChangedNights => Houses.Sum(house => house.Nights.Count(night => night.Changes));
+
+    public bool IsHeld => Houses.Any(house => house.Nights.Any(night => night.Hold != RevenueHold.None));
+
+    /// <summary>The periods of the revenue strategy that left some nights as they were.</summary>
+    public IReadOnlyList<string> LeftOutFor { get; init; } = [];
 }
 
-/// <summary>What a yes is given to: the prices as they were and as they would be, night by night.</summary>
-public sealed record PriceProposalMark(string Before, string After)
-{
-    public override string ToString() => $"{Before}-{After}";
-}
-
-public enum PriceApplyOutcome
-{
-    Applied,
-
-    /// <summary>The same proposal was already carried out.</summary>
-    AlreadyApplied,
-
-    /// <summary>The prices moved after the proposal: nothing is written, and <c>Proposal</c> says how they are now.</summary>
-    Changed,
-
-    NothingToChange,
-}
-
-public sealed record PriceApplyResult(PriceApplyOutcome Outcome, PriceProposal Proposal);
+public sealed record PriceApplyResult(CalendarProposalOutcome Outcome, PriceProposal Proposal);
 
 /// <summary>
 /// A change of the prices of some nights, seen before it is made. CasaZen has one price for a night: it is the same for every channel, and the proposal says which channels receive it.

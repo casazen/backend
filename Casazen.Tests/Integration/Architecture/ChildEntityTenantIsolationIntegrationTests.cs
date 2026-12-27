@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using Casazen.Core.Entities;
 using Casazen.Core.Enums;
 using Casazen.Core.Multitenancy;
+using Casazen.Core.Pricing.Entities;
 using Casazen.Core.Utilities;
 using Casazen.Infrastructure.Data;
 using Casazen.Tests.Integration.Postgres;
@@ -109,6 +110,13 @@ public class ChildEntityTenantIsolationIntegrationTests : IClassFixture<OtaPartn
             Assert.Null(await dbB.AlloggiatiWebReports.FindAsync(s.ReportA));
             Assert.Null(await dbB.GuestCheckInSessions.FindAsync(s.SessionA));
 
+            Assert.False(await dbB.OrgRevenueStrategies.AnyAsync(r => r.OrgId == s.PropertyA.OrgId));
+            Assert.False(await dbB.PropertyRevenueLimits.AnyAsync(l => l.PropertyId == s.PropertyA.Id));
+            Assert.False(await dbB.RevenuePeriods.AnyAsync(p => p.OrgId == s.PropertyA.OrgId));
+            Assert.False(await dbB.RevenuePeriodProperties.AnyAsync(l => l.PropertyId == s.PropertyA.Id));
+
+            Assert.Equal(0, await dbB.PropertyRevenueLimits.Where(l => l.PropertyId == s.PropertyA.Id).ExecuteDeleteAsync());
+            Assert.Equal(0, await dbB.RevenuePeriods.Where(p => p.OrgId == s.PropertyA.OrgId).ExecuteDeleteAsync());
             Assert.Equal(0, await dbB.PropertyDocuments.Where(d => d.Id == s.DocumentA).ExecuteDeleteAsync());
             Assert.Equal(0, await dbB.PricingHistories.Where(h => h.PropertyId == s.PropertyA.Id).ExecuteDeleteAsync());
             Assert.Equal(0, await dbB.AlloggiatiWebReports
@@ -126,6 +134,8 @@ public class ChildEntityTenantIsolationIntegrationTests : IClassFixture<OtaPartn
         Assert.Equal(2, await dbA.PricingHistories.CountAsync(h => h.PropertyId == s.PropertyA.Id));
         Assert.Equal(AlloggiatiWebStatus.DaInviare, (await dbA.AlloggiatiWebReports.FindAsync(s.ReportA))!.Status);
         Assert.Equal(GuestCheckInSessionStatus.Inviato, (await dbA.GuestCheckInSessions.FindAsync(s.SessionA))!.Status);
+        Assert.Equal(90m, await dbA.PropertyRevenueLimits.Where(l => l.PropertyId == s.PropertyA.Id).Select(l => l.PriceFloor).SingleAsync());
+        Assert.Equal(s.PropertyA.Id, Assert.Single((await dbA.RevenuePeriods.Include(p => p.Properties).SingleAsync()).Properties).PropertyId);
         Assert.Null(await dbA.PropertyDocuments.FindAsync(s.DocumentB));
     }
 
@@ -239,6 +249,17 @@ public class ChildEntityTenantIsolationIntegrationTests : IClassFixture<OtaPartn
             TokenHash = Guid.NewGuid().ToString("N"),
             ExpiresAt = now.AddDays(7),
         };
+        db.OrgRevenueStrategies.Add(new OrgRevenueStrategy { OrgId = propertyA.OrgId, MaxDropPercent = 20 });
+        db.PropertyRevenueLimits.Add(new PropertyRevenueLimit { OrgId = propertyA.OrgId, PropertyId = propertyA.Id, PriceFloor = 90m });
+        db.RevenuePeriods.Add(new RevenuePeriod
+        {
+            OrgId = propertyA.OrgId,
+            Name = "Fiera TEST",
+            FromDate = new DateOnly(2027, 6, 20),
+            ToDate = new DateOnly(2027, 6, 24),
+            AllProperties = false,
+            Properties = [new RevenuePeriodProperty { OrgId = propertyA.OrgId, PropertyId = propertyA.Id }],
+        });
         db.AlloggiatiWebReports.Add(reportA);
         db.GuestCheckInSessions.Add(sessionA);
         await db.SaveChangesAsync();

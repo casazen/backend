@@ -100,13 +100,16 @@ public sealed record CleaningCandidate(Guid SupplierId, string Name, bool Own, b
 /// <summary>The first suppliers the screen offers for a cleaning, in its order. <paramref name="LeftOut"/> more follow them: a list that was cut is never read as the whole of them.</summary>
 public sealed record CleaningCandidates(IReadOnlyList<CleaningCandidate> Shown, int LeftOut);
 
+/// <summary>A stay that is over, looked at from a moment of its past. For the trials, never for a decision.</summary>
+/// <param name="WithRequests">The requests there were at that moment, each as it was then. Without them nobody had been asked yet.</param>
+public sealed record CleaningPast(DateTime Moment, bool WithRequests);
+
 public interface ICleaningCaseReader
 {
     /// <summary>
-    /// The cleaning after one departure as it is now. <paramref name="asOf"/> looks at a stay that is over as if its departure were still ahead and nobody had been asked: it is
-    /// for the trials on past stays, never for a decision.
+    /// The cleaning after one departure as it is now, or as it was at a moment of its <paramref name="past"/>. The house, the stay and who arrives next are always the ones of today.
     /// </summary>
-    Task<CleaningCase?> ReadAsync(Guid orgId, Guid bookingId, DateTime? asOf = null, CancellationToken cancellationToken = default);
+    Task<CleaningCase?> ReadAsync(Guid orgId, Guid bookingId, CleaningPast? past = null, CancellationToken cancellationToken = default);
 
     Task<CleaningCandidates> CandidatesAsync(Guid orgId, CleaningCase cleaning, CancellationToken cancellationToken = default);
 

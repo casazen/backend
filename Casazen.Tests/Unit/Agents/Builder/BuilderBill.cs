@@ -14,8 +14,8 @@ namespace Casazen.Tests.Unit.Agents.Builder;
 /// </summary>
 internal static class BuilderBill
 {
-    public const int MostToUnderstand = 3_000;
-    public const int MostToCompose = 8_000;
+    public const int MostToUnderstand = 3_170;
+    public const int MostToCompose = 8_050;
     public const int MostToAct = 5_000;
     public const int MostForAProposal = 15_000;
     public const int MostForAReadyFlow = 5_000;

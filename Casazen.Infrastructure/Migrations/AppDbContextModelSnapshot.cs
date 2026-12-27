@@ -25065,6 +25065,155 @@ namespace Casazen.Infrastructure.Migrations
                     b.ToTable("OwnerDocumentReads");
                 });
 
+            modelBuilder.Entity("Casazen.Core.Pricing.Entities.OrgRevenueStrategy", b =>
+                {
+                    b.Property<Guid>("OrgId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int?>("LastMinuteDays")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("MaxDropPercent")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("MaxRaisePercent")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("MinNightsAtLeast")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("MinNightsAtMost")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Priority")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<int?>("TargetOccupancyPercent")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("UpdatedByUserId")
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)");
+
+                    b.HasKey("OrgId");
+
+                    b.ToTable("OrgRevenueStrategies", t =>
+                        {
+                            t.HasCheckConstraint("CK_OrgRevenueStrategies_LastMinuteDays", "(\"LastMinuteDays\" IS NULL OR \"LastMinuteDays\" BETWEEN 1 AND 60)");
+
+                            t.HasCheckConstraint("CK_OrgRevenueStrategies_MaxDropPercent", "(\"MaxDropPercent\" IS NULL OR \"MaxDropPercent\" BETWEEN 1 AND 90)");
+
+                            t.HasCheckConstraint("CK_OrgRevenueStrategies_MaxRaisePercent", "(\"MaxRaisePercent\" IS NULL OR \"MaxRaisePercent\" BETWEEN 1 AND 200)");
+
+                            t.HasCheckConstraint("CK_OrgRevenueStrategies_MinNights", "(\"MinNightsAtLeast\" IS NULL OR \"MinNightsAtLeast\" BETWEEN 1 AND 30) AND (\"MinNightsAtMost\" IS NULL OR \"MinNightsAtMost\" BETWEEN 1 AND 30) AND (\"MinNightsAtLeast\" IS NULL OR \"MinNightsAtMost\" IS NULL OR \"MinNightsAtMost\" >= \"MinNightsAtLeast\")");
+
+                            t.HasCheckConstraint("CK_OrgRevenueStrategies_TargetOccupancyPercent", "(\"TargetOccupancyPercent\" IS NULL OR \"TargetOccupancyPercent\" BETWEEN 10 AND 100)");
+                        });
+                });
+
+            modelBuilder.Entity("Casazen.Core.Pricing.Entities.PropertyRevenueLimit", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("OrgId")
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal?>("PriceCeiling")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<decimal?>("PriceFloor")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<Guid>("PropertyId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OrgId");
+
+                    b.HasIndex("PropertyId")
+                        .IsUnique()
+                        .HasDatabaseName("UIX_PropertyRevenueLimits_PropertyId");
+
+                    b.ToTable("PropertyRevenueLimits", t =>
+                        {
+                            t.HasCheckConstraint("CK_PropertyRevenueLimits_Prices", "(\"PriceFloor\" IS NULL OR (\"PriceFloor\" >= 0.01 AND \"PriceFloor\" <= 100000)) AND (\"PriceCeiling\" IS NULL OR (\"PriceCeiling\" >= 0.01 AND \"PriceCeiling\" <= 100000)) AND (\"PriceFloor\" IS NULL OR \"PriceCeiling\" IS NULL OR \"PriceCeiling\" >= \"PriceFloor\")");
+                        });
+                });
+
+            modelBuilder.Entity("Casazen.Core.Pricing.Entities.RevenuePeriod", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("AllProperties")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Demand")
+                        .IsRequired()
+                        .HasMaxLength(8)
+                        .HasColumnType("character varying(8)");
+
+                    b.Property<DateOnly>("FromDate")
+                        .HasColumnType("date");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)");
+
+                    b.Property<Guid>("OrgId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateOnly>("ToDate")
+                        .HasColumnType("date");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OrgId", "FromDate");
+
+                    b.ToTable("RevenuePeriods", t =>
+                        {
+                            t.HasCheckConstraint("CK_RevenuePeriods_Dates", "\"ToDate\" >= \"FromDate\" AND \"ToDate\" - \"FromDate\" < 366");
+                        });
+                });
+
+            modelBuilder.Entity("Casazen.Core.Pricing.Entities.RevenuePeriodProperty", b =>
+                {
+                    b.Property<Guid>("PeriodId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("PropertyId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("OrgId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("PeriodId", "PropertyId");
+
+                    b.HasIndex("OrgId");
+
+                    b.HasIndex("PropertyId");
+
+                    b.ToTable("RevenuePeriodProperties");
+                });
+
             modelBuilder.Entity("Casazen.Core.Properties.Entities.OrgPropertyDefaults", b =>
                 {
                     b.Property<Guid>("OrgId")
@@ -30125,6 +30274,62 @@ namespace Casazen.Infrastructure.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("Casazen.Core.Pricing.Entities.OrgRevenueStrategy", b =>
+                {
+                    b.HasOne("Casazen.Core.Entities.Org", "Org")
+                        .WithOne()
+                        .HasForeignKey("Casazen.Core.Pricing.Entities.OrgRevenueStrategy", "OrgId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Org");
+                });
+
+            modelBuilder.Entity("Casazen.Core.Pricing.Entities.PropertyRevenueLimit", b =>
+                {
+                    b.HasOne("Casazen.Core.Entities.Org", null)
+                        .WithMany()
+                        .HasForeignKey("OrgId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Casazen.Core.Entities.Property", null)
+                        .WithMany()
+                        .HasForeignKey("PropertyId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Casazen.Core.Pricing.Entities.RevenuePeriod", b =>
+                {
+                    b.HasOne("Casazen.Core.Entities.Org", null)
+                        .WithMany()
+                        .HasForeignKey("OrgId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Casazen.Core.Pricing.Entities.RevenuePeriodProperty", b =>
+                {
+                    b.HasOne("Casazen.Core.Entities.Org", null)
+                        .WithMany()
+                        .HasForeignKey("OrgId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Casazen.Core.Pricing.Entities.RevenuePeriod", null)
+                        .WithMany("Properties")
+                        .HasForeignKey("PeriodId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Casazen.Core.Entities.Property", null)
+                        .WithMany()
+                        .HasForeignKey("PropertyId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Casazen.Core.Properties.Entities.OrgPropertyDefaults", b =>
                 {
                     b.HasOne("Casazen.Core.Entities.CancellationPolicy", null)
@@ -30384,6 +30589,11 @@ namespace Casazen.Infrastructure.Migrations
             modelBuilder.Entity("Casazen.Core.Entities.WhatsAppThread", b =>
                 {
                     b.Navigation("Messages");
+                });
+
+            modelBuilder.Entity("Casazen.Core.Pricing.Entities.RevenuePeriod", b =>
+                {
+                    b.Navigation("Properties");
                 });
 #pragma warning restore 612, 618
         }

@@ -16,7 +16,7 @@ public abstract class CleaningCheck(CleaningDesk desk) : IAgentGoalCheck
     {
         ArgumentNullException.ThrowIfNull(context);
 
-        var look = !context.IsTrial ? CleaningLook.AsItIs : context.Subject.Job() is null ? CleaningLook.BeforeTheDeparture : CleaningLook.AsTheJobWasLeft;
+        var look = context.IsTrial ? CleaningLook.OfATrial(context.Subject.Job() is not null, context.Subject.OnlyObserved, context.Subject.LateAt) : CleaningLook.AsItIs;
         if (context.Subject.BookingId is not { } bookingId || await desk.OpenAsync(context.OrgId, bookingId, null, look, ct) is not { } dossier)
             return AgentCheckResult.No(BookingCleaningAssignRules.BookingNotFound);
 
@@ -24,8 +24,9 @@ public abstract class CleaningCheck(CleaningDesk desk) : IAgentGoalCheck
         return verdict.Passed switch
         {
             true => AgentCheckResult.Yes(verdict.Code) with { Evidence = CleaningDesk.Evidence(dossier.Case) },
-            // In a trial the request was never sent: that nobody accepted it says nothing against the flow. What a job that is closed left undone stays so whatever the flow does.
-            false when !context.DryRun || verdict.Code is CleaningCaseCodes.PhotosMissing or CleaningCaseCodes.ListOpen =>
+            // In a trial the request was never sent: that nobody accepted it says nothing against the flow. What a job that is closed left undone stays so whatever the flow does,
+            // and so does what the flow finds before it did anything about it.
+            false when !context.DryRun || (look.SeesTheRequestsOfThen && !context.WorkedOnAJob) || verdict.Code is CleaningCaseCodes.PhotosMissing or CleaningCaseCodes.ListOpen =>
                 AgentCheckResult.No(verdict.Code) with { Evidence = CleaningDesk.Evidence(dossier.Case) },
             _ => AgentCheckResult.NotYet(verdict.Code) with { LookAgainAt = CleaningCaseRules.ChangesAt(dossier.Case, dossier.Now, dossier.ProofAskedAt) },
         };

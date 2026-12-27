@@ -21,7 +21,7 @@ internal static class AgentClosing
     private static readonly HashSet<string> LastActions = new(StringComparer.Ordinal)
     {
         "supplier.request", "supplier.replace", "supplier.remind", "supplier.accept_offer", "cleaning.move", "cleaning.ask_proof", "guests.send_house_notice", "guests.reply",
-        "stays.offer_change", "stays.say_not_possible", "bookings.create", "pricing.apply",
+        "stays.offer_change", "stays.say_not_possible", "bookings.create", "pricing.apply", "calendar.apply_rules", "pricing.set_stay_discounts",
     };
 
     private static readonly ConcurrentDictionary<string, string> Schemas = new(StringComparer.Ordinal);

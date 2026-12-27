@@ -306,7 +306,7 @@ public sealed class AgentStepExecutor(
         }
 
         var result = await runner.RunAsync(
-            tool.Name, new AgentToolCall(context.OrgId, context.UserId, context.RunId, context.IdempotencyKey, pending.Arguments, context.DryRun) { OfAJob = context.Subject.Job() is not null },
+            tool.Name, new AgentToolCall(context.OrgId, context.UserId, context.RunId, context.IdempotencyKey, pending.Arguments, context.DryRun).About(context.Subject),
             context.Limits, ct);
         var facts = result.Confirmation?.Facts ?? new Dictionary<string, string>();
         var evidence = result.Evidence ?? [];

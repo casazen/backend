@@ -2,7 +2,9 @@ using System.Text.Json;
 using Casazen.Core.Agents;
 using Casazen.Core.Agents.Enums;
 using Casazen.Core.Agents.Models;
+using Casazen.Core.Entities.Enums;
 using Casazen.Infrastructure.Agents.Services.Builder;
+using Casazen.Infrastructure.Routines.Services;
 using Xunit;
 
 namespace Casazen.Tests.Unit.Agents.Builder;
@@ -74,6 +76,40 @@ public class BuilderPlanRepairTests
         Assert.Null(repaired[0].OnReject);
         Assert.Equal("step.controlla.rejected", repaired[1].When);
     }
+
+    private static PlanAnswer RoutineWithoutABody(params string[] starts) => new()
+    {
+        Name = "Conferme",
+        Words = "Ti avvisa quando la pulizia è confermata.",
+        Checks = ["steps.completed"],
+        Starts = [.. starts.Select(name => new AgentFlowTrigger { Kind = AgentTriggerKind.Event, Event = name })],
+        Steps = [new PlanStep { Key = "notifica", Kind = "routine", Title = "Avviso" }],
+    };
+
+    [Theory]
+    [InlineData("vorrei sapere appena qualcuno mi conferma la pulizia")]
+    [InlineData("avvisami quando il fornitore accetta")]
+    [InlineData("let me know as soon as the cleaner says yes")]
+    public void Alert_WrittenWithoutItsBody_IsTheOneItsStartSays(string said)
+    {
+        var plan = BuilderPlanRepair.AsAlert(RoutineWithoutABody("supplierJobAgreed"), said)!;
+
+        var routine = RoutineProposalPrompt.Read(Assert.Single(plan.Steps!).Routine!.Value, Abilities.Routine!)!;
+        Assert.Equal((RoutineEventType.SupplierJobAgreed, "Conferme"), (routine.Event, routine.Name));
+        Assert.Equal(RoutineActionType.NotifyTeam, Assert.Single(routine.Actions).Type);
+        Assert.Null(plan.Starts);
+    }
+
+    [Theory]
+    [InlineData("quando confermano la pulizia avvisa l'ospite che arriva e fammi sapere")]
+    [InlineData("avvisami quando confermano una pulizia sopra i 100 euro")]
+    [InlineData("quando confermano la pulizia metti un'etichetta")]
+    public void Alert_ThatIsNotAllTheyAsked_IsNotWrittenForTheModel(string said) =>
+        Assert.Null(BuilderPlanRepair.AsAlert(RoutineWithoutABody("supplierJobAgreed"), said));
+
+    [Fact]
+    public void Alert_WithTwoStarts_IsNotWrittenForTheModel() =>
+        Assert.Null(BuilderPlanRepair.AsAlert(RoutineWithoutABody("supplierJobAgreed", "supplierJobDeclined"), "avvisami quando rispondono"));
 
     [Fact]
     public void Work_SentBackToAStepBefore_StaysAsItWasWritten()

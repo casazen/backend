@@ -143,9 +143,14 @@ internal static partial class BuilderPrompts
             : text.Append(focus.Functions.Count > 0 ? "\n" : string.Empty).Append("Others, by area, only if the job needs them: CasaZen describes the ones you use, and you can correct the flow. ").Append(ByArea(others));
     }
 
+    private static IEnumerable<(AgentStepKind Kind, List<AgentStepTarget> Targets)> TargetsOf(BuilderAbilities abilities, BuilderFocus focus) =>
+        abilities.Targets
+            .Select(list => (list.Key, Targets: list.Value.Where(target => focus.Pays || list.Key != AgentStepKind.Builtin || target.Target != AgentBuiltinKeys.SupplierPayment).ToList()))
+            .Where(list => list.Targets.Count > 0);
+
     private static StringBuilder OtherKinds(this StringBuilder text, BuilderContext context, BuilderFocus focus)
     {
-        foreach (var (kind, targets) in context.Abilities.Targets)
+        foreach (var (kind, targets) in TargetsOf(context.Abilities, focus))
             text.Section($"Targets of a {NameOf(kind)} step").AppendJoin('\n', targets.Select(target => $"- {target.Target}: {target.Meaning}"));
         if (focus.Scripts)
             text.Section("Scripts").Append(ScriptRules);
@@ -189,7 +194,7 @@ internal static partial class BuilderPrompts
                      (AgentStepKind.Agent, "agent: somebody has to understand a text or a photo, or decide in a situation that is never the same. Fill tools, skills, agentName, message and why."),
                  })
         {
-            if (abilities.Kinds.Contains(kind))
+            if (abilities.Kinds.Contains(kind) && (kind != AgentStepKind.Builtin || TargetsOf(abilities, focus).Any(list => list.Kind == kind)))
                 yield return $"{number++}. {meaning}";
         }
     }

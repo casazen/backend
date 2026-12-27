@@ -38,7 +38,7 @@ public sealed class ManagementWorld : CasazenWebApplicationFactory
     {
         base.ConfigureWebHost(builder);
         builder.ConfigureAppConfiguration((_, config) => config.AddInMemoryCollection(
-            new[] { FeatureFlags.AgentEngine, FeatureFlags.AiTokenCredit, FeatureFlags.OwnerMonthlyStatement, FeatureFlags.OctorateConnector }.ToDictionary(flag => $"Features:{flag}", _ => (string?)"true")));
+            new[] { FeatureFlags.AgentEngine, FeatureFlags.AiTokenCredit, FeatureFlags.OwnerMonthlyStatement, FeatureFlags.OctorateConnector, FeatureFlags.RevenueStrategy }.ToDictionary(flag => $"Features:{flag}", _ => (string?)"true")));
         builder.ConfigureTestServices(services =>
         {
             services.RemoveAll<TimeProvider>();

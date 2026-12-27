@@ -131,7 +131,7 @@ public sealed class StaySayNotPossibleTool(
         if (look.Wish is not { } wish)
             return Refused(StayToolCodes.NoChange);
 
-        var history = await log.ReadAsync(call.OrgId, look.Booking.Id, call.RunId, ct);
+        var history = await log.ReadAsync(call.OrgId, look.Booking.Id, call.RunId, null, ct);
         if (ReasonOf(look, history) is not { } reason)
             return Refused(look.Refusal ?? StayToolCodes.IsPossible, StayChangeDesk.Describe(look));
 

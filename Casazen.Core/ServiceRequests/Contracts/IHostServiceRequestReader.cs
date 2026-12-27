@@ -56,6 +56,9 @@ public interface IHostServiceRequestReader
 {
     Task<HostServiceRequestPage> ListAsync(HostScope scope, HostServiceRequestQuery query, CancellationToken cancellationToken = default);
 
+    /// <summary>The list as it was at a moment of the past, newest first, among the last <see cref="HostServiceRequestLimits.MaxPageSize"/> requests there were. For the trials, never for a decision.</summary>
+    Task<IReadOnlyList<ServiceRequest>> ListAtAsync(HostScope scope, HostServiceRequestQuery query, DateTime moment, CancellationToken cancellationToken = default);
+
     Task<HostServiceRequestCounts> CountAsync(HostScope scope, HostServiceRequestQuery query, CancellationToken cancellationToken = default);
 
     /// <summary>What the requests that are not over cost the host, one sum for each currency: the same amount each one shows in the list.</summary>

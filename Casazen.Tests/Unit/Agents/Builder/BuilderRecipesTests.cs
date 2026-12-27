@@ -103,7 +103,7 @@ public class BuilderRecipesTests
         var recipes = Skilled.Ready.Where(flow => flow.Origin == BuilderReadyOrigin.Recipe).ToList();
 
         Assert.Equal(BuilderRecipes.Keys.Order(), recipes.Select(recipe => recipe.Key).Order());
-        Assert.InRange(recipes.Count, 15, 25);
+        Assert.InRange(recipes.Count, 15, 30);
         Assert.DoesNotContain(recipes, recipe => recipe.Definition.UsesAi());
         Assert.Empty(BuilderRecipes.Keys.Intersect(BuilderWholeCatalog.Abilities.Ready.Select(flow => flow.Key)));
     }
@@ -126,12 +126,30 @@ public class BuilderRecipesTests
     [InlineData("supplier.remind", "silent-suppliers")]
     [InlineData("pricing.apply", "empty-nights-discount")]
     [InlineData("stays.offer_change", "free-night-offer")]
+    [InlineData("calendar.apply_rules", "fill-gaps")]
+    [InlineData("marketing.prepare_campaign", "quiet-weeks-campaign")]
+    [InlineData("revenue.strategy", "event-invitation")]
     public void Recipe_WithoutOneOfItsFunctions_IsNotThere(string function, string recipe)
     {
         var abilities = BuilderCatalog.WithRecipes(BuilderWholeCatalog.Abilities with { Tools = [.. BuilderWholeCatalog.Tools.Where(tool => tool.Name != function)] }, "it");
 
         Assert.DoesNotContain(abilities.Ready, flow => flow.Key == recipe);
         Assert.Contains(abilities.Ready, flow => flow.Key == "arrival-directions");
+    }
+
+    /// <summary>With the revenue strategy the numbers are the ones of the organization, and the words say it; without it the flow stays as it was.</summary>
+    [Theory]
+    [InlineData("empty-nights-discount")]
+    [InlineData("full-house-raise")]
+    public void Recipe_OfPrices_KeepsToTheStrategyOnlyWhereThereIsOne(string key)
+    {
+        var without = BuilderCatalog.WithRecipes(BuilderWholeCatalog.Abilities with { Tools = [.. BuilderWholeCatalog.Tools.Where(tool => tool.Name != "revenue.strategy")] }, "it").Ready.Single(flow => flow.Key == key);
+        var with = Skilled.Ready.Single(flow => flow.Key == key);
+
+        Assert.DoesNotContain("revenue.strategy", BuilderFlowText.FunctionsOf(without.Definition));
+        Assert.DoesNotContain("strategia", without.Description, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("revenue.strategy", BuilderFlowText.FunctionsOf(with.Definition));
+        Assert.Contains("strategia", with.Description, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
@@ -166,6 +184,14 @@ public class BuilderRecipesTests
     [InlineData("Every Friday prepare the payments of the finished jobs", "weekly-supplier-payments")]
     [InlineData("Il lunedì abbassa il prezzo delle notti rimaste vuote", "empty-nights-discount")]
     [InlineData("Give a last minute discount on the empty nights", "empty-nights-discount")]
+    [InlineData("Ogni settimana controlla i buchi tra le prenotazioni e adatta il minimo", "fill-gaps")]
+    [InlineData("Every Monday fix the gaps nobody can book", "fill-gaps")]
+    [InlineData("Quando la casa è quasi tutta prenotata aumenta il prezzo delle notti rimaste", "full-house-raise")]
+    [InlineData("Raise the prices when occupancy is high", "full-house-raise")]
+    [InlineData("Se il mese prossimo è mezzo vuoto prepara una mail per chi è già venuto", "quiet-weeks-campaign")]
+    [InlineData("When occupancy is low email past guests", "quiet-weeks-campaign")]
+    [InlineData("Prima di ogni evento segnato manda un invito agli ospiti", "event-invitation")]
+    [InlineData("Invite past guests before every big event", "event-invitation")]
     [InlineData("Se dopo la partenza la casa resta libera, offri all'ospite una notte in più a 70 euro", "free-night-offer")]
     [InlineData("If nobody arrives after a guest, offer them one more night", "free-night-offer")]
     [InlineData("Quando annullano una prenotazione avvisa la squadra", "cancellation-alert")]

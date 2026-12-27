@@ -112,8 +112,13 @@ public sealed class AgentOutsideWords(AppDbContext db, IAgentTextRenderer texts,
         var guests = await db.Guests.AsNoTracking().Where(guest => guest.OrgId == orgId && ids.Contains(guest.Id))
             .Select(guest => new { guest.Id, guest.FirstName, guest.LastName }).ToListAsync(ct);
 
+        var groups = await db.GuestSegments.AsNoTracking().Where(group => group.OrgId == orgId && ids.Contains(group.Id))
+            .Select(group => new { group.Id, group.Name }).ToListAsync(ct);
+
         foreach (var (id, name) in houses)
             labels[id] = name;
+        foreach (var group in groups)
+            labels[group.Id] = group.Name;
         foreach (var guest in guests)
             labels[guest.Id] = $"{guest.FirstName} {guest.LastName}".Trim();
         foreach (var stay in stays)

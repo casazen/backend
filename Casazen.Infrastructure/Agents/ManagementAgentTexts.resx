@@ -30,6 +30,51 @@
   <data name="AgentToolNewsPricingApplyV1" xml:space="preserve">
     <value>Adesso puoi applicare una proposta di prezzi con un solo sì.</value>
   </data>
+  <data name="AgentToolCalendarOutlook" xml:space="preserve">
+    <value>Occupazione e notti libere</value>
+  </data>
+  <data name="AgentToolCalendarOutlookDetail" xml:space="preserve">
+    <value>Conta per ogni casa le notti prese, chiuse e libere di un periodo e trova i buchi tra i soggiorni che nessuno può prenotare.</value>
+  </data>
+  <data name="AgentToolNewsCalendarOutlookV1" xml:space="preserve">
+    <value>Adesso puoi chiedere come va un periodo: occupazione, notti libere e buchi che nessuno può prenotare.</value>
+  </data>
+  <data name="AgentToolCalendarProposeRules" xml:space="preserve">
+    <value>Prova un cambio di regole del calendario</value>
+  </data>
+  <data name="AgentToolCalendarProposeRulesDetail" xml:space="preserve">
+    <value>Calcola soggiorno minimo, arrivi e partenze prima e dopo, notte per notte, anche per riempire i buchi tra i soggiorni. Non scrive nulla.</value>
+  </data>
+  <data name="AgentToolNewsCalendarProposeRulesV1" xml:space="preserve">
+    <value>Adesso puoi far preparare un cambio di soggiorno minimo, arrivi o partenze, anche per riempire i buchi tra due soggiorni.</value>
+  </data>
+  <data name="AgentToolCalendarApplyRules" xml:space="preserve">
+    <value>Cambia le regole del calendario</value>
+  </data>
+  <data name="AgentToolCalendarApplyRulesDetail" xml:space="preserve">
+    <value>Scrive sul calendario le regole che hai visto nella proposta. Chiede sempre il tuo sì.</value>
+  </data>
+  <data name="AgentToolNewsCalendarApplyRulesV1" xml:space="preserve">
+    <value>Adesso puoi applicare un cambio di regole del calendario con un solo sì.</value>
+  </data>
+  <data name="AgentToolPricingStayDiscounts" xml:space="preserve">
+    <value>Leggi gli sconti per soggiorni lunghi</value>
+  </data>
+  <data name="AgentToolPricingStayDiscountsDetail" xml:space="preserve">
+    <value>Dice da quante notti parte ogni sconto di una casa e di quanto è. Gli sconti valgono per le prenotazioni dirette e per quelle inserite a mano, non sui portali.</value>
+  </data>
+  <data name="AgentToolNewsPricingStayDiscountsV1" xml:space="preserve">
+    <value>Adesso puoi chiedere quali sconti per soggiorni lunghi ha ogni casa.</value>
+  </data>
+  <data name="AgentToolPricingSetStayDiscounts" xml:space="preserve">
+    <value>Imposta gli sconti per soggiorni lunghi</value>
+  </data>
+  <data name="AgentToolPricingSetStayDiscountsDetail" xml:space="preserve">
+    <value>Sostituisce gli sconti per soggiorni lunghi delle case che indichi. Chiede sempre il tuo sì.</value>
+  </data>
+  <data name="AgentToolNewsPricingSetStayDiscountsV1" xml:space="preserve">
+    <value>Adesso puoi cambiare gli sconti per soggiorni lunghi di più case con un solo sì.</value>
+  </data>
   <data name="AgentToolOwnersList" xml:space="preserve">
     <value>Proprietari e case</value>
   </data>
@@ -166,7 +211,49 @@
     <value>Una notte passata non si può più cambiare</value>
   </data>
   <data name="AgentReasonCalendarDayRuleNothingToChange" xml:space="preserve">
-    <value>I prezzi sono già così</value>
+    <value>Nessuna notte da cambiare nel periodo e nei giorni chiesti</value>
+  </data>
+  <data name="AgentReasonCalendarDayRuleInvalidStay" xml:space="preserve">
+    <value>Il soggiorno minimo non può superare quello massimo della stessa notte</value>
+  </data>
+  <data name="AgentReasonCalendarOutlookPeriodOver" xml:space="preserve">
+    <value>Il periodo è già passato</value>
+  </data>
+  <data name="AgentReasonCalendarRulesProposed" xml:space="preserve">
+    <value>{nights} notti cambierebbero: ora {before}, poi {after}</value>
+  </data>
+  <data name="AgentReasonCalendarRulesProposedShort" xml:space="preserve">
+    <value>Ho preparato la proposta delle regole</value>
+  </data>
+  <data name="AgentReasonCalendarRulesNothingToChange" xml:space="preserve">
+    <value>Le regole sono già così</value>
+  </data>
+  <data name="AgentReasonCalendarRulesNoGapsToFill" xml:space="preserve">
+    <value>Nessun buco da riempire: nessun periodo libero è bloccato dal soggiorno minimo</value>
+  </data>
+  <data name="AgentReasonCalendarRulesChanged" xml:space="preserve">
+    <value>Nel frattempo il calendario è cambiato: serve una proposta nuova</value>
+  </data>
+  <data name="AgentReasonCalendarRulesApplied" xml:space="preserve">
+    <value>Regole cambiate per {nights} notti: prima {before}, ora {after}</value>
+  </data>
+  <data name="AgentReasonCalendarRulesAppliedShort" xml:space="preserve">
+    <value>Regole cambiate</value>
+  </data>
+  <data name="AgentReasonCalendarRulesAlreadyApplied" xml:space="preserve">
+    <value>Queste regole erano già sul calendario</value>
+  </data>
+  <data name="AgentReasonPricingStayDiscountsNothingToChange" xml:space="preserve">
+    <value>Gli sconti sono già così</value>
+  </data>
+  <data name="AgentReasonPricingStayDiscountsSaved" xml:space="preserve">
+    <value>Sconti per soggiorni lunghi di {houses}: prima {before}, ora {after}</value>
+  </data>
+  <data name="AgentReasonPricingStayDiscountsSavedShort" xml:space="preserve">
+    <value>Sconti per soggiorni lunghi cambiati</value>
+  </data>
+  <data name="AgentReasonPropertyStayDiscountsInvalid" xml:space="preserve">
+    <value>Gli sconti non sono validi: al massimo cinque, da 2 a 365 notti, con una percentuale tra 1 e 100 e un numero di notti diverso per ognuno</value>
   </data>
   <data name="AgentReasonOwnersAgencyPlanOnly" xml:space="preserve">
     <value>La rendicontazione ai proprietari è nel piano Agency</value>
@@ -305,6 +392,72 @@
   </data>
   <data name="AgentQuestionPricingApplyDetailBare" xml:space="preserve">
     <value>Case: {houses}. Il prezzo cambia sul calendario: i portali collegati a mano li aggiorni tu.</value>
+  </data>
+  <data name="AgentQuestionCalendarApplyRules" xml:space="preserve">
+    <value>Cambio le regole di {nights} notti, dal {from} al {to}? Ora: {before}. Poi: {after}.</value>
+  </data>
+  <data name="AgentQuestionCalendarApplyRulesShort" xml:space="preserve">
+    <value>Cambio le regole del calendario?</value>
+  </data>
+  <data name="AgentQuestionCalendarApplyRulesDetail" xml:space="preserve">
+    <value>Case: {houses}. Arriva da solo su: {channels}. Da aggiornare a mano: {byHand}.</value>
+  </data>
+  <data name="AgentQuestionCalendarApplyRulesDetailShort" xml:space="preserve">
+    <value>Case: {houses}. Arriva da solo su: {channels}.</value>
+  </data>
+  <data name="AgentQuestionCalendarApplyRulesDetailBare" xml:space="preserve">
+    <value>Case: {houses}. Le regole cambiano sul calendario: i portali collegati a mano li aggiorni tu.</value>
+  </data>
+  <data name="AgentQuestionCalendarApplyRulesFillGaps" xml:space="preserve">
+    <value>Cambio il soggiorno minimo di {nights} notti libere che oggi nessuno può prenotare, dal {from} al {to}? Ora: {before}. Poi: {after}.</value>
+  </data>
+  <data name="AgentQuestionCalendarApplyRulesFillGapsShort" xml:space="preserve">
+    <value>Riempio i buchi del calendario?</value>
+  </data>
+  <data name="AgentQuestionCalendarApplyRulesFillGapsDetail" xml:space="preserve">
+    <value>Ogni periodo libero prende un soggiorno minimo lungo quanto il periodo, così si vende come un solo soggiorno: {periods}. Case: {houses}. Arriva da solo su: {channels}. Da aggiornare a mano: {byHand}.</value>
+  </data>
+  <data name="AgentQuestionCalendarApplyRulesFillGapsDetailShort" xml:space="preserve">
+    <value>Ogni periodo libero prende un soggiorno minimo lungo quanto il periodo, così si vende come un solo soggiorno: {periods}. Case: {houses}. Arriva da solo su: {channels}.</value>
+  </data>
+  <data name="AgentQuestionCalendarApplyRulesFillGapsDetailBare" xml:space="preserve">
+    <value>Ogni periodo libero prende un soggiorno minimo lungo quanto il periodo, così si vende come un solo soggiorno: {periods}. Case: {houses}. Le regole cambiano sul calendario: i portali collegati a mano li aggiorni tu.</value>
+  </data>
+  <data name="AgentQuestionPricingSetStayDiscounts" xml:space="preserve">
+    <value>Cambio gli sconti per soggiorni lunghi di {houses}? Ora: {before}. Poi: {after}.</value>
+  </data>
+  <data name="AgentQuestionPricingSetStayDiscountsShort" xml:space="preserve">
+    <value>Cambio gli sconti per soggiorni lunghi?</value>
+  </data>
+  <data name="AgentQuestionPricingSetStayDiscountsDetail" xml:space="preserve">
+    <value>Valgono per le prenotazioni dirette e per i preventivi e le prenotazioni che inserisci a mano in CasaZen. Non arrivano ai portali.</value>
+  </data>
+  <data name="RevenueWordNight" xml:space="preserve">
+    <value>1 notte</value>
+  </data>
+  <data name="RevenueWordNights" xml:space="preserve">
+    <value>{0} notti</value>
+  </data>
+  <data name="RevenueWordMinimum" xml:space="preserve">
+    <value>minimo {0}</value>
+  </data>
+  <data name="RevenueWordMinimumRange" xml:space="preserve">
+    <value>minimo da {0} a {1} notti</value>
+  </data>
+  <data name="RevenueWordArrivalsOpen" xml:space="preserve">
+    <value>arrivi aperti</value>
+  </data>
+  <data name="RevenueWordArrivalsClosed" xml:space="preserve">
+    <value>arrivi chiusi</value>
+  </data>
+  <data name="RevenueWordDeparturesOpen" xml:space="preserve">
+    <value>partenze aperte</value>
+  </data>
+  <data name="RevenueWordDeparturesClosed" xml:space="preserve">
+    <value>partenze chiuse</value>
+  </data>
+  <data name="RevenueWordNoDiscount" xml:space="preserve">
+    <value>nessuno sconto</value>
   </data>
   <data name="AgentQuestionPropertiesCreate" xml:space="preserve">
     <value>Aggiungo la casa {house}?</value>
@@ -710,5 +863,101 @@
   </data>
   <data name="AmenityWorkspace" xml:space="preserve">
     <value>Postazione di lavoro</value>
+  </data>
+  <data name="AgentToolMarketingAudiences" xml:space="preserve">
+    <value>Gruppi di ospiti</value>
+  </data>
+  <data name="AgentToolMarketingAudiencesDetail" xml:space="preserve">
+    <value>Dice a quali gruppi puoi scrivere e quanti ospiti si possono raggiungere. Solo numeri: l’AI non vede nomi né indirizzi.</value>
+  </data>
+  <data name="AgentToolNewsMarketingAudiencesV1" xml:space="preserve">
+    <value>Adesso puoi chiedere a un agente a quanti ospiti di un gruppo puoi scrivere.</value>
+  </data>
+  <data name="AgentToolMarketingCampaigns" xml:space="preserve">
+    <value>Campagne e risultati</value>
+  </data>
+  <data name="AgentToolMarketingCampaignsDetail" xml:space="preserve">
+    <value>Legge le campagne e-mail e come sono andate: invii, visite, prenotazioni e ricavi. Non mostra i destinatari.</value>
+  </data>
+  <data name="AgentToolNewsMarketingCampaignsV1" xml:space="preserve">
+    <value>Adesso puoi chiedere a un agente come è andata una campagna e-mail.</value>
+  </data>
+  <data name="AgentToolMarketingPrepareCampaign" xml:space="preserve">
+    <value>Prepara una campagna e-mail</value>
+  </data>
+  <data name="AgentToolMarketingPrepareCampaignDetail" xml:space="preserve">
+    <value>Prepara una campagna da un modello per un gruppo di ospiti e la lascia in attesa di approvazione. Non approva e non invia.</value>
+  </data>
+  <data name="AgentToolNewsMarketingPrepareCampaignV1" xml:space="preserve">
+    <value>Adesso puoi far preparare una campagna e-mail: parte solo dopo che una persona l’ha approvata.</value>
+  </data>
+  <data name="AgentReasonMarketingHouseNeeded" xml:space="preserve">
+    <value>Bisogna dire per quale casa</value>
+  </data>
+  <data name="AgentReasonMarketingGroupNotFound" xml:space="preserve">
+    <value>Questo gruppo di ospiti non è tra i tuoi</value>
+  </data>
+  <data name="AgentReasonMarketingCampaignNotFound" xml:space="preserve">
+    <value>Questa campagna non è tra le tue</value>
+  </data>
+  <data name="AgentReasonMarketingNobodyReachable" xml:space="preserve">
+    <value>Nessuno del gruppo «{group}» si può raggiungere per e-mail ({matching} ospiti nel gruppo): non ho preparato niente</value>
+  </data>
+  <data name="AgentReasonMarketingNobodyReachableShort" xml:space="preserve">
+    <value>Nessuno del gruppo si può raggiungere per e-mail: non ho preparato niente</value>
+  </data>
+  <data name="AgentReasonMarketingOfferNeeded" xml:space="preserve">
+    <value>A questo modello servono i dati dell’offerta, come lo sconto e il periodo o l’evento</value>
+  </data>
+  <data name="AgentReasonMarketingOfferNotUsed" xml:space="preserve">
+    <value>Questo modello non scrive alcuni dati dell’offerta: vanno tolti, oppure serve un altro modello</value>
+  </data>
+  <data name="AgentReasonMarketingAlreadyPrepared" xml:space="preserve">
+    <value>C’è già una campagna «{template}» per «{group}» non ancora approvata: non ne ho preparata un’altra</value>
+  </data>
+  <data name="AgentReasonMarketingAlreadyPreparedShort" xml:space="preserve">
+    <value>C’è già una campagna uguale non ancora approvata: non ne ho preparata un’altra</value>
+  </data>
+  <data name="AgentReasonMarketingPrepared" xml:space="preserve">
+    <value>Campagna «{template}» per «{group}» in attesa di approvazione: {reachable} ospiti raggiungibili su {matching}</value>
+  </data>
+  <data name="AgentReasonMarketingPreparedShort" xml:space="preserve">
+    <value>Campagna in attesa di approvazione</value>
+  </data>
+  <data name="AgentQuestionMarketingPrepareCampaign" xml:space="preserve">
+    <value>Preparo la campagna «{template}» per il gruppo «{group}»?</value>
+  </data>
+  <data name="AgentQuestionMarketingPrepareCampaignShort" xml:space="preserve">
+    <value>Preparo la campagna e-mail?</value>
+  </data>
+  <data name="AgentQuestionMarketingPrepareCampaignDetail" xml:space="preserve">
+    <value>Si possono raggiungere {reachable} ospiti su {matching}. Dopo il tuo sì la campagna va nella coda di approvazione: parte solo quando una persona la approva e poi la programma o la invia.</value>
+  </data>
+  <data name="AgentQuestionMarketingPrepareCampaignDetailShort" xml:space="preserve">
+    <value>Dopo il tuo sì la campagna va nella coda di approvazione: parte solo quando una persona la approva e poi la programma o la invia.</value>
+  </data>
+  <data name="AgentToolRevenueStrategy" xml:space="preserve">
+    <value>Leggi la strategia dei ricavi</value>
+  </data>
+  <data name="AgentToolRevenueStrategyDetail" xml:space="preserve">
+    <value>Legge priorità, occupazione obiettivo, limiti di prezzo e soggiorno minimo e i periodi di domanda alta o bassa scritti nelle Impostazioni.</value>
+  </data>
+  <data name="AgentToolNewsRevenueStrategyV1" xml:space="preserve">
+    <value>Adesso puoi scrivere la strategia dei ricavi: gli agenti ne rispettano limiti e periodi.</value>
+  </data>
+  <data name="AgentReasonPricingHeldByStrategy" xml:space="preserve">
+    <value>I prezzi restano come sono per i limiti o i periodi della strategia dei ricavi</value>
+  </data>
+  <data name="AgentReasonCalendarRulesHeldByStrategy" xml:space="preserve">
+    <value>Il soggiorno minimo resta com’è per i limiti della strategia dei ricavi</value>
+  </data>
+  <data name="AgentQuestionDetailLimited" xml:space="preserve">
+    <value>Notti fermate a un limite della strategia dei ricavi: {limitedNights}.</value>
+  </data>
+  <data name="AgentQuestionDetailLeftOut" xml:space="preserve">
+    <value>Notti lasciate come sono per i periodi della strategia ({leftOutFor}): {leftOutNights}.</value>
+  </data>
+  <data name="AgentQuestionDetailGapsLeft" xml:space="preserve">
+    <value>Notti in buchi più corti del soggiorno minimo della strategia, lasciate come sono: {gapNights}.</value>
   </data>
 </root>

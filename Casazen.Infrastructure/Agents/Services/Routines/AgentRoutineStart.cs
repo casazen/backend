@@ -42,17 +42,20 @@ internal static class AgentRoutineStart
             ? definition with { Triggers = [TriggerOf(routine)] }
             : definition;
 
-    public static async Task<TimeSpan> WaitsAsync(AppDbContext db, Guid orgId, AgentFlowDefinition definition, CancellationToken ct)
+    public static async Task<IReadOnlyList<RoutineAction>> ActionsAsync(AppDbContext db, Guid orgId, AgentFlowDefinition definition, CancellationToken ct)
     {
         var ids = RoutinesOf(definition);
         if (ids.Count == 0)
-            return TimeSpan.Zero;
+            return [];
 
         var lists = await db.Routines.AsNoTracking().Where(r => r.OrgId == orgId && ids.Contains(r.Id)).Select(r => r.ActionsJson).ToListAsync(ct);
-        return lists.SelectMany(json => RoutineAction.TryParseList(json, out var actions) ? actions : [])
+        return [.. lists.SelectMany(json => RoutineAction.TryParseList(json, out var actions) ? actions : [])];
+    }
+
+    public static async Task<TimeSpan> WaitsAsync(AppDbContext db, Guid orgId, AgentFlowDefinition definition, CancellationToken ct) =>
+        (await ActionsAsync(db, orgId, definition, ct))
             .Where(action => action.Type == RoutineActionType.Wait)
             .Aggregate(TimeSpan.Zero, (sum, action) => sum + (RoutineActionRules.WaitDelay(action) ?? TimeSpan.Zero));
-    }
 
     /// <summary>What <see cref="Fill"/> added, or somebody wrote equal to it, goes away again: the page sends back the definition as it read it.</summary>
     public static async Task<AgentFlowDefinition> StripAsync(AppDbContext db, Guid orgId, AgentFlowDefinition definition, CancellationToken ct)

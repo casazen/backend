@@ -14,10 +14,10 @@ internal static class AgentStepPilots
 
     public static AgentPilotMove? NextOf(AgentPilotCase given) => All.Select(pilot => pilot(given)).FirstOrDefault(move => move is not null);
 
-    // Prices and new bookings are asked by the name of a house and written by its identifier.
+    // Prices, rules of the calendar and new bookings are asked by the name of a house and written by its identifier.
     private static AgentPilotMove? ReadsTheHouses(AgentPilotCase given) =>
         given is { Last: null, PropertyId: null } && given.Has(PropertiesListTool.Name)
-        && (given.Knows(AgentSkillNames.Prices) || (given.Knows(AgentStaySkillNames.NewStay) && given.Has(BookingsCreateTool.Name)))
+        && (given.Knows(AgentSkillNames.Prices) || given.Knows(AgentSkillNames.Revenue) || (given.Knows(AgentStaySkillNames.NewStay) && given.Has(BookingsCreateTool.Name)))
             ? Do(PropertiesListTool.Name, new { })
             : null;
 }

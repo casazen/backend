@@ -36,7 +36,12 @@ public partial class ManagementAgentTextsTests
     [Fact]
     public void EveryAnswerOfTheTools_HasItsWords()
     {
-        var codes = new[] { typeof(PricingToolCodes), typeof(AccountingToolCodes), typeof(NewHouseToolCodes), typeof(PriceProposalErrors) }
+        Type[] answers =
+        [
+            typeof(PricingToolCodes), typeof(CalendarRuleToolCodes), typeof(CalendarOutlookToolCodes), typeof(StayDiscountToolCodes), typeof(AccountingToolCodes), typeof(NewHouseToolCodes),
+            typeof(PriceProposalErrors),
+        ];
+        var codes = answers
             .SelectMany(type => type.GetFields(BindingFlags.Public | BindingFlags.Static))
             .Select(field => (string)field.GetRawConstantValue()!)
             .Append(OwnerPaymentsReportRequest.InvalidCode)
@@ -52,7 +57,8 @@ public partial class ManagementAgentTextsTests
         var texts = Read(CultureInfo.InvariantCulture);
         string[] codes =
         [
-            PricingApplyTool.Name, PropertiesCreateTool.Name, PropertiesSetCinTool.Name, PropertiesSetCinTool.OtherTown, PropertiesSetCinTool.NotOnPaper, PropertiesPublishTool.Name,
+            PricingApplyTool.Name, CalendarApplyRulesTool.Name, CalendarApplyRulesTool.FillGaps, PricingSetStayDiscountsTool.Name, PropertiesCreateTool.Name, PropertiesSetCinTool.Name,
+            PropertiesSetCinTool.OtherTown, PropertiesSetCinTool.NotOnPaper, PropertiesPublishTool.Name,
             .. new[] { "description", "title", "guests", "bathrooms", "area", "price", "rooms", "amenities" }.Select(what => $"{PropertiesUpdateTool.Name}_{what}"),
         ];
 
@@ -89,4 +95,14 @@ public partial class ManagementAgentTextsTests
 
     [GeneratedRegex(@"\{[A-Za-z]+\}")]
     private static partial Regex Fact();
+
+    [Fact]
+    public void EveryAnswerOfTheCampaignTools_AndTheirQuestion_HaveTheirWords()
+    {
+        var texts = Read(CultureInfo.InvariantCulture);
+        var codes = typeof(MarketingToolCodes).GetFields(BindingFlags.Public | BindingFlags.Static).Select(field => (string)field.GetRawConstantValue()!);
+
+        Assert.All(codes, code => Assert.Contains($"AgentReason{AgentTextKeys.Pascal(code)}", texts.Keys));
+        Assert.Contains($"AgentQuestion{AgentTextKeys.Pascal(MarketingPrepareCampaignTool.Name)}", texts.Keys);
+    }
 }

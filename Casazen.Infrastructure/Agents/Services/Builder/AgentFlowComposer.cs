@@ -256,6 +256,9 @@ public sealed class AgentFlowComposer(
         if (DoesAllOf(context, said) && NearestReady() is { } whole)
             return whole with { Result = whole.Result with { Tokens = tokens } };
 
+        if (previous is null && BuilderPlanRepair.AsAlert(plan, context.Said) is { } alert && Accept(alert, context, candidates, previous, mayAsk).Composition is { Result.Proposal: not null } told)
+            return told with { Result = told.Result with { Tokens = tokens } };
+
         return BuilderComposition.Of(AgentFlowCompositionOutcome.Invalid, tokens, [.. problems.Select(problem => problem.ToString())]);
 
         BuilderComposition? NearestReady() =>
@@ -282,10 +285,13 @@ public sealed class AgentFlowComposer(
     private static PlanAnswer AtTheEnd(BuilderContext context, Understanding said, PlanAnswer plan) =>
         plan is { Starts: [{ Kind: AgentTriggerKind.Event } only], Flow: null or "" } && (plan.Relation ?? PlanAnswer.NoRelation) == PlanAnswer.NoRelation
         && !string.Equals(only.Event, nameof(RoutineEventType.ActivityCompleted), StringComparison.OrdinalIgnoreCase)
-        && said.Starts.Any(start => start.Split(' ')[0].Equals(nameof(RoutineEventType.ActivityCompleted), StringComparison.OrdinalIgnoreCase))
+        && (said.Starts.Any(start => start.Split(' ')[0].Equals(nameof(RoutineEventType.ActivityCompleted), StringComparison.OrdinalIgnoreCase))
+            || (said.Starts.Count == 0 && context.Abilities.Ready.FirstOrDefault(flow => flow.Key == said.Ready?.Trim())?.Definition.Triggers.Any(IsTheEnd) == true))
         && BuilderTrade.SpeaksOfTheEnd(context.Said)
             ? plan with { Starts = [only with { Event = AgentVocabulary.NameOf(RoutineEventType.ActivityCompleted) }] }
             : plan;
+
+    private static bool IsTheEnd(AgentFlowTrigger start) => string.Equals(start.Event, nameof(RoutineEventType.ActivityCompleted), StringComparison.OrdinalIgnoreCase);
 
     // A model that twice writes no steps has nothing to add to the ready flow it was understood to need.
     private static PlanAnswer StartedFrom(Understanding said, PlanAnswer plan, BuilderAbilities abilities) =>

@@ -51,6 +51,17 @@ public class DayRuleStayChecksTests
             Check(2, 3, Rules((Arrival.AddDays(1), new DayRuleValues(MinNights: 1)))));
     }
 
+    [Theory]
+    [InlineData(2, 3, null, 3)]
+    [InlineData(3, 3, null, null)]
+    [InlineData(2, 1, 3, 3)]
+    [InlineData(2, 5, 2, null)]
+    [InlineData(4, null, null, null)]
+    public void MinNightsNotMet_SaysTheMinimumOfTheArrivalNightOrOfTheProperty(int nights, int? propertyMin, int? onArrival, int? notMet)
+    {
+        Assert.Equal(notMet, DayRuleStayChecks.MinNightsNotMet(nights, onArrival is { } minimum ? new DayRuleValues(MinNights: minimum) : null, propertyMin));
+    }
+
     [Fact]
     public void TheMaximumStayOfTheArrivalNight_RefusesALongerStay()
     {

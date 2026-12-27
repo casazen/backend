@@ -397,7 +397,7 @@
     <value>Al</value>
   </data>
   <data name="AgentInputHow" xml:space="preserve">
-    <value>Come cambia il prezzo</value>
+    <value>Come cambia</value>
   </data>
   <data name="AgentInputHowSuggested" xml:space="preserve">
     <value>al prezzo suggerito</value>
@@ -410,6 +410,27 @@
   </data>
   <data name="AgentInputHowHousePrice" xml:space="preserve">
     <value>al prezzo della casa</value>
+  </data>
+  <data name="AgentInputHowMinNights" xml:space="preserve">
+    <value>nuovo soggiorno minimo</value>
+  </data>
+  <data name="AgentInputHowHouseMinNights" xml:space="preserve">
+    <value>torna al soggiorno minimo della casa</value>
+  </data>
+  <data name="AgentInputHowFillGaps" xml:space="preserve">
+    <value>riempie i buchi tra i soggiorni</value>
+  </data>
+  <data name="AgentInputHowCloseArrivals" xml:space="preserve">
+    <value>arrivi chiusi</value>
+  </data>
+  <data name="AgentInputHowOpenArrivals" xml:space="preserve">
+    <value>arrivi riaperti</value>
+  </data>
+  <data name="AgentInputHowCloseDepartures" xml:space="preserve">
+    <value>partenze chiuse</value>
+  </data>
+  <data name="AgentInputHowOpenDepartures" xml:space="preserve">
+    <value>partenze riaperte</value>
   </data>
   <data name="AgentInputValue" xml:space="preserve">
     <value>Valore</value>
@@ -449,6 +470,15 @@
   </data>
   <data name="AgentInputProposal" xml:space="preserve">
     <value>Codice della proposta</value>
+  </data>
+  <data name="AgentInputTiers" xml:space="preserve">
+    <value>Sconti per soggiorni lunghi</value>
+  </data>
+  <data name="AgentInputMinNights" xml:space="preserve">
+    <value>Notti minime</value>
+  </data>
+  <data name="AgentInputPercentOff" xml:space="preserve">
+    <value>Sconto %</value>
   </data>
   <data name="AgentInputAfter" xml:space="preserve">
     <value>Continua da</value>
@@ -503,5 +533,68 @@
   </data>
   <data name="AgentInputSiteReason" xml:space="preserve">
     <value>Perché il sito si è fermato</value>
+  </data>
+  <data name="AgentInputSegmentId" xml:space="preserve">
+    <value>Gruppo di ospiti</value>
+  </data>
+  <data name="AgentInputTemplate" xml:space="preserve">
+    <value>Modello</value>
+  </data>
+  <data name="AgentInputTemplateAutumn" xml:space="preserve">
+    <value>Autunno</value>
+  </data>
+  <data name="AgentInputTemplateWinter" xml:space="preserve">
+    <value>Inverno</value>
+  </data>
+  <data name="AgentInputTemplateChristmas" xml:space="preserve">
+    <value>Natale</value>
+  </data>
+  <data name="AgentInputTemplateNewYear" xml:space="preserve">
+    <value>Capodanno</value>
+  </data>
+  <data name="AgentInputTemplateEaster" xml:space="preserve">
+    <value>Pasqua</value>
+  </data>
+  <data name="AgentInputTemplateSummer" xml:space="preserve">
+    <value>Estate</value>
+  </data>
+  <data name="AgentInputTemplateComebackDiscount" xml:space="preserve">
+    <value>Sconto per tornare</value>
+  </data>
+  <data name="AgentInputTemplateLastMinute" xml:space="preserve">
+    <value>Last minute</value>
+  </data>
+  <data name="AgentInputTemplateThanksReview" xml:space="preserve">
+    <value>Grazie e recensione</value>
+  </data>
+  <data name="AgentInputTemplateLoyalThanks" xml:space="preserve">
+    <value>Grazie agli ospiti fedeli</value>
+  </data>
+  <data name="AgentInputTemplateWelcomeLeads" xml:space="preserve">
+    <value>Benvenuto ai nuovi contatti</value>
+  </data>
+  <data name="AgentInputTemplateLocalEvent" xml:space="preserve">
+    <value>Evento in zona</value>
+  </data>
+  <data name="AgentInputTemplateHouseNewsletter" xml:space="preserve">
+    <value>Notizie dalla casa</value>
+  </data>
+  <data name="AgentInputSubject" xml:space="preserve">
+    <value>Oggetto</value>
+  </data>
+  <data name="AgentInputOffer" xml:space="preserve">
+    <value>Offerta</value>
+  </data>
+  <data name="AgentInputDiscount" xml:space="preserve">
+    <value>Sconto</value>
+  </data>
+  <data name="AgentInputMinNights" xml:space="preserve">
+    <value>Notti minime</value>
+  </data>
+  <data name="AgentInputEventName" xml:space="preserve">
+    <value>Evento</value>
+  </data>
+  <data name="AgentInputEventDate" xml:space="preserve">
+    <value>Data dell’evento</value>
   </data>
 </root>

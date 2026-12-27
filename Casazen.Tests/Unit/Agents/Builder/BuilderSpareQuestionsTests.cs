@@ -16,6 +16,7 @@ public class BuilderSpareQuestionsTests
     [InlineData("use the suggested prices for June", "Yes", "No, only the weekends")]
     [InlineData("a Casa Navigli metti 140 euro a notte dal 24 al 26 aprile", "Notti 24, 25, 26 aprile (checkout 27 aprile)", "Solo 24 e 25 aprile (checkout 26 aprile)")]
     [InlineData("raise the prices from the 3rd to the 5th of May", "Nights 3, 4 and 5 (check-out on the 6th)", "Only the first night, the 3rd")]
+    [InlineData("a Casa Navigli metti 140 euro a notte dal 24 al 26 aprile", "Tre notti: 24, 25 e 26 aprile", "Due notti: 24 e 25 aprile")]
     [InlineData("prenota per 2 adulti e 1 bambino dal 3 al 5 maggio", "2 adulti", "2 adulti e 1 bambino")]
     [InlineData("metti 100 o 120 euro nelle notti 24-26", "100 euro", "120 euro")]
     public void Question_AnsweredByHowTheRequestIsRead_IsSpared(string wrote, params string[] options) => Assert.True(BuilderSpareQuestions.IsOne(Ask(options), ToDoNow, wrote));

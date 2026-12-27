@@ -97,7 +97,7 @@
     <value>Ogni lunedì, per le case con notti libere nei sette giorni dopo, prepara uno sconto del 10%. Lo applica solo con il tuo sì.</value>
   </data>
   <data name="EmptyNightsDiscountExplains" xml:space="preserve">
-    <value>Guarda quali case hanno notti libere nei prossimi sette giorni, calcola il prezzo più basso del 10% e chiede il tuo sì prima di scriverlo.</value>
+    <value>Guarda quali case hanno notti libere nei prossimi sette giorni, calcola il prezzo più basso del 10% e chiede il tuo sì prima di scriverlo, un sì ogni dieci case.</value>
   </data>
   <data name="EmptyNightsDiscountName" xml:space="preserve">
     <value>Sconto sulle notti vuote</value>
@@ -281,5 +281,75 @@
   </data>
   <data name="WeekFinishedJobsQuestion" xml:space="preserve">
     <value>Ecco i lavori finiti negli ultimi sette giorni. Li hai visti?</value>
+  </data>
+  <data name="EmptyNightsDiscountDoesStrategy" xml:space="preserve">
+    <value>Ogni lunedì, per le case con notti libere nei giorni di ultimo minuto della tua strategia dei ricavi (sette se non li hai scritti), prepara uno sconto del 10%: del 15% se vuoi riempire il calendario, del 5% se difendi il prezzo. Lo applica solo con il tuo sì.</value>
+  </data>
+  <data name="EmptyNightsDiscountExplainsStrategy" xml:space="preserve">
+    <value>Legge la strategia dei ricavi, trova le case con notti libere nei prossimi giorni, calcola lo sconto dentro i tuoi limiti e chiede il tuo sì prima di scriverlo, un sì ogni dieci case.</value>
+  </data>
+  <data name="FillGapsName" xml:space="preserve">
+    <value>Notti isolate tra due soggiorni</value>
+  </data>
+  <data name="FillGapsAsked" xml:space="preserve">
+    <value>riempire i buchi del calendario, buco tra due prenotazioni, notti orfane, notte sola che nessuno può prenotare, soggiorno minimo più corto dove restano poche notti, minimo adattato al buco</value>
+  </data>
+  <data name="FillGapsDoes" xml:space="preserve">
+    <value>Ogni lunedì cerca nei sessanta giorni dopo le notti libere tra due soggiorni che nessuno può prenotare, perché meno del soggiorno minimo, e prepara un minimo lungo quanto lo spazio rimasto. Lo scrive solo con il tuo sì.</value>
+  </data>
+  <data name="FillGapsExplains" xml:space="preserve">
+    <value>Guarda le notti libere di ogni casa, trova gli spazi più corti del soggiorno minimo, prepara un minimo lungo quanto ognuno e chiede il tuo sì prima di scriverlo, un sì ogni dieci case.</value>
+  </data>
+  <data name="FullHouseRaiseName" xml:space="preserve">
+    <value>Prezzo più alto quando resta poco da vendere</value>
+  </data>
+  <data name="FullHouseRaiseAsked" xml:space="preserve">
+    <value>alzare i prezzi quando la casa è quasi piena, occupazione alta, poche notti rimaste, aumento sulle ultime notti, più si riempie più costa</value>
+  </data>
+  <data name="FullHouseRaiseDoes" xml:space="preserve">
+    <value>Ogni lunedì guarda la settimana che inizia otto giorni dopo: nelle case con almeno il 70% delle notti vendute prepara un aumento del 10% su quelle rimaste. Lo applica solo con il tuo sì.</value>
+  </data>
+  <data name="FullHouseRaiseDoesStrategy" xml:space="preserve">
+    <value>Ogni lunedì guarda la settimana che inizia otto giorni dopo: nelle case che raggiungono l’occupazione obiettivo della strategia dei ricavi (altrimenti il 70%) prepara un aumento sulle notti rimaste: 10%, 15% se difendi il prezzo, 5% se vuoi riempire il calendario. Lo applica solo con il tuo sì.</value>
+  </data>
+  <data name="FullHouseRaiseExplains" xml:space="preserve">
+    <value>Conta le notti vendute di ogni casa in quella settimana, calcola l’aumento sulle notti rimaste e chiede il tuo sì prima di scriverlo, un sì ogni dieci case.</value>
+  </data>
+  <data name="FullHouseRaiseExplainsStrategy" xml:space="preserve">
+    <value>Legge la strategia dei ricavi, conta le notti vendute di ogni casa in quella settimana, calcola l’aumento dentro i tuoi limiti e chiede il tuo sì prima di scriverlo, un sì ogni dieci case.</value>
+  </data>
+  <data name="QuietWeeksCampaignName" xml:space="preserve">
+    <value>Invito agli ospiti nelle settimane vuote</value>
+  </data>
+  <data name="QuietWeeksCampaignAsked" xml:space="preserve">
+    <value>campagna quando un mese è vuoto, mail a chi è già venuto se ci sono tante notti libere, newsletter nella bassa stagione, più prenotazioni dirette, riempire i periodi morti</value>
+  </data>
+  <data name="QuietWeeksCampaignDoes" xml:space="preserve">
+    <value>Ogni lunedì guarda le notti da tre a otto settimane dopo: per la casa più vuota, se è venduto meno del 40%, prepara una mail con quelle date per gli ospiti che ci sono già stati. La mail aspetta la tua approvazione e non parte da sola.</value>
+  </data>
+  <data name="QuietWeeksCampaignExplains" xml:space="preserve">
+    <value>Trova la casa con meno notti vendute, conta gli ospiti a cui si può scrivere e mette la mail in attesa di approvazione. Non promette sconti e non riscrive agli ospiti della stessa casa prima di un mese.</value>
+  </data>
+  <data name="QuietWeeksCampaignSubject" xml:space="preserve">
+    <value>Ci sono ancora date libere</value>
+  </data>
+  <data name="QuietWeeksCampaignText" xml:space="preserve">
+    <value>Abbiamo ancora qualche data libera tra il FROM e il TO, e abbiamo pensato di dirlo prima a chi ci conosce già.
+
+Se hai voglia di tornare, guarda le date libere e scegli i giorni che preferisci: prenotando qui parli direttamente con noi.
+
+Grazie di essere stato nostro ospite: speriamo di rivederti presto.</value>
+  </data>
+  <data name="EventInvitationName" xml:space="preserve">
+    <value>Invito agli ospiti prima di un evento</value>
+  </data>
+  <data name="EventInvitationAsked" xml:space="preserve">
+    <value>mail prima di una fiera, sagra o festa del paese, evento in zona, concerto, invitare gli ospiti per un evento, campagna per gli eventi della strategia</value>
+  </data>
+  <data name="EventInvitationDoes" xml:space="preserve">
+    <value>Ogni lunedì guarda gli eventi della tua strategia dei ricavi che iniziano dopo sei settimane: se in quei giorni una casa ha notti libere, prepara una mail sull’evento per gli ospiti che ci sono già stati. La mail aspetta la tua approvazione e non parte da sola.</value>
+  </data>
+  <data name="EventInvitationExplains" xml:space="preserve">
+    <value>Legge i periodi ad alta domanda che durano al massimo dieci giorni, sceglie la casa con più notti libere, conta gli ospiti a cui si può scrivere e mette la mail in attesa di approvazione.</value>
   </data>
 </root>

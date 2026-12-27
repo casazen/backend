@@ -11239,4 +11239,37 @@ Una volta attiva, la funzione lavora sui dati che il channel manager ha già.</v
   <data name="PortalRequestNotSent" xml:space="preserve">
     <value>La richiesta non è partita. Copia il testo e inviala tu.</value>
   </data>
+  <data name="RevenueFieldRequired" xml:space="preserve">
+    <value>Campo obbligatorio.</value>
+  </data>
+  <data name="RevenueValueOutOfRange" xml:space="preserve">
+    <value>Tra {0} e {1}.</value>
+  </data>
+  <data name="RevenueMinNightsReversed" xml:space="preserve">
+    <value>Il primo numero supera il secondo.</value>
+  </data>
+  <data name="RevenueFloorOverCeiling" xml:space="preserve">
+    <value>Il minimo supera il massimo.</value>
+  </data>
+  <data name="RevenuePeriodNameMissing" xml:space="preserve">
+    <value>Scrivi un nome.</value>
+  </data>
+  <data name="RevenuePeriodNameTooLong" xml:space="preserve">
+    <value>Al massimo {0} caratteri.</value>
+  </data>
+  <data name="RevenuePeriodReversed" xml:space="preserve">
+    <value>La fine viene prima dell'inizio.</value>
+  </data>
+  <data name="RevenuePeriodTooLong" xml:space="preserve">
+    <value>Al massimo {0} giorni.</value>
+  </data>
+  <data name="RevenuePeriodHousesMissing" xml:space="preserve">
+    <value>Scegli almeno un immobile.</value>
+  </data>
+  <data name="RevenuePeriodTooMany" xml:space="preserve">
+    <value>Hai già {0} periodi: eliminane uno.</value>
+  </data>
+  <data name="RevenuePeriodNotFound" xml:space="preserve">
+    <value>Periodo non trovato.</value>
+  </data>
 </root>

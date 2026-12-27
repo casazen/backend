@@ -333,4 +333,6 @@ public class ServiceRequest
 
     [ForeignKey(nameof(GroupId))]
     public ServiceRequestGroup? Group { get; set; }
+
+    public ServiceRequest Copy() => (ServiceRequest)MemberwiseClone();
 }

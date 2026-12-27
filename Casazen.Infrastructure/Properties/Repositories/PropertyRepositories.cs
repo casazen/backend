@@ -243,6 +243,11 @@ public class PropertyRepository(AppDbContext context, IConfiguration? configurat
         if (hasActiveLease)
             return PropertySoftDeleteOutcome.HasActiveLeases;
 
+        // The row of the property stays, so no cascade takes away what the agents keep to on it. A save of the strategy under way finishes first: it would write its limits again after this removal.
+        await PostgresAdvisoryLocks.BeginLockedTransactionAsync(context, cancellationToken, (PostgresAdvisoryLocks.Scope.OrgRevenueStrategy, property.OrgId.ToString("N")));
+        context.PropertyRevenueLimits.RemoveRange(await context.PropertyRevenueLimits.Where(l => l.PropertyId == id).ToListAsync(cancellationToken));
+        context.RevenuePeriodProperties.RemoveRange(await context.RevenuePeriodProperties.Where(l => l.PropertyId == id).ToListAsync(cancellationToken));
+
         property.IsDeleted = true;
         property.DeletedAt = deletedAtUtc;
         property.UpdatedAt = deletedAtUtc;

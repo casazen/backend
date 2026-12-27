@@ -8,7 +8,9 @@ using Casazen.Core.Agents.Options;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Exceptions;
 using Casazen.Infrastructure.Agents.Services.Routines;
+using Casazen.Infrastructure.Agents.Tools;
 using Casazen.Infrastructure.Data;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 
 namespace Casazen.Infrastructure.Agents.Services;
@@ -36,6 +38,8 @@ public sealed class AgentTrialService(
             RoutineEventType.ActivityCompleted, RoutineEventType.SupplierJobAgreed, RoutineEventType.SupplierJobDeclined, RoutineEventType.SupplierQuoteReceived,
         }.Select(AgentVocabulary.NameOf),
         StringComparer.Ordinal);
+
+    private static readonly string LateStart = AgentVocabulary.NameOf(RoutineEventType.CleaningOverdue);
 
     public async Task<AgentTrial> TryAsync(Guid orgId, string userId, Guid flowId, Guid? subjectId, CancellationToken ct)
     {
@@ -92,10 +96,16 @@ public sealed class AgentTrialService(
     {
         // The cases are among the houses of who tries it, also when the flow belongs to somebody who has more.
         var reach = await reaches.ReachAsync(orgId, userId, ct) ?? throw AgentErrors.NoAccess();
-        var cases = subjectId is { } id
+        IReadOnlyList<AgentSubject> cases = subjectId is { } id
             ? [await SubjectAsync(orgId, id, reach, ct) ?? throw new NotFoundException("The case of the trial was not found or is not within reach") { Code = "agent_subject_not_found", MessageKey = "AgentSubjectNotFound" }]
             : draft.Subjects is { } chosen ? [.. chosen.Where(subject => reach.Reaches(subject.PropertyId))]
             : await RecentAsync(orgId, view, reach, ct);
+        if (StartsLate(view.Definition) && (subjectId is not null || draft.Subjects is not null))
+            cases = await AsTheyWereLateAsync(orgId, cases, ct);
+        var functions = await FunctionsAsync(orgId, view, draft, ct);
+        if (!SupplierAsking.IsIn(view.Definition.Steps, functions.Values.SelectMany(names => names), await AgentRoutineStart.ActionsAsync(db, orgId, view.Definition, ct)))
+            cases = [.. cases.Select(subject => subject with { OnlyObserved = true })];
+        var onJobs = functions.Where(step => step.Value.Any(SupplierAsking.WorksOnAJob)).Select(step => step.Key).ToHashSet(StringComparer.Ordinal);
         var labels = await subjects.LabelsAsync(orgId, cases, ct);
 
         var started = clock.GetTimestamp();
@@ -104,19 +114,19 @@ public sealed class AgentTrialService(
         {
             if (results.Count > 0 && clock.GetElapsedTime(started) > Budget)
                 break;
-            results.Add(await TryCaseAsync(orgId, userId, view, subject, labels.GetValueOrDefault(subject.Id), draft, ct));
+            results.Add(await TryCaseAsync(orgId, userId, view, subject, labels.GetValueOrDefault(subject.Id), draft, onJobs, ct));
         }
 
         return new AgentTrial(results);
     }
 
     private async Task<AgentTrialCase> TryCaseAsync(
-        Guid orgId, string userId, AgentFlowView view, AgentSubject subject, AgentSubjectLabel? label, AgentTrialDraft draft, CancellationToken ct)
+        Guid orgId, string userId, AgentFlowView view, AgentSubject subject, AgentSubjectLabel? label, AgentTrialDraft draft, IReadOnlySet<string> onJobs, CancellationToken ct)
     {
         var (flow, definition) = (view.Flow, view.Definition);
         var limits = definition.Limits ?? new AgentFlowLimits();
         var state = new AgentRunState();
-        var now = draft.At ?? clock.GetUtcNow().UtcDateTime;
+        var now = subject.LateAt ?? draft.At ?? clock.GetUtcNow().UtcDateTime;
         var deadline = now.AddHours(options.Value.DefaultDeadlineHours);
         var trialId = Guid.NewGuid();
         var (steps, tokens, decisions) = (0, 0, 0);
@@ -166,6 +176,7 @@ public sealed class AgentTrialService(
                     Script = draft.Scripts.FirstOrDefault(script => script.StepKey == step.Key),
                     TokenPurpose = draft.TokenPurpose,
                     Recorder = draft.Recorder,
+                    WorkedOnAJob = onJobs.Any(key => state.Of(key).State == AgentStepState.Done),
                 },
                 ct);
             last = result;
@@ -235,9 +246,38 @@ public sealed class AgentTrialService(
             houses = houses?.Intersect(reached) ?? reached;
 
         var type = starts.Count > 0 && starts.All(trigger => trigger.Kind == AgentTriggerKind.Schedule) ? AgentSubjectTypes.Organization : AgentSubjectTypes.Booking;
-        var recent = ofSuppliers.Count > 0
-            ? await subjects.RecentJobsAsync(orgId, ofSuppliers, houses?.ToList(), options.Value.TrialCases, ct)
-            : await subjects.RecentAsync(orgId, type, houses?.ToList(), options.Value.TrialCases, ct);
-        return [.. recent.Select(subject => subject.AsItsEventOpens()).DistinctBy(subject => subject.Id).Take(options.Value.TrialCases)];
+        var (within, count, startsLate) = (houses?.ToList(), options.Value.TrialCases, StartsLate(view.Definition));
+        var late = startsLate ? await subjects.LateJobsAsync(orgId, within, null, count, ct) : [];
+        var others = ofSuppliers.Count > 0 ? await subjects.RecentJobsAsync(orgId, ofSuppliers, within, count, ct)
+            : startsLate ? []
+            : await subjects.RecentAsync(orgId, type, within, count, ct);
+        return [.. late.Concat(others).Select(subject => subject.AsItsEventOpens()).DistinctBy(subject => subject.Id).Take(count)];
+    }
+
+    private static bool StartsLate(AgentFlowDefinition definition) => definition.Triggers.Any(trigger => trigger.Event == LateStart);
+
+    // A case somebody chose, of a stay whose cleaning was never late, is looked at as any other.
+    private async Task<IReadOnlyList<AgentSubject>> AsTheyWereLateAsync(Guid orgId, IReadOnlyList<AgentSubject> cases, CancellationToken ct)
+    {
+        var stays = cases.Select(subject => subject.BookingId).OfType<Guid>().Distinct().ToList();
+        var late = (await subjects.LateJobsAsync(orgId, null, stays, stays.Count, ct)).ToDictionary(job => job.BookingId!.Value);
+        return
+        [
+            .. cases.Select(subject => subject.BookingId is { } stay && late.GetValueOrDefault(stay) is { } job && (subject.Job() ?? job.Id) == job.Id
+                ? subject with { ServiceRequestId = job.Id, LateAt = job.LateAt }
+                : subject),
+        ];
+    }
+
+    private async Task<IReadOnlyDictionary<string, IReadOnlyList<string>>> FunctionsAsync(Guid orgId, AgentFlowView view, AgentTrialDraft draft, CancellationToken ct)
+    {
+        var saved = await db.AgentScripts.AsNoTracking()
+            .Where(script => script.OrgId == orgId && script.FlowVersionId == view.Version.Id)
+            .Select(script => new { script.StepKey, script.AllowedFunctions })
+            .ToListAsync(ct);
+        return view.Definition.Steps.ToDictionary(step => step.Key, IReadOnlyList<string> (step) => step.Kind == AgentStepKind.Script ? [.. step.Tools, .. OfTheScript(step.Key)] : step.Tools, StringComparer.Ordinal);
+
+        IEnumerable<string> OfTheScript(string key) =>
+            draft.Scripts.FirstOrDefault(script => script.StepKey == key)?.AllowedFunctions ?? saved.Find(script => script.StepKey == key)?.AllowedFunctions ?? [];
     }
 }

@@ -57,13 +57,21 @@ public static class AgentPages
     /// <summary>Where the person chooses between two memories that say the opposite.</summary>
     public const string Memory = $"{Root}/settings/agents?tab=memory";
 
+    public const string Calendar = "calendar";
+
+    public const string HouseDiscounts = "house_discounts";
+
     public static IReadOnlyList<AgentPage> All { get; } =
     [
         new("dashboard", Root, "the overview of today: arrivals, departures, what waits", [PropertyRead]) { Filters = [House] },
         new("houses", $"{Root}/properties", "the list of the houses", [PropertyRead]),
         new("house_new", $"{Root}/properties/create", "the guided procedure to add a house, with its photos and documents", [PropertyWrite]),
         new("house", $"{Root}/properties/{{id}}", "one house: data, photos, rules, documents", [PropertyRead]) { Filters = [new("house", AgentPageFilterKind.House, AgentPageFilter.InPath)] },
-        new("house_prices", $"{Root}/properties/{{id}}/pricing", "the prices, the seasons and the discounts of one house", [PropertyRead])
+        new("house_prices", $"{Root}/properties/{{id}}/pricing", "the prices and the seasons of one house", [PropertyRead])
+        {
+            Filters = [new("house", AgentPageFilterKind.House, AgentPageFilter.InPath)],
+        },
+        new(HouseDiscounts, $"{Root}/properties/create?propertyId={{id}}&step=prices", "the discounts for longer stays of one house", [PropertyWrite])
         {
             Filters = [new("house", AgentPageFilterKind.House, AgentPageFilter.InPath)],
         },
@@ -92,7 +100,7 @@ public static class AgentPages
                 new("departure", AgentPageFilterKind.Day, "checkOut"),
             ],
         },
-        new("calendar", $"{Root}/bookings/calendar", "the calendar of all the houses, free and taken nights", [BookingRead])
+        new(Calendar, $"{Root}/bookings/calendar", "the calendar of all the houses, free and taken nights", [BookingRead])
         {
             Filters = [House, new("from", AgentPageFilterKind.Day, "from")],
         },
@@ -174,7 +182,31 @@ public static class AgentPages
             Filters = [new("month", AgentPageFilterKind.Month, "period"), new("owner", AgentPageFilterKind.Owner, "owner")],
         },
         new("owners", "/app/account/owners", "the owners of the houses", [AgencyPermissions.OwnerView]) { AnyFlag = [FeatureFlags.AgencyTier], AdministratorsOnly = true },
+        new("revenue_strategy", "/app/settings/bookings/revenue-strategy", "the limits and the periods the agents keep to on prices and minimum stays: events, floor and ceiling, largest discount", [PropertyWrite])
+        {
+            AnyFlag = [FeatureFlags.RevenueStrategy],
+            AdministratorsOnly = true,
+        },
         new("team_invite", "/app/account/people/invite", "inviting a colleague", [AccountContext.Permissions.MembersManage]),
+        new("campaigns", $"{Root}/crm/campaigns", "the e-mail campaigns to the guests, with their results", [HostPermissions.Marketing])
+        {
+            AnyFlag = [FeatureFlags.CrmMarketing],
+        },
+        new("guest_groups", $"{Root}/crm/segments", "the groups of guests a campaign can be sent to", [HostPermissions.Marketing])
+        {
+            AnyFlag = [FeatureFlags.CrmMarketing],
+        },
+        new("email_templates", $"{Root}/crm/templates", "the e-mail templates of the campaigns", [HostPermissions.Marketing]) { AnyFlag = [FeatureFlags.MarketingEmailTemplates] },
+        new("social_posts", $"{Root}/crm/social", "the posts for Facebook and Instagram", [HostPermissions.Marketing]) { AnyFlag = [FeatureFlags.MarketingSocialHub] },
+        // The queue opens with either permission and shows each its own items: one page for who decides on the messages and the actions, one for who decides on the campaigns.
+        new("approvals", $"{Root}/approval-queue", "messages, replies to reviews and actions of the flows that wait for a yes", [HostPermissions.ApprovalDecide]),
+        new("campaign_approvals", $"{Root}/approval-queue", "the campaigns that wait for a yes", [HostPermissions.Marketing]) { AnyFlag = [FeatureFlags.CrmMarketing] },
+        new("consents", $"{Root}/crm/consents", "which guests agreed to get offers", ["guest.read"]) { AnyFlag = [FeatureFlags.CrmMarketing] },
+        new("marketing_settings", $"{Root}/settings/marketing", "the sender, the look and the newsletter of the campaigns", [HostPermissions.Marketing])
+        {
+            AnyFlag = [FeatureFlags.CrmMarketing],
+            AdministratorsOnly = true,
+        },
     ];
 
     public static AgentPage? Find(string? key) => All.FirstOrDefault(page => string.Equals(page.Key, key, StringComparison.Ordinal));
