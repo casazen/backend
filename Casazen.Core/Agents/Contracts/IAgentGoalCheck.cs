@@ -26,7 +26,14 @@ public sealed record AgentCheckContext(
     decimal? MaxAmount = null,
     string? Currency = null,
     IReadOnlyList<Guid>? PropertyIds = null,
-    DateTime? StartedAt = null);
+    DateTime? StartedAt = null)
+{
+    /// <summary>
+    /// A try of the flow on a case of the past, with no run: a control may look at what is over as it was before. A run that only simulates what it writes, and the page of a
+    /// run, look at the case as it is, and <see cref="DryRun"/> is true for them too.
+    /// </summary>
+    public bool IsTrial { get; init; }
+}
 
 /// <summary>
 /// <see cref="Passed"/> is <c>null</c> while it cannot be told yet: the run waits instead of refusing the work. <see cref="LookAgainAt"/> is the moment the answer changes by itself,

@@ -251,6 +251,16 @@ public class BuilderArchitectTests
     }
 
     [Theory]
+    [InlineData("activityCompleted", true)]
+    [InlineData("cleaningOverdue", false)]
+    public void Photos_AskedOnceTheJobIsClosed_AreTooLate(string start, bool isLate)
+    {
+        var review = Review(Flow(On(start), Script("chiedi", ["cleaning.proof", "cleaning.ask_proof"])));
+
+        Assert.Equal(isLate ? [BuilderTrade.StartTooLate] : [], review.Doubts.Select(doubt => doubt.Code));
+    }
+
+    [Theory]
     [InlineData("beforeCheckout", 48, true)]
     [InlineData("checkinOccurred", null, true)]
     [InlineData("beforeCheckin", 48, false)]

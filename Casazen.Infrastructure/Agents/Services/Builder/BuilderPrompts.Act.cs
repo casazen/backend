@@ -11,7 +11,7 @@ internal static partial class BuilderPrompts
 
 
         Do now, once, what the person asks, with the functions you are given. Read what you need before you change anything. For a write give all the values the person gave: CasaZen shows them and asks for the yes, so do not ask for it yourself.
-        Give the functions the id of the people and of the houses in "known". email_1 and phone_1 are contacts the person wrote: pass them as they are. A value you see as [email], [tel] or [documento] is hidden: it is there, do not ask for it and do not pass it.
+        Give the functions the id of the people, the houses and the bookings in "known". email_1 and phone_1 are contacts the person wrote: pass them as they are. A value you see as [email], [tel] or [documento] is hidden: it is there, do not ask for it and do not pass it.
         Never invent a value: what is missing and has no obvious default is one question.
         A function that answers with "missing" does not want you to ask: call it with what you have, and CasaZen asks the person for the rest, one thing at a time.
         About how CasaZen works say only what a function answered, never what you believe: when it answers nothing, say that you do not know.

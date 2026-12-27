@@ -31,7 +31,11 @@ public sealed class CheckStepExecutor(IAgentGoalCheckCatalog checks, IOptions<Ag
 
             using var span = AgentTelemetry.Start(AgentTelemetry.Check);
             var result = await check.EvaluateAsync(
-                new AgentCheckContext(context.OrgId, context.Subject, context.UserId, context.Now, context.Deadline, context.DryRun, context.Step.Key, context.IdempotencyKey, context.Limits.MaxAmount, context.Limits.Currency, context.Limits.PropertyIds), ct);
+                new AgentCheckContext(context.OrgId, context.Subject, context.UserId, context.Now, context.Deadline, context.DryRun, context.Step.Key, context.IdempotencyKey, context.Limits.MaxAmount, context.Limits.Currency, context.Limits.PropertyIds)
+                {
+                    IsTrial = context.DryRun && context.RunId is null,
+                },
+                ct);
             span?.SetTag(AgentTelemetryNames.Check, code).SetTag(AgentTelemetryNames.Reason, result.ReasonCode);
             tokens += result.Tokens;
             evidence.AddRange(result.Evidence ?? []);

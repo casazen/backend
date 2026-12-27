@@ -34,6 +34,21 @@ public sealed class BuilderNeeds(IEnumerable<AgentTextSource> sources)
 
     internal static JsonElement? Properties(AgentToolDescriptor tool) => AgentJsonSchema.Parse(tool.InputSchema).Root.TryGetProperty("properties", out var properties) ? properties : null;
 
+    /// <summary>The function cannot be called without one of these values.</summary>
+    internal static bool Requires(AgentToolDescriptor tool, params ReadOnlySpan<string> arguments)
+    {
+        if (!AgentJsonSchema.Parse(tool.InputSchema).Root.TryGetProperty("required", out var required) || required.ValueKind != JsonValueKind.Array)
+            return false;
+
+        foreach (var member in required.EnumerateArray())
+        {
+            if (member.ValueKind == JsonValueKind.String && arguments.Contains(member.GetString()))
+                return true;
+        }
+
+        return false;
+    }
+
     private static string? NextIn(JsonElement? output)
     {
         if (output is not { ValueKind: JsonValueKind.Object } answer || !answer.TryGetProperty("missing", out var missing))

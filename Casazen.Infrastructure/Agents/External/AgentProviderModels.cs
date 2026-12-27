@@ -17,19 +17,20 @@ internal static partial class AgentProviderModels
         if (config.UsesAnthropicMessages() || !config.IsExternalProviderActive())
             return [];
 
-        using var request = new HttpRequestMessage(HttpMethod.Get, $"{config.OpenAiBaseUrl.TrimEnd('/')}/models");
-        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", config.ApiKey);
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
         limit.CancelAfter(Longest);
         try
         {
+            using var request = new HttpRequestMessage(HttpMethod.Get, $"{config.OpenAiBaseUrl.TrimEnd('/')}/models");
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", config.ApiKey);
             using var response = await client.SendAsync(request, limit.Token);
             if (!response.IsSuccessStatusCode)
                 return [];
 
             return Read(await response.Content.ReadAsStringAsync(limit.Token));
         }
-        catch (Exception failure) when (failure is HttpRequestException or OperationCanceledException && !ct.IsCancellationRequested)
+        // An address or a key that cannot be written in a request are settings to correct, and not the end of who only wanted the list.
+        catch (Exception failure) when (failure is HttpRequestException or OperationCanceledException or InvalidOperationException or FormatException && !ct.IsCancellationRequested)
         {
             return [];
         }
@@ -57,6 +58,6 @@ internal static partial class AgentProviderModels
         }
     }
 
-    [GeneratedRegex(@"^[A-Za-z0-9][A-Za-z0-9._:/-]{0,79}$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^[A-Za-z0-9][A-Za-z0-9._:/-]{0,79}\z", RegexOptions.CultureInvariant)]
     private static partial Regex Name();
 }

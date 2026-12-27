@@ -47,6 +47,19 @@ public sealed partial class AgentTexts(IStringLocalizer<SharedResources> localiz
         return (code is null ? null : Find($"AgentReason{Pascal(code)}", facts)) ?? Of($"AgentOutcome{outcome ?? AgentStepOutcome.Ok}");
     }
 
+    /// <summary>
+    /// What a trial says of a case where the flow would stop for a person. The yes a function waits for has the words of a question and none of a reason: without them
+    /// the case would read «Fatto» next to «chiederebbe a te».
+    /// </summary>
+    public string Asked(string code, IReadOnlyDictionary<string, string>? facts)
+    {
+        ArgumentNullException.ThrowIfNull(code);
+        if (facts?.GetValueOrDefault("reason") is { Length: > 0 } || Refusal(code) is not null)
+            return Reason(code, null, facts);
+
+        return Find($"AgentQuestion{Pascal(code)}", facts) ?? Reason(AgentReasons.ConfirmSimulated, null, null);
+    }
+
     /// <param name="people">Their names by identifier: <c>null</c> for who has none to show.</param>
     /// <returns><c>null</c> for nobody, and for who is not in CasaZen any more.</returns>
     public AgentPersonDto? Person(string? id, IReadOnlyDictionary<string, string?> people)
@@ -62,6 +75,8 @@ public sealed partial class AgentTexts(IStringLocalizer<SharedResources> localiz
 
     /// <summary>The name of a tool for a person. A tool with no text of its own keeps its code: better than a wrong word.</summary>
     public string Tool(string name) => Find($"AgentTool{Pascal(name)}", null) ?? name;
+
+    public string? Refusal(string code) => Find($"AgentReason{Pascal(code)}", null);
 
     public string? Pick(AgentFlowText? text) =>
         text is null ? null : CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == FallbackLanguage ? NotEmpty(text.It) ?? NotEmpty(text.En) : NotEmpty(text.En) ?? NotEmpty(text.It);

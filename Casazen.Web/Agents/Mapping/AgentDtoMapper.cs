@@ -93,7 +93,9 @@ public sealed class AgentDtoMapper(AgentTexts texts)
         ArgumentNullException.ThrowIfNull(trial);
 
         return new AgentTrialDto(
-            trial.Cases.Select(item => new AgentTrialCaseDto(texts.Subject(item.Subject.Type, item.Label), NameOf(item.Outcome), texts.Reason(item.ReasonCode, null, item.Facts))).ToList(),
+            trial.Cases.Select(item => new AgentTrialCaseDto(
+                texts.Subject(item.Subject.Type, item.Label), NameOf(item.Outcome),
+                item.Outcome == AgentTrialOutcome.Ask ? texts.Asked(item.ReasonCode, item.Facts) : texts.Reason(item.ReasonCode, null, item.Facts))).ToList(),
             new AgentTrialSummaryDto(
                 trial.Cases.Count(item => item.Outcome == AgentTrialOutcome.Ok),
                 trial.Cases.Count(item => item.Outcome == AgentTrialOutcome.Ask),

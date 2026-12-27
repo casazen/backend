@@ -31,7 +31,7 @@ public sealed partial class AgentWebhookPayload(IAgentNameDirectory directory, I
             createdAt = context.Memory.StartedAt ?? context.Now,
             flow = new { id = context.FlowId, name = context.FlowName },
             step = context.Step.Key,
-            @case = new { type = context.Subject.Type, id = context.Subject.Id, propertyId = context.Subject.PropertyId, bookingId = context.Subject.BookingId },
+            @case = AgentCaseMembers.Of(context.Subject),
             data = context.Outputs.Where(output => wanted.Count == 0 || wanted.Contains(output.Key))
                 .OrderBy(output => output.Key, StringComparer.Ordinal).ToDictionary(output => output.Key, output => output.Value),
         });

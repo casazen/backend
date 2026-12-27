@@ -29,7 +29,7 @@ public abstract class SupplierChoiceTool(CleaningDesk desk, IBookingCleaningAssi
 
     protected override async Task<AgentToolResult> ExecuteAsync(SupplierChoiceInput input, AgentToolCall call, CancellationToken ct)
     {
-        if (await desk.OpenAsync(call.OrgId, input.BookingId, call.RunId, IsTrial(call), ct) is not { } dossier)
+        if (await desk.OpenAsync(call.OrgId, input.BookingId, call.RunId, LookOf(call), ct) is not { } dossier)
             return Refused(BookingCleaningAssignRules.BookingNotFound);
 
         var cleaning = dossier.Case;
@@ -74,7 +74,7 @@ public abstract class SupplierChoiceTool(CleaningDesk desk, IBookingCleaningAssi
         await assignments.AssignAsync(
             call.OrgId, input.BookingId, input.SupplierId, call.UserId, ct, new BookingCleaningDetails(HouseTime.Parse(HouseTime.Of(start, cleaning.TimeZone)), AskPrice: askPrice));
 
-        var after = await desk.OpenAsync(call.OrgId, input.BookingId, call.RunId, trial: false, ct) ?? throw new InvalidOperationException("The stay went away while its cleaning was being asked.");
+        var after = await desk.OpenAsync(call.OrgId, input.BookingId, call.RunId, CleaningLook.AsItIs, ct) ?? throw new InvalidOperationException("The stay went away while its cleaning was being asked.");
         return Done(OutputOf(after, supplier.Price), askPrice ? CleaningToolCodes.PriceAsked : DoneCode) with
         {
             Confirmation = new AgentConfirmationRequest(Question, supplier.Price, cleaning.Currency, facts, null),
@@ -151,7 +151,7 @@ public sealed class SupplierRemindTool(CleaningDesk desk, IServiceRequestService
 
     protected override async Task<AgentToolResult> ExecuteAsync(BookingInput input, AgentToolCall call, CancellationToken ct)
     {
-        if (await desk.OpenAsync(call.OrgId, input.BookingId, call.RunId, IsTrial(call), ct) is not { } dossier)
+        if (await desk.OpenAsync(call.OrgId, input.BookingId, call.RunId, LookOf(call), ct) is not { } dossier)
             return Refused(BookingCleaningAssignRules.BookingNotFound);
         if (dossier.Case.Current is not { } request)
             return Refused(CleaningCaseCodes.NotRequested);
@@ -196,7 +196,7 @@ public sealed class SupplierAcceptOfferTool(CleaningDesk desk, IServiceRequestSe
 
     protected override async Task<AgentToolResult> ExecuteAsync(AcceptOfferInput input, AgentToolCall call, CancellationToken ct)
     {
-        if (await desk.OpenAsync(call.OrgId, input.BookingId, call.RunId, IsTrial(call), ct) is not { } dossier)
+        if (await desk.OpenAsync(call.OrgId, input.BookingId, call.RunId, LookOf(call), ct) is not { } dossier)
             return Refused(BookingCleaningAssignRules.BookingNotFound);
 
         var cleaning = dossier.Case;
@@ -240,7 +240,7 @@ public sealed class SupplierDeclineOfferTool(CleaningDesk desk, IServiceRequestS
 
     protected override async Task<AgentToolResult> ExecuteAsync(BookingInput input, AgentToolCall call, CancellationToken ct)
     {
-        if (await desk.OpenAsync(call.OrgId, input.BookingId, call.RunId, IsTrial(call), ct) is not { } dossier)
+        if (await desk.OpenAsync(call.OrgId, input.BookingId, call.RunId, LookOf(call), ct) is not { } dossier)
             return Refused(BookingCleaningAssignRules.BookingNotFound);
         if (dossier.Case.Current is not { Offer: { } offer } request)
             return Refused(CleaningToolCodes.NoOffer);

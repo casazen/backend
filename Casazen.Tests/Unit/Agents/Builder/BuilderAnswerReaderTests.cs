@@ -243,6 +243,13 @@ public class BuilderAnswerReaderTests
     }
 
     [Theory]
+    [InlineData("Ginevra Quaranta, 240,50 euro", 240.5)]
+    [InlineData("Casa Navigli; 1,200.50", 1200.5)]
+    [InlineData("Ginevra Quaranta,240 euro", 240)]
+    public void Answer_ThatRepeatsWhatWasSaidBeforeAnAmount_KeepsTheCommaOfTheAmount(string answer, decimal amount) =>
+        Reads(Need(AgentToolNeedKind.Amount, "total") with { Currency = "EUR" }, answer, new { total = amount }, ["Add a booking for Ginevra Quaranta", "Casa Navigli"]);
+
+    [Theory]
     [InlineData("Direct booking, 3 adults")]
     [InlineData("Direct booking, but she pays less")]
     [InlineData("Airbnb, Direct booking")]

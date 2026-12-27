@@ -41,7 +41,7 @@ internal static partial class BuilderAnswerReader
     /// </summary>
     private static BuilderReading InParts(AgentToolNeed need, string answer, DateOnly today, IReadOnlyList<AgentRequestName> houses, IReadOnlyList<string> said)
     {
-        var parts = answer.Split([',', ';'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        var parts = BetweenParts().Split(answer).Select(part => part.Trim()).Where(part => part.Length > 0).ToArray();
         if (parts.Length is < 2 or > MostParts)
             return BuilderReading.ForTheAi;
 
@@ -272,6 +272,10 @@ internal static partial class BuilderAnswerReader
             members[name] = value;
         return AgentJson.ToElement(members);
     }
+
+    // The comma of «89,50» and of «1,200» is inside an amount.
+    [GeneratedRegex(@"(?<!\d)[,;]|[,;](?!\d)", RegexOptions.CultureInvariant)]
+    private static partial Regex BetweenParts();
 
     [GeneratedRegex(@"(?<![\d.,])(?:\d{1,3}(?:[.'’]\d{3}){1,2}(?:,\d{1,2})?|\d{1,3}(?:,\d{3}){1,2}(?:\.\d{1,2})?|\d{1,9}(?:[.,]\d{1,2})?)(?![.,]?\d)", RegexOptions.CultureInvariant)]
     private static partial Regex AmountIn();

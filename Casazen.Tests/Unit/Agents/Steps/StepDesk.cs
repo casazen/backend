@@ -27,6 +27,8 @@ internal sealed class StepDesk : IAgentToolCatalog, IAgentToolRunner, IAgentMode
 
     public List<(string Tool, JsonElement Input)> Done { get; } = [];
 
+    public List<AgentToolCall> Calls { get; } = [];
+
     public List<AgentModelRequest> Asked { get; } = [];
 
     public List<AgentRecalledMemory> Memories { get; } = [];
@@ -107,6 +109,7 @@ internal sealed class StepDesk : IAgentToolCatalog, IAgentToolRunner, IAgentMode
     Task<AgentToolResult> IAgentToolRunner.RunAsync(string tool, AgentToolCall call, AgentExecutionLimits limits, CancellationToken ct)
     {
         Done.Add((tool, call.Input));
+        Calls.Add(call);
         return Task.FromResult(_results.TryGetValue(tool, out var queue) && queue.Count > 0
             ? queue.Count > 1 ? queue.Dequeue() : queue.Peek()
             : throw new InvalidOperationException($"Nobody said what {tool} answers."));

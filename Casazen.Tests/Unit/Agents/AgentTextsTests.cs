@@ -41,6 +41,18 @@ public class AgentTextsTests
         Assert.DoesNotContain("{", In("it", () => Texts.Reason(code, AgentStepOutcome.Ok, null)), StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData(SupplierAcceptOfferTool.Name, "Accetto la proposta di Pulizie Splendor per il 22 dicembre alle 11:00?")]
+    [InlineData(AgentReasons.ToolAmountOverLimit, "Pulizie Splendor chiede 120 €. Il tuo limite è 100 €")]
+    [InlineData(AgentReasons.ConfirmSimulated, "Qui il flusso chiederebbe a te")]
+    [InlineData("function.without_words", "Qui il flusso chiederebbe a te")]
+    public void Asked_InATrial_SaysTheQuestionThePersonWouldRead(string code, string expected)
+    {
+        var facts = new Dictionary<string, string> { ["who"] = "Pulizie Splendor", ["day"] = "22 dicembre", ["time"] = "11:00", ["amount"] = "120 €", ["limit"] = "100 €" };
+
+        Assert.Equal(expected, In("it", () => WithCatalog.Asked(code, facts)));
+    }
+
     [Fact]
     public void Reason_FactMissing_UsesTheTextWithoutIt()
     {

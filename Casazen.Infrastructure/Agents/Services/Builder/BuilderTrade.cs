@@ -64,6 +64,8 @@ internal static partial class BuilderTrade
 
     public const string AcceptOffer = "supplier.accept_offer";
 
+    private const string AskProof = "cleaning.ask_proof";
+
     private const string PhotosPresent = "cleaning.photosPresent";
     private const string AtRisk = "cleaning.at_risk";
     private const string Proven = "compliance.proven";
@@ -133,11 +135,13 @@ internal static partial class BuilderTrade
 
     /// <summary>«Quando finiscono la pulizia controlla le foto»: what starts when the supplier accepts, or when the guest leaves, looks too soon.</summary>
     public static bool MissesTheEnd(string said, AgentFlowDefinition definition) =>
-        WorkIsDone().IsMatch(said) && definition.Triggers.Any(trigger => trigger.Kind == AgentTriggerKind.Event)
+        SpeaksOfTheEnd(said) && definition.Triggers.Any(trigger => trigger.Kind == AgentTriggerKind.Event)
         && !definition.Triggers.Any(trigger => string.Equals(trigger.Event, nameof(RoutineEventType.ActivityCompleted), StringComparison.OrdinalIgnoreCase));
 
     [GeneratedRegex(@"\b(?:quando|appena|dopo che|una volta che|when|once|as soon as|after)\s+(?:[\p{L}']+\s+){0,4}?(?:(?:finisc|finit|complet|termin|conclu)\p{L}*\s+(?:[\p{L}']+\s+){0,2}?(?:pulizi|lavor|intervent)\p{L}*|(?:pulizi|lavor|intervent)\p{L}*\s+(?:è|e'|sono|viene)?\s*(?:finit|complet|termin|conclu)\p{L}*|(?:finish|complet)\p{L}*\s+(?:[\p{L}']+\s+){0,2}?(?:clean|job|work)\p{L}*|(?:clean|job|work)\p{L}*\s+(?:is|are|has been)\s+(?:done|finished|over|completed?))", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex WorkIsDone();
+
+    public static bool SpeaksOfTheEnd(string said) => WorkIsDone().IsMatch(said);
 
     [GeneratedRegex(@"\beuros?\b|€", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex Currency();
@@ -191,6 +195,8 @@ internal static partial class BuilderTrade
                 yield return new BuilderProblem(StartTooLate, "starts", "once the guests have arrived CasaZen cannot offer other dates. Start from beforeCheckin");
             if (step.Tools.Contains(AcceptOffer) && step.Kind == AgentStepKind.Script && Asks(definition, step) && !StartsFromTheOffer(definition))
                 yield return new BuilderProblem(PriceNotThere, path, "the supplier sends the price hours after the request, and this runs right after it. Write a flow of its own, with relation \"none\", that starts from supplierQuoteReceived");
+            if (step.Tools.Contains(AskProof) && LooksOnlyAtItsStay(step) && definition.Triggers.Count > 0 && definition.Triggers.All(start => start.Kind == AgentTriggerKind.Event && start.Event == "activityCompleted"))
+                yield return new BuilderProblem(StartTooLate, path, $"once the job is closed CasaZen takes no more photos, and {AskProof} is refused. Read cleaning.proof and show the person what is missing with a confirm step");
             if (step.Kind == AgentStepKind.Check && step.Input.Contains(Proven) && StartsAlways(definition, moment => moment.IsBeforeArrival))
                 yield return new BuilderProblem(ReportBeforeArrival, "starts", "guests are reported only from the day of the arrival, so there is no receipt yet. Start from afterCheckin or from a time of the day");
         }

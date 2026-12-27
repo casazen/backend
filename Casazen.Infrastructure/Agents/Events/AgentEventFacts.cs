@@ -31,11 +31,13 @@ internal sealed record AgentEventFacts(DomainEventType Type, Guid EntityId, stri
         return new AgentEventFacts(type, entityId, start, offset, Id("bookingId"), Id("propertyId"), Id("serviceRequestId"));
     }
 
+    public AgentSubject? Subject() => SubjectOf(BookingId, ServiceRequestId, PropertyId);
+
     // The stay before the job of a supplier before the house: the narrowest case the event speaks of.
-    public AgentSubject? Subject() =>
-        BookingId is { } booking ? new AgentSubject(AgentSubjectTypes.Booking, booking)
-        : ServiceRequestId is { } request ? new AgentSubject(AgentSubjectTypes.ServiceRequest, request)
-        : PropertyId is { } property ? new AgentSubject(AgentSubjectTypes.Property, property)
+    public static AgentSubject? SubjectOf(Guid? bookingId, Guid? serviceRequestId, Guid? propertyId) =>
+        bookingId is { } booking ? new AgentSubject(AgentSubjectTypes.Booking, booking) { ServiceRequestId = serviceRequestId }
+        : serviceRequestId is { } request ? new AgentSubject(AgentSubjectTypes.ServiceRequest, request)
+        : propertyId is { } property ? new AgentSubject(AgentSubjectTypes.Property, property)
         : null;
 
     public bool IsAbout(AgentRun run)

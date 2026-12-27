@@ -188,6 +188,8 @@ public class BuilderRecipesTests
     [InlineData("After each departure add a task to check the house for damages", "house-check-task")]
     [InlineData("Avvisa la squadra quando un ospite chiede un extra", "extra-request-alert")]
     [InlineData("Alert the team when a guest asks for an extra", "extra-request-alert")]
+    [InlineData("Dimmi se chi pulisce chiude il lavoro senza foto", "missing-photos")]
+    [InlineData("Tell me when a cleaning is closed with missing photos", "missing-photos")]
     [InlineData("Quando arriva una recensione ricordami di rispondere", "review-answer-task")]
     [InlineData("Remind me to answer every new review", "review-answer-task")]
     public void Recipe_IsFoundByTheWordsOfAPerson(string words, string recipe) => Assert.Contains(recipe, Near.Ready(words).Select(flow => flow.Key));

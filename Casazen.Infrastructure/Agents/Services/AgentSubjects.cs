@@ -2,6 +2,7 @@ using Casazen.Core.Agents.Contracts;
 using Casazen.Core.Agents.Enums;
 using Casazen.Core.Agents.Models;
 using Casazen.Core.Entities;
+using Casazen.Core.Entities.Enums;
 using Casazen.Core.Regulatory;
 using Casazen.Core.Utilities;
 using Casazen.Infrastructure.Data;
@@ -112,6 +113,30 @@ public sealed class AgentSubjects(AppDbContext db, TimeProvider clock) : IAgentS
         }
     }
 
+    public async Task<IReadOnlyList<AgentSubject>> RecentJobsAsync(Guid orgId, IReadOnlyCollection<string> events, IReadOnlyCollection<Guid>? propertyIds, int count, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(events);
+        var (done, agreed, declined, quoted) = (Has(RoutineEventType.ActivityCompleted), Has(RoutineEventType.SupplierJobAgreed), Has(RoutineEventType.SupplierJobDeclined), Has(RoutineEventType.SupplierQuoteReceived));
+
+        // A paid job is among the finished ones: a trial looks at it as it was the day it was finished. The no of a supplier kept in reserve starts nothing: it is not a case.
+        var jobs = db.ServiceRequests.AsNoTracking()
+            .Where(r => r.OrgId == orgId && (propertyIds == null || (r.PropertyId != null && propertyIds.Contains(r.PropertyId.Value))))
+            .Where(r => (done && (r.Status == ServiceRequestStatus.Completato || r.Status == ServiceRequestStatus.Pagato))
+                || (agreed && r.Status == ServiceRequestStatus.PresoInCarico)
+                || (declined && r.Status == ServiceRequestStatus.Rifiutato && r.GroupRole != ServiceRequestGroupRole.Backup)
+                || (quoted && r.Status == ServiceRequestStatus.Richiesto && r.QuoteSentAt != null));
+
+        // A stay is one case, opened by the last of its jobs: the ones before it would only leave the trial short.
+        return await jobs
+            .Where(r => r.BookingId == null || !jobs.Any(later => later.BookingId == r.BookingId && (later.UpdatedAt > r.UpdatedAt || (later.UpdatedAt == r.UpdatedAt && later.Id.CompareTo(r.Id) < 0))))
+            .OrderByDescending(r => r.UpdatedAt).ThenBy(r => r.Id)
+            .Take(count)
+            .Select(r => new AgentSubject(AgentSubjectTypes.ServiceRequest, r.Id, r.PropertyId, r.BookingId))
+            .ToListAsync(ct);
+
+        bool Has(RoutineEventType kind) => events.Contains(AgentVocabulary.NameOf(kind), StringComparer.Ordinal);
+    }
+
     public async Task<IReadOnlyDictionary<Guid, AgentSubjectLabel>> LabelsAsync(Guid orgId, IReadOnlyCollection<AgentSubject> subjects, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(subjects);
@@ -159,9 +184,9 @@ public sealed class AgentSubjects(AppDbContext db, TimeProvider clock) : IAgentS
             people.AddRange(guests.Concat(companions).Select(guest => new AgentPromptPerson(AgentPersonKind.Guest, $"{guest.FirstName} {guest.LastName}".Trim())));
         }
 
-        if (subject.Type == AgentSubjectTypes.ServiceRequest)
+        if (subject.Job() is { } job)
         {
-            var supplier = db.ServiceRequests.Where(r => r.Id == subject.Id && r.OrgId == orgId).Select(r => r.SupplierOrgId);
+            var supplier = db.ServiceRequests.Where(r => r.Id == job && r.OrgId == orgId).Select(r => r.SupplierOrgId);
             // The supplier is another organization: its name is read outside the filter of this one, only for the request of this case.
             var shown = await db.Orgs.IgnoreQueryFilters().AsNoTracking().Where(org => supplier.Contains(org.Id)).Select(org => org.DisplayName).ToListAsync(ct);
             var legal = await db.SupplierProfiles.AsNoTracking().Where(profile => supplier.Contains(profile.OrgId)).Select(profile => profile.LegalName).ToListAsync(ct);

@@ -7,7 +7,9 @@ using Casazen.Core.Agents.Enums;
 using Casazen.Core.Agents.Models;
 using Casazen.Core.Agents.Options;
 using Casazen.Core.Utilities;
+using Casazen.Infrastructure.Agents.External;
 using Casazen.Infrastructure.Agents.Services.Evaluations;
+using Casazen.Infrastructure.Agents.Tools;
 using Microsoft.Extensions.Options;
 
 namespace Casazen.Infrastructure.Agents.Services.Builder;
@@ -18,8 +20,10 @@ internal sealed record BuilderWork(AgentRequestState State, ActionAnswer? Answer
     /// <summary>It cannot go on, and the code already knows why.</summary>
     public AgentRequestGap? Gap { get; init; }
 
-    /// <summary>The words did not come: what was read is on this page.</summary>
+    /// <summary>The words did not come: what was read is on this page. Or what was refused is set right there, and <see cref="Why"/> says what.</summary>
     public string? SeeAt { get; init; }
+
+    public string? Why { get; init; }
 
     public bool WaitsForThePerson => State.Question is not null;
 }
@@ -59,16 +63,17 @@ public sealed partial class BuilderActions(IAgentToolRunner runner, IAgentToolCa
             var now = context with { State = state };
             var mayAsk = !isAnswered && now.MayAsk(options.Value);
             var system = BuilderPrompts.Act(now, given, needed, words, mayAsk);
+            var looked = state.Form is null && state.Turns.Count > 0 && IsOnlyALook(context, state);
             var reply = await model.DecideAsync(
                 new BuilderCall(context, BuilderSchemas.Action, system, Messages(context, state, wish))
                 {
                     Tools = call == options.Value.MaxToolCalls ? [] : given,
                     Round = call + 1,
-                    PlainWords = state.Form is null && state.Turns.Count > 0 && IsOnlyALook(context, state) ? AgentPlainWords.Any : mayAsk ? AgentPlainWords.Questions : AgentPlainWords.None,
+                    PlainWords = looked ? AgentPlainWords.Any : mayAsk ? AgentPlainWords.Questions : AgentPlainWords.None,
                 },
                 ct);
             if (reply is { Kind: AgentModelReplyKind.Text, Text: { } plain })
-                reply = reply with { Kind = AgentModelReplyKind.Structured, Arguments = InWords(plain) };
+                reply = reply with { Kind = AgentModelReplyKind.Structured, Arguments = InWords(plain, context.Said, looked) };
             if (reply is { Kind: AgentModelReplyKind.Structured, Arguments: { } json } && BuilderModel.ReadAnswer<ActionAnswer>(json) is { } answer)
             {
                 BuilderTrace.Current?.Wrote("act", answer);
@@ -91,6 +96,25 @@ public sealed partial class BuilderActions(IAgentToolRunner runner, IAgentToolCa
 
                     if (state.SeenAt is { } page)
                         return new BuilderWork(state) { SeeAt = page };
+                }
+
+                // «Chi pulisce prima dei prossimi arrivi?» from who has several houses and names none: they ask about all of them, and what reads them all was not called yet.
+                if (answer.Status == ActionAnswer.Ask && !isTold && state.Form is null && state.Turns.Count == 0 && IsOnlyALook(context, state) && ForEveryHouse(context, state, answer.Question) is { } whole)
+                {
+                    isTold = true;
+                    invalid++;
+                    state = With(state, whole, AgentJson.Empty, AgentJson.ToElement(new { error = "not called yet. The person named no house: they ask about all of them. Call it now with no house, then answer" }));
+                    continue;
+                }
+
+                // «In quale sezione della guida lo metto?»: every section says what it holds, and what is written there is shown before the yes.
+                if (answer.Status == ActionAnswer.Ask && !isTold && state.Form is null && answer.Question is { } which && WhichSection().IsMatch(which.Text)
+                    && Needed(state).Contains(GuideSaveSectionTool.Name) && context.Abilities.Find(GuideSaveSectionTool.Name) is not null)
+                {
+                    isTold = true;
+                    invalid++;
+                    state = With(state, GuideSaveSectionTool.Name, AgentJson.Empty, AgentJson.ToElement(new { error = "not called yet. Choose the section yourself: the one whose «ask» fits what the person said. Call it now" }));
+                    continue;
                 }
 
                 // «Entro quando devo comunicare gli ospiti?» was given up on without opening the guide, where the answer is.
@@ -149,6 +173,9 @@ public sealed partial class BuilderActions(IAgentToolRunner runner, IAgentToolCa
 
             if (tool.AsksForData)
                 input = BuilderDays.Ahead(input, context.Said, RomeCalendar.DateInRome(context.Now));
+            // Nights that are all behind cannot be changed any more: who asks for them means the ones that come.
+            if (tool.Prepares is not null || tool.Effect != AgentToolEffect.Read)
+                input = BuilderDays.PeriodAhead(input, context.Said, RomeCalendar.DateInRome(context.Now));
 
             var (after, work) = await CallAsync(context, requestId, state, tool, input, arguments, ct);
             if (work is not null)
@@ -227,6 +254,9 @@ public sealed partial class BuilderActions(IAgentToolRunner runner, IAgentToolCa
             {
                 // A read that has answered needs nothing more: what is left is to tell it.
                 var answered = With(state, tool.Name, written ?? WithoutContacts(input), ResultOf(result));
+                // Only the person can lift this refusal, and on a page: they are told why and sent there, and the AI is not asked what to make of it.
+                if (result.Outcome == AgentStepOutcome.Rejected && result.Evidence?.FirstOrDefault(proof => proof.Kind == AgentEvidence.SetRightAt) is { } place)
+                    return (answered, new BuilderWork(answered) { SeeAt = place.Reference, Why = texts.Refusal(result.ReasonCode) });
                 if (isRead && result.Outcome == AgentStepOutcome.Ok)
                     answered = answered with { SeenAt = PageOf(result) ?? answered.SeenAt, Form = state.Form?.Tool == tool.Name ? null : answered.Form };
                 return (answered, null);
@@ -295,10 +325,38 @@ public sealed partial class BuilderActions(IAgentToolRunner runner, IAgentToolCa
     [GeneratedRegex(@"\A\W*(?:come (?:si (?:fa|crea|usa)|faccio|posso|creo|funziona)|dove (?:trovo|si trova)|entro quando|entro quanto|quanto tempo (?:ho|abbiamo)|(?<english>how (?:do|can|to|does)|by when|how long do (?:i|we) have|when do (?:i|we) have to))\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex AQuestion();
 
-    private static JsonElement InWords(string plain) =>
-        plain.EndsWith('?') && plain.AsSpan(0, plain.Length - 1).IndexOfAny(".!?:\n") < 0
+    internal static JsonElement InWords(string plain, string wrote, bool looked) =>
+        AgentAnswer.QuestionAtTheStart(plain) is { } question && !IsTheirOwn(question, plain, wrote) && !(looked && TellsWhatItFound(question, plain))
             ? AgentJson.ToElement(new { status = ActionAnswer.Ask, question = new { text = plain } })
             : AgentJson.ToElement(new { status = ActionAnswer.Done, text = plain });
+
+    [GeneratedRegex(@"\b(?:sections?|sezion[ei])\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex WhichSection();
+
+    // «Cerchi le pulizie di domani? Eccole: …», after it read them: it says how it took the request and goes on with what it found. After «quale prenotazione?», or
+    // «intendi Casa Navigli o Casa Brera?», the same list is what to choose from.
+    private static bool TellsWhatItFound(string question, string plain) => !AsksForSomething().IsMatch(question) && WhatWasFound().IsMatch(plain, question.Length);
+
+    [GeneratedRegex(
+        @"\A\W*(?:\w+\W+){0,2}(?:qual[ei]?|quant[oaie]|chi|cosa|che|dove|quando|come|perch[eé]|which|what|who(?:m|se)?|how|when|where|why)\b|\b(?:qual[ei]|which)\b|\s(?:o|od|oppure|or)\s",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex AsksForSomething();
+
+    [GeneratedRegex(@"[:\n\d]", RegexOptions.CultureInvariant)]
+    private static partial Regex WhatWasFound();
+
+    // «Chi arriva domani? Rossi e Bianchi.»: the question of the person said again, and then its answer.
+    private static bool IsTheirOwn(string question, string plain, string wrote) =>
+        plain.AsSpan(question.Length).Trim().Length > 0 && BuilderAnswerWords.Of(question) is { Count: > 0 } words && BuilderAnswerWords.Of(wrote).ToHashSet(StringComparer.Ordinal) is var theirs
+        && words.All(theirs.Contains);
+
+    // The first of its functions that reads without being told a house or a stay.
+    private static string? ForEveryHouse(BuilderContext context, AgentRequestState state, SaidQuestion? asked) =>
+        asked is not null && context.Places.Houses.Count > 1 && state.Names.All(name => name.Kind is not (AgentRequestNameKind.House or AgentRequestNameKind.Booking))
+        && (string.Equals(asked.Kind, nameof(AgentRequestNameKind.House), StringComparison.OrdinalIgnoreCase)
+            || asked.Options is { Count: > 0 } offered && offered.All(option => context.Places.Houses.Any(house => string.Equals(house.Label, option.Label, StringComparison.OrdinalIgnoreCase))))
+            ? state.Functions.FirstOrDefault(name => context.Abilities.Find(name) is { } tool && !BuilderNeeds.Requires(tool, "propertyId", "propertyIds", "bookingId"))
+            : null;
 
     // Said where the answer of the function is read: a rule of the instructions is the first thing a small model forgets.
     private static AgentRequestState ToldToAnswer(AgentRequestState state) =>

@@ -16,15 +16,16 @@ public abstract class CleaningCheck(CleaningDesk desk) : IAgentGoalCheck
     {
         ArgumentNullException.ThrowIfNull(context);
 
-        if (context.Subject.BookingId is not { } bookingId || await desk.OpenAsync(context.OrgId, bookingId, null, context.DryRun, ct) is not { } dossier)
+        var look = !context.IsTrial ? CleaningLook.AsItIs : context.Subject.Job() is null ? CleaningLook.BeforeTheDeparture : CleaningLook.AsTheJobWasLeft;
+        if (context.Subject.BookingId is not { } bookingId || await desk.OpenAsync(context.OrgId, bookingId, null, look, ct) is not { } dossier)
             return AgentCheckResult.No(BookingCleaningAssignRules.BookingNotFound);
 
         var verdict = await JudgeAsync(dossier, context, ct);
         return verdict.Passed switch
         {
             true => AgentCheckResult.Yes(verdict.Code) with { Evidence = CleaningDesk.Evidence(dossier.Case) },
-            // In a trial the request was never sent: that nobody accepted it says nothing against the flow.
-            false when !context.DryRun => AgentCheckResult.No(verdict.Code) with { Evidence = CleaningDesk.Evidence(dossier.Case) },
+            // In a trial the request was never sent: that nobody accepted it says nothing against the flow. Photos missing from a job that is closed stay missing whatever it does.
+            false when !context.DryRun || verdict.Code == CleaningCaseCodes.PhotosMissing => AgentCheckResult.No(verdict.Code) with { Evidence = CleaningDesk.Evidence(dossier.Case) },
             _ => AgentCheckResult.NotYet(verdict.Code) with { LookAgainAt = CleaningCaseRules.ChangesAt(dossier.Case, dossier.Now, dossier.ProofAskedAt) },
         };
     }

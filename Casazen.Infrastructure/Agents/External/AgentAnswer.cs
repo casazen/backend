@@ -10,6 +10,22 @@ namespace Casazen.Infrastructure.Agents.External;
 
 internal sealed record AgentAnswer(string Text, IReadOnlyList<AgentAnswerCall> ToolCalls, bool Refused, bool CutShort, long PromptTokens, long CompletionTokens, long CachedTokens)
 {
+    /// <summary>«Per quale casa? Dimmelo e procedo.»: what comes first is what it wants. A question after a statement only closes the answer.</summary>
+    public static bool AsksFirst(string text) => QuestionAtTheStart(text) is not null;
+
+    /// <returns>The question the text begins with, up to its mark. The mark inside an address, «/app/bookings?status=confirmed», ends nothing.</returns>
+    public static string? QuestionAtTheStart(string text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        for (var asks = text.IndexOf('?', StringComparison.Ordinal); asks >= 0; asks = text.IndexOf('?', asks + 1))
+        {
+            if (asks + 1 == text.Length || char.IsWhiteSpace(text[asks + 1]) || text[asks + 1] is '"' or '»' or ')' or '?' or '!')
+                return text.AsSpan(0, asks).IndexOfAny(".!:\n") < 0 ? text[..(asks + 1)] : null;
+        }
+
+        return null;
+    }
+
     public static AgentAnswer From(AgentResponse response)
     {
         var contents = response.Messages.SelectMany(message => message.Contents).ToList();

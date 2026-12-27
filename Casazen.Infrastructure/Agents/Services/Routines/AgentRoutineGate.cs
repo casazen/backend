@@ -70,9 +70,11 @@ public sealed class AgentRoutineGate(AppDbContext db, IAgentRunStarter starter, 
             ? await db.AgentFlows.AsNoTracking().FirstOrDefaultAsync(flow => flow.OrgId == routine.OrgId && flow.Id == id && flow.DeletedAt == null, cancellationToken)
             : null;
 
-    private static AgentSubject? SubjectOf(IReadOnlyDictionary<string, object?> payload) =>
-        RoutinePayload.TryGetId(payload, "bookingId", out var booking) ? new AgentSubject(AgentSubjectTypes.Booking, booking)
-        : RoutinePayload.TryGetId(payload, "serviceRequestId", out var request) ? new AgentSubject(AgentSubjectTypes.ServiceRequest, request)
-        : RoutinePayload.TryGetId(payload, "propertyId", out var property) ? new AgentSubject(AgentSubjectTypes.Property, property)
-        : null;
+    // The case the event opens by itself: a flow that starts with its routine is told which job of the supplier it was, too.
+    internal static AgentSubject? SubjectOf(IReadOnlyDictionary<string, object?> payload)
+    {
+        Guid? Id(string name) => RoutinePayload.TryGetId(payload, name, out var id) ? id : null;
+
+        return AgentEventFacts.SubjectOf(Id("bookingId"), Id("serviceRequestId"), Id("propertyId"));
+    }
 }

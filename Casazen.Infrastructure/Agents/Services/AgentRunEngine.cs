@@ -93,7 +93,7 @@ public sealed class AgentRunEngine(
 
     private sealed record Tick(AgentRun Run, AgentFlow Flow, AgentFlowDefinition Definition, AgentRunState State, DateTime Now)
     {
-        public AgentSubject Subject => new(Run.SubjectType, Run.SubjectId, Run.PropertyId, Run.BookingId);
+        public AgentSubject Subject => AgentRunState.CaseOf(Run, State);
 
         public AgentFlowLimits Limits => Definition.Limits ?? new AgentFlowLimits();
     }

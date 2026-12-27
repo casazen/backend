@@ -19,6 +19,9 @@ public sealed record AgentLessonFacts(string Code, string SubjectType, Guid Subj
 
     public Guid? BookingId { get; init; }
 
+    /// <summary>The job of a supplier that opened the case: a correction is tried on the case as the flow saw it.</summary>
+    public Guid? ServiceRequestId { get; init; }
+
     /// <summary>The fingerprint of the action that went wrong: the same action on the same case is the same mistake.</summary>
     public string? ActionHash { get; init; }
 

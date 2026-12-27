@@ -108,6 +108,102 @@ public class AgentModelTests
         Assert.False(body.GetProperty("parallel_tool_calls").GetBoolean());
     }
 
+    [Theory]
+    [InlineData(AiOptions.SchemaAnswers, false, "json_schema")]
+    [InlineData(AiOptions.ObjectAnswers, false, "json_object")]
+    [InlineData(AiOptions.SchemaAnswers, true, null)]
+    [InlineData("Schema", false, "json_schema")]
+    [InlineData(" OBJECT ", false, "json_object")]
+    [InlineData(null, false, null)]
+    public async Task DecideAsync_CompatibleService_HoldsTheAnswerOnlyWhenAskedAndWithNoFunctions(string? format, bool withTools, string? sent)
+    {
+        var options = Options(model: $"held-{format}-{withTools}");
+        options.AnswerFormat = format;
+        var setup = new AgentModelSetup(options, ChatText("""{"urgent":true}"""));
+
+        var reply = await setup.Model.DecideAsync(Ask("È urgente?") with { ResponseSchema = OutputSchema, Tools = withTools ? [FindWindow] : [] }, CancellationToken.None);
+
+        Assert.Equal(AgentModelReplyKind.Structured, reply.Kind);
+        Assert.Equal(sent, FormOf(Assert.Single(setup.Handler.Bodies)));
+    }
+
+    [Fact]
+    public async Task DecideAsync_CompatibleServiceThatRefusesTheSchema_GivesItUpAtOnceAndAsksForAnObjectFromThenOn()
+    {
+        // The refusal does not say what was refused: the form of the answer goes first, and the same request without it says whether that was it.
+        var setup = new AgentModelSetup(Held("held-refused"), Status(HttpStatusCode.BadRequest), Urgent, Urgent, Urgent);
+        var request = Ask("È urgente?") with { ResponseSchema = OutputSchema };
+
+        for (var asked = 0; asked < 3; asked++)
+            Assert.Equal(AgentModelReplyKind.Structured, (await setup.Model.DecideAsync(request, CancellationToken.None)).Kind);
+
+        Assert.Equal(["json_schema", null, "json_object", "json_object"], setup.Handler.Bodies.Select(FormOf));
+    }
+
+    [Fact]
+    public async Task DecideAsync_CompatibleServiceThatHoldsNoAnswer_IsAskedInTheInstructionsFromThenOn()
+    {
+        var setup = new AgentModelSetup(Held("held-nothing"), Status(HttpStatusCode.BadRequest), Urgent, Status(HttpStatusCode.UnprocessableEntity), Urgent, Urgent);
+        var request = Ask("È urgente?") with { ResponseSchema = OutputSchema };
+
+        for (var asked = 0; asked < 3; asked++)
+            Assert.Equal(AgentModelReplyKind.Structured, (await setup.Model.DecideAsync(request, CancellationToken.None)).Kind);
+
+        Assert.Equal(["json_schema", null, "json_object", null, null], setup.Handler.Bodies.Select(FormOf));
+    }
+
+    [Fact]
+    public async Task DecideAsync_CompatibleServiceThatRefusesASwitchOfTheReasoning_KeepsTheFormOfTheAnswer()
+    {
+        var setup = new AgentModelSetup(Held("held-switch"), Status(HttpStatusCode.BadRequest), Status(HttpStatusCode.BadRequest), Urgent, Urgent);
+        var request = Ask("È urgente?") with { ResponseSchema = OutputSchema };
+
+        Assert.Equal(AgentModelReplyKind.Structured, (await setup.Model.DecideAsync(request, CancellationToken.None)).Kind);
+        Assert.Equal(AgentModelReplyKind.Structured, (await setup.Model.DecideAsync(request, CancellationToken.None)).Kind);
+
+        Assert.Equal(["json_schema", null, null, "json_schema"], setup.Handler.Bodies.Select(FormOf));
+        Assert.Equal([true, true, false, false], setup.Handler.Bodies.Select(body => Json(body).TryGetProperty("reasoning_effort", out _)));
+    }
+
+    [Fact]
+    public async Task DecideAsync_CompatibleServiceThatRefusesTheRequestItself_StopsAfterTheFormAndTheSwitches()
+    {
+        var setup = new AgentModelSetup(Held("held-wrong"), [.. Enumerable.Repeat(Status(HttpStatusCode.BadRequest), 5)]);
+
+        var reply = await setup.Model.DecideAsync(Ask("È urgente?") with { ResponseSchema = OutputSchema }, CancellationToken.None);
+
+        Assert.Equal((AgentModelReplyKind.Unavailable, AgentModelReasons.ProviderError), (reply.Kind, reply.Text));
+        Assert.Equal(["json_schema", null, null, null, null], setup.Handler.Bodies.Select(FormOf));
+    }
+
+    [Fact]
+    public async Task DecideAsync_CompatibleServiceThatRefusesOneSchema_StillAsksTheOthersWithTheirs()
+    {
+        const string other = """{"type":"object","properties":{"late":{"type":"boolean"}},"required":["late"],"additionalProperties":false}""";
+        var setup = new AgentModelSetup(Held("held-one"), Status(HttpStatusCode.BadRequest), Urgent, ChatText("""{"late":true}"""));
+
+        Assert.Equal(AgentModelReplyKind.Structured, (await setup.Model.DecideAsync(Ask("È urgente?") with { ResponseSchema = OutputSchema }, CancellationToken.None)).Kind);
+        Assert.Equal(AgentModelReplyKind.Structured, (await setup.Model.DecideAsync(Ask("È in ritardo?") with { ResponseSchema = other }, CancellationToken.None)).Kind);
+
+        Assert.Equal(["json_schema", null, "json_schema"], setup.Handler.Bodies.Select(FormOf));
+    }
+
+    [Fact]
+    public async Task DecideAsync_CompatibleServiceThatRefusedTheSchema_IsStillAskedForAnObjectWhenThatIsTheSetting()
+    {
+        var request = Ask("È urgente?") with { ResponseSchema = OutputSchema };
+        var schema = new AgentModelSetup(Held("held-two-lists"), Status(HttpStatusCode.BadRequest), Urgent);
+        var objects = Options(model: "held-two-lists");
+        objects.AnswerFormat = AiOptions.ObjectAnswers;
+        var later = new AgentModelSetup(objects, Urgent);
+
+        Assert.Equal(AgentModelReplyKind.Structured, (await schema.Model.DecideAsync(request, CancellationToken.None)).Kind);
+        Assert.Equal(AgentModelReplyKind.Structured, (await later.Model.DecideAsync(request, CancellationToken.None)).Kind);
+
+        Assert.Equal(["json_schema", null], schema.Handler.Bodies.Select(FormOf));
+        Assert.Equal("json_object", FormOf(Assert.Single(later.Handler.Bodies)));
+    }
+
     [Fact]
     public async Task DecideAsync_StructuredOutputRefused_IsAskedInTheInstructionsFromThenOn()
     {
@@ -265,7 +361,10 @@ public class AgentModelTests
     [Theory]
     [InlineData("Hai due prenotazioni a gennaio.", AgentPlainWords.Any, true)]
     [InlineData("Per quante persone?", AgentPlainWords.Questions, true)]
+    [InlineData("Per quale casa? Dimmelo e procedo.", AgentPlainWords.Questions, true)]
     [InlineData("Ho creato la prenotazione.", AgentPlainWords.Questions, false)]
+    [InlineData("Ho creato la prenotazione. Serve altro? Dimmelo.", AgentPlainWords.Questions, false)]
+    [InlineData("Le trovi in /app/bookings?status=confirmed e nel calendario", AgentPlainWords.Questions, false)]
     [InlineData("Per quante persone?", AgentPlainWords.None, false)]
     [InlineData("Ecco: {\"urgent\":", AgentPlainWords.Any, false)]
     [InlineData("<function=cleaning__find_window>", AgentPlainWords.Any, false)]
@@ -597,6 +696,17 @@ public class AgentModelTests
 
     private static AgentModelRequest Ask(string text) =>
         new(OrgId, "Sei un agente", [new AgentModelMessage(AgentModelRole.User, text)], [], null, AiModelTier.Economy, 700, AgentTokenPurposes.Agents);
+
+    private static Func<int, HttpResponseMessage> Urgent => ChatText("""{"urgent":true}""");
+
+    private static AiOptions Held(string model)
+    {
+        var options = Options(model: model);
+        options.AnswerFormat = AiOptions.SchemaAnswers;
+        return options;
+    }
+
+    private static string? FormOf(string body) => Json(body).TryGetProperty("response_format", out var held) ? held.GetProperty("type").GetString() : null;
 
     private static AiOptions Options(string provider = AiOptions.CompatibleProvider, string model = "small-model") => new()
     {

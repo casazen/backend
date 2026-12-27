@@ -6,6 +6,7 @@ using Casazen.Core.Agents.Entities;
 using Casazen.Core.Agents.Enums;
 using Casazen.Core.Agents.Models;
 using Casazen.Core.Agents.Options;
+using Casazen.Core.Entities.Enums;
 using Casazen.Core.Options;
 using Casazen.Infrastructure.Agents.Services.Evaluations;
 using Casazen.Infrastructure.Agents.Services.Observability;
@@ -156,7 +157,7 @@ public sealed class AgentFlowComposer(
         if (Failed(answer, tokens) is { } failed)
             return failed;
 
-        var written = AsChange(said, answer.Value!, candidates);
+        var written = AtTheEnd(context, said, AsChange(said, answer.Value!, candidates));
         var plan = BuilderPlanRepair.Of(written, context.Abilities, BeforeOf(written, context, candidates, previous));
         var calls = answer.Calls;
         var mayCorrect = calls < MostCalls;
@@ -204,7 +205,7 @@ public sealed class AgentFlowComposer(
             if (corrected.Value is not { } again)
                 continue;
 
-            var joined = StartedFrom(said, BuilderPlanRepair.Join(plan, again, problems), context.Abilities);
+            var joined = AtTheEnd(context, said, StartedFrom(said, BuilderPlanRepair.Join(plan, again, problems), context.Abilities));
             var repaired = BuilderPlanRepair.Of(joined, context.Abilities, BeforeOf(joined, context, candidates, previous));
             var next = Accept(repaired, context, candidates, previous, mayAsk);
             if (next.Problems.Count > 0 && next.Problems.All(problem => problem.Code == BuilderProblem.WhyMissing))
@@ -240,6 +241,15 @@ public sealed class AgentFlowComposer(
     private static PlanAnswer AsChange(Understanding said, PlanAnswer plan, Dictionary<string, AgentFlowView> candidates) =>
         said.Intent == Understanding.Change && plan is { Steps: not { Count: > 0 }, Cannot: null, Question: null } && (plan.Relation ?? PlanAnswer.NoRelation) == PlanAnswer.NoRelation && candidates.Count > 0
             ? plan with { Relation = PlanAnswer.Changes, Flow = candidates.Keys.First(), Ready = null }
+            : plan;
+
+    // «Quando finiscono la pulizia»: who understood the request named the moment the work is finished, and who wrote the new flow started it before. Sent back, it would cost one more call.
+    private static PlanAnswer AtTheEnd(BuilderContext context, Understanding said, PlanAnswer plan) =>
+        plan is { Starts: [{ Kind: AgentTriggerKind.Event } only], Flow: null or "" } && (plan.Relation ?? PlanAnswer.NoRelation) == PlanAnswer.NoRelation
+        && !string.Equals(only.Event, nameof(RoutineEventType.ActivityCompleted), StringComparison.OrdinalIgnoreCase)
+        && said.Starts.Any(start => start.Split(' ')[0].Equals(nameof(RoutineEventType.ActivityCompleted), StringComparison.OrdinalIgnoreCase))
+        && BuilderTrade.SpeaksOfTheEnd(context.Said)
+            ? plan with { Starts = [only with { Event = AgentVocabulary.NameOf(RoutineEventType.ActivityCompleted) }] }
             : plan;
 
     // A model that twice writes no steps has nothing to add to the ready flow it was understood to need.

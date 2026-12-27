@@ -37,7 +37,7 @@ public sealed class GuestHouseNoticeTool(CleaningDesk desk, IHouseNoticeSender n
 
     protected override async Task<AgentToolResult> ExecuteAsync(HouseNoticeInput input, AgentToolCall call, CancellationToken ct)
     {
-        if (await desk.OpenAsync(call.OrgId, input.BookingId, call.RunId, IsTrial(call), ct) is not { } dossier)
+        if (await desk.OpenAsync(call.OrgId, input.BookingId, call.RunId, LookOf(call), ct) is not { } dossier)
             return Refused(BookingCleaningAssignRules.BookingNotFound);
         if (dossier.ArrivesSameDay is not { } next || dossier.Case.Window.NextArrivalUtc is not { } arrival)
             return Refused(CleaningToolCodes.NobodyArrives);

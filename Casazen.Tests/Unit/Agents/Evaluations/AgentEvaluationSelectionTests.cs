@@ -12,6 +12,8 @@ public class AgentEvaluationSelectionTests
     [InlineData("train", "train")]
     [InlineData(" TRAIN@2/4 , family = pulizie.ritardo+soggiorni , case=a-01, times=3, against=giro-1+giro-2", "train@2/4,family=pulizie.ritardo+soggiorni,case=a-01,times=3,against=giro-1+giro-2")]
     [InlineData("train,case=a-01,model=qwen/qwen3-32b:latest,against=giro-1", "train,case=a-01,model=qwen/qwen3-32b:latest,against=giro-1")]
+    [InlineData("train,case=a-01, format = schema ,against=giro-1", "train,case=a-01,format=schema,against=giro-1")]
+    [InlineData("control,format=object", "control,format=object")]
     [InlineData("exam@1/1", "exam")]
     [InlineData("small", "small")]
     public void Parse_WhatIsWritten_IsUnderstood(string written, string read)
@@ -35,6 +37,9 @@ public class AgentEvaluationSelectionTests
     [InlineData("train,colour=blue")]
     [InlineData("train,model=")]
     [InlineData("train,model=a model")]
+    [InlineData("train,format=xml")]
+    [InlineData("train,format=")]
+    [InlineData("full,format=schema")]
     [InlineData("full,model=other")]
     [InlineData("small@1/2")]
     [InlineData("full,times=2")]

@@ -135,7 +135,7 @@ public sealed class AgentTrialService(
             foreach (var code in AgentFlowPlanner.Conditions(definition, state))
             {
                 conditions[code] = code != AgentReasons.DeadlineAtRisk && checks.Find(code) is { } check
-                    && (await check.EvaluateAsync(new AgentCheckContext(orgId, subject, owner, now, deadline, DryRun: true, MaxAmount: flow.MaxAmount, Currency: limits.Currency, PropertyIds: flow.PropertyIds), ct)).Passed == true;
+                    && (await check.EvaluateAsync(new AgentCheckContext(orgId, subject, owner, now, deadline, DryRun: true, MaxAmount: flow.MaxAmount, Currency: limits.Currency, PropertyIds: flow.PropertyIds) { IsTrial = true }, ct)).Passed == true;
             }
 
             var plan = AgentFlowPlanner.Next(definition, state, conditions);
@@ -220,7 +220,7 @@ public sealed class AgentTrialService(
         foreach (var type in AgentSubjectTypes.All)
         {
             if (await subjects.ReadAsync(orgId, type, id, ct) is { } found)
-                return reach.Reaches(found.Subject.PropertyId) ? found.Subject : null;
+                return reach.Reaches(found.Subject.PropertyId) ? found.Subject.AsItsEventOpens() : null;
         }
 
         return null;
@@ -229,12 +229,15 @@ public sealed class AgentTrialService(
     private async Task<IReadOnlyList<AgentSubject>> RecentAsync(Guid orgId, AgentFlowView view, AgentReach reach, CancellationToken ct)
     {
         var starts = view.Definition.Triggers;
-        var type = starts.Count > 0 && starts.All(trigger => trigger.Kind == AgentTriggerKind.Schedule) ? AgentSubjectTypes.Organization
-            : starts.Any(trigger => trigger.Event is { } name && SupplierStarts.Contains(name)) ? AgentSubjectTypes.ServiceRequest
-            : AgentSubjectTypes.Booking;
+        var ofSuppliers = starts.Select(trigger => trigger.Event).OfType<string>().Where(SupplierStarts.Contains).ToList();
         IEnumerable<Guid>? houses = view.Flow.PropertyIds;
         if (reach.PropertyIds is { } reached)
             houses = houses?.Intersect(reached) ?? reached;
-        return await subjects.RecentAsync(orgId, type, houses?.ToList(), options.Value.TrialCases, ct);
+
+        var type = starts.Count > 0 && starts.All(trigger => trigger.Kind == AgentTriggerKind.Schedule) ? AgentSubjectTypes.Organization : AgentSubjectTypes.Booking;
+        var recent = ofSuppliers.Count > 0
+            ? await subjects.RecentJobsAsync(orgId, ofSuppliers, houses?.ToList(), options.Value.TrialCases, ct)
+            : await subjects.RecentAsync(orgId, type, houses?.ToList(), options.Value.TrialCases, ct);
+        return [.. recent.Select(subject => subject.AsItsEventOpens()).DistinctBy(subject => subject.Id).Take(options.Value.TrialCases)];
     }
 }

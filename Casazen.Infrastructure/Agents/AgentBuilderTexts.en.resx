@@ -24,6 +24,9 @@
   <data name="ActionSeeThere" xml:space="preserve">
     <value>You find it on this page.</value>
   </data>
+  <data name="ActionSetRightThere" xml:space="preserve">
+    <value>{0}. You can set it right on this page.</value>
+  </data>
   <data name="AskDeadline" xml:space="preserve">
     <value>If it may not finish in time</value>
   </data>

@@ -82,11 +82,13 @@ public sealed class AgentEvaluationRound(
             logger.LogInformation("Agent evaluation {EvaluationId}: the AI provider {Provider} offers the models {Models}", round.Id, settings.Provider, string.Join(' ', offered));
         }
 
-        if (selection.Model is { } model)
+        if (selection.Model is not null || selection.Format is not null)
         {
             // The light model is a name of the model of the platform: the one that is tried answers every call.
             settings = Casazen.Infrastructure.Services.AiOptionsMerger.Clone(settings);
-            (settings.Model, settings.LightModel) = (model, null);
+            if (selection.Model is { } model)
+                (settings.Model, settings.LightModel) = (model, null);
+            settings.AnswerFormat = selection.Format ?? settings.AnswerFormat;
         }
 
         (round.Provider, round.Model) = (settings.Provider, settings.Model);

@@ -32,6 +32,9 @@ public sealed record AgentToolCall(Guid OrgId, string UserId, Guid? RunId, strin
 {
     /// <summary>A person asked for this one thing, now and outside of a flow: its preview looks at the case as it is today, unlike the trial of a flow.</summary>
     public bool AskedNow { get; init; }
+
+    /// <summary>The case is about a job of a supplier that is there: the trial of a flow looks at it as the supplier left it, and not at the stay before anybody was asked.</summary>
+    public bool OfAJob { get; init; }
 }
 
 public sealed record AgentToolResult(AgentStepOutcome Outcome, string ReasonCode, JsonElement? Output = null, AgentConfirmationRequest? Confirmation = null, IReadOnlyList<AgentEvidence>? Evidence = null)
@@ -45,4 +48,8 @@ public sealed record AgentConfirmationRequest(string Code, decimal? Amount, stri
     public AgentQuestionInput? Input { get; init; }
 }
 
-public sealed record AgentEvidence(string Kind, string Reference);
+public sealed record AgentEvidence(string Kind, string Reference)
+{
+    /// <summary>On a refusal: the page where the person sets right what stopped it. Nobody else can.</summary>
+    public const string SetRightAt = "setRightAt";
+}
