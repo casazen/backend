@@ -44,7 +44,7 @@ public static class HostCalendarErrorCodes
     public const string TooManyPropertiesMessageKey = "CalendarTooManyProperties";
 }
 
-public sealed record HostCalendarQuery(DateOnly From, DateOnly To, IReadOnlyCollection<Guid>? PropertyIds = null);
+public sealed record HostCalendarQuery(DateOnly From, DateOnly To, IReadOnlyCollection<Guid>? PropertyIds = null, bool WithoutArchived = false);
 
 public sealed record HostCalendarAlertsQuery(DateOnly From, DateOnly To, IReadOnlyCollection<Guid>? PropertyIds = null);
 

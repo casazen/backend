@@ -27,7 +27,7 @@ public sealed class HostCalendarService(
         HostCalendarRequestRules.EnsureWindow(query.From, query.To);
 
         var requested = HostCalendarRequestRules.RequestedIds(query.PropertyIds);
-        var (properties, total) = await ReadPropertiesAsync(scope, requested, HostCalendarLimits.MaxProperties, cancellationToken);
+        var (properties, total) = await ReadPropertiesAsync(scope, requested, HostCalendarLimits.MaxProperties, cancellationToken, query.WithoutArchived);
         var (nowUtc, todayRome) = Now();
         var today = DateOnly.FromDateTime(todayRome);
         if (properties.Count == 0)
@@ -92,7 +92,8 @@ public sealed class HostCalendarService(
         HostScope scope,
         List<Guid>? requested,
         int? limit,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool withoutArchived = false)
     {
         var query = db.Properties
             .AsNoTracking()
@@ -101,6 +102,8 @@ public sealed class HostCalendarService(
             .InScope(scope);
         if (requested is { } wanted)
             query = query.Where(p => wanted.Contains(p.Id));
+        if (withoutArchived)
+            query = query.Where(p => p.ArchivedAt == null);
 
         var ordered = query.OrderBy(p => p.Name).ThenBy(p => p.Id);
         var rows = await (limit is { } take ? ordered.Take(take + 1) : ordered)

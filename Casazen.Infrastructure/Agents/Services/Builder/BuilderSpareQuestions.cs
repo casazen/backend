@@ -93,7 +93,7 @@ internal static partial class BuilderSpareQuestions
     public static bool IsAnsweredByTheirWords(SaidQuestion asked, string wrote)
     {
         ArgumentNullException.ThrowIfNull(asked);
-        return OffersTheWholeOfTheirMonth(asked, wrote) || OffersMoreThanTheySaid(asked, wrote) || (SaysWhatItCounts(asked) && (IsAmongTheirWords(asked, wrote) || IsAboutTheirDays(asked, wrote)));
+        return OffersTheWholeOfTheirMonth(asked, wrote) || OffersMoreThanTheySaid(asked, wrote) || OffersOnlyAPart(asked, wrote) || (SaysWhatItCounts(asked) && (IsAmongTheirWords(asked, wrote) || IsAboutTheirDays(asked, wrote)));
     }
 
     /// <summary>«Vuoi che applichi il nuovo prezzo?», «Confermi?»: only a yes answers it. What writes shows what changes and asks for that yes by itself.</summary>
@@ -232,6 +232,13 @@ internal static partial class BuilderSpareQuestions
             && options.All(option => option == theirs || MoreThanThat().IsMatch(option.Label));
     }
 
+    // «Tutti gli sconti o solo alcuni?», «in questa sezione o in un'altra?»: who wanted something else would have said it, and what is about to change is shown before the yes. A
+    // number of the AI's own is no answer of theirs.
+    private static bool OffersOnlyAPart(SaidQuestion asked, string wrote) =>
+        asked.Options is [var one, var two]
+        && (AllOrPart().IsMatch($"{one.Label}\n{two.Label}") || AllOrPart().IsMatch($"{two.Label}\n{one.Label}"))
+        && NumbersOf(wrote) is { } numbers && NumbersOf($"{one.Label} {two.Label}") is { } offered && offered.TrueForAll(number => numbers.Exists(theirs => theirs.Value == number.Value));
+
     // The question can be in another language than the request: «Sundays in July» are «la domenica di luglio».
     private static string InEveryLanguage(string word) => DaysAndMonths.GetValueOrDefault(word, word);
 
@@ -360,6 +367,11 @@ internal static partial class BuilderSpareQuestions
 
     [GeneratedRegex(@"\b(?:adesso|ora|oggi|(?:una|questa) volta|now|once|today|this time)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex OnlyNow();
+
+    [GeneratedRegex(
+        @"\A(?:tutt[eio]\b|all\b|every\b)[^\n]*\n(?:solo|soltanto|only|just)\s+(?:alcun[ie]|qualcun[oa]|una\s+parte|some|a\s+few)\b[^\n]*\z|\A(?:solo|soltanto|only|just)\b[^\n]*\nanche\s+(?:per\s+)?altr[ie]\b[^\n]*\z|\A[^\n]+\n(?:(?:in\s+)?un'altra\s+sezione|another\s+section|(?:no,\s+)?(?:add|put|write)\s+it\s+somewhere\s+else)\s*\z",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, 200)]
+    private static partial Regex AllOrPart();
 
     [GeneratedRegex(@"\b(?:ogni|sempre|automatic\w*|regolarmente|every|each|always|regularly)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex Always();

@@ -320,6 +320,7 @@ public sealed class MarketingPrepareCampaignTool(
 
     // The mark of a content an agent prepared, followed by the key of its call: the studio keeps one content per mark, so a call repeated after a failure finds its own.
     public const string AgentOccurrence = "agent:";
+    private const string OfferSeparator = "/";
 
     public static readonly IReadOnlyList<(string Field, string Variable)> OfferFields =
     [
@@ -408,9 +409,9 @@ public sealed class MarketingPrepareCampaignTool(
         var plan = new Plan(group, house.Id, template.Key, count, template.Inputs.Contains(MarketingTemplateVariables.Discount));
         var confirmation = new AgentConfirmationRequest(Name, null, null, FactsOf(group, template, count), null);
 
-        var occurrence = AgentOccurrence + LetterCode.Of(call.IdempotencyKey, 32);
+        var occurrence = AgentOccurrence + LetterCode.Of(call.IdempotencyKey, 32) + OfferMark(offer);
         var mine = await db.MarketingAssets.AsNoTracking().Where(asset => asset.OrgId == call.OrgId && asset.Occurrence == occurrence).Select(asset => new { asset.Id, asset.CampaignId }).SingleOrDefaultAsync(ct);
-        if (mine is null && await WaitingAsync(houses, plan, ct) is { } waiting)
+        if (mine is null && await WaitingAsync(houses, plan, offer, ct) is { } waiting)
         {
             var state = call.DryRun ? waiting.Status : await AskApprovalAsync(waiting, ct);
             return Done(OutputOf(plan, waiting.Subject, waiting.Id, state, already: true), MarketingToolCodes.AlreadyPrepared) with
@@ -504,16 +505,25 @@ public sealed class MarketingPrepareCampaignTool(
         ["matching"] = count.Matching.ToString(CultureInfo.InvariantCulture),
     };
 
-    // A campaign an agent prepared for the same group, template and house that has not gone out yet: a draft sent back counts too, or every run of a flow would leave one more.
-    private Task<Campaign?> WaitingAsync(HouseScope houses, Plan plan, CancellationToken ct) =>
-        (from asset in studio.Assets(houses.Host)
-         join campaign in db.Campaigns on asset.CampaignId equals (Guid?)campaign.Id
-         where asset.Occurrence != null && asset.Occurrence.StartsWith(AgentOccurrence)
-               && asset.TemplateKey == plan.Template && asset.SegmentId == plan.Group.Id && asset.PropertyId == plan.House
-               && (campaign.Status == CampaignStatus.Draft || campaign.Status == CampaignStatus.PendingApproval
-                   || campaign.Status == CampaignStatus.Approved || campaign.Status == CampaignStatus.Scheduled)
-         orderby campaign.CreatedAt descending
-         select campaign).AsNoTracking().FirstOrDefaultAsync(ct);
+    // A campaign an agent prepared for the same group, template and house that has not gone out yet: a draft sent back counts too, or every run of a flow would leave one more. One
+    // already approved is out of the way of another offer: who is invited to the festival is not invited to the fair.
+    private Task<Campaign?> WaitingAsync(HouseScope houses, Plan plan, Dictionary<string, string> offer, CancellationToken ct)
+    {
+        var mark = OfferMark(offer);
+        return (from asset in studio.Assets(houses.Host)
+                join campaign in db.Campaigns on asset.CampaignId equals (Guid?)campaign.Id
+                where asset.Occurrence != null && asset.Occurrence.StartsWith(AgentOccurrence)
+                      && asset.TemplateKey == plan.Template && asset.SegmentId == plan.Group.Id && asset.PropertyId == plan.House
+                      && (campaign.Status == CampaignStatus.Draft || campaign.Status == CampaignStatus.PendingApproval
+                          || ((campaign.Status == CampaignStatus.Approved || campaign.Status == CampaignStatus.Scheduled)
+                              && (mark.Length == 0 ? !asset.Occurrence.Contains(OfferSeparator) : asset.Occurrence.EndsWith(mark))))
+                orderby campaign.CreatedAt descending
+                select campaign).AsNoTracking().FirstOrDefaultAsync(ct);
+    }
+
+    private static string OfferMark(Dictionary<string, string> offer) => offer.Count == 0
+        ? string.Empty
+        : OfferSeparator + LetterCode.Of(string.Join('\n', offer.OrderBy(value => value.Key, StringComparer.Ordinal).Select(value => $"{value.Key}={value.Value}")), 16);
 
     // The queue shows only what waits for a yes: a draft is found on its own page.
     private IReadOnlyList<AgentEvidence> Pages(Guid campaignId, CampaignStatus status)

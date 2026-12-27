@@ -133,6 +133,8 @@ public class RevenueLimitsTests
     [InlineData(null, 3, 5, 7, 5, true)]
     [InlineData(2, 5, 5, 4, 4, false)]
     [InlineData(2, 5, 3, 3, 3, false)]
+    [InlineData(3, null, 2, 2, 2, false)]
+    [InlineData(null, 3, 5, 5, 5, false)]
     public void HoldMinNights_SlowsAChangeDownAndNeverTurnsItRound(int? atLeast, int? atMost, int current, int asked, int allowed, bool limited)
     {
         var limits = Limits(new RevenueStrategyValues(MinNightsAtLeast: atLeast, MinNightsAtMost: atMost));

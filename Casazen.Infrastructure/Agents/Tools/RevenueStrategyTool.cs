@@ -92,15 +92,13 @@ public sealed class RevenueStrategyTool(IRevenueStrategyService strategy, IPrope
         return Done(OutputOf(limits, [.. shown.Select(house => (house.Id, house.Currency))], from, to, await ReachedAsync(houses, input.PropertyIds)));
     }
 
-    // The periods name houses: somebody who sees only some of them never reads the others.
+    // The periods name houses: somebody who sees only some of them never reads the others, and an archived one, which every other tool refuses, is not handed on.
     private async Task<Func<Guid, bool>> ReachedAsync(HouseScope houses, IReadOnlyList<Guid>? asked)
     {
         if (asked is { Count: > 0 })
             return asked.Contains;
-        if (houses.Host.IsOrgWide)
-            return id => houses.Contains(id);
 
-        var seen = (await properties.GetPropertiesAsync(houses.Host, RentalMode.Short)).Select(house => house.Id).ToHashSet();
+        var seen = (await properties.GetPropertiesAsync(houses.Host, RentalMode.Short)).Where(house => house.ArchivedAt is null).Select(house => house.Id).ToHashSet();
         return id => seen.Contains(id) && houses.Contains(id);
     }
 

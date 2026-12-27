@@ -126,6 +126,36 @@ public sealed class RevenueStrategyCasesPostgresTests : PricesTestBase, IDisposa
         Assert.False(nobody.Output!.Value.GetProperty("set").GetBoolean());
     }
 
+    /// <summary>The ready flows hand the houses one tool gives to the next one, which refuses an archived one and all the others with it.</summary>
+    [PostgresFact]
+    public async Task ArchivedHouse_IsNotAmongTheHousesTheToolsGive()
+    {
+        var host = await HostAsync();
+        var (house, archived) = (await HouseAsync(host, "Casa Mare TEST"), await HouseAsync(host, "Casa Archiviata TEST"));
+        await StrategyAsync(host, new OrgRevenueStrategy(), Of(Period("Sagra TEST", RevenueDemand.High), house, archived), Of(Period("Lavori TEST", RevenueDemand.High), archived));
+        await InDbAsync(db => db.Properties.IgnoreQueryFilters().Where(row => row.Id == archived).ExecuteUpdateAsync(set => set.SetProperty(row => row.ArchivedAt, DateTime.UtcNow)));
+
+        var given = new[]
+        {
+            await CallAsync(host, "properties.list", new { }),
+            await CallAsync(host, "calendar.availability", new { from = First, to = First.AddDays(3) }),
+            await CallAsync(host, CalendarOutlookTool.Name, new { from = First, to = First.AddDays(3) }),
+            await CallAsync(host, "pricing.stay_discounts", new { }),
+            await CallAsync(host, RevenueStrategyTool.Name, new { }),
+        };
+
+        Assert.All(given, result =>
+        {
+            Assert.Equal(AgentStepOutcome.Ok, result.Outcome);
+            Assert.DoesNotContain(archived.ToString("D"), result.Output!.Value.GetRawText(), StringComparison.OrdinalIgnoreCase);
+        });
+        Assert.All(given[..3], result => Assert.Contains(house.ToString("D"), result.Output!.Value.GetRawText(), StringComparison.OrdinalIgnoreCase));
+        Assert.Equal("Sagra TEST", Text(Assert.Single(given[^1].Output!.Value.GetProperty("periods").EnumerateArray()), "name"));
+
+        var named = await CallAsync(host, "calendar.availability", new { from = First, to = First.AddDays(3), propertyIds = new[] { archived } });
+        Assert.Contains(archived.ToString("D"), named.Output!.Value.GetRawText(), StringComparison.OrdinalIgnoreCase);
+    }
+
     [PostgresFact]
     public async Task Outlook_CarriesTheStrategyAndThePeriodsOfTheNightsLookedAt()
     {

@@ -11,7 +11,7 @@ internal static class ToolHouses
 {
     public const int Most = 10;
 
-    /// <summary>The houses named, all of them or none; with no name, the first active ones in the order of their names, and how many there are.</summary>
+    /// <summary>The houses named, all of them or none; with no name, the first active and not archived ones in the order of their names, and how many there are.</summary>
     public static async Task<(IReadOnlyList<Property> Houses, int Total)> OfAsync(
         AppDbContext db, IPropertyService properties, HouseScope reach, IReadOnlyList<Guid>? asked, CancellationToken ct)
     {
@@ -25,7 +25,7 @@ internal static class ToolHouses
         }
 
         var all = (await properties.GetPropertiesAsync(reach.Host, RentalMode.Short))
-            .Where(property => property.IsActive && reach.Contains(property.Id))
+            .Where(property => property is { IsActive: true, ArchivedAt: null } && reach.Contains(property.Id))
             .OrderBy(property => property.Name, StringComparer.CurrentCultureIgnoreCase)
             .ThenBy(property => property.Id)
             .ToList();

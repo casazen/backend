@@ -208,5 +208,18 @@ public class BuilderSpareQuestionsTests
         Assert.False(amounts.Contains(other));
     }
 
+    [Theory]
+    [InlineData("togli gli sconti per i soggiorni lunghi", true, "Tutti gli sconti", "Solo alcuni")]
+    [InlineData("togli gli sconti per i soggiorni lunghi", true, "Solo alcuni", "Tutti gli sconti")]
+    [InlineData("remove my long stay discounts", true, "All of them", "Only some of them")]
+    [InlineData("metti il 10% per chi resta 7 notti", true, "Solo 7 notti o più", "Anche altri scaglioni")]
+    [InlineData("add the late arrival hours to the guide", true, "Yes, add it to check-out hours", "No, add it somewhere else")]
+    [InlineData("scrivi nella guida dove sta il contatore", true, "Casa", "Un'altra sezione")]
+    [InlineData("alza i prezzi", false, "Tutti del 10%", "Solo alcuni")]
+    [InlineData("alza i prezzi del 10%", false, "Casa Navigli", "Un'altra casa")]
+    [InlineData("togli gli sconti", false, "Sconto settimanale", "Sconto mensile")]
+    public void Question_WhetherTheyMeantOnlyAPart_IsNotAsked(string wrote, bool spared, params string[] options) =>
+        Assert.Equal(spared, BuilderSpareQuestions.IsOne(Ask(options), ToDoNow, wrote));
+
     private static SaidQuestion Ask(params string[] options) => new("Quali?", "choice", [.. options.Select(label => new SaidOption(label, null))]);
 }

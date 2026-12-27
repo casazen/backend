@@ -20,6 +20,9 @@ public sealed record BuilderPlaces(
     IReadOnlyList<AgentRequestName> Owners,
     IReadOnlyList<string> PlaceWords)
 {
+    /// <summary>Houses nobody lets any more: recognised when they are named, because their past stays are still asked about, and never offered as a choice.</summary>
+    public IReadOnlyList<AgentRequestName> Archived { get; init; } = [];
+
     public IReadOnlyList<AgentRequestName> Of(AgentRequestNameKind kind) => kind switch
     {
         AgentRequestNameKind.House => Houses,
@@ -29,7 +32,7 @@ public sealed record BuilderPlaces(
         _ => [],
     };
 
-    public string? HouseName(Guid id) => Houses.FirstOrDefault(house => house.Id == id.ToString("D"))?.Label;
+    public string? HouseName(Guid id) => Houses.Concat(Archived).FirstOrDefault(house => house.Id == id.ToString("D"))?.Label;
 }
 
 /// <summary>Finds who or what a word means among the real data, in the server: the AI only says that «Marco» is a supplier, never which one.</summary>
@@ -46,10 +49,10 @@ public sealed class BuilderDirectory(AppDbContext db, IAgentAccess access, TimeP
         ArgumentNullException.ThrowIfNull(reach);
 
         var houses = await db.Properties.AsNoTracking()
-            .Where(property => property.OrgId == orgId && !property.IsDeleted && property.ArchivedAt == null)
+            .Where(property => property.OrgId == orgId && !property.IsDeleted)
             .InScope(reach.Scope)
-            .OrderBy(property => property.Name)
-            .Select(property => new { property.Id, property.Name, property.City })
+            .OrderBy(property => property.ArchivedAt != null).ThenBy(property => property.Name)
+            .Select(property => new { property.Id, property.Name, property.City, IsArchived = property.ArchivedAt != null })
             .Take(MaxListed)
             .ToListAsync(ct);
 
@@ -77,7 +80,7 @@ public sealed class BuilderDirectory(AppDbContext db, IAgentAccess access, TimeP
             : [];
 
         return new BuilderPlaces(
-            [.. houses.Select(house => NameOf(AgentRequestNameKind.House, house.Id.ToString("D"), house.Name))],
+            [.. houses.Where(house => !house.IsArchived).Select(house => NameOf(AgentRequestNameKind.House, house.Id.ToString("D"), house.Name))],
             [.. suppliers
                 .Select(supplier => NameOf(
                     AgentRequestNameKind.Supplier, supplier.Id.ToString("D"),
@@ -86,7 +89,10 @@ public sealed class BuilderDirectory(AppDbContext db, IAgentAccess access, TimeP
                 .OrderBy(supplier => supplier.Label, StringComparer.CurrentCultureIgnoreCase)],
             [.. team.Select(person => NameOf(AgentRequestNameKind.Colleague, person.Id, AgentPeople.NameToShow($"{person.FirstName} {person.LastName}"))).Where(person => person.Label.Length > 0)],
             [.. owners.Select(owner => NameOf(AgentRequestNameKind.Owner, owner.Id.ToString("D"), $"{owner.FirstName} {owner.LastName}")).Where(owner => owner.Label.Length > 0)],
-            [.. houses.SelectMany(house => new[] { house.Name, house.City }).Where(word => !string.IsNullOrWhiteSpace(word)).Distinct(StringComparer.OrdinalIgnoreCase)]);
+            [.. houses.SelectMany(house => new[] { house.Name, house.City }).Where(word => !string.IsNullOrWhiteSpace(word)).Distinct(StringComparer.OrdinalIgnoreCase)])
+        {
+            Archived = [.. houses.Where(house => house.IsArchived).Select(house => NameOf(AgentRequestNameKind.House, house.Id.ToString("D"), house.Name))],
+        };
     }
 
     /// <summary>Everybody the words can mean. One answer is the answer; more than one, or none, is a question for the person.</summary>
@@ -99,6 +105,7 @@ public sealed class BuilderDirectory(AppDbContext db, IAgentAccess access, TimeP
         {
             AgentRequestNameKind.Guest => await GuestsAsync(orgId, reach, words, ct),
             AgentRequestNameKind.Booking => await BookingsAsync(orgId, reach, words, ct),
+            AgentRequestNameKind.House when Match(places.Houses, words) is { Count: 0 } => Match(places.Archived, words),
             _ => Match(places.Of(kind), words),
         };
     }
