@@ -1134,8 +1134,9 @@ public class DemoShowcaseTests
                 Assert.All(routine.Actions, action => Assert.True(RoutineActionCatalog.IsAvailable(action.Type, flags), $"{routine.Key}: {action.Type} cannot run, so it cannot be active"));
         });
 
+        // A reminder of the demo never raises a «To do» by itself on an invented stay: it only says what it would do, or it is off.
         Assert.All(routines.Where(r => r.Actions.Any(a => a.Type == RoutineActionType.CreateActivity)),
-            reminder => Assert.True(reminder.IsTestMode));
+            reminder => Assert.True(reminder.IsTestMode || !reminder.Active));
 
         var test = Assert.Single(routines, r => r.Scenario == DemoShowcaseCatalog.Scenario.RoutineTestMode);
         Assert.True(test.IsTestMode);

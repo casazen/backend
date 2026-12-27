@@ -52,10 +52,17 @@ public abstract class SupplierChoiceTool(CleaningDesk desk, IBookingCleaningAssi
         if (!cleaning.Window.Contains(start, start.AddMinutes(cleaning.Window.DurationMinutes)))
             return Refused(CleaningToolCodes.OutsideWindow, new { window = CleaningDesk.WindowOf(dossier) });
 
-        if ((await desk.CandidatesAsync(call.OrgId, cleaning, start, ct)).FirstOrDefault(candidate => candidate.SupplierId == input.SupplierId) is not { } supplier)
+        // What the creation of the request would refuse is said here, before anybody is asked and before the request of the supplier that has the job is closed: a cleaning never
+        // loses its supplier for one that could not be asked. The supplier is read as a request sent now would find it, so its calendar is read again when the request is real.
+        if (start < dossier.Now)
+            return Refused(BookingCleaningScheduleRules.StartInPast, new { window = CleaningDesk.WindowOf(dossier) });
+        if (await desk.CandidateAsync(call.OrgId, cleaning, input.SupplierId, start, asSentNow: !call.DryRun, ct) is not { } supplier)
             return Refused(ServiceRequestErrorCodes.SupplierNotFound);
         if (supplier.Refused)
             return Refused(CleaningToolCodes.AlreadyRefused);
+        // A try on a stay that is over leaves out the job that was really done: in the agenda of today its hour may still be taken by that very job.
+        if (!supplier.Free && !dossier.LooksBack)
+            return Refused(ServiceRequestErrorCodes.CommitmentConflict);
 
         var facts = CleaningDesk.Facts(cleaning, supplier.Name, start);
         if (call.DryRun)
@@ -141,12 +148,16 @@ public sealed class SupplierReplaceTool(CleaningDesk desk, IBookingCleaningAssig
     }
 }
 
-public sealed class SupplierRemindTool(CleaningDesk desk, IServiceRequestService requests, AgentSupplierNames names) : AgentTool<BookingInput>
+public sealed class SupplierRemindTool(CleaningDesk desk, IServiceRequestService requests, AgentSupplierNames names) : AgentTool<BookingInput>, IAgentToolModule
 {
     public const string Name = "supplier.remind";
 
+    // Answering a supplier is for who may write the house and for a plan with the requests to suppliers, as on the page of the request: asking for a cleaning is open to more
+    // people and to every plan, as its own screen is.
+    public string Module => "operations";
+
     public override AgentToolDescriptor Descriptor { get; } = new(
-        Name, 1, AgentToolEffect.ExternalSend, HostPermissions.ServiceRequestWrite, null, CleaningToolSchemas.Booking, AgentConfirmation.Never,
+        Name, 1, AgentToolEffect.ExternalSend, "property.write", null, CleaningToolSchemas.Booking, AgentConfirmation.Never,
         "Reminds the supplier that has not answered yet. Once is enough: after a reminder with no answer ask somebody else with supplier.replace.");
 
     protected override async Task<AgentToolResult> ExecuteAsync(BookingInput input, AgentToolCall call, CancellationToken ct)
@@ -173,12 +184,14 @@ public sealed class SupplierRemindTool(CleaningDesk desk, IServiceRequestService
 
 public sealed record AcceptOfferInput(Guid BookingId, decimal? Amount);
 
-public sealed class SupplierAcceptOfferTool(CleaningDesk desk, IServiceRequestService requests, AgentSupplierNames names) : AgentTool<AcceptOfferInput>
+public sealed class SupplierAcceptOfferTool(CleaningDesk desk, IServiceRequestService requests, AgentSupplierNames names) : AgentTool<AcceptOfferInput>, IAgentToolModule
 {
     public const string Name = "supplier.accept_offer";
 
+    public string Module => "operations";
+
     public override AgentToolDescriptor Descriptor { get; } = new(
-        Name, 1, AgentToolEffect.ExternalSend, HostPermissions.ServiceRequestWrite, null,
+        Name, 1, AgentToolEffect.ExternalSend, "property.write", null,
         """
         {
           "type": "object",
@@ -230,12 +243,14 @@ public sealed class SupplierAcceptOfferTool(CleaningDesk desk, IServiceRequestSe
     }
 }
 
-public sealed class SupplierDeclineOfferTool(CleaningDesk desk, IServiceRequestService requests, AgentSupplierNames names) : AgentTool<BookingInput>
+public sealed class SupplierDeclineOfferTool(CleaningDesk desk, IServiceRequestService requests, AgentSupplierNames names) : AgentTool<BookingInput>, IAgentToolModule
 {
     public const string Name = "supplier.decline_offer";
 
+    public string Module => "operations";
+
     public override AgentToolDescriptor Descriptor { get; } = new(
-        Name, 1, AgentToolEffect.ExternalSend, HostPermissions.ServiceRequestWrite, null, CleaningToolSchemas.Booking, AgentConfirmation.Never,
+        Name, 1, AgentToolEffect.ExternalSend, "property.write", null, CleaningToolSchemas.Booking, AgentConfirmation.Never,
         "Turns down the price or the time the supplier proposed. The first request stays open: the supplier may still take it as it was. To ask somebody else use supplier.replace directly.");
 
     protected override async Task<AgentToolResult> ExecuteAsync(BookingInput input, AgentToolCall call, CancellationToken ct)

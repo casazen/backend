@@ -51,12 +51,12 @@ public sealed class CleaningFindWindowTool(CleaningDesk desk) : AgentTool<Bookin
             return Refused(BookingCleaningAssignRules.StayNotDue);
 
         var zone = dossier.Case.TimeZone;
-        var suppliers = await desk.CandidatesAsync(call.OrgId, dossier.Case, null, ct);
+        var offered = await desk.CandidatesAsync(call.OrgId, dossier.Case, ct);
         return Done(new
         {
             window = CleaningDesk.WindowOf(dossier),
             currency = dossier.Case.Currency,
-            suppliers = suppliers.Select(supplier => new
+            suppliers = offered.Shown.Select(supplier => new
             {
                 supplierId = supplier.SupplierId,
                 preferred = supplier.Preferred,
@@ -68,6 +68,8 @@ public sealed class CleaningFindWindowTool(CleaningDesk desk) : AgentTool<Bookin
                 refused = supplier.Refused,
                 askedBefore = supplier.AskedBefore,
             }).ToList(),
+            // The name every list that was cut says it with: whoever reads it knows these are not all the suppliers.
+            suppliersLeftOut = offered.LeftOut > 0 ? offered.LeftOut : (int?)null,
         });
     }
 }
@@ -96,7 +98,7 @@ public sealed class CleaningStatusTool(CleaningDesk desk) : AgentTool<BookingInp
             request = CleaningDesk.RequestOf(dossier),
             accepted = VerdictOf(CleaningCaseRules.AcceptedOf(cleaning, dossier.Now, priceAllowed: true)),
             completed = VerdictOf(CleaningCaseRules.CompletedOf(cleaning, dossier.Now, dossier.ProofAskedAt)),
-            photos = VerdictOf(dossier.Photos),
+            photos = VerdictOf(dossier.Proof),
             proofAskedAt = HouseTime.Of(dossier.ProofAskedAt, cleaning.TimeZone),
             refusedBy = cleaning.RefusedBy,
             askedBefore = cleaning.AskedBefore,

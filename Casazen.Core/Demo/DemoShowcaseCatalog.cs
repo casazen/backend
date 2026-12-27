@@ -139,6 +139,8 @@ public static partial class DemoShowcaseCatalog
         public const string AgentLighterWork = "agent-lighter-work";
         public const string AgentSolvedError = "agent-solved-error";
         public const string AgentOutsideAccess = "agent-outside-access-off";
+        public const string AgentAnsweredGuest = "agent-answered-guest";
+        public const string AgentFlowTodo = "agent-flow-todo";
 
         public const string StayJourneyBlocked = "stay-journey-blocked";
 
@@ -766,6 +768,8 @@ public static partial class DemoShowcaseCatalog
         Scenario.AgentLighterWork,
         Scenario.AgentSolvedError,
         Scenario.AgentOutsideAccess,
+        Scenario.AgentAnsweredGuest,
+        Scenario.AgentFlowTodo,
         Scenario.StayJourneyBlocked,
         Scenario.StayTasksPanel,
         Scenario.CheckinQueueCases,
@@ -2730,6 +2734,17 @@ public static partial class DemoShowcaseCatalog
             false,
             Scenario.ScheduledMessages,
             MessageTemplateKey: "istruzioni-arrivo-it"),
+
+        // Off: with the agents on it is a step of a flow that worked once and was paused, and a routine rests with the flow that holds it.
+        new(
+            "chiavi-prima-dell-arrivo",
+            "Chiavi pronte prima dell'arrivo (TEST)",
+            RoutineEventType.BeforeCheckin,
+            1,
+            [new DemoRoutineAction(RoutineActionType.CreateActivity, """{"text":"Prepara le chiavi per l'arrivo (DEMO)","dueInDays":1}""")],
+            false,
+            Scenario.AgentFlowTodo,
+            Active: false),
     ];
 
     public const string MessageTemplatePlaceholderId = "00000000-0000-4000-8000-0000000000e5";

@@ -99,7 +99,8 @@ public sealed class AgentStepExecutor(
             return AgentStepResult.ToPerson(AgentReasons.DecisionLimit);
         if (models.LastOrDefault() is not { } model)
             return AgentStepResult.ToPerson(AgentReasons.AiUnavailable);
-        if (budget is not null && !context.DryRun && !await budget.HasRoomAsync(context.OrgId, context.FlowId, ct))
+        // A trial somebody asked for has no run and is not the work of the flow. The runs of a flow on trial are.
+        if (budget is not null && context.RunId is not null && !await budget.HasRoomAsync(context.OrgId, context.FlowId, ct))
             return AgentStepResult.ToPerson(AgentReasons.FlowDayLimit);
 
         var (system, messages) = (AgentStepPrompt.SystemOf(context.Step, skills), AgentStepPrompt.MessagesOf(context, memories));
@@ -329,6 +330,10 @@ public sealed class AgentStepExecutor(
             // The action needed the AI to read a text, and nobody answered: it stays the one to do.
             case AgentStepOutcome.Rejected when WithoutAnswer(AgentSpending.Unanswered) is { } trouble:
                 return About(trouble);
+
+            // The same when the tokens of the run or of the day were over before the reading.
+            case AgentStepOutcome.Rejected when AgentSpending.Stopped is { } limit:
+                return About(AgentStepResult.ToPerson(limit));
 
             default:
                 // What the person or a control said is for whoever decides next: a reading of the code does not use it up.

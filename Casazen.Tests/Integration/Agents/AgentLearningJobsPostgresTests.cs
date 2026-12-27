@@ -310,6 +310,28 @@ public class AgentLearningJobsPostgresTests(AgentLearningFactory factory) : Agen
         var booking = await Factory.SeedBookingAsync(workspace.House, Now.AddDays(-3));
         using var client = Client(workspace.OwnerId);
         await ReadAsync(await SayAsync(client, "person", "Preferisce la stanza silenziosa", "guest", booking.GuestId), System.Net.HttpStatusCode.Created);
+        await ReadAsync(await SayAsync(client, "property", "Le lenzuola di ricambio sono nell'armadio del corridoio", "property", workspace.House.Id), System.Net.HttpStatusCode.Created);
+        // A name nobody recognised as one when the memory was written: it speaks of the house, and names the guest.
+        await Factory.WithDbAsync(async db =>
+        {
+            var guest = await db.Guests.IgnoreQueryFilters().SingleAsync(row => row.Id == booking.GuestId);
+            db.AgentMemories.Add(new AgentMemory
+            {
+                OrgId = workspace.OrgId,
+                Scope = AgentMemoryScope.Property,
+                SubjectType = "property",
+                SubjectId = workspace.House.Id,
+                PropertyId = workspace.House.Id,
+                Key = $"nota-{Guid.NewGuid():N}",
+                Value = AgentMemoryValue.Of($"A {guest.FirstName} {guest.LastName} lasciare sempre il parcheggio interno").ToJson(),
+                Source = AgentMemorySource.Operator,
+                Trust = AgentMemoryTrust.Explicit,
+                Status = AgentMemoryStatus.Active,
+                CreatedAt = Now,
+                UpdatedAt = Now,
+            });
+            await db.SaveChangesAsync();
+        });
 
         await InOrgAsync(workspace.OrgId, async services =>
         {
@@ -318,6 +340,6 @@ public class AgentLearningJobsPostgresTests(AgentLearningFactory factory) : Agen
             await db.SaveChangesAsync();
         });
 
-        Assert.Empty(await MemoriesAsync(workspace.OrgId));
+        Assert.Equal("Le lenzuola di ricambio sono nell'armadio del corridoio", AgentMemoryValue.FromStored(Assert.Single(await MemoriesAsync(workspace.OrgId)).Value).Text);
     }
 }

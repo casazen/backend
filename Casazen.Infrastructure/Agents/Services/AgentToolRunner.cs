@@ -155,7 +155,9 @@ public sealed class AgentToolRunner(
     {
         await using var scope = scopes.CreateAsyncScope();
         scope.ServiceProvider.GetRequiredService<IBackgroundTenantScope>().EnterOrg(call.OrgId);
-        scope.ServiceProvider.GetRequiredService<AgentToolScope>().PropertyIds = properties;
+        var toolScope = scope.ServiceProvider.GetRequiredService<AgentToolScope>();
+        toolScope.PropertyIds = properties;
+        toolScope.RunId = call.DryRun ? null : call.RunId;
         using var credit = AiCreditScope.Enter(call.OrgId);
         try
         {

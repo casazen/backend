@@ -120,17 +120,32 @@ internal static partial class BuilderTrade
 
     /// <summary>They asked for something about finished work and said that nobody has to be paid. Who asks for a payment too, only not in every case, is not one of them.</summary>
     public static bool PaysAgainstTheWish(string said, AgentFlowDefinition definition) =>
-        definition.Steps.Any(step => step.Target == AgentBuiltinKeys.SupplierPayment || step.Tools.Contains(PreparePayment))
-        && WithoutPaying().IsMatch(said) && !Paying().IsMatch(WithoutPaying().Replace(said, string.Empty));
+        definition.Steps.Any(Pays) && WithoutPaying().IsMatch(said) && !Paying().IsMatch(WithoutPaying().Replace(said, string.Empty));
 
     /// <summary>The ready flow that pays was taken for its checks, and its payment stayed: nobody spoke of money.</summary>
     public static bool PaysWithoutBeingAsked(string said, IReadOnlyList<string> functions, AgentFlowDefinition definition) =>
-        definition.Steps.Any(step => step.Target == AgentBuiltinKeys.SupplierPayment || step.Tools.Contains(PreparePayment)) && !functions.Contains(PreparePayment) && !OfMoney().IsMatch(OfAnOffer().IsMatch(said) ? Currency().Replace(said, string.Empty) : said);
+        definition.Steps.Any(Pays) && !functions.Contains(PreparePayment) && !OfMoney().IsMatch(OfAnOffer().IsMatch(said) ? Currency().Replace(said, string.Empty) : said);
+
+    /// <summary>
+    /// What is said to who put a payment where nobody asked for one. «Accetta tu il prezzo» was written three times as the step that pays: told only to take the payment out, the
+    /// model wrote it again. It is told which steps pay and, when no step calls it yet, which function does what was asked.
+    /// </summary>
+    public static string WhyNotToPay(IReadOnlyList<string> functions, AgentFlowDefinition definition)
+    {
+        var paying = string.Join(", ", definition.Steps.Where(Pays).Select(step => step.Key));
+        var unused = functions.Where(name => name != PreparePayment && !definition.Steps.Any(step => step.Tools.Contains(name))).ToList();
+        return unused.Count == 0
+            ? $"the person never spoke of paying, and {paying} pays a supplier. Take out every step about the payment: what is left has to do what they asked, with the function that does it"
+            : $"the person never spoke of paying, and {paying} pays a supplier. Take it out: what they asked for is done by {string.Join(" or ", unused)}, called in a script step";
+    }
+
+    private static bool Pays(AgentFlowStep step) => step.Target == AgentBuiltinKeys.SupplierPayment || step.Tools.Contains(PreparePayment);
 
     /// <summary>«Se arriva un preventivo fino a 70 euro accettalo»: the price is there only from the moment the supplier sends it.</summary>
     public static bool MissesTheOffer(string said, AgentFlowDefinition definition) => AnOfferArrives().IsMatch(said) && !StartsFromTheOffer(definition);
 
-    [GeneratedRegex(@"\b(?:preventiv\p{L}*|quot(?:e|es|ation|ations)|offert[ae])\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    // «Sotto i 50 euro accetta il prezzo»: the euros are the price somebody asks, and nobody is paid yet.
+    [GeneratedRegex(@"\b(?:preventiv\p{L}*|quot(?:e|es|ation|ations)|offert[ae]|prezz[oi]|prices?)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex OfAnOffer();
 
     /// <summary>«Quando finiscono la pulizia controlla le foto»: what starts when the supplier accepts, or when the guest leaves, looks too soon.</summary>

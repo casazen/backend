@@ -65,7 +65,7 @@ public sealed partial class BuilderConversation(
         if (await StayOfTheGuestAsync(context, said, ct) is { } stay)
             context = Again(context, state = state with { Names = [.. state.Names, stay] });
         // Whatever changes something is shown before the yes, and by the code: a yes asked here would be for nothing.
-        if (said.Question is { } sure && (OnlyToBeSure().IsMatch(sure.Text) || BuilderSpareQuestions.IsOne(sure, said, context.Said) || BuilderDays.IsWronglyPast(sure.Text, RomeCalendar.DateInRome(context.Now))))
+        if (said.Question is { } sure && (BuilderSpareQuestions.IsOnlyToBeSure(sure.Text) || BuilderSpareQuestions.IsOne(sure, said, context.Said) || BuilderDays.IsWronglyPast(sure.Text, RomeCalendar.DateInRome(context.Now))))
             said = said with { Question = null, Intent = said is { Intent: Understanding.Unclear, Functions.Count: > 0 } ? Understanding.Action : said.Intent };
         if ((IsWhichHouse(said.Question) || said.Intent == Understanding.Action) && context.Places.Houses is [var home])
         {
@@ -314,9 +314,11 @@ public sealed partial class BuilderConversation(
         said is { Intent: Understanding.Action, Functions.Count: > 0 }
         && said.Functions.All(name => context.Abilities.Find(BuilderPlanRepair.Known(name, context.Abilities.Vocabulary.Tools)) is { Effect: AgentToolEffect.Read, AsksForData: false });
 
-    // «Fino a che importo?» to who has just written «fino a 80 euro», or «alza a 90 il limite» of a flow. The currency of a flow is always the same.
+    // «Fino a che importo?» to who has just written «fino a 80 euro», or «alza a 90 il limite» of a flow. The currency of a flow is always the same, and so is what its limit
+    // is for: each time it works.
     private static bool IsAnswered(BuilderContext context, Understanding said, SaidQuestion asked) =>
-        (asked.Kind == "amount" && (AnAmount().IsMatch(context.Said) || (asked.Options is not { Count: > 0 } && said.Intent is Understanding.Automation or Understanding.Change && BuilderSpareQuestions.SaysTheAmount(context.Said))))
+        (asked.Kind == "amount" && (BuilderSpareQuestions.SaysMoneyToSpend(context.Said) || (asked.Options is not { Count: > 0 } && said.Intent is Understanding.Automation or Understanding.Change && BuilderSpareQuestions.SaysTheAmount(context.Said))))
+        || (said.Intent is Understanding.Automation or Understanding.Change && BuilderSpareQuestions.AsksOfTheirAmount(asked, context.Said))
         || WhichCurrency().IsMatch(asked.Text) || IsAboutWhoIsKnown(context, asked);
 
     // «Quale prenotazione di Ginevra?» when the only one she has was found, «per quale casa?» when the stay says it. Who speaks of another one, or of a new one, is still asked.
@@ -627,15 +629,9 @@ public sealed partial class BuilderConversation(
 
     private static bool SameWords(string left, string right) => SearchText.Fold(left) == SearchText.Fold(right);
 
-    [GeneratedRegex(@"\d\s*(?:€|eur\b|euros?\b)|€\s*\d", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
-    private static partial Regex AnAmount();
-
     [GeneratedRegex(@"\b(?:valuta|currency)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex WhichCurrency();
 
     [GeneratedRegex(@"\b(?:altr[oaie]|nuov[oaie]|divers[oaie]|another|other|new|different)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex AnotherOne();
-
-    [GeneratedRegex(@"\A\W*(?:sei (?:davvero |proprio )?sicur[oa]|vuoi davvero|confermi\b|are you (?:really )?sure|do you (?:really want|confirm))", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
-    private static partial Regex OnlyToBeSure();
 }

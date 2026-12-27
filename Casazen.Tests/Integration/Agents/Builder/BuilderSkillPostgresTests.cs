@@ -680,6 +680,115 @@ public class BuilderSkillPostgresTests(BuilderSkillFactory factory, ITestOutputH
         Assert.Contains(BuilderTrade.PaymentNotWanted, AgentRequestState.FromStored((await StoredAsync(IdOf(draft))).StateJson).Learning!.Refused);
     }
 
+    /// <summary>«Accetta tu il prezzo» was written as the step that pays the supplier: the model is told which step pays and which function does what was asked.</summary>
+    [PostgresFact]
+    public async Task Payment_PutWhereAPriceIsAccepted_GoesBackNamingTheStepAndTheFunctionThatAccepts()
+    {
+        var world = await WorldAsync();
+        const string Text = "Quando chi pulisce manda il prezzo accettalo tu se sta sotto i 50 euro, il resto lo decido io";
+        var script = Thinks(
+            Understood("automation", Text, starts: ["supplierQuoteReceived"], functions: ["cleaning.status", "supplier.accept_offer"]),
+            Flow(
+                "Prezzi delle pulizie", "Accetta il prezzo di chi pulisce.",
+                [new { key = "accetta", kind = "builtin", title = "Accetta il prezzo", target = "supplier.payment" }], [On("supplierQuoteReceived")], maxAmount: 50),
+            Json(new { steps = new[] { Script("accetta", "Accetta il prezzo di chi pulisce.", AcceptsThePrice, ["cleaning.status", "supplier.accept_offer"]) } }));
+
+        var draft = await StartAsync(Client(world.OwnerId), Text);
+
+        Assert.Equal(("proposal", 0), (StatusOf(draft), script.Remaining));
+        Assert.Equal(["script"], KindsOf(draft));
+        var told = script.Requests[^1].Messages[^1].Content;
+        Assert.Contains("accetta pays a supplier", told, StringComparison.Ordinal);
+        Assert.Contains("done by supplier.accept_offer, called in a script step", told, StringComparison.Ordinal);
+        Assert.Contains(BuilderTrade.PaymentNotAsked, AgentRequestState.FromStored((await StoredAsync(IdOf(draft))).StateJson).Learning!.Refused);
+    }
+
+    private const string AsksThePhotos = "Quando finiscono la pulizia controlla che ci siano le foto e se mancano fattele mandare";
+
+    private const string AsksForProof = """
+        const stay = input.case.bookingId;
+        const proof = casazen.cleaning.proof({ bookingId: stay });
+        if (!proof.photosMissing) return { nothingToDo: true };
+        return casazen.cleaning.askProof({ bookingId: stay });
+        """;
+
+    private const string TellsWhatIsMissing = """
+        const proof = casazen.cleaning.proof({ bookingId: input.case.bookingId });
+        if (!proof.photosMissing) return { nothingToDo: true };
+        return { summary: `Mancano ${proof.photosMissing} foto` };
+        """;
+
+    private static object[] AskingForProof() => [Script("chiedi", "Chiede le foto che mancano.", AsksForProof, ["cleaning.proof", "cleaning.ask_proof"])];
+
+    private static object[] TellingWhatIsMissing() =>
+        [Script("guarda", "Guarda le foto del lavoro.", TellsWhatIsMissing, ["cleaning.proof"]), Confirm("avvisa", "Mancano delle foto: guarda il lavoro.", ["guarda"], "step.guarda.ok")];
+
+    /// <summary>
+    /// The correction of a shape was accepted with a mistake of the trade in it: once the job is closed no photo can be added, so asking for them is refused every time. One
+    /// call is left, and the model is told.
+    /// </summary>
+    [PostgresFact]
+    public async Task Correction_AcceptedWithAMistakeOfTheTrade_IsSentBackOnceMore()
+    {
+        var world = await WorldAsync();
+        var script = Thinks(
+            Understood("automation", AsksThePhotos, starts: ["activityCompleted"], functions: ["cleaning.proof", "cleaning.ask_proof"]),
+            Flow(
+                "Foto delle pulizie", "Chiede le foto che mancano.",
+                [new { key = "chiedi", kind = "script", title = "Chiede le foto", explanation = "Chiede le foto che mancano.", code = AsksForProof, tools = new[] { "cleaning.proof", "cleaning.ask_proof" }, when = "moon.full" }],
+                [On("activityCompleted")]),
+            Json(new { steps = AskingForProof() }),
+            Json(new { steps = TellingWhatIsMissing() }));
+
+        var draft = await StartAsync(Client(world.OwnerId), AsksThePhotos);
+
+        Assert.Equal(("proposal", 0), (StatusOf(draft), script.Remaining));
+        Assert.Equal(["script", "confirm"], KindsOf(draft));
+        Assert.Contains("cleaning.ask_proof is refused", script.Requests[^1].Messages[^1].Content, StringComparison.Ordinal);
+        Assert.Equal(["step.when_unknown", BuilderTrade.StartTooLate], AgentRequestState.FromStored((await StoredAsync(IdOf(draft))).StateJson).Learning!.Refused);
+    }
+
+    /// <summary>The mistake of the trade is still there after the last call: the ready flow that who understood the request had found near it is shown, because it works.</summary>
+    [PostgresFact]
+    public async Task Flow_ThatKeepsAMistakeOfTheTrade_GivesWayToTheReadyOneThatWasFound()
+    {
+        var world = await WorldAsync();
+        var script = Thinks(
+            Understood("automation", AsksThePhotos, starts: ["activityCompleted"], functions: ["cleaning.proof", "cleaning.ask_proof"], ready: "missing-photos"),
+            Flow("Foto delle pulizie", "Chiede le foto che mancano.", AskingForProof(), [On("activityCompleted")]),
+            Json(new { steps = AskingForProof() }));
+
+        var draft = await StartAsync(Client(world.OwnerId), AsksThePhotos);
+
+        Assert.Equal(("proposal", 0), (StatusOf(draft), script.Remaining));
+        var proposal = AgentRequestState.FromStored((await StoredAsync(IdOf(draft))).StateJson).Proposal!;
+        Assert.DoesNotContain(proposal.Definition.Steps, step => step.Tools.Contains("cleaning.ask_proof"));
+        Assert.Contains(proposal.Definition.Steps, step => step.Tools.Contains("cleaning.proof"));
+    }
+
+    /// <summary>«Se il controllo dice no, fai questo» written as work sent back to the step that comes after: there is one way to read it, and no call is spent on it.</summary>
+    [PostgresFact]
+    public async Task Work_SentOnToTheStepThatComesAfter_NeedsNoCorrection()
+    {
+        var world = await WorldAsync();
+        const string Text = "Quando finiscono la pulizia, se mancano le foto dimmelo";
+        var script = Thinks(
+            Understood("automation", Text, starts: ["activityCompleted"], functions: ["cleaning.proof"]),
+            Flow(
+                "Foto delle pulizie", "Ti dice quando mancano le foto.",
+                [
+                    new { key = "controlla", kind = "check", title = "Controlla le foto", checks = new[] { "cleaning.photosPresent" }, onReject = new { to = "avvisa", max = 1 } },
+                    Confirm("avvisa", "Mancano delle foto: guarda il lavoro.", ["controlla"]),
+                ],
+                [On("activityCompleted")]));
+
+        var draft = await StartAsync(Client(world.OwnerId), Text);
+
+        Assert.Equal(("proposal", 0), (StatusOf(draft), script.Remaining));
+        var proposal = AgentRequestState.FromStored((await StoredAsync(IdOf(draft))).StateJson).Proposal!;
+        Assert.Equal((null, "step.controlla.rejected"), (proposal.Definition.Find("controlla")!.OnReject, proposal.Definition.Find("avvisa")!.When));
+    }
+
     [PostgresFact]
     public async Task ReadyFlow_GivenUpForADetail_IsAskedOnceMore()
     {

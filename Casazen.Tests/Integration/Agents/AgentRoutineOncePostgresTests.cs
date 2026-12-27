@@ -192,6 +192,7 @@ public class AgentRoutineOncePostgresTests(AgentRoutineFactory factory) : AgentR
             return true;
         });
         Assert.Equal(1, await RemindersAsync(workspace));
+        Assert.Equal(run.Id, await ReadAsync(workspace, db => db.InternalActivities.AsNoTracking().Where(activity => activity.EntityId == workspace.Booking.Id).Select(activity => activity.AgentRunId).SingleAsync()));
 
         await Factory.WithDbAsync(db => db.AgentWaits.IgnoreQueryFilters().Where(w => w.RunId == run.Id).ExecuteUpdateAsync(set => set.SetProperty(w => w.WakeAt, DateTime.UtcNow.AddMinutes(-1))));
         await InOrgAsync(workspace.OrgId, async services =>

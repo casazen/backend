@@ -21,8 +21,27 @@ internal static class BuilderPlanRepair
         {
             Starts = plan.Starts?.Select(start => start.Event is { } name ? start with { Event = Known(name, abilities.Vocabulary.Events) } : start).ToList(),
             Checks = plan.Checks?.Select(check => Known(check, abilities.Vocabulary.Checks)).ToList(),
-            Steps = steps is null ? null : InOrder([.. steps.Select(step => StepOf(step, abilities, before))]),
+            Steps = steps is null ? null : InOrder(SentOn([.. steps.Select(step => StepOf(step, abilities, before))])),
         };
+    }
+
+    // «If the check says no, do this»: the model wrote it as work sent back to a step that comes after, which no flow can do. That step runs when this one says no.
+    private static List<PlanStep> SentOn(List<PlanStep> steps)
+    {
+        for (var i = 0; i < steps.Count; i++)
+        {
+            if (steps[i] is not { Keep: not true, OnReject: { } back } step)
+                continue;
+
+            var at = steps.FindIndex(other => other.Key.Trim() == back.To.Trim());
+            if (at < 0 || at == i || steps[at] is not { Keep: not true, When: null } next || !Follows(steps, next, step.Key) || Follows(steps, step, next.Key))
+                continue;
+
+            steps[i] = step with { OnReject = null };
+            steps[at] = next with { When = $"step.{step.Key.Trim()}.rejected" };
+        }
+
+        return steps;
     }
 
     /// <summary>

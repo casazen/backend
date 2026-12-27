@@ -1,3 +1,4 @@
+using Casazen.Core.Agents;
 using Casazen.Core.Authorization;
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
@@ -205,6 +206,8 @@ public partial class RoutineService(
             return;
         }
 
+        // After a wait the routine is still the step of the run that started it: what it writes keeps the run, so that its events do not start the flow again.
+        using (AgentRunScope.Enter(execution.AgentRunId))
         using (AiCreditScope.Enter(execution.OrgId))
         {
             var run = RunOn(execution.OrgId, RoutinePayload.FromJson(saved.PayloadJson));

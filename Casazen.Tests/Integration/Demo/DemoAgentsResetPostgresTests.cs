@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.Json;
 using Casazen.Core.Agents;
 using Casazen.Core.Agents.Contracts;
 using Casazen.Core.Agents.Entities;
@@ -11,9 +12,11 @@ using Casazen.Core.Features;
 using Casazen.Core.GuestPortal.Contracts;
 using Casazen.Core.Services;
 using Casazen.Infrastructure.Agents;
+using Casazen.Infrastructure.Agents.Services;
 using Casazen.Infrastructure.Data;
 using Casazen.Infrastructure.Email;
 using Casazen.Infrastructure.Email.Templates;
+using Casazen.Infrastructure.GuestPortal;
 using Casazen.Tests.Integration.Agents;
 using Casazen.Tests.Integration.Agents.Automation;
 using Microsoft.AspNetCore.Hosting;
@@ -146,6 +149,61 @@ public sealed class DemoAgentsResetPostgresTests(DemoAgentsFactory factory) : Ag
     }
 
     [Fact]
+    public async Task AnsweredGuest_ShowsWhichAgentWroteAndItsRunWaitsForTheGuest()
+    {
+        var workspace = await SeedAsync();
+        await ResetAsync(workspace);
+        var stay = await StayOfTheOfferAsync(workspace.OrgId);
+        var offer = await LatestOfferAsync(workspace.OrgId, stay.Id);
+
+        var thread = await GetAsync(workspace, $"/api/messages/threads/direct:{stay.Id}");
+
+        var messages = thread.GetProperty("messages").EnumerateArray().ToList();
+        Assert.Equal(2, messages.Count);
+        Assert.Equal(DemoShowcaseCatalog.AgentAnsweredGuest.Asked, messages[0].GetProperty("text").GetString());
+        Assert.Equal(JsonValueKind.Null, messages[0].GetProperty("agent").ValueKind);
+        var agent = messages[1].GetProperty("agent");
+        var run = await FindRunAsync(agent.GetProperty("runId").GetGuid());
+        var flow = Assert.Single(
+            await InOrgAsync(workspace.OrgId, services => services.GetRequiredService<IAgentFlowService>().ListAsync(workspace.OrgId, workspace.OwnerId, new AgentFlowFilter(), default)),
+            view => view.Flow.Id == run.FlowId);
+        Assert.Equal(flow.Definition.Find(OneMoreNight.OfferStep)!.AgentName, agent.GetProperty("name").GetString());
+        Assert.Equal((DemoShowcaseCatalog.AgentAnsweredGuest.Flow.Name, AgentFlowStatus.Paused), (flow.Flow.Name, flow.Flow.Status));
+        Assert.Equal((AgentRunStatus.Waiting, stay.Id, offer!.Terms.ExpiresAt), (run.Status, run.BookingId!.Value, run.Deadline));
+        Assert.Equal(messages[1].GetProperty("text").GetString(), GuestStayTexts.Offer(offer, "Europe/Rome", CultureInfo.GetCultureInfo("it-IT")));
+        Assert.Equal(
+            [OneMoreNight.ReadStep, OneMoreNight.OfferStep, OneMoreNight.ToldStep, OneMoreNight.AnswerStep],
+            (await StepsAsync(run.Id)).OrderBy(step => step.Number).Select(step => step.StepKey));
+    }
+
+    [Fact]
+    public async Task FlowTodo_SaysTheNameOfItsFlow_WhichRestsWithItsRoutine()
+    {
+        var workspace = await SeedAsync();
+        await ResetAsync(workspace);
+        var template = DemoShowcaseCatalog.AgentFlowTodo;
+        var name = DemoShowcaseCatalog.Routines.Single(routine => routine.Key == template.RoutineKey).Name;
+
+        var todos = (await GetAsync(workspace, "/api/me/activities")).EnumerateArray().ToList();
+
+        var todo = Assert.Single(todos, item => item.GetProperty("flowName").ValueKind == JsonValueKind.String);
+        Assert.Equal(name, todo.GetProperty("flowName").GetString());
+        Assert.Equal(nameof(ActivityType.RoutineTask), todo.GetProperty("activityType").GetString());
+        var flow = Assert.Single(
+            await InOrgAsync(workspace.OrgId, services => services.GetRequiredService<IAgentFlowService>().ListAsync(workspace.OrgId, workspace.OwnerId, new AgentFlowFilter(), default)),
+            view => view.Flow.Name == name);
+        Assert.Equal(AgentFlowStatus.Paused, flow.Flow.Status);
+        Assert.Equal([AgentStepKind.Routine, AgentStepKind.Confirm], flow.Definition.Steps.Select(step => step.Kind));
+        var run = Assert.Single(await RunsOfAsync(workspace.OrgId), run => run.FlowId == flow.Flow.Id);
+        Assert.Equal(AgentRunStatus.Done, run.Status);
+        await Factory.WithDbAsync(async db =>
+        {
+            var routine = await db.Routines.IgnoreQueryFilters().SingleAsync(row => row.OrgId == workspace.OrgId && row.Name == name);
+            Assert.Equal((false, (Guid?)flow.Flow.Id), (routine.Active, routine.AgentFlowId));
+        });
+    }
+
+    [Fact]
     public async Task StayOffer_AfterANo_IsNewAtTheNextReset()
     {
         var workspace = await SeedAsync();
@@ -244,8 +302,7 @@ public sealed class DemoAgentsResetPostgresTests(DemoAgentsFactory factory) : Ag
     {
         var workspace = await SeedAsync();
         await ResetAsync(workspace);
-        var run = Assert.Single(await RunsOfAsync(workspace.OrgId));
-        Assert.Equal(AgentRunStatus.WaitingPerson, run.Status);
+        var run = Assert.Single(await RunsOfAsync(workspace.OrgId), run => run.Status == AgentRunStatus.WaitingPerson);
         await Factory.WithDbAsync(async db =>
         {
             var question = await db.ApprovalQueueItems.IgnoreQueryFilters().SingleAsync(item => item.OrgId == workspace.OrgId && item.ItemType == ApprovalItemTypes.AgentAction);
@@ -301,6 +358,12 @@ public sealed class DemoAgentsResetPostgresTests(DemoAgentsFactory factory) : Ag
 
         Assert.Empty(await RowsAsync(workspace.OrgId));
         await Factory.WithDbAsync(async db => Assert.False(await db.AgentWebhookTargets.IgnoreQueryFilters().AnyAsync(target => target.OrgId == workspace.OrgId)));
+    }
+
+    private async Task<JsonElement> GetAsync(Workspace workspace, string path)
+    {
+        using var client = Factory.CreateAuthenticatedClient(workspace.OwnerId, "PropertyOwner,PropertyManager");
+        return await ReadAsync(await client.GetAsync(path));
     }
 
     private static string RoutineName => DemoShowcaseCatalog.Routines.Single(routine => routine.Key == DemoShowcaseCatalog.AgentRoutineFlow.RoutineKey).Name;

@@ -1,9 +1,12 @@
+using Casazen.Core.Agents;
 using Casazen.Core.Authorization;
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Exceptions;
+using Casazen.Core.Features;
 using Casazen.Core.Regulatory;
 using Casazen.Core.Services;
+using Casazen.Infrastructure.Agents.Services;
 using Casazen.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
@@ -14,7 +17,8 @@ public class InternalActivityService(
     AppDbContext context,
     ILogger<InternalActivityService> logger,
     TimeProvider? timeProvider = null,
-    IStayGuestService? stayGuests = null) : IInternalActivityService
+    IStayGuestService? stayGuests = null,
+    IFeatureFlags? flags = null) : IInternalActivityService
 {
     private readonly TimeProvider _clock = timeProvider ?? TimeProvider.System;
 
@@ -174,6 +178,23 @@ public class InternalActivityService(
         return results.Select(r => r.Activity).ToList();
     }
 
+    public async Task<IReadOnlyDictionary<Guid, string>> FlowNamesAsync(Guid orgId, IReadOnlyCollection<InternalActivity> items, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(items);
+        if (flags?.IsEnabled(FeatureFlags.AgentEngine) != true)
+            return new Dictionary<Guid, string>();
+
+        var names = await AgentRunNames.ReadAsync(context, orgId, items.Select(item => item.AgentRunId), withAgents: false, ct);
+        var flows = new Dictionary<Guid, string>();
+        foreach (var item in items)
+        {
+            if (names.FlowOf(item.AgentRunId) is { } flow)
+                flows[item.Id] = flow;
+        }
+
+        return flows;
+    }
+
     public async Task<int> CountUrgentAsync(
         HostScope scope,
         CancellationToken ct,
@@ -268,6 +289,7 @@ public class InternalActivityService(
             Status = InternalActivity.StatusPending,
             ScheduledAt = request.Deadline ?? now,
             CreatedAt = now,
+            AgentRunId = AgentRunScope.Acting,
         };
 
         context.InternalActivities.Add(activity);

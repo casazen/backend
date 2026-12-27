@@ -261,6 +261,42 @@ public class RoutineManagementServiceTests
     }
 
     [Fact]
+    public async Task Create_OnTheAlloggiatiReceipt_IsNotAvailable_BecauseNothingRecordsItsArrival()
+    {
+        var rig = new RoutineRig();
+        await using var db = rig.NewDb();
+
+        var error = await RefusedAsync(() => rig.Management(db).CreateAsync(OrgA, Command(eventType: "AlloggiatiReceiptArrived", eventConfig: "{}")));
+
+        Assert.Equal((RoutineCodes.EventNotAvailable, "RoutineEventNotAvailable"), (error.Code, error.MessageKey));
+    }
+
+    [Fact]
+    public async Task Update_OfARoutineSavedOnAStartThatCanNoLongerBeChosen_KeepsIt_AndCannotGoBackToIt()
+    {
+        var rig = new RoutineRig();
+        Guid id;
+        await using (var before = rig.NewDb())
+        {
+            id = (await rig.Management(before).CreateAsync(OrgA, Command(eventType: "BookingConfirmed", eventConfig: "{}"))).Id;
+            (await before.Routines.IgnoreQueryFilters().SingleAsync(row => row.Id == id)).EventType = RoutineEventType.AlloggiatiReceiptArrived;
+            await before.SaveChangesAsync();
+        }
+
+        await using var db = rig.NewDb();
+        var service = rig.Management(db);
+
+        await service.UpdateAsync(OrgA, id, new RoutineCommand("Ricevuta arrivata", null, null, null, null, null, null));
+        var kept = await StoredAsync(rig, id);
+        await service.UpdateAsync(OrgA, id, new RoutineCommand(null, "BookingConfirmed", null, null, null, null, null));
+        var back = await RefusedAsync(() => service.UpdateAsync(OrgA, id, new RoutineCommand(null, "AlloggiatiReceiptArrived", null, null, null, null, null)));
+
+        Assert.Equal(("Ricevuta arrivata", RoutineEventType.AlloggiatiReceiptArrived), (kept.Name, kept.EventType));
+        Assert.Equal(RoutineEventType.BookingConfirmed, (await StoredAsync(rig, id)).EventType);
+        Assert.Equal(RoutineCodes.EventNotAvailable, back.Code);
+    }
+
+    [Fact]
     public async Task CreateAsync_ACaseAroundAStay_IsRefusedWithoutItsFlag()
     {
         var rig = new RoutineRig();

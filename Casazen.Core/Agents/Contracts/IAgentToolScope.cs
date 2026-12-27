@@ -7,6 +7,9 @@ namespace Casazen.Core.Agents.Contracts;
 public interface IAgentToolScope
 {
     IReadOnlyList<Guid>? PropertyIds { get; }
+
+    // What a tool writes to a guest is the work of an agent, unlike what a routine or a handler writes while the same run goes on. Null in a trial, which writes nothing.
+    Guid? RunId { get; }
 }
 
 /// <summary>A tool that belongs to a commercial module besides the AI one, which every flow needs.</summary>

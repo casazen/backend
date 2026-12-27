@@ -76,6 +76,12 @@ public interface IInternalActivityService
         bool excludeRoutineTasks = false,
         IReadOnlyCollection<ActivityType>? excludeTypes = null);
 
+    /// <summary>
+    /// The name of the flow whose run raised each of these items, by the id of the item, in one read for the whole list. An item nobody's run raised is not there, and neither is one whose
+    /// run or flow is gone or belongs to another organization.
+    /// </summary>
+    Task<IReadOnlyDictionary<Guid, string>> FlowNamesAsync(Guid orgId, IReadOnlyCollection<InternalActivity> items, CancellationToken ct);
+
     Task<int> CountUrgentAsync(
         HostScope scope,
         CancellationToken ct,

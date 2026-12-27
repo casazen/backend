@@ -6969,6 +6969,9 @@ namespace Casazen.Infrastructure.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<Guid?>("AgentRunId")
+                        .HasColumnType("uuid");
+
                     b.Property<string>("AuthorUserId")
                         .HasMaxLength(255)
                         .HasColumnType("character varying(255)");
@@ -7967,6 +7970,9 @@ namespace Casazen.Infrastructure.Migrations
                         .IsRequired()
                         .HasMaxLength(50)
                         .HasColumnType("character varying(50)");
+
+                    b.Property<Guid?>("AgentRunId")
+                        .HasColumnType("uuid");
 
                     b.Property<Guid?>("BookingId")
                         .HasColumnType("uuid");
@@ -12252,6 +12258,9 @@ namespace Casazen.Infrastructure.Migrations
                 {
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("AgentRunId")
                         .HasColumnType("uuid");
 
                     b.Property<string>("AttachmentContentType")

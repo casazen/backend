@@ -1,6 +1,10 @@
 using System.Reflection;
 using System.Security.Cryptography;
 using System.Text;
+using Casazen.Core.Agents.Contracts;
+using Casazen.Core.Authorization;
+using Casazen.Core.Services;
+using Casazen.Infrastructure.Agents.Services;
 using Casazen.Tests.Unit.Agents;
 using Casazen.Web.Authorization;
 using Microsoft.AspNetCore.Authorization;
@@ -38,6 +42,19 @@ public class AgentEndpointCoverageTests
         ["ServiceRequestsController.RejectProposal"] = "supplier.decline_offer",
         ["ServiceRequestsController.RejectQuote"] = "supplier.decline_offer",
         ["ServiceRequestsController.Remind"] = "supplier.remind",
+    };
+
+    // Where a tool does not ask what the policy of its endpoint asks, and why that is right. A tool that asks less than its screen does not go here: it gets the permission of the screen.
+    private static readonly Dictionary<string, string> OtherPermission = new(StringComparer.Ordinal)
+    {
+        ["CalendarChangesController.Preview"] = "pricing.propose writes nothing and shows prices that property.read already opens: pricing.apply, which writes them, asks property.write.",
+        ["OctorateExistingInventoryController.SetIntents"] = "A tool asks one permission and properties.publish asks the one of its other endpoint: no role writes a house without writing its channels.",
+    };
+
+    // Where a tool does not belong to the plan module of its endpoint, and why that is right. A tool whose screen needs a module the plan may lack does not go here: it gets the module.
+    private static readonly Dictionary<string, string> OtherModule = new(StringComparer.Ordinal)
+    {
+        ["PricingAdapterController.ApplySuggestions"] = "The module sells the suggested prices and pricing.apply never reads them: it writes the prices somebody chose, as the calendar does in every plan.",
     };
 
     // Who may call an endpoint already says that it is not the work of the agents of a workspace.
@@ -120,7 +137,13 @@ public class AgentEndpointCoverageTests
     // How many endpoints still wait for a tool or for a reason. It only goes down: lower it when a tool takes one of them.
     private const int WaitingAtMost = 497;
 
-    private static readonly IReadOnlyDictionary<string, string?> Endpoints = Read();
+    private static readonly IReadOnlyDictionary<string, string?> Endpoints = Read(AudienceOf);
+
+    private static readonly IReadOnlyDictionary<string, string?> Policies = Read(PolicyOf);
+
+    // The filter of the screens is not public: read as it is, so that the modules here are the ones a request meets.
+    private static readonly MethodInfo RequiredModules =
+        typeof(Program).Assembly.GetType("Casazen.Web.Infrastructure.CommercialEndpointModules", throwOnError: true)!.GetMethod("Required", BindingFlags.Static | BindingFlags.NonPublic)!;
 
     [Fact]
     public void EveryEndpointThatWrites_HasAToolOrAReason()
@@ -153,6 +176,50 @@ public class AgentEndpointCoverageTests
         Assert.DoesNotContain(Tools.Keys, endpoint => !Endpoints.ContainsKey(endpoint));
     }
 
+    // A run works with the permissions of the owner of its flow and a member answers its questions with the permission of the tool: a tool that asked less than its screen would
+    // let them do through a flow what the screen refuses.
+    [Fact]
+    public void Tools_AskThePermissionOfTheirEndpoint_OrSayWhyNot()
+    {
+        var different = Tools.Where(pair => !AsksTheSame(pair.Key, pair.Value)).Select(pair => pair.Key).ToList();
+        var unexplained = different.Except(OtherPermission.Keys, StringComparer.Ordinal).Select(endpoint => $"{endpoint} asks {Policies[endpoint]}, {Tools[endpoint]} asks {PermissionsOf(Tools[endpoint])}").ToList();
+        var stale = OtherPermission.Keys.Except(different, StringComparer.Ordinal).ToList();
+
+        Assert.True(
+            unexplained.Count == 0,
+            $"Give the tool the permission of its screen, or say in {nameof(OtherPermission)} why another one is right:\n{string.Join('\n', unexplained)}");
+        Assert.True(stale.Count == 0, "The tool and its endpoint ask the same now: " + string.Join(", ", stale));
+        Assert.All(OtherPermission.Values, reason => Assert.True(reason.Length > 40));
+    }
+
+    // The runner and the Builder open a tool to the plans that have its module: a tool without the module of its screen would give through a flow what the plan does not include.
+    [Fact]
+    public void Tools_BelongToThePlanModuleOfTheirEndpoint_OrSayWhyNot()
+    {
+        var different = Tools.Where(pair => AgentParts.Modules.Any(tool => tool.Tool == pair.Value && (tool.Module ?? string.Empty) != ModuleOf(pair.Key))).Select(pair => pair.Key).ToList();
+        var unexplained = different.Except(OtherModule.Keys, StringComparer.Ordinal).Select(endpoint => $"{endpoint} needs «{ModuleOf(endpoint)}», {Tools[endpoint]} does not").ToList();
+        var stale = OtherModule.Keys.Except(different, StringComparer.Ordinal).ToList();
+
+        Assert.True(
+            unexplained.Count == 0,
+            $"Give the tool the module of its screen ({nameof(IAgentToolModule)}), or say in {nameof(OtherModule)} why it needs none:\n{string.Join('\n', unexplained)}");
+        Assert.True(stale.Count == 0, "The tool and its endpoint need the same module now: " + string.Join(", ", stale));
+        Assert.All(OtherModule.Values, reason => Assert.True(reason.Length > 40));
+    }
+
+    // What lets properties.publish ask property.write alone.
+    [Fact]
+    public void Roles_ThatWriteAHouse_WriteItsChannels()
+    {
+        var roles = OrgRoleCatalog.SeededRoles.Select(role => (role.ContextKey, role.RoleKey, role.Permissions))
+            .Concat(ContextAccessBootstrap.BuildFallbackAccess(["PropertyOwner"]).Select(role => (role.ContextKey, role.RoleKey, role.Permissions)))
+            .Where(role => role.ContextKey == OrgRoleCatalog.ShortRent && role.Permissions.Contains("property.write"))
+            .ToList();
+
+        Assert.True(roles.Count >= 2, "The roles that write a house were not found.");
+        Assert.DoesNotContain(roles, role => !role.Permissions.Contains("ota.write"));
+    }
+
     [Fact]
     public void Reasons_AreForEndpointsThatExist_AndForNoTool()
     {
@@ -173,6 +240,10 @@ public class AgentEndpointCoverageTests
         Assert.Null(Endpoints["BookingsController.Create"]);
         Assert.Equal(OtherAudiences[CasazenPolicies.AdminOnly], Endpoints["AdminDemoController.Reset"]);
         Assert.Equal(OtherAudiences[CasazenPolicies.Supplier], Endpoints["ServiceRequestsController.Take"]);
+        Assert.Equal(CasazenPolicies.PropertyWrite, Policies["ServiceRequestsController.AcceptQuote"]);
+        Assert.Equal(CasazenPolicies.ServiceRequestWrite, Policies["BookingCleaningController.Assign"]);
+        Assert.Equal("operations", ModuleOf("ServiceRequestsController.Remind"));
+        Assert.Equal(string.Empty, ModuleOf("BookingCleaningController.Assign"));
     }
 
     private static bool IsClassified(string endpoint) => Tools.ContainsKey(endpoint) || IsLeftOut(endpoint);
@@ -182,7 +253,28 @@ public class AgentEndpointCoverageTests
     private static bool Matches(string pattern, string endpoint) =>
         pattern.EndsWith(".*", StringComparison.Ordinal) ? endpoint.StartsWith(pattern[..^1], StringComparison.Ordinal) : pattern == endpoint;
 
-    private static Dictionary<string, string?> Read()
+    // The same permission, in an area the policy opens: a permission counts only in its own area.
+    private static bool AsksTheSame(string endpoint, string tool)
+    {
+        if (Policies[endpoint] is not { } policy || !policy.StartsWith(CasazenPolicies.ContextPolicyPrefix, StringComparison.Ordinal))
+            return false;
+
+        var (areas, permission) = CasazenPolicies.ParseContextPolicy(policy);
+        return AgentParts.Tools.Where(descriptor => descriptor.Name == tool)
+            .All(descriptor => AgentAccess.ContextsOf(descriptor.Permission).All(asked => asked.Permission == permission && areas.Contains(asked.Context)));
+    }
+
+    // What the plan must include to call the endpoint whatever is sent to it, besides the AI module every flow needs.
+    private static string ModuleOf(string endpoint)
+    {
+        var dot = endpoint.IndexOf('.', StringComparison.Ordinal);
+        var required = (IEnumerable<string>)RequiredModules.Invoke(null, [endpoint[..dot][..^"Controller".Length], endpoint[(dot + 1)..], new Dictionary<string, object?>()])!;
+        return string.Join(" + ", required.Where(module => module != CommercialAddon.Ai).Order(StringComparer.Ordinal));
+    }
+
+    private static string PermissionsOf(string tool) => string.Join(" / ", AgentParts.Tools.Where(descriptor => descriptor.Name == tool).Select(descriptor => descriptor.Permission).Distinct());
+
+    private static Dictionary<string, string?> Read(Func<Type, MethodInfo, string?> what)
     {
         var endpoints = new SortedDictionary<string, string?>(StringComparer.Ordinal);
         foreach (var controller in typeof(Program).Assembly.GetTypes().Where(type => typeof(ControllerBase).IsAssignableFrom(type) && !type.IsAbstract))
@@ -191,7 +283,7 @@ public class AgentEndpointCoverageTests
             {
                 var writes = action.GetCustomAttributes<HttpMethodAttribute>(inherit: true).SelectMany(attribute => attribute.HttpMethods).Any(method => method is not ("GET" or "HEAD" or "OPTIONS"));
                 if (writes)
-                    endpoints[$"{controller.Name}.{action.Name}"] = AudienceOf(controller, action);
+                    endpoints[$"{controller.Name}.{action.Name}"] = what(controller, action);
             }
         }
 
@@ -208,4 +300,11 @@ public class AgentEndpointCoverageTests
             .Select(attribute => attribute.Policy is { } policy ? OtherAudiences.GetValueOrDefault(policy) : null)
             .FirstOrDefault(reason => reason is not null);
     }
+
+    // Both attributes hold: the one of the action is the one written for it.
+    private static string? PolicyOf(Type controller, MethodInfo action) =>
+        action.GetCustomAttributes<AuthorizeAttribute>(inherit: true)
+            .Concat(controller.GetCustomAttributes<AuthorizeAttribute>(inherit: true))
+            .Select(attribute => attribute.Policy)
+            .FirstOrDefault(policy => policy is not null);
 }

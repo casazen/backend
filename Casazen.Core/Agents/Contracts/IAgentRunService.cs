@@ -34,6 +34,9 @@ public sealed record AgentRunView(AgentRun Run, string FlowName, AgentSubjectLab
 {
     /// <summary>Who took it over and still has it; <c>null</c> when it is nobody's.</summary>
     public AgentRunAssignee? Assignee { get; init; }
+
+    /// <summary>Whether who is looking may answer <see cref="OpenWait"/>: the answer of anybody else is refused.</summary>
+    public bool CanAnswer { get; init; }
 }
 
 /// <param name="Name"><c>null</c> when the person has no name to show, or is not in CasaZen any more.</param>

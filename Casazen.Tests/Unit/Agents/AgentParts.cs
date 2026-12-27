@@ -17,6 +17,9 @@ internal static class AgentParts
     public static IReadOnlyList<AgentToolDescriptor> Tools { get; } =
         [.. ToolTypes.Select(DescriptorOf).OrderBy(tool => tool.Name, StringComparer.Ordinal).ThenBy(tool => tool.Version)];
 
+    /// <summary>The commercial module each tool belongs to besides the AI one: <c>null</c> for a tool every plan with the agents can use.</summary>
+    public static IReadOnlyList<(string Tool, string? Module)> Modules { get; } = [.. ToolTypes.Select(Bare).Select(tool => (((IAgentTool)tool).Descriptor.Name, (tool as IAgentToolModule)?.Module))];
+
     public static IReadOnlyList<Type> CheckTypes { get; } =
         [.. Services.Where(service => service.ServiceType == typeof(IAgentGoalCheck)).Select(service => service.ImplementationType!)];
 

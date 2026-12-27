@@ -475,6 +475,7 @@ public class AgentRequestFlowsPostgresTests(AgentBuilderFactory factory) : Agent
     [PostgresTheory]
     [InlineData("alza a 90 il limite di spesa per le pulizie", "match")]
     [InlineData("alza il limite di spesa per le pulizie", "asking")]
+    [InlineData("alza il limite di spesa per le pulizie quando una prenotazione supera i 500 euro", "asking")]
     public async Task Change_WithTheAmountInTheirWords_IsNotAskedHowMuch(string text, string status)
     {
         var world = await WorldAsync();
@@ -485,6 +486,20 @@ public class AgentRequestFlowsPostgresTests(AgentBuilderFactory factory) : Agent
         var request = await StartAsync(Client(world.OwnerId), text);
 
         Assert.Equal((status, status == "match" ? 0 : 1), (StatusOf(request), script.Remaining));
+    }
+
+    /// <summary>The limit of a flow is the most it spends each time it works: there is nothing to choose between «per ogni pulizia» and «al mese».</summary>
+    [PostgresFact]
+    public async Task Change_OfTheLimit_IsNotAskedWhatTheAmountIsFor()
+    {
+        var world = await WorldAsync();
+        var script = Thinks(
+            Understood("change", string.Empty, flows: ["flow_1"], question: Ask("90 € è per ogni pulizia o è il totale mensile?", "choice", "Per ogni pulizia", "Totale mensile")),
+            Json(new { relation = "none", maxAmount = 90, words = "Il limite sale a 90 euro." }));
+
+        var request = await StartAsync(Client(world.OwnerId), "alza a 90 il limite di spesa per le pulizie");
+
+        Assert.Equal(("match", 0), (StatusOf(request), script.Remaining));
     }
 
     [PostgresFact]

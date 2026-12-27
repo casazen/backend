@@ -37,6 +37,7 @@ public sealed class AgentSweepJob(
         await FireSchedulesAsync(now, ct);
         await EndWaitsAsync(now, ct);
         await PublishLostQuestionsAsync(now, ct);
+        await WakeParkedRunsAsync(now, ct);
         await PushDueRunsAsync(now, ct);
     }
 
@@ -96,6 +97,27 @@ public sealed class AgentSweepJob(
             .ToListAsync(ct);
         foreach (var wait in lost)
             await ForOrgAsync(wait.OrgId, wait.Id, services => services.GetRequiredService<IAgentQuestions>().PublishAsync(wait.OrgId, wait.Id, ct));
+    }
+
+    // A pause parks the runs of a flow, and the restart wakes the ones it finds parked. A step that read the flow while it was paused parks its run after the restart has
+    // looked: nobody else would wake it, and no new run could open on the same case.
+    private async Task WakeParkedRunsAsync(DateTime now, CancellationToken ct)
+    {
+        var parked = await db.AgentRuns.IgnoreQueryFilters([AppDbContext.TenantQueryFilter]).AsNoTracking()
+            .Where(run => run.Status == AgentRunStatus.Running && run.NextStepAt == null)
+            .Join(
+                db.AgentFlows.IgnoreQueryFilters([AppDbContext.TenantQueryFilter]).Where(flow => flow.Status == AgentFlowStatus.Active && flow.DeletedAt == null),
+                run => run.FlowId, flow => flow.Id, (run, _) => run)
+            .OrderBy(run => run.StartedAt).Take(Batch)
+            .Select(run => new { run.Id, run.OrgId })
+            .ToListAsync(ct);
+        foreach (var run in parked)
+        {
+            await ForOrgAsync(run.OrgId, run.Id, services =>
+                services.GetRequiredService<AppDbContext>().AgentRuns
+                    .Where(row => row.Id == run.Id && row.Status == AgentRunStatus.Running && row.NextStepAt == null)
+                    .ExecuteUpdateAsync(set => set.SetProperty(row => row.NextStepAt, now).SetProperty(row => row.StatusCode, (string?)null), ct));
+        }
     }
 
     private async Task PushDueRunsAsync(DateTime now, CancellationToken ct)

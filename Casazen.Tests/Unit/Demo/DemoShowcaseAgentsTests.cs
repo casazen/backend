@@ -6,6 +6,9 @@ using Casazen.Core.Agents.Models;
 using Casazen.Core.Agents.Options;
 using Casazen.Core.Demo;
 using Casazen.Core.Entities;
+using Casazen.Core.Entities.Enums;
+using Casazen.Core.Models;
+using Casazen.Core.Services;
 using Casazen.Infrastructure.Agents.Services;
 using Casazen.Infrastructure.Agents.Services.Builder;
 using Casazen.Infrastructure.Agents.Services.Scripts;
@@ -21,7 +24,7 @@ public class DemoShowcaseAgentsTests
     [Fact]
     public void AgentScenarios_AreAllInTheCatalogOnce()
     {
-        Assert.Equal(15, DemoShowcaseCatalog.AgentScenarios.Count);
+        Assert.Equal(17, DemoShowcaseCatalog.AgentScenarios.Count);
         Assert.Equal(DemoShowcaseCatalog.AgentScenarios.Distinct(StringComparer.Ordinal), DemoShowcaseCatalog.AgentScenarios);
         Assert.All(DemoShowcaseCatalog.AgentScenarios, scenario => Assert.Single(DemoShowcaseCatalog.Scenarios, scenario));
     }
@@ -255,12 +258,53 @@ public class DemoShowcaseAgentsTests
     public void OutsideAccess_IsOffInTheDemo() => Assert.False(DemoShowcaseCatalog.AgentOutsideAccess.Allowed);
 
     [Fact]
+    public void AnsweredGuest_IsTheReadyFlowWhoseAgentMakesTheOffer()
+    {
+        var template = DemoShowcaseCatalog.AgentAnsweredGuest;
+
+        var definition = new AgentFlowTemplates().DefinitionOf(template.Flow.TemplateKey, "it", template.Flow.MaxAmount);
+
+        Assert.NotNull(definition);
+        Assert.Equal(
+            [OneMoreNight.ReadStep, OneMoreNight.OfferStep, OneMoreNight.ToldStep, OneMoreNight.AnswerStep],
+            definition.Steps.Select(step => step.Key));
+        Assert.False(string.IsNullOrWhiteSpace(definition.Find(OneMoreNight.OfferStep)!.AgentName));
+        Assert.Contains("TEST", template.Flow.Name, StringComparison.Ordinal);
+        Assert.Contains("TEST", template.Asked, StringComparison.Ordinal);
+        Assert.InRange(template.AskedMinutesBefore, 1, 60);
+    }
+
+    [Fact]
+    public void FlowTodo_HoldsARestingRoutineThatRaisesAToDo_OnAStayItHasAlreadyWorkedOn()
+    {
+        var template = DemoShowcaseCatalog.AgentFlowTodo;
+        var routine = Assert.Single(DemoShowcaseCatalog.Routines, routine => routine.Key == template.RoutineKey);
+        var stay = Assert.Single(DemoShowcaseCatalog.Properties.SelectMany(property => property.Bookings), booking => booking.Key == template.BookingKey);
+        var action = Assert.Single(routine.Actions);
+
+        Assert.False(routine.Active);
+        Assert.False(routine.IsTestMode);
+        Assert.NotEqual(DemoShowcaseCatalog.AgentRoutineFlow.RoutineKey, routine.Key);
+        Assert.Equal(RoutineActionType.CreateActivity, action.Type);
+        Assert.True(RoutineAction.TryParseList($$"""[{"type":"{{action.Type}}","config":{{action.ConfigJson}}}]""", out var parsed));
+        Assert.True(RoutineActionRules.TryReadActivity(Assert.Single(parsed), out var text, out _));
+        Assert.True(text.Contains("DEMO", StringComparison.Ordinal) || text.Contains("TEST", StringComparison.Ordinal));
+        Assert.Equal(RoutineEventType.BeforeCheckin, routine.EventType);
+        Assert.Equal(BookingStatus.Confirmed, stay.Status);
+        Assert.InRange(stay.CheckInOffsetDays, 1, routine.DaysBefore);
+        Assert.Contains("TEST", template.Question, StringComparison.Ordinal);
+        Assert.Contains("TEST", template.Reason, StringComparison.Ordinal);
+        Assert.InRange(template.MinutesAgo, 1, 24 * 60);
+    }
+
+    [Fact]
     public void Keys_FitTheMarkers()
     {
         string[] keys =
         [
             DemoShowcaseCatalog.AgentCleaningFlow.Key, DemoShowcaseCatalog.AgentPayFlow.Key, DemoShowcaseCatalog.AgentSolvedError.Key, DemoShowcaseCatalog.AgentArrivalsFlow.Key, DemoShowcaseCatalog.AgentWaitingRun.Key,
             DemoShowcaseCatalog.AgentBuilderAnswer.Key, DemoShowcaseCatalog.AgentSuggestion.Key, DemoShowcaseCatalog.AgentConnectedSite.Key,
+            DemoShowcaseCatalog.AgentAnsweredGuest.Key, DemoShowcaseCatalog.AgentAnsweredGuest.Flow.Key, DemoShowcaseCatalog.AgentFlowTodo.Key,
             DemoShowcaseCatalog.AgentStayOffer.Key, DemoShowcaseCatalog.AgentImprovedFlow.Key, DemoShowcaseCatalog.AgentLighterWork.Key, DemoShowcaseCatalog.AgentLighterWork.Flow.Key, .. DemoShowcaseCatalog.AgentMemories.Select(memory => memory.Key),
         ];
 

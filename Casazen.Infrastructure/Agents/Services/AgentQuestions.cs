@@ -79,7 +79,7 @@ public sealed class AgentQuestions(
             return AgentAnswerResult.NotFound;
 
         var (wait, run) = found;
-        if (!await MayAnswerAsync(orgId, userId, wait, run, ct))
+        if (!await MayAnswerAsync(wait, run, (permission, propertyId) => access.CanAsync(orgId, userId, permission, propertyId, ct)))
             return AgentAnswerResult.NotAllowed;
         if (wait.ResolvedAt is not null || !run.IsActive)
             return AgentAnswerResult.AlreadyAnswered;
@@ -124,10 +124,33 @@ public sealed class AgentQuestions(
         return run is null ? null : (wait!, run);
     }
 
+    public async Task<IReadOnlySet<Guid>> AnswerableAsync(Guid orgId, string userId, IReadOnlyCollection<(AgentWait Wait, AgentRun Run)> asked, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(asked);
+
+        // A long list asks for the same few permissions on the same few houses: each is read once.
+        var read = new Dictionary<(string Permission, Guid? PropertyId), bool>();
+        async Task<bool> CanAsync(string permission, Guid? propertyId)
+        {
+            if (!read.TryGetValue((permission, propertyId), out var can))
+                read[(permission, propertyId)] = can = await access.CanAsync(orgId, userId, permission, propertyId, ct);
+            return can;
+        }
+
+        var answerable = new HashSet<Guid>();
+        foreach (var (wait, run) in asked)
+        {
+            if (await MayAnswerAsync(wait, run, CanAsync))
+                answerable.Add(wait.Id);
+        }
+
+        return answerable;
+    }
+
     // Whoever may do it by hand may say yes to it: the yes of a person without that permission would be a way round it.
-    private async Task<bool> MayAnswerAsync(Guid orgId, string userId, AgentWait wait, AgentRun run, CancellationToken ct) =>
-        await access.CanAsync(orgId, userId, HostPermissions.AgentsWrite, run.PropertyId, ct)
-        && (wait.Tool is null || catalog.Find(wait.Tool) is not { } tool || await access.CanAsync(orgId, userId, tool.Descriptor.Permission, run.PropertyId, ct));
+    private async Task<bool> MayAnswerAsync(AgentWait wait, AgentRun run, Func<string, Guid?, Task<bool>> canAsync) =>
+        await canAsync(HostPermissions.AgentsWrite, run.PropertyId)
+        && (wait.Tool is null || catalog.Find(wait.Tool) is not { } tool || await canAsync(tool.Descriptor.Permission, run.PropertyId));
 
     private async Task<bool> ResolveAsync(AgentWait wait, AgentRun run, string option, JsonElement? value, CancellationToken ct)
     {

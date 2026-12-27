@@ -12,8 +12,8 @@ public sealed class AgentImprovementTrials(IAgentTrialService trials, AgentUpkee
     private static readonly TimeSpan MostTime = TimeSpan.FromMinutes(20);
 
     /// <returns>
-    /// <c>null</c> when the AI has no credit, does not answer or takes too long: half a comparison decides nothing. No case at all when the tokens of the day are over: the same trial would
-    /// not end tomorrow either, so the version in use stays until new cases ask the question again.
+    /// <c>null</c> when the AI has no credit, does not answer or takes too long: half a comparison decides nothing. No case at all when the tokens set aside for this work are over: the
+    /// cases were chosen to stay within them, so a version that costs so much more than the one in use is not a better one, and the question waits for new cases.
     /// </returns>
     public async Task<IReadOnlyList<(AgentPlannedCase Planned, AgentComparedCase Compared)>?> CompareAsync(
         AgentFlowInUse used, AgentFlowDefinition next, IReadOnlyList<AgentPlannedCase> cases, CancellationToken ct)

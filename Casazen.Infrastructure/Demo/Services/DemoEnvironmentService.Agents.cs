@@ -12,15 +12,19 @@ using Casazen.Core.Entities.Enums;
 using Casazen.Core.Features;
 using Casazen.Core.GuestPortal.Contracts;
 using Casazen.Core.GuestPortal.Events;
+using Casazen.Core.Models;
 using Casazen.Core.Multitenancy;
 using Casazen.Core.Services;
 using Casazen.Core.Utilities;
 using Casazen.Infrastructure.Agents;
+using Casazen.Infrastructure.Agents.Services;
 using Casazen.Infrastructure.Agents.Services.Builder;
 using Casazen.Infrastructure.Agents.Services.Improvement;
 using Casazen.Infrastructure.Agents.Services.Steps;
+using Casazen.Infrastructure.Agents.Tools;
 using Casazen.Infrastructure.Bookings.Services;
 using Casazen.Infrastructure.Data;
+using Casazen.Infrastructure.GuestPortal;
 using Casazen.Infrastructure.GuestPortal.Services;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -46,6 +50,7 @@ public partial class DemoEnvironmentService
             return;
 
         await SeedAgentPieceAsync(orgId, DemoShowcaseCatalog.AgentRoutineFlow.Scenario, services => CreateRoutineFlowsAsync(services, orgId, ct), ct);
+        await SeedAgentPieceAsync(orgId, DemoShowcaseCatalog.AgentFlowTodo.Scenario, services => CreateFlowTodoAsync(services, orgId, ownerId, ct), ct);
         await SeedAgentPieceAsync(orgId, DemoShowcaseCatalog.AgentCleaningFlow.Scenario, services => CreateReadyFlowAsync(services, orgId, ownerId, DemoShowcaseCatalog.AgentCleaningFlow, ct), ct);
         await SeedAgentPieceAsync(orgId, DemoShowcaseCatalog.AgentPayFlow.Scenario, services => CreateReadyFlowAsync(services, orgId, ownerId, DemoShowcaseCatalog.AgentPayFlow, ct), ct);
         if (featureFlags.IsOn(FeatureFlags.AgentScripts) && featureFlags.IsOn(FeatureFlags.AgentWebhooks))
@@ -76,7 +81,10 @@ public partial class DemoEnvironmentService
         }
 
         if (featureFlags.IsEnabled(FeatureFlags.GuestPortal))
+        {
             await SeedAgentPieceAsync(orgId, DemoShowcaseCatalog.AgentStayOffer.Scenario, services => CreateStayOfferAsync(services, orgId, ownerId, ct), ct);
+            await SeedAgentPieceAsync(orgId, DemoShowcaseCatalog.AgentAnsweredGuest.Scenario, services => CreateAnsweredGuestAsync(services, orgId, ownerId, ct), ct);
+        }
     }
 
     /// <summary>
@@ -112,6 +120,8 @@ public partial class DemoEnvironmentService
             .Where(a => a.OrgId == orgId && a.EntityType == ApprovalAlertDelivery.TodoEntityType && a.EntityId != null && questions.Contains(a.EntityId.Value))
             .ExecuteDeleteAsync(ct);
         await db.ApprovalQueueItems.IgnoreQueryFilters([Tenant]).Where(i => i.OrgId == orgId && questions.Contains(i.Id)).ExecuteDeleteAsync(ct);
+        // What a run of these flows raised would otherwise name a flow that is gone.
+        await db.InternalActivities.IgnoreQueryFilters([Tenant]).Where(a => a.OrgId == orgId && a.AgentRunId != null && runs.Any(r => r.Id == a.AgentRunId)).ExecuteDeleteAsync(ct);
         await db.AgentFlows.IgnoreQueryFilters([Tenant]).Where(f => f.OrgId == orgId && flows.Contains(f.Id)).ExecuteDeleteAsync(ct);
         await db.AgentWebhookTargets.IgnoreQueryFilters([Tenant]).Where(t => t.OrgId == orgId && targets.Contains(t.Id)).ExecuteDeleteAsync(ct);
         await db.AgentMemories.IgnoreQueryFilters([Tenant]).Where(m => m.OrgId == orgId && memories.Contains(m.Id)).ExecuteDeleteAsync(ct);
@@ -159,7 +169,7 @@ public partial class DemoEnvironmentService
         }
     }
 
-    private async Task CreateReadyFlowAsync(IServiceProvider services, Guid orgId, string ownerId, DemoAgentReadyFlowTemplate template, CancellationToken ct)
+    private async Task<AgentFlowView> CreateReadyFlowAsync(IServiceProvider services, Guid orgId, string ownerId, DemoAgentReadyFlowTemplate template, CancellationToken ct)
     {
         var templates = services.GetRequiredService<IAgentFlowTemplates>();
         var definition = templates.DefinitionOf(template.TemplateKey, "it", template.MaxAmount) ?? throw new InvalidOperationException($"The ready flow {template.TemplateKey} is missing.");
@@ -167,7 +177,179 @@ public partial class DemoEnvironmentService
         var flow = await flows.CreateAsync(
             orgId, ownerId, new AgentFlowDraft(template.Name, definition, AgentAutonomy.Ask, Scripts: templates.ScriptsOf(template.TemplateKey, "it")), ct);
         await MarkAsync(orgId, TestDataEntities.AgentFlow, flow.Flow.Id, TestDataOrigins.Showcase, template.Key, ct);
-        await flows.PauseAsync(orgId, ownerId, flow.Flow.Id, ct);
+        return await flows.PauseAsync(orgId, ownerId, flow.Flow.Id, ct);
+    }
+
+    // The flow as it is after a person added a question to a routine, let it work once and paused it. A flow that is only its routine has no runs: the question makes it one.
+    private async Task CreateFlowTodoAsync(IServiceProvider services, Guid orgId, string ownerId, CancellationToken ct)
+    {
+        var template = DemoShowcaseCatalog.AgentFlowTodo;
+        var context = services.GetRequiredService<AppDbContext>();
+        var action = DemoShowcaseCatalog.Routines.Single(routine => routine.Key == template.RoutineKey).Actions.Single();
+        if (await ShowcaseIdAsync(orgId, TestDataEntities.AgentFlow, template.RoutineKey, ct) is not { } flowId
+            || await ShowcaseIdAsync(orgId, TestDataEntities.Booking, template.BookingKey, ct) is not { } bookingId
+            || await context.Bookings.AsNoTracking().FirstOrDefaultAsync(booking => booking.OrgId == orgId && booking.Id == bookingId, ct) is not { } stay
+            || !RoutineAction.TryParseList($$"""[{"type":"{{action.Type}}","config":{{action.ConfigJson}}}]""", out var actions)
+            || !RoutineActionRules.TryReadActivity(actions[0], out var text, out var dueInDays))
+        {
+            return;
+        }
+
+        var flows = services.GetRequiredService<IAgentFlowService>();
+        var flow = await flows.GetAsync(orgId, ownerId, flowId, ct);
+        var routine = flow.Definition.Steps[0];
+        var confirm = new AgentFlowStep { Key = template.ConfirmStep, Kind = AgentStepKind.Confirm, After = [routine.Key], Message = template.Question };
+        flow = await flows.AddVersionAsync(orgId, ownerId, flowId, new AgentVersionDraft(flow.Definition with { Steps = [routine, confirm] }, template.Reason, flow.Version.Number), ct);
+
+        var now = UtcNow();
+        var began = now.AddMinutes(-template.MinutesAgo);
+        var run = new AgentRun
+        {
+            OrgId = orgId,
+            FlowId = flow.Flow.Id,
+            FlowVersionId = flow.Version.Id,
+            FlowVersionNumber = flow.Version.Number,
+            SubjectType = AgentSubjectTypes.Booking,
+            SubjectId = stay.Id,
+            PropertyId = stay.PropertyId,
+            BookingId = stay.Id,
+            Status = AgentRunStatus.Done,
+            StatusCode = AgentReasons.StepsDone,
+            TriggerKind = AgentTriggerKind.Event,
+            TriggerKey = $"demo:{flow.Flow.Id:N}",
+            OwnerUserId = flow.Flow.OwnerUserId,
+            StartedAt = began,
+            EndedAt = now,
+            Deadline = now.AddDays(1),
+            StepsUsed = 2,
+        };
+        var state = new AgentRunState { NextNumber = 3 };
+        state.Steps[routine.Key] = new AgentStepProgressState { State = AgentStepState.Done, Outcome = AgentStepOutcome.Ok, Action = 1 };
+        state.Steps[confirm.Key] = new AgentStepProgressState { State = AgentStepState.Done, Outcome = AgentStepOutcome.Ok, Action = 1 };
+        run.StateJson = AgentJson.Serialize(state);
+        context.AgentRuns.Add(run);
+        context.AgentSteps.AddRange(
+            StepOf(run, 1, routine, AgentStepOutcome.Ok, AgentRoutineReasons.Done, began, null),
+            StepOf(run, 2, confirm, AgentStepOutcome.Ok, AgentReasons.ConfirmApproved, now, null));
+        await context.SaveChangesAsync(ct);
+
+        // Raised by the service of the «To do» inside the run, as the routine of the flow does: the same row, with the run that made it.
+        Guid todo;
+        using (AgentRunScope.Enter(run.Id))
+        {
+            todo = await services.GetRequiredService<IInternalActivityService>().CreateAsync(
+                new CreateTodoRequest
+                {
+                    Type = ActivityType.RoutineTask,
+                    Action = ActivityAction.ReviewBooking,
+                    EntityType = InternalActivity.BookingEntityType,
+                    EntityId = stay.Id,
+                    Urgency = ActivityUrgency.Medium,
+                    PropertyId = stay.PropertyId,
+                    OrgId = orgId,
+                    Deadline = dueInDays is { } days ? now.AddDays(days) : null,
+                    Reason = text,
+                },
+                ct);
+        }
+
+        await MarkAsync(orgId, TestDataEntities.Todo, todo, TestDataOrigins.Showcase, template.Key, ct);
+    }
+
+    // The run as the engine leaves it once the offer is made: it waits for the guest. Its flow is paused, so nothing looks again until a person switches it on.
+    private async Task CreateAnsweredGuestAsync(IServiceProvider services, Guid orgId, string ownerId, CancellationToken ct)
+    {
+        var template = DemoShowcaseCatalog.AgentAnsweredGuest;
+        var context = services.GetRequiredService<AppDbContext>();
+        var bookingId = await ShowcaseIdAsync(orgId, TestDataEntities.Booking, DemoShowcaseCatalog.AgentStayOffer.BookingKey, ct);
+        if (await context.Bookings.AsNoTracking().Include(booking => booking.Property).FirstOrDefaultAsync(booking => booking.OrgId == orgId && booking.Id == bookingId, ct) is not { } stay
+            || await services.GetRequiredService<IGuestStayOffers>().LatestAsync(orgId, stay.Id, ct) is not { State: GuestStayOfferState.Open } offer
+            || await context.GuestThreads.AnyAsync(thread => thread.OrgId == orgId && thread.BookingId == stay.Id, ct))
+        {
+            return;
+        }
+
+        var flow = await CreateReadyFlowAsync(services, orgId, ownerId, template.Flow, ct);
+        AgentFlowStep StepNamed(string key) => flow.Definition.Find(key) ?? throw new InvalidOperationException($"The ready flow {template.Flow.TemplateKey} has no step {key}.");
+        var (read, offered, told, answer) = (StepNamed(OneMoreNight.ReadStep), StepNamed(OneMoreNight.OfferStep), StepNamed(OneMoreNight.ToldStep), StepNamed(OneMoreNight.AnswerStep));
+        var (answered, asked) = (offer.MadeAt, offer.MadeAt.AddMinutes(-template.AskedMinutesBefore));
+        var (began, reading, checkedAt) = (asked.AddSeconds(5), asked.AddSeconds(40), answered.AddSeconds(5));
+        var run = new AgentRun
+        {
+            OrgId = orgId,
+            FlowId = flow.Flow.Id,
+            FlowVersionId = flow.Version.Id,
+            FlowVersionNumber = flow.Version.Number,
+            SubjectType = AgentSubjectTypes.Booking,
+            SubjectId = stay.Id,
+            PropertyId = stay.PropertyId,
+            BookingId = stay.Id,
+            Status = AgentRunStatus.Waiting,
+            StatusCode = StayToolCodes.WaitingForGuest,
+            TriggerKind = AgentTriggerKind.Event,
+            TriggerKey = $"demo:{flow.Flow.Id:N}",
+            OwnerUserId = flow.Flow.OwnerUserId,
+            StartedAt = began,
+            Deadline = offer.Terms.ExpiresAt,
+            StepsUsed = 4,
+        };
+        var state = new AgentRunState { NextNumber = 5 };
+        foreach (var step in new[] { read, offered, told })
+            state.Steps[step.Key] = new AgentStepProgressState { State = AgentStepState.Done, Outcome = AgentStepOutcome.Ok, Action = 1 };
+        state.Steps[answer.Key] = new AgentStepProgressState { State = AgentStepState.Active };
+        run.StateJson = AgentJson.Serialize(state);
+
+        // The line of an agent starts before what it writes and ends after it: the reply falls inside the one that made the offer.
+        var lines = new[]
+        {
+            StepOf(run, 1, read, AgentStepOutcome.Ok, AgentReasons.Done, began, null),
+            StepOf(run, 2, offered, AgentStepOutcome.Ok, StayToolCodes.Offered, reading, null),
+            StepOf(run, 3, told, AgentStepOutcome.Ok, GuestToolCodes.Answered, checkedAt, null),
+            StepOf(run, 4, answer, AgentStepOutcome.Ok, StayToolCodes.WaitingForGuest, checkedAt, null),
+        };
+        lines[0].CompletedAt = reading;
+        lines[1].CompletedAt = checkedAt;
+        foreach (var line in lines)
+            line.AgentName = StepNamed(line.StepKey).AgentName;
+
+        var thread = new GuestThread
+        {
+            OrgId = orgId,
+            PropertyId = stay.PropertyId,
+            BookingId = stay.Id,
+            CreatedAt = asked,
+            LastMessageAt = answered,
+            LastGuestMessageAt = asked,
+            LastHostMessageAt = answered,
+            HostReadAt = asked,
+        };
+        context.AgentRuns.Add(run);
+        context.AgentSteps.AddRange(lines);
+        context.AgentWaits.Add(new AgentWait
+        {
+            OrgId = orgId,
+            RunId = run.Id,
+            StepKey = answer.Key,
+            Kind = AgentWaitKind.Event,
+            Code = StayToolCodes.WaitingForGuest,
+            Deadline = offer.Terms.ExpiresAt,
+            CreatedAt = checkedAt,
+        });
+        context.GuestThreads.Add(thread);
+        context.GuestMessages.AddRange(
+            new GuestMessage { OrgId = orgId, ThreadId = thread.Id, Sender = GuestMessageSender.Guest, Origin = MessageOrigin.Guest, Text = template.Asked, CreatedAt = asked },
+            new GuestMessage
+            {
+                OrgId = orgId,
+                ThreadId = thread.Id,
+                Sender = GuestMessageSender.Host,
+                Origin = MessageOrigin.Assistant,
+                Text = GuestStayTexts.Offer(offer, stay.Property.Timezone, CultureInfo.GetCultureInfo("it-IT")),
+                CreatedAt = answered,
+                AgentRunId = run.Id,
+            });
+        await context.SaveChangesAsync(ct);
+        await MarkAsync(orgId, TestDataEntities.GuestThread, thread.Id, TestDataOrigins.Showcase, template.Key, ct);
     }
 
     private async Task CreateArrivalsFlowAsync(IServiceProvider services, Guid orgId, string ownerId, CancellationToken ct)

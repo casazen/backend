@@ -21,6 +21,7 @@ public sealed class CleaningCaseReader(
     IBookingCleaningAssignmentService assignments,
     ISupplierAgendaService agenda,
     IOptions<ServiceRequestOptions> options,
+    IOptions<SupplierPaymentsOptions> payments,
     TimeProvider clock) : ICleaningCaseReader
 {
     private const int MaxCandidates = 10;
@@ -59,15 +60,35 @@ public sealed class CleaningCaseReader(
             asOf is null && current is null ? await TeamTaskAsync(orgId, bookingId, cancellationToken) : null);
     }
 
-    public async Task<IReadOnlyList<CleaningCandidate>> CandidatesAsync(
-        Guid orgId, CleaningCase cleaning, DateTime? startUtc = null, CancellationToken cancellationToken = default)
+    public async Task<CleaningCandidates> CandidatesAsync(Guid orgId, CleaningCase cleaning, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(cleaning);
 
-        var suppliers = (await assignments.GetOptionsAsync(orgId, cleaning.BookingId, cancellationToken)).Candidates.Take(MaxCandidates).ToList();
+        var offered = (await assignments.GetOptionsAsync(orgId, cleaning.BookingId, cancellationToken)).Candidates;
+        return new CleaningCandidates(
+            await DescribeAsync(orgId, cleaning, [.. offered.Take(MaxCandidates)], null, cancellationToken), Math.Max(0, offered.Count - MaxCandidates));
+    }
+
+    public async Task<CleaningCandidate?> CandidateAsync(
+        Guid orgId, CleaningCase cleaning, Guid supplierId, DateTime? startUtc = null, bool asSentNow = false, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(cleaning);
+
+        var offered = (await assignments.GetOptionsAsync(orgId, cleaning.BookingId, cancellationToken)).Candidates;
+        if (offered.FirstOrDefault(candidate => candidate.SupplierOrgId == supplierId) is not { } supplier)
+            return null;
+        if (asSentNow)
+            await agenda.RefreshForReservationAsync(supplierId, cancellationToken);
+        return (await DescribeAsync(orgId, cleaning, [supplier], startUtc, cancellationToken)).Single();
+    }
+
+    private async Task<List<CleaningCandidate>> DescribeAsync(
+        Guid orgId, CleaningCase cleaning, IReadOnlyList<BookingCleaningCandidate> suppliers, DateTime? startUtc, CancellationToken cancellationToken)
+    {
         var ids = suppliers.Select(supplier => supplier.SupplierOrgId).ToList();
         var hostOrigin = await SupplierServiceCatalogService.HostOriginSupplierIds(db, orgId).Where(id => ids.Contains(id)).ToHashSetAsync(cancellationToken);
         var start = startUtc ?? cleaning.Window.SuggestedStartUtc;
+        var guarantee = payments.Value.RequireCommissionPercent();
 
         var candidates = new List<CleaningCandidate>();
         foreach (var supplier in suppliers)
@@ -75,13 +96,15 @@ public sealed class CleaningCaseReader(
             var freeFrom = start is { } at
                 ? await BookingCleaningReader.FreeFromAsync(agenda, supplier.SupplierOrgId, at, cleaning.Window.DurationMinutes, cleaning.Current?.Id, cancellationToken)
                 : null;
+            // The terms its request would be created with: a supplier the host did not bring costs the guarantee on top, and that is what charges the card.
+            var surcharge = hostOrigin.Contains(supplier.SupplierOrgId) ? 0m : guarantee;
             candidates.Add(new CleaningCandidate(
                 supplier.SupplierOrgId,
                 supplier.Name,
                 supplier.Own,
                 supplier.IsDefault,
-                supplier.AgreedPriceCents / 100m,
-                !hostOrigin.Contains(supplier.SupplierOrgId),
+                CleaningCaseRules.HostTotal(supplier.AgreedPriceCents, surcharge),
+                surcharge > 0,
                 freeFrom is not null && freeFrom == start,
                 freeFrom,
                 cleaning.RefusedBy.Contains(supplier.SupplierOrgId),
@@ -120,7 +143,7 @@ public sealed class CleaningCaseReader(
             request.Status,
             request.ScheduledStartUtc,
             request.ScheduledEndUtc,
-            (request.FinalAmountCents ?? ServiceRequestPricing.ReferenceAmount(request.QuotedAmountCents, request.EstimatedAmountCents)) / 100m,
+            CleaningCaseRules.HostTotal(request.FinalAmountCents ?? ServiceRequestPricing.ReferenceAmount(request.QuotedAmountCents, request.EstimatedAmountCents), SurchargeOf(request)),
             request.Currency,
             askedAt,
             (request.LastRemindedAt ?? askedAt).AddMinutes(options.Value.HostResponseMinutes / 2.0),
@@ -140,13 +163,24 @@ public sealed class CleaningCaseReader(
         if (ServiceRequestQuoteRules.PendingOf(request) is { } quote)
         {
             return new CleaningOffer(
-                CleaningOfferKind.Price, quote.TotalCents / 100m, quote.ScheduledStartUtc ?? request.ScheduledStartUtc, quote.ScheduledEndUtc ?? request.ScheduledEndUtc, quote.SentAt);
+                CleaningOfferKind.Price,
+                CleaningCaseRules.HostTotal(quote.TotalCents, SurchargeOf(request)),
+                quote.ScheduledStartUtc ?? request.ScheduledStartUtc,
+                quote.ScheduledEndUtc ?? request.ScheduledEndUtc,
+                quote.SentAt);
         }
 
         return request is { Status: ServiceRequestStatus.Richiesto, ProposedStartUtc: { } start, ProposedEndUtc: { } end, ProposedAt: { } sentAt }
-            ? new CleaningOffer(CleaningOfferKind.Time, ServiceRequestPricing.ReferenceAmount(request.QuotedAmountCents, request.EstimatedAmountCents) / 100m, start, end, sentAt)
+            ? new CleaningOffer(
+                CleaningOfferKind.Time,
+                CleaningCaseRules.HostTotal(ServiceRequestPricing.ReferenceAmount(request.QuotedAmountCents, request.EstimatedAmountCents), SurchargeOf(request)),
+                start,
+                end,
+                sentAt)
             : null;
     }
+
+    private static decimal SurchargeOf(ServiceRequest request) => request.HostSurchargePercent ?? 0m;
 
     private static bool IsPriceAgreed(ServiceRequest request) =>
         request.QuotedAmountCents is not { } quoted

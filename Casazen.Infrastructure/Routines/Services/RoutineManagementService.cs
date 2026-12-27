@@ -214,7 +214,8 @@ public class RoutineManagementService(
         var eventType = command.EventType is { } rawType
             ? ParseEventType(rawType)
             : existing?.EventType ?? throw new DomainRuleException(RoutineCodes.EventTypeInvalid, "RoutineEventTypeInvalid");
-        if (!RoutineEventCatalog.IsAvailable(eventType, featureFlags))
+        // A routine saved when its start could still be chosen keeps it: it can be renamed, paused or moved to another start.
+        if (!RoutineEventCatalog.IsAvailable(eventType, featureFlags) && existing?.EventType != eventType)
             throw new DomainRuleException(RoutineCodes.EventNotAvailable, "RoutineEventNotAvailable");
 
         var eventConfig = command.EventConfig is { } configuration ? ConfigurationText(configuration) : existing?.EventConfig ?? "{}";

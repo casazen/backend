@@ -165,7 +165,7 @@ internal sealed class CleaningPolicyModel : IAgentModel
             return LookFor(talk);
         if (Text(output, "completed", "code") == CleaningCaseCodes.Late)
             return Text(output, "proofAskedAt") is null ? Call(CleaningAskProofTool.Name, new { talk.BookingId }) : Stuck(talk);
-        return Text(output, "photos", "code") == CleaningCaseCodes.PhotosMissing ? Stuck(talk) : Done;
+        return Text(output, "photos", "code") is CleaningCaseCodes.PhotosMissing or CleaningCaseCodes.ListOpen ? Stuck(talk) : Done;
     }
 
     private static Choice Accept(Talk talk, decimal? amount) =>

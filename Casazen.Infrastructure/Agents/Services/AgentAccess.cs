@@ -74,7 +74,7 @@ public sealed class AgentAccess(
     }
 
     // «long-rent:property.read» names the area; without it the area is the one the permission belongs to.
-    private static IEnumerable<(string Context, string Permission)> ContextsOf(string permission)
+    internal static IEnumerable<(string Context, string Permission)> ContextsOf(string permission)
     {
         if (permission.IndexOf(':', StringComparison.Ordinal) is > 0 and var colon)
             return [(permission[..colon], permission[(colon + 1)..])];

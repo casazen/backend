@@ -95,6 +95,9 @@ public class GuestMessage : ITenantOwned
 
     [MaxLength(RuleCodeMaxLength)]
     public string? RuleCode { get; set; }
+
+    // The run whose agent wrote it. No foreign key: the message stays whatever happens to the run.
+    public Guid? AgentRunId { get; set; }
 }
 
 public enum GuestMessageSender

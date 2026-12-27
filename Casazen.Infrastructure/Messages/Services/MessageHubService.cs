@@ -7,6 +7,7 @@ using Casazen.Core.Features;
 using Casazen.Core.Platform;
 using Casazen.Core.Services;
 using Casazen.Core.Utilities;
+using Casazen.Infrastructure.Agents.Services;
 using Casazen.Infrastructure.Data;
 using Casazen.Infrastructure.Messages.Services;
 using Microsoft.EntityFrameworkCore;
@@ -685,11 +686,14 @@ public sealed partial class MessageHubService(
                 HasAttachment = m.AttachmentUrl != null,
                 m.AttachmentContentType,
                 m.TemplateId,
+                m.AgentRunId,
+                m.CreatedAt,
             })
             .ToListAsync(cancellationToken);
         var hasEarlier = latest.Count > GuestMessageRules.TranscriptMaxMessages;
         var templateNames = await Casazen.Infrastructure.Messages.Services.MessageTemplateUsage.NamesAsync(
             db, scope.OrgId, latest.Select(m => m.TemplateId), cancellationToken);
+        var agents = await AgentsAsync(scope.OrgId, latest.Select(m => m.AgentRunId), cancellationToken);
         var messages = latest
             .Take(GuestMessageRules.TranscriptMaxMessages)
             .Reverse()
@@ -705,7 +709,8 @@ public sealed partial class MessageHubService(
                 m.Direction == OtaMessageDirection.Outbound ? m.DeliveryState : null,
                 m.HasAttachment ? m.AttachmentContentType : null,
                 TemplateId: m.TemplateId is { } usedId && templateNames.ContainsKey(usedId) ? usedId : null,
-                TemplateName: m.TemplateId is { } nameId ? templateNames.GetValueOrDefault(nameId) : null))
+                TemplateName: m.TemplateId is { } nameId ? templateNames.GetValueOrDefault(nameId) : null,
+                Agent: AgentOf(agents, m.AgentRunId, m.CreatedAt)))
             .ToList();
 
         var card = await BookingCardAsync(scope, thread.BookingId, thread.PropertyId, thread.GuestDisplayName, includeAmounts, cancellationToken);
@@ -839,10 +844,11 @@ public sealed partial class MessageHubService(
         var messageIds = view.Messages.Select(m => m.Id).ToList();
         var stored = await db.GuestMessages.AsNoTracking()
             .Where(m => m.OrgId == scope.OrgId && messageIds.Contains(m.Id))
-            .Select(m => new { m.Id, m.Origin, m.TemplateId })
+            .Select(m => new { m.Id, m.Origin, m.TemplateId, m.AgentRunId, m.CreatedAt })
             .ToDictionaryAsync(m => m.Id, cancellationToken);
         var directTemplates = await Casazen.Infrastructure.Messages.Services.MessageTemplateUsage.NamesAsync(
             db, scope.OrgId, stored.Values.Select(m => m.TemplateId), cancellationToken);
+        var agents = await AgentsAsync(scope.OrgId, stored.Values.Select(m => m.AgentRunId), cancellationToken);
         var messages = view.Messages
             .Select(m =>
             {
@@ -860,7 +866,8 @@ public sealed partial class MessageHubService(
                     null,
                     null,
                     TemplateId: templateName is null ? null : row!.TemplateId,
-                    TemplateName: templateName);
+                    TemplateName: templateName,
+                    Agent: row is null ? null : AgentOf(agents, row.AgentRunId, row.CreatedAt));
             })
             .ToList();
 
@@ -883,6 +890,14 @@ public sealed partial class MessageHubService(
             messages,
             false);
     }
+
+    private Task<AgentRunNames> AgentsAsync(Guid orgId, IEnumerable<Guid?> runIds, CancellationToken cancellationToken) =>
+        flags?.IsEnabled(FeatureFlags.AgentEngine) == true
+            ? AgentRunNames.ReadAsync(db, orgId, runIds, withAgents: true, cancellationToken)
+            : Task.FromResult(AgentRunNames.None);
+
+    private static MessageHubAgent? AgentOf(AgentRunNames names, Guid? runId, DateTime writtenAt) =>
+        runId is { } id && names.AgentAt(id, writtenAt) is { } name ? new MessageHubAgent(name, id) : null;
 
     private async Task<DirectBooking> DirectBookingAsync(HostScope scope, Guid bookingId, CancellationToken cancellationToken)
     {

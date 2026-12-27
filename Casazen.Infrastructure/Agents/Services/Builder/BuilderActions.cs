@@ -53,6 +53,7 @@ public sealed partial class BuilderActions(IAgentToolRunner runner, IAgentToolCa
         var invalid = 0;
         var isAnswered = false;
         var isTold = false;
+        (AgentToolDescriptor Tool, JsonElement Input)? half = null;
         for (var call = 0; call <= options.Value.MaxToolCalls && invalid <= MaxInvalid; call++)
         {
             // The last time it is offered no function: it has to say something with what it knows.
@@ -96,6 +97,37 @@ public sealed partial class BuilderActions(IAgentToolRunner runner, IAgentToolCa
 
                     if (state.SeenAt is { } page)
                         return new BuilderWork(state) { SeeAt = page };
+                }
+
+                // «Vuoi che applichi il nuovo prezzo?», «Tutto marzo o un periodo preciso?» to who wrote «i prezzi di marzo»: what writes shows what changes and asks for the yes
+                // by itself, with the values that will really be used. After the read that prepares it the code goes on to the write; otherwise the model is told, once, to go on.
+                if (answer.Status == ActionAnswer.Ask && state.Form is null && answer.Question is { } sure && !IsOnlyALook(context, state))
+                {
+                    var onlyAYes = BuilderSpareQuestions.AsksOnlyForAYes(sure);
+                    if (onlyAYes && half is { } read && read.Tool.Prepares is { } next && !state.Functions.Contains(next.Tool, StringComparer.Ordinal) && context.Abilities.Find(next.Tool) is not null
+                        && state.Turns is [.., var last] && last.Tool == read.Tool.Name)
+                    {
+                        half = null;
+                        var (went, asking) = await CallAsync(
+                            context, requestId, state with { Functions = [.. state.Functions, next.Tool], Turns = [.. state.Turns.SkipLast(1)] }, read.Tool, read.Input, null, ct);
+                        if (asking is not null)
+                            return asking;
+
+                        state = went;
+                        invalid++;
+                        continue;
+                    }
+
+                    if (!isTold && (onlyAYes || BuilderSpareQuestions.IsAnsweredByTheirWords(sure, context.Said)) && NextOf(state, given) is { } going)
+                    {
+                        isTold = true;
+                        invalid++;
+                        state = With(state, going, AgentJson.Empty, AgentJson.ToElement(new
+                        {
+                            error = $"not called yet. The person already said this: take their words as they are written and call {going} now. What changes is shown to them, and their yes is asked, before anything is written",
+                        }));
+                        continue;
+                    }
                 }
 
                 // «Chi pulisce prima dei prossimi arrivi?» from who has several houses and names none: they ask about all of them, and what reads them all was not called yet.
@@ -182,6 +214,7 @@ public sealed partial class BuilderActions(IAgentToolRunner runner, IAgentToolCa
                 return work;
 
             state = after;
+            half = tool.Prepares is null ? null : (tool, input);
             if (tool.Effect != AgentToolEffect.Read)
                 invalid++;
         }
@@ -363,6 +396,17 @@ public sealed partial class BuilderActions(IAgentToolRunner runner, IAgentToolCa
         state.Turns is [.., { Result.ValueKind: JsonValueKind.Object } read]
             ? state with { Turns = [.. state.Turns.SkipLast(1), read with { Result = AgentToolInput.With(read.Result, new { note = "the person only asked what is there: tell them what you read here, with status done. Ask them nothing" }) }] }
             : state;
+
+    // What the job goes on with: the read that prepares what writes, when there is one, and else what writes. With no function named by who understood the request, the
+    // only read that prepares a write is the one.
+    private static string? NextOf(AgentRequestState state, IReadOnlyList<AgentToolDescriptor> given)
+    {
+        bool IsCalled(string name) => state.Turns.Any(turn => turn.Tool == name);
+
+        var writes = given.Where(tool => tool.Effect != AgentToolEffect.Read && state.Functions.Contains(tool.Name, StringComparer.Ordinal) && !IsCalled(tool.Name)).Select(tool => tool.Name).ToList();
+        var reads = given.Where(tool => tool.Prepares is { } next && !IsCalled(tool.Name) && !IsCalled(next.Tool) && (writes.Contains(next.Tool) || state.Functions.Count == 0)).Select(tool => tool.Name).ToList();
+        return reads.Count == 1 || (reads.Count > 1 && writes.Count > 0) ? reads[0] : writes.FirstOrDefault();
+    }
 
     private static bool IsOnlyALook(BuilderContext context, AgentRequestState state) =>
         state.Functions.Count > 0 && state.Functions.All(name => context.Abilities.Find(name) is { Effect: AgentToolEffect.Read, AsksForData: false });

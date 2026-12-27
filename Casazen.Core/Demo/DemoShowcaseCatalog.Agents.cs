@@ -194,6 +194,31 @@ public static partial class DemoShowcaseCatalog
     public static DemoAgentStayOfferTemplate AgentStayOffer { get; } =
         new("una-notte-in-piu", "origine-sito-casazen", ArrivalDays: 0, DepartureDays: 1, OpenDays: 7, Scenario.AgentStayOffer);
 
+    /// <summary>
+    /// The guest of the stay with the offer asked for one more night, and an agent of the ready flow answered with it: the reply in the messages says which agent wrote it and
+    /// leads to its run, which waits for the guest. The flow is paused like the other ready ones, so nothing looks again by itself.
+    /// </summary>
+    public static DemoAgentAnsweredGuestTemplate AgentAnsweredGuest { get; } = new(
+        "ospite-risposto-da-un-agente",
+        new DemoAgentReadyFlowTemplate("una-notte-in-piu-flusso", "Una notte in più (TEST)", "one-more-night", MaxAmount: null, Scenario.AgentAnsweredGuest),
+        "Buongiorno (TEST): possiamo fermarci una notte in più?",
+        AskedMinutesBefore: 3,
+        Scenario.AgentAnsweredGuest);
+
+    /// <summary>
+    /// A person added a question to a routine, so the two are a flow with runs of its own: the «To do» its routine raised says the name of the flow. The stay arrives
+    /// tomorrow, when the routine has already worked. The flow is as it is after a pause, and its routine rests with it.
+    /// </summary>
+    public static DemoAgentFlowTodoTemplate AgentFlowTodo { get; } = new(
+        "promemoria-di-un-flusso",
+        RoutineKey: "chiavi-prima-dell-arrivo",
+        BookingKey: "verifica-confronto-incerto",
+        ConfirmStep: "conferma",
+        Question: "Le chiavi sono pronte per l'arrivo? (TEST)",
+        Reason: "Dopo il promemoria chiede conferma (TEST)",
+        MinutesAgo: 90,
+        Scenario.AgentFlowTodo);
+
     /// <summary>It only reads and starts only on request, so it can be on: a proposal is accepted only for a flow that is working.</summary>
     public static DemoAgentImprovedFlowTemplate AgentImprovedFlow { get; } = new(
         Key: "richieste-degli-ospiti",
@@ -305,6 +330,7 @@ public static partial class DemoShowcaseCatalog
         AgentRoutineFlow.Scenario, AgentCleaningFlow.Scenario, AgentPayFlow.Scenario, AgentArrivalsFlow.Scenario, AgentWaitingRun.Scenario, Scenario.AgentUpdateNotice,
         .. AgentMemories.Select(memory => memory.Scenario).Distinct(StringComparer.Ordinal), AgentBuilderAnswer.Scenario, AgentSuggestion.Scenario, AgentConnectedSite.Scenario,
         AgentStayOffer.Scenario, AgentImprovement.Scenario, AgentLighterWork.Scenario, AgentSolvedError.Scenario, AgentOutsideAccess.Scenario,
+        AgentAnsweredGuest.Scenario, AgentFlowTodo.Scenario,
     ];
 }
 
@@ -338,6 +364,20 @@ public sealed record DemoAgentSiteTemplate(string Key, string PortalKey, string 
 /// <param name="DepartureDays">How many days later the guest would leave.</param>
 /// <param name="OpenDays">For how long the guest can answer: longer than a real offer, because the demo is shown for days after the reset.</param>
 public sealed record DemoAgentStayOfferTemplate(string Key, string BookingKey, int ArrivalDays, int DepartureDays, int OpenDays, string Scenario);
+
+/// <param name="Flow">The ready flow the answer comes from.</param>
+/// <param name="Asked">What the guest wrote (it says TEST).</param>
+/// <param name="AskedMinutesBefore">How long before the offer the guest wrote.</param>
+public sealed record DemoAgentAnsweredGuestTemplate(string Key, DemoAgentReadyFlowTemplate Flow, string Asked, int AskedMinutesBefore, string Scenario);
+
+/// <param name="RoutineKey">The routine of the showcase the flow holds: its «To do» is the one shown.</param>
+/// <param name="BookingKey">The stay the flow worked on.</param>
+/// <param name="ConfirmStep">The step the person added after the routine.</param>
+/// <param name="Question">What that step asks.</param>
+/// <param name="Reason">Why the person changed the flow, as its history says.</param>
+/// <param name="MinutesAgo">How long before the reset the flow started on the stay.</param>
+public sealed record DemoAgentFlowTodoTemplate(
+    string Key, string RoutineKey, string BookingKey, string ConfirmStep, string Question, string Reason, int MinutesAgo, string Scenario);
 
 public sealed record DemoAgentImprovedFlowTemplate(string Key, string Name, AgentFlowDefinition Definition, string Scenario);
 

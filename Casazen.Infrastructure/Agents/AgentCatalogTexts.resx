@@ -199,13 +199,13 @@
     <value>Pulizia finita</value>
   </data>
   <data name="AgentCheckCleaningPhotosPresent" xml:space="preserve">
-    <value>Foto della pulizia presenti</value>
+    <value>Foto della pulizia presenti e lista completa</value>
   </data>
   <data name="AgentCheckCleaningAtRisk" xml:space="preserve">
     <value>Arrivo vicino e nessuno confermato</value>
   </data>
   <data name="AgentCheckCleaningPhotosMissing" xml:space="preserve">
-    <value>Pulizia chiusa senza foto</value>
+    <value>Pulizia chiusa senza foto o con la lista non completa</value>
   </data>
   <data name="AgentCheckGuestsInformed" xml:space="preserve">
     <value>Ospite in arrivo avvisato</value>
@@ -260,6 +260,12 @@
   </data>
   <data name="AgentReasonCleaningPhotosAccepted" xml:space="preserve">
     <value>Hai accettato la pulizia senza foto</value>
+  </data>
+  <data name="AgentReasonCleaningListOpen" xml:space="preserve">
+    <value>La pulizia è chiusa ma la lista non è completa</value>
+  </data>
+  <data name="AgentReasonCleaningListAccepted" xml:space="preserve">
+    <value>Hai accettato la pulizia con la lista non completa</value>
   </data>
   <data name="AgentReasonCleaningAtRisk" xml:space="preserve">
     <value>L’arrivo è vicino e nessuno ha confermato la pulizia</value>
@@ -393,6 +399,9 @@
   <data name="AgentReasonBookingCleaningStayNotDue" xml:space="preserve">
     <value>Per questo soggiorno non serve una pulizia</value>
   </data>
+  <data name="AgentReasonBookingCleaningStartInPast" xml:space="preserve">
+    <value>L’orario scelto è già passato</value>
+  </data>
   <data name="AgentReasonSupplierNotFound" xml:space="preserve">
     <value>Questo fornitore non è tra i tuoi</value>
   </data>
@@ -463,10 +472,10 @@
     <value>Questo fornitore è pagato con la tua carta appena accetta. Vado avanti?</value>
   </data>
   <data name="AgentQuestionSupplierChargesCardDetail" xml:space="preserve">
-    <value>Prezzo: {amount}. Il tuo limite è {limit}.</value>
+    <value>Totale: {amount}, garanzia CasaZen compresa. Il tuo limite è {limit}.</value>
   </data>
   <data name="AgentQuestionSupplierChargesCardDetailShort" xml:space="preserve">
-    <value>Prezzo: {amount}.</value>
+    <value>Totale: {amount}, garanzia CasaZen compresa.</value>
   </data>
   <data name="AgentQuestionSupplierChargesCardDetailBare" xml:space="preserve">
     <value>Il prezzo lo dirà il fornitore.</value>
@@ -535,7 +544,7 @@
     <value>L’arrivo è vicino e nessuno ha confermato la pulizia. Continuo a cercare?</value>
   </data>
   <data name="AgentQuestionCleaningPhotosMissing" xml:space="preserve">
-    <value>La pulizia è chiusa ma mancano le foto. La accetti così?</value>
+    <value>La pulizia è chiusa ma mancano foto o la lista non è completa. La accetti così?</value>
   </data>
   <data name="AgentQuestionCleaningPhotosMissingDetail" xml:space="preserve">
     <value>Se rifiuti te ne occupi tu.</value>

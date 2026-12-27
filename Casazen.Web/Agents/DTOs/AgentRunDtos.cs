@@ -43,7 +43,7 @@ public sealed record AgentRunDetailDto(AgentRunSummaryDto Summary) : AgentRunSum
 }
 
 public sealed record AgentQuestionDto(
-    Guid Id, string Code, string Title, string? Detail, DateTime? Deadline, IReadOnlyList<AgentQuestionOptionDto> Options, AgentQuestionInputDto? Input);
+    Guid Id, string Code, string Title, string? Detail, DateTime? Deadline, IReadOnlyList<AgentQuestionOptionDto> Options, AgentQuestionInputDto? Input, bool CanAnswer);
 
 public sealed record AgentQuestionOptionDto(string Key, string Label, bool Primary);
 

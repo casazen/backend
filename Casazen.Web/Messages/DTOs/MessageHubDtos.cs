@@ -132,6 +132,7 @@ public sealed class MessageHubMessageDto
     public MessageAuthorKind AuthorKind { get; init; }
     public string? AuthorName { get; init; }
     public MessageTemplateRefDto? Template { get; init; }
+    public MessageAgentRefDto? Agent { get; init; }
 
     public static MessageHubMessageDto From(MessageHubMessage message) => new()
     {
@@ -140,6 +141,7 @@ public sealed class MessageHubMessageDto
         Template = message.TemplateId is { } templateId && message.TemplateName is { } templateName
             ? new MessageTemplateRefDto(templateId, templateName)
             : null,
+        Agent = message.Agent is { } agent ? new MessageAgentRefDto(agent.Name, agent.RunId) : null,
         Id = message.Id,
         Direction = message.Direction,
         Origin = message.Origin,
@@ -156,6 +158,8 @@ public sealed class MessageHubMessageDto
 }
 
 public sealed record MessageTemplateRefDto(Guid Id, string Name);
+
+public sealed record MessageAgentRefDto(string Name, Guid RunId);
 
 public sealed class MessageBookingAmountsDto
 {

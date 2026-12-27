@@ -32,12 +32,52 @@ public class BuilderPaymentWishTests
     [InlineData("Salda le pulizie finite entro 80 euro", false)]
     [InlineData("Se arriva un preventivo fino a 70 euro accettalo, sopra chiedimi", true)]
     [InlineData("Quando accetto il preventivo da 70 euro paga il fornitore", false)]
+    [InlineData("Quando chi pulisce manda il prezzo accettalo tu se sta sotto i 50 euro, il resto lo decido io", true)]
+    [InlineData("Accept the price of the cleaner when it is under 50 euros", true)]
+    [InlineData("Quando il prezzo è sotto i 50 euro paga subito il fornitore", false)]
     public void PaysWithoutBeingAsked_IsAPaymentNobodySpokeOf(string said, bool isExtra) => Assert.Equal(
         isExtra, BuilderTrade.PaysWithoutBeingAsked(said, ["cleaning.proof"], Of(new AgentFlowStep { Key = "paga", Kind = AgentStepKind.Builtin, Target = AgentBuiltinKeys.SupplierPayment })));
 
     [Fact]
     public void PaysWithoutBeingAsked_WhenTheJobWasUnderstoodAsAPayment_IsFalse() => Assert.False(BuilderTrade.PaysWithoutBeingAsked(
         "Chiudi i lavori finiti", [BuilderTrade.PreparePayment], Of(new AgentFlowStep { Key = "paga", Kind = AgentStepKind.Builtin, Target = AgentBuiltinKeys.SupplierPayment })));
+
+    [Fact]
+    public void WhyNotToPay_NamesTheStepThatPays_AndTheFunctionThatDoesWhatWasAsked()
+    {
+        var flow = new AgentFlowDefinition
+        {
+            Steps =
+            [
+                new AgentFlowStep { Key = "controlla-prezzo", Kind = AgentStepKind.Script },
+                new AgentFlowStep { Key = "accetta-automatico", Kind = AgentStepKind.Builtin, Target = AgentBuiltinKeys.SupplierPayment },
+            ],
+        };
+
+        var why = BuilderTrade.WhyNotToPay([BuilderTrade.AcceptOffer, "supplier.decline_offer"], flow);
+
+        Assert.Contains("accetta-automatico pays a supplier", why, StringComparison.Ordinal);
+        Assert.DoesNotContain("controlla-prezzo", why, StringComparison.Ordinal);
+        Assert.Contains("done by supplier.accept_offer or supplier.decline_offer, called in a script step", why, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void WhyNotToPay_WhenEveryFunctionTheyAskedForIsCalled_OnlySaysToTakeThePaymentOut()
+    {
+        var flow = new AgentFlowDefinition
+        {
+            Steps =
+            [
+                new AgentFlowStep { Key = "foto", Kind = AgentStepKind.Script, Tools = ["cleaning.proof"] },
+                new AgentFlowStep { Key = "paga", Kind = AgentStepKind.Agent, Tools = [BuilderTrade.PreparePayment] },
+            ],
+        };
+
+        var why = BuilderTrade.WhyNotToPay(["cleaning.proof", BuilderTrade.PreparePayment], flow);
+
+        Assert.Contains("paga pays a supplier. Take out every step about the payment", why, StringComparison.Ordinal);
+        Assert.DoesNotContain("script step", why, StringComparison.Ordinal);
+    }
 
     [Theory]
     [InlineData("se arriva un preventivo x la pulizia fino a 70 euro accettalo", true)]

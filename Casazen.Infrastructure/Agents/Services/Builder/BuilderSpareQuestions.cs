@@ -56,21 +56,55 @@ internal static partial class BuilderSpareQuestions
             + "prima primo first quindi only")
         .ToFrozenSet(StringComparer.Ordinal);
 
+    private static readonly FrozenSet<string> Months = new[]
+        {
+            "gennaio", "febbraio", "marzo", "aprile", "maggio", "giugno", "luglio", "agosto", "settembre", "ottobre", "novembre", "dicembre",
+            "january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december",
+        }.ToFrozenSet(StringComparer.Ordinal);
+
     // The words a question about days is asked with: «quali notti?», «fino a che giorno?», «which dates?».
     private static readonly FrozenSet<string> AsksOfDays = new[]
         {
             "notte", "notti", "giorno", "giorni", "data", "date", "periodo", "checkout", "check", "partenza", "arrivo", "quando",
             "night", "nights", "day", "days", "dates", "period", "departure", "arrival", "when",
-            "gennaio", "febbraio", "marzo", "aprile", "maggio", "giugno", "luglio", "agosto", "settembre", "ottobre", "novembre", "dicembre",
-            "january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december",
-        }.ToFrozenSet(StringComparer.Ordinal);
+        }.Concat(Months).ToFrozenSet(StringComparer.Ordinal);
+
+    private static readonly FrozenSet<string> TheWhole = new[] { "tutto", "tutta", "intero", "intera", "whole", "entire", "all" }.ToFrozenSet(StringComparer.Ordinal);
+
+    private static readonly FrozenSet<string> BeforeAPeriod = new[] { "il", "lo", "la", "l", "di", "the", "of" }.ToFrozenSet(StringComparer.Ordinal);
 
     private static readonly FrozenSet<string> UnitsOfTheCalendar = new[] { "nights", "days", "weeks", "months" }.ToFrozenSet(StringComparer.Ordinal);
 
     // What is remembered is written at once: nothing shows it before a yes.
     public static bool IsOne(SaidQuestion asked, Understanding said, string wrote) =>
         (said.Intent != Understanding.Unclear || said.Functions.Count > 0) && said.Intent != Understanding.Remember
-        && (IsYesOrNo(asked) || (SaysWhatItCounts(asked) && (IsAmongTheirWords(asked, wrote) || IsAboutTheirDays(asked, wrote))));
+        && (IsYesOrNo(asked) || IsAnsweredByTheirWords(asked, wrote));
+
+    /// <summary>What they wrote already says it: the days they counted, the whole of the month they named.</summary>
+    public static bool IsAnsweredByTheirWords(SaidQuestion asked, string wrote)
+    {
+        ArgumentNullException.ThrowIfNull(asked);
+        return OffersTheWholeOfTheirMonth(asked, wrote) || (SaysWhatItCounts(asked) && (IsAmongTheirWords(asked, wrote) || IsAboutTheirDays(asked, wrote)));
+    }
+
+    /// <summary>«Vuoi che applichi il nuovo prezzo?», «Confermi?»: only a yes answers it. What writes shows what changes and asks for that yes by itself.</summary>
+    public static bool AsksOnlyForAYes(SaidQuestion asked)
+    {
+        ArgumentNullException.ThrowIfNull(asked);
+        return IsYesOrNo(asked) || IsOnlyToBeSure(asked.Text);
+    }
+
+    public static bool IsOnlyToBeSure(string question) => OnlyToBeSure().IsMatch(question);
+
+    /// <summary>
+    /// «90 € è per ogni pulizia o il totale del mese?» to who wrote «alza a 90 il limite»: the limit of a flow is the most it spends each time it works, so there is nothing to
+    /// choose, and the draft shows the amount before the yes.
+    /// </summary>
+    public static bool AsksOfTheirAmount(SaidQuestion asked, string wrote)
+    {
+        ArgumentNullException.ThrowIfNull(asked);
+        return SaysTheAmount(wrote) && NumbersOf(wrote) is [var theirs] && NumbersOf(WithItsAnswers(asked)) is { } numbers && numbers.Exists(number => number.Value == theirs.Value);
+    }
 
     /// <summary>
     /// «Il 20», and not «il 20%» or «20 euro»: the number is in their words, and the word after it does not say it counts something else. A number too long to be read, a
@@ -90,8 +124,12 @@ internal static partial class BuilderSpareQuestions
     /// <summary>«Alza a 90 il limite»: the only number they wrote, after a word that brings an amount and before nothing it could count, is the amount.</summary>
     public static bool SaysTheAmount(string wrote)
     {
-        if (NumbersOf(wrote) is not [{ Value: > 0, Role: null or Money } only] || only.Start == 0 || wrote[only.Start] == '0' || wrote[only.Start - 1] != ' ')
+        if (NumbersOf(wrote) is not [{ Value: > 0, Role: null or Money } only] || only.Start == 0 || wrote[only.Start] == '0' || wrote[only.Start - 1] != ' '
+            || IsOnlyComparedWith(wrote, only.Start, only.End))
+        {
             return false;
+        }
+
         if (only.Role == Money)
             return true;
 
@@ -101,6 +139,39 @@ internal static partial class BuilderSpareQuestions
         return goesOn && BuilderAnswerWords.Of(wrote[..only.Start]) is [.., var before] && BeforeAnAmount.Contains(before);
     }
 
+    /// <summary>«Fino a 80 euro», «una notte a 70 €»: money they wrote that the work may move, so nobody asks how much. «Se supera i 500 euro» says when, and how much is still asked.</summary>
+    public static bool SaysMoneyToSpend(string wrote)
+    {
+        ArgumentNullException.ThrowIfNull(wrote);
+        return Amount().Matches(wrote).Any(number => RoleOf(wrote, number) == Money && !IsOnlyComparedWith(wrote, number.Index, number.Index + number.Length));
+    }
+
+    /// <summary>A number of theirs that can be the most a flow spends: not a count of days or of guests, not a percentage, not what something is only compared with.</summary>
+    public static bool CanBeSpent(string wrote, Match number)
+    {
+        ArgumentNullException.ThrowIfNull(wrote);
+        ArgumentNullException.ThrowIfNull(number);
+        return RoleOf(wrote, number) is null or Money && !IsOnlyComparedWith(wrote, number.Index, number.Index + number.Length);
+    }
+
+    // «Quando una prenotazione supera i 500 euro ordina un cesto» says when the flow works. The same words are its limit only where the sentence sends it to a person:
+    // «sopra i 100 euro chiedimi».
+    private static bool IsOnlyComparedWith(string wrote, int start, int end)
+    {
+        if (!ComparedWith().IsMatch(wrote.AsSpan(0, start)))
+            return false;
+
+        var (from, to) = (start, end);
+        while (from > 0 && !EndsASentence(wrote, from - 1))
+            from--;
+        while (to < wrote.Length && !EndsASentence(wrote, to))
+            to++;
+        return !SendsToAPerson().IsMatch(wrote.AsSpan(from, to - from));
+    }
+
+    private static bool EndsASentence(string text, int at) =>
+        text[at] is '\n' or '!' or '?' or ';' || (text[at] == '.' && (at + 1 == text.Length || char.IsWhiteSpace(text[at + 1])));
+
     // «3», «4», «5» say nothing of what they count: they are the days of who wrote «dal 3 al 6» after «quali notti?», and the guests nobody told after «quanti ospiti?».
     private static bool SaysWhatItCounts(SaidQuestion asked) =>
         asked.Options is not { } options
@@ -108,10 +179,32 @@ internal static partial class BuilderSpareQuestions
         || (BuilderAnswerWords.Of(asked.Text) is var words && words.Any(AsksOfDays.Contains)
             && !words.Any(word => Units.TryGetValue(word, out var role) && !UnitsOfTheCalendar.Contains(role)));
 
-    // «Vuoi i prezzi per tutto marzo?», sì or no: the yes is how the request was read.
+    // «Vuoi i prezzi per tutto marzo?», sì or no: the yes is how the request was read. «Vuoi che applichi il nuovo prezzo?» written without the two answers is the same
+    // question, when it offers nothing else to choose.
     private static bool IsYesOrNo(SaidQuestion asked) =>
         asked.Options is [var one, var other]
-        && (BuilderAnswerWords.Of(one.Label).FirstOrDefault(), BuilderAnswerWords.Of(other.Label).FirstOrDefault()) is ("si" or "yes", "no") or ("no", "si" or "yes");
+            ? (BuilderAnswerWords.Of(one.Label).FirstOrDefault(), BuilderAnswerWords.Of(other.Label).FirstOrDefault()) is ("si" or "yes", "no") or ("no", "si" or "yes")
+            : asked.Options is not { Count: > 0 } && AsksToGoOn().IsMatch(asked.Text) && !OffersAnother().IsMatch(asked.Text);
+
+    // «Tutto il mese o un periodo preciso?» to who wrote «metti i prezzi consigliati per marzo»: the month they named is the period. Who wants a part of it says which.
+    private static bool OffersTheWholeOfTheirMonth(SaidQuestion asked, string wrote)
+    {
+        var theirs = BuilderAnswerWords.Of(wrote).Where(Months.Contains).ToHashSet(StringComparer.Ordinal);
+        if (theirs.Count == 0)
+            return false;
+
+        var words = BuilderAnswerWords.Of(WithItsAnswers(asked));
+        for (var i = 0; i < words.Count; i++)
+        {
+            if (TheWhole.Contains(words[i]) && words.Skip(i + 1).SkipWhile(BeforeAPeriod.Contains).FirstOrDefault() is { } period && (period is "mese" or "month" || theirs.Contains(period)))
+                return true;
+        }
+
+        return false;
+    }
+
+    private static string WithItsAnswers(SaidQuestion asked) =>
+        asked.Options is { Count: > 0 } options ? $"{asked.Text} {string.Join(' ', options.Select(option => option.Label))}" : asked.Text;
 
     // «Le notti del 24 e 25, o anche quella del 26?» to who wrote «dal 24 al 26 aprile»: every answer is made of their own words, and the 25th is one of their days too.
     private static bool IsAmongTheirWords(SaidQuestion asked, string wrote)
@@ -214,6 +307,32 @@ internal static partial class BuilderSpareQuestions
 
     [GeneratedRegex(@"\d+", RegexOptions.CultureInvariant)]
     private static partial Regex Digits();
+
+    [GeneratedRegex(@"\A\W*(?:sei (?:davvero |proprio )?sicur[oa]|vuoi davvero|confermi\b|are you (?:really )?sure|do you (?:really want|confirm))", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex OnlyToBeSure();
+
+    [GeneratedRegex(
+        @"\A\W*(?:vuoi che|procedo|procediamo|posso procedere|(?:l[oaie] )?applico|va bene se|do you want me to|would you like me to|shall i|should i|is it ok(?:ay)? (?:if|to))\b",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex AsksToGoOn();
+
+    [GeneratedRegex(@"\b(?:o|oppure|or)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex OffersAnother();
+
+    [GeneratedRegex(@"\d+(?:[.,]\d+)*", RegexOptions.CultureInvariant)]
+    private static partial Regex Amount();
+
+    // «Non più di 80» and «senza superare gli 80» are the most that may be spent, so a no before the word turns it around.
+    [GeneratedRegex(
+        @"(?<!\b(?:non|senza|mai|not|no|never|without|\w+n['’]t)\s+(?:\w+\s+)?)"
+        + @"\b(?:super(?:a|i|ano|ino|are|ato|ata|ati|ate|asse|iore|iori)|sopra|oltre|pi[uù] di|almeno|minimo|maggior[ei] di|a partire da"
+        + @"|over|above|more than|at least|exceed(?:s|ed|ing)?|greater than|higher than|minimum)"
+        + @"\s+(?:(?:i|gli|le|il|lo|a|ai|agli|the)\s+|l['’]\s*)?(?:[€$]\s*)?\z",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex ComparedWith();
+
+    [GeneratedRegex(@"\b(?:chied\w*|domand\w*|conferm\w*|ferm\w+|aspett\w*|ask\w*|check with|confirm\w*|stop\w*|wait\w*)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex SendsToAPerson();
 
     private readonly record struct Counted(int Value, string? Role, int Start, int End)
     {

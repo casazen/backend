@@ -73,7 +73,7 @@ public sealed class CleaningAskProofTool(CleaningDesk desk, ICleaningProofRemind
         if (dossier.Case.Current is not { } request)
             return Refused(CleaningCaseCodes.NotRequested);
         if (CleaningCaseRules.IsDone(request.Status))
-            return Refused(request.Proof.MissingPhotos == 0 ? CleaningCaseCodes.PhotosPresent : CleaningCaseCodes.PhotosMissing);
+            return Refused(CleaningCaseRules.ProofOf(dossier.Case).Code);
         if (dossier.ProofAskedAt is not null)
             return Refused(CleaningToolCodes.ProofAlreadyAsked);
         if (!CleaningCaseRules.IsLate(request, dossier.Now))

@@ -87,7 +87,7 @@ internal static partial class BuilderPlanReader
                 problems.Add(new BuilderProblem("step.spends_without_yes", At("steps", i), "it spends or cannot be taken back, so a confirm step has to come before it. If that step has a when, this one needs when \"step.KEY.ok\" with its key"));
         }
 
-        problems.AddRange(AgentFlowDefinitionValidator.Validate(definition, context.Abilities.Vocabulary).Select(problem => new BuilderProblem(problem.Code, AsWritten(problem.Path), problem.Code)));
+        problems.AddRange(AgentFlowDefinitionValidator.Validate(definition, context.Abilities.Vocabulary).Select(problem => new BuilderProblem(problem.Code, AsWritten(problem.Path), BuilderPlanFaults.Of(problem.Code))));
         if (plan.MaxAmount is { } wanted && !definition.IsOnlyRoutine() && definition.Limits?.MaxAmount != wanted)
             problems.Add(new BuilderProblem("amount.not_said", "maxAmount", string.Create(CultureInfo.InvariantCulture, $"the person never said {wanted}. Leave it out, or ask how much it may spend at most")));
         var houses = parts.HousesOf(plan.Houses);
@@ -179,13 +179,18 @@ internal static partial class BuilderPlanReader
         if (plan.MaxAmount is not { } wanted || wanted > AgentFlowDefinitionValidator.HighestAmount)
             return known;
 
-        return Numbers(context.Said).Contains(wanted) || (changed is null && wanted <= context.Abilities.Rules.DefaultMaxAmount) ? wanted : known;
+        return Amounts(context.Said).Contains(wanted) || (changed is null && wanted <= context.Abilities.Rules.DefaultMaxAmount) ? wanted : known;
     }
 
-    internal static IReadOnlySet<decimal> Numbers(string text)
+    internal static IReadOnlySet<decimal> Numbers(string text) => Numbers(text, _ => true);
+
+    /// <summary>The numbers they wrote that can be the most a flow spends: «supera i 500 euro» says when it works, «3 giorni prima» counts days.</summary>
+    internal static IReadOnlySet<decimal> Amounts(string text) => Numbers(text, number => BuilderSpareQuestions.CanBeSpent(text, number));
+
+    private static HashSet<decimal> Numbers(string text, Func<Match, bool> counts)
     {
         var numbers = new HashSet<decimal>();
-        foreach (Match match in Number().Matches(text))
+        foreach (var match in Number().Matches(text).Where(counts))
         {
             // «1.200» and «1,200» are twelve hundred, «59,90» is not: both readings of a doubtful one count, because each of them is what the person wrote.
             foreach (var written in new[] { match.Value.Replace(".", string.Empty, StringComparison.Ordinal).Replace(',', '.'), match.Value.Replace(",", string.Empty, StringComparison.Ordinal) })

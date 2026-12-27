@@ -12,6 +12,9 @@ public interface IAgentQuestions
     /// <summary>The answer of a person, who needs the same permission of the action that waits.</summary>
     Task<AgentAnswerResult> AnswerAsync(Guid orgId, Guid waitId, string userId, string option, JsonElement? value, CancellationToken ct);
 
+    /// <summary>The questions this person may answer, by the rule <see cref="AnswerAsync"/> refuses with: what a page offers and what an answer is allowed are never two rules.</summary>
+    Task<IReadOnlySet<Guid>> AnswerableAsync(Guid orgId, string userId, IReadOnlyCollection<(AgentWait Wait, AgentRun Run)> asked, CancellationToken ct);
+
     /// <summary>What closes a wait without a person: an event, an hour, a deadline.</summary>
     Task<bool> WakeAsync(Guid orgId, Guid waitId, string option, JsonElement? value, CancellationToken ct);
 

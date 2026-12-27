@@ -23,6 +23,32 @@ public class BuilderRecurrenceTests
     public void IsAskedFor_LooksAtWhatHasToHappenEveryTime(string words, bool expected) => Assert.Equal(expected, BuilderRecurrence.IsAskedFor(words));
 
     [Theory]
+    [InlineData("Alza di 10 euro il prezzo di ogni sabato di agosto per Casa Brera")]
+    [InlineData("ogni sabato d'agosto alza il prezzo di 10 euro")]
+    [InlineData("Alza il prezzo di ogni sabato e domenica di luglio")]
+    [InlineData("Metti 120 euro ogni giorno del mese di marzo")]
+    [InlineData("Blocca ogni giorno della prossima settimana a Casa Brera")]
+    [InlineData("Chiudi ogni sera di questa settimana")]
+    [InlineData("Metti 120 euro ogni sera dal 3 al 10 agosto")]
+    [InlineData("Alza il prezzo di ogni venerdì fino al 15 settembre")]
+    [InlineData("Raise the price of every Saturday in August by 10 euros")]
+    [InlineData("Close every day next week for Casa Brera")]
+    [InlineData("Block every day from the 3rd to the 10th")]
+    [InlineData("Set 120 euros every Friday until 15 September")]
+    public void IsAskedFor_DaysOfAPeriodThatEnds_AreAJobOfNow(string words) => Assert.False(BuilderRecurrence.IsAskedFor(words));
+
+    [Theory]
+    [InlineData("Ogni venerdì ordina la biancheria per ogni sabato di agosto")]
+    [InlineData("Ogni giorno dalle 8 alle 10 controlla le richieste")]
+    [InlineData("Every day from 8 to 10 check the requests")]
+    [InlineData("ogni domenica sera fammi l'elenco di chi arriva nei prossimi 7 giorni")]
+    [InlineData("Every monday morning give me the list of who's arriving that week")]
+    [InlineData("ogni venerdi pomeriggio fammi la lista dei lavori finiti in settimana dai fornitori")]
+    [InlineData("Ogni sera scarica le ricevute di ISTAT e Alloggiati Web")]
+    [InlineData("Dopo ogni partenza di agosto trova qualcuno che pulisca")]
+    public void IsAskedFor_WhatGoesOnWithoutAnEnd_IsStillEveryTime(string words) => Assert.True(BuilderRecurrence.IsAskedFor(words));
+
+    [Theory]
     [InlineData("appena gli ospiti escono chiama qualcuno x pulire", true)]
     [InlineData("quando un ospite arriva mandagli il codice", true)]
     [InlineData("quando partono gli ospiti chiedi una recensione", true)]

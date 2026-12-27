@@ -90,10 +90,7 @@ internal static partial class AgentGuestDataEraser
 
         changed += await EraseRequestsAsync(db, guest, bookings, ct);
         changed += await EraseExperiencesAsync(db, guest, ct);
-        changed += Remove(db, await db.AgentMemories
-            .Where(m => m.SubjectId != null
-                        && ((m.SubjectType == GuestSubject && m.SubjectId == guestId) || (m.SubjectType == BookingSubject && bookings.Contains(m.SubjectId.Value))))
-            .ToListAsync(ct));
+        changed += await EraseMemoriesAsync(db, guest, bookings, ct);
         changed += Remove(db, await db.AgentTestCases
             .Where(c => (c.SourceBookingId != null && bookings.Contains(c.SourceBookingId.Value)) || (c.SourceSubjectType == GuestSubject && c.SourceSubjectId == guestId))
             .ToListAsync(ct));
@@ -121,6 +118,24 @@ internal static partial class AgentGuestDataEraser
             execution.ResultJson = null;
 
         return executions.Count + await EmptyApprovalsAsync(db, item => requestIds.Contains(item.ItemId), ct) + Remove(db, requests);
+    }
+
+    // A memory about the organization, a house or a supplier is written by a person or learnt from a case, and goes to the AI at every run: it can name a guest, and only
+    // its words say so. They are encrypted, as the ones of the requests.
+    private static async Task<int> EraseMemoriesAsync(AppDbContext db, Guest guest, List<Guid> bookings, CancellationToken ct)
+    {
+        var words = WordsOf(guest);
+        return Remove(db, [.. (await db.AgentMemories.Where(memory => memory.OrgId == guest.OrgId).ToListAsync(ct))
+            .Where(memory => (memory.SubjectId is { } subject
+                              && ((memory.SubjectType == GuestSubject && subject == guest.Id) || (memory.SubjectType == BookingSubject && bookings.Contains(subject))))
+                             || Speaks(SaidBy(memory), words))]);
+    }
+
+    // The words as they were written, and the stored text too: a letter with an accent can be kept there as an escape.
+    private static string SaidBy(AgentMemory memory)
+    {
+        var value = AgentMemoryValue.FromStored(memory.Value);
+        return $"{memory.Key} {value.Text} {string.Join(' ', value.Facts?.Values ?? [])} {JsonEscape().Replace(memory.Value, " ")}";
     }
 
     // The names were taken out before anything was kept: this is for the ones nobody could recognise as a name.

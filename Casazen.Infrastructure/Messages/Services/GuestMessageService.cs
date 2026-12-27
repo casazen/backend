@@ -1,4 +1,5 @@
 using Casazen.Core.Features;
+using Casazen.Core.Agents.Contracts;
 using Casazen.Core.Authorization;
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
@@ -50,7 +51,8 @@ public sealed class GuestMessageService(
     IGuestEmailLanguageProvider? emailLanguage = null,
     IFeatureFlags? flags = null,
     IGuestStayLinkProvider? stayLinks = null,
-    ApprovalAlertDelivery? draftAlerts = null) : IGuestMessageService
+    ApprovalAlertDelivery? draftAlerts = null,
+    IAgentToolScope? agentTool = null) : IGuestMessageService
 {
     private bool PortalEnabled => flags?.IsEnabled(FeatureFlags.GuestPortal) == true;
 
@@ -481,6 +483,7 @@ public sealed class GuestMessageService(
             CreatedAt = now,
             IdempotencyKey = key,
             AuthorUserId = userId,
+            AgentRunId = agentTool?.RunId,
         };
         db.GuestMessages.Add(message);
         if (guideAnswer is not null)

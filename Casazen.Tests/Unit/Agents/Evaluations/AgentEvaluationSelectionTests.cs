@@ -15,6 +15,7 @@ public class AgentEvaluationSelectionTests
     [InlineData("train,case=a-01, format = schema ,against=giro-1", "train,case=a-01,format=schema,against=giro-1")]
     [InlineData("control,format=object", "control,format=object")]
     [InlineData("exam@1/1", "exam")]
+    [InlineData("exam,times=2,model=other-model,format=schema", "exam,times=2,model=other-model,format=schema")]
     [InlineData("small", "small")]
     public void Parse_WhatIsWritten_IsUnderstood(string written, string read)
     {
@@ -42,6 +43,10 @@ public class AgentEvaluationSelectionTests
     [InlineData("full,format=schema")]
     [InlineData("full,model=other")]
     [InlineData("small@1/2")]
+    [InlineData("exam@1/2")]
+    [InlineData("exam,case=a-01")]
+    [InlineData("exam,family=pulizie")]
+    [InlineData("exam,case=a-01,times=5")]
     [InlineData("full,times=2")]
     public void Parse_AnythingElse_IsNothing(string written) => Assert.Null(AgentEvaluationSelection.Parse(written));
 

@@ -82,5 +82,8 @@ public class OtaMessage : ITenantOwned
     [MaxLength(SentByUserIdMaxLength)]
     public string? SentByUserId { get; set; }
 
+    // The run whose agent wrote it. No foreign key: the message stays whatever happens to the run.
+    public Guid? AgentRunId { get; set; }
+
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 }

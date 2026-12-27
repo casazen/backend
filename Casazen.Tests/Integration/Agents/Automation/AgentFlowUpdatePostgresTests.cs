@@ -351,15 +351,23 @@ public class AgentFlowUpdatePostgresTests : AutomationTestBase
     }
 
     [PostgresFact]
-    public async Task TokensOfTheDayOver_TheUpdateWaitsForTomorrow()
+    public async Task TokensOfTheseDaysOver_TheUpdateWaitsForADayToPass()
     {
         var workspace = await SeedAsync();
         var flowId = await FlowAsync(workspace, OldBooking, BookV2.Name);
         World.Shelf.Release(BookV2.Name, 2);
         World.Adapting.WillWrite(workspace.OrgId, NewBooking);
+        // On the ledger of the tokens, which is kept also where nobody observes the calls: all of it on the oldest day that still counts.
+        var limits = new AgentImprovementOptions();
         await Factory.WithDbAsync(async db =>
         {
-            db.AgentCalls.Add(new AgentCall { OrgId = workspace.OrgId, Kind = AgentCallKind.Model, Tool = AgentTokenPurposes.Updates, Tokens = new AgentImprovementOptions().MaxTokensPerDay, At = Now });
+            db.AgentTokenUsages.Add(new AgentTokenUsage
+            {
+                OrgId = workspace.OrgId,
+                Period = Casazen.Core.Utilities.RomeCalendar.TodayInRomeAsDateOnly(Factory.Clock).AddDays(1 - limits.BudgetDays),
+                Purpose = AgentTokenPurposes.Updates,
+                Tokens = (long)limits.MaxTokensPerDay * limits.BudgetDays,
+            });
             await db.SaveChangesAsync();
         });
 

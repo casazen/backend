@@ -24,6 +24,7 @@ internal enum SupplierWork
 {
     WithPhotos,
     WithoutPhotos,
+    ListNotComplete,
     ClosesWhenAsked,
     NeverCloses,
 }

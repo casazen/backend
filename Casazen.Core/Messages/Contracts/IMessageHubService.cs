@@ -202,7 +202,10 @@ public sealed record MessageHubMessage(
     string? AttachmentFileName = null,
     string? AttachmentKind = null,
     Guid? TemplateId = null,
-    string? TemplateName = null);
+    string? TemplateName = null,
+    MessageHubAgent? Agent = null);
+
+public sealed record MessageHubAgent(string Name, Guid RunId);
 
 /// <summary>
 /// The amounts of a booking in <see cref="MessageBookingCard.Currency"/>. For a booking whose money is the channel manager's

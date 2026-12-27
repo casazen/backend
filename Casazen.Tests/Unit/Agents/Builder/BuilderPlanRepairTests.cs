@@ -60,6 +60,51 @@ public class BuilderPlanRepairTests
         Assert.Equal(["guarda"], connected[1].After);
     }
 
+    [Fact]
+    public void Work_SentBackToAStepThatComesAfter_IsThatStepRunWhenThisOneSaysNo()
+    {
+        PlanStep[] steps =
+        [
+            new() { Key = "controlla", Kind = "check", Checks = ["cleaning.photosPresent"], OnReject = new AgentFlowReject("chiedi", 1) },
+            new() { Key = "chiedi", Kind = "script", Code = "return {};", After = ["controlla"] },
+        ];
+
+        var repaired = BuilderPlanRepair.Of(new PlanAnswer { Steps = steps }, Abilities, null).Steps!;
+
+        Assert.Null(repaired[0].OnReject);
+        Assert.Equal("step.controlla.rejected", repaired[1].When);
+    }
+
+    [Fact]
+    public void Work_SentBackToAStepBefore_StaysAsItWasWritten()
+    {
+        PlanStep[] steps =
+        [
+            new() { Key = "scrivi", Kind = "script", Code = "return {};" },
+            new() { Key = "controlla", Kind = "check", Checks = ["cleaning.photosPresent"], After = ["scrivi"], OnReject = new AgentFlowReject("scrivi", 2) },
+        ];
+
+        var repaired = BuilderPlanRepair.Of(new PlanAnswer { Steps = steps }, Abilities, null).Steps!;
+
+        Assert.Equal(new AgentFlowReject("scrivi", 2), repaired[1].OnReject);
+        Assert.Null(repaired[0].When);
+    }
+
+    [Fact]
+    public void Work_SentOnToAStepWithItsOwnCase_IsNotPutRightByTheCode()
+    {
+        PlanStep[] steps =
+        [
+            new() { Key = "controlla", Kind = "check", Checks = ["cleaning.photosPresent"], OnReject = new AgentFlowReject("chiedi", 1) },
+            new() { Key = "chiedi", Kind = "script", Code = "return {};", After = ["controlla"], When = "deadline.at_risk" },
+        ];
+
+        var repaired = BuilderPlanRepair.Of(new PlanAnswer { Steps = steps }, Abilities, null).Steps!;
+
+        Assert.Equal(new AgentFlowReject("chiedi", 1), repaired[0].OnReject);
+        Assert.Equal("deadline.at_risk", repaired[1].When);
+    }
+
     [Theory]
     [InlineData("steps[1].why", "guarda,offri")]
     [InlineData("steps[0].why", "offri")]

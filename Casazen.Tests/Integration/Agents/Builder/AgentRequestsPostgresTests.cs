@@ -271,6 +271,20 @@ public class AgentRequestsPostgresTests(AgentBuilderFactory factory) : AgentBuil
     }
 
     [PostgresFact]
+    public async Task Prices_OfEverySaturdayOfAMonth_AreChangedNow_AndNoFlowIsProposed()
+    {
+        var world = await WorldAsync();
+        var script = Thinks(
+            Understood("action", "Alzare del 10% i prezzi dei sabati di agosto di house_1", names: [("house", "Trastevere")], functions: ["pricing.propose", "pricing.apply"]),
+            new Call("pricing.propose", new { propertyIds = new[] { world.Trastevere.Id }, from = Now.AddDays(40).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), to = Now.AddDays(44).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), how = "percent", value = 10 }));
+
+        var asked = await StartAsync(Client(world.OwnerId), "alza del 10% il prezzo di ogni sabato di agosto nella casa di Trastevere");
+
+        var state = AgentRequestState.FromStored((await StoredAsync(IdOf(asked))).StateJson);
+        Assert.Equal(("asking", 0, "pricing.apply"), (StatusOf(asked), script.Remaining, state.Action?.Tool));
+    }
+
+    [PostgresFact]
     public async Task Question_ThatOnlyAYesOrANoAnswers_IsNotAsked()
     {
         var world = await WorldAsync();
@@ -281,6 +295,87 @@ public class AgentRequestsPostgresTests(AgentBuilderFactory factory) : AgentBuil
             new Call("pricing.propose", new { propertyIds = new[] { world.Trastevere.Id }, from = Now.AddDays(40).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), to = Now.AddDays(44).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), how = "percent", value = 10 }));
 
         var asked = await StartAsync(Client(world.OwnerId), "alza del 10% i prezzi della casa di Trastevere tra quaranta giorni");
+
+        var state = AgentRequestState.FromStored((await StoredAsync(IdOf(asked))).StateJson);
+        Assert.Equal((0, "pricing.apply", AgentRequestQuestionPurpose.Confirm), (script.Remaining, state.Action?.Tool, state.Question?.Purpose));
+    }
+
+    /// <summary>Nobody named the function that writes, and after reading the new prices the model asked for the yes in its own words: the function asks it, with the values that will be used.</summary>
+    [PostgresFact]
+    public async Task Yes_AskedByTheModelAfterTheReadThatPreparesAWrite_IsAskedByTheWrite()
+    {
+        var world = await WorldAsync();
+        var script = Thinks(
+            Understood("action", "Alzare del 20% i prezzi di house_1", names: [("house", "Trastevere")]),
+            new Call("pricing.propose", new { propertyIds = new[] { world.Trastevere.Id }, from = Now.AddDays(40).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), to = Now.AddDays(44).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), how = "percent", value = 20 }),
+            Json(new { status = "ask", question = Ask("Vuoi che applichi il nuovo prezzo del 20% per le 4 notti?", "choice", "Sì, applica", "No, lascia com'è") }));
+
+        var asked = await StartAsync(Client(world.OwnerId), "alza del 20% i prezzi della casa di Trastevere tra quaranta giorni");
+
+        var state = AgentRequestState.FromStored((await StoredAsync(IdOf(asked))).StateJson);
+        Assert.Equal((0, "pricing.apply", AgentRequestQuestionPurpose.Confirm), (script.Remaining, state.Action?.Tool, state.Question?.Purpose));
+        Assert.Single(state.Turns, turn => turn.Tool == "pricing.propose");
+    }
+
+    [PostgresFact]
+    public async Task Yes_AskedByTheModelBeforeItWrites_IsNotAsked_AndItIsToldToCallWhatWrites()
+    {
+        var world = await WorldAsync();
+        var script = Thinks(
+            Understood("action", "Alzare del 10% i prezzi di house_1", names: [("house", "Trastevere")], functions: ["pricing.propose", "pricing.apply"]),
+            Json(new { status = "ask", question = Ask("Vuoi che alzi i prezzi del 10%?") }),
+            new Call("pricing.propose", new { propertyIds = new[] { world.Trastevere.Id }, from = Now.AddDays(40).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), to = Now.AddDays(44).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), how = "percent", value = 10 }));
+
+        var asked = await StartAsync(Client(world.OwnerId), "alza del 10% i prezzi della casa di Trastevere tra quaranta giorni");
+
+        var state = AgentRequestState.FromStored((await StoredAsync(IdOf(asked))).StateJson);
+        Assert.Equal((0, "pricing.apply", AgentRequestQuestionPurpose.Confirm), (script.Remaining, state.Action?.Tool, state.Question?.Purpose));
+        Assert.Contains(script.Requests[^1].Messages, message => message.Content.Contains("call pricing.propose now", StringComparison.Ordinal));
+    }
+
+    /// <summary>A question that offers something to choose is still asked: only the person knows which.</summary>
+    [PostgresFact]
+    public async Task Choice_AskedByTheModelWhileItWorks_IsStillAsked()
+    {
+        var world = await WorldAsync();
+        var script = Thinks(
+            Understood("action", "Alzare i prezzi di house_1", names: [("house", "Trastevere")], functions: ["pricing.propose", "pricing.apply"]),
+            Json(new { status = "ask", question = Ask("Di quanto vuoi alzarli?", "choice", "Del 10%", "Del 20%") }));
+
+        var asked = await StartAsync(Client(world.OwnerId), "alza i prezzi della casa di Trastevere tra quaranta giorni");
+
+        var state = AgentRequestState.FromStored((await StoredAsync(IdOf(asked))).StateJson);
+        Assert.Equal(("asking", 0, null), (StatusOf(asked), script.Remaining, state.Action?.Tool));
+    }
+
+    /// <summary>The question that was spared when the request was understood comes back while the job is done: the model is told to go on, and the person is not asked.</summary>
+    [PostgresFact]
+    public async Task Question_ThatTheirWordsAnswer_AskedWhileTheJobIsDone_IsNotAsked()
+    {
+        var world = await WorldAsync();
+        var script = Thinks(
+            Understood("action", "Alzare del 10% i prezzi di marzo di house_1", names: [("house", "Trastevere")]),
+            Json(new { status = "ask", question = Ask("Per quali giorni di marzo? Tutto il mese o un periodo preciso?") }),
+            new Call("pricing.propose", new { propertyIds = new[] { world.Trastevere.Id }, from = Now.AddDays(40).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), to = Now.AddDays(44).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), how = "percent", value = 10 }),
+            Json(new { status = "ask", question = Ask("Applico i nuovi prezzi?", "choice", "Sì", "No") }));
+
+        var asked = await StartAsync(Client(world.OwnerId), "alza del 10% i prezzi di marzo nella casa di Trastevere");
+
+        var state = AgentRequestState.FromStored((await StoredAsync(IdOf(asked))).StateJson);
+        Assert.Equal((0, "pricing.apply", AgentRequestQuestionPurpose.Confirm), (script.Remaining, state.Action?.Tool, state.Question?.Purpose));
+    }
+
+    [PostgresFact]
+    public async Task Question_ThatOffersTheWholeOfTheMonthTheyNamed_IsNotAsked()
+    {
+        var world = await WorldAsync();
+        var script = Thinks(
+            Understood(
+                "action", "Alzare del 10% i prezzi di marzo di house_1", names: [("house", "Trastevere")], functions: ["pricing.propose", "pricing.apply"],
+                question: Ask("Per quali giorni di marzo? Tutto il mese o un periodo preciso?")),
+            new Call("pricing.propose", new { propertyIds = new[] { world.Trastevere.Id }, from = Now.AddDays(40).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), to = Now.AddDays(44).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), how = "percent", value = 10 }));
+
+        var asked = await StartAsync(Client(world.OwnerId), "alza del 10% i prezzi di marzo nella casa di Trastevere");
 
         var state = AgentRequestState.FromStored((await StoredAsync(IdOf(asked))).StateJson);
         Assert.Equal((0, "pricing.apply", AgentRequestQuestionPurpose.Confirm), (script.Remaining, state.Action?.Tool, state.Question?.Purpose));

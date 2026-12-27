@@ -85,7 +85,7 @@ public sealed class AutomationWorld : AgentEngineFactory
             services.AddScoped<AgentToolCatalog>();
             services.AddScoped<IAgentToolCatalog, ShelfCatalog>();
             services.AddAgentTool<NoteV1>().AddAgentTool<NoteV2>().AddAgentTool<BookV1>().AddAgentTool<BookV2>().AddAgentTool<PowerV1>().AddAgentTool<PowerV2>();
-            services.AddAgentTool<LetterTool>().AddAgentTool<MessageTool>();
+            services.AddAgentTool<LetterTool>().AddAgentTool<MessageTool>().AddAgentTool<ReadingTool>();
             services.AddAgentFlowTransformation(new AgentFunctionRename(LetterTool.Name, 1, MessageTool.Name, 1));
             services.AddAgentTexts(new ReleaseTexts());
 

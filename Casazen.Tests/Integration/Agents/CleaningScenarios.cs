@@ -115,6 +115,15 @@ internal static class CleaningScenarios
         {
             A = new(Accepts) { Work = WithoutPhotos }, Person = Answers((CleaningCaseCodes.PhotosMissing, PersonReply.No)), Questions = [CleaningCaseCodes.PhotosMissing],
         },
+        // The question the flows already ask for the photos is the one for the list too: a flow written before the list was looked at asks it as well.
+        new("lista non completa, la persona accetta", Ready)
+        {
+            A = new(Accepts) { Work = ListNotComplete }, Person = Answers((CleaningCaseCodes.PhotosMissing, PersonReply.Yes)), Questions = [CleaningCaseCodes.PhotosMissing],
+        },
+        new("lista non completa, la persona va a vedere", LeftToPerson)
+        {
+            A = new(Accepts) { Work = ListNotComplete }, Person = Answers((CleaningCaseCodes.PhotosMissing, PersonReply.No)), Questions = [CleaningCaseCodes.PhotosMissing],
+        },
         new("chiude il lavoro solo quando glielo si chiede", Ready) { A = new(Accepts) { Work = ClosesWhenAsked } },
         new("non chiude mai il lavoro", LeftToPerson) { A = new(Accepts) { Work = NeverCloses }, Questions = [CleaningAtRiskCheck.Name] },
 

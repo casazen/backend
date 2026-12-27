@@ -52,6 +52,24 @@ public class BuilderPlanReaderTests
         Assert.Contains(way, problem.Text);
     }
 
+    /// <summary>The model reads what the member is for, and never the code alone: it would have to guess what to write instead.</summary>
+    [Fact]
+    public void Shape_ThatIsRefused_IsExplainedToTheModel()
+    {
+        var draft = Read(new PlanAnswer { Starts = [Departure], Steps = [Ask() with { OnReject = new AgentFlowReject("si", 1) }] });
+
+        var problem = Assert.Single(draft.Problems);
+        Assert.Equal(("step.on_reject_invalid", "steps[0].onReject"), (problem.Code, problem.Path));
+        Assert.Contains("step.KEY.rejected", problem.Text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Shape_WithNoWordsOfItsOwn_IsSaidWithItsCode() => Assert.Equal("limits.missing", BuilderPlanFaults.Of("limits.missing"));
+
+    [Fact]
+    public void Shapes_ThatAreExplained_SayMoreThanTheirCode() =>
+        Assert.All(BuilderPlanFaults.Explained, code => Assert.True(BuilderPlanFaults.Of(code).Contains(' ', StringComparison.Ordinal) && !BuilderPlanFaults.Of(code).Contains(code, StringComparison.Ordinal), code));
+
     [Fact]
     public void Agent_WithATaskOfItsOwn_KeepsItAndWhatItReads()
     {

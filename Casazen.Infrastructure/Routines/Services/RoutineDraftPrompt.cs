@@ -24,7 +24,7 @@ public static class RoutineDraftPrompt
         [RoutineEventType.BeforeCheckin, RoutineEventType.AfterCheckin, RoutineEventType.BeforeCheckout, RoutineEventType.AfterCheckout];
 
     // Waiting is not a thing to do: it only comes before one. A change of the stay needs limits these steps do not have, and the cases around a stay are asked for in a conversation.
-    private static readonly RoutineEventType[] Events = [.. Enum.GetValues<RoutineEventType>().Where(type => type is not (RoutineEventType.WeeklyRecurrence or RoutineEventType.StayChangeRequested) && !RoutineEventCatalog.IsCase(type))];
+    private static readonly RoutineEventType[] Events = [.. Enum.GetValues<RoutineEventType>().Where(type => type is not (RoutineEventType.WeeklyRecurrence or RoutineEventType.AlloggiatiReceiptArrived or RoutineEventType.StayChangeRequested) && !RoutineEventCatalog.IsCase(type))];
 
     private static readonly RoutineActionType[] Actions = [.. Enum.GetValues<RoutineActionType>().Where(type => type is not (RoutineActionType.Wait or RoutineActionType.ApplyStayChange))];
 
@@ -32,7 +32,7 @@ public static class RoutineDraftPrompt
         You read what a holiday-rental host wants CasaZen to do by itself, and answer with the steps of one routine as a single JSON object:
         {"event":..., "days":..., "action":..., "minNights":..., "minGuests":..., "directOnly":..., "waitDays":...}
         event: BeforeCheckin, AfterCheckin, BeforeCheckout, AfterCheckout (these four go with days), BookingNew, BookingConfirmed, BookingModified, BookingCanceled, CheckinOccurred (the guest arrived),
-        CheckoutOccurred (the guest left), OnlineCheckinCompleted (the guest sent the documents), IdVerificationCompleted, AlloggiatiReceiptArrived (the police receipt arrived), GuestMessageReceived,
+        CheckoutOccurred (the guest left), OnlineCheckinCompleted (the guest sent the documents), IdVerificationCompleted, GuestMessageReceived,
         ReviewReceived, PaymentSucceeded, PaymentFailed, ActivityCompleted (a task was done).
         days: whole days before or after the arrival or the departure, null for the other events.
         action: MessageToGuest writes to the guest; NotifyTeam alerts the whole team; NotifyStaff alerts only the staff who work on the property; NotifyOwner alerts the owner of the property; CreateActivity adds a task for the staff;
