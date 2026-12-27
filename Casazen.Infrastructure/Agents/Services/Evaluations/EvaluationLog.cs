@@ -49,9 +49,10 @@ internal sealed class EvaluationLog(ILogger logger, AgentEvaluation round)
                 logger.LogInformation("Agent evaluation {EvaluationId} is below {Limit} in a hundred for the skill {Value}", round.Id, needed, value);
         }
 
+        var played = results.Count(EvaluationCause.IsAboutTheBuilder);
         foreach (var (stage, questions) in EvaluationReport.NeedlessByStage(results))
         {
-            logger.LogInformation("Agent evaluation {EvaluationId} round {Round} group {Group} had {Questions} needless questions of {Cases} cases at {Stage}", round.Id, _round, _group, questions, results.Count,
+            logger.LogInformation("Agent evaluation {EvaluationId} round {Round} group {Group} had {Questions} needless questions of {Cases} cases at {Stage}", round.Id, _round, _group, questions, played,
                 stage);
         }
 

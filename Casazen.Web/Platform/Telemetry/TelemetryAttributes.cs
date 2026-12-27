@@ -37,7 +37,7 @@ public static partial class TelemetryAttributes
         "Method", "Set", "Case", "Expected", "Actual", "Provider", "Model", "Tokens", "ReservedTokens", "Runs", "Steps", "Calls", "Limit", "Length", "Guests", "Flows", "Count", "Attempt",
         "Version", "Cases", "Right", "Wrong", "Errors", "OutOfLimits", "Invented", "Duplicates", "Tools", "Questions", "DryRun", "Elapsed", "Duration", "Ms", "MedianMs",
         // Of the rounds that try the agents: codes, counts and names of functions, never what was asked or proposed.
-        "Fault", "Why", "Functions", "Round", "Group", "Area", "Family", "Skills", "Cause", "Knowledge", "Unseen", "Dimension", "Value", "BuildTokens", "RunTokens",
+        "Fault", "Why", "Functions", "Round", "Group", "Area", "Family", "Skills", "Cause", "Knowledge", "Unseen", "Dimension", "Value", "Stage", "BuildTokens", "RunTokens",
     };
 
     public static bool IsSafe(string key, object? value) =>
