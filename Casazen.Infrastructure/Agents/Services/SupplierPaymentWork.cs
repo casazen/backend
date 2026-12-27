@@ -43,7 +43,7 @@ public sealed class SupplierPaymentWork(SupplierPaymentJobs jobs, IAgentToolRunn
         var input = AgentJson.ToElement(new { serviceRequestId = job.ServiceRequestId });
         var result = await runner.RunAsync(
             SupplierPaymentPrepareTool.Name,
-            new AgentToolCall(context.OrgId, context.UserId, context.RunId, context.IdempotencyKey, input, context.DryRun),
+            new AgentToolCall(context.OrgId, context.UserId, context.RunId, context.IdempotencyKey, input, context.DryRun).About(context.Subject),
             context.Limits with { AllowedTools = [SupplierPaymentPrepareTool.Name] },
             ct);
 

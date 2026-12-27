@@ -46,6 +46,9 @@ public sealed record AgentStepContext(
 
     public AgentTrialRecorder? Recorder { get; init; }
 
+    /// <summary>In a trial: a step before this one worked on the job of a supplier. Nothing was sent, so what came of it cannot be told.</summary>
+    public bool WorkedOnAJob { get; init; }
+
     /// <summary>Saves <see cref="Memory"/> before the step is over, for what has to be known after a restart even if the step never ends. <c>null</c> in a trial.</summary>
     public Func<CancellationToken, Task>? SaveMemory { get; init; }
 
@@ -58,12 +61,18 @@ public sealed record AgentSubject(string Type, Guid Id, Guid? PropertyId = null,
     // More than one supplier can work for a stay: the case that the event of a job opens keeps which job it was.
     public Guid? ServiceRequestId { get; init; }
 
+    /// <summary>In a trial of a flow that starts from a late cleaning: the moment CasaZen found the job late. The job is looked at as it was then, whatever happened since.</summary>
+    public DateTime? LateAt { get; init; }
+
+    /// <summary>In a trial of a flow with no step that can ask a supplier: whoever asked for the cleaning, it was not the flow, and the requests there were are part of the case.</summary>
+    public bool OnlyObserved { get; init; }
+
     /// <summary>The job of a supplier the case is about, whichever of the two ways the case is kept.</summary>
     public Guid? Job() => ServiceRequestId ?? (Type == AgentSubjectTypes.ServiceRequest ? Id : null);
 
     /// <summary>The case the event of a supplier's job opens: the stay it is for, and the job itself only when it is for no stay. A trial looks at the same case.</summary>
     public AgentSubject AsItsEventOpens() =>
-        Type == AgentSubjectTypes.ServiceRequest && BookingId is { } stay ? new AgentSubject(AgentSubjectTypes.Booking, stay, PropertyId, stay) { ServiceRequestId = Id } : this;
+        Type == AgentSubjectTypes.ServiceRequest && BookingId is { } stay ? new AgentSubject(AgentSubjectTypes.Booking, stay, PropertyId, stay) { ServiceRequestId = Id, LateAt = LateAt } : this;
 }
 
 /// <summary>What a wait ended with. <paramref name="Option"/> is <see cref="AgentAnswerOptions.Expired"/> when nobody answered in time.</summary>

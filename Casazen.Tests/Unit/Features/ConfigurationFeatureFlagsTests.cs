@@ -224,6 +224,7 @@ public class ConfigurationFeatureFlagsTests
                 "AgentBrowser",
                 "AgentSpidAccess",
                 "AgentObservability",
+                "RevenueStrategy",
             },
             FeatureFlags.All);
     }

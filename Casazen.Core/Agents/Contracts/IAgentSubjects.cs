@@ -20,6 +20,13 @@ public interface IAgentSubjects
     /// <param name="events">Names of events, as the starts of a flow write them.</param>
     Task<IReadOnlyList<AgentSubject>> RecentJobsAsync(Guid orgId, IReadOnlyCollection<string> events, IReadOnlyCollection<Guid>? propertyIds, int count, CancellationToken ct);
 
+    /// <summary>
+    /// The last cleanings CasaZen found late, for a trial, each with the moment it did: also the ones that were done, paid or called off since. One for each stay, the last, and
+    /// never one whose hour was moved after that moment: it can no longer be seen late.
+    /// </summary>
+    /// <param name="bookingIds">Only the ones of these stays.</param>
+    Task<IReadOnlyList<AgentSubject>> LateJobsAsync(Guid orgId, IReadOnlyCollection<Guid>? propertyIds, IReadOnlyCollection<Guid>? bookingIds, int count, CancellationToken ct);
+
     Task<IReadOnlyDictionary<Guid, AgentSubjectLabel>> LabelsAsync(Guid orgId, IReadOnlyCollection<AgentSubject> subjects, CancellationToken ct);
 
     /// <summary>Who the case is about, so that their names never leave the server in a prompt, however they are written.</summary>

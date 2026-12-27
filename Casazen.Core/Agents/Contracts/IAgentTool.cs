@@ -35,6 +35,18 @@ public sealed record AgentToolCall(Guid OrgId, string UserId, Guid? RunId, strin
 
     /// <summary>The case is about a job of a supplier that is there: the trial of a flow looks at it as the supplier left it, and not at the stay before anybody was asked.</summary>
     public bool OfAJob { get; init; }
+
+    /// <summary><see cref="AgentSubject.LateAt"/> of the case.</summary>
+    public DateTime? LateAt { get; init; }
+
+    /// <summary><see cref="AgentSubject.OnlyObserved"/> of the case.</summary>
+    public bool OnlyObserved { get; init; }
+
+    public AgentToolCall About(AgentSubject subject)
+    {
+        ArgumentNullException.ThrowIfNull(subject);
+        return this with { OfAJob = subject.Job() is not null, LateAt = subject.LateAt, OnlyObserved = subject.OnlyObserved };
+    }
 }
 
 public sealed record AgentToolResult(AgentStepOutcome Outcome, string ReasonCode, JsonElement? Output = null, AgentConfirmationRequest? Confirmation = null, IReadOnlyList<AgentEvidence>? Evidence = null)

@@ -32,6 +32,7 @@ public static class MarketingServiceCollectionExtensions
         services.AddScoped<MarketingMediaLibrary>();
         services.AddScoped<ICampaignService, CampaignService>();
         services.AddScoped<CampaignViewerService>();
+        services.AddScoped<Casazen.Infrastructure.Marketing.Services.MarketingAudienceReader>();
         services.AddOptions<Casazen.Core.Options.SocialPublishingOptions>()
             .BindConfiguration(Casazen.Core.Options.SocialPublishingOptions.SectionName);
         // No validation at startup: a missing or invalid Social value turns publishing off and the health check «social» degraded.

@@ -7,6 +7,7 @@ using Casazen.Core.Marketing;
 using Casazen.Core.Models;
 using Casazen.Core.Services;
 using Casazen.Infrastructure.Data;
+using Casazen.Infrastructure.Marketing.Services;
 using Casazen.Infrastructure.Services;
 using Casazen.Web.Authorization;
 using Casazen.Web.Infrastructure;
@@ -78,16 +79,7 @@ public class CampaignsController(
     {
         var (scope, refusal) = await ScopeAsync();
         if (scope is null) return refusal!;
-        var ct = HttpContext.RequestAborted;
-        // The system groups are written when they are read, so a new house or a change of the catalog shows at once. Kept rows whose key left
-        // the catalog (a house no longer let) are hidden: a campaign still uses them, and deleting a group deletes its campaigns.
-        var systemKeys = InsightsOn
-            ? await HttpContext.RequestServices.GetRequiredService<MarketingSystemSegmentService>().EnsureAsync(scope.OrgId, ct)
-            : null;
-        var visible = (await GuestSegmentScope.VisibleAsync(db, scope, ct))
-            .Where(s => s.SystemKey is null || systemKeys?.Contains(s.SystemKey) == true)
-            .ToList();
-        return Ok(await DescribeAsync(scope, visible));
+        return Ok(await DescribeAsync(scope, await Audiences.GroupsAsync(scope, HttpContext.RequestAborted)));
     }
 
     [HttpGet("segments/{id:guid}")]
@@ -251,18 +243,7 @@ public class CampaignsController(
         var (scope, refusal) = await ScopeAsync();
         if (scope is null) return refusal!;
 
-        if (InsightsOn)
-        {
-            var segment = await GuestSegmentScope.FindAsync(db, scope, id, HttpContext.RequestAborted)
-                ?? throw new DomainRuleException("segment_not_found", "segment_not_found");
-            var condition = GuestSegmentScope.ConditionOf(segment)
-                ?? throw new DomainRuleException("invalid_condition_json", "marketing_invalid_condition");
-            return Ok(await BreakdownAsync(condition, scope, propertyId));
-        }
-
-        var reach = await campaignService.PreviewReachAsync(id, scope, propertyId, HttpContext.RequestAborted);
-
-        return Ok(new SegmentPreviewDto { Count = reach.Reachable, Eligible = reach.Eligible, Matching = reach.Matching });
+        return Ok(PreviewOf(await Audiences.CountAsync(scope, id, propertyId, HttpContext.RequestAborted)));
     }
 
     [HttpPost("segments/preview")]
@@ -278,28 +259,19 @@ public class CampaignsController(
         if (!await GuestSegmentScope.ReachesAsync(db, scope, request.Condition, HttpContext.RequestAborted))
             return this.ApiProblem(StatusCodes.Status400BadRequest, "invalid_segment_rules", "marketing_invalid_condition");
 
-        if (InsightsOn)
-            return Ok(await BreakdownAsync(request.Condition, scope, request.PropertyId));
-
-        var reach = await campaignService.PreviewConditionReachAsync(request.Condition, scope, request.PropertyId, HttpContext.RequestAborted);
-
-        return Ok(new SegmentPreviewDto { Count = reach.Reachable, Eligible = reach.Eligible, Matching = reach.Matching });
+        return Ok(PreviewOf(await Audiences.CountAsync(scope, request.Condition, request.PropertyId, HttpContext.RequestAborted)));
     }
 
-    // The counts come from the breakdown itself, so the reasons always add up to the numbers shown next to them.
-    private async Task<SegmentPreviewDto> BreakdownAsync(Condition condition, HostScope scope, Guid? propertyId)
+    private MarketingAudienceReader Audiences => HttpContext.RequestServices.GetRequiredService<MarketingAudienceReader>();
+
+    private static SegmentPreviewDto PreviewOf(AudienceCount count) => new()
     {
-        var breakdown = await HttpContext.RequestServices.GetRequiredService<IMarketingAudienceBreakdown>()
-            .BreakdownAsync(condition, scope, propertyId, HttpContext.RequestAborted);
-        return new SegmentPreviewDto
-        {
-            Count = breakdown.Reachable,
-            Eligible = breakdown.Eligible,
-            Matching = Math.Max(breakdown.Matching, breakdown.Eligible),
-            Reasons = breakdown.Reasons,
-            ConsentCollectionActive = breakdown.ConsentCollectionActive,
-        };
-    }
+        Count = count.Reachable,
+        Eligible = count.Eligible,
+        Matching = count.Matching,
+        Reasons = count.Reasons,
+        ConsentCollectionActive = count.ConsentCollectionActive,
+    };
 
     // The confirmation e-mail of the members who wait for it, asked at once: behind the flag of the bulk confirmations too (the legal review of
     // a request sent by the host to many addresses), and only for a caller who may write to the guests.
@@ -639,26 +611,9 @@ public class CampaignsController(
         if (!orgId.HasValue) return Unauthorized();
         var campaign = await (await AccessibleAsync(orgId.Value)).AsNoTracking().SingleOrDefaultAsync(c => c.Id == id, ct);
         if (campaign == null) return NotFound();
-        var metrics = await db.CampaignDeliveries.Where(d => d.OrgId == orgId.Value && d.CampaignId == id)
-            .GroupBy(d => d.CampaignId).Select(g => new
-            {
-                Bounced = g.Count(d => d.Bounced),
-                Unsubscribed = g.Count(d => d.UnsubscribedAt != null)
-            }).SingleOrDefaultAsync(ct);
-        var assets = await db.MarketingAssets.AsNoTracking()
-            .Where(a => a.OrgId == orgId.Value && a.CampaignId == id && a.Destination != null)
-            .Select(a => new { a.Id, a.Clicks })
-            .ToListAsync(ct);
-        // The visits are the total of our own redirect, which knows no recipient; a body without the link would show a false 0.
-        var linked = assets.Where(a => campaign.Body.Contains($"/api/marketing/visit/{a.Id:D}", StringComparison.OrdinalIgnoreCase)).ToList();
+        var numbers = await CampaignDeliveryNumbers.OfAsync(db, campaign, ct);
         var report = new CampaignReportDto(
-            campaign.Id,
-            campaign.Status,
-            campaign.SentCount,
-            campaign.ErrorCount,
-            metrics?.Bounced ?? 0,
-            metrics?.Unsubscribed ?? campaign.UnsubscribeCount,
-            linked.Count == 0 ? null : linked.Sum(a => a.Clicks));
+            campaign.Id, campaign.Status, numbers.Sent, numbers.Errors, numbers.Bounced, numbers.Unsubscribed, numbers.Visits);
         if (HttpContext.RequestServices.GetRequiredService<MarketingStudio>().CampaignViewerEnabled &&
             await hostScopeResolver.ResolveHostScopeAsync(User, orgId.Value, ct) is { } scope)
         {

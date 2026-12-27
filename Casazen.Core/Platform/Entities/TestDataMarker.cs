@@ -257,4 +257,12 @@ public static class TestDataEntities
 
     // The event of the outbox that holds the other dates offered to a guest.
     public const string GuestStayOffer = "GuestStayOffer";
+
+    // One row per organization: its marker carries the id of the organization.
+    public const string OrgRevenueStrategy = "OrgRevenueStrategy";
+
+    public const string PropertyRevenueLimit = "PropertyRevenueLimit";
+
+    // The houses of a period go with it (cascade).
+    public const string RevenuePeriod = "RevenuePeriod";
 }

@@ -33,6 +33,9 @@ public sealed record AgentCheckContext(
     /// run, look at the case as it is, and <see cref="DryRun"/> is true for them too.
     /// </summary>
     public bool IsTrial { get; init; }
+
+    /// <summary><see cref="AgentStepContext.WorkedOnAJob"/> of the step.</summary>
+    public bool WorkedOnAJob { get; init; }
 }
 
 /// <summary>

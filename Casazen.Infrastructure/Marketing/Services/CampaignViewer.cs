@@ -344,7 +344,7 @@ public sealed class CampaignViewerService(
             throw new DomainConflictException("campaign_sending", "campaign_sending");
     }
 
-    private IQueryable<Campaign> Accessible(HostScope scope)
+    internal IQueryable<Campaign> Accessible(HostScope scope)
     {
         var all = db.Campaigns.Where(c => c.OrgId == scope.OrgId);
         if (scope.IsOrgWide) return all;

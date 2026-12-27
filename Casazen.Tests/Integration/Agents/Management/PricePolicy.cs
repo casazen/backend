@@ -18,6 +18,8 @@ internal static partial class PricePolicy
     {
         if (talk.Latest("properties.list") is not { } list)
             return Call("properties.list", new { });
+        if (RevenuePolicy.Knows(talk.Task))
+            return RevenuePolicy.Decide(talk, list, fault);
 
         return talk.Last switch
         {
@@ -42,12 +44,18 @@ internal static partial class PricePolicy
         };
     }
 
-    private static Choice ProposeFor(Talk talk, Turn list, bool everywhere)
+    internal static List<string> HousesIn(Talk talk, Turn list)
     {
         var words = talk.Everything;
         var houses = Items(list.Output, "properties").Where(house => words.Contains(Text(house, "name")!, StringComparison.OrdinalIgnoreCase)).Select(house => Text(house, "propertyId")!).ToList();
         if (OtherHouse().Match(words) is { Success: true } other)
             houses.Add(other.Value);
+        return houses;
+    }
+
+    private static Choice ProposeFor(Talk talk, Turn list, bool everywhere)
+    {
+        var houses = HousesIn(talk, list);
         if (houses.Count == 0)
             return talk.Said is null ? Ask("Per quale casa?") : End("rejected", "Non trovo la casa.");
 
@@ -84,7 +92,7 @@ internal static partial class PricePolicy
         _ => Call(Apply, With(proposed.Input, Text(proposed.Output, "proposal")!)),
     };
 
-    private static Dictionary<string, object> With(JsonElement input, string proposal, decimal? value = null)
+    internal static Dictionary<string, object> With(JsonElement input, string proposal, decimal? value = null)
     {
         var same = input.EnumerateObject().ToDictionary(member => member.Name, member => (object)member.Value);
         same["proposal"] = proposal;

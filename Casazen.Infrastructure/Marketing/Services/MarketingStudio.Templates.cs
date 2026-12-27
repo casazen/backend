@@ -325,7 +325,7 @@ public sealed partial class MarketingStudio
         MarketingChannelRules.Normalize(new MarketingCreative(Headline: filled.Headline, Preheader: filled.Preheader, Body: filled.Body,
             CallToAction: filled.CallToAction, MediaUrls: media));
 
-    public async Task<TemplateApplied> ApplyTemplateAsync(HostScope scope, TemplateApply apply, string? userId, CancellationToken ct)
+    public async Task<TemplateApplied> ApplyTemplateAsync(HostScope scope, TemplateApply apply, string? userId, CancellationToken ct, string? occurrence = null)
     {
         var template = await ResolveTemplateAsync(scope.OrgId, apply.Template, apply.Language, ct);
         if (apply.AssetId is { } assetId) return await ReplaceWithTemplateAsync(scope, assetId, template, apply, userId, ct);
@@ -345,6 +345,7 @@ public sealed partial class MarketingStudio
             PropertyId = about.Property?.Id,
             SubjectKind = about.Kind,
             SegmentId = segmentId,
+            Occurrence = occurrence,
             Channel = MarketingChannels.Email,
             Subject = subject,
             Body = creative.Body,

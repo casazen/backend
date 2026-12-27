@@ -47,7 +47,7 @@ public static class CleaningToolCodes
     public const string PersonWillTell = "guests.person_will_tell";
 }
 
-/// <param name="LooksBack">The case is read as it was before the departure, on a stay that is over. The agendas of the suppliers are still the ones of today.</param>
+/// <param name="LooksBack">The case is read as it was at <paramref name="Now"/>, a moment that has passed. The agendas of the suppliers are still the ones of today.</param>
 public sealed record CleaningDossier(CleaningCase Case, AgentCaseHistory History, DateTime Now, bool LooksBack = false)
 {
     public decimal ApprovedAmount => Case.Current is { } request ? History.ApprovedAmount(request.Id) : 0m;
@@ -83,16 +83,49 @@ public sealed record CleaningDossier(CleaningCase Case, AgentCaseHistory History
     private DateOnly DayOf(DateTime utc) => DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(utc, DateTimeKind.Utc), RomeCalendar.ZoneOf(Case.TimeZone)));
 }
 
-/// <summary>How a cleaning is looked at. A run, and what a person asks now, see it as it is.</summary>
-public enum CleaningLook
+public enum CleaningView
 {
     AsItIs,
 
     /// <summary>A try of a whole flow on a stay that is over: the day before the departure, with nobody asked yet.</summary>
     BeforeTheDeparture,
 
+    /// <summary>A try, on a stay that is over, of a flow that can ask nobody: the day before the departure, with the requests there were.</summary>
+    TheDayBefore,
+
+    /// <summary>A try that starts from a late cleaning: the moment it was found late, with the requests there were.</summary>
+    WhenItWasLate,
+
     /// <summary>A try that starts from what a supplier did: the job is there, as the supplier left it. One that was paid since is still to pay.</summary>
     AsTheJobWasLeft,
+}
+
+/// <summary>How a cleaning is looked at. A run, and what a person asks now, see it as it is.</summary>
+public readonly record struct CleaningLook(CleaningView View, DateTime? LateAt = null)
+{
+    public static CleaningLook AsItIs => new(CleaningView.AsItIs);
+
+    public bool SeesTheRequestsOfThen => View is CleaningView.TheDayBefore or CleaningView.WhenItWasLate;
+
+    /// <summary>
+    /// A trial on a stay that is over goes back to before anybody was asked, so that it shows the whole work. What the flow does not do itself has to be there: the job it starts
+    /// from, or the requests it can only look at.
+    /// </summary>
+    public static CleaningLook OfATrial(bool ofAJob, bool onlyObserved, DateTime? lateAt) =>
+        lateAt is not null ? new(CleaningView.WhenItWasLate, lateAt)
+        : new(ofAJob ? CleaningView.AsTheJobWasLeft : onlyObserved ? CleaningView.TheDayBefore : CleaningView.BeforeTheDeparture);
+
+    /// <summary>The moment of the past the case is read at, or <c>null</c> when it is read as it is today.</summary>
+    public DateTime? MomentOf(CleaningCase cleaning, DateTime now)
+    {
+        ArgumentNullException.ThrowIfNull(cleaning);
+        return View switch
+        {
+            CleaningView.WhenItWasLate => LateAt,
+            CleaningView.BeforeTheDeparture or CleaningView.TheDayBefore when cleaning.Window.DepartureUtc <= now => cleaning.Window.DepartureUtc.AddDays(-1),
+            _ => null,
+        };
+    }
 }
 
 /// <summary>What the tools and the controls of a cleaning read together, so that they never judge the same case on different facts.</summary>
@@ -103,18 +136,27 @@ public sealed class CleaningDesk(ICleaningCaseReader cases, AgentCaseLog log, Ti
         var now = clock.GetUtcNow().UtcDateTime;
         if (await cases.ReadAsync(orgId, bookingId, null, ct) is not { } cleaning)
             return null;
-        var looksBack = look == CleaningLook.BeforeTheDeparture && cleaning.Window.DepartureUtc <= now;
-        if (looksBack)
+        var moment = look.MomentOf(cleaning, now);
+        if (moment is { } then)
         {
-            now = cleaning.Window.DepartureUtc.AddDays(-1);
-            cleaning = (await cases.ReadAsync(orgId, bookingId, now, ct))!;
+            now = then;
+            cleaning = (await cases.ReadAsync(orgId, bookingId, new CleaningPast(then, look.SeesTheRequestsOfThen), ct))!;
         }
-        else if (look == CleaningLook.AsTheJobWasLeft && cleaning.Current is { Status: ServiceRequestStatus.Pagato } paid)
+        else if (look.View == CleaningView.AsTheJobWasLeft && cleaning.Current is { Status: ServiceRequestStatus.Pagato } paid)
         {
             cleaning = cleaning with { Current = paid with { Status = ServiceRequestStatus.Completato } };
         }
 
-        return new CleaningDossier(cleaning, await log.ReadAsync(orgId, bookingId, runId, ct), now, looksBack);
+        var history = await log.ReadAsync(orgId, bookingId, runId, look.SeesTheRequestsOfThen ? moment : null, ct);
+        return new CleaningDossier(cleaning, history, now, LooksBack: moment is not null);
+    }
+
+    /// <summary>The moment the requests of a stay are read at when the look has to find the ones there were then, or <c>null</c> when they are read as they are today.</summary>
+    public async Task<DateTime?> MomentOfRequestsAsync(Guid orgId, Guid? bookingId, CleaningLook look, CancellationToken ct)
+    {
+        if (look.View != CleaningView.TheDayBefore)
+            return look.LateAt;
+        return bookingId is { } id && await cases.ReadAsync(orgId, id, null, ct) is { } cleaning ? look.MomentOf(cleaning, clock.GetUtcNow().UtcDateTime) : null;
     }
 
     public Task<CleaningCandidates> CandidatesAsync(Guid orgId, CleaningCase cleaning, CancellationToken ct) => cases.CandidatesAsync(orgId, cleaning, ct);

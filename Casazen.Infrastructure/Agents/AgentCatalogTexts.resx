@@ -687,4 +687,28 @@
   <data name="AgentTemplateCleaningsBetweenStaysTaskGuest" xml:space="preserve">
     <value>Avvisa l’ospite in arrivo che la casa è pronta.</value>
   </data>
+  <data name="AgentSpecialistRevenue" xml:space="preserve">
+    <value>Occupazione e soggiorno minimo</value>
+  </data>
+  <data name="AgentSpecialistRevenueMission" xml:space="preserve">
+    <value>Trova le notti vuote e propone notti minime, arrivi, partenze e sconti per soggiorni lunghi.</value>
+  </data>
+  <data name="AgentSpecialistRevenueNeverAlone" xml:space="preserve">
+    <value>Non cambia una regola o uno sconto senza la tua conferma.</value>
+  </data>
+  <data name="AgentSkillRevenueAssist" xml:space="preserve">
+    <value>Riempire le notti libere</value>
+  </data>
+  <data name="AgentSpecialistMarketing" xml:space="preserve">
+    <value>Campagne e-mail</value>
+  </data>
+  <data name="AgentSpecialistMarketingMission" xml:space="preserve">
+    <value>Dice a chi puoi scrivere, guarda come sono andate le campagne e ne prepara di nuove da un modello.</value>
+  </data>
+  <data name="AgentSpecialistMarketingNeverAlone" xml:space="preserve">
+    <value>Non approva e non invia una campagna: lo fa una persona.</value>
+  </data>
+  <data name="AgentSkillMarketingAssist" xml:space="preserve">
+    <value>Preparare le campagne e-mail</value>
+  </data>
 </root>

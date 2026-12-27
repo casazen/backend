@@ -282,6 +282,9 @@
   <data name="Page_house" xml:space="preserve">
     <value>La casa</value>
   </data>
+  <data name="Page_house_discounts" xml:space="preserve">
+    <value>Sconti per soggiorni lunghi della casa</value>
+  </data>
   <data name="Page_house_guide" xml:space="preserve">
     <value>Guida della casa</value>
   </data>
@@ -455,5 +458,32 @@
   </data>
   <data name="GapDataDetail" xml:space="preserve">
     <value>Non riesco a finire con queste risposte e non ho fatto niente. Riprova scrivendo tutto insieme, oppure fallo dalla sua pagina.</value>
+  </data>
+  <data name="Page_campaigns" xml:space="preserve">
+    <value>Campagne</value>
+  </data>
+  <data name="Page_guest_groups" xml:space="preserve">
+    <value>Gruppi di ospiti</value>
+  </data>
+  <data name="Page_email_templates" xml:space="preserve">
+    <value>Modelli e-mail</value>
+  </data>
+  <data name="Page_social_posts" xml:space="preserve">
+    <value>Post social</value>
+  </data>
+  <data name="Page_approvals" xml:space="preserve">
+    <value>Da approvare</value>
+  </data>
+  <data name="Page_campaign_approvals" xml:space="preserve">
+    <value>Campagne da approvare</value>
+  </data>
+  <data name="Page_consents" xml:space="preserve">
+    <value>Consensi</value>
+  </data>
+  <data name="Page_marketing_settings" xml:space="preserve">
+    <value>Impostazioni del marketing</value>
+  </data>
+  <data name="Page_revenue_strategy" xml:space="preserve">
+    <value>Strategia dei ricavi</value>
   </data>
 </root>

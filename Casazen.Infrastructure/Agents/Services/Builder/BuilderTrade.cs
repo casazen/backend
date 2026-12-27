@@ -124,7 +124,10 @@ internal static partial class BuilderTrade
 
     /// <summary>The ready flow that pays was taken for its checks, and its payment stayed: nobody spoke of money.</summary>
     public static bool PaysWithoutBeingAsked(string said, IReadOnlyList<string> functions, AgentFlowDefinition definition) =>
-        definition.Steps.Any(Pays) && !functions.Contains(PreparePayment) && !OfMoney().IsMatch(OfAnOffer().IsMatch(said) ? Currency().Replace(said, string.Empty) : said);
+        definition.Steps.Any(Pays) && NeverSpokeOfPaying(said, functions);
+
+    public static bool NeverSpokeOfPaying(string said, IReadOnlyList<string> functions) =>
+        !functions.Contains(PreparePayment) && !OfMoney().IsMatch(OfAnOffer().IsMatch(said) ? Currency().Replace(said, string.Empty) : said);
 
     /// <summary>
     /// What is said to who put a payment where nobody asked for one. «Accetta tu il prezzo» was written three times as the step that pays: told only to take the payment out, the

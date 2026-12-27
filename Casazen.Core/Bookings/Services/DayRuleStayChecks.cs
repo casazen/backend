@@ -51,7 +51,7 @@ public static class DayRuleStayChecks
             return new DayRuleViolation(DayRuleViolationKind.DepartureClosed, departure);
 
         var nights = departure.DayNumber - arrival.DayNumber;
-        if ((onArrival?.MinNights ?? propertyMinNights) is { } minimum && nights < minimum)
+        if (MinNightsNotMet(nights, onArrival, propertyMinNights) is { } minimum)
             return new DayRuleViolation(DayRuleViolationKind.MinNights, arrival, minimum);
 
         if (onArrival?.MaxNights is { } maximum && nights > maximum)
@@ -59,6 +59,9 @@ public static class DayRuleStayChecks
 
         return AdvanceViolation(arrival, todayOfProperty, onArrival);
     }
+
+    public static int? MinNightsNotMet(int nights, DayRuleValues? onArrival, int? propertyMinNights) =>
+        (onArrival?.MinNights ?? propertyMinNights) is { } minimum && nights < minimum ? minimum : null;
 
     public static bool CanArriveOn(DateOnly night, DateOnly todayOfProperty, DayRuleValues? rule) =>
         rule is not ({ ClosedToArrival: true } or { ClosedToSale: true }) && AdvanceViolation(night, todayOfProperty, rule) is null;

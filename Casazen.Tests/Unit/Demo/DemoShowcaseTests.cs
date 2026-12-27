@@ -346,7 +346,10 @@ public class DemoShowcaseTests
     public void ManagementAgents_EachRequestFindsItsDataInTheDemo()
     {
         Assert.Equal(
-            new[] { AgentSpecialistKeys.Accounting, AgentSpecialistKeys.Prices, AgentSpecialistKeys.Properties }.Order(StringComparer.Ordinal),
+            new[]
+            {
+                AgentSpecialistKeys.Accounting, AgentSpecialistKeys.Marketing, AgentSpecialistKeys.Prices, AgentSpecialistKeys.Properties, AgentSpecialistKeys.Revenue,
+            }.Order(StringComparer.Ordinal),
             DemoShowcaseCatalog.ManagementAgentRequests.Select(request => request.Specialist).Order(StringComparer.Ordinal));
         Assert.All(DemoShowcaseCatalog.ManagementAgentRequests, request =>
         {
@@ -983,6 +986,7 @@ public class DemoShowcaseTests
             .Concat(DemoShowcaseCatalog.HostTaskAutomationExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.TouristTaxRefundExamples.Select(example => example.Scenario))
             .Append(DemoShowcaseCatalog.PropertyStartingValuesExample.Scenario)
+            .Append(DemoShowcaseCatalog.RevenueStrategyExample.Scenario)
             .Concat(DemoShowcaseCatalog.BookingLabelExamples.Select(example => example.Scenario))
             .Append(DemoShowcaseCatalog.OwnerPortalVisibilityExample.Scenario)
             .Concat(DemoShowcaseCatalog.CleaningMoveExamples.Select(example => example.Scenario))
@@ -3470,6 +3474,43 @@ public class DemoShowcaseTests
         Casazen.Core.Properties.Services.PropertyGeneralDetails.EnsureLateArrival(example.Sheet.CheckInFrom, example.Sheet.LateArrivalUntil);
         Assert.NotNull(Casazen.Core.Properties.Services.PropertyBulkField.Of(example.BulkField).Normalize(example.BulkValue));
         Assert.All(example.BulkPropertyKeys, key => Assert.Single(DemoShowcaseCatalog.Properties, p => p.Key == key));
+    }
+
+    [Fact]
+    public void RevenueStrategy_TheExampleIsValidAndSpeaksOfDemoHouses()
+    {
+        Assert.Contains(DemoShowcaseCatalog.Scenario.RevenueStrategy, DemoShowcaseCatalog.Scenarios);
+        var example = DemoShowcaseCatalog.RevenueStrategyExample;
+        var shortRent = DemoShowcaseCatalog.Properties.Where(p => p.Mode == RentalMode.Short).ToDictionary(p => p.Key);
+
+        Casazen.Core.Pricing.Services.RevenueStrategyRules.EnsureValues(example.Values);
+        Assert.All(example.Limits, limit =>
+        {
+            Assert.Contains(limit.PropertyKey, shortRent.Keys);
+            Casazen.Core.Pricing.Services.RevenueStrategyRules.Normalize(new Casazen.Core.Pricing.Contracts.RevenueHouseLimit(Guid.NewGuid(), limit.PriceFloor, limit.PriceCeiling));
+        });
+        Assert.Contains(example.Limits, limit => shortRent[limit.PropertyKey].NightlyRate < limit.PriceFloor);
+
+        Assert.Equal(3, example.Periods.Count);
+        Assert.All(example.Periods, period =>
+        {
+            Assert.Contains("TEST", period.Name, StringComparison.Ordinal);
+            Assert.All(period.PropertyKeys ?? [], key => Assert.Contains(key, shortRent.Keys));
+            var (from, to) = period.NextFrom(new DateOnly(2026, 12, 27));
+            Casazen.Core.Pricing.Services.RevenueStrategyRules.Normalize(
+                new Casazen.Core.Pricing.Contracts.RevenuePeriodInput(period.Name, from, to, period.Demand, null));
+        });
+    }
+
+    [Theory]
+    [InlineData("2027-06-19", 2027)]
+    [InlineData("2027-06-24", 2027)]
+    [InlineData("2027-06-25", 2028)]
+    public void RevenuePeriod_IsTheNextOneNotYetOver(string today, int year)
+    {
+        var fair = DemoShowcaseCatalog.RevenueStrategyExample.Periods[0];
+
+        Assert.Equal((new DateOnly(year, 6, 20), new DateOnly(year, 6, 24)), fair.NextFrom(DateOnly.Parse(today, System.Globalization.CultureInfo.InvariantCulture)));
     }
 
     [Fact]

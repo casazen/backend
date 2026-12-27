@@ -24,6 +24,8 @@ public sealed partial class AgentTexts(IStringLocalizer<SharedResources> localiz
 
     private const string FallbackLanguage = "it";
 
+    private static readonly string[] HeldByTheStrategy = ["AgentQuestionDetailLimited", "AgentQuestionDetailLeftOut", "AgentQuestionDetailGapsLeft"];
+
     private static readonly string[] Variants = ["", "Short", "Bare"];
 
     public AgentQuestionText Question(AgentQuestion question, CultureInfo? culture = null)
@@ -34,7 +36,7 @@ public sealed partial class AgentTexts(IStringLocalizer<SharedResources> localiz
         var facts = question.Facts;
         return new AgentQuestionText(
             question.Title ?? Find($"AgentQuestion{Pascal(question.Code)}", facts) ?? Of("AgentQuestionOther"),
-            question.Detail ?? Find($"AgentQuestion{Pascal(question.Code)}Detail", facts),
+            question.Detail ?? WithTheStrategy(Find($"AgentQuestion{Pascal(question.Code)}Detail", facts), facts),
             question.Options.ToDictionary(option => option.Key, option => Option(question, option.Key), StringComparer.Ordinal));
     }
 
@@ -99,6 +101,10 @@ public sealed partial class AgentTexts(IStringLocalizer<SharedResources> localiz
     }
 
     public string Of(string key) => Raw(key) ?? key;
+
+    // Whoever says yes reads that a change is smaller than the one asked, and why. The facts are there only for the changes the revenue strategy held.
+    private string? WithTheStrategy(string? detail, IReadOnlyDictionary<string, string>? facts) =>
+        string.Join(' ', new[] { detail }.Concat(HeldByTheStrategy.Select(key => Find(key, facts))).Where(text => text is not null)) is { Length: > 0 } text ? text : null;
 
     private string Option(AgentQuestion question, string key) => key switch
     {

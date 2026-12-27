@@ -131,7 +131,8 @@ public sealed class SupplierPaymentTodos(AppDbContext db, IInternalActivityServi
             StayCurrency.Normalize(request.Currency),
             request.HostSurchargePercent > 0 || payment?.Status == ServicePaymentStatus.Released,
             SupplierPaymentStandings.Of(request.Status, request.FinalAmountNeedsConfirmation, payment?.Status, disputed),
-            SupplierWorkProof.Of(request));
+            SupplierWorkProof.Of(request))
+        { CompletedAt = request.CompletedAt };
     }
 
     private async Task<CultureInfo> CultureAsync(Guid orgId, CancellationToken ct) =>

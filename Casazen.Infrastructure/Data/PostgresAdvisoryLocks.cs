@@ -501,6 +501,8 @@ internal static class PostgresAdvisoryLocks
 
         OwnerPortalSettings = 70_513,
 
+        OrgRevenueStrategy = 70_514,
+
         // One case at a time for all the flows (key: org, type and id of the subject), held while a step runs: two flows never act on the same booking together.
         AgentSubject = 70_521,
 
@@ -533,6 +535,9 @@ internal static class PostgresAdvisoryLocks
 
         // The access to an outside site (key: portal connection id): one at a time, or two codes are sent and a refusal counts twice.
         AgentPortalAccess = 70_540,
+
+        // The campaign an agent prepares (key: org, group, template and house): two calls at once never leave two copies waiting for approval.
+        AgentCampaignPreparation = 70_560,
     }
 
     public static bool IsSupported(DbContext context) => context.Database.IsNpgsql();

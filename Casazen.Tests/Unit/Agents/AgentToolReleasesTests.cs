@@ -23,6 +23,9 @@ public class AgentToolReleasesTests
         ["bookings.quote@1"] = "f0a05306e529cfa3f07638b052c1c2ea68cf717b08a7d2ff73da9380fb8e5723",
         ["bookings.search@1"] = "e38b49f99f48d30a9aab92b843f9bc29a3ffac0d7e24f4c362a6291f38c14476",
         ["calendar.availability@1"] = "7f99beb08c9fb4c6ef173ccba193743f27269390c8513ba1b2ce4774a84b09c4",
+        ["calendar.apply_rules@1"] = "992e7d2e5175f5fd30885eb7114eedd356c42d709b06a7351146b14cb80d7b49",
+        ["calendar.outlook@1"] = "7eb7b5f3aa6a8478eda47050a1ef03b4d445cb27db55788ff431456a6054b99a",
+        ["calendar.propose_rules@1"] = "07ee6b651ad162863bb4fb7d555ccbb10d7ff38f073e405b58407f508ff5c74e",
         ["cleaning.ask_proof@1"] = "79eed01510ce100e90681d083f6e610cbadc22f700ccb1695906d1af1b09a88c",
         ["cleaning.find_window@1"] = "3a4754f355d6ae4e288a5ca24514bf6d2d9b253b2772c81fcc4d851166ca4c8e",
         ["cleaning.move@1"] = "f9be97392e721bb8f26b211c659fe2afd9e83f133630fd6faea5411a9d3cd732",
@@ -52,6 +55,8 @@ public class AgentToolReleasesTests
         ["portal.submit@1"] = "484c4de11af4be50f64607f9a251f7b4e536d1acd415ccbdaea0bf3eae6c083d",
         ["pricing.apply@1"] = "f61a12b67700fff00474a59ea69e818409d18f94eb26e232b5d565f1fcc0c31d",
         ["pricing.propose@1"] = "f11cbd76bf9e6a1a20ed7cb0ed91278515dfccd0391733bf3766f354f56f0875",
+        ["pricing.set_stay_discounts@1"] = "cdef963e9494ae9d84a0d036786aaa541c930b4e15a8fc064d80212c04a493b2",
+        ["pricing.stay_discounts@1"] = "b55bfe0de35f35412f69bb3027badf8477d958255f9b3cfa8dd9db121eb25061",
         ["properties.create@1"] = "1dcfec56568e992d8713fcc5c9ce3776a303a6c6a80b7d9252c902c9fee1568d",
         ["properties.get@1"] = "e526b4934bd65cb57c1cfb4d95119136f085a55dea00b01ae0ae5f9dfb754e72",
         ["properties.list@1"] = "24ce6e77ec2b7117e407bd2f52db05a3be91bfce5e59f6ad587d7f4fc3c81998",
@@ -70,6 +75,10 @@ public class AgentToolReleasesTests
         ["supplier.replace@1"] = "a02d9499957763c3138cea6505cacd1d1043e9fb2eb6fd7b2429c2d91b33a2c8",
         ["supplier.request@1"] = "ac0490efe29a66fcc396852124d0a2f7ed642924540bbd28c05ff6b3401d75de",
         ["supplier.requests@1"] = "44a3f31e9e62d864c2cc3fad9e88db790694e4a49c74f2799a5660db9911a733",
+        ["marketing.audiences@1"] = "3aec668da05e45fabdbcd804f41ee80ade53e2b2a98b1a6134ecd1b14f7dcfd2",
+        ["marketing.campaigns@1"] = "bef5422c12772464bac8617ec8b9a53de97f4fd353ab4c5dee9bc5e31b7dd090",
+        ["marketing.prepare_campaign@1"] = "f7d4543d1b4c35206ddab111ca66f79800f505da9a1084c099a245d2c6c88537",
+        ["revenue.strategy@1"] = "edf60cb0ab5fbcb026e630e0b07d5ec08bed814181111ee0b37a2323b685bed5",
     };
 
     public static TheoryData<string> Tools() => [.. AgentParts.Tools.Select(KeyOf)];

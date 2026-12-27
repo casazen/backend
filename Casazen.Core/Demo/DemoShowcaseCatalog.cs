@@ -26,7 +26,7 @@ namespace Casazen.Core.Demo;
 /// </remarks>
 public static partial class DemoShowcaseCatalog
 {
-    public const string Version = "2026-12-25.2";
+    public const string Version = "2026-12-27.1";
 
     public const string ResetConfirmation = "RESET";
 
@@ -640,6 +640,9 @@ public static partial class DemoShowcaseCatalog
         // Template only (Features:PropertyStartingValues): the values of the agency a new house starts from, and one of them changed on several houses.
         public const string PropertyStartingValues = "property-starting-values";
 
+        // Features:RevenueStrategy: what the agents keep to on prices and minimum stays, with the bounds of some houses and the periods of the year.
+        public const string RevenueStrategy = "revenue-strategy";
+
         // Template only (Features:BookingLabels): the labels of the agency on two stays of the demo.
         public const string BookingLabels = "booking-labels";
 
@@ -923,6 +926,7 @@ public static partial class DemoShowcaseCatalog
         Scenario.DashboardPlanner,
         Scenario.HostTaskAutomation,
         Scenario.PropertyStartingValues,
+        Scenario.RevenueStrategy,
         Scenario.BookingLabels,
         Scenario.OwnerPortalVisibility,
         Scenario.DashboardTodayCards,

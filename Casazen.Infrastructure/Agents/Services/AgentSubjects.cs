@@ -3,6 +3,7 @@ using Casazen.Core.Agents.Enums;
 using Casazen.Core.Agents.Models;
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
+using Casazen.Core.Events;
 using Casazen.Core.Regulatory;
 using Casazen.Core.Utilities;
 using Casazen.Infrastructure.Data;
@@ -135,6 +136,26 @@ public sealed class AgentSubjects(AppDbContext db, TimeProvider clock) : IAgentS
             .ToListAsync(ct);
 
         bool Has(RoutineEventType kind) => events.Contains(AgentVocabulary.NameOf(kind), StringComparer.Ordinal);
+    }
+
+    public async Task<IReadOnlyList<AgentSubject>> LateJobsAsync(
+        Guid orgId, IReadOnlyCollection<Guid>? propertyIds, IReadOnlyCollection<Guid>? bookingIds, int count, CancellationToken ct)
+    {
+        var late = db.OutboxEvents.AsNoTracking()
+            .Where(e => e.OrgId == orgId && e.EventType == DomainEventType.CleaningCompletionEscalation)
+            .Join(
+                db.ServiceRequests.AsNoTracking().Where(r => r.OrgId == orgId && r.BookingId != null
+                    && (propertyIds == null || (r.PropertyId != null && propertyIds.Contains(r.PropertyId.Value)))
+                    && (bookingIds == null || bookingIds.Contains(r.BookingId.Value))),
+                e => e.EntityId, r => r.Id, (e, r) => new { r.Id, r.PropertyId, r.BookingId, r.ScheduledEndUtc, EventId = e.Id, At = e.OccurredAt })
+            .Where(job => job.ScheduledEndUtc <= job.At);
+
+        return await late
+            .Where(job => !late.Any(later => later.BookingId == job.BookingId && (later.At > job.At || (later.At == job.At && later.EventId.CompareTo(job.EventId) < 0))))
+            .OrderByDescending(job => job.At).ThenBy(job => job.Id)
+            .Take(count)
+            .Select(job => new AgentSubject(AgentSubjectTypes.ServiceRequest, job.Id, job.PropertyId, job.BookingId) { LateAt = job.At })
+            .ToListAsync(ct);
     }
 
     public async Task<IReadOnlyDictionary<Guid, AgentSubjectLabel>> LabelsAsync(Guid orgId, IReadOnlyCollection<AgentSubject> subjects, CancellationToken ct)

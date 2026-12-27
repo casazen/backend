@@ -45,7 +45,7 @@ public sealed class SupplierPaymentPrepareTool(ISupplierPaymentTodos payments, A
             return Refused(SupplierPaymentCodes.NotFound);
 
         if (IsTrial(call))
-            job = job.WhenFinished();
+            job = job.WhenFinished(call.LateAt);
 
         var words = await payments.DescribeAsync(job, ct);
         var facts = new Dictionary<string, string>(StringComparer.Ordinal) { ["who"] = job.SupplierName, ["proof"] = words.Proof };

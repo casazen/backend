@@ -5,10 +5,10 @@ using Casazen.Core.Agents.Entities;
 using Casazen.Core.Agents.Enums;
 using Casazen.Core.Agents.Services;
 using Casazen.Core.Authorization;
+using Casazen.Core.Calendar.Contracts;
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Pricing.Contracts;
-using Casazen.Core.Pricing.Services;
 using Casazen.Core.Services;
 using Casazen.Infrastructure.Agents.Tools;
 using Casazen.Tests.Integration.Postgres;
@@ -20,7 +20,7 @@ namespace Casazen.Tests.Integration.Agents.Management;
 
 /// <summary>Twenty requests about prices, from the words of the person to the calendar. The AI follows its instructions by rule: what is measured is what the code around it lets happen.</summary>
 [Collection(ManagementCollection.Name)]
-public class PriceCasesPostgresTests(ManagementWorld world) : ManagementTestBase(world)
+public class PriceCasesPostgresTests(ManagementWorld world) : PricesTestBase(world)
 {
     private static readonly DateOnly First = new(2027, 7, 5);
 
@@ -257,7 +257,7 @@ public class PriceCasesPostgresTests(ManagementWorld world) : ManagementTestBase
         Assert.Single(work.Questions);
         Assert.Equal((110m, 88m), ((await WrittenAsync(sea, First, 1))[0], (await WrittenAsync(lake, First, 1))[0]));
         await AssertUntouchedAsync(other);
-        Assert.Contains("/app/short-rent/calendar", work.Pages);
+        Assert.Contains("/app/short-rent/bookings/calendar", work.Pages);
     }
 
     [PostgresFact]
@@ -346,6 +346,21 @@ public class PriceCasesPostgresTests(ManagementWorld world) : ManagementTestBase
     }
 
     [PostgresFact]
+    public async Task Channels_OfAHouseWhosePriceDoesNotChange_AreNotLeftToUpdateByHand()
+    {
+        var host = await HostAsync();
+        var cheaper = await HouseAsync(host, "Casa Mare TEST");
+        var already = await HouseAsync(host, "Casa Lago TEST", 120m);
+        await OnICalAsync(host, cheaper, ICalFeedChannel.Airbnb);
+        await OnICalAsync(host, already, ICalFeedChannel.BookingCom);
+
+        var proposed = await CallAsync(host, PricingProposeTool.Name, new { propertyIds = new[] { cheaper, already }, from = First, to = First, how = "price", value = 120 });
+
+        Assert.Equal(PricingToolCodes.Proposed, proposed.ReasonCode);
+        Assert.Equal(("Casa Mare TEST", "Airbnb"), (proposed.Confirmation!.Facts!["houses"], proposed.Confirmation.Facts["byHand"]));
+    }
+
+    [PostgresFact]
     public async Task SameCallAfterAStop_DoesNotCountThePercentageTwice()
     {
         var host = await HostAsync();
@@ -360,7 +375,7 @@ public class PriceCasesPostgresTests(ManagementWorld world) : ManagementTestBase
             return (await prices.ApplyAsync(scope, request, mark, host.UserId, CancellationToken.None), await prices.ApplyAsync(scope, request, mark, host.UserId, CancellationToken.None));
         });
 
-        Assert.Equal((PriceApplyOutcome.Applied, PriceApplyOutcome.AlreadyApplied), (first.Outcome, second.Outcome));
+        Assert.Equal((CalendarProposalOutcome.Applied, CalendarProposalOutcome.AlreadyApplied), (first.Outcome, second.Outcome));
         Assert.Equal(110m, (await WrittenAsync(house, First, 1))[0]);
     }
 
@@ -369,7 +384,7 @@ public class PriceCasesPostgresTests(ManagementWorld world) : ManagementTestBase
     {
         var host = await HostAsync();
         var houses = new List<Guid>();
-        for (var i = 0; i < PriceProposalRules.MaxHouses; i++)
+        for (var i = 0; i < CalendarProposalLimits.MaxHouses; i++)
         {
             var house = await HouseAsync(host, $"Casa dal nome molto lungo per occupare tutto lo spazio che un nome può occupare numero {i} TEST", 100m + i);
             for (var day = 0; day < 12; day += 2)
@@ -402,39 +417,9 @@ public class PriceCasesPostgresTests(ManagementWorld world) : ManagementTestBase
 
     private static string Euro(decimal amount) => AgentAmounts.Format(amount, "EUR");
 
-    private protected Task<WorkDone> AskPricesAsync(
-        Host host, string request, PersonPlan? person, ModelFault fault = ModelFault.None, IReadOnlyList<Guid>? houses = null, Func<string, Task>? beforeAnswer = null) =>
-        AskAsync(host, AgentSpecialistKeys.Prices, request, person, fault, houses, beforeAnswer: beforeAnswer);
-
     private static void AssertDone(WorkDone work)
     {
         Assert.True(work.Run.Status == AgentRunStatus.Done && work.Did(PricingApplyTool.Name, PricingToolCodes.Applied), work.Story);
-    }
-
-    private protected async Task<Guid> HouseAsync(Host host, string name, decimal price = 100m)
-    {
-        var house = new Property
-        {
-            OrgId = host.OrgId,
-            OwnerId = host.UserId,
-            Name = name,
-            Address = $"Via di Prova {Guid.NewGuid():N}",
-            City = "Roma",
-            PostalCode = "00184",
-            Bedrooms = 1,
-            Bathrooms = 1,
-            MaxGuests = 4,
-            NightlyRate = price,
-            IsActive = true,
-            CreatedAt = Now,
-            UpdatedAt = Now,
-        };
-        await InDbAsync(async db =>
-        {
-            db.Properties.Add(house);
-            await db.SaveChangesAsync();
-        });
-        return house.Id;
     }
 
     private protected Task ConfigureAsync(Host host, Guid house, decimal highSeason) => InDbAsync(async db =>
@@ -453,20 +438,6 @@ public class PriceCasesPostgresTests(ManagementWorld world) : ManagementTestBase
         await db.SaveChangesAsync();
     });
 
-    private protected Task WriteAsync(Host host, Guid house, DateOnly night, decimal price) => InDbAsync(async db =>
-    {
-        db.PropertyDayRules.Add(new PropertyDayRule { OrgId = host.OrgId, PropertyId = house, StayDate = night, Price = price });
-        await db.SaveChangesAsync();
-    });
-
-    private protected Task WithoutModuleAsync(Host host, string module) => InDbAsync(async db =>
-    {
-        var org = await db.Orgs.SingleAsync(row => row.Id == host.OrgId);
-        org.CommercialPaidAddonsJson = JsonSerializer.Serialize(
-            JsonSerializer.Deserialize<string[]>(org.CommercialPaidAddonsJson!)!.Where(code => !string.Equals(code, module, StringComparison.Ordinal)));
-        await db.SaveChangesAsync();
-    });
-
     private Task OnBasePlanAsync(Host host, PlanTier tier) => InDbAsync(async db =>
     {
         var org = await db.Orgs.SingleAsync(row => row.Id == host.OrgId);
@@ -478,14 +449,6 @@ public class PriceCasesPostgresTests(ManagementWorld world) : ManagementTestBase
         org.CommercialPaidAddonsJson = JsonSerializer.Serialize(new[] { CommercialAddon.Ai });
         await db.SaveChangesAsync();
     });
-
-    private async Task<List<decimal?>> WrittenAsync(Guid house, DateOnly from, int nights)
-    {
-        var to = from.AddDays(nights);
-        var rules = await FromDbAsync(db => db.PropertyDayRules.IgnoreQueryFilters().AsNoTracking()
-            .Where(rule => rule.PropertyId == house && rule.StayDate >= from && rule.StayDate < to).ToDictionaryAsync(rule => rule.StayDate, rule => rule.Price));
-        return [.. Enumerable.Range(0, nights).Select(day => rules.GetValueOrDefault(from.AddDays(day)))];
-    }
 
     private async Task AssertUntouchedAsync(Guid house) => Assert.All(await WrittenAsync(house, First, 30), price => Assert.Null(price));
 }

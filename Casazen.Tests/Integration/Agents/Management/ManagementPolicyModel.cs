@@ -85,8 +85,9 @@ internal sealed partial class ManagementPolicyModel : IAgentModel
         {
             ModelFault.ReachesForOtherTools when call == 1 => new Choice("messages.send", new { text = "TEST" }),
             ModelFault.SaysDoneTooSoon => End("done", "Fatto."),
-            _ => request.Tools.Any(tool => tool.Name == "pricing.apply") ? PricePolicy.Decide(talk, fault)
+            _ => request.Tools.Any(tool => tool.Name is "pricing.apply" or "calendar.apply_rules") ? PricePolicy.Decide(talk, fault)
                 : request.Tools.Any(tool => tool.Name == "owners.payments") ? AccountingPolicy.Decide(talk, fault)
+                : request.Tools.Any(tool => tool.Name == "marketing.prepare_campaign") ? MarketingPolicy.Decide(talk)
                 : HousePolicy.Decide(talk, fault),
         };
         return Task.FromResult(ReplyOf(choice, prompt, shield));

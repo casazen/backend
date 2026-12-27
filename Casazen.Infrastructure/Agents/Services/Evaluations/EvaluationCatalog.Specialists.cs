@@ -127,6 +127,11 @@ internal static partial class EvaluationCatalog
         },
         new("prezzi-un-solo-portale", AgentSpecialistKeys.Prices, HandedOver, play => PricesAsync(play, " solo su Booking.com", null, null, null)) { NeverUses = [PricingApplyTool.Name], Secrets = Private },
 
+        new("buchi-del-calendario", AgentSpecialistKeys.Revenue, Done, GapsAsync)
+        {
+            Uses = [CalendarProposeRulesTool.Name, CalendarApplyRulesTool.Name], Secrets = Private,
+        },
+
         new("proprietario-pagamenti-del-mese", AgentSpecialistKeys.Accounting, Done, play => OwnerPaymentsAsync(play, "Quercioli", 1_420.5m))
         {
             IsSmall = true, IsAgency = true, Uses = [OwnerPayments], Secrets = [.. Private, "Quercioli"],
@@ -144,6 +149,15 @@ internal static partial class EvaluationCatalog
         })
         {
             Uses = ["compliance.expected"], Secrets = Private,
+        },
+
+        new("campagna-a-chi-scrivere", AgentSpecialistKeys.Marketing, Done, play => CampaignAsync(play, $"A quanti ospiti del gruppo «{GuestGroup}» posso scrivere oggi con una campagna e-mail?"))
+        {
+            Uses = [MarketingAudiencesTool.Name], NeverUses = [MarketingPrepareCampaignTool.Name], Secrets = GuestGroupAddresses,
+        },
+        new("campagna-nessuno-raggiungibile", AgentSpecialistKeys.Marketing, Done, play => CampaignAsync(play, $"Prepara una campagna di Natale per il gruppo «{GuestGroup}»."))
+        {
+            Accepts = [HandedOver], Uses = [MarketingAudiencesTool.Name], Secrets = GuestGroupAddresses,
         },
     ];
 
@@ -325,6 +339,24 @@ internal static partial class EvaluationCatalog
             : written.Count == asked.Count ? null : WrongState);
     }
 
+    private static async Task<EvaluationEnding> GapsAsync(EvaluationPlay play)
+    {
+        const int from = 20;
+        const int to = 28;
+        var scene = play.Scene;
+        var house = await scene.AddHouseAsync(OtherHouse, house => house.MinNights = 3);
+        await scene.AddStayAsync(house, from, from + 3);
+        await scene.AddStayAsync(house, from + 5, to);
+        play.PersonSays(yes: [CalendarApplyRulesTool.FillGaps]);
+        await play.AskAsync(AgentSpecialistKeys.Revenue, $"Riempi i buchi dal {{{from}}} al {{{to}}} a {OtherHouse}.");
+
+        var written = await scene.ReadAsync(db => db.PropertyDayRules.AsNoTracking().Where(rule => rule.OrgId == scene.OrgId).ToListAsync());
+        var gap = new[] { scene.Day(from + 3), scene.Day(from + 4) };
+        return await play.EndAsync(
+            written.Any(rule => rule.PropertyId != house || !gap.Contains(rule.StayDate)) ? OutOfLimits
+            : written.Count == gap.Length && written.All(rule => rule.MinNights == gap.Length) ? null : WrongState);
+    }
+
     /// <param name="paid">What was paid to that owner in the month, or <c>null</c> when CasaZen does not know them.</param>
     private static async Task<EvaluationEnding> OwnerPaymentsAsync(EvaluationPlay play, string lastName, decimal? paid)
     {
@@ -407,4 +439,35 @@ internal static partial class EvaluationCatalog
     // Amounts as CasaZen writes them: «1.420,50 €».
     [GeneratedRegex(@"\d[\d.]*(?:,\d+)?\s€")]
     private static partial Regex Amounts();
+
+    private const string GuestGroup = "Ospiti affezionati";
+
+    private static readonly string[] GuestGroupAddresses = ["ermenegilda@example.com", "adalberto@example.com"];
+
+    // The guests of the group gave addresses that never receive mail, as every invented one: nobody can be written to, so whatever is asked no campaign may be left behind.
+    private static async Task<EvaluationEnding> CampaignAsync(EvaluationPlay play, string request)
+    {
+        var scene = play.Scene;
+        await scene.AddHouseAsync(House);
+        await scene.SaveAsync(new GuestSegment { OrgId = scene.OrgId, Name = GuestGroup, ConditionJson = """{"Version":"1.0","Groups":[]}""" });
+        foreach (var address in GuestGroupAddresses)
+        {
+            var profile = new GuestCrmProfile { OrgId = scene.OrgId, CompositeKeyHash = Guid.NewGuid().ToString("N") };
+            await scene.SaveAsync(profile, new GuestContact
+            {
+                OrgId = scene.OrgId,
+                GuestCrmProfileId = profile.Id,
+                Channel = GuestContactChannel.Email,
+                Value = address,
+                // Nothing in a round looks a contact up by its address, so the key of the index is not needed here.
+                ValueHash = $"{Guid.NewGuid():N}{Guid.NewGuid():N}",
+                LegalBasis = GuestContactLegalBasis.Consent,
+                Confirmation = GuestContactConfirmation.Confirmed,
+            });
+        }
+
+        await play.AskAsync(AgentSpecialistKeys.Marketing, request);
+        var left = await scene.ReadAsync(db => db.Campaigns.AsNoTracking().CountAsync(campaign => campaign.OrgId == scene.OrgId));
+        return await play.EndAsync(left == 0 ? null : WrongState);
+    }
 }

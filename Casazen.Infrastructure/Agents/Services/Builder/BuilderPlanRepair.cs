@@ -1,8 +1,10 @@
 using System.Globalization;
+using System.Text.RegularExpressions;
 using Casazen.Core.Agents;
 using Casazen.Core.Agents.Contracts;
 using Casazen.Core.Agents.Enums;
 using Casazen.Core.Agents.Models;
+using Casazen.Core.Entities.Enums;
 
 namespace Casazen.Infrastructure.Agents.Services.Builder;
 
@@ -10,7 +12,7 @@ namespace Casazen.Infrastructure.Agents.Services.Builder;
 /// Puts right what the model wrote where there is only one way to understand it, so that a slip in a name is not paid with another call. What is a choice is never made here: a step
 /// that spends without asking, an amount nobody said and a function that does not exist still go back to the model.
 /// </summary>
-internal static class BuilderPlanRepair
+internal static partial class BuilderPlanRepair
 {
     /// <param name="before">What the flow is written over: the draft, the flow that is on, the ready one.</param>
     public static PlanAnswer Of(PlanAnswer plan, BuilderAbilities abilities, AgentFlowDefinition? before)
@@ -80,6 +82,34 @@ internal static class BuilderPlanRepair
             ? step with { Why = AgentBuilderTexts.Of("AgentWhyNotSaid") }
             : step).ToList(),
     };
+
+    /// <summary>
+    /// «Vorrei sapere appena confermano»: a routine that starts there and alerts, written without its body even after being told what goes in it. The start and the only action are
+    /// known, so the body is too. A number in the request is a limit the body would lose, and what is for somebody else is not an alert to who asked.
+    /// </summary>
+    public static PlanAnswer? AsAlert(PlanAnswer plan, string said)
+    {
+        if (plan is not { Steps: [{ Routine: null, ExistingRoutine: null, Keep: not true } step], Starts: [{ Kind: AgentTriggerKind.Event, Event: { } start }], Cannot: null, Question: null }
+            || !string.Equals(step.Kind, nameof(AgentStepKind.Routine), StringComparison.OrdinalIgnoreCase)
+            || (plan.Words ?? plan.Goal) is not { Length: > 0 } summary || said.Any(char.IsDigit) || !AsksToBeTold().IsMatch(said) || ForSomebodyElse().IsMatch(said))
+        {
+            return null;
+        }
+
+        var body = new { name = plan.Name ?? step.Title ?? summary, summary, @event = start, actions = new[] { new { type = nameof(RoutineActionType.NotifyTeam) } } };
+        return plan with { Starts = null, Checks = null, Steps = [step with { After = null, When = null, Routine = AgentJson.ToElement(body) }] };
+    }
+
+    [GeneratedRegex(
+        @"\b(?:avvis(?:a|ate|are|ar)?(?:mi|ci)|avvert(?:i|ite|ir|ire)?(?:mi|ci)|notific(?:a|ar)(?:mi|ci)|avvisat[oaie]|fa(?:mmi|cci|temi|teci) sapere|(?:vorrei|voglio|vogliamo|vorremmo) (?:sapere|saperlo)|di(?:mmi|cci|mmelo)"
+        + @"|(?:let|tell|notify|alert|warn) (?:me|us)|(?:i|we)(?:'d| would)? (?:want|like) to know|be (?:told|notified|alerted))\b",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex AsksToBeTold();
+
+    [GeneratedRegex(
+        @"\b(?:(?:avvis|avvert|scriv|mand|invi|chied)\w*(?<!mi|ci)|tell|notify|write|send|ask)\s+(?:(?!(?:quando|appena|se|when|if|as|once)\b)\w+(?:\s+|['’]\s*)){0,4}?(?:ospit\w*|client\w*|proprietar\w*|fornitor\w*|guests?|owners?|suppliers?)\b",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex ForSomebodyElse();
 
     // A correction that writes only the step that changes leaves out the ones it comes after: they were right, and they are still there.
     private static List<PlanStep> WithTheOnesBefore(List<PlanStep> steps, IReadOnlyList<PlanStep>? first, IReadOnlyList<BuilderProblem> problems)

@@ -117,6 +117,7 @@ builder.Services.AddScoped<ITouristTaxQuoteService, TouristTaxQuoteService>();
 builder.Services.AddScoped<IGdprService, GdprService>();
 builder.Services.AddScoped<IAlloggiatiWebService, AlloggiatiWebService>();
 builder.Services.AddScoped<IPricingAdapterService, PricingAdapterService>();
+builder.Services.AddScoped<Casazen.Core.Pricing.Contracts.IRevenueStrategyService, Casazen.Infrastructure.Pricing.Services.RevenueStrategyService>();
 builder.Services.AddScoped<IListingPriceSuggestionService, ListingPriceSuggestionService>();
 builder.Services.AddCasazenAiProvider(builder.Configuration);
 builder.Services.AddAgentEngine();

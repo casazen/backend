@@ -22,6 +22,10 @@ internal static partial class BuilderRecipes
     private static readonly string[] Languages = ["it", "en"];
 
     /// <param name="Write">Its flow in one language. What it needs is read from the flow itself: there is nothing to declare twice.</param>
+    private const string Strategy = "revenue.strategy";
+    private const string Outlook = "calendar.outlook";
+    private const string PrepareCampaign = "marketing.prepare_campaign";
+
     private sealed record Recipe(string Key, string Texts, Func<RecipeWords, BuilderAbilities, Written?> Write);
 
     private sealed record Written(AgentFlowDefinition Definition, IReadOnlyList<AgentScriptDraft> Scripts, IReadOnlyList<AgentRoutineDraft> Routines);
@@ -51,7 +55,13 @@ internal static partial class BuilderRecipes
         Routine("review-answer-task", "ReviewAnswerTask", RoutineEventType.ReviewReceived, null, words => [Task(words, dueInDays: 2)]),
         Script("silent-suppliers", "SilentSuppliers", At("18:00"), SilentSuppliers, ["supplier.requests", "supplier.remind"]),
         Script("weekly-supplier-payments", "WeeklySupplierPayments", At("09:00", Friday), SupplierPayments, ["supplier.requests", "supplier.payment.prepare"]),
-        Script("empty-nights-discount", "EmptyNightsDiscount", At("08:00", Monday), EmptyNights, ["calendar.availability", PricingProposeTool.Name, PricingApplyTool.Name], [PricingApplyTool.Name]),
+        Priced("empty-nights-discount", "EmptyNightsDiscount", EmptyNights, ["calendar.availability", PricingProposeTool.Name, PricingApplyTool.Name], PricingApplyTool.Name),
+        Priced("full-house-raise", "FullHouseRaise", FullHouses, ["properties.list", Outlook, PricingProposeTool.Name, PricingApplyTool.Name], PricingApplyTool.Name),
+        Script("fill-gaps", "FillGaps", At("08:00", Monday), FillGaps, ["properties.list", "calendar.propose_rules", "calendar.apply_rules"], ["calendar.apply_rules"]),
+        Script("event-invitation", "EventInvitation", At("08:00", Monday), EventInvitation, [Strategy, Outlook, "marketing.audiences", PrepareCampaign]),
+        new("quiet-weeks-campaign", "QuietWeeksCampaign", (words, _) => ScriptOf(
+            words, At("08:00", Monday), QuietWeeks.Replace("SAY", InBoth(words), StringComparison.Ordinal),
+            ["properties.list", Outlook, "marketing.campaigns", "marketing.audiences", PrepareCampaign], [], string.Empty)),
         Script("free-night-offer", "FreeNightOffer", Before("beforeCheckin", 48), FreeNight, [StayCheckChangeTool.Name, StayOfferChangeTool.Name]),
         // CasaZen reads the receipts from the portal once a day, in the morning, and has no event for one that arrives: the flow looks after that hour.
         Script("file-alloggiati-receipts", "FileAlloggiatiReceipts", At("09:00"), FileReceipts, ["compliance.proof.attach"]),
@@ -72,7 +82,7 @@ internal static partial class BuilderRecipes
                 && AgentFlowDefinitionValidator.Validate(written.Definition, abilities.Vocabulary).Count == 0)
             {
                 ready.Add(new BuilderReadyFlow(
-                    recipe.Key, BuilderRecipeTexts.Get($"{recipe.Texts}Name", language), BuilderRecipeTexts.Get($"{recipe.Texts}Does", language), written.Definition, written.Scripts)
+                    recipe.Key, BuilderRecipeTexts.Get($"{recipe.Texts}Name", language), written.Definition.Goal!.Text, written.Definition, written.Scripts)
                 {
                     Origin = BuilderReadyOrigin.Recipe,
                     Routines = written.Routines,
@@ -102,8 +112,29 @@ internal static partial class BuilderRecipes
             new AgentFlowDefinition { Goal = new AgentFlowGoal { Text = words["Does"] }, Steps = [step], Limits = new AgentFlowLimits(), Ask = [] }, [], [new AgentRoutineDraft(Step, routine)]);
     });
 
-    private static Recipe Script(string key, string texts, AgentFlowTrigger start, string code, IReadOnlyList<string> functions, IReadOnlyList<string>? asks = null) => new(key, texts, (words, _) =>
-        new Written(DefinitionOf(words, start, [ScriptStep(words, functions)], asks ?? []), [new AgentScriptDraft(Step, code, words["Explains"], functions)], []));
+    private static Recipe Script(string key, string texts, AgentFlowTrigger start, string code, IReadOnlyList<string> functions, IReadOnlyList<string>? asks = null) =>
+        new(key, texts, (words, _) => ScriptOf(words, start, code, functions, asks ?? [], string.Empty));
+
+    // Who cannot read the revenue strategy, or has it switched off, gets the same flow with the usual numbers.
+    private static Recipe Priced(string key, string texts, string code, IReadOnlyList<string> functions, string asks) => new(key, texts, (words, abilities) =>
+        abilities.Find(Strategy) is null
+            ? ScriptOf(words, At("08:00", Monday), code.Replace("STRATEGY", "{}", StringComparison.Ordinal), functions, [asks], string.Empty)
+            : ScriptOf(words, At("08:00", Monday), code.Replace("STRATEGY", "casazen.revenue.strategy({})", StringComparison.Ordinal), [Strategy, .. functions], [asks], "Strategy"));
+
+    private static Written ScriptOf(RecipeWords words, AgentFlowTrigger start, string code, IReadOnlyList<string> functions, IReadOnlyList<string> asks, string variant)
+    {
+        var definition = DefinitionOf(words, start, [ScriptStep(words, functions)], asks);
+        return new Written(definition with { Goal = definition.Goal! with { Text = words[$"Does{variant}"] } }, [new AgentScriptDraft(Step, code, words[$"Explains{variant}"], functions)], []);
+    }
+
+    // The e-mail is written in the language of the organization, which is not always the one of who switches the flow on.
+    private static string InBoth(RecipeWords words) => AgentJson.Serialize(new { it = In(words, Languages[0]), en = In(words, Languages[1]) });
+
+    private static object In(RecipeWords words, string language) => new
+    {
+        subject = BuilderRecipeTexts.Get($"{words.Texts}Subject", language),
+        text = BuilderRecipeTexts.Get($"{words.Texts}Text", language),
+    };
 
     private static AgentFlowDefinition DefinitionOf(RecipeWords words, AgentFlowTrigger start, IReadOnlyList<AgentFlowStep> steps, IReadOnlyList<string> asks) => new()
     {

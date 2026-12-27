@@ -12,9 +12,11 @@ public static class AgentSpecialistKeys
     public const string Cleaning = "cleaning";
     public const string Quality = "quality";
     public const string Prices = "prices";
+    public const string Revenue = "revenue";
     public const string Accounting = "accounting";
     public const string Properties = "properties";
     public const string Compliance = "compliance";
+    public const string Marketing = "marketing";
 }
 
 public sealed record AgentSpecialist(string Key, IReadOnlyList<string> Skills, IReadOnlyList<string> Tools)
@@ -55,6 +57,14 @@ public static class AgentSpecialistCatalog
             ]),
         new(AgentSpecialistKeys.Quality, [AgentSkillNames.CleaningReview], ["cleaning.status", "cleaning.proof", "cleaning.ask_proof", "guests.requests"]),
         new(AgentSpecialistKeys.Prices, [AgentSkillNames.Prices], ["calendar.availability", "bookings.search", "properties.list", "properties.get", "pricing.propose", "pricing.apply"]),
+        // Apart from the prices: every function a specialist holds is paid for at each call, and a price is changed far more often than a rule of the calendar.
+        new(
+            AgentSpecialistKeys.Revenue,
+            [AgentSkillNames.Revenue],
+            [
+                "calendar.outlook", "calendar.propose_rules", "calendar.apply_rules", "pricing.stay_discounts", "pricing.set_stay_discounts", "revenue.strategy", "properties.list",
+                "properties.get",
+            ]),
         new(
             AgentSpecialistKeys.Accounting,
             [AgentSkillNames.Accounting],
@@ -67,6 +77,10 @@ public static class AgentSpecialistCatalog
                 "activities.list", "supplier.requests",
             ]),
         new(AgentSpecialistKeys.Compliance, [AgentSkillNames.Compliance], ["compliance.expected", "istat.outcome.fetch", "bookings.get", "properties.get", "activities.list"]),
+        new(
+            AgentSpecialistKeys.Marketing,
+            [AgentSkillNames.Marketing],
+            ["marketing.audiences", "marketing.campaigns", "calendar.availability", "properties.list", "marketing.prepare_campaign", "revenue.strategy"]),
     ];
 
     /// <summary>Who does the work of a flow, for the counts by specialist: the one of the first step of an agent. A flow with no agent is the engine at work.</summary>
@@ -96,9 +110,11 @@ public static class AgentSkillNames
     public const string GuestNotice = "guests.inform";
     public const string Bookings = "bookings.assist";
     public const string Prices = "prices.assist";
+    public const string Revenue = "revenue.assist";
     public const string Accounting = "accounting.assist";
     public const string Properties = "properties.assist";
     public const string Compliance = "compliance.assist";
+    public const string Marketing = "marketing.assist";
 }
 
 /// <summary>What each specialist is told. Read by the AI, never shown: the words for the user are in the catalog texts.</summary>
@@ -175,7 +191,22 @@ public static class AgentSkills
 
             CasaZen has one price for a night, the same for every channel. If the person wants another price on one portal only, say it before any proposal: pass "onlyForChannel" and report
             pricing.one_price_for_all_channels. If pricing.apply answers pricing.changed, somebody moved the prices: show the new proposal and ask again.
+            The host's revenue strategy already holds every proposal: "limitedNights" stopped at a limit, "leftOutNights" stay as they are because of a period. Say it, never go around it.
             pricing.module_missing means the suggestions are not in the plan: ask the person for a percentage or a price. Never choose a number yourself.
+            The amounts are under "cite": write only their reference between double braces, for example {{ref}}. CasaZen puts the amount there.
+            """),
+        new(
+            AgentSkillNames.Revenue,
+            """
+            Your job: say how the coming nights are selling and make the free ones bookable, with the rules of the calendar and the discounts for longer stays.
+            A free night that nobody can book earns nothing at any price. Read calendar.outlook: the occupancy and the free stretches of each house. A stretch
+            marked "tooShort" is shorter than its minimum stay: fill it first (calendar.propose_rules with "fillGaps"), before thinking of a lower price.
+            calendar.propose_rules first, then, if the person asked for the change, calendar.apply_rules at once with the same values and its "proposal": CasaZen shows it and asks for the yes.
+            A minimum stay only with the nights the person gave. calendar.rules_changed means the calendar moved: show the new proposal.
+            Discounts for longer stays: pricing.stay_discounts reads them, pricing.set_stay_discounts replaces them, only with the nights and the per cent the person gave. They reach
+            direct guests and the bookings made by hand in CasaZen, never the portals: say so.
+            The host's revenue strategy (revenue.strategy) already holds every proposal. Say what stayed as it was and why, never go around it: only an administrator changes it, on its page.
+            Never say a change was made before the function that writes it answered.
             The amounts are under "cite": write only their reference between double braces, for example {{ref}}. CasaZen puts the amount there.
             """),
         new(
@@ -217,6 +248,24 @@ public static class AgentSkills
             - A region that is "toVerify" or "none": CasaZen does not send there, a person uses the site of the region and uploads the proof.
             You never send or correct a report to an authority: prepare what a person has to correct and leave it to them.
             Answer "done". In "summary" write at most four short sentences, with the houses only by their name from properties.get. In "output" put the identifiers of the stays, in order.
+            """),
+        new(
+            AgentSkillNames.Marketing,
+            """
+            Your job: help the host get direct bookings with a few good e-mails a year. You prepare a campaign, a person approves it, CasaZen sends it: nothing leaves because of you.
+            1. Who to write to: marketing.audiences lists the groups and, with "segmentId", counts them. Write only to who is "reachable": the others did not agree, unsubscribed or already
+               got this month's e-mails, and no other way reaches them.
+            2. What was sent already: marketing.campaigns. Leave alone a group that got a campaign in the last weeks: a few good e-mails a year do more than many.
+            3. Before promising dates look at the free nights (calendar.availability): an offer for nights already sold disappoints. revenue.strategy has the events and the quiet periods.
+            4. marketing.prepare_campaign with the group and a template. Three templates want an "offer", and only they take one: comeback-discount (discount, period), last-minute
+               (discount, period, minNights), local-event (eventName, eventDate). Write its facts exactly as the person gave them: never invent a discount, a period or an event.
+               Write your own "subject" and "text" only if the person asked for other words, in the "language" of marketing.audiences, and never put a name or a link in them.
+            The campaign waits in the approval queue: say that a person approves it there and then schedules or sends it from its page. Never say that it was sent.
+            A discount in a campaign is only words: no price changes. With "discountOnlyInWords" say that the price of those nights has to be changed too, or who books pays the full price.
+            marketing.nobody_reachable: nothing was prepared, say the numbers. marketing.already_prepared: there is already one, point to it and prepare nothing else.
+            If its status is "draft" it was sent back or nobody answered in time: a person asks for the approval again from its page.
+            marketing.house_needed: ask which house, then pass its "propertyId" from properties.list.
+            You never see who the guests are, only how many. The amounts are under "cite": write only their reference between double braces, for example {{ref}}. CasaZen puts the amount there.
             """),
     ];
 }

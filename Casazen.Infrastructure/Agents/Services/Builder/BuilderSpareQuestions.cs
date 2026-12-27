@@ -221,6 +221,7 @@ internal static partial class BuilderSpareQuestions
     }
 
     // «Notti 24, 25 e 26 (checkout il 27), o solo 24 e 25?» to who wrote «dal 24 al 26»: the days are theirs, and the one after the last is the day the guest leaves.
+    // «Tre notti: 24, 25 e 26» only counts them.
     private static bool IsAboutTheirDays(SaidQuestion asked, string wrote)
     {
         if (asked.Options is not { Count: >= 2 } options || NumbersOf(wrote) is not { } numbers || PeriodsOf(wrote, numbers) is not { Count: > 0 } periods)
@@ -229,7 +230,7 @@ internal static partial class BuilderSpareQuestions
         var words = WordsOf(wrote).ToHashSet(StringComparer.Ordinal);
         return options.All(option => NumbersOf(option.Label) is { Count: > 0 } days
             && days.TrueForAll(day => day.Role is null && periods.Exists(period => period.From <= day.Value && day.Value <= period.To + 1))
-            && WordsOf(option.Label).TrueForAll(word => words.Contains(word) || OfTheCalendar.Contains(word)));
+            && WordsOf(option.Label).TrueForAll(word => words.Contains(word) || OfTheCalendar.Contains(word) || BuilderAnswerWords.NumberOf(word) is not null));
     }
 
     private static List<string> WordsOf(string text) => [.. ProductWords.Of(text).Where(word => !char.IsAsciiDigit(word[0]))];

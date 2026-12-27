@@ -118,7 +118,7 @@ public sealed partial class BuilderActions(IAgentToolRunner runner, IAgentToolCa
                         continue;
                     }
 
-                    if (!isTold && (onlyAYes || BuilderSpareQuestions.IsAnsweredByTheirWords(sure, context.Said)) && NextOf(state, given) is { } going)
+                    if (!isTold && (onlyAYes || BuilderSpareQuestions.IsAnsweredByTheirWords(sure, context.Said)) && NextOf(state, given, near) is { } going)
                     {
                         isTold = true;
                         invalid++;
@@ -397,15 +397,15 @@ public sealed partial class BuilderActions(IAgentToolRunner runner, IAgentToolCa
             ? state with { Turns = [.. state.Turns.SkipLast(1), read with { Result = AgentToolInput.With(read.Result, new { note = "the person only asked what is there: tell them what you read here, with status done. Ask them nothing" }) }] }
             : state;
 
-    // What the job goes on with: the read that prepares what writes, when there is one, and else what writes. With no function named by who understood the request, the
-    // only read that prepares a write is the one.
-    private static string? NextOf(AgentRequestState state, IReadOnlyList<AgentToolDescriptor> given)
+    // What the job goes on with: the read that prepares what writes, when there is one, and else what writes. With no function named by who understood the request, it is
+    // the read that prepares a write and is nearest to their words.
+    private static string? NextOf(AgentRequestState state, IReadOnlyList<AgentToolDescriptor> given, IReadOnlyList<string> near)
     {
         bool IsCalled(string name) => state.Turns.Any(turn => turn.Tool == name);
 
         var writes = given.Where(tool => tool.Effect != AgentToolEffect.Read && state.Functions.Contains(tool.Name, StringComparer.Ordinal) && !IsCalled(tool.Name)).Select(tool => tool.Name).ToList();
         var reads = given.Where(tool => tool.Prepares is { } next && !IsCalled(tool.Name) && !IsCalled(next.Tool) && (writes.Contains(next.Tool) || state.Functions.Count == 0)).Select(tool => tool.Name).ToList();
-        return reads.Count == 1 || (reads.Count > 1 && writes.Count > 0) ? reads[0] : writes.FirstOrDefault();
+        return reads.Count == 1 || (reads.Count > 1 && writes.Count > 0) ? reads[0] : writes.FirstOrDefault() ?? near.FirstOrDefault(reads.Contains);
     }
 
     private static bool IsOnlyALook(BuilderContext context, AgentRequestState state) =>

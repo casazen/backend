@@ -3,6 +3,7 @@ using Casazen.Core.Cleaning.Contracts;
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Exceptions;
+using Casazen.Core.ServiceRequests;
 using Casazen.Core.Services;
 using Casazen.Core.Suppliers;
 using Casazen.Core.Utilities;
@@ -32,10 +33,15 @@ internal static class BookingCleaningReader
             .FirstOrDefaultAsync(s => s.OrgId == orgId && s.PropertyId == propertyId && s.Active, cancellationToken);
 
     public static IQueryable<ServiceRequest> Requests(AppDbContext db, Guid orgId, Guid bookingId) =>
+        AllRequests(db, orgId, bookingId).OnlyVisibleToHost();
+
+    public static async Task<List<ServiceRequest>> RequestsAtAsync(AppDbContext db, Guid orgId, Guid bookingId, DateTime moment, CancellationToken cancellationToken) =>
+        [.. ServiceRequestPast.VisibleToHostAt(await AllRequests(db, orgId, bookingId).Include(r => r.Group).ToListAsync(cancellationToken), moment)];
+
+    private static IQueryable<ServiceRequest> AllRequests(AppDbContext db, Guid orgId, Guid bookingId) =>
         db.ServiceRequests
             .IgnoreQueryFilters([AppDbContext.TenantQueryFilter])
             .AsNoTracking()
-            .OnlyVisibleToHost()
             .Where(r => r.OrgId == orgId
                         && r.RentalContext == ServiceRequestRentalContext.ShortRent
                         && r.Category == ServiceCategories.Cleaning

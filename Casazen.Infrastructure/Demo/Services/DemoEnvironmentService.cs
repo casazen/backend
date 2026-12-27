@@ -164,6 +164,7 @@ public partial class DemoEnvironmentService(
         await RemoveShowcaseCrmAsync(orgId, cancellationToken);
         await RemoveShowcaseFiscalIssuerProfilesAsync(orgId, cancellationToken);
         await RemoveShowcaseOnboardingAsync(orgId, cancellationToken);
+        await RemoveShowcaseRevenueStrategyAsync(orgId, cancellationToken);
         var removed = await RemoveShowcaseAsync(orgId, cancellationToken);
         await RemoveShowcaseHostInvitesAsync(orgId, cancellationToken);
         var unpublished = removeUnpublished ? await RemoveUnpublishedAsync(orgId, cancellationToken) : 0;
@@ -174,6 +175,8 @@ public partial class DemoEnvironmentService(
             await CreateShowcasePropertyAsync(orgId, ownerId, template, cancellationToken);
             created++;
         }
+
+        await SeedRevenueStrategyAsync(orgId, ownerId, cancellationToken);
 
         await SeedCrmProfilesAsync(orgId, cancellationToken);
 

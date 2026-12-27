@@ -22,9 +22,15 @@ public sealed record SupplierPaymentCase(
 {
     public bool IsReady => Standing == SupplierPaymentStanding.ToPay && Amount > 0;
 
-    /// <summary>The same job on the day it was finished: a trial looks at jobs of the past, almost always paid since.</summary>
-    public SupplierPaymentCase WhenFinished() =>
-        Standing == SupplierPaymentStanding.Paid ? this with { Standing = LeavesByItself ? SupplierPaymentStanding.StartsByItself : SupplierPaymentStanding.ToPay } : this;
+    public DateTime? CompletedAt { get; init; }
+
+    /// <summary>
+    /// The same job on the day it was finished: a trial looks at jobs of the past, almost always paid since. One that starts from a late cleaning looks at them from the moment it
+    /// was late, when the late one was not finished.
+    /// </summary>
+    public SupplierPaymentCase WhenFinished(DateTime? lateAt = null) =>
+        lateAt is not null && !(CompletedAt <= lateAt) ? this with { Standing = SupplierPaymentStanding.NotFinished }
+        : Standing == SupplierPaymentStanding.Paid ? this with { Standing = LeavesByItself ? SupplierPaymentStanding.StartsByItself : SupplierPaymentStanding.ToPay } : this;
 }
 
 /// <summary>The activity «Pronto da pagare»: the amount, how the work was left and the way to the page where the person pays. It moves no money and asks nothing to the payment service.</summary>

@@ -1,11 +1,13 @@
-using System.Globalization;
 using System.Text.Json;
 using Casazen.Core.Agents;
 using Casazen.Core.Agents.Contracts;
 using Casazen.Core.Agents.Enums;
 using Casazen.Core.Agents.Models;
+using Casazen.Core.Calendar.Contracts;
+using Casazen.Core.Calendar.Services;
 using Casazen.Core.Exceptions;
 using Casazen.Core.Pricing.Contracts;
+using Casazen.Core.Pricing.Enums;
 using Casazen.Core.Services;
 
 namespace Casazen.Infrastructure.Agents.Tools;
@@ -18,6 +20,7 @@ public static class PricingToolCodes
     public const string Changed = "pricing.changed";
     public const string Applied = "pricing.applied";
     public const string AlreadyApplied = "pricing.already_applied";
+    public const string HeldByStrategy = "pricing.held_by_strategy";
 }
 
 public sealed record PriceChangeInput(
@@ -62,7 +65,7 @@ public static class PriceChangeSchemas
           "type": "object",
           "properties": {
         {{Fields}},
-            "proposal": { "type": "string", "pattern": "^[a-p]{16}-[a-p]{16}$", "description": "The code pricing.propose gave for these same values." }
+            "proposal": { "type": "string", "pattern": "{{CalendarProposalMark.Pattern}}", "description": "The code pricing.propose gave for these same values." }
           },
           "required": ["propertyIds", "from", "to", "how", "proposal"],
           "additionalProperties": false
@@ -87,7 +90,7 @@ public abstract class PriceTool : AgentTool<PriceChangeInput>
             "housePrice" => PriceProposalMode.Clear,
             _ => null,
         };
-        return mode is not { } known || (input.NotBelow is { } least && input.NotAbove is { } most && least > most) || input.To.DayNumber - input.From.DayNumber >= Core.Pricing.Services.PriceProposalRules.MaxNights
+        return mode is not { } known || (input.NotBelow is { } least && input.NotAbove is { } most && least > most) || input.To.DayNumber - input.From.DayNumber >= CalendarProposalLimits.MaxNights
             ? null
             : new PriceProposalRequest(input.PropertyIds, input.From, input.To, known)
             {
@@ -133,9 +136,19 @@ public abstract class PriceTool : AgentTool<PriceChangeInput>
                 moreChanges = periods.Count > most ? periods.Count - most : (int?)null,
                 nightsAlreadyTaken = house.Nights.Count(night => night is { Changes: true, Taken: true }),
                 keptBecauseWrittenByHand = house.Nights.Count(night => night.Why == PriceReason.WrittenByHand),
+                limitedNights = RevenueStrategyFacts.Count(house.Nights.Select(night => night.Hold), RevenueHold.Limited),
+                leftOutNights = RevenueStrategyFacts.Count(house.Nights.Select(night => night.Hold), RevenueHold.LeftOut),
             };
         }).ToList();
-        return new { proposal = proposal.Mark.ToString(), changedNights = proposal.ChangedNights, onePriceForAllChannels = true, houses, cite };
+        return new
+        {
+            proposal = proposal.Mark.ToString(),
+            changedNights = proposal.ChangedNights,
+            onePriceForAllChannels = true,
+            houses,
+            periods = proposal.LeftOutFor.Count > 0 ? RevenueStrategyFacts.Named(proposal.LeftOutFor) : null,
+            cite,
+        };
     }
 
     protected static object ChannelsOf(PriceProposalHouse house) => house.Channels.Select(channel => new { name = channel.Name, receivesPrice = channel.Receives, way = channel.Way }).ToList();
@@ -145,21 +158,20 @@ public abstract class PriceTool : AgentTool<PriceChangeInput>
         ArgumentNullException.ThrowIfNull(proposal);
         ArgumentNullException.ThrowIfNull(request);
 
-        var changed = proposal.Houses.SelectMany(house => house.Nights.Where(night => night.Changes).Select(night => (house.Currency, Night: night))).ToList();
-        var facts = new Dictionary<string, string>(StringComparer.Ordinal)
-        {
-            ["houses"] = string.Join(", ", proposal.Houses.Where(house => house.Nights.Any(night => night.Changes)).Select(house => house.Name)),
-            ["from"] = Day(changed.Min(item => item.Night.Date)),
-            ["to"] = Day(changed.Max(item => item.Night.Date)),
-            ["nights"] = changed.Count.ToString(CultureInfo.InvariantCulture),
-            ["before"] = Range(changed.Select(item => (item.Night.Before, item.Currency))),
-            ["after"] = Range(changed.Select(item => (item.Night.After, item.Currency))),
-        };
-        if (proposal.Houses.SelectMany(house => house.Channels).Where(channel => channel.Receives).Select(channel => channel.Name).Distinct(StringComparer.OrdinalIgnoreCase).ToList() is { Count: > 0 } reached)
-            facts["channels"] = string.Join(", ", reached);
-        if (proposal.Houses.SelectMany(house => house.Channels).Where(channel => !channel.Receives).Select(channel => channel.Name).Distinct(StringComparer.OrdinalIgnoreCase).ToList() is { Count: > 0 } left)
-            facts["byHand"] = string.Join(", ", left);
+        // Only the houses that change: the channels of the others have nothing to receive and nothing to be repeated by hand.
+        var changing = proposal.Houses.Where(house => house.Nights.Any(night => night.Changes)).ToList();
+        var changed = changing.SelectMany(house => house.Nights.Where(night => night.Changes).Select(night => (house.Currency, Night: night))).ToList();
+        var facts = CalendarProposalFacts.Of(changing.Select(house => house.Name), [.. changed.Select(item => item.Night.Date)], changing.SelectMany(house => house.Channels));
+        facts["before"] = Range(changed.Select(item => (item.Night.Before, item.Currency)));
+        facts["after"] = Range(changed.Select(item => (item.Night.After, item.Currency)));
+        RevenueStrategyFacts.AddTo(facts, proposal.Houses.SelectMany(house => house.Nights).Select(night => night.Hold).ToList(), proposal.LeftOutFor);
         return facts;
+    }
+
+    protected static string NothingToChangeOf(PriceProposal proposal)
+    {
+        ArgumentNullException.ThrowIfNull(proposal);
+        return proposal.IsHeld ? PricingToolCodes.HeldByStrategy : PricingToolCodes.NothingToChange;
     }
 
     /// <summary>The suggestions of a house are off, or its base price is missing: only the person can change it, on the page of its prices.</summary>
@@ -176,29 +188,14 @@ public abstract class PriceTool : AgentTool<PriceChangeInput>
     protected static IReadOnlyList<AgentEvidence> Evidence(PriceProposal proposal)
     {
         ArgumentNullException.ThrowIfNull(proposal);
-        return [new AgentEvidence("calendar", proposal.Houses is [var only] ? $"/app/short-rent/properties/{only.PropertyId:D}/pricing" : "/app/short-rent/calendar")];
+        return [new AgentEvidence("calendar", proposal.Houses is [var only] ? $"/app/short-rent/properties/{only.PropertyId:D}/pricing" : "/app/short-rent/bookings/calendar")];
     }
 
     protected static IEnumerable<(DateOnly From, DateOnly To, int Nights, decimal Before, decimal After, PriceReason Why)> PeriodsOf(PriceProposalHouse house)
     {
         ArgumentNullException.ThrowIfNull(house);
-
-        (DateOnly From, DateOnly To, int Nights, decimal Before, decimal After, PriceReason Why)? open = null;
-        foreach (var night in house.Nights.Where(night => night.Changes))
-        {
-            if (open is { } period && period.To.AddDays(1) == night.Date && period.Before == night.Before && period.After == night.After && period.Why == night.Why)
-            {
-                open = period with { To = night.Date, Nights = period.Nights + 1 };
-                continue;
-            }
-
-            if (open is { } done)
-                yield return done;
-            open = (night.Date, night.Date, 1, night.Before, night.After, night.Why);
-        }
-
-        if (open is { } last)
-            yield return last;
+        return CalendarChangePeriods.Runs(house.Nights.Where(night => night.Changes), night => night.Date, night => (night.Before, night.After, night.Why))
+            .Select(run => (run.From, run.To, run.Nights, run.Value.Before, run.Value.After, run.Value.Why));
     }
 
     private static string Range(IEnumerable<(decimal Price, string Currency)> prices) => string.Join(
@@ -208,8 +205,6 @@ public abstract class PriceTool : AgentTool<PriceChangeInput>
             var (least, most, currency) when least == most => AgentAmounts.Format(least, currency),
             var (least, most, currency) => $"{AgentAmounts.Format(least, currency)} – {AgentAmounts.Format(most, currency)}",
         }));
-
-    private static string Day(DateOnly day) => day.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture);
 }
 
 public sealed class PricingProposeTool(IPriceProposalService prices, AgentToolReach reach) : PriceTool
@@ -243,7 +238,7 @@ public sealed class PricingProposeTool(IPriceProposalService prices, AgentToolRe
         if (!string.IsNullOrWhiteSpace(input.OnlyForChannel))
             return Refused(PricingToolCodes.OnePriceForAll, new { houses = proposal.Houses.Select(house => new { propertyId = house.PropertyId, name = house.Name, channels = ChannelsOf(house) }).ToList() });
         if (proposal.ChangedNights == 0)
-            return Done(OutputOf(proposal), PricingToolCodes.NothingToChange);
+            return Done(OutputOf(proposal), NothingToChangeOf(proposal));
 
         return Done(OutputOf(proposal), PricingToolCodes.Proposed) with
         {
@@ -284,10 +279,10 @@ public sealed class PricingApplyTool(IPriceProposalService prices, AgentToolReac
                 return there;
             }
 
-            if (!string.Equals(now.Mark.ToString(), mark, StringComparison.Ordinal))
+            if (!now.Mark.Is(mark))
                 return Refused(PricingToolCodes.Changed, OutputOf(now));
             if (now.ChangedNights == 0)
-                return Refused(PricingToolCodes.NothingToChange, OutputOf(now));
+                return Refused(NothingToChangeOf(now), OutputOf(now));
 
             return new AgentToolResult(
                 AgentStepOutcome.NeedsConfirmation, Name, AgentJson.ToElement(OutputOf(now)), new AgentConfirmationRequest(Name, null, null, Facts(now, request), null) { Input = SeenBy(now, request) });
@@ -296,9 +291,9 @@ public sealed class PricingApplyTool(IPriceProposalService prices, AgentToolReac
         var (outcome, proposal) = await prices.ApplyAsync(scope, request, mark, call.UserId, ct);
         return outcome switch
         {
-            PriceApplyOutcome.Changed => Refused(PricingToolCodes.Changed, OutputOf(proposal)),
-            PriceApplyOutcome.NothingToChange => Refused(PricingToolCodes.NothingToChange),
-            PriceApplyOutcome.AlreadyApplied => Done(new { applied = true }, PricingToolCodes.AlreadyApplied) with { Evidence = Evidence(proposal) },
+            CalendarProposalOutcome.Changed => Refused(PricingToolCodes.Changed, OutputOf(proposal)),
+            CalendarProposalOutcome.NothingToChange => Refused(NothingToChangeOf(proposal)),
+            CalendarProposalOutcome.AlreadyApplied => Done(new { applied = true }, PricingToolCodes.AlreadyApplied) with { Evidence = Evidence(proposal) },
             _ => Done(new { applied = true, changedNights = proposal.ChangedNights, houses = proposal.Houses.Select(house => new { propertyId = house.PropertyId, channels = ChannelsOf(house) }).ToList() }, PricingToolCodes.Applied) with
             {
                 Confirmation = new AgentConfirmationRequest(Name, null, null, Facts(proposal, request), null),
@@ -308,7 +303,7 @@ public sealed class PricingApplyTool(IPriceProposalService prices, AgentToolReac
     }
 
     /// <summary>What the person looks at before the yes: the change of the calendar when it is one, night by night otherwise.</summary>
-    private static AgentQuestionInput SeenBy(PriceProposal proposal, PriceProposalRequest request) => request.Mode is PriceProposalMode.Set or PriceProposalMode.Clear
+    private static AgentQuestionInput SeenBy(PriceProposal proposal, PriceProposalRequest request) => request.Mode is PriceProposalMode.Set or PriceProposalMode.Clear && !proposal.IsHeld
         ? new AgentQuestionInput(CalendarChangeInput, AgentJson.ToElement(new
         {
             propertyIds = request.PropertyIds,

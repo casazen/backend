@@ -37,11 +37,15 @@ public class AgentEndpointCoverageTests
         ["PropertiesController.Update"] = "properties.update",
         ["PropertiesController.UpdateCin"] = "properties.set_cin",
         ["PropertyListingDataController.PutRooms"] = "properties.update",
+        ["PropertyListingDataController.PutStayDiscounts"] = "pricing.set_stay_discounts",
         ["ServiceRequestsController.AcceptProposal"] = "supplier.accept_offer",
         ["ServiceRequestsController.AcceptQuote"] = "supplier.accept_offer",
         ["ServiceRequestsController.RejectProposal"] = "supplier.decline_offer",
         ["ServiceRequestsController.RejectQuote"] = "supplier.decline_offer",
         ["ServiceRequestsController.Remind"] = "supplier.remind",
+        ["MarketingTemplatesController.Apply"] = "marketing.prepare_campaign",
+        ["MarketingStudioController.Draft"] = "marketing.prepare_campaign",
+        ["CampaignsController.SubmitForApproval"] = "marketing.prepare_campaign",
     };
 
     // Where a tool does not ask what the policy of its endpoint asks, and why that is right. A tool that asks less than its screen does not go here: it gets the permission of the screen.
@@ -55,6 +59,8 @@ public class AgentEndpointCoverageTests
     private static readonly Dictionary<string, string> OtherModule = new(StringComparer.Ordinal)
     {
         ["PricingAdapterController.ApplySuggestions"] = "The module sells the suggested prices and pricing.apply never reads them: it writes the prices somebody chose, as the calendar does in every plan.",
+        ["MarketingTemplatesController.Apply"] = "What the tool prepares is a campaign, and the campaigns are sold with the CRM: it asks for more than the page of the templates, never for less.",
+        ["MarketingStudioController.Draft"] = "What the tool prepares is a campaign, and the campaigns are sold with the CRM: it asks for more than the page of the contents, never for less.",
     };
 
     // Who may call an endpoint already says that it is not the work of the agents of a workspace.
@@ -115,7 +121,7 @@ public class AgentEndpointCoverageTests
         ("The rules the agents work under: an agent never changes its own.",
         [
             "AgentFlowsController.*", "AgentMemoryController.*", "AgentRequestsController.*", "AgentRunsController.*",
-            "AgentSettingsController.*", "AgentSuggestionsController.*", "AgentTemplatesController.*", "RoutinesController.*",
+            "AgentSettingsController.*", "AgentSuggestionsController.*", "AgentTemplatesController.*", "RevenueStrategyController.*", "RoutinesController.*",
         ]),
         ("It belongs to the person who is signed in: their account, their devices, what they accepted.",
         [
@@ -135,7 +141,7 @@ public class AgentEndpointCoverageTests
     ];
 
     // How many endpoints still wait for a tool or for a reason. It only goes down: lower it when a tool takes one of them.
-    private const int WaitingAtMost = 497;
+    private const int WaitingAtMost = 441;
 
     private static readonly IReadOnlyDictionary<string, string?> Endpoints = Read(AudienceOf);
 

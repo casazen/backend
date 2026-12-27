@@ -49,6 +49,23 @@ internal static class BuilderWords
         pubblicare pubblic* publish* portal* airbnb annunc* listing*
         sostituire sostitu* replac* altro another
         sollecito sollecit* remind*
+        minimo minim* minimum
+        buco buchi gap gaps orfan* orphan* isolat*
+        occupazione occupaz* occupanc* riempi* vendendo vendut* selling sold
+        chiuso chius* chiud* closed close closing
+        lungo lung* long longer weekly monthly settimanal* mensil*
+        campagna campagn* campaign* mailing promozion* promotion* promo
+        destinatario destinatar* recipient* audienc* pubblico segment* grupp* group groups iscritt* raggiung* reach
+        consenso consens* consent* disiscri* unsubscrib*
+        social instagram facebook post storie stories
+        pubblicita pubblicit* advert* ads sponsor*
+        diretta dirette diretto diretti direct
+        codice codic* code codes coupon voucher
+        festa festiv* feste event* fier* fair holiday* natale christmas pasqua easter ferragosto capodanno ponte ponti stagion* season*
+        commissione commission* fee fees
+        obiettivo obiettiv* target goal
+        domanda demand
+        strategia strateg*
         """;
 
     /// <summary>Every function is about a house or a stay: alone, these ideas say nothing of what is wanted.</summary>

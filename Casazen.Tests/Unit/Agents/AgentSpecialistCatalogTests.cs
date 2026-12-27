@@ -48,10 +48,12 @@ public partial class AgentSpecialistCatalogTests
         Assert.Equal(["guests.send_house_notice", "guests.reply", "guide.save_section"], AgentSpecialistCatalog.Find(AgentSpecialistKeys.Guests)!.Tools.Intersect(writes));
         Assert.Equal(["bookings.create", "stays.offer_change", "stays.say_not_possible"], AgentSpecialistCatalog.Find(AgentSpecialistKeys.Bookings)!.Tools.Intersect(writes));
         Assert.Equal(["pricing.apply"], AgentSpecialistCatalog.Find(AgentSpecialistKeys.Prices)!.Tools.Intersect(writes));
+        Assert.Equal(["calendar.apply_rules", "pricing.set_stay_discounts"], AgentSpecialistCatalog.Find(AgentSpecialistKeys.Revenue)!.Tools.Intersect(writes));
         Assert.Equal(
             ["properties.create", "properties.update", "properties.set_cin", "properties.publish"], AgentSpecialistCatalog.Find(AgentSpecialistKeys.Properties)!.Tools.Intersect(writes));
         Assert.Equal(["supplier.payment.prepare"], AgentSpecialistCatalog.Find(AgentSpecialistKeys.Accounting)!.Tools.Intersect(writes));
         Assert.Empty(AgentSpecialistCatalog.Find(AgentSpecialistKeys.Compliance)!.Tools.Intersect(writes));
+        Assert.Equal(["marketing.prepare_campaign"], AgentSpecialistCatalog.Find(AgentSpecialistKeys.Marketing)!.Tools.Intersect(writes));
     }
 
     // An instruction that names a tool that is not there makes the AI invent a call: every name in the text is a tool of the catalog or a code the tools answer with.
@@ -81,6 +83,6 @@ public partial class AgentSpecialistCatalogTests
         });
     }
 
-    [GeneratedRegex(@"\b(?:activities|bookings?|calendar|cleaning|guests|guide|owners|pricing|properties|stays|supplier)\.[a-z]+(?:_[a-z]+)*\b")]
+    [GeneratedRegex(@"\b(?:activities|bookings?|calendar|cleaning|guests|guide|marketing|owners|pricing|properties|stays|supplier)\.[a-z]+(?:_[a-z]+)*\b")]
     private static partial Regex Name();
 }

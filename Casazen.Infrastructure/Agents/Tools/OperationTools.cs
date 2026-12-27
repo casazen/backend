@@ -38,7 +38,7 @@ internal static class SupplierRequestStates
 
 public sealed record SupplierRequestsInput(SupplierRequestState? State, Guid? PropertyId, Guid? BookingId, string? Category, DateOnly? From, DateOnly? To, int? Limit);
 
-public sealed class SupplierRequestsTool(IHostServiceRequestReader requests, AgentToolReach reach) : AgentTool<SupplierRequestsInput>
+public sealed class SupplierRequestsTool(IHostServiceRequestReader requests, AgentToolReach reach, CleaningDesk desk) : AgentTool<SupplierRequestsInput>
 {
     private const int DefaultLimit = 20;
 
@@ -71,17 +71,24 @@ public sealed class SupplierRequestsTool(IHostServiceRequestReader requests, Age
         if (input.Category is { } category && !ServiceCategories.All.Contains(category, StringComparer.Ordinal))
             return Refused(AgentReasons.ToolInputInvalid, new { categories = ServiceCategories.All });
 
+        var past = await desk.MomentOfRequestsAsync(call.OrgId, input.BookingId, LookOf(call), ct);
+        var status = input.State is { } state ? SupplierRequestStates.ToStatus(state) : (ServiceRequestStatus?)null;
         var houses = await reach.OfAsync(call, ct);
         var found = new List<ServiceRequest>();
         var total = 0;
         foreach (var house in houses.Ask(input.PropertyId))
         {
-            var page = await requests.ListAsync(
-                houses.Host,
-                new HostServiceRequestQuery(
-                    Status: input.State is { } state ? SupplierRequestStates.ToStatus(state) : null, PropertyId: house, BookingId: input.BookingId,
-                    Category: input.Category, From: input.From, To: input.To, PageSize: limit),
-                ct);
+            var query = new HostServiceRequestQuery(
+                Status: status, PropertyId: house, BookingId: input.BookingId, Category: input.Category, From: input.From, To: input.To, PageSize: limit);
+            if (past is { } moment)
+            {
+                var then = await requests.ListAtAsync(houses.Host, query, moment, ct);
+                found.AddRange(then);
+                total += then.Count;
+                continue;
+            }
+
+            var page = await requests.ListAsync(houses.Host, query, ct);
             found.AddRange(page.Items);
             total += page.Total;
         }
