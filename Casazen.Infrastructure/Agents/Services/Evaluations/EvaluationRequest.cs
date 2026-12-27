@@ -123,7 +123,7 @@ internal sealed partial class EvaluationRequest(EvaluationPlay play, AgentReques
         if (!isRight)
         {
             if (isUnanswered)
-                why.Add(EvaluationCause.UnneededQuestion);
+                why.Add(EvaluationCause.UnneededAt(BuilderTrace.Current?.AskedAt));
             else if (example.WhyWrong(outcome, steps, play.Tools, Known(view?.State.Gap?.Missing), HasFunction) is { Length: > 0 } reasons)
                 why.Add(reasons);
             if (!startsRight)

@@ -42,6 +42,13 @@ internal static class EvaluationReport
         return [.. isExam ? groups : groups.Concat(By("kind", result => result.Kind is { } kind ? [kind] : [])).Concat(By("unseen", result => [result.IsUnseen ? "true" : "false"]))];
     }
 
+    /// <summary>How many needless questions were born in each place, the most first. A total, so the exam has it too.</summary>
+    public static IReadOnlyList<KeyValuePair<string, int>> NeedlessByStage(IReadOnlyList<AgentEvaluationResult> results) =>
+    [
+        .. results.Where(result => result.Cause == EvaluationCause.UnneededQuestion).Select(result => EvaluationCause.StageOf(result.Why)).GroupBy(stage => stage, StringComparer.Ordinal)
+            .Select(group => KeyValuePair.Create(group.Key, group.Count())).OrderByDescending(pair => pair.Value).ThenBy(pair => pair.Key, StringComparer.Ordinal),
+    ];
+
     public static EvaluationDetails Details(IReadOnlyList<AgentEvaluationResult> results)
     {
         var played = results.Where(EvaluationCause.IsAboutTheBuilder).ToList();

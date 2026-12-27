@@ -623,6 +623,46 @@ public class BuilderSkillPostgresTests(BuilderSkillFactory factory, ITestOutputH
     }
 
     [PostgresFact]
+    public async Task Question_BeforeTheFunctionIsOpened_GoesToWhoCallsIt()
+    {
+        var world = await WorldAsync();
+        var script = Thinks(
+            Understood("change", "Sconto del 15% da 14 notti su tutte le case", functions: ["pricing.set_stay_discounts"], question: Ask("Vuoi lo sconto anche per altre durate?", "choice", "Solo 14 notti", "Anche altre")),
+            Done("Lo sconto è pronto."));
+
+        var answered = await StartAsync(Client(world.OwnerId), "sconto del 15% a chi prenota due settimane o più, su tutte le case");
+
+        Assert.Equal(("done", 0), (StatusOf(answered), script.Remaining));
+    }
+
+    [PostgresFact]
+    public async Task Question_WithoutAFunction_IsReadAgainToDecide()
+    {
+        var world = await WorldAsync();
+        var script = Thinks(
+            Understood("action", "Togliere il soggiorno di La Rocca", question: Ask("Vuoi toglierlo del tutto o spostarlo?", "choice", "Toglierlo", "Spostarlo")),
+            Understood("unsupported", ""));
+
+        var answered = await StartAsync(Client(world.OwnerId), "La Rocca non viene più: togli il soggiorno");
+
+        Assert.Equal(("notPossible", 0), (StatusOf(answered), script.Remaining));
+        Assert.Contains("do not use question", script.Requests[^1].System, StringComparison.Ordinal);
+    }
+
+    [PostgresFact]
+    public async Task Question_ThatNothingBetterComesOutOf_IsAsked()
+    {
+        var world = await WorldAsync();
+        const string Asked = "Vuoi venderle in automatico o solo vederle?";
+        var script = Thinks(Understood("unclear", "", question: Ask(Asked, "choice", "Venderle", "Vederle")), Understood("unclear", ""));
+
+        var asked = await StartAsync(Client(world.OwnerId), "le notti buche attaccate a un soggiorno vendile a chi deve ancora arrivare");
+
+        var state = AgentRequestState.FromStored((await StoredAsync(IdOf(asked))).StateJson);
+        Assert.Equal((0, Asked), (script.Remaining, state.Question?.Text));
+    }
+
+    [PostgresFact]
     public async Task Flow_GivenUpOn_WhenACardSaysHow_IsAskedOnceMore()
     {
         var world = await WorldAsync();

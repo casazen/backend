@@ -24,6 +24,7 @@ public static class AgentTelemetryNames
     public const string Model = "casazen.model";
     public const string Result = "casazen.result";
     public const string Knowledge = "casazen.knowledge";
+    public const string Stage = "casazen.stage";
     public const string Alert = "casazen.alert";
     public const string Portal = "casazen.portal";
     public const string PortalPart = "casazen.portal.part";

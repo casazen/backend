@@ -4,6 +4,7 @@ using Casazen.Core.Agents.Contracts;
 using Casazen.Core.Agents.Entities;
 using Casazen.Core.Agents.Models;
 using Casazen.Core.Features;
+using Casazen.Infrastructure.Agents.Services.Builder;
 using Casazen.Infrastructure.Agents.Services.Evaluations;
 using Casazen.Infrastructure.Agents.Services.Knowledge;
 using Casazen.Tests.Fixtures;
@@ -43,6 +44,7 @@ public sealed class EvaluationTrainingPostgresTests(EvaluationFactory factory) :
 
         var unneeded = await PlayAsync(TrainingCases.Beds with { Answers = [] }, TrainingCases.BedsAnswers[..2]);
         Assert.Equal((false, AgentRequestOutcomes.Asking, EvaluationCause.UnneededQuestion), (unneeded.Passed, unneeded.Actual, unneeded.Cause));
+        Assert.Contains(EvaluationCause.StageOf(unneeded.Why), BuilderQuestionStages.All);
     }
 
     [PostgresFact]

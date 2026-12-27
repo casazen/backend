@@ -27,7 +27,10 @@ public sealed partial class BuilderConversation(
     private const string RememberThat = "Ricordati che ";
 
     /// <summary>Reads the whole conversation again and goes on from its last words.</summary>
-    internal async Task<BuilderTurn> GoOnAsync(AgentRequest request, AgentRequestState state, CancellationToken ct)
+    internal Task<BuilderTurn> GoOnAsync(AgentRequest request, AgentRequestState state, CancellationToken ct) => GoOnAsync(request, state, before: null, ct);
+
+    /// <param name="before">What was understood the first time, when it ended with a question that may be needless: it is asked only if nothing better comes out now.</param>
+    private async Task<BuilderTurn> GoOnAsync(AgentRequest request, AgentRequestState state, Understanding? before, CancellationToken ct)
     {
         state = await PlacedAsync(request, state, ct);
         var context = await ContextAsync(request, state, ct);
@@ -39,12 +42,12 @@ public sealed partial class BuilderConversation(
             context = Again(context, state = state with { Names = [.. state.Names, .. written] });
 
         using var shield = AgentPromptShield.Enter(BuilderShield.For(context.Places, state, context.Abilities));
-        var mayAsk = context.MayAsk(options.Value);
+        var mayAsk = before is null && context.MayAsk(options.Value);
         BuilderTrace.Current?.Cards.UnionWith(context.Near.Cards(context.Said).Select(card => card.Key));
         var answer = await model.AskAsync<Understanding>(
             new BuilderCall(context, BuilderSchemas.Understanding, BuilderPrompts.Understand(context, mayAsk), [new AgentModelMessage(AgentModelRole.User, BuilderPrompts.RequestOf(context))]), ct);
         if (answer.Value is not { } said)
-            return BuilderTurn.TryLater(state, answer.Failure);
+            return before?.Question is { } still ? Ask(context, still, before.Functions, BuilderQuestionStages.Understand) : BuilderTurn.TryLater(state, answer.Failure);
 
         logger.LogInformation("Request {RequestId} of org {OrgId} was understood as {Intent}", request.Id, request.OrgId, said.Intent);
         BuilderTrace.Current?.Wrote("understand", said);
@@ -61,7 +64,11 @@ public sealed partial class BuilderConversation(
         }
 
         if (question is not null)
+        {
+            BuilderQuestionStages.Asked(BuilderQuestionStages.Name);
             return BuilderTurn.Ask(state, question);
+        }
+
         if (await StayOfTheGuestAsync(context, said, ct) is { } stay)
             context = Again(context, state = state with { Names = [.. state.Names, stay] });
         // Whatever changes something is shown before the yes, and by the code: a yes asked here would be for nothing.
@@ -78,7 +85,18 @@ public sealed partial class BuilderConversation(
         }
 
         if (said.Question is { } asked && mayAsk && !IsAnswered(context, said, asked) && !IsForWhoReads(context, said) && said.Intent is not (Understanding.OpenPage or Understanding.Unsupported) && !IsAskedByAFunction(context, said) && !IsOnlyRead(context, said) && !IsForTheDraft(context, said))
-            return Ask(context, asked, said.Functions);
+        {
+            switch (BuilderFirstLook.At(context, said, asked))
+            {
+                case FirstQuestion.Ask:
+                    return Ask(context, asked, said.Functions, BuilderQuestionStages.Understand);
+                case FirstQuestion.Decide:
+                    return await GoOnAsync(request, state, said, ct);
+                default:
+                    said = said with { Intent = Understanding.Action, Question = null };
+                    break;
+            }
+        }
 
         using var known = AgentPromptShield.Enter(BuilderShield.For(context.Places, state, context.Abilities));
         return said.Intent switch
@@ -88,7 +106,8 @@ public sealed partial class BuilderConversation(
             Understanding.OpenPage when said.Page is { } page => Open(context, page, said.Reply),
             Understanding.Remember => await RememberAsync(context, said.Memory ?? said.Wish, null, ct),
             Understanding.Unsupported => Lacks(context, said),
-            _ => mayAsk ? BuilderTurn.AskAgain(state.CountingAQuestion(), AgentBuilderTexts.Of("AskWhat")) : BuilderTurn.Stop(state, NotUnderstood()),
+            _ when before?.Question is { } first => Ask(context, first, before.Functions, BuilderQuestionStages.Understand),
+            _ => mayAsk ? AskInTheirWords(state, "AskWhat", BuilderQuestionStages.Understand) : BuilderTurn.Stop(state, NotUnderstood()),
         };
     }
 
@@ -388,8 +407,10 @@ public sealed partial class BuilderConversation(
     }
 
     /// <param name="functions">What the job was understood to need, or <c>null</c> when the answer is not worth remembering.</param>
-    private static BuilderTurn Ask(BuilderContext context, SaidQuestion asked, IReadOnlyList<string>? functions)
+    /// <param name="stage">One of <see cref="BuilderQuestionStages"/>.</param>
+    private static BuilderTurn Ask(BuilderContext context, SaidQuestion asked, IReadOnlyList<string>? functions, string stage)
     {
+        BuilderQuestionStages.Asked(stage);
         var topics = context.Abilities.HasSkill ? functions : null;
         var text = BuilderPlanReader.Cut(context.Refs.InText(asked.Text), 200) ?? AgentBuilderTexts.Of("AskWhat");
         var state = context.State.CountingAQuestion();
@@ -442,6 +463,12 @@ public sealed partial class BuilderConversation(
         _ => AgentRequestQuestionKind.Person,
     };
 
+    private static BuilderTurn AskInTheirWords(AgentRequestState state, string text, string stage)
+    {
+        BuilderQuestionStages.Asked(stage);
+        return BuilderTurn.AskAgain(state.CountingAQuestion(), AgentBuilderTexts.Of(text));
+    }
+
     private async Task<BuilderTurn> ComposeAsync(BuilderContext context, Understanding said, CancellationToken ct)
     {
         var state = context.State;
@@ -456,10 +483,10 @@ public sealed partial class BuilderConversation(
             case AgentFlowCompositionOutcome.NotPossible:
                 return Stopped(context, result.Gap!, "composition");
             case AgentFlowCompositionOutcome.NeedsAnswer:
-                return Ask(context, composition.Question!, said.Functions);
+                return Ask(context, composition.Question!, said.Functions, BuilderQuestionStages.Compose);
             case AgentFlowCompositionOutcome.Invalid:
                 return context.MayAsk(options.Value)
-                    ? BuilderTurn.AskAgain(state.CountingAQuestion(), AgentBuilderTexts.Of("AskOtherWords"))
+                    ? AskInTheirWords(state, "AskOtherWords", BuilderQuestionStages.Compose)
                     : Stopped(context, new AgentRequestGap(AgentBuilderTexts.Of("GapTitle"), AgentBuilderTexts.Of("GapInvalidDetail"), null), "invalid");
             case AgentFlowCompositionOutcome.AlreadyDone:
                 return new BuilderTurn(state with { Match = result.Change, Proposal = null }, AgentRequestStatus.Match);
@@ -553,7 +580,7 @@ public sealed partial class BuilderConversation(
         switch (answer.Status)
         {
             case ActionAnswer.Ask when answer.Question is { } question && context.MayAsk(options.Value):
-                return Ask(context, question, state.Functions);
+                return Ask(context, question, state.Functions, BuilderQuestionStages.Act);
             case ActionAnswer.OpenPage when answer.Page is { } page:
                 return Open(context, page, answer.Text);
             case ActionAnswer.Cannot or ActionAnswer.OpenPage or ActionAnswer.Ask:
@@ -577,9 +604,13 @@ public sealed partial class BuilderConversation(
         if (destination?.Result is { } result)
             return BuilderTurn.Finish(context.State.Said(AgentRequestMessage.Casazen, context.Refs.InText(reply) ?? string.Empty), result);
         if (destination?.Unknown is { } unknown)
+        {
+            BuilderQuestionStages.Asked(BuilderQuestionStages.Page);
             return BuilderTurn.Ask(context.State, WhichOne(context, unknown.Kind, unknown.Words.Length > 0 ? unknown.Words : unknown.Label, []));
+        }
+
         if (destination?.Missing is { } missing)
-            return Ask(context, new SaidQuestion(AgentBuilderTexts.Of($"Missing{missing}"), missing.ToString(), null), null);
+            return Ask(context, new SaidQuestion(AgentBuilderTexts.Of($"Missing{missing}"), missing.ToString(), null), null, BuilderQuestionStages.Page);
 
         return Stopped(context, new AgentRequestGap(AgentBuilderTexts.Of("GapPermissionTitle"), AgentBuilderTexts.Of("GapPageDetail"), null), "page");
     }

@@ -1,6 +1,7 @@
 using Casazen.Core.Agents;
 using Casazen.Core.Agents.Entities;
 using Casazen.Core.Agents.Enums;
+using Casazen.Infrastructure.Agents.Services.Builder;
 using Casazen.Infrastructure.Agents.Services.Evaluations;
 using Xunit;
 
@@ -36,6 +37,22 @@ public class EvaluationReportTests
         Assert.Equal([KeyValuePair.Create(EvaluationCause.TooHeavy, 2)], details.Causes);
         Assert.Equal([KeyValuePair.Create("pulizie.ritardo", 2)], details.Families);
         Assert.Equal(["a"], details.Unstable);
+    }
+
+    [Fact]
+    public void NeedlessByStage_CountsWhereTheQuestionsAreBorn()
+    {
+        static AgentEvaluationResult Needless(string? stage)
+        {
+            var result = Result("a", false, 100, cause: EvaluationCause.UnneededQuestion);
+            result.Why = $"start_not:schedule,{EvaluationCause.UnneededAt(stage)}";
+            return result;
+        }
+
+        var found = EvaluationReport.NeedlessByStage(
+            [Needless(BuilderQuestionStages.Act), Needless(BuilderQuestionStages.Understand), Needless(BuilderQuestionStages.Understand), Needless(null), Result("b", false, 100, cause: EvaluationCause.TooHeavy), Result("c", true, 100)]);
+
+        Assert.Equal([("understand", 2), ("act", 1), ("none", 1)], found.Select(pair => (pair.Key, pair.Value)));
     }
 
     [Fact]
