@@ -511,14 +511,14 @@ public sealed class MarketingPrepareCampaignTool(
     {
         var mark = OfferMark(offer);
         return (from asset in studio.Assets(houses.Host)
-         join campaign in db.Campaigns on asset.CampaignId equals (Guid?)campaign.Id
-         where asset.Occurrence != null && asset.Occurrence.StartsWith(AgentOccurrence)
-               && asset.TemplateKey == plan.Template && asset.SegmentId == plan.Group.Id && asset.PropertyId == plan.House
-               && (campaign.Status == CampaignStatus.Draft || campaign.Status == CampaignStatus.PendingApproval
-                   || ((campaign.Status == CampaignStatus.Approved || campaign.Status == CampaignStatus.Scheduled)
-                       && (mark.Length == 0 ? !asset.Occurrence.Contains(OfferSeparator) : asset.Occurrence.EndsWith(mark))))
-         orderby campaign.CreatedAt descending
-         select campaign).AsNoTracking().FirstOrDefaultAsync(ct);
+                join campaign in db.Campaigns on asset.CampaignId equals (Guid?)campaign.Id
+                where asset.Occurrence != null && asset.Occurrence.StartsWith(AgentOccurrence)
+                      && asset.TemplateKey == plan.Template && asset.SegmentId == plan.Group.Id && asset.PropertyId == plan.House
+                      && (campaign.Status == CampaignStatus.Draft || campaign.Status == CampaignStatus.PendingApproval
+                          || ((campaign.Status == CampaignStatus.Approved || campaign.Status == CampaignStatus.Scheduled)
+                              && (mark.Length == 0 ? !asset.Occurrence.Contains(OfferSeparator) : asset.Occurrence.EndsWith(mark))))
+                orderby campaign.CreatedAt descending
+                select campaign).AsNoTracking().FirstOrDefaultAsync(ct);
     }
 
     private static string OfferMark(Dictionary<string, string> offer) => offer.Count == 0
