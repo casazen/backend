@@ -14,10 +14,12 @@ namespace Casazen.Infrastructure.Calendar.Services;
 /// </summary>
 public sealed class CalendarProposalWriter(AppDbContext db, ICalendarChangeService changes)
 {
+    /// <param name="readAgain">The nights as they are when the writing begins: the portals are asked between the first reading and this one, and the calendar can move meanwhile.</param>
     public async Task<CalendarProposalOutcome> WriteAsync(
-        HostScope scope, CalendarProposalMark now, string seen, IReadOnlyList<CalendarChangeRequest> toWrite, string userId, CancellationToken ct)
+        HostScope scope, CalendarProposalMark now, Func<Task<CalendarProposalMark>> readAgain, string seen, IReadOnlyList<CalendarChangeRequest> toWrite, string userId, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(now);
+        ArgumentNullException.ThrowIfNull(readAgain);
         ArgumentNullException.ThrowIfNull(toWrite);
         ArgumentException.ThrowIfNullOrWhiteSpace(seen);
         ArgumentException.ThrowIfNullOrWhiteSpace(userId);
@@ -30,6 +32,9 @@ public sealed class CalendarProposalWriter(AppDbContext db, ICalendarChangeServi
             return CalendarProposalOutcome.NothingToChange;
 
         await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
+        if (!(await readAgain()).Is(seen))
+            return CalendarProposalOutcome.Changed;
+
         foreach (var change in CalendarChangePeriods.Together(toWrite))
             await changes.ApplyAsync(scope, change, userId, ct);
         await transaction.CommitAsync(ct);

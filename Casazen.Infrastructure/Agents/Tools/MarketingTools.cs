@@ -504,13 +504,14 @@ public sealed class MarketingPrepareCampaignTool(
         ["matching"] = count.Matching.ToString(CultureInfo.InvariantCulture),
     };
 
-    // A campaign an agent prepared for the same group, template and house that nobody has decided yet: a draft sent back counts too, or every run of a flow would leave one more.
+    // A campaign an agent prepared for the same group, template and house that has not gone out yet: a draft sent back counts too, or every run of a flow would leave one more.
     private Task<Campaign?> WaitingAsync(HouseScope houses, Plan plan, CancellationToken ct) =>
         (from asset in studio.Assets(houses.Host)
          join campaign in db.Campaigns on asset.CampaignId equals (Guid?)campaign.Id
          where asset.Occurrence != null && asset.Occurrence.StartsWith(AgentOccurrence)
                && asset.TemplateKey == plan.Template && asset.SegmentId == plan.Group.Id && asset.PropertyId == plan.House
-               && (campaign.Status == CampaignStatus.Draft || campaign.Status == CampaignStatus.PendingApproval)
+               && (campaign.Status == CampaignStatus.Draft || campaign.Status == CampaignStatus.PendingApproval
+                   || campaign.Status == CampaignStatus.Approved || campaign.Status == CampaignStatus.Scheduled)
          orderby campaign.CreatedAt descending
          select campaign).AsNoTracking().FirstOrDefaultAsync(ct);
 

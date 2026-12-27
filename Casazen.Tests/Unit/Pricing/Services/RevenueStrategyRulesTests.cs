@@ -84,6 +84,8 @@ public class RevenueStrategyRulesTests
         { Period(days: 0), RevenueStrategyErrors.PeriodReversed, "to" },
         { Period(days: 367), RevenueStrategyErrors.PeriodTooLong, "to" },
         { Period() with { PropertyIds = [] }, RevenueStrategyErrors.PeriodHousesMissing, "propertyIds" },
+        { Period() with { From = DateOnly.MinValue }, RevenueStrategyErrors.OutOfRange, "from" },
+        { Period() with { To = DateOnly.MaxValue }, RevenueStrategyErrors.OutOfRange, "to" },
     };
 
     [Theory]

@@ -297,6 +297,28 @@ public class RevenueStrategyPostgresTests(RevenueStrategyPostgresTests.TestApp f
     }
 
     [PostgresFact]
+    public async Task Period_ChangedWhileAHouseIsArchived_CoversItAgainWhenItComesBack()
+    {
+        var (host, first) = await HostAsync("archived");
+        var second = await AddHouseAsync(first, "Casa Zeta TEST");
+        var added = await SavedAsync(host.PostAsJsonAsync(Periods, Period("Sagra TEST", first.Id, second.Id)));
+        var id = added.GetProperty("periods")[0].GetProperty("id").GetGuid();
+        await ArchiveAsync(second.Id, DateTime.UtcNow);
+
+        var renamed = await SavedAsync(host.PutAsJsonAsync($"{Periods}/{id}", Period("Fiera TEST", first.Id)));
+        Assert.Equal([first.Id], HousesOf(renamed.GetProperty("periods")[0]));
+
+        await ArchiveAsync(second.Id, null);
+        Assert.Equal(new[] { first.Id, second.Id }.Order(), HousesOf((await ReadAsync(host)).GetProperty("periods")[0]).Order());
+
+        async Task ArchiveAsync(Guid house, DateTime? at)
+        {
+            using var scope = factory.Services.CreateScope();
+            await Db(scope).Properties.IgnoreQueryFilters().Where(row => row.Id == house).ExecuteUpdateAsync(set => set.SetProperty(row => row.ArchivedAt, at));
+        }
+    }
+
+    [PostgresFact]
     public async Task Organizations_NeverSeeOrChangeEachOther()
     {
         var (host, house) = await HostAsync("org-a");

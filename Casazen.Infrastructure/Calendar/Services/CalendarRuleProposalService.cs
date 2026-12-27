@@ -1,6 +1,7 @@
 using Casazen.Core.Authorization;
 using Casazen.Core.Calendar.Contracts;
 using Casazen.Core.Calendar.Services;
+using Casazen.Core.Entities;
 using Casazen.Core.Pricing.Contracts;
 using Casazen.Core.Services;
 using Casazen.Infrastructure.Data;
@@ -20,6 +21,29 @@ public sealed class CalendarRuleProposalService(
     TimeProvider clock) : ICalendarRuleProposalService
 {
     public async Task<CalendarRuleProposal> ProposeAsync(HostScope scope, CalendarRuleRequest request, CancellationToken ct)
+    {
+        var (properties, houses) = await ReadAsync(scope, request, ct);
+        var reach = await new CalendarChannelReader(db, changes, listings, configuration).OfAsync(
+            scope, properties, id => CalendarRuleProposalRules.ChangesOf(houses.First(house => house.PropertyId == id), request).FirstOrDefault(), ct);
+        return new CalendarRuleProposal([.. houses.Select(house => house with { Reach = reach[house.PropertyId] })], CalendarRuleProposalRules.MarkOf(houses));
+    }
+
+    public async Task<CalendarRuleApplyResult> ApplyAsync(HostScope scope, CalendarRuleRequest request, string mark, string userId, CancellationToken ct)
+    {
+        var now = await ProposeAsync(scope, request, ct);
+        var outcome = await new CalendarProposalWriter(db, changes).WriteAsync(
+            scope,
+            now.Mark,
+            async () => CalendarRuleProposalRules.MarkOf((await ReadAsync(scope, request, ct)).Houses),
+            mark,
+            [.. now.Houses.SelectMany(house => CalendarRuleProposalRules.ChangesOf(house, request))],
+            userId,
+            ct);
+        var movedMeanwhile = outcome == CalendarProposalOutcome.Changed && now.Mark.Is(mark);
+        return new CalendarRuleApplyResult(outcome, movedMeanwhile ? await ProposeAsync(scope, request, ct) : now);
+    }
+
+    private async Task<(List<Property> Properties, List<CalendarRuleHouse> Houses)> ReadAsync(HostScope scope, CalendarRuleRequest request, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(scope);
         ArgumentNullException.ThrowIfNull(request);
@@ -51,17 +75,7 @@ public sealed class CalendarRuleProposalService(
         if (houses.All(house => house.Nights.Count == 0))
             throw DayRuleRules.ProblemOf(DayRuleErrorCodes.NothingToChange);
 
-        var reach = await new CalendarChannelReader(db, changes, listings, configuration).OfAsync(
-            scope, properties, id => CalendarRuleProposalRules.ChangesOf(houses.First(house => house.PropertyId == id), request).FirstOrDefault(), ct);
-        return new CalendarRuleProposal([.. houses.Select(house => house with { Reach = reach[house.PropertyId] })], CalendarRuleProposalRules.MarkOf(houses));
-    }
-
-    public async Task<CalendarRuleApplyResult> ApplyAsync(HostScope scope, CalendarRuleRequest request, string mark, string userId, CancellationToken ct)
-    {
-        var now = await ProposeAsync(scope, request, ct);
-        var outcome = await new CalendarProposalWriter(db, changes)
-            .WriteAsync(scope, now.Mark, mark, [.. now.Houses.SelectMany(house => CalendarRuleProposalRules.ChangesOf(house, request))], userId, ct);
-        return new CalendarRuleApplyResult(outcome, now);
+        return (properties, houses);
     }
 
     private static DateTime Utc(DateOnly day) => day.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);

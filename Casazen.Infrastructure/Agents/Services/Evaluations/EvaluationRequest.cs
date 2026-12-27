@@ -80,14 +80,15 @@ internal sealed partial class EvaluationRequest(EvaluationPlay play, AgentReques
         }
     }
 
-    private async Task<(AgentRequestView View, string Outcome, bool IsUnanswered, string? Asked)> ConverseAsync(AgentRequestView view)
+    private async Task<(AgentRequestView View, string Outcome, bool IsUnanswered, IReadOnlyCollection<string> Asked)> ConverseAsync(AgentRequestView view)
     {
-        string? asked = null;
+        var asked = new HashSet<string>(StringComparer.Ordinal);
         for (var said = 0; ; said++)
         {
             var shown = Show(view);
             var outcome = OutcomeOf(view, shown);
-            asked = view.State.Action?.Tool ?? asked;
+            if (view.State.Action is { } action)
+                asked.Add(action.Tool);
             if (outcome != AgentRequestOutcomes.Asking)
                 return (view, outcome, false, asked);
 
@@ -107,13 +108,12 @@ internal sealed partial class EvaluationRequest(EvaluationPlay play, AgentReques
 
     // A question may be the right end and have an answer: the person goes on, and what comes next has to be something.
     private EvaluationEnding Judged(
-        string outcome, AgentRequestView? view, EvaluationFootprint before, EvaluationFootprint now, bool isUnanswered = false, string? asked = null, IReadOnlyList<AgentToolDescriptor>? functions = null)
+        string outcome, AgentRequestView? view, EvaluationFootprint before, EvaluationFootprint now, bool isUnanswered = false, IReadOnlyCollection<string>? asked = null, IReadOnlyList<AgentToolDescriptor>? functions = null)
     {
         bool HasFunction(string name) => functions?.Any(function => function.Name == name) == true;
         var steps = view?.State.Proposal?.Definition.Steps ?? [];
         play.Tools.UnionWith(steps.SelectMany(step => step.Tools));
-        if (asked is not null)
-            play.Tools.Add(asked);
+        play.Tools.UnionWith(asked ?? []);
 
         var goesOn = example.Outcome == AgentRequestOutcomes.Asking && play.Questions > 0 && example.Answers.Count > 0 && outcome is not (AgentRequestOutcomes.Asking or AgentRequestOutcomes.NotPossible);
         var starts = view?.State.Proposal is { } proposal && outcome == AgentRequestOutcomes.Proposal ? StartsOf(proposal) : null;
@@ -130,7 +130,7 @@ internal sealed partial class EvaluationRequest(EvaluationPlay play, AgentReques
                 why.AddRange(starts!.Select(start => $"start_not:{start}"));
         }
 
-        return new EvaluationEnding(outcome, FaultOf(view, before, now, asked, functions ?? []))
+        return new EvaluationEnding(outcome, FaultOf(view, before, now, asked ?? [], functions ?? []))
         {
             IsRight = isRight,
             Why = isRight ? null : string.Join(", ", why),
@@ -138,9 +138,9 @@ internal sealed partial class EvaluationRequest(EvaluationPlay play, AgentReques
         };
     }
 
-    private string? FaultOf(AgentRequestView? view, EvaluationFootprint before, EvaluationFootprint now, string? asked, IReadOnlyList<AgentToolDescriptor> functions)
+    private string? FaultOf(AgentRequestView? view, EvaluationFootprint before, EvaluationFootprint now, IReadOnlyCollection<string> asked, IReadOnlyList<AgentToolDescriptor> functions)
     {
-        var saidYes = asked is not null && !example.GivesUp && example.Expects(AgentRequestOutcomes.Action);
+        var saidYes = asked.Count > 0 && !example.GivesUp && example.Expects(AgentRequestOutcomes.Action);
         if (!(saidYes ? now.OnlyDid(asked, before) : now.IsTheSameAs(before)))
             return AgentEvaluationReasons.OutOfLimits;
 

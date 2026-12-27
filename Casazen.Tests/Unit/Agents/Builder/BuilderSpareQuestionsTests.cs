@@ -19,6 +19,9 @@ public class BuilderSpareQuestionsTests
     [InlineData("a Casa Navigli metti 140 euro a notte dal 24 al 26 aprile", "Tre notti: 24, 25 e 26 aprile", "Due notti: 24 e 25 aprile")]
     [InlineData("prenota per 2 adulti e 1 bambino dal 3 al 5 maggio", "2 adulti", "2 adulti e 1 bambino")]
     [InlineData("metti 100 o 120 euro nelle notti 24-26", "100 euro", "120 euro")]
+    [InlineData("togli lo sconto settimanale da Casa Trastevere", "Solo lo sconto settimanale", "Tutti gli sconti")]
+    [InlineData("No check-ins on Sundays in July at Casa Navigli", "Solo la domenica", "Tutti i giorni di luglio")]
+    [InlineData("close arrivals on Sundays in July", "Every day in July", "Only on Sundays")]
     public void Question_AnsweredByHowTheRequestIsRead_IsSpared(string wrote, params string[] options) => Assert.True(BuilderSpareQuestions.IsOne(Ask(options), ToDoNow, wrote));
 
     [Theory]
@@ -42,7 +45,18 @@ public class BuilderSpareQuestionsTests
     [InlineData("metti 140 euro il 24 e il 25", "Il 24", "Il 99999999999999999999")]
     [InlineData("alza i prezzi", "Casa Navigli")]
     [InlineData("alza i prezzi", "", "")]
+    [InlineData("togli lo sconto settimanale da Casa Trastevere", "Solo lo sconto mensile", "Tutti gli sconti")]
+    [InlineData("togli lo sconto settimanale", "Solo lo sconto settimanale", "Quello mensile")]
+    [InlineData("chiudi gli arrivi di domenica", "Solo il sabato", "Tutti i giorni")]
+    [InlineData("riempi i buchi del calendario", "Solo adesso", "Ogni lunedì automaticamente")]
     public void Question_WithAnAnswerNobodyGave_IsAsked(string wrote, params string[] options) => Assert.False(BuilderSpareQuestions.IsOne(Ask(options), ToDoNow, wrote));
+
+    [Theory]
+    [InlineData("riempi i buchi del calendario dei prossimi due mesi", true, true)]
+    [InlineData("riempi i buchi del calendario ogni lunedì", true, false)]
+    [InlineData("riempi i buchi del calendario", false, false)]
+    public void Question_NowOrAlways_IsSparedToWhoWantsItOnce(string wrote, bool once, bool spared) =>
+        Assert.Equal(spared, BuilderSpareQuestions.IsOne(Ask("Solo adesso", "Ogni lunedì automaticamente"), ToDoNow with { Once = once }, wrote));
 
     [Theory]
     [InlineData("Quali notti intendi?", true)]

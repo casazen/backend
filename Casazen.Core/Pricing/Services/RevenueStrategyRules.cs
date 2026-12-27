@@ -65,6 +65,8 @@ public static class RevenueStrategyRules
             throw Problem(RevenueStrategyErrors.PeriodNameMissing, "RevenuePeriodNameMissing", "name");
         if (name.Length > RevenuePeriod.NameMaxLength)
             throw Problem(RevenueStrategyErrors.PeriodNameTooLong, "RevenuePeriodNameTooLong", "name", args: RevenuePeriod.NameMaxLength);
+        EnsureOnCalendar(period.From, "from");
+        EnsureOnCalendar(period.To, "to");
         if (period.To < period.From)
             throw Problem(RevenueStrategyErrors.PeriodReversed, "RevenuePeriodReversed", "to");
         if (period.To.DayNumber - period.From.DayNumber >= RevenuePeriod.MaxDays)
@@ -82,6 +84,12 @@ public static class RevenueStrategyRules
     }
 
     private static decimal? ToCents(decimal? price) => price is { } value ? DayRuleRules.RoundPrice(value) : null;
+
+    private static void EnsureOnCalendar(DateOnly day, string field)
+    {
+        if (!DayRuleRules.IsOnCalendar(day))
+            throw Problem(RevenueStrategyErrors.OutOfRange, "RevenueValueOutOfRange", field, args: [DayRuleLimits.FirstYear, DayRuleLimits.LastYear]);
+    }
 
     private static void EnsureWithin(decimal? value, decimal lowest, decimal highest, string field, Guid? propertyId = null)
     {

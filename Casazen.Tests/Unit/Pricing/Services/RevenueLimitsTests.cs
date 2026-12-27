@@ -127,6 +127,20 @@ public class RevenueLimitsTests
     }
 
     [Theory]
+    [InlineData(3, null, 5, 1, 3, true)]
+    [InlineData(3, null, 2, 1, 2, true)]
+    [InlineData(null, 3, 2, 7, 3, true)]
+    [InlineData(null, 3, 5, 7, 5, true)]
+    [InlineData(2, 5, 5, 4, 4, false)]
+    [InlineData(2, 5, 3, 3, 3, false)]
+    public void HoldMinNights_SlowsAChangeDownAndNeverTurnsItRound(int? atLeast, int? atMost, int current, int asked, int allowed, bool limited)
+    {
+        var limits = Limits(new RevenueStrategyValues(MinNightsAtLeast: atLeast, MinNightsAtMost: atMost));
+
+        Assert.Equal(new HeldMinNights(allowed, limited), limits.HoldMinNights(current, asked));
+    }
+
+    [Theory]
     [InlineData("2027-06-19", null)]
     [InlineData("2027-06-20", RevenueDemand.High)]
     [InlineData("2027-06-24", RevenueDemand.High)]

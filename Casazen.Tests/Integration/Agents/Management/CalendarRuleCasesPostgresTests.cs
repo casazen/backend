@@ -492,6 +492,34 @@ public class CalendarRuleCasesPostgresTests(ManagementWorld world) : PricesTestB
     }
 
     [PostgresFact]
+    public async Task ArchivedHouse_IsNotFound_AndADayOutOfTheCalendarIsRefused()
+    {
+        var host = await HostAsync();
+        var (archived, house) = (await HouseAsync(host, "Casa Archiviata TEST"), await HouseAsync(host, "Casa Mare TEST"));
+        await InDbAsync(db => db.Properties.IgnoreQueryFilters().Where(row => row.Id == archived).ExecuteUpdateAsync(set => set.SetProperty(row => row.ArchivedAt, DateTime.UtcNow)));
+        var last = DateOnly.MaxValue;
+
+        Assert.Equal(ManualBlockErrorCodes.PropertyNotFound, (await CallAsync(host, Propose, Rules("closeArrivals", Monday, Monday, archived))).ReasonCode);
+        Assert.Equal(DayRuleErrorCodes.RangeInvalid, (await CallAsync(host, Propose, Rules("fillGaps", last, last, house))).ReasonCode);
+        Assert.Equal(AgentReasons.ToolInputInvalid, (await CallAsync(host, Outlook, new { from = last, to = last, propertyIds = new[] { house } })).ReasonCode);
+    }
+
+    [PostgresFact]
+    public async Task CalendarThatMovesWhileThePortalsAreAsked_IsNotWritten()
+    {
+        var calendar = new Mock<ICalendarChangeService>(MockBehavior.Strict);
+        var house = Guid.NewGuid();
+        CalendarProposalMark Now(string minimum) => CalendarProposalMark.Of([(house, new[] { (Monday, minimum, "2") }.AsEnumerable())]);
+        var seen = Now("3");
+
+        var outcome = await FromDbAsync(db => new CalendarProposalWriter(db, calendar.Object).WriteAsync(
+            new HostScope(Guid.NewGuid()), seen, () => Task.FromResult(Now("5")), seen.ToString(),
+            [new CalendarChangeRequest([house], Monday, Monday, null, new DayRulePatch(MinNights: FieldPatch<int>.Set(2)))], "auth0|test", CancellationToken.None));
+
+        Assert.Equal(CalendarProposalOutcome.Changed, outcome);
+    }
+
+    [PostgresFact]
     public async Task TenHousesWithManyGaps_FitInWhatTheAiCanRead()
     {
         var host = await HostAsync();

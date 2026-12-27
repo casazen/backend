@@ -139,6 +139,16 @@ public sealed partial class BuilderActions(IAgentToolRunner runner, IAgentToolCa
                     continue;
                 }
 
+                // «Per quale casa?» to who has only one.
+                if (answer.Status == ActionAnswer.Ask && !isTold && state.Form is null && context.Places.Houses is [var only] && IsAboutAHouse(context, answer.Question)
+                    && (NextOf(state, given, near) ?? state.Functions.Concat(state.Turns.Select(turn => turn.Tool)).LastOrDefault()) is { } theirs)
+                {
+                    isTold = true;
+                    invalid++;
+                    state = With(state, theirs, AgentJson.Empty, AgentJson.ToElement(new { error = $"not called yet. The person has one house, {only.Label}: it is that one. Go on without asking" }));
+                    continue;
+                }
+
                 // «In quale sezione della guida lo metto?»: every section says what it holds, and what is written there is shown before the yes.
                 if (answer.Status == ActionAnswer.Ask && !isTold && state.Form is null && answer.Question is { } which && WhichSection().IsMatch(which.Text)
                     && Needed(state).Contains(GuideSaveSectionTool.Name) && context.Abilities.Find(GuideSaveSectionTool.Name) is not null)
@@ -177,9 +187,18 @@ public sealed partial class BuilderActions(IAgentToolRunner runner, IAgentToolCa
                 if (asked.Count == 0 && names.Find(name => context.Abilities.Find(name) is null) is { } missing)
                     return new BuilderWork(state, answer with { Status = ActionAnswer.Cannot, Lacking = answer.Lacking ?? new SaidLack(null, null, null, missing) });
 
-                // Asking again for what it was already given would go on for ever.
+                // Asking again for what it was already given would go on for ever: what stops it is most often an id it has not read yet.
                 if (asked.Count == 0)
+                {
                     invalid++;
+                    if (!isTold && names.Select(context.Abilities.Find).FirstOrDefault(tool => tool is not null) is { } wanted)
+                    {
+                        isTold = true;
+                        state = ToldItIsThere(context, state, given, wanted);
+                        continue;
+                    }
+                }
+
                 state = state with { Functions = [.. state.Functions.Union(asked, StringComparer.Ordinal)] };
                 continue;
             }
@@ -385,11 +404,29 @@ public sealed partial class BuilderActions(IAgentToolRunner runner, IAgentToolCa
 
     // The first of its functions that reads without being told a house or a stay.
     private static string? ForEveryHouse(BuilderContext context, AgentRequestState state, SaidQuestion? asked) =>
-        asked is not null && context.Places.Houses.Count > 1 && state.Names.All(name => name.Kind is not (AgentRequestNameKind.House or AgentRequestNameKind.Booking))
-        && (string.Equals(asked.Kind, nameof(AgentRequestNameKind.House), StringComparison.OrdinalIgnoreCase)
-            || asked.Options is { Count: > 0 } offered && offered.All(option => context.Places.Houses.Any(house => string.Equals(house.Label, option.Label, StringComparison.OrdinalIgnoreCase))))
+        context.Places.Houses.Count > 1 && state.Names.All(name => name.Kind is not (AgentRequestNameKind.House or AgentRequestNameKind.Booking)) && IsAboutAHouse(context, asked)
             ? state.Functions.FirstOrDefault(name => context.Abilities.Find(name) is { } tool && !BuilderNeeds.Requires(tool, "propertyId", "propertyIds", "bookingId"))
             : null;
+
+    private static bool IsAboutAHouse(BuilderContext context, SaidQuestion? asked) =>
+        asked is not null
+        && (string.Equals(asked.Kind, nameof(AgentRequestNameKind.House), StringComparison.OrdinalIgnoreCase)
+            || asked.Options is { Count: > 0 } offered && offered.All(option => context.Places.Houses.Any(house => string.Equals(house.Label, option.Label, StringComparison.OrdinalIgnoreCase))));
+
+    private static AgentRequestState ToldItIsThere(BuilderContext context, AgentRequestState state, IReadOnlyList<AgentToolDescriptor> given, AgentToolDescriptor wanted)
+    {
+        const string Stay = "bookingId";
+        bool FindsTheStay(AgentToolDescriptor tool) => tool.Effect == AgentToolEffect.Read && tool.Gives?.Contains(Stay, StringComparison.Ordinal) == true && !BuilderNeeds.Requires(tool, Stay);
+
+        var error = "you already have it: call it now";
+        if (BuilderNeeds.Requires(wanted, Stay) && (given.FirstOrDefault(FindsTheStay) ?? context.Abilities.Tools.FirstOrDefault(FindsTheStay)) is { } finder)
+        {
+            error = $"you already have it. If you do not know the {Stay}, read it first with {finder.Name}: call that one now";
+            state = state with { Functions = [.. state.Functions.Union([finder.Name], StringComparer.Ordinal)] };
+        }
+
+        return With(state, wanted.Name, AgentJson.Empty, AgentJson.ToElement(new { error }));
+    }
 
     // Said where the answer of the function is read: a rule of the instructions is the first thing a small model forgets.
     private static AgentRequestState ToldToAnswer(AgentRequestState state) =>

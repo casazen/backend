@@ -24,15 +24,24 @@ public static class CalendarRuleProposalRules
         if (request.Mode == CalendarRuleMode.FillGaps)
             return GapsOf(request, today, facts);
 
-        // Going back to the minimum of the house is not held: that number is the choice of a person.
-        var held = request is { Mode: CalendarRuleMode.MinNights, MinNights: { } asked } ? facts.Limits.HoldMinNights(asked) : new HeldMinNights(request.MinNights ?? 0, Limited: false);
-        var patch = PatchOf(request.Mode, held.Nights);
         return
         [
             .. Days(request.From < today ? today : request.From, request.To)
                 .Where(night => request.DaysOfWeek is not { Count: > 0 } days || days.Contains(night.DayOfWeek))
-                .Select(night => NightOf(night, patch, facts) with { Hold = held.Limited ? RevenueHold.Limited : RevenueHold.None }),
+                .Select(night => request is { Mode: CalendarRuleMode.MinNights, MinNights: { } asked }
+                    ? WithMinNights(night, asked, facts)
+                    // Going back to the minimum of the house is not held: that number is the choice of a person.
+                    : NightOf(night, PatchOf(request.Mode, request.MinNights), facts)),
         ];
+    }
+
+    private static CalendarRuleNight WithMinNights(DateOnly night, int asked, CalendarRuleFacts facts)
+    {
+        var current = StateOf(RuleOf(night, facts), facts).MinNights;
+        var held = facts.Limits.HoldMinNights(current, asked);
+        // A night that stays as it is gets no rule of its own: it would no longer follow the minimum of the house.
+        var patch = held.Limited && held.Nights == current ? new DayRulePatch() : PatchOf(CalendarRuleMode.MinNights, held.Nights);
+        return NightOf(night, patch, facts) with { Hold = held.Limited ? RevenueHold.Limited : RevenueHold.None };
     }
 
     public static CalendarProposalMark MarkOf(IReadOnlyList<CalendarRuleHouse> houses)
