@@ -62,6 +62,13 @@ public sealed class RevenueLimits
         return new HeldMinNights(held, held != askedNights);
     }
 
+    public HeldMinNights HoldMinNights(int currentNights, int askedNights)
+    {
+        var held = HoldMinNights(askedNights);
+        var turnedRound = askedNights > currentNights ? held.Nights < currentNights : askedNights < currentNights && held.Nights > currentNights;
+        return turnedRound ? held with { Nights = currentNights } : held;
+    }
+
     public RevenueDemand? DemandOf(Guid propertyId, DateOnly night)
     {
         RevenueDemand? demand = null;

@@ -366,6 +366,38 @@ public class AgentRequestsPostgresTests(AgentBuilderFactory factory) : AgentBuil
     }
 
     [PostgresFact]
+    public async Task Question_WhichHouse_WhenTheyHaveOne_IsNotAsked()
+    {
+        var world = await WorldAsync();
+        await Factory.WithDbAsync(db => db.Properties.IgnoreQueryFilters().Where(house => house.Id == world.Navigli.Id).ExecuteUpdateAsync(set => set.SetProperty(house => house.ArchivedAt, Now)));
+        var script = Thinks(
+            Understood("action", "Alzare del 10% i prezzi di marzo", functions: ["pricing.propose", "pricing.apply"]),
+            Json(new { status = "ask", question = Ask("Per quale casa?", "house") }),
+            new Call("pricing.propose", new { propertyIds = new[] { world.Trastevere.Id }, from = Now.AddDays(40).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), to = Now.AddDays(44).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), how = "percent", value = 10 }));
+
+        var asked = await StartAsync(Client(world.OwnerId), "alza del 10% i prezzi di marzo");
+
+        var state = AgentRequestState.FromStored((await StoredAsync(IdOf(asked))).StateJson);
+        Assert.Equal((0, "pricing.apply", AgentRequestQuestionPurpose.Confirm), (script.Remaining, state.Action?.Tool, state.Question?.Purpose));
+    }
+
+    [PostgresFact]
+    public async Task Function_AskedForWhileItIsThere_IsToldWhereItsStayIsRead()
+    {
+        var world = await WorldAsync();
+        var script = Thinks(
+            Understood("action", "Sapere se la pulizia di domani è confermata", functions: ["cleaning.status"]),
+            Simulated.Needs("cleaning.status"),
+            Json(new { status = "done", text = "Non trovo una pulizia per domani." }));
+
+        await StartAsync(Client(world.OwnerId), "la pulizia di domani è confermata?");
+
+        Assert.Equal(0, script.Remaining);
+        var told = script.Requests[^1].Messages[^1].Content;
+        Assert.Contains("read it first with", told, StringComparison.Ordinal);
+    }
+
+    [PostgresFact]
     public async Task Question_ThatOffersTheWholeOfTheMonthTheyNamed_IsNotAsked()
     {
         var world = await WorldAsync();

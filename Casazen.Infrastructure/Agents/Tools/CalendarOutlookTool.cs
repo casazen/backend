@@ -55,7 +55,7 @@ public sealed class CalendarOutlookTool(IPropertyDayRuleService days, IPropertyS
 
     protected override async Task<AgentToolResult> ExecuteAsync(CalendarOutlookInput input, AgentToolCall call, CancellationToken ct)
     {
-        if (input.To < input.From || input.To.DayNumber - input.From.DayNumber >= HostCalendarLimits.MaxWindowDays)
+        if (input.To < input.From || !DayRuleRules.IsOnCalendar(input.From) || !DayRuleRules.IsOnCalendar(input.To) || input.To.DayNumber - input.From.DayNumber >= HostCalendarLimits.MaxWindowDays)
             return Refused(AgentReasons.ToolInputInvalid);
 
         var houses = await reach.OfAsync(call, ct);

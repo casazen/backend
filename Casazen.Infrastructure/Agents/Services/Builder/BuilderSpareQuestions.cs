@@ -69,6 +69,15 @@ internal static partial class BuilderSpareQuestions
             "night", "nights", "day", "days", "dates", "period", "departure", "arrival", "when",
         }.Concat(Months).ToFrozenSet(StringComparer.Ordinal);
 
+    private static readonly FrozenDictionary<string, string> DaysAndMonths = new[]
+        {
+            "lunedi monday mondays", "martedi tuesday tuesdays", "mercoledi wednesday wednesdays", "giovedi thursday thursdays", "venerdi friday fridays", "sabato sabati saturday saturdays",
+            "domenica domeniche sunday sundays", "gennaio january", "febbraio february", "marzo march", "aprile april", "maggio may", "giugno june", "luglio july", "agosto august",
+            "settembre september", "ottobre october", "novembre november", "dicembre december",
+        }
+        .SelectMany(same => ProductWords.Of(same).Select(word => (Word: word, First: ProductWords.Of(same).First()))).DistinctBy(same => same.Word)
+        .ToFrozenDictionary(same => same.Word, same => same.First, StringComparer.Ordinal);
+
     private static readonly FrozenSet<string> TheWhole = new[] { "tutto", "tutta", "intero", "intera", "whole", "entire", "all" }.ToFrozenSet(StringComparer.Ordinal);
 
     private static readonly FrozenSet<string> BeforeAPeriod = new[] { "il", "lo", "la", "l", "di", "the", "of" }.ToFrozenSet(StringComparer.Ordinal);
@@ -78,13 +87,13 @@ internal static partial class BuilderSpareQuestions
     // What is remembered is written at once: nothing shows it before a yes.
     public static bool IsOne(SaidQuestion asked, Understanding said, string wrote) =>
         (said.Intent != Understanding.Unclear || said.Functions.Count > 0) && said.Intent != Understanding.Remember
-        && (IsYesOrNo(asked) || IsAnsweredByTheirWords(asked, wrote));
+        && (IsYesOrNo(asked) || IsAnsweredByTheirWords(asked, wrote) || (said.Once && AsksNowOrAlways(asked, wrote)));
 
     /// <summary>What they wrote already says it: the days they counted, the whole of the month they named.</summary>
     public static bool IsAnsweredByTheirWords(SaidQuestion asked, string wrote)
     {
         ArgumentNullException.ThrowIfNull(asked);
-        return OffersTheWholeOfTheirMonth(asked, wrote) || (SaysWhatItCounts(asked) && (IsAmongTheirWords(asked, wrote) || IsAboutTheirDays(asked, wrote)));
+        return OffersTheWholeOfTheirMonth(asked, wrote) || OffersMoreThanTheySaid(asked, wrote) || (SaysWhatItCounts(asked) && (IsAmongTheirWords(asked, wrote) || IsAboutTheirDays(asked, wrote)));
     }
 
     /// <summary>«Vuoi che applichi il nuovo prezzo?», «Confermi?»: only a yes answers it. What writes shows what changes and asks for that yes by itself.</summary>
@@ -203,6 +212,29 @@ internal static partial class BuilderSpareQuestions
         return false;
     }
 
+    // «Solo adesso, oppure ogni lunedì?» to who wrote «riempi i buchi dei prossimi due mesi»: they asked for it once, and who wants it always says so.
+    private static bool AsksNowOrAlways(SaidQuestion asked, string wrote) =>
+        asked.Options is [var one, var other] && !Always().IsMatch(wrote)
+        && ((OnlyNow().IsMatch(one.Label) && Always().IsMatch(other.Label)) || (OnlyNow().IsMatch(other.Label) && Always().IsMatch(one.Label)));
+
+    // «Solo lo sconto settimanale, o tutti gli sconti?» to who wrote «togli lo sconto settimanale»: one answer is what they wrote and the others are more than that.
+    private static bool OffersMoreThanTheySaid(SaidQuestion asked, string wrote)
+    {
+        if (asked.Options is not { Count: >= 2 } options || options.Where(option => OnlyThat().IsMatch(option.Label)).ToList() is not [var theirs]
+            || NumbersOf(wrote) is not { } numbers || NumbersOf(theirs.Label) is not { } counted)
+        {
+            return false;
+        }
+
+        var words = WordsOf(wrote).Select(InEveryLanguage).ToHashSet(StringComparer.Ordinal);
+        var said = WordsOf(OnlyThat().Replace(theirs.Label, string.Empty)).ConvertAll(InEveryLanguage);
+        return said.Count > 0 && said.TrueForAll(words.Contains) && counted.TrueForAll(number => numbers.Exists(number.IsTheSameAs))
+            && options.All(option => option == theirs || MoreThanThat().IsMatch(option.Label));
+    }
+
+    // The question can be in another language than the request: «Sundays in July» are «la domenica di luglio».
+    private static string InEveryLanguage(string word) => DaysAndMonths.GetValueOrDefault(word, word);
+
     private static string WithItsAnswers(SaidQuestion asked) =>
         asked.Options is { Count: > 0 } options ? $"{asked.Text} {string.Join(' ', options.Select(option => option.Label))}" : asked.Text;
 
@@ -319,6 +351,18 @@ internal static partial class BuilderSpareQuestions
 
     [GeneratedRegex(@"\b(?:o|oppure|or)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex OffersAnother();
+
+    [GeneratedRegex(@"\A\W*(?:solo|solamente|soltanto|only|just)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex OnlyThat();
+
+    [GeneratedRegex(@"\b(?:tutt[oaie]|anche|ogni|intero|intera|all|also|every|each|whole|entire)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex MoreThanThat();
+
+    [GeneratedRegex(@"\b(?:adesso|ora|oggi|(?:una|questa) volta|now|once|today|this time)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex OnlyNow();
+
+    [GeneratedRegex(@"\b(?:ogni|sempre|automatic\w*|regolarmente|every|each|always|regularly)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex Always();
 
     [GeneratedRegex(@"\d+(?:[.,]\d+)*", RegexOptions.CultureInvariant)]
     private static partial Regex Amount();

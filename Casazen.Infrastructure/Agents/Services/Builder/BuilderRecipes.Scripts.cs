@@ -134,7 +134,7 @@ internal static partial class BuilderRecipes
         const MONTHS = { it: ['gennaio', 'febbraio', 'marzo', 'aprile', 'maggio', 'giugno', 'luglio', 'agosto', 'settembre', 'ottobre', 'novembre', 'dicembre'], en: ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'] };
         const day = after => new Date(Date.now() + after * 86400000).toISOString().slice(0, 10);
         const lasts = one => (Date.parse(one.to) - Date.parse(one.from)) / 86400000 + 1;
-        const events = casazen.revenue.strategy({ from: day(42), to: day(48) }).periods.filter(one => one.demand === 'high' && one.from >= day(42) && one.from <= day(48) && lasts(one) <= 10);
+        const events = (casazen.revenue.strategy({ from: day(42), to: day(48) }).periods ?? []).filter(one => one.demand === 'high' && one.from >= day(42) && one.from <= day(48) && lasts(one) <= 10);
         let prepared = 0;
         for (const event of events) {
           const asked = event.propertyIds ? { propertyIds: event.propertyIds.slice(0, 10) } : {};

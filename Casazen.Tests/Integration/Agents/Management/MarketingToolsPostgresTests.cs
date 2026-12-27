@@ -496,7 +496,7 @@ public class MarketingToolsPostgresTests(ManagementWorld world) : MarketingTestB
     }
 
     [PostgresFact]
-    public async Task Prepare_AfterAPersonSentItBackOrApprovedIt_DoesNotAskAgainForTheFirst_AndPreparesAnewAfterTheSecond()
+    public async Task Prepare_UntilTheFirstOneIsSent_DoesNotPrepareAnother()
     {
         var host = await HostAsync();
         var group = await GroupAsync(host, "Ospiti affezionati");
@@ -515,7 +515,14 @@ public class MarketingToolsPostgresTests(ManagementWorld world) : MarketingTestB
         Assert.Equal((campaign, "draft"), (sentBack.GetProperty("campaignId").GetGuid(), Text(sentBack, "status")));
         Assert.Equal(CampaignStatus.Draft, Assert.Single(await CampaignsOfAsync(host)).Status);
 
-        await InDbAsync(db => db.Campaigns.IgnoreQueryFilters().Where(row => row.Id == campaign).ExecuteUpdateAsync(set => set.SetProperty(row => row.Status, CampaignStatus.Sent)));
+        foreach (var status in new[] { CampaignStatus.Approved, CampaignStatus.Scheduled })
+        {
+            await SetStatusAsync(status);
+            Assert.Equal(campaign, (await CallAsync(host, Prepare, new { segmentId = group, template = "winter" })).Output!.Value.GetProperty("campaignId").GetGuid());
+        }
+
+        await SetStatusAsync(CampaignStatus.Sent);
+        Task SetStatusAsync(CampaignStatus status) => InDbAsync(db => db.Campaigns.IgnoreQueryFilters().Where(row => row.Id == campaign).ExecuteUpdateAsync(set => set.SetProperty(row => row.Status, status)));
         Assert.NotEqual(campaign, (await DoneAsync(host, Prepare, new { segmentId = group, template = "winter" })).GetProperty("campaignId").GetGuid());
     }
 

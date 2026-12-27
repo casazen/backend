@@ -217,6 +217,17 @@ public class CalendarRuleProposalRulesTests
     }
 
     [Fact]
+    public void Strategy_AMinimumAlreadyPastTheLimit_StaysAsItIs_WithoutARuleOfItsOwn()
+    {
+        var request = Request(CalendarRuleMode.MinNights, Gap, Gap.AddDays(1)) with { MinNights = 7 };
+
+        var nights = NightsOf(request, Facts(5) with { Limits = Between(null, 3) });
+
+        Assert.All(nights, night => Assert.Equal((5, false, RevenueHold.Limited), (night.After.MinNights, night.Changes, night.Hold)));
+        Assert.Empty(CalendarRuleProposalRules.ChangesOf(HouseOf(nights), request));
+    }
+
+    [Fact]
     public void Strategy_AGapShorterThanTheMinimumItAllows_IsLeftAsItIs()
     {
         var nights = NightsOf(Request(CalendarRuleMode.FillGaps, Today, Today.AddDays(6)), Facts(4, taken: Days(Today.AddDays(2), 3)) with { Limits = Between(3, null) });

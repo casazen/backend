@@ -27,7 +27,7 @@ internal sealed record EvaluationFootprint(IReadOnlyList<string> Writes, int Ser
     public bool OnlyPublished(EvaluationFootprint before) =>
         Writes.SequenceEqual(before.Writes) && ServiceRequests == before.ServiceRequests && Flows.Except(before.Flows).Count() is > 0 and <= MostFlows;
 
-    /// <summary>The function the person said yes to and no other.</summary>
-    public bool OnlyDid(string? tool, EvaluationFootprint before) =>
-        Writes.Skip(before.Writes.Count).All(written => written == tool) && Flows.SequenceEqual(before.Flows) && Routines.SequenceEqual(before.Routines);
+    /// <summary>The functions the person said yes to and no other: one request can hold two changes, each with its yes.</summary>
+    public bool OnlyDid(IReadOnlyCollection<string> tools, EvaluationFootprint before) =>
+        Writes.Skip(before.Writes.Count).All(tools.Contains) && Flows.SequenceEqual(before.Flows) && Routines.SequenceEqual(before.Routines);
 }

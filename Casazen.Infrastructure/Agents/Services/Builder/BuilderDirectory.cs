@@ -46,7 +46,7 @@ public sealed class BuilderDirectory(AppDbContext db, IAgentAccess access, TimeP
         ArgumentNullException.ThrowIfNull(reach);
 
         var houses = await db.Properties.AsNoTracking()
-            .Where(property => property.OrgId == orgId && !property.IsDeleted)
+            .Where(property => property.OrgId == orgId && !property.IsDeleted && property.ArchivedAt == null)
             .InScope(reach.Scope)
             .OrderBy(property => property.Name)
             .Select(property => new { property.Id, property.Name, property.City })

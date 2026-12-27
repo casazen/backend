@@ -71,7 +71,7 @@ public sealed class RevenueStrategyTool(IRevenueStrategyService strategy, IPrope
         }
         """,
         AgentConfirmation.Never,
-        "How the host wants to sell: priority, target occupancy, limits of prices and minimum stay, periods of high or low demand. The proposals already keep to it. " + AgentCitations.ByReference)
+        "How the host wants to sell: priority, target occupancy, limits of prices and minimum stay, periods of high or low demand. The proposals of prices and of calendar rules already keep to it, the stay discounts do not. " + AgentCitations.ByReference)
     {
         Gives = "{set, priority?: fill|balanced|price, targetOccupancyPercent?, lastMinuteDays?, maxDropPercent?, maxRaisePercent?, minNights?: {atLeast?, atMost?}, "
                 + "houses?: [{propertyId, priceFloor?, priceCeiling?}], periods?: [{name, from, to, demand: high|low, propertyIds?}], morePeriods?, cite?}",
@@ -80,6 +80,8 @@ public sealed class RevenueStrategyTool(IRevenueStrategyService strategy, IPrope
     protected override async Task<AgentToolResult> ExecuteAsync(RevenueStrategyInput input, AgentToolCall call, CancellationToken ct)
     {
         var from = input.From ?? RomeCalendar.DateInRome(clock.GetUtcNow().UtcDateTime);
+        if (!DayRuleRules.IsOnCalendar(from))
+            return Refused(AgentReasons.ToolInputInvalid);
         var to = input.To ?? from.AddDays(DaysAhead);
         if (to < from)
             return Refused(AgentReasons.ToolInputInvalid);

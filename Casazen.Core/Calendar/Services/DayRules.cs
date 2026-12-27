@@ -84,6 +84,10 @@ public static class DayRuleLimits
     public const int MaxAdvance = PropertyDayRule.MaxAdvance;
 
     public const int MaxRangeDays = 366;
+
+    public const int FirstYear = 2000;
+
+    public const int LastYear = 2100;
 }
 
 public enum FieldPatchKind
@@ -229,9 +233,12 @@ public static class DayRuleRules
             throw ProblemOf(code);
     }
 
+    // Looking around a date at the end of time overflows, and PostgreSQL reads the first and the last date of all as infinite.
+    public static bool IsOnCalendar(DateOnly day) => day.Year is >= DayRuleLimits.FirstYear and <= DayRuleLimits.LastYear;
+
     public static void EnsureRange(DateOnly from, DateOnly toInclusive)
     {
-        if (toInclusive < from)
+        if (toInclusive < from || !IsOnCalendar(from) || !IsOnCalendar(toInclusive))
             throw ProblemOf(DayRuleErrorCodes.RangeInvalid);
 
         if (toInclusive.DayNumber - from.DayNumber + 1 > DayRuleLimits.MaxRangeDays)

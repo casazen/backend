@@ -29,7 +29,30 @@ public sealed class PriceProposalService(
     IConfiguration configuration,
     TimeProvider clock) : IPriceProposalService
 {
+    private sealed record Reading(List<Property> Properties, List<PriceProposalHouse> Houses, RevenueLimits Limits);
+
     public async Task<PriceProposal> ProposeAsync(HostScope scope, PriceProposalRequest request, CancellationToken ct)
+    {
+        var (properties, houses, limits) = await ReadAsync(scope, request, ct);
+        return new PriceProposal(await WithChannelsAsync(scope, properties, houses, request, ct), PriceProposalRules.MarkOf(houses)) { LeftOutFor = PriceProposalRules.LeftOutFor(houses, limits) };
+    }
+
+    public async Task<PriceApplyResult> ApplyAsync(HostScope scope, PriceProposalRequest request, string mark, string userId, CancellationToken ct)
+    {
+        var now = await ProposeAsync(scope, request, ct);
+        var outcome = await new CalendarProposalWriter(db, changes).WriteAsync(
+            scope,
+            now.Mark,
+            async () => PriceProposalRules.MarkOf((await ReadAsync(scope, request, ct)).Houses),
+            mark,
+            [.. now.Houses.SelectMany(house => PriceProposalRules.ChangesOf(house, request.Mode))],
+            userId,
+            ct);
+        var movedMeanwhile = outcome == CalendarProposalOutcome.Changed && now.Mark.Is(mark);
+        return new PriceApplyResult(outcome, movedMeanwhile ? await ProposeAsync(scope, request, ct) : now);
+    }
+
+    private async Task<Reading> ReadAsync(HostScope scope, PriceProposalRequest request, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(scope);
         ArgumentNullException.ThrowIfNull(request);
@@ -61,15 +84,7 @@ public sealed class PriceProposalService(
         if (houses.All(house => house.Nights.Count == 0))
             throw DayRuleRules.ProblemOf(DayRuleErrorCodes.InPast);
 
-        return new PriceProposal(await WithChannelsAsync(scope, properties, houses, request, ct), PriceProposalRules.MarkOf(houses)) { LeftOutFor = PriceProposalRules.LeftOutFor(houses, limits) };
-    }
-
-    public async Task<PriceApplyResult> ApplyAsync(HostScope scope, PriceProposalRequest request, string mark, string userId, CancellationToken ct)
-    {
-        var now = await ProposeAsync(scope, request, ct);
-        var outcome = await new CalendarProposalWriter(db, changes)
-            .WriteAsync(scope, now.Mark, mark, [.. now.Houses.SelectMany(house => PriceProposalRules.ChangesOf(house, request.Mode))], userId, ct);
-        return new PriceApplyResult(outcome, now);
+        return new Reading(properties, houses, limits);
     }
 
     private async Task<SeasonalPricingRules> RulesOfAsync(Property property)

@@ -154,7 +154,10 @@ public sealed class RevenueStrategyService(AppDbContext db, IFeatureFlags flags,
         period.Demand = input.Demand;
         period.AllProperties = input.PropertyIds is null;
         period.UpdatedAt = now;
-        foreach (var link in period.Properties.Where(link => !houses.Contains(link.PropertyId)).ToList())
+        // The page never shows an archived house, so its absence from the list is not a choice: the period covers it again when it comes back.
+        var linked = period.Properties.Select(link => link.PropertyId).ToList();
+        var shown = input.PropertyIds is null ? linked : await HousesOf(period.OrgId).Where(p => linked.Contains(p.Id)).Select(p => p.Id).ToListAsync(ct);
+        foreach (var link in period.Properties.Where(link => shown.Contains(link.PropertyId) && !houses.Contains(link.PropertyId)).ToList())
             period.Properties.Remove(link);
         foreach (var propertyId in houses.Except(period.Properties.Select(link => link.PropertyId)).ToList())
             period.Properties.Add(new RevenuePeriodProperty { OrgId = period.OrgId, PropertyId = propertyId });
