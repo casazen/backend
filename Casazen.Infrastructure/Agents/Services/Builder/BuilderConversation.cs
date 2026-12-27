@@ -318,10 +318,15 @@ public sealed partial class BuilderConversation(
         var isOfOneStay = state.Place.BookingId is not null || said.Names.Concat(state.Names.Select(name => new SaidName(name.Kind.ToString(), name.Label)))
             .Any(name => name.Kind.Equals(nameof(AgentRequestNameKind.Booking), StringComparison.OrdinalIgnoreCase) || name.Kind.Equals(nameof(AgentRequestNameKind.Guest), StringComparison.OrdinalIgnoreCase));
         var addsToAFlow = state.Place is { FlowId: not null, Separate: false, Intent: AgentRequestIntents.AddStep or AgentRequestIntents.AddAgent };
-        return addsToAFlow || BuilderRecurrence.IsAskedFor(context.Said) || (!isOfOneStay && BuilderRecurrence.IsAboutEveryStay(context.Said))
+        return addsToAFlow || (!isOfOneStay && WaitsForSomething(context, said)) || BuilderRecurrence.IsAskedFor(context.Said) || (!isOfOneStay && BuilderRecurrence.IsAboutEveryStay(context.Said))
             ? said with { Intent = Understanding.Automation, Wish = string.IsNullOrWhiteSpace(said.Wish) ? context.Said : said.Wish }
             : said;
     }
+
+    // «Addebito respinto? Devo saperlo»: the flow that was found starts when something happens, so there is nothing to do now.
+    private static bool WaitsForSomething(BuilderContext context, Understanding said) =>
+        said is { Intent: Understanding.Action, Functions.Count: 0, Exact: true, Once: false } && context.Abilities.Ready.FirstOrDefault(flow => flow.Key == said.Ready?.Trim()) is { } ready
+        && (ready.Routines.Count > 0 || ready.Definition.Triggers.Any(trigger => trigger.Kind == AgentTriggerKind.Event));
 
     // «Come creo un automatismo?» asks how it is done, and the guide says it: it is not a function that is missing.
     private static Understanding AsHelp(BuilderContext context, Understanding said) =>

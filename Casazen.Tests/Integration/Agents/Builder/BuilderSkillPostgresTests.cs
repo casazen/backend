@@ -649,6 +649,19 @@ public class BuilderSkillPostgresTests(BuilderSkillFactory factory, ITestOutputH
         Assert.Contains("do not use question", script.Requests[^1].System, StringComparison.Ordinal);
     }
 
+    [PostgresTheory]
+    [InlineData("failed-payment-alert", "Addebito respinto? Devo saperlo")]
+    [InlineData("late-cleaning-alert", "Hanno sforato l'orario e la casa non è ancora chiusa? Fammelo sapere subito")]
+    public async Task ReadyFlowThatWaitsForSomething_TakenForAnActionOfNow_IsProposed(string ready, string words)
+    {
+        var world = await WorldAsync();
+        var script = Thinks(Understood("action", words, ready: ready, exact: true));
+
+        var proposed = await StartAsync(Client(world.OwnerId), words);
+
+        Assert.Equal(("proposal", 0), (StatusOf(proposed), script.Remaining));
+    }
+
     [PostgresFact]
     public async Task Question_ThatNothingBetterComesOutOf_IsAsked()
     {

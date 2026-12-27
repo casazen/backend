@@ -3,6 +3,7 @@ using Casazen.Core.Agents;
 using Casazen.Core.Agents.Entities;
 using Casazen.Core.Agents.Enums;
 using Casazen.Core.Exceptions;
+using Casazen.Infrastructure.Agents.Services.Builder;
 using Casazen.Infrastructure.Agents.Services.Evaluations;
 using Casazen.Infrastructure.Agents.Services.Observability;
 using Casazen.Web.Platform.Telemetry;
@@ -117,6 +118,18 @@ public class TelemetryPrivacyTests
             played, ("Round", "giro-1"), ("Group", "train"), ("Area", "ospiti"), ("Family", "ospiti.pronta"), ("Kind", "clear"), ("Skills", "domain,product"), ("Cause", "question"), ("Knowledge", "ospiti.pronta"),
             ("Unseen", "false"), ("Calls", 2), ("BuildTokens", 900L), ("RunTokens", 0L), ("Tokens", 900L), ("Outcome", "wrong_outcome"));
         Holds(group, ("Round", "giro-1"), ("Group", "train"), ("Dimension", "area"), ("Value", "ospiti"), ("Right", 0), ("Cases", 1), ("Tokens", 900L));
+    }
+
+    [Fact]
+    public void Logs_OfTheNeedlessQuestions_SayWhereTheyAreBorn_AmongTheCasesThatWerePlayed()
+    {
+        var round = new AgentEvaluation { Id = Guid.NewGuid(), Set = AgentEvaluationSet.Exam, StartCode = "esame-1" };
+        var asked = new AgentEvaluationResult { Key = "ospiti-001", ErrorCode = AgentEvaluationReasons.WrongOutcome, Cause = EvaluationCause.UnneededQuestion, Why = EvaluationCause.UnneededAt(BuilderQuestionStages.Act) };
+        var notPlayed = new AgentEvaluationResult { Key = "ospiti-002", ErrorCode = AgentEvaluationReasons.NotRun };
+
+        var line = Written(logger => new EvaluationLog(logger, round).Groups([asked, notPlayed]));
+
+        Holds(line, ("Questions", 1), ("Cases", 1), ("Stage", "act"));
     }
 
     private static void Holds((string? Body, IReadOnlyList<KeyValuePair<string, object?>> Attributes, string Text) line, params (string Key, object Value)[] expected) =>
