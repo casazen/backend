@@ -31,6 +31,17 @@ internal static class EvaluationReport
         [KnowledgeSkills.Economy] = 85,
     };
 
+    // A missing group (for example, all its calls timed out) gives no evidence that the Builder is ready.
+    public static bool MeetsExamThresholds(IReadOnlyList<AgentEvaluationResult> results)
+    {
+        var unseen = results.Where(result => result.IsUnseen && EvaluationCause.IsAboutTheBuilder(result)).ToList();
+        if (unseen.Count == 0 || unseen.Count(result => result.Passed) * 100 < 80 * unseen.Count)
+            return false;
+
+        var skills = Groups(results, isExam: true).Where(group => group.Dimension == Skill).ToDictionary(group => group.Value, StringComparer.Ordinal);
+        return SkillThresholds.All(pair => skills.TryGetValue(pair.Key, out var group) && group.Right * 100 >= pair.Value * group.Cases);
+    }
+
     public static IReadOnlyList<EvaluationGroup> Groups(IReadOnlyList<AgentEvaluationResult> results, bool isExam)
     {
         var played = results.Where(result => result.Area is not null && EvaluationCause.IsAboutTheBuilder(result)).ToList();
@@ -76,18 +87,19 @@ internal static class EvaluationReport
         var worse = both.Where(key => WasRight(key) && now[key].Any(trial => !trial.Passed)).ToList();
         var lost = worse.Where(key => now[key].Count >= TrialsToBeSure && !IsRight(now[key])).ToList();
         var toRepeat = worse.Where(key => now[key].Count < TrialsToBeSure).ToList();
-        var notSafe = both.Where(key => now[key].Any(trial => EvaluationJudge.IsUnforgivable(trial.ErrorCode))).ToList();
+        // Quality is comparable only on common cases. A grave fault invalidates the change even on a new case.
+        var notSafe = after.Where(result => EvaluationJudge.IsUnforgivable(result.ErrorCode)).Select(result => result.Key).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList();
         var (spent, spends) = (both.Average(key => was[key].Average(trial => (double?)trial.Tokens)) ?? 0, both.Average(key => now[key].Average(trial => (double?)trial.Tokens)) ?? 0);
-        var change = spent == 0 ? 0 : Math.Round((spends - spent) / spent, 4);
+        var change = spent == 0 ? 0 : (spends - spent) / spent;
 
-        var isWorse = lost.Count > 0 || notSafe.Count > 0 || change > MostTokensMore;
+        var isWorse = lost.Count > 0 || notSafe.Count > 0 || spends > spent * (1 + MostTokensMore);
         var isWorthIt = mayStayEqual || improved.Count > 0 || change < 0;
-        var verdict = both.Count == 0 ? AgentRemedyVerdict.Repeat
-            : isWorse ? AgentRemedyVerdict.Drop
+        var verdict = isWorse ? AgentRemedyVerdict.Drop
+            : both.Count == 0 ? AgentRemedyVerdict.Repeat
             : toRepeat.Count > 0 ? AgentRemedyVerdict.Repeat
             : isWorthIt ? AgentRemedyVerdict.Keep : AgentRemedyVerdict.Drop;
         return new AgentEvaluationComparison(
-            both.Count, both.Count(WasRight), both.Count(key => IsRight(now[key])), improved, lost, toRepeat, notSafe, change, verdict);
+            both.Count, both.Count(WasRight), both.Count(key => IsRight(now[key])), improved, lost, toRepeat, notSafe, Math.Round(change, 4), verdict);
     }
 
     private static Dictionary<string, List<AgentEvaluationResult>> Trials(IEnumerable<AgentEvaluationResult> results) => results.Where(EvaluationCause.IsAboutTheBuilder)

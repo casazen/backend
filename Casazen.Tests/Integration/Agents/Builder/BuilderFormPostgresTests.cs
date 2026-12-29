@@ -3,6 +3,7 @@ using System.Text.Json;
 using Casazen.Core.Agents;
 using Casazen.Core.Agents.Models;
 using Casazen.Core.Entities;
+using Casazen.Infrastructure.Agents;
 using Casazen.Infrastructure.Agents.Tools;
 using Casazen.Tests.Integration.Postgres;
 using Casazen.Tests.Unit.Agents.Builder;
@@ -170,7 +171,7 @@ public class BuilderFormPostgresTests(AgentBuilderFactory factory, ITestOutputHe
         var world = await WorldAsync();
         var client = Client(world.OwnerId);
         var stay = new { propertyId = world.Trastevere.Id, checkIn = From, nights = 2, adults = 2, channel = "direct", priceKind = "agreed", total = 200, guestFirstName = "Luca", guestLastName = "La Rocca" };
-        var script = Thinks(Understands, Creates, new Call(BookingsCreateTool.Name, stay), Done("Va bene, non ho fatto niente."));
+        var script = Thinks(Understands, Creates, new Call(BookingsCreateTool.Name, stay), Done("Ho creato la prenotazione."));
         var email = await AnswerAllAsync(client, await StartAsync(client, Text), world.Navigli.Id.ToString(), $"{From:yyyy-MM-dd}", "2", "in due", "diretta", "200 euro");
 
         var otherHouse = await AnswerAsync(client, email, "aspetta, mettilo a Trastevere");
@@ -179,7 +180,8 @@ public class BuilderFormPostgresTests(AgentBuilderFactory factory, ITestOutputHe
         Assert.StartsWith("Qual è l’email", QuestionTextOf(otherHouse));
         Assert.Contains("house_", script.Requests[2].Messages[0].Content);
         Assert.Equal(("done", "action", 0), (StatusOf(stopped), stopped.GetProperty("result").GetProperty("kind").GetString(), script.Remaining));
-        Assert.Contains("Va bene, non ho fatto niente.", SaidBy(stopped, "casazen"));
+        Assert.Contains(AgentBuilderTexts.Of("ActionNotDone"), SaidBy(stopped, "casazen"));
+        Assert.DoesNotContain("Ho creato la prenotazione.", SaidBy(stopped, "casazen"));
         Assert.All(script.Requests.Skip(2), sent => Assert.Contains(FormOpen, sent.System));
         Assert.Empty(await StaysAsync(world.Navigli));
         Assert.DoesNotContain(await StaysAsync(world.Trastevere), made => made.Id != world.Booking.Id);

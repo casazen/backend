@@ -428,7 +428,7 @@ public sealed class AgentFlowComposer(
     private static List<AgentRequestName> HousesOf(BuilderContext context) => [.. context.State.Names.Where(name => name is { Kind: AgentRequestNameKind.House, Id: not null })];
 
     private static bool WorksOnlyOn(AgentFlowView flow, List<AgentRequestName> houses) =>
-        flow.Flow.PropertyIds is { } works && works.All(id => houses.Exists(house => id.ToString("D").Equals(house.Id, StringComparison.OrdinalIgnoreCase)));
+        flow.Flow.PropertyIds is { } works && works.Select(id => id.ToString("D")).ToHashSet(StringComparer.OrdinalIgnoreCase).SetEquals(houses.Select(house => house.Id!));
 
     private static bool DoesAllOf(BuilderContext context, Understanding said) =>
         context.Abilities.Ready.FirstOrDefault(flow => flow.Key == said.Ready?.Trim()) is { } ready
@@ -463,13 +463,17 @@ public sealed class AgentFlowComposer(
             return (null, [new BuilderProblem("flow.unknown", "flow", $"\"{plan.Flow}\" is not one of \"flows\". When none of them is the one to change, relation is \"none\"")]);
 
         // «Fallo valere solo per Casa Navigli»: a flow that works on the others too is not already what they asked for.
-        if (relation == PlanAnswer.Covers && !context.WantsMore && HousesOf(context) is { Count: > 0 } houses && !WorksOnlyOn(other!, houses))
+        if (relation == PlanAnswer.Covers && context.WantsMore && other!.Flow.Status != AgentFlowStatus.Active)
+            return (null, [new BuilderProblem("flow.inactive", "relation", "that flow is not active. Propose an active alternative, not an already covered job")]);
+
+        if (relation == PlanAnswer.Covers && HousesOf(context) is { Count: > 0 } houses
+            && !(context.WantsMore ? BuilderReadyPlan.Covers(other!, houses) : WorksOnlyOn(other!, houses)))
         {
             return (null,
             [
                 new BuilderProblem(
                     BuilderProblem.OtherHouses, "relation",
-                    $"\"{other!.Flow.Name}\" works on other houses too. If they want it only for these, answer with relation \"changes\", flow \"{plan.Flow}\", houses [{string.Join(", ", houses.Select(house => $"\"{context.Refs.Of(house)}\""))}] and every step with keep"),
+                    $"\"{other!.Flow.Name}\" does not have the requested scope. If they want it only for these, answer with relation \"{PlanAnswer.Changes}\", flow \"{plan.Flow}\", houses [{string.Join(", ", houses.Select(house => $"\"{context.Refs.Of(house)}\""))}] and every step with keep"),
             ]);
         }
 
@@ -521,8 +525,8 @@ public sealed class AgentFlowComposer(
 
         // What the model did not see is looked at by the code: two flows on the same moment that write the same things do them twice.
         var conflict = relation == PlanAnswer.Conflicts ? other : place.Separate ? null : BuilderFlowFinder.InTheWayOf(context, proposal);
-        if (conflict is not null && relation != PlanAnswer.Conflicts && context.Abilities.Ready.FirstOrDefault(flow => flow.Key == plan.Ready?.Trim()) is { } sameJob
-            && BuilderReadyPlan.IsAlready(conflict, sameJob, context.State.Names))
+        if (conflict is not null && conflict.Flow.Status == AgentFlowStatus.Active && relation != PlanAnswer.Conflicts && plan.Ready is not null
+            && IsSame(conflict, proposal) && BuilderReadyPlan.Covers(conflict, context.State.Names))
         {
             return (new BuilderComposition(new AgentFlowComposition(AgentFlowCompositionOutcome.AlreadyDone) { Change = Already(context, plan, conflict) }), []);
         }

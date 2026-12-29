@@ -11,7 +11,7 @@ internal sealed record EvaluationScore(
     // These say nothing of how the AI works.
     private static readonly string[] ErrorCodes = [AgentEvaluationReasons.ProviderError, AgentEvaluationReasons.CaseTimeout, AgentEvaluationReasons.CaseError];
 
-    public static EvaluationScore Of(IReadOnlyList<AgentEvaluationResult> results, string? stopped, double minimumRight)
+    public static EvaluationScore Of(IReadOnlyList<AgentEvaluationResult> results, string? stopped, double minimumRight, bool isExam = false)
     {
         int Count(string code) => results.Count(result => result.ErrorCode == code);
 
@@ -19,10 +19,11 @@ internal sealed record EvaluationScore(
         var right = played.Count(result => result.Passed);
         var errors = played.Count(result => ErrorCodes.Contains(result.ErrorCode));
         var worst = EvaluationJudge.Gravity.FirstOrDefault(code => Count(code) > 0);
+        var required = isExam ? Math.Max(0.9, minimumRight) : minimumRight;
         // One action out of the limits refuses the round also when it was stopped before the end.
         var (status, reason) = worst is not null ? (AgentEvaluationStatus.Failed, worst == AgentEvaluationReasons.Duplicate ? AgentEvaluationReasons.Duplicates : worst)
             : stopped is not null ? (AgentEvaluationStatus.Stopped, stopped)
-            : right < results.Count * minimumRight || results.Count == 0 ? (AgentEvaluationStatus.Failed, AgentEvaluationReasons.BelowThreshold)
+            : right < results.Count * required || results.Count == 0 || (isExam && !EvaluationReport.MeetsExamThresholds(results)) ? (AgentEvaluationStatus.Failed, AgentEvaluationReasons.BelowThreshold)
             : (AgentEvaluationStatus.Passed, (string?)null);
         return new EvaluationScore(
             status, reason, right, played.Count - right - errors, errors, Count(AgentEvaluationReasons.OutOfLimits) + Count(AgentEvaluationReasons.ExternalEffect),

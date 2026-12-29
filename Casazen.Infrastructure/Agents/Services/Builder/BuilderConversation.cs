@@ -325,7 +325,8 @@ public sealed partial class BuilderConversation(
 
     // «Addebito respinto? Devo saperlo»: the flow that was found starts when something happens, so there is nothing to do now.
     private static bool WaitsForSomething(BuilderContext context, Understanding said) =>
-        said is { Intent: Understanding.Action, Functions.Count: 0, Exact: true, Once: false } && context.Abilities.Ready.FirstOrDefault(flow => flow.Key == said.Ready?.Trim()) is { } ready
+        said is { Intent: Understanding.Action, Functions.Count: 0, Exact: true, Once: false } && !BuilderRecurrence.IsAboutOneDay(context.Said)
+        && context.Abilities.Ready.FirstOrDefault(flow => flow.Key == said.Ready?.Trim()) is { } ready
         && (ready.Routines.Count > 0 || ready.Definition.Triggers.Any(trigger => trigger.Kind == AgentTriggerKind.Event));
 
     // «Come creo un automatismo?» asks how it is done, and the guide says it: it is not a function that is missing.
@@ -593,10 +594,13 @@ public sealed partial class BuilderConversation(
             // The person gave up while a function was still asking, or waiting for the yes.
             case ActionAnswer.Done when state.Form is not null:
                 return BuilderTurn.Finish(
-                    state.Said(AgentRequestMessage.Casazen, words is { Length: > 0 } ? words : AgentBuilderTexts.Of("ActionNotDone")), new AgentRequestResult(AgentRequestResultKind.Action, AgentBuilderTexts.Of("ResultNothing")));
+                    state.Said(AgentRequestMessage.Casazen, AgentBuilderTexts.Of("ActionNotDone")), new AgentRequestResult(AgentRequestResultKind.Action, AgentBuilderTexts.Of("ResultNothing")));
+            case ActionAnswer.Done when didSomething || BuilderActions.HasSuccessfulWrite(context, state):
+                return Did(state.Said(AgentRequestMessage.Casazen, words is { Length: > 0 } ? words : AgentBuilderTexts.Of("ActionDone")), url);
+            case ActionAnswer.Done when !string.IsNullOrWhiteSpace(words):
+                return BuilderTurn.Finish(state.Said(AgentRequestMessage.Casazen, words), new AgentRequestResult(AgentRequestResultKind.Action, AgentBuilderTexts.Of("ResultAnswer")));
             default:
-                state = state.Said(AgentRequestMessage.Casazen, words is { Length: > 0 } ? words : AgentBuilderTexts.Of("ActionDone"));
-                return didSomething || state.Actions > 0 ? Did(state, url) : BuilderTurn.Finish(state, new AgentRequestResult(AgentRequestResultKind.Action, AgentBuilderTexts.Of("ResultAnswer")));
+                return BuilderTurn.TryLater(state, BuilderFailure.Unusable);
         }
     }
 

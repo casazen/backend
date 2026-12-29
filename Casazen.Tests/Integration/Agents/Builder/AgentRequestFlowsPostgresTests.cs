@@ -311,6 +311,22 @@ public class AgentRequestFlowsPostgresTests(AgentBuilderFactory factory) : Agent
     }
 
     [PostgresFact]
+    public async Task NewFlow_ForTwoHouses_IsNotCoveredByOneHouse()
+    {
+        var world = await WorldAsync(withCleaning: false);
+        await FlowAsync(world.OrgId, world.OwnerId, BuilderWorld.CleaningName, [world.Trastevere.Id]);
+        var script = Thinks(
+            Understood("automation", "Pulire entrambe le case dopo ogni partenza", names: [("house", world.Trastevere.Name), ("house", world.Navigli.Name)], flows: ["flow_1"]),
+            Covered("flow_1", "Ogni casa è pulita."), Covered("flow_1", "Ogni casa è pulita."), Covered("flow_1", "Ogni casa è pulita."));
+
+        var answered = await StartAsync(Client(world.OwnerId), $"Dopo ogni partenza trova chi pulisce {world.Trastevere.Name} e {world.Navigli.Name}");
+
+        Assert.True(script.Requests.Count > 2);
+        Assert.Contains("house_2", script.Requests[2].Messages[^1].Content, StringComparison.Ordinal);
+        Assert.NotEqual("match", StatusOf(answered));
+    }
+
+    [PostgresFact]
     public async Task Request_ForEveryTimeTakenForAJobOfNow_IsAFlow()
     {
         var world = await WorldAsync();

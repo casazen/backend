@@ -20,8 +20,10 @@ internal static partial class BuilderRecurrence
     public static bool IsAboutEveryStay(string words)
     {
         ArgumentNullException.ThrowIfNull(words);
-        return !words.Contains('?', StringComparison.Ordinal) && !OnlyToKnow().IsMatch(words) && !OneDay().IsMatch(words) && WhenGuests().IsMatch(words);
+        return !words.Contains('?', StringComparison.Ordinal) && !OnlyToKnow().IsMatch(words) && !IsAboutOneDay(words) && WhenGuests().IsMatch(words);
     }
+
+    public static bool IsAboutOneDay(string words) => OneDay().IsMatch(words);
 
     /// <summary>«Subito, oppure ogni volta?» to who asked for one thing: it is done now, and doing it always is another request.</summary>
     public static bool OffersEveryTime(SaidQuestion asked)
@@ -40,7 +42,12 @@ internal static partial class BuilderRecurrence
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex WhenGuests();
 
-    [GeneratedRegex(@"\b(?:oggi|stasera|stamattina|domani|dopodomani|today|tonight|tomorrow)\b|\d{1,2}[/.]\d{1,2}|\b\d{4}-\d{2}", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    [GeneratedRegex(
+        @"\b(?:ieri|oggi|stasera|stamattina|domani|dopodomani|yesterday|today|tonight|tomorrow)\b|\b\d{4}-\d{2}-\d{2}\b"
+        + @"|\b(?:0?[1-9]|[12]\d|3[01])[/.-](?:0?[1-9]|1[012])\b"
+        + @"|\b\d{1,2}(?:st|nd|rd|th|°|º)?\s+(?:di\s+|of\s+)?(?:" + BuilderDaysRead.Months + @")\b"
+        + @"|\b(?:" + BuilderDaysRead.MonthsBefore + @"|may|apr|mar)\s+\d{1,2}(?:st|nd|rd|th)?\b",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex OneDay();
 
     [GeneratedRegex(

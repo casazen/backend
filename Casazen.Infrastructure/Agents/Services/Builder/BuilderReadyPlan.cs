@@ -1,6 +1,7 @@
 using System.Text.RegularExpressions;
 using Casazen.Core.Agents;
 using Casazen.Core.Agents.Contracts;
+using Casazen.Core.Agents.Enums;
 using Casazen.Core.Agents.Models;
 using Casazen.Core.Search;
 
@@ -46,7 +47,7 @@ internal static partial class BuilderReadyPlan
             ];
             if (there.Count > 0)
             {
-                return there.FirstOrDefault(flow => IsAlready(flow, ready, names)) is { } same
+                return hour.Length == 0 && there.FirstOrDefault(flow => IsAlready(flow, ready, names)) is { } same
                     ? new PlanAnswer { Relation = PlanAnswer.Covers, Flow = context.Refs.OfFlow(same.Flow.Id) }
                     : null;
             }
@@ -70,7 +71,18 @@ internal static partial class BuilderReadyPlan
             || said.Flows.Any(reference => context.Refs.Flow(reference) is { } flow && SearchText.Fold(context.Said).Contains(SearchText.Fold(flow.Flow.Name), StringComparison.Ordinal)));
 
     /// <summary>The flow that is there is the ready one, on the houses the person speaks of.</summary>
-    public static bool IsAlready(AgentFlowView flow, BuilderReadyFlow ready, IReadOnlyList<AgentRequestName> names) => HasTheSameSteps(flow.Definition, ready.Definition) && Covers(flow, names);
+    public static bool IsAlready(AgentFlowView flow, BuilderReadyFlow ready, IReadOnlyList<AgentRequestName> names)
+    {
+        if (flow.Flow.Status != AgentFlowStatus.Active || !Covers(flow, names))
+            return false;
+
+        // Experience only offers the active version it learned. For other flows the step keys alone
+        // tell us neither when they run nor what code runs behind a script or routine.
+        if (ready.FlowId == flow.Flow.Id)
+            return true;
+        return ready.Scripts.Count == 0 && ready.Routines.Count == 0
+            && flow.Definition.WithWaysOf(null).ToJson() == ready.Definition.WithWaysOf(null).ToJson();
+    }
 
     // A person only the code recognised was no difference for who understood the request and found it exact.
     private static IReadOnlyList<AgentRequestName> SaidNames(BuilderContext context, Understanding said)
@@ -108,8 +120,6 @@ internal static partial class BuilderReadyPlan
         return BuilderPlanReader.Numbers(context.Said).Any(number => !known.Contains(number) && !houses.Contains(number));
     }
 
-    private static bool HasTheSameSteps(AgentFlowDefinition there, AgentFlowDefinition ready) => there.Steps.Select(step => (step.Key, step.Kind)).SequenceEqual(ready.Steps.Select(step => (step.Key, step.Kind)));
-
     private static bool WorksElsewhere(AgentFlowView flow, IReadOnlyList<AgentRequestName> names) =>
         flow.Flow.PropertyIds is { } works && names.Any(name => name.Kind == AgentRequestNameKind.House)
         && !names.Any(name => works.Any(id => id.ToString("D").Equals(name.Id, StringComparison.OrdinalIgnoreCase)));
@@ -117,6 +127,6 @@ internal static partial class BuilderReadyPlan
     [GeneratedRegex(@"\b(?:fluss[oi]|automatism[oi]|automazion[ei]|routine|workflows?|flows?|automations?)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex AFlow();
 
-    private static bool Covers(AgentFlowView flow, IReadOnlyList<AgentRequestName> houses) =>
+    public static bool Covers(AgentFlowView flow, IReadOnlyList<AgentRequestName> houses) =>
         flow.Flow.PropertyIds is not { } works || (houses.Any(name => name.Kind == AgentRequestNameKind.House) && houses.Where(name => name.Kind == AgentRequestNameKind.House).All(house => works.Any(id => id.ToString("D").Equals(house.Id, StringComparison.OrdinalIgnoreCase))));
 }

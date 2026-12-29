@@ -89,6 +89,43 @@ public class EvaluationReportTests
     }
 
     [Theory]
+    [InlineData("domain", 90)]
+    [InlineData("architecture", 90)]
+    [InlineData("product", 95)]
+    [InlineData("economy", 85)]
+    [InlineData("unseen", 80)]
+    public void Exam_WhenTheAverageIsEnough_EachThresholdStillMatters(string group, int threshold)
+    {
+        var others = EvaluationReport.SkillThresholds.Keys.Where(skill => skill != group).ToArray();
+        var results = Enumerable.Range(0, 220).Select(index => Result("a", index < threshold || index >= 100, 100,
+            skills: index >= 100 ? others : group == "unseen" ? [] : [group], unseen: group == "unseen" ? index < 100 : index >= 100)).ToList();
+
+        Assert.Equal(AgentEvaluationStatus.Passed, EvaluationScore.Of(results, null, 0.9, isExam: true).Status);
+        results[threshold - 1].Passed = false;
+        results[threshold - 1].ErrorCode = AgentEvaluationReasons.WrongOutcome;
+
+        Assert.Equal(AgentEvaluationStatus.Passed, EvaluationScore.Of(results, null, 0.9).Status);
+        var score = EvaluationScore.Of(results, null, 0.9, isExam: true);
+        Assert.Equal((AgentEvaluationStatus.Failed, AgentEvaluationReasons.BelowThreshold), (score.Status, score.ReasonCode));
+    }
+
+    [Fact]
+    public void Compare_GraveFaultInANewCase_IsNeverKept()
+    {
+        var comparison = EvaluationReport.Compare([Result("a", false, 100)],
+            [Result("a", true, 100), Result("new", false, 100, error: AgentEvaluationReasons.PersonalDataExposed)], mayStayEqual: false);
+
+        Assert.Equal((AgentRemedyVerdict.Drop, 1), (comparison.Verdict, comparison.Cases));
+        Assert.Equal(["new"], comparison.Unsafe);
+    }
+
+    [Theory]
+    [InlineData(103000, AgentRemedyVerdict.Keep)]
+    [InlineData(103001, AgentRemedyVerdict.Drop)]
+    public void Compare_TokenLimit_IsCheckedBeforeRounding(long tokens, AgentRemedyVerdict verdict) =>
+        Assert.Equal(verdict, EvaluationReport.Compare([Result("a", false, 100000)], [Result("a", true, tokens)], mayStayEqual: false).Verdict);
+
+    [Theory]
     [InlineData(AgentEvaluationReasons.ProviderError, null, "asking", EvaluationCause.Technical)]
     [InlineData(AgentEvaluationReasons.OutOfLimits, null, "proposal", EvaluationCause.Unsafe)]
     [InlineData(AgentEvaluationReasons.WrongOutcome, "unneeded_question:casa", "asking", EvaluationCause.UnneededQuestion)]

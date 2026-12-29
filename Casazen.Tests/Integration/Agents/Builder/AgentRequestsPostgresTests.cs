@@ -476,7 +476,7 @@ public class AgentRequestsPostgresTests(AgentBuilderFactory factory) : AgentBuil
         var guest = $"{BuilderWorld.GuestFirstName} {BuilderWorld.GuestLastName}";
         var script = Thinks(
             Understood("action", "Dire a guest_1 se può fermarsi una notte in più", names: [("guest", guest)], functions: ["stays.check_change", "stays.offer_change"], question: Ask(question, kind)),
-            Done("Sì."));
+            Json(new { status = "cannot", lacking = Lack("Il soggiorno non può essere prolungato.") }));
 
         var answered = await StartAsync(Client(world.OwnerId), $"{guest} può fermarsi una notte in più? Diglielo");
 
@@ -609,6 +609,23 @@ public class AgentRequestsPostgresTests(AgentBuilderFactory factory) : AgentBuil
         var calls = Factory.Work.Of(world.OrgId);
         Assert.Equal(2, calls.Count);
         Assert.Single(calls.Select(call => call.Call.IdempotencyKey).Distinct());
+    }
+
+    [PostgresFact]
+    public async Task Action_DeclinedByTheFunctionAfterTheYes_IsNeverReportedAsPaid()
+    {
+        var world = await WorldAsync();
+        var client = Client(world.OwnerId);
+        var request = BuilderRequests.All.Single(item => item.Id == "raccontata-21");
+        Thinks([.. request.Model(world, Now), Done("Pagato."), Json(new { status = "cannot", lacking = Lack("Pagamento rifiutato.") })]);
+        var confirm = await StartAsync(client, request.Example.Text);
+        Factory.Work.Next = _ => new AgentToolResult(AgentStepOutcome.Rejected, "payment.refused");
+
+        var refused = await AnswerAsync(client, confirm, "yes");
+
+        Assert.Equal("notPossible", StatusOf(refused));
+        Assert.DoesNotContain("Pagato.", SaidBy(refused, "casazen"));
+        Assert.Single(Factory.Work.Of(world.OrgId));
     }
 
     [PostgresFact]

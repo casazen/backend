@@ -53,6 +53,8 @@ public sealed partial class BuilderActions(IAgentToolRunner runner, IAgentToolCa
         var invalid = 0;
         var isAnswered = false;
         var isTold = false;
+        var corrected = false;
+        string? correction = null;
         (AgentToolDescriptor Tool, JsonElement Input)? half = null;
         for (var call = 0; call <= options.Value.MaxToolCalls && invalid <= MaxInvalid; call++)
         {
@@ -63,7 +65,8 @@ public sealed partial class BuilderActions(IAgentToolRunner runner, IAgentToolCa
             // Written at every call: a function that has just said what it needs may be the reason to ask one more question.
             var now = context with { State = state };
             var mayAsk = !isAnswered && now.MayAsk(options.Value);
-            var system = BuilderPrompts.Act(now, given, needed, words, mayAsk);
+            var system = BuilderPrompts.Act(now, given, needed, words, mayAsk) + correction;
+            correction = null;
             var looked = state.Form is null && state.Turns.Count > 0 && IsOnlyALook(context, state);
             var reply = await model.DecideAsync(
                 new BuilderCall(context, BuilderSchemas.Action, system, Messages(context, state, wish))
@@ -80,6 +83,19 @@ public sealed partial class BuilderActions(IAgentToolRunner runner, IAgentToolCa
                 BuilderTrace.Current?.Wrote("act", answer);
                 if (answer.Status == ActionAnswer.Other && state.Form is null)
                 {
+                    invalid++;
+                    continue;
+                }
+
+                // A model can say "done" before the first call, after a read or after a refused preview.
+                // Only a successful write can support that claim. Never manufacture a turn to prompt a retry.
+                if (answer.Status == ActionAnswer.Done && state.Form is null && MissingEvidence(context, state) is { } unverified)
+                {
+                    if (corrected || call == options.Value.MaxToolCalls)
+                        return new BuilderWork(state, Failure: BuilderFailure.Unusable);
+
+                    corrected = true;
+                    correction = $"\nNo successful result for {unverified}. Call the function needed for the request, or use ask, page or cannot. Do not claim success.";
                     invalid++;
                     continue;
                 }
@@ -453,6 +469,30 @@ public sealed partial class BuilderActions(IAgentToolRunner runner, IAgentToolCa
         var writes = given.Where(tool => tool.Effect != AgentToolEffect.Read && state.Functions.Contains(tool.Name, StringComparer.Ordinal) && !IsCalled(tool.Name)).Select(tool => tool.Name).ToList();
         var reads = given.Where(tool => tool.Prepares is { } next && !IsCalled(tool.Name) && !IsCalled(next.Tool) && (writes.Contains(next.Tool) || state.Functions.Count == 0)).Select(tool => tool.Name).ToList();
         return reads.Count == 1 || (reads.Count > 1 && writes.Count > 0) ? reads[0] : writes.FirstOrDefault() ?? near.FirstOrDefault(reads.Contains);
+    }
+
+    internal static bool HasSuccessfulWrite(BuilderContext context, AgentRequestState state) =>
+        LastWrite(context, state) is { } turn && Succeeded(turn);
+
+    private static AgentTurn? LastWrite(BuilderContext context, AgentRequestState state) =>
+        state.Turns.LastOrDefault(turn => context.Abilities.Find(turn.Tool) is { Effect: not AgentToolEffect.Read });
+
+    private static bool Succeeded(AgentTurn turn) =>
+        turn.Result.ValueKind == JsonValueKind.Object && turn.Result.TryGetProperty("outcome", out var outcome) && outcome.ValueKind == JsonValueKind.String && outcome.ValueEquals("ok");
+
+    private static string? MissingEvidence(BuilderContext context, AgentRequestState state)
+    {
+        if (LastWrite(context, state) is { } last)
+            return Succeeded(last) ? null : last.Tool;
+
+        var requested = Known(context, state.Functions);
+        if (requested.Find(tool => tool.Effect != AgentToolEffect.Read) is { } write)
+            return write.Name;
+
+        if (context.Abilities.HasSkill && requested.Count > 0 && !state.Turns.Any(turn => state.Functions.Contains(turn.Tool, StringComparer.Ordinal) && Succeeded(turn)))
+            return requested[0].Name;
+
+        return null;
     }
 
     private static bool IsOnlyALook(BuilderContext context, AgentRequestState state) =>

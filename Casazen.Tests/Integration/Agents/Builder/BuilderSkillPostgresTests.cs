@@ -628,11 +628,68 @@ public class BuilderSkillPostgresTests(BuilderSkillFactory factory, ITestOutputH
         var world = await WorldAsync();
         var script = Thinks(
             Understood("change", "Sconto del 15% da 14 notti su tutte le case", functions: ["pricing.set_stay_discounts"], question: Ask("Vuoi lo sconto anche per altre durate?", "choice", "Solo 14 notti", "Anche altre")),
-            Done("Lo sconto è pronto."));
+            Done("Lo sconto è pronto."),
+            new Call("pricing.set_stay_discounts", new { propertyIds = new[] { world.Trastevere.Id, world.Navigli.Id }, tiers = new[] { new { minNights = 14, percentOff = 15 } } }));
 
-        var answered = await StartAsync(Client(world.OwnerId), "sconto del 15% a chi prenota due settimane o più, su tutte le case");
+        var client = Client(world.OwnerId);
+        var answered = await StartAsync(client, "sconto del 15% a chi prenota due settimane o più, su tutte le case");
 
-        Assert.Equal(("done", 0), (StatusOf(answered), script.Remaining));
+        var state = AgentRequestState.FromStored((await StoredAsync(IdOf(answered))).StateJson);
+        Assert.Equal(("asking", AgentRequestQuestionPurpose.Confirm, 0), (StatusOf(answered), state.Question?.Purpose, script.Remaining));
+        Assert.Equal("pricing.set_stay_discounts", state.Action?.Tool);
+        Assert.DoesNotContain("Lo sconto è pronto.", SaidBy(answered, "casazen"));
+        Task<IReadOnlyList<StayDiscountTier>?> DiscountsAsync(Guid id) => InOrgAsync(world.OrgId, services => services.GetRequiredService<IStayDiscountService>().GetAsync(id));
+        Assert.Empty(await DiscountsAsync(world.Trastevere.Id) ?? []);
+        Assert.Empty(await DiscountsAsync(world.Navigli.Id) ?? []);
+
+        Thinks(Done("Sconto salvato."));
+        Assert.Equal("done", StatusOf(await AnswerAsync(client, answered, "yes")));
+        Assert.Equal(new StayDiscountTier(14, 15), Assert.Single(await DiscountsAsync(world.Trastevere.Id) ?? []));
+        Assert.Equal(new StayDiscountTier(14, 15), Assert.Single(await DiscountsAsync(world.Navigli.Id) ?? []));
+    }
+
+    [PostgresFact]
+    public async Task Write_ReportedAsDoneWithoutCallingTheFunction_NeverReachesThePersonAsDone()
+    {
+        var world = await WorldAsync();
+        const string Claim = "Ho applicato lo sconto.";
+        var script = Thinks(Understood("action", "Sconto del 15% da 14 notti", functions: ["pricing.set_stay_discounts"]), Done(Claim), Done(Claim));
+
+        var response = await StartAsync(Client(world.OwnerId), "Imposta lo sconto del 15% da 14 notti su tutte le case");
+
+        var state = AgentRequestState.FromStored((await StoredAsync(IdOf(response))).StateJson);
+        Assert.Equal(("asking", AgentRequestQuestionPurpose.Retry, 0), (StatusOf(response), state.Question?.Purpose, script.Remaining));
+        Assert.Null(state.Result);
+        Assert.DoesNotContain(Claim, SaidBy(response, "casazen"));
+        Assert.Empty(state.Turns);
+    }
+
+    [PostgresFact]
+    public async Task Read_ReportedWithoutLookingUpTheData_GetsOneChanceToUseTheFunction()
+    {
+        var world = await WorldAsync();
+        var script = Thinks(Understood("action", "Contare gli arrivi", functions: ["bookings.arrivals"]), Done("Ci sono 500 arrivi."),
+            new Call("bookings.arrivals", new { days = 7 }), Done("Nei prossimi giorni arriva un ospite."));
+
+        var response = await StartAsync(Client(world.OwnerId), "Quanti ospiti arrivano nei prossimi sette giorni?");
+
+        Assert.Equal(("done", 0), (StatusOf(response), script.Remaining));
+        Assert.DoesNotContain("Ci sono 500 arrivi.", SaidBy(response, "casazen"));
+        Assert.Contains("Nei prossimi giorni arriva un ospite.", SaidBy(response, "casazen"));
+        Assert.DoesNotContain("No successful result", script.Requests[^1].System, StringComparison.Ordinal);
+    }
+
+    [PostgresFact]
+    public async Task ReadyFlow_AboutOneDay_DoesNotBecomeAPermanentAlert()
+    {
+        var world = await WorldAsync();
+        const string Words = "Ci sono stati addebiti respinti oggi?";
+        var script = Thinks(Understood("action", Words, ready: "failed-payment-alert", exact: true), Asks("Quale prenotazione?", "booking"));
+
+        var response = await StartAsync(Client(world.OwnerId), Words);
+
+        Assert.Equal(("asking", 0), (StatusOf(response), script.Remaining));
+        Assert.False(response.TryGetProperty("proposal", out var draft) && draft.ValueKind == JsonValueKind.Object);
     }
 
     [PostgresFact]
@@ -694,7 +751,7 @@ public class BuilderSkillPostgresTests(BuilderSkillFactory factory, ITestOutputH
         var world = await WorldAsync();
         var script = Thinks(
             Understood("action", "Usare i prezzi consigliati di giugno", functions: ["pricing.apply"]),
-            Json(new { status = "cannot", lacking = Lack("Prezzi suggeriti non disponibili", function: "pricing.propose") }), Done("Quale casa intendi?"));
+            Json(new { status = "cannot", lacking = Lack("Prezzi suggeriti non disponibili", function: "pricing.propose") }), Asks("Quale casa intendi?", "house"));
 
         await StartAsync(Client(world.OwnerId), "Usa i prezzi consigliati per tutto giugno");
 
