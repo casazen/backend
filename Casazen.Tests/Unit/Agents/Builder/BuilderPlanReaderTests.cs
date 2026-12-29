@@ -109,6 +109,25 @@ public class BuilderPlanReaderTests
     }
 
     [Fact]
+    public void Ready_OnlyAnActiveFlowDoingTheSameWorkAtTheSameTime_CoversTheRequest()
+    {
+        var flow = BuilderSamples.Flow("Pulizie", Ready.Definition);
+        flow.Flow.Status = AgentFlowStatus.Paused;
+        Assert.False(BuilderReadyPlan.IsAlready(flow, Ready, []));
+
+        flow.Flow.Status = AgentFlowStatus.Active;
+        Assert.True(BuilderReadyPlan.IsAlready(flow, Ready, []));
+        var otherTime = Ready.Definition with { Triggers = [new AgentFlowTrigger { Kind = AgentTriggerKind.Event, Event = "beforeCheckin", OffsetHours = 12 }] };
+        Assert.False(BuilderReadyPlan.IsAlready(flow with { Definition = otherTime }, Ready, []));
+
+        var otherJob = Ready.Definition with { Steps = [Ready.Definition.Steps[0] with { Tools = [Window] }, .. Ready.Definition.Steps.Skip(1)] };
+        Assert.False(BuilderReadyPlan.IsAlready(flow with { Definition = otherJob }, Ready, []));
+        flow.Flow.PropertyIds = [Guid.Parse(BuilderSamples.Trastevere.Id!)];
+        Assert.True(BuilderReadyPlan.IsAlready(flow, Ready, [BuilderSamples.Trastevere]));
+        Assert.False(BuilderReadyPlan.IsAlready(flow, Ready, [BuilderSamples.Trastevere, BuilderSamples.Navigli]));
+    }
+
+    [Fact]
     public void Ready_LeavesWhatThePlanDoesNotSay()
     {
         var known = Ready.Definition;

@@ -7,12 +7,12 @@ namespace Casazen.Infrastructure.Agents.Services.Builder;
 /// <summary>The days an answer says, in order, and the words that are not about them. A day without its year, or without its month, is the first one after the day before it.</summary>
 internal sealed partial class BuilderDaysRead
 {
-    private const string Months =
+    internal const string Months =
         "gennaio|gen|january|jan|febbraio|february|feb|marzo|march|mar|aprile|april|apr|maggio|mag|may|giugno|giu|june|jun|luglio|lug|july|jul|agosto|august|ago|aug|"
         + "settembre|september|sett|set|sept|sep|ottobre|october|ott|oct|novembre|november|nov|dicembre|december|dic|dec";
 
     // «Mar 10» is a Tuesday in Italian: before the day only a name that cannot be anything else is a month.
-    private const string MonthsBefore = "january|jan|february|feb|march|april|june|jun|july|jul|august|aug|september|sept|sep|october|oct|november|nov|december|dec";
+    internal const string MonthsBefore = "january|jan|february|feb|march|april|june|jun|july|jul|august|aug|september|sept|sep|october|oct|november|nov|december|dec";
 
     private const string Year = @"(?:,?\s+(?<y>\d{4}))?\b";
 

@@ -296,7 +296,7 @@ public sealed class AgentEvaluationRound(
             await SaveAsync(result);
         }
 
-        var score = EvaluationScore.Of(results, stopped, options.Value.MinimumRight);
+        var score = EvaluationScore.Of(results, stopped, options.Value.MinimumRight, isExam: round.Set == AgentEvaluationSet.Exam);
         var now = Now;
         // A round that somebody else had already closed keeps the end it was given.
         await db.AgentEvaluations.Where(row => row.Id == round.Id && row.Status == AgentEvaluationStatus.Running).ExecuteUpdateAsync(set => set
@@ -322,7 +322,7 @@ public sealed class AgentEvaluationRound(
             return;
 
         var before = await db.AgentEvaluationResults.AsNoTracking()
-            .Where(result => db.AgentEvaluations.Any(other => other.Id == result.EvaluationId && other.StartCode != null && selection.Against.Contains(other.StartCode))).ToListAsync();
+            .Where(result => db.AgentEvaluations.Any(other => other.Id == result.EvaluationId && other.Set != AgentEvaluationSet.Exam && other.StartCode != null && selection.Against.Contains(other.StartCode))).ToListAsync();
         log.Compared(selection.Against, EvaluationReport.Compare(before, results, mayStayEqual: round.Set == AgentEvaluationSet.Control));
     }
 
